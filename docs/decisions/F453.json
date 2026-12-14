@@ -1,0 +1,20 @@
+{
+  "id": "F453",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4125: on Polars 2.2 a delete from a stored input grew the driver's memory with the input's rows. The direction is a delete that stays a part with negative weights, after a design note. The store caps Polars's read-ahead around its own scans of stored parts and restores it, and a user's own value wins. A bar of its own for one engine is the maintainer's to grant.",
+  "issues": [
+    4125,
+    3821
+  ],
+  "prs": [
+    4159
+  ],
+  "amended_by": [
+    "F459"
+  ],
+  "source": "fable-ruling-453-4125-polars-delete-gate-c.md",
+  "note": "The module's own rule is the reason for the direction: a merge writes the change as a new part, so a refresh costs the change and the state is left where it is. The ruling first said that Polars reads `POLARS_ROW_GROUP_PREFETCH_SIZE` only at start-up. Reviewer A pointed to the fact `polars-streaming-parquet-memory` in #4159, which shows that each scan reads it when it starts, and the ruling was amended the same day: the store sets the cap around its own scans through `Backend.sized`, nothing is set at import, and no question about a default goes to the maintainer. While a store scan runs, another Polars scan in the process takes the cap too; the cap's cost over object storage is not measured. With the cap a Parquet sink still grows with the rows it writes, which is why the direction stands. #4159's review carried one condition: the delete finds its rows by the merge plan's equality on NULL, both zeros, NaN and repeated rows."
+}

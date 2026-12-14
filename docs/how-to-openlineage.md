@@ -93,8 +93,8 @@ The run's output is the node's sink. It carries `schema`, `dataSource`,
   served on the docs site at
   `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
 
-The COMPLETE or FAIL run also carries OpenLineage's standard `test` facet
-([TestRunFacet](https://openlineage.io/docs/spec/facets/run-facets/test_run)),
+A COMPLETE run, and the FAIL run of a held node, also carry OpenLineage's
+standard `test` facet ([TestRunFacet](https://openlineage.io/docs/spec/facets/run-facets/test_run)),
 the shape dbt's integration uses for its tests. The facet holds one test
 per postcondition, named by its label. A proved postcondition passes. One
 checked on the data passes or fails with the run, and one neither proved
@@ -102,7 +102,8 @@ nor checked is skipped. A key is a `unique` test and a row bound a
 `row_count` test. A row condition is a `custom_sql` test whose content is
 its SQL.
 
-A refresh that raises sends FAIL with the exception's type. It adds the
+A refresh that raises sends FAIL with the exception's type and no `test`
+facet. It adds the
 exception's text only for sverify's own errors
 (`sverify.errors.SverifyError`), since another library's message may name
 a bucket, an endpoint or a catalog URI. `Lineage(trace=True)` adds the

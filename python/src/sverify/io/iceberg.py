@@ -445,7 +445,7 @@ class IcebergSource(_TableSource):
     state was computed from; after row-level deletes or overwrites it diffs
     the data files that changed. A table dropped and created again under
     `identifier` (a new table UUID) is read in full. Equality deletes are read
-    on local Parquet files of tables without partition fields.
+    on local or S3 Parquet files of tables without partition fields.
 
     With `where` (a SQL condition on the columns), the source is the rows on
     which it is TRUE: snapshots read only the data files whose statistics do

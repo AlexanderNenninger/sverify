@@ -2,10 +2,10 @@
 
 Internal: `polars_engine` uses them; not part of sverify's public API.
 
-A plan verified under the reference runs on Polars natively wherever Polars
-2.2.0 already gives a value the reference allows. Where Polars gives another
-value on inputs the reference does not raise on, the translation writes a
-shim: one small function here per value choice of the reference that Polars
+A plan verified under the portable semantics runs on Polars natively wherever Polars
+2.2.0 already gives a value the portable semantics allows. Where Polars gives another
+value on inputs the portable semantics does not raise on, the translation writes a
+shim: one small function here per value choice of the portable semantics that Polars
 lacks (`docs/core-semantics.md`, "Obligations, option by option", and its
 Polars example). Each shim is a row of `SHIMS`, named as its Lean lemma
 (`Polars.<name>`), with the option it discharges and the engine fact that
@@ -15,7 +15,7 @@ says what Polars does natively (`engines/polars/facts/`). The scalar functions
 `ceil` without `-0.0`), proved by `Lowering.polars_exact` (#271).
 
 Polars's error-side differences (wrapping integers, `NULL` for a zero
-divisor, NaN from `inf - inf`) need no shim: the reference raises there, so a
+divisor, NaN from `inf - inf`) need no shim: the portable semantics raises there, so a
 verified plan never reaches them. Where a precondition is checked on the data
 (`Report.assumed`), a guard raises before Polars's value is used: the flags
 of `GUARDS`, one per issue of `analysis/Sverify/Analysis/Safety.lean`, by its
@@ -36,14 +36,14 @@ I64_MIN, I64_MAX = -(2**63), 2**63 - 1
 
 @dataclass(frozen=True)
 class Shim:
-    """One value choice of the reference that Polars makes differently."""
+    """One value choice of the portable semantics that Polars makes differently."""
 
     name: str
     """The Python function and the Lean lemma (`Polars.<name>`)."""
     option: str
     """The option it discharges (`core/Sverify/Core/Options.lean`)."""
     reference: str
-    """The reference's choice."""
+    """The portable profile's choice."""
     polars: str
     """What Polars 2.2.0 does natively."""
     fact: str
@@ -56,7 +56,7 @@ class Shim:
 @dataclass(frozen=True)
 class Guard:
     """A precondition checked on the data, where Polars answers and the
-    reference raises."""
+    portable semantics raises."""
 
     issue: str
     """The issue's `Issue.name` (`analysis/Sverify/Analysis/Safety.lean`)."""
@@ -157,7 +157,7 @@ def makes_infinite(y: pl.Expr, *xs: pl.Expr) -> pl.Expr:
 
 def fractional_power_of_negative(x: pl.Expr, y: pl.Expr) -> pl.Expr:
     """A negative base, `-inf` included, to a finite power that is not a
-    whole number: the reference's domain error for `power`. Polars computes
+    whole number: the portable profile's domain error for `power`. Polars computes
     `x ** 0.5` as `sqrt(x)`, NaN for `-inf` (IEEE's `pow` gives `+inf`), so
     the guard covers that input too (`Polars.fractional_power_of_negative`,
     `engines/polars/Sverify/Polars/Shims.lean`)."""
@@ -273,7 +273,7 @@ def int_mean(total: pl.Expr, n: pl.Expr) -> pl.Expr:
 def float_sum(values: pl.Expr) -> pl.Expr:
     """`SUM` of doubles: Polars's own order (sequential per group, pairwise
     per morsel, polars-sum-float-streaming), within the plan's bound of the
-    reference's correctly rounded sum (D25). No values give 0, which the plan's own
+    portable profile's correctly rounded sum (D25). No values give 0, which the plan's own
     shim reads as NULL (`Rel.aggShims`)."""
     return values.sum()
 
@@ -286,7 +286,7 @@ def float_avg(values: pl.Expr) -> pl.Expr:
 
 def sum_makes_nan(pos: pl.Expr, neg: pl.Expr) -> pl.Expr:
     """Do the values hold both `+∞` and `-∞`, whose sum Polars makes NaN
-    (`nan_creation`, polars-nonfinite-aggregates)? The reference raises.
+    (`nan_creation`, polars-nonfinite-aggregates)? The portable semantics raises.
     `pos` and `neg` are whether the group holds each, aggregated already
     (`sum_unexplained` reads them too)."""
     return pos & neg
@@ -323,7 +323,7 @@ def min_ignore_nan(minimum: pl.Expr, has_values: pl.Expr) -> pl.Expr:
     (`None` where every value is NaN or there are none) and whether there are
     values: Polars's `min`, which skips NaN unless every value is NaN
     (`MinIgnoreNan`, polars-min-max-nan), and with NaN the greatest double
-    (`nan_order = GREATEST`) that is the reference's `MIN`, either zero of two
+    (`nan_order = GREATEST`) that is the portable profile's `MIN`, either zero of two
     (polars-min-max-zero, `Polars.min_ignore_nan`). NULL without values."""
     return pl.when(has_values).then(minimum.fill_null(float("nan")))
 
@@ -341,7 +341,7 @@ def corr_degenerate_null(
 ) -> pl.Expr:
     """`CORR` from Polars's `corr`, the number of pairs and whether a side is
     flat (`flat_side`): NULL for fewer than two pairs or a flat side, as the
-    reference gives (D30), where Polars's own value is NaN grouped and NaN, 0
+    portable semantics gives (D30), where Polars's own value is NaN grouped and NaN, 0
     or a number ungrouped, by thread count and morsel size
     (polars-corr-degenerate-ungrouped, ruling 291); NaN where a value is NaN;
     else Polars's `corr`, at most 1 in magnitude with NaN kept (D30's clamp,
@@ -360,7 +360,7 @@ def corr_degenerate_null(
 def cov_guard(cov: pl.Expr, pairs: pl.Expr, sample: bool, has_nan: pl.Expr) -> pl.Expr:
     """`COVAR_SAMP` (`sample`) and `COVAR_POP` from Polars's `cov` and the
     number of pairs: NULL without pairs or, for a sample, with one, as the
-    reference gives; NaN where a value is NaN; else Polars's `cov`. The guard is
+    portable semantics gives; NaN where a value is NaN; else Polars's `cov`. The guard is
     `Polars.covGuard`, sound by `Polars.covGuard_covStat`."""
     none = pairs == 0
     if sample:

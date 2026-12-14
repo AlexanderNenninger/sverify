@@ -151,8 +151,8 @@ CASES: list[Case] = [
     ),
 ]
 
-#: Snowflake's profile is out of tree.
-OUT_OF_TREE = {"snowflake": "Snowflake is out of tree"}
+#: What the Snowflake writer does not run yet.
+OUT_OF_TREE = {"snowflake": "see the open coverage issues"}
 REFUSED: dict[str, dict[str, str]] = {
     # From the row to the partition's end: quadratically many values, 14
     # times the output at 10⁴ rows on Polars (`Windows.framewise`).

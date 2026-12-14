@@ -15,16 +15,18 @@ join as a plan the checker checks like any other, a range join plus
    their own match.
 
 That plan is what sverify proves. The checker reads the as-of join off the
-plan (`Rel.asofSite`), and each engine's writer runs it as the engine's own
-sorted as-of join (#3824): DuckDB's and Spark's `ASOF JOIN` and Polars's
-`join_asof` (`duckdb-asof-join`, `spark-asof-join`, `polars-join-asof`). The
-range join's pairs, each left row with every right row of its `by` group, are
-never formed. At a tie on the right an engine picks one of the tied rows; the
+plan (`Rel.asofSite`), and each engine's writer runs it in a sorted form
+(#3824): DuckDB's `ASOF JOIN` and Polars's `join_asof` (`duckdb-asof-join`,
+`polars-join-asof`), and on Spark a union of both sides and one window
+(`spark-asof-union-window`), since Spark 4.3's own `ASOF JOIN` scans a `by`
+group once per left row (`spark-asof-join-scan`, #3933). The range join's
+pairs, each left row with every right row of its `by` group, are never
+formed. At a tie on the right an engine picks one of the tied rows; the
 report already says `deterministic` is false there.
 
 No engine's as-of join takes a `tolerance`. DuckDB runs a join with one as
 the plan's range join, which skips most pairs. Polars and Spark run their
-as-of join, then the tolerance's condition on each matched pair: a left row's
+sorted form, then the tolerance's condition on each matched pair: a left row's
 latest earlier row is within the tolerance, or none is. They do so where the
 tolerance needs no check, which a bound on the `on` column gives
 (`on - tolerance` then cannot overflow; `verify` names the bound to state),

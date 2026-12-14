@@ -3,7 +3,7 @@
 # `uv sync` here makes one .venv and keeps one uv.lock for all of them
 # (docs/development.md).
 [tool.uv.workspace]
-members = ["python", "engines/duckdb", "engines/polars", "engines/spark", "engines/fabric", "dbt"]
+members = ["python", "engines/duckdb", "engines/polars", "engines/spark", "engines/fabric", "engines/snowflake", "dbt"]
 
 # The packages of this checkout, for every member. sverify's build hook runs
 # `lake build`; `SVERIFY_PREBUILT_CHECKER` links a built checker instead.
@@ -13,6 +13,7 @@ sverify-duckdb = { workspace = true }
 sverify-polars = { workspace = true }
 sverify-spark = { workspace = true }
 sverify-fabric = { workspace = true }
+sverify-snowflake = { workspace = true }
 
 # The tasks: `poe` lists them, `poe <task>` runs one, from anywhere in the
 # repository. They run in .venv and never through `uv run`: after a pyproject
@@ -240,6 +241,10 @@ help = "Summarise a coverage JSON report (`test-cov`'s) as CI's coverage job doe
 cmd = "python scripts/ci/coverage_summary.py"
 cwd = "python"
 
+[tool.poe.groups.python.tasks.check-dbt-replay-crash]
+help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
+cmd = "python python/scripts/ci/dbt_replay_crashed.py"
+
 [tool.poe.groups.replay]
 heading = "Replays and fuzzing (CI or homelab)"
 
@@ -288,6 +293,13 @@ help = "Whether an engine's Parquet writer's footer bounds bound its values, the
 cmd = "python python/scripts/probes/parquet_writer_bounds.py ${engine}"
 args = [
     { name = "engine", positional = true, required = true, help = "duckdb, polars or spark" },
+]
+
+[tool.poe.groups.bench.tasks.probe-timestamp-range]
+help = "A timestamp moved outside 0001 to 9999 and its date on an engine, the date-range facts' evidence: `poe probe-timestamp-range duckdb` (python/scripts/probes/timestamp_past_range.py; `plan` verifies one plan and runs it on each engine; Spark on homelab)"
+cmd = "python python/scripts/probes/timestamp_past_range.py ${what}"
+args = [
+    { name = "what", positional = true, required = true, help = "duckdb, polars, spark or plan" },
 ]
 
 [tool.poe.groups.bench.tasks.bench]

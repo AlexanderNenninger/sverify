@@ -1,0 +1,3 @@
+### A timestamp moved past ±(2⁶³ − 2) microseconds raises
+
+A timestamp plus or minus an interval or a count of microseconds now raises an overflow where the result is 2⁶³ − 1, −(2⁶³ − 1) or −2⁶³ microseconds from 1970, and where it subtracts −2⁶³ microseconds, as it already did past 64 bits. DuckDB, Polars and Spark give different answers at those counts. They are some 292,000 years from 1970, so an inferred precondition moves by one or two microseconds at most. The written SQL checks the new bound on Spark and DuckDB, and Polars reports its overflow issue there ([#4215](https://github.com/AlexanderNenninger/sverify/issues/4215)).

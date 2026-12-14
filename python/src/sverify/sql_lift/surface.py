@@ -1,0 +1,429 @@
+"""The SQL dialect as the lift reads it (`sverify.sql_lift`): the profiles
+(`Profile`, `PORTABLE`, `DUCKDB`), the dialect's `Surface` and the `reading`
+block that makes it current, and the helpers that read and show its text: the
+names of nodes and functions, the context column, and name normalization."""
+
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import dataclasses
+import functools
+import re
+from collections.abc import Callable, Iterator, Mapping, MutableSet, Sequence
+from typing import Any
+
+import ibis
+import sqlglot.expressions as sge
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
+
+from sverify import _functions
+
+#: DuckDB's functions SQLGlot parses as `Anonymous`, which the lift reads
+#: (`sverify_duckdb.sql.DUCKDB_SQL.known`; the areas add theirs).
+_KNOWN = {"date_part", "datepart", "prefix", "suffix"}
+
+
+#: What a refusal says where a constant is needed (#176).
+CONSTANT_FIX = "use a literal, or write each case with CASE WHEN"
+
+
+#: The (group, option) of Lean's option table each `Profile` field reads.
+_OPTIONS = {
+    "overflow": ("int.arith", "overflow"),
+    "on_division_by_zero": ("int.div", "on_division_by_zero"),
+    "min_mod_neg_one": ("int.mod", "min_mod_neg_one"),
+    "float_division_by_zero": ("fp.div", "on_division_by_zero"),
+    "domain_error": ("fp.elem", "on_domain_error"),
+    "log_zero": ("fp.log", "on_log_zero"),
+    "corr_degenerate": ("agg.stat", "stat_degenerate"),
+}
+
+
+def _reference(field: str) -> str:
+    """The portable profile's behaviour at `field`'s option: its default where a plan
+    may ask for another (`substrait-check --options`, through the snapshot)."""
+    c = _functions.choice("reference", *_OPTIONS[field])
+    (behaviour,) = c.default or c.behaviours
+    return behaviour
+
+
+@dataclasses.dataclass(frozen=True)
+class Profile:
+    """What a dialect's functions do, as data the lift reads (#231: "keep it
+    simple"). The Lean side is `Profile.reference` (`core/Sverify/Core/Profile.lean`)
+    and `Profile.duckdb` (`engines/duckdb/Sverify/DuckDB/Profile.lean`). How the
+    text reads is the dialect's `Surface`, the same under each of its profiles.
+
+    Attributes:
+        name: `"duckdb"` or `"portable"`, as `sv.sql`'s `semantics`.
+        overflow: Integer `+ - *`, negation, `//` and `sum` that leave the
+            declared width: `"ERROR"` (DuckDB, and #185's reference default).
+        on_division_by_zero: `//` and `%` by zero: `"ERROR"` (DuckDB with
+            `error_on_division_by_zero`, its default, and the portable semantics).
+        min_mod_neg_one: `MIN % -1` of integers: `"ERROR"` (DuckDB raises,
+            `duckdb-R15-int-modulus`) or `"ZERO"` (reference: the remainder,
+            0, fits).
+        float_division_by_zero: `/` by zero, which divides doubles:
+            `"ERROR"` (reference). DuckDB's `/` is the generated lift's.
+        domain_error: Elementary functions and `power` outside their domain
+            (`sqrt(-1)`, `power(-8, 1/3)`): `"NAN"` (DuckDB) or `"ERROR"`
+            (reference, #257).
+        log_zero: A logarithm of 0: `"MINUS_INFINITY"` (DuckDB) or `"ERROR"`
+            (reference).
+        corr_degenerate: `CORR` of one pair or of a side whose values are
+            all equal: `"NAN"` (DuckDB, `duckdb-corr`) or `"NULL"`
+            (reference, `corrOf`). Of no pairs it is NULL in both.
+    """
+
+    name: str
+    overflow: str = _reference("overflow")
+    on_division_by_zero: str = _reference("on_division_by_zero")
+    min_mod_neg_one: str = _reference("min_mod_neg_one")
+    float_division_by_zero: str = _reference("float_division_by_zero")
+    domain_error: str = _reference("domain_error")
+    log_zero: str = _reference("log_zero")
+    corr_degenerate: str = _reference("corr_degenerate")
+
+
+#: The reference's choices: `Profile`'s defaults.
+PORTABLE = Profile("portable")
+#: DuckDB's own value where its table leaves several: its facts
+#: (`test_duckdbs_log_of_zero_is_its_fact`). `MIN % -1` raises at 2.0.0 and
+#: gives 0 at 2.0.1 (`duckdb-int-modulus-min-neg-one`), and the table holds
+#: at both; the lift reads it as 2.0.0's error.
+_DUCKDB_OPEN = {
+    "log_zero": "MINUS_INFINITY",
+    "corr_degenerate": "NAN",
+    "min_mod_neg_one": "ERROR",
+}
+
+
+def _duckdb(field: str) -> str:
+    """DuckDB's behaviour at `field`'s option: its table's one value
+    (`Profile.duckdb`, through the snapshot), or its fact where the table
+    leaves several. Its `/` by zero keeps the portable profile's: D76 asks for a
+    nonzero divisor."""
+    if field == "float_division_by_zero":
+        return _reference(field)
+    c = _functions.choice("duckdb", *_OPTIONS[field])
+    values = c.default or c.behaviours
+    if field in _DUCKDB_OPEN:
+        behaviour = _DUCKDB_OPEN[field]
+        assert len(values) > 1 and behaviour in values, (field, c)
+        return behaviour
+    (behaviour,) = values
+    return behaviour
+
+
+#: DuckDB's choices, read from its table.
+DUCKDB = Profile("duckdb", **{f: _duckdb(f) for f in _OPTIONS})
+
+
+#: The `IS` predicates (`IS [NOT] NULL`, `IS [NOT] TRUE`, `ISNULL`, `IS [NOT]
+#: DISTINCT FROM`, …) by SQLGlot node class: looser than a comparison in
+#: DuckDB and Spark, as in SQL, and tighter in SQLGlot (SG-14).
+IS_PREDICATES = frozenset({"Is", "NullSafeEQ", "NullSafeNEQ"})
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Surface:
+    """A SQL dialect as the lift reads its text (#866): what is the same under
+    each of its profiles. A dialect's front end passes its surface to `lift`,
+    and the lift reads every dialect fact from it, never a dialect's name.
+
+    Attributes:
+        read: SQLGlot's name of the dialect, which parses, tokenizes and
+            qualifies the text and writes it back in messages.
+        title: The dialect's name in messages: `"DuckDB"`.
+        native: The profile of the dialect's own semantics, what its engine
+            computes; the other is `PORTABLE`, the portable semantics.
+        null_ordering: Where NULLs sort when a key doesn't say, as SQLGlot's
+            `NULL_ORDERING` names it (DuckDB: `"nulls_are_last"`, in both
+            directions, F2), checked against SQLGlot's dialect on every lift.
+        types: Ibis's type mapper of the dialect, which writes the inputs'
+            column types for `qualify`.
+        catalog: The catalog of a table name that has none.
+        db: The schema of a table name that has none.
+        generated: The generated lift table's semantics (`substrait-check
+            --lift-table`) by `semantics` name: the table's entries are proved
+            for this dialect only (DuckDB's: `{"duckdb": "duckdb", "portable":
+            "reference"}`). A dialect without one refuses every construct the
+            table lifts, naming `issue`.
+        checks: Run on the text and its tokens before parsing: each refuses
+            (`Unsupported`) a construct SQLGlot's tree cannot tell from another.
+        rewrites: Run on the parsed tree before the areas' `PARSE_REWRITES`.
+        known: The functions SQLGlot parses as `Anonymous` that the lift
+            reads; the areas add theirs when they are imported.
+        rules: The constructs the dialect reads, by SQLGlot node class, each
+            with the engine fact that shows what the engine computes for it
+            (ruling 288, H1); any other node of the query is refused, naming
+            `issue`. None reads every construct the lift has a rule for
+            (DuckDB's, whose evidence is the DuckDB replay).
+        syntax: The node classes that carry no meaning of their own (names,
+            aliases, parentheses, the clauses that hold the others), read
+            beside `rules`.
+        values: Whether the dialect's lift reads a construct, a SQLGlot node
+            class, at a signature: the Ibis types of the operands it reads and
+            of its result. None reads every one.
+        coerces: Whether the dialect converts a value of the first Ibis type
+            to the second where the text does not say so (C4: each such
+            coercion rests on a fact); None converts as the lift's rules do.
+        orders: Whether the dialect's facts state the order of an Ibis type,
+            which `<`, `>`, `min`, `max` and a sort key read; None orders
+            every type the lift's rules do.
+        case_sensitive: Whether the engine resolves names by their exact
+            case (Spark's profile sets `spark.sql.caseSensitive`). SQLGlot
+            resolves them case-insensitively, so a name that matches an
+            input or an alias only in another case is refused (C2).
+        loose: The predicates, by SQLGlot node class, that the dialect binds
+            looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
+            `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
+            (docs/upstream/bugs/SG-14.json). Written unparenthesised beside a
+            comparison, one is refused (`_check_predicate_precedence`).
+        decimal_measure: The type of `sum` or `avg` (the first argument) of a
+            `DECIMAL(p, s)`, as `(precision, scale)` of `(p, s)`, or None for a
+            `DOUBLE`. DuckDB's `sum` is `(38, s)` and its `avg` a `DOUBLE`;
+            Spark's are the portable profile's, `(min(38, p + 10), s)` and
+            `(min(38, p + 4), s + 4)` (`_decimals.sum_digits`, `Measure.sumDigits`;
+            `_decimals.avg_digits`). Either way the plan's `sum` raises past
+            `min(38, p + 10)` digits.
+        partial_sums: The type a dialect's `sum` or `avg` of a value of the
+            given type accumulates at, where a partial sum past it raises in
+            an order of the rows the engine chooses, with the fact that says
+            so; or None where none does (Spark's: spark-sum-int,
+            spark-sum-decimal; ruling 400). The lift adds two measures beside
+            the aggregate's own: the sums of the positive and of the negative
+            values at that type, which raise exactly where some order's
+            partial sum does (`_partial_sums`), and lists them in
+            `Lifted.partial_sums`, by which a report names their issue.
+        context: The Ibis types of the context's columns, `now` and `today`
+            (D80), where the dialect's engine fact gives `CURRENT_TIMESTAMP`
+            and `CURRENT_DATE` one value per statement or query (DuckDB's,
+            Spark's): the lift reads them from the one-row input
+            `sverify_context`, and `rules` need not name them. None refuses
+            them.
+        translations: The dialect's own rules, by SQLGlot node class, read in
+            place of the shared rule of that class: each writes the core
+            expression equal to the engine's value, with a fact behind it
+            (F370 C1 and K1: T-SQL's string `=` is `rtrim(a, ' ') = rtrim(b, ' ')`).
+            A translation may call the shared rule (`RULES`) where it doesn't
+            change the meaning.
+        issue: The issue a refusal of a construct the dialect doesn't read yet
+            names (#3499 for Spark's lift, #3016 for T-SQL's). None, the default,
+            for DuckDB's, where such a refusal is DuckDB's own: it raises on a
+            string it cannot read.
+    """
+
+    read: str
+    title: str
+    native: Profile
+    null_ordering: str
+    types: Any
+    catalog: str
+    db: str
+    generated: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    checks: tuple[Callable[[str, Sequence[Any]], None], ...] = ()
+    rewrites: tuple[Callable[[sge.Expr], sge.Expr], ...] = ()
+    known: MutableSet[str] = dataclasses.field(default_factory=set)
+    rules: Mapping[str, str] | None = None
+    syntax: frozenset[str] = frozenset()
+    values: Callable[[str, Sequence[Any], Any], bool] | None = None
+    coerces: Callable[[Any, Any], bool] | None = None
+    orders: Callable[[Any], bool] | None = None
+    case_sensitive: bool = False
+    loose: frozenset[str] = IS_PREDICATES
+    decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
+        (38, d[1]) if name == "sum" else None
+    )
+    partial_sums: Callable[[str, Any], tuple[Any, str] | None] = lambda name, t: None
+    context: Mapping[str, Any] | None = None
+    translations: Mapping[type, Callable[..., Any]] = dataclasses.field(default_factory=dict)
+    issue: int | None = None
+
+    @property
+    def profiles(self) -> dict[str, Profile]:
+        """The profiles by `semantics` name: the dialect's own and the portable semantics."""
+        return {self.native.name: self.native, PORTABLE.name: PORTABLE}
+
+    def profile(self, semantics: str) -> Profile:
+        """The profile `semantics` names.
+
+        Raises:
+            ValueError: It names none of the dialect's.
+        """
+        found = self.profiles.get(semantics)
+        if found is None:
+            raise ValueError(
+                f"semantics must be one of {', '.join(self.profiles)}, not {semantics!r}"
+            )
+        return found
+
+
+_SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
+    "sverify_sql_surface", default=None
+)
+
+#: The tables `parse` resolves names against, for the parse rewrites that need
+#: a column's name as its table declares it (`relations._unpivot`, #4076).
+PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
+    "sverify_sql_parse_schemas", default=None
+)
+
+
+def _current() -> Surface:
+    """The surface of the lift running (`reading`): the helpers that read the
+    text (`_shown`, `_normalized`, `full_name`) read it from here, as
+    `plan_json`'s builders read the plan being compiled.
+
+    Raises:
+        RuntimeError: No `reading` block is open.
+    """
+    found = _SURFACE.get()
+    if found is None:
+        raise RuntimeError("the SQL is read outside `sverify.sql_lift.reading`")
+    return found
+
+
+@contextlib.contextmanager
+def reading(s: Surface) -> Iterator[Surface]:
+    """Lift with `s` as the surface the text is read with, inside the block."""
+    token = _SURFACE.set(s)
+    try:
+        yield s
+    finally:
+        _SURFACE.reset(token)
+
+
+def _function(node: Any) -> str:
+    """A refusal's `construct` for a function: `function` and sqlglot's name for it,
+    or the name a call SQLGlot does not know was written with, lower-cased."""
+    if isinstance(node, sge.Anonymous | sge.AnonymousAggFunc):
+        return f"function {node.name.lower()}"
+    name = node.sql_name() if isinstance(node, sge.Func) else node.key
+    return f"function {name.lower()}"
+
+
+def _category(node: Any) -> str:
+    """A node's `construct`, for a refusal and for a dialect difference: its
+    function (`function corr`), else its kind in upper case (`CAST`)."""
+    return _function(node) if isinstance(node, sge.Func) else _keywords(node)
+
+
+#: SQL keywords for the sqlglot classes whose words do not read off the class name.
+_KEYWORDS = {
+    "NullSafeEQ": "IS NOT DISTINCT FROM",
+    "NullSafeNEQ": "IS DISTINCT FROM",
+    "Neg": "NEGATION",
+    "Intersect": "INTERSECT",
+    "Union": "UNION",
+}
+
+
+def _keywords(node: Any) -> str:
+    """The SQL keywords of a node that is no function: sqlglot's class name split
+    into words (`AlterTable` is `ALTER TABLE`, `GTE` stays `GTE`), where
+    `_KEYWORDS` has no spelling."""
+    name = type(node).__name__
+    words = re.findall(r"[A-Z][A-Z0-9]*(?![a-z])|[A-Z][a-z0-9]*", name)
+    return _KEYWORDS.get(name) or " ".join(words).upper()
+
+
+def full_name(table: sge.Table | str) -> tuple[str, str, str]:
+    """A table's (catalog, schema, name) as the dialect being read resolves
+    it: the defaults are its `catalog` and `db` (DuckDB's `memory` and
+    `main`), and the names are normalized."""
+    s = _current()
+    if isinstance(table, str):
+        return _full_name_of(table, s)
+    parts = (table.catalog or s.catalog, table.db or s.db, table.name)
+    c, d, n = (_normalized(p) for p in parts)
+    return c, d, n
+
+
+@functools.lru_cache(maxsize=1024)
+def _full_name_of(table: str, s: Surface) -> tuple[str, str, str]:
+    """`full_name` of a table named by text, an input's key, while `s` is
+    read: parsed once per key and surface, where it was parsed in every lift."""
+    return full_name(sge.to_table(table, dialect=s.read))
+
+
+#: The one-row input that holds the run's environment values (D80). Its name
+#: has no dot: the checker's written plan reads a dotted name as a qualified one.
+CONTEXT = "sverify_context"
+
+
+def context_schema(columns: Mapping[str, Any]) -> ibis.Schema:
+    """The context's schema from its columns' types, each non-null: a run binds
+    every column to a value, and the engines' facts give one value per query
+    (ruling 391, M5)."""
+    return ibis.schema({c: ibis.dtype(t).copy(nullable=False) for c, t in columns.items()})
+
+
+#: The words of the functions the context stands for (`context_column`), in
+#: DuckDB's and Spark's SQL: a query without them reads no context.
+CONTEXT_WORDS = re.compile(r"\b(now|today|curdate|current_timestamp|current_date)\b", re.IGNORECASE)
+
+
+def context_column(node: sge.Expr) -> str | None:
+    """The context column `node` reads: `CURRENT_TIMESTAMP` and `now()` read
+    `now`, `CURRENT_DATE` and `today()` `today` (ruling 386, K1). A precision
+    (`CURRENT_TIMESTAMP(3)`) or another spelling reads none."""
+    # SQLGlot reads DuckDB's `today()` as `CurrentDate`, like `CURRENT_DATE`,
+    # and `now()` as an `Anonymous` call; `CURRENT_TIMESTAMP(3)` keeps its
+    # precision in `args`.
+    if isinstance(node, sge.CurrentTimestamp | sge.CurrentDate) and not node.args:
+        return "now" if isinstance(node, sge.CurrentTimestamp) else "today"
+    if isinstance(node, sge.Anonymous) and node.name.lower() == "now" and not node.expressions:
+        return "now"
+    return None
+
+
+def _from_context(node: sge.Expr) -> sge.Expr:
+    """A context function as a scalar subquery of the context, which reads
+    its one row wherever the function stands: in a filter, an aggregate's
+    select list or a subquery alike. It is `max` of the column, an aggregate
+    without groups, which the checker knows has one row; the context's one
+    row makes it the value (`LIMIT 1` would leave the row open)."""
+    col = context_column(node)
+    if col is None:
+        return node
+    read = sge.select(sge.Max(this=sge.column(col))).from_(sge.table_(CONTEXT))
+    sub = sge.Subquery(this=read)
+    sub.meta[CONTEXT] = node  # what a message shows (`_sql`)
+    return sub
+
+
+def _as_written(node: sge.Expr) -> sge.Expr:
+    """A context read as the function the query wrote (`_from_context`)."""
+    return node.meta.get(CONTEXT, node) if isinstance(node, sge.Subquery) else node
+
+
+def _sql(node: sge.Expr) -> str:
+    """`node` written in the dialect being read, for a message, with each
+    context read as the function the query wrote: a node inside one, too."""
+    up: sge.Expr | None = node
+    while up is not None:
+        if isinstance(up, sge.Subquery) and CONTEXT in up.meta:
+            return up.meta[CONTEXT].sql(_current().read)
+        up = up.parent
+    if any(isinstance(n, sge.Subquery) and CONTEXT in n.meta for n in node.walk()):
+        node = node.transform(_as_written)
+    return node.sql(_current().read)
+
+
+def _shown(node: sge.Expr) -> str:
+    text = _sql(node)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def _normalized(name: str) -> str:
+    """A table or column name as `qualify` normalizes it in the dialect being
+    read: DuckDB's names are case-insensitive."""
+    return _normalized_in(name, _current().read)
+
+
+@functools.cache
+def _normalized_in(name: str, dialect: str) -> str:
+    """`_normalized`, once per name and dialect: a scan reads every column's."""
+    return normalize_identifiers(sge.to_identifier(name), dialect=dialect).name

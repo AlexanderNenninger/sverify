@@ -108,7 +108,7 @@ def _instant_to_calendar(x: Exprs, op: Any) -> Callable[..., Json]:
 def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     """A cast. To a second or millisecond timestamp it converts to the target's
     microsecond type first (a time zone included, D53) and then floors with
-    `date_trunc`, whatever the source: the reference's timestamps count
+    `date_trunc`, whatever the source: the portable profile's timestamps count
     microseconds (D61). Ibis on DuckDB keeps or rounds the finer part: D74
     row 4."""
     to, narrow = op.to, None

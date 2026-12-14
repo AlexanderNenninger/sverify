@@ -92,10 +92,10 @@ def to_sql(
         deterministic: Promise that windows have no ties on their PARTITION
             BY and ORDER BY columns (`Report.deterministic`). Default: False.
         finite: Write the check that finite doubles do not overflow to
-            `±∞`, the reference's precondition (#575). Default: True; False
+            `±∞`, the portable profile's precondition (#575). Default: True; False
             for a plan verified with `semantics="duckdb"`.
-        rows: `"multiset"` leaves the order of rows open where the reference
-            does; `"sequence"` writes the reference's order. Default: what the
+        rows: `"multiset"` leaves the order of rows open where the portable semantics
+            does; `"sequence"` writes the portable profile's order. Default: what the
             engine's runner writes.
 
     Returns:

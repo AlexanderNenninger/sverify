@@ -16,13 +16,14 @@ sort orders its result.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
 import re
 import sys
 import weakref
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -47,7 +48,8 @@ if TYPE_CHECKING:
 #: `to_sql` writes for date arithmetic (one 51 kB query of
 #: `tests/test_backends.py`) left about 740 MB of a 1 GB driver heap in it,
 #: and later queries failed with `AGGREGATE_OUT_OF_MEMORY` or could not
-#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB.
+#: broadcast. Flushing it at 10 % of the heap keeps it near 100 MB
+#: (spark-exec-parser-cache).
 LOCAL_CONF: dict[str, str] = {
     "spark.ui.enabled": "false",
     "spark.sql.shuffle.partitions": "2",
@@ -215,6 +217,31 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
             held[name] = table
 
 
+#: Arrow tables of more bytes than this reach Spark as rows its executors build,
+#: not as a relation the driver holds (#4117, ruling 450). The optimizer
+#: evaluates a projection over a driver-held relation on the driver
+#: (`ConvertToLocalRelation`), where two tables of a million rows exhaust its
+#: default heap. Smaller tables stay driver-held, Spark's folded path in
+#: `facts/README.md`; Spark's own threshold is 48 MB.
+LOCAL_RELATION_BYTES = 1 << 20
+
+
+@contextlib.contextmanager
+def setting(spark: SparkSession, key: str, value: str) -> Iterator[None]:
+    """The session's setting `key` at `value` for the block, then as it was, also
+    when the block raises. The session is shared: a query that runs at the same
+    time sees the setting too."""
+    before = spark.conf.get(key, None)
+    spark.conf.set(key, value)
+    try:
+        yield
+    finally:
+        if before is None:
+            spark.conf.unset(key)
+        else:
+            spark.conf.set(key, before)
+
+
 def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     """An Arrow table as a `DataFrame` of `spark_type` columns. The frame
     holds the rows only as long as something refers to it: no view names it."""
@@ -222,7 +249,10 @@ def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     target = pa.schema([pa.field(f.name, arrow_type(f.type)) for f in table.schema])
     # One chunk: `createDataFrame` of a table with an empty chunk loses the
     # rows after it (SP-8).
-    return spark.createDataFrame(table.cast(target).combine_chunks(), schema)
+    data = table.cast(target).combine_chunks()
+    key = "spark.sql.execution.arrow.localRelationThreshold"
+    with setting(spark, key, str(LOCAL_RELATION_BYTES)):
+        return spark.createDataFrame(data, schema)
 
 
 def run(
@@ -252,11 +282,11 @@ def run(
             `deterministic` says), so windows run without a row-order
             tiebreak (see `sverify.engines.plan.to_sql`). Default False.
         finite: Check that no operation on finite doubles gives `±∞`, the
-            reference's precondition (#575); False for a plan verified
+            portable profile's precondition (#575); False for a plan verified
             under a profile that allows `±∞`, as Spark's does. Default True.
         issue_free: The plan's report found no runtime error in it, and
             its preconditions were checked on these tables: an as-of
-            join with a tolerance is then written as `ASOF JOIN` and a
+            join with a tolerance is then written as the as-of join and a
             condition on the matched pair (`Dialect.issue_free`).
             Default False.
 
@@ -321,10 +351,6 @@ def check_time_type(plan: str | dict, spark: Any) -> None:
     )
 
 
-#: The setting a plan with an as-of join needs (spark-asof-join, ruling 424).
-ASOF_JOIN = "spark.sql.join.asofJoin.enabled"
-
-
 def _condition(e: BaseException) -> str | None:
     """The error condition of a Spark exception (`getCondition`, `getErrorClass`
     before PySpark 4), None for an exception without one."""
@@ -336,20 +362,10 @@ def parse_sql(spark: Any, sql: str) -> Any:
     """`spark.sql(sql)` for SQL that sverify wrote. Spark's parser refuses a
     deeply nested statement with `FAILED_TO_PARSE_TOO_COMPLEX` (SQLSTATE 54001);
     that is `Unsupported`, with the size of the statement the user never wrote
-    (the fact `spark-exec-parser-depth`). So is an as-of join on a session
-    without `spark.sql.join.asofJoin.enabled`, which Spark 4.3 refuses to
-    parse (`UNSUPPORTED_FEATURE.ASOF_JOIN`, spark-asof-join): sverify's own
-    session sets it (`SPARK_CONF`), and a caller's session is left as it is.
-    Any other error passes through."""
+    (the fact `spark-exec-parser-depth`). Any other error passes through."""
     try:
         return spark.sql(sql)
     except Exception as e:
-        if _condition(e) == "UNSUPPORTED_FEATURE.ASOF_JOIN":
-            raise Unsupported(
-                f"this plan has an as-of join, which Spark {spark.version} reads only with "
-                f"{ASOF_JOIN} on (spark-asof-join): turn it on with "
-                f'`spark.conf.set("{ASOF_JOIN}", "true")`, or {DUCKDB_ONLY}'
-            ) from e
         if _condition(e) != "FAILED_TO_PARSE_TOO_COMPLEX":
             raise
         raise Unsupported(

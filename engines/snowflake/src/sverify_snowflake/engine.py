@@ -106,7 +106,7 @@ def sql_type(t: pa.DataType) -> str:
 
 
 def literal(v: Any, t: pa.DataType) -> str:
-    from sverify.sql.snowflake import SNOWFLAKE as d
+    from sverify_snowflake.dialect import SNOWFLAKE as d
 
     if v is None:
         return "NULL"
@@ -200,7 +200,7 @@ def run(
     temporary tables of the plan's names. `conn` is a `snowflake.connector`
     connection; default `connection()`."""
     from sverify.sql.core import to_sql
-    from sverify.sql.snowflake import SNOWFLAKE
+    from sverify_snowflake.dialect import SNOWFLAKE
 
     sql = to_sql(plan, SNOWFLAKE, deterministic=deterministic, finite=finite)
     cur = (conn or connection()).cursor()

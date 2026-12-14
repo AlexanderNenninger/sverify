@@ -353,7 +353,7 @@ def backends(
     con: eng.Connection, written: str, tables: dict[str, pa.Table], spark: bool
 ) -> dict[str, tuple[str, Rows | None]]:
     from sverify_polars import engine as polars_engine
-    from sverify.sql.snowflake import SNOWFLAKE
+    from sverify_snowflake.dialect import SNOWFLAKE
 
     out: dict[str, tuple[str, Rows | None]] = {}
     for engine in eng.ENGINES:

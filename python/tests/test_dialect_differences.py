@@ -16,7 +16,7 @@ from _repo import needs_repo
 from sverify import _dialect
 from sverify._unsupported import UnsupportedError
 from sverify.report import Report
-from sverify.sql_lift._base import DUCKDB, PORTABLE
+from sverify.sql_lift.surface import DUCKDB, PORTABLE
 from sverify_duckdb.sql import lift_duckdb as lift
 
 SCHEMA = {"t": ibis.schema({"x": "float64", "d": "decimal(10,2)", "y": "float64"})}
@@ -200,8 +200,8 @@ def test_an_ibis_transformation_lists_nothing() -> None:
 
 @needs_repo
 def test_the_docs_name_each_key() -> None:
-    text = (Path(__file__).parent.parent.parent / "docs" / "reference-semantics.md").read_text()
-    section = text.split("## DuckDB SQL under the reference", 1)[1].split("\n## ", 1)[0]
+    text = (Path(__file__).parent.parent.parent / "docs" / "portable-semantics.md").read_text()
+    section = text.split("## DuckDB SQL under the portable semantics", 1)[1].split("\n## ", 1)[0]
     for key in _dialect.TABLE:
         assert f"`{key}`" in section, key
 

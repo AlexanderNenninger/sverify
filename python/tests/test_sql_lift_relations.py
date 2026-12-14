@@ -746,7 +746,7 @@ def test_the_star_chain_rule_matches_duckdb():
     import sqlglot as sg
     from sqlglot.optimizer.qualify import qualify
 
-    from sverify.sql_lift._base import _star_chain_kept
+    from sverify.sql_lift.parse import _star_chain_kept
 
     con = _keys_duckdb()
     schema: dict[str, object] = {t: dict.fromkeys(list(s), "int") for t, s in _KEYS.items()}

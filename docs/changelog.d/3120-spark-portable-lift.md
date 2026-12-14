@@ -1,1 +1,0 @@
-- Spark SQL lifts arithmetic of doubles, `CAST(DOUBLE AS BIGINT)` and `sum` and `avg` of doubles under `semantics="portable"` too, through a table proved under the reference that gives Spark's value wherever it gives one (#3120).

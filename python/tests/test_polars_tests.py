@@ -87,6 +87,17 @@ def test_the_model_the_engine_and_polars_agree(lf: pl.LazyFrame) -> None:
     assert replay.replay_collect(_plan(lf), lf.collect()) == {"outcome": "agree"}
 
 
+def test_nanosecond_timestamps_are_compared_as_nanoseconds() -> None:
+    """A nanosecond column's cells, and a list's, are counts of nanoseconds, as
+    the checker gives them (ruling 457), not microseconds (#4077)."""
+    ns = pl.DataFrame(
+        {"t": [1_500, 2_000_000_001], "l": [[1_500, None], [7]], "k": [1, 2]},
+        schema={"t": pl.Datetime("ns"), "l": pl.List(pl.Datetime("ns")), "k": pl.Int64},
+    )
+    lf = ns.lazy().filter(pl.col("k") > 0)
+    assert replay.replay_collect(_plan(lf), lf.collect()) == {"outcome": "agree"}
+
+
 def test_another_result_than_polarss_is_found() -> None:
     """The comparison is not vacuous: rows Polars did not give, or its rows in
     another order under a sort, leave the collect unattributed."""

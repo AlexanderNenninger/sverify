@@ -144,7 +144,7 @@ def test_sql_takes_tables_not_nodes():
 
 
 def test_sv_sql_stays_the_function():
-    import sverify.sql.snowflake  # noqa: F401
+    pytest.importorskip("sverify_snowflake.dialect")
 
     assert callable(sv.sql)
 

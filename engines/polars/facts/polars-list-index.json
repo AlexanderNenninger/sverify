@@ -24,7 +24,7 @@
     "The `list.get` docs say an out-of-range index returns None, and the default raises: PL-12.",
     "No upstream test pins the default `null_on_oob=False`; it may change between versions."
   ],
-  "reference": "`list_extract(l, i)` (reference-semantics.md, Nested) counts from 1, as DuckDB's does.",
+  "reference": "`list_extract(l, i)` (portable-semantics.md, Nested) counts from 1, as DuckDB's does.",
   "status": "open",
   "evidence": "probe",
   "provenance": [

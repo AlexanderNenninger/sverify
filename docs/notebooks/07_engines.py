@@ -98,7 +98,7 @@ def _(mo):
     engine. The plan's class on that engine is one of these
     ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)):
 
-    - `exact`: every result the engine's model can give, the reference
+    - `exact`: every result the engine's model can give, the portable semantics
       allows;
     - `observed`;
     - `shim`: the plan is rewritten first, by a fix whose lowering is
@@ -157,7 +157,7 @@ def _(SPARK, mo):
         else "Polars"
     )
     mo.md(f"""
-    DuckDB gives what the reference gives, `exact`. {"Polars and Spark need a shim" if SPARK else "Polars needs a shim"}:
+    DuckDB gives what the portable semantics gives, `exact`. {"Polars and Spark need a shim" if SPARK else "Polars needs a shim"}:
     {_spark} writes the sum of no rows as NULL. Each shim carries its own
     proof or test evidence, and the route says which.
 

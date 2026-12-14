@@ -60,17 +60,17 @@ CASES: list[Case] = [
 
 #: Snowflake's case mapping is recorded privately (D51): its writer runs `UPPER` and
 #: `LOWER` on literals only until the private fact shows the table.
-CASE_MAPPING = {"snowflake": "case mapping is recorded privately"}
+CASE_MAPPING = {"snowflake": "case mapping is not stated"}
 
 REFUSED: dict[str, dict[str, str]] = {
     "upper": CASE_MAPPING,
     "capitalize": CASE_MAPPING,
-    "re_extract": {"snowflake": "Snowflake is out of tree"},
-    "re_replace": {"snowflake": "Snowflake is out of tree"},
+    "re_extract": {"snowflake": "see the open coverage issues"},
+    "re_replace": {"snowflake": "see the open coverage issues"},
     # Polars has no digests (polars-string-functions-missing).
     "hexdigest": {
         "polars": "polars-string-functions-missing",
-        "snowflake": "Snowflake is out of tree",
+        "snowflake": "see the open coverage issues",
     },
     # Polars has no levenshtein (#1270).
     "levenshtein": {"polars": "polars-string-functions-missing"},

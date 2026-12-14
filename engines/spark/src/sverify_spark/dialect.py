@@ -34,7 +34,7 @@ result is the Lean value, checked on a local Spark session by
   a cast between the two keeps the microseconds. Intervals are `INTERVAL DAY TO
   SECOND`, microseconds like Lean. `extract(SECOND …)` is a decimal with the
   microseconds; `WEEK` is ISO, and `dayofweek` counts from Sunday = 1. Spark
-  holds timestamps beyond the reference's (years 0 and +10000), so the
+  holds timestamps beyond the portable profile's (years 0 and +10000), so the
   writer raises outside 0001-01-01 to 9999-12-31 before `date_part` (D32).
 * **Strings**: string literals take backslash escapes (with
   `spark.sql.parser.escapedStringLiterals` off), so backslashes are
@@ -47,12 +47,12 @@ result is the Lean value, checked on a local Spark session by
   JVM's default locale, and raise on the scalars the engines map differently (D51);
   patterns with `\\d`, `\\w` or `\\s` raise on non-ASCII text, where Java's tables
   differ from Rust's (#70).
-* **Decimals** (#27) follow the reference's types, which are Spark's own
+* **Decimals** (#27) follow the portable profile's types, which are Spark's own
   (`DecimalPrecision`) up to 38 digits; past them Spark cuts the scale to no
   less than 6 (`spark.sql.decimalOperations.allowPrecisionLoss`), so a sum
   or product whose type would pass 38 digits at a scale above 6 is refused.
   A smaller scale rounds half away from zero (`ROUND_HALF_UP`), as the
-  reference does. `-x` rounds past 34 significant digits (SP-1), so a
+  portable semantics does. `-x` rounds past 34 significant digits (SP-1), so a
   negation of more than 34 digits is `0 - x`, exact up to scale 6 at 38
   digits, and refused past it. A double goes to a decimal as
   `round(x · 10ˢ)` in doubles, through `BIGINT`, since Spark reads a double
@@ -65,7 +65,7 @@ result is the Lean value, checked on a local Spark session by
   ties and the rows of a FETCH are open, as `Rel.Allowed` leaves them, and
   the plan runs.
   A `SUM` or `AVG` of doubles is Spark's own, within the plan's bound of the
-  reference's correctly rounded sum (D25, `float_sum`).
+  portable profile's correctly rounded sum (D25, `float_sum`).
 * **Identifiers** are quoted with backticks; `spark.sql.caseSensitive` keeps
   `a` and `A` apart.
 """
@@ -107,12 +107,12 @@ _SPACE = "\\t\\n\\f\\r "
 
 _REPEATED_EMPTY = (
     "the regular expression {!r} repeats a group that can match '' and holds a capture: "
-    "Spark captures one more, empty, iteration than the reference (spark-regex)"
+    "Spark captures one more, empty, iteration than the portable semantics (spark-regex)"
 )
 
 
 def _empty_shapes(p: str) -> tuple[bool, bool]:
-    """Whether the reference's pattern `p` can match `''`, and whether a group
+    """Whether the portable profile's pattern `p` can match `''`, and whether a group
     that can match `''` and holds a capture is repeated (`*`, `+`, `{…}`).
     Java differs from RE2 on both: it does not skip an empty match right
     after a match in a global replace, and it repeats a group once more
@@ -180,7 +180,7 @@ def _empty_shapes(p: str) -> tuple[bool, bool]:
 
 
 def java_regex(p: str) -> str:
-    """The reference's pattern (`Text.simpleRegex`, RE2's meaning) as a
+    """The portable profile's pattern (`Text.simpleRegex`, RE2's meaning) as a
     `java.util.regex` pattern that matches as RE2 does on ASCII text
     (spark-regex): `.` stops only at `\\n` (Java's also at `\\r`), `$` is the
     end of the text (Java's also before a final `\\n`), and `\\s` is
@@ -224,7 +224,7 @@ def java_regex(p: str) -> str:
 
 
 def java_rewrite(r: str, shift: int = 0, after_ref: bool = False) -> str:
-    """The reference's replacement (`Text.rewriteOk`: `\\0` … `\\9` are groups,
+    """The portable profile's replacement (`Text.rewriteOk`: `\\0` … `\\9` are groups,
     `\\\\` a backslash) as Java's, which names group `k` `$k`, reads as many
     digits after `$` as name a group, and escapes `$` and `\\` with `\\`.
     Group `k` is Java's `k + shift`; a digit right after a reference, or
@@ -270,10 +270,6 @@ SPARK_CONF: dict[str, str] = {
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
     "spark.sql.timeType.enabled": "true",
-    # The as-of join: off by default at 4.3, Spark refuses `ASOF JOIN` without
-    # it (spark-asof-join, ruling 424). A plan without one reads nothing it
-    # changes (spark-exec-settings, F287).
-    "spark.sql.join.asofJoin.enabled": "true",
     # A scan read by Parquet field id (Iceberg, Delta's column mapping by id):
     # only a read whose schema carries `parquet.field.id` changes. Spark reads it
     # from the session, not from a reader's options (#3684).
@@ -335,7 +331,9 @@ class SparkDialect(Dialect):
     orders_text: bool = True
     # NaN equals NaN and sorts above `+inf` (spark-nan-order, spark-nan-equality).
     nan_orders: ClassVar[bool] = True
-    # `ASOF JOIN`, a sort-merge join of its own (spark-asof-join).
+    # An as-of join as a union of both sides and one window: one sort, where
+    # Spark 4.3's own `ASOF JOIN` scans a key group once per left row
+    # (spark-asof-union-window, spark-asof-join-scan; ruling 440).
     native_asof: ClassVar[bool] = True
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
@@ -366,12 +364,58 @@ class SparkDialect(Dialect):
         eqs: Sequence[tuple[str, str]],
         on: tuple[str, str],
         outer: bool,
+        *,
+        aliases: tuple[str, str],
+        kinds: Sequence[Kind],
     ) -> str:
-        # The keys go into `ON`, and nothing else: a further conjunct there
-        # makes the join look back past the latest row (spark-asof-join).
-        cond = f" ON {' AND '.join(f'{a} = {b}' for a, b in eqs)}" if eqs else ""
-        kind = "LEFT ASOF JOIN" if outer else "ASOF JOIN"
-        return f"{left} {kind} {right} MATCH_CONDITION ({on[0]} >= {on[1]}){cond}"
+        """The join as one sort (spark-asof-union-window, ruling 440): a
+        derived table under the left alias that holds the left side's columns
+        and, as a struct named by the right alias, the matched right row.
+
+        Both sides go into one relation, each row whole in a struct of its
+        side beside its keys and its `on` value. A window per key group,
+        ordered by `on` with the right rows first at equal values, gives each
+        left row the last right row before it:
+
+        * a right row with a NULL key or a NULL `on` is left out, and a left
+          row with a NULL key meets no right row in its group;
+        * a left row with a NULL `on` sorts first and so matches nothing;
+        * the frame up to the left row holds the right rows of its keys at or
+          before its `on`, and the last of them is the latest. At equal `on`
+          values it is one of the tied rows;
+        * a left row without a match has a NULL struct, so each of its right
+          columns reads NULL, and an inner join keeps the rows whose struct
+          is not NULL.
+
+        The union coerces no column (ruling 440, W2): the keys and `on` are
+        cast on both sides to the type of the kind they are compared at, and
+        each side's rows travel in a struct of their own, beside an untyped
+        NULL that takes the other struct's type as it is."""
+        la, ra = aliases
+        q = self.quote
+        side, lrow, rrow, match = q("_asof_side"), q("_asof_l"), q("_asof_r"), q("_asof_m")
+        names = [q(f"_asof_k{i}") for i in range(len(eqs))] + [q("_asof_on")]
+        pairs = [*eqs, on]
+        lcols = "".join(
+            f"{self.cast(a, k)} AS {n}, " for (a, _), k, n in zip(pairs, kinds, names, strict=True)
+        )
+        rcols = "".join(
+            f"{self.cast(b, k)} AS {n}, " for (_, b), k, n in zip(pairs, kinds, names, strict=True)
+        )
+        usable = " AND ".join(f"{b} IS NOT NULL" for _, b in pairs)
+        over = self.over_frame(
+            names[:-1],
+            [f"{names[-1]} ASC NULLS FIRST", f"{side} ASC"],
+            "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW",
+        )
+        both = (
+            f"SELECT 1 AS {side}, {lcols}struct({la}.*) AS {lrow}, NULL AS {rrow} FROM {left} "
+            f"UNION ALL SELECT 0 AS {side}, {rcols}NULL AS {lrow}, struct({ra}.*) AS {rrow} "
+            f"FROM {right} WHERE {usable}"
+        )
+        matched = f"SELECT {side}, {lrow}, last_value({rrow}, true) {over} AS {match} FROM ({both})"
+        keep = f"{side} = 1" + ("" if outer else f" AND {match} IS NOT NULL")
+        return f"(SELECT {lrow}.*, {match} AS {ra} FROM ({matched}) WHERE {keep}) AS {la}"
 
     def union_all(self, *branches: str) -> str:
         if len(branches) <= self.union_width:
@@ -906,7 +950,7 @@ class SparkDialect(Dialect):
         if every and empty:
             raise self.to_duckdb(
                 f"regexp_replace(…, 'g') with {pattern!r}, which can match '': Spark "
-                "replaces an empty match right after a match, which the reference skips "
+                "replaces an empty match right after a match, which the portable semantics skips "
                 "(spark-regex)"
             )
         p = java_regex(pattern)

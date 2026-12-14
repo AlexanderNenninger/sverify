@@ -25,9 +25,9 @@ name. DuckDB's text reads the
 same in both modes (`engines/duckdb/facts/`, F1–F3): `/` divides as doubles,
 `//` divides integers, NULLs sort last, an integer literal has the narrowest
 type that holds it, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
-what the functions then do where DuckDB and the reference (#185, #209) differ:
+what the functions then do where DuckDB and the portable semantics (#185, #209) differ:
 
-* `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the reference gives a
+* `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the portable semantics gives a
   value (D54, as amended). A double `/` by a zero requires a nonzero divisor, as
   under the default semantics (D76, U-2026-11-29-d76-division-nonzero), where
   DuckDB gives `±inf`; `∞ / ∞` is NaN (`on_division_by_zero: IEEE`). The plan
@@ -38,14 +38,14 @@ what the functions then do where DuckDB and the reference (#185, #209) differ:
   means what DuckDB computes, NaN and ±inf included, on the inputs the
   precondition admits (`DuckFn.excepted`); the other rules are written by hand,
   pending generation.
-* `semantics="portable"` (`PORTABLE`): sverify's reference profile. A double `/`
+* `semantics="portable"` (`PORTABLE`): sverify's portable profile. A double `/`
   by zero raises (`ERROR`, decided on #185). A cast of a double or decimal
   to an integer is refused, with the spellings that mean the same under both
   semantics (`CAST(round(x) AS BIGINT)`): DuckDB's cast rounds and the
-  reference's (R9, decided on #209) truncates, and the lift refines the
+  portable profile's (R9, decided on #209) truncates, and the lift refines the
   dialect (D54). The written SQL is guarded where DuckDB differs.
 
-`docs/reference-semantics.md`, section "What the SQL lift reads", lists what
+`docs/portable-semantics.md`, section "What the SQL lift reads", lists what
 the lift reads and the refusals that name an exit. Anything else, unknown
 functions (`Anonymous`) included, raises `Unsupported` saying what.
 """
@@ -55,26 +55,19 @@ import importlib
 from sverify.plan_json import SqlUnsupported, literal
 
 # Re-exported: what other modules, tests and tools import from `sverify.sql_lift`.
-from sverify.sql_lift._base import (  # noqa: F401
+from sverify.profiles import Lifted  # noqa: F401
+from sverify.sql_lift._base import lift  # noqa: F401
+from sverify.sql_lift.parse import expand_table_shorthand, parse  # noqa: F401
+from sverify.sql_lift.surface import (  # noqa: F401
     DUCKDB,
     IS_PREDICATES,
     PORTABLE,
-    RULES,
-    E,
-    Lifted,
-    LiftTable,
     Profile,
     Surface,
-    expand_table_shorthand,
-    fn,
     full_name,
-    lift,
-    lift_table,
-    parse,
-    read_once,
     reading,
-    register,
 )
+from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_once, register  # noqa: F401
 
 # The front-end's toolkit beside the lift itself: what a dialect's
 # translations (`Surface.translations`) build with. `E` is a lifted
@@ -110,5 +103,5 @@ for _area in AREAS:
 # or without the raise at `MIN % -1`, a number as DuckDB types it, and the
 # options of exact arithmetic and an elementary function as the generated
 # table lifts it.
-from sverify.sql_lift._base import _option, _overflow  # noqa: E402, F401
 from sverify.sql_lift.core import _number, generated_elementary, modulus  # noqa: E402, F401
+from sverify.sql_lift.toolkit import _option, _overflow  # noqa: E402, F401

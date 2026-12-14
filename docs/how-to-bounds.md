@@ -25,7 +25,7 @@ negation, `abs` and timestamp truncation. For each, it works out the range
 each input column must stay in. By default the plan is not proved until you
 declare the bound. The report says where the bound came from and how to fix
 the plan
-([why inferred preconditions are errors](reference-semantics.md#errors)):
+([why inferred preconditions are errors](portable-semantics.md#errors)):
 
 ```python
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.twice >= 0])
@@ -89,7 +89,7 @@ build on it like on any other precondition of a source.
   `(ts + ibis.interval(days=1)).truncate("M")` needs
   `_.ts < datetime(9999, 1, 1)`. A DATE or TIMESTAMP column lies in
   0001-01-01 to 9999-12-31 by its type, and reading one outside fails
-  ([calendar functions](reference-semantics.md#temporal)). So a column read
+  ([calendar functions](portable-semantics.md#temporal)). So a column read
   needs no bound.
 * Other runtime errors get preconditions the same way:
 

@@ -113,7 +113,7 @@ Where several ranges would do, the report shows one of them. For
   conditions by the parameter, `requires={"orders": [...], threshold: [_ > 0]}`,
   where `_` is the parameter. Such a condition reads parameters only
   (`lo <= hi`), and each run checks it on the binding
-  ([parameters](reference-semantics.md#parameters)).
+  ([parameters](portable-semantics.md#parameters)).
 * Preconditions describe data that comes from outside. On a source,
   sverify checks them on the data when the node is first refreshed and then
   on each batch (`PreconditionError`), or proves them from the table's
@@ -205,11 +205,14 @@ Where several ranges would do, the report shows one of them. For
   says every non-NULL `cust` occurs in `customers.id` (checked on the data,
   like `unique`). `to` also takes a pair of names, `("customers", "id")`.
   Nothing proves a foreign key in `ensures`, so it stays an assumption.
-  With it, a `LEFT JOIN` from `cust` to a per-key aggregate of `customers`
-  gives every left row a match. The aggregate's columns then stay as
+  With it, and with `cust` known to be non-NULL (a non-nullable column, or
+  `'"cust" IS NOT NULL'` in `requires`), a `LEFT JOIN` from `cust` to a
+  per-key aggregate of `customers` gives every left row a match. A row whose
+  `cust` is NULL passes the foreign key and gets NULLs from the join, so
+  without that the step isn't taken. The aggregate's columns then stay as
   non-NULL as they are on their own, as for a `SUM` of a non-NULL column
   over a group. The report says "left join on a foreign key", and the step
-  is conditional on the reference. Without the foreign key, the column stays
+  is conditional on the portable semantics. Without the foreign key, the column stays
   unproved, and the report proposes the `sv.references` that would prove it.
 
 * _Windows:_ `LAG`, `LEAD` and `ROW_NUMBER` over `PARTITION BY … ORDER BY`.
@@ -217,23 +220,27 @@ Where several ranges would do, the report shows one of them. For
   `verify` proves the postconditions that hold for every order of the ties,
   and `report.deterministic` is `False`. `str(report)` names the window, and
   `report.ties` names the key that would close it
-  ([tie order](reference-semantics.md#tie-order-and-determinism)).
+  ([tie order](portable-semantics.md#tie-order-and-determinism)).
   A key on the partition and order columns makes the order total. Facts
   such as `prev_ts < ts` need a total order, and so does a rerun that must
   give the same rows.
 
 * _ASOF joins:_ `sv.asof_join(left, right, on="ts", by="device",
-  tolerance=...)` matches each row with the latest earlier row of the other
-  table. It is built from a range join and `ROW_NUMBER`, and the checker
-  checks it like any plan. Each engine runs it as its own sorted as-of join
-  ([duckdb-asof-join](../engines/duckdb/facts/duckdb-asof-join.json),
-  [polars-join-asof](../engines/polars/facts/polars-join-asof.json),
-  [spark-asof-join](../engines/spark/facts/spark-asof-join.json)).
+  tolerance=...)` matches each row with the latest row of the other table
+  at or before it, so a row at the same time matches
+  ([`asof.py`](../python/src/sverify/asof.py)). It is built from a range join and `ROW_NUMBER`, and the checker
+  checks it like any plan. Each engine runs it in one sorted pass: DuckDB as
+  its `ASOF JOIN`
+  ([duckdb-asof-join](../engines/duckdb/facts/duckdb-asof-join.json)), Polars
+  as `join_asof`
+  ([polars-join-asof](../engines/polars/facts/polars-join-asof.json)), and
+  Spark as a union and a window
+  ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
 
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
   engines compare them, with one zero and one NaN above every number
-  ([Overrides](reference-semantics.md#overrides)).
+  ([Overrides](portable-semantics.md#overrides)).
 
 * _Rounding:_ sums and means of doubles round once. Their signs are exact,
   and a mean of values in `[0, 100]` is in `[0, 100]`. With a row cap in `requires`,

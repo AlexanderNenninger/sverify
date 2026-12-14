@@ -1,0 +1,19 @@
+{
+  "id": "F446",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#3993: the loose reading of a left join keeps no fact from its condition, for every engine, as it keeps none of an inner join's. It is put to the maintainer as D81 and built as the loose reading as a cover by construction (P2, #4019). The 0.11 tag is not blocked by it.",
+  "issues": [
+    3993,
+    4019,
+    3775
+  ],
+  "amends": [
+    "F442",
+    "F443"
+  ],
+  "source": "fable-ruling-446-3993-left-join-on-facts.md",
+  "note": "Asked after #3993's probe, as relayed: on Spark 4.3 with ANSI on, a `LEFT JOIN` whose `WHERE` reads only the right side raises on a row the join's condition rejects, since Spark turns the join into an inner join and pushes the `WHERE` below it. By Spark's own contract that is no bug, so it is an engine fact. A rule kept for some engines only would put an engine's optimizer into the reference's raise set. The report on main is right about the reference, which evaluates the condition first; one engine raises where the report lists nothing, and that is in 0.10.1 already. Asked directly, the maintainer answered 'Census first' on 2026-12-13. The census, by the d50e session on a throwaway build (draft #4115, not merged) that removed the facts from both the loose and the strict side: catalogue, 139 queries, 16 with a left join, every report byte-identical; goldens unchanged; DuckDB replay, 41,660 entries, 325 with a left join, none changes class; eight dbt projects, 1,878 models, identical. One dbt project gave no evidence (#3418), and the Polars and Spark replays were not run. Four as-of join tests failed under that build, on the strict side, which D81 leaves alone. Amends F442 and F443: P2's gate is met."
+}

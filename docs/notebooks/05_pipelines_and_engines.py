@@ -999,12 +999,12 @@ def _(mo):
     its profile comes after 1.0, in a plugin out of tree.
     [The engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) has the details.
 
-    Lean's reference profile is the reference, one of the
+    Lean's portable profile is the portable semantics, one of the
     [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology).
     The tests use DuckDB as their default oracle. DuckDB, Polars and Spark
     are characterized fact by fact, each fact with its evidence
     ([the ledgers](https://alexandernenninger.github.io/sverify/ledgers/)). DuckDB, Polars and Spark run Lean's
-    written form of the plan. Their translators spell out the reference's
+    written form of the plan. Their translators spell out the portable profile's
     semantics, whatever the engine's defaults
     ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
@@ -1254,7 +1254,7 @@ def _(mo):
 
     ### Routes: how a proof reaches an engine
 
-    A proof is about the plan under one semantics, the reference by default.
+    A proof is about the plan under one semantics, the portable semantics by default.
     `report.run(con, engine, route="auto")` and
     `node.refresh(engine=..., route="auto")` choose how the proof reaches
     the engine. Where nothing reaches it, they refuse the plan with the
@@ -1262,7 +1262,7 @@ def _(mo):
     ([how a route is chosen](https://github.com/AlexanderNenninger/sverify/blob/main/docs/verifying.md)).
     The route names the plan's class on the engine:
 
-    * `exact`: every result the engine's model gives, the reference allows;
+    * `exact`: every result the engine's model gives, the portable semantics allows;
     * `observed`: equal under lenses the postcondition states, a float
       tolerance included;
     * `shim`: after a fix whose lowering is proved;
@@ -1286,7 +1286,7 @@ def _(con, mo, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The reference isn't the only semantics to prove a plan under. With
+    The portable semantics isn't the only semantics to prove a plan under. With
     `semantics="polars"`, sverify proves the plan under the Polars rules,
     the ones your Polars run follows. The proof then reaches Polars
     directly (`native`). It reaches another engine only by a route that
@@ -1459,7 +1459,7 @@ def _(mo):
     and the SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
-      raises on a zero divisor, as the reference does. A plan that asks for
+      raises on a zero divisor, as the portable semantics does. A plan that asks for
       IEEE gets ±inf or NaN from a `CASE`.
     * `CAST(9.3e18 AS BIGINT)` saturates, and `FLOOR` and `CEIL` return
       integers. Each is range-checked or repaired.
@@ -1478,7 +1478,7 @@ def _(mo):
     each other and with `Rel.eval`, row for row in Lean's order where order
     matters. The Snowflake SQL is parsed and run on fakesnow. The
     [engine profiles](https://github.com/AlexanderNenninger/sverify/blob/main/docs/engine-profiles.md)
-    list where each engine departs from the reference.
+    list where each engine departs from the portable semantics.
 
     ## Doubles, time and text
 
@@ -1491,17 +1491,17 @@ def _(mo):
 
     In IEEE 754 comparisons and in Python, NaN equals nothing, itself
     included. SQL engines (PostgreSQL, DuckDB, Spark, Snowflake) order
-    doubles differently, and so does sverify's reference profile:
+    doubles differently, and so does sverify's portable profile:
 
     > −∞ < … < 0.0 < … < +∞ < NaN
 
     There is one NaN, equal to itself and larger than every number. There
     is one zero: −0.0 equals 0.0, so `-0.0 >= 0` holds, and a result may
-    show either. Lean's core keeps both zeros and signed NaNs, and the reference
+    show either. Lean's core keeps both zeros and signed NaNs, and the portable semantics
     profile reads them this way
     ([terminology](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology)).
     An order like Rust's `f64::total_cmp` splits both
-    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-it-works.md#doubles-under-the-reference-profile)).
+    ([`docs/how-it-works.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-it-works.md#doubles-under-the-portable-profile)).
     Here is a table with both zeros and NaN:
     """)
     return
@@ -1589,7 +1589,7 @@ def _(mo):
     `*` and `/` from their inputs' bounds, with a proved rounding error
     ([float bounds](https://github.com/AlexanderNenninger/sverify/blob/main/docs/float-bounds.md#one-operations-bounds-and-overflow)).
 
-    The reference raises where an operation on finite doubles overflows to
+    The portable semantics raises where an operation on finite doubles overflows to
     ±∞. Where no bound keeps `v * 2.5` finite, the report assumes it stays
     finite, and the run checks it on the data first. A ±∞ in a result
     therefore came from the data. For the same reason, `power(-inf, 0.5)`
@@ -1619,7 +1619,7 @@ def _(mo):
     ### Averages round
 
     A sum or average of doubles rounds, and each engine adds in its own
-    order. Say every reading is at most 60. The reference rounds the exact
+    order. Say every reading is at most 60. The portable semantics rounds the exact
     average once, so its average is at most 60 too, and the claim is
     proved. An engine's average can land a few units of 10⁻⁹ above it. With
     a row cap, Lean bounds how far (`StdModel.epsilon_avg_cr`). The route
@@ -1669,7 +1669,7 @@ def _(mo):
     mo.md(r"""
     Without the row cap, the sum has no bound at all. With the number of
     rows open, Lean cannot say how far an engine's sum is from the
-    reference's. A claim that reads only the sign of the total still goes
+    portable profile's. A claim that reads only the sign of the total still goes
     through, since adding values of one sign keeps the sign in every
     order. A tolerance you state has nothing to meet it with. The route
     refuses it and names the exits, a row cap or `floats="plan"`:
@@ -1703,7 +1703,7 @@ def _(mo):
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
     (`abs=0.0067, rel=2.2e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
-    average above was. The reference's total may sit at the limit where an
+    average above was. The portable profile's total may sit at the limit where an
     engine's lands a hair beyond it.
     """)
     return

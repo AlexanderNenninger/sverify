@@ -14,7 +14,10 @@ entries are checked, as in sverify's wheel; sverify reports a checker without
 that as one "whose generated proofs are unchecked".
 
 `SVERIFY_SNOWFLAKE_PREBUILT_CHECKER=<path>` takes that binary and skips lake,
-for a wheel or an editable install.
+for a wheel or an editable install. An editable install without it links
+this package's lake build if there is one, and otherwise installs no checker
+and runs no lake: sverify's own development environment installs the package
+for its writer and runtime, and `checker()` is None until a `lake build` here.
 """
 
 from __future__ import annotations
@@ -48,6 +51,10 @@ class LakeBuildHook(BuildHookInterface):
         build_data["tag"] = f"py3-none-{platform_tag()}"
         if prebuilt := os.environ.get(PREBUILT):
             built = Path(prebuilt).resolve()
+        elif version == "editable":
+            built = Path(self.root) / ".lake" / "build" / "bin" / TARGET
+            if not built.is_file():
+                return
         else:
             built = self._lake_build()
         if not built.is_file():

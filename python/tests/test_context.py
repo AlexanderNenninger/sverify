@@ -520,7 +520,9 @@ def test_each_context_fact_is_its_surface_s() -> None:
     from sverify import _engines, profiles
 
     surfaces = _surfaces()
-    assert set(surfaces) >= _engines.CONTEXT
+    # An engine that reads no SQL (Snowflake, #3262) has no surface to check.
+    reads_sql = {e for e in _engines.CONTEXT if profiles.plugins()[e].sql is not None}
+    assert set(surfaces) >= reads_sql
     for engine, (surface, module) in surfaces.items():
         profile = profiles.plugins()[engine].profile
         fact = profile.context_fact if profile else ""

@@ -1,3 +1,0 @@
-### sverify-dbt checks dbt_constraints' keys and foreign keys
-
-sverify-dbt now reads the `primary_key`, `unique_key` and `foreign_key` tests of the [dbt_constraints](https://github.com/Snowflake-Labs/dbt_constraints) package as its test SQL checks them, composite columns included ([#3194](https://github.com/AlexanderNenninger/sverify/issues/3194)). A primary key is a key whose columns are never NULL; a unique key is a key that counts NULLs as one value, as the package's `GROUP BY` does; a foreign key is a precondition on a model's inputs, as `relationships` is. A `relationships` or `foreign_key` test with a `where` config is no longer assumed, since it checks only the rows it keeps.

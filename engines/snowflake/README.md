@@ -7,19 +7,20 @@ results.
 Snowflake is an engine of [sverify](https://alexandernenninger.github.io/sverify/).
 Sverify proves a plan under Snowflake's profile (`semantics="snowflake"`),
 writes it as Snowflake SQL, with a shim where Snowflake differs from the
-reference, and runs it on a Snowflake connection.
+portable semantics, and runs it on a Snowflake connection.
 
 `pip install sverify-snowflake[run]` installs the package with the Snowflake
 connector. `sverify-snowflake` alone verifies under Snowflake's profile and
 writes its SQL, without the connector. Sverify finds the package through its
-`ProfilePlugin` in the entry-point group `sverify.profiles`. The record
-replaces sverify's writer-only one, `sverify._builtin.snowflake`.
+`ProfilePlugin` in the entry-point group `sverify.profiles`.
+`pip install 'sverify[snowflake]'` installs it with the connector.
 
 The directory holds the whole engine package:
 
 - `src/sverify_snowflake/`: the plugin (`PROFILE`), with Snowflake's
-  profile, its session settings and its check of a fired guard, and the
-  runner on a Snowflake connection (`engine`).
+  profile, its session settings and its check of a fired guard, its SQL
+  writer (`dialect`, `SNOWFLAKE`) and the runner on a Snowflake connection
+  (`engine`).
 - `Sverify/Snowflake/`, `Main.lean` and `lakefile.lean`: its Lean half, the
   Lake package `sverify-snowflake`. It holds the choice table, the shims,
   `Profile.snowflake`, its lowering, the `Engine` value and its entry. Unlike

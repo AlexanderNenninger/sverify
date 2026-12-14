@@ -14,7 +14,7 @@ write the gap away (the export then refuses, or annotates with
 
 - ST-3 (`stat_degenerate`): `variance` and `std_dev` of fewer values than
   the distribution needs (two for `SAMPLE`, one for `POPULATION`) are NULL,
-  as the reference has them: `if count(x) < n then NULL else variance(x)`.
+  as the portable semantics has them: `if count(x) < n then NULL else variance(x)`.
 - ST-4 (`nan_equality`, `nan_order`, `zero_sign` of comparisons, keys and
   sorts): an equality of doubles is `x + 0.0 = y + 0.0 OR (is_nan(x) AND is_nan(y))`; a
   double grouping key is the pair `(is_nan(x), if is_nan(x) then 0.0 else

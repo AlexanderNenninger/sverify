@@ -45,7 +45,7 @@ Solves one task for a reader who already knows the basics:
 ## Reference
 
 States the facts, to look up: the API reference (built from the
-docstrings), `docs/reference-semantics.md`, `docs/stability.md` and the
+docstrings), `docs/portable-semantics.md`, `docs/stability.md` and the
 ledgers.
 
 - Complete and accurate, in the order a reader looks things up (by name,

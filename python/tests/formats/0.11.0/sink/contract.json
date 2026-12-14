@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "sverify_1": "doubled >= 0"
+  },
+  "conditions": {},
+  "cursors": {},
+  "digests": {
+    "orders": "72ab98a91b76ab1ace502fd00deeefd20de426b1d4c61229ee15e9ff3436b79a"
+  },
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "epoch": 2,
+  "fingerprints": {},
+  "format": 3,
+  "node": "doubled",
+  "not_null": [
+    "id",
+    "doubled"
+  ],
+  "package": "sverify-duckdb==0.11.0",
+  "plan": "218551248456c4e2156256964e2472509452b175041a3d52fcc072ee6740f776",
+  "semantics": "portable",
+  "sources": {
+    "orders": 2
+  },
+  "sverify": "0.11.0",
+  "table_ids": {},
+  "unique": [
+    [
+      "id"
+    ]
+  ]
+}
