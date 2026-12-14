@@ -8,5 +8,8 @@
   "issues": [
     1288
   ],
+  "amended_by": [
+    "U-2026-12-14-portable-in-user-text"
+  ],
   "source": "memory:api-decisions-1-0.md"
 }
