@@ -31,9 +31,9 @@
     "A `Datetime` with a time zone adds a `Duration` on its physical `Int64` (UTC) and keeps the zone, the same addition as a naive timestamp, so it has no `date_range` limit either: Europe/Berlin 9999-12-31 12:00 plus a day is +10000-01-01 12:00 CET, and 0001-01-01 12:00 minus a day is 0000-12-31 12:00 LMT. `dt.offset_by` with months works in local time and crosses both bounds the same way.",
     "The docs are silent on chrono's range and the panic: a docs gap.",
     "No upstream test pins the panic (PL-2) or 0000-12-31; it may change between versions.",
-    "A timestamp inside 0001-01-01 … 9999-12-31 plus or minus a `Duration` or an `Int64` count, written as sverify's translator writes it (both physical `Int64`s cast to `Int128`, added, cast back to `Int64` and to `Datetime(\"us\")`), is the sum of the microseconds, and `dt.epoch(\"us\") // 86_400_000_000` cast to `Int32` and to `Date` is that count's day, rounding down, before 1970 with a time of day too. Probed on 94 sums that 64 bits hold, all as stated on the streaming and the in-memory engine: one microsecond and one day past either end, the years 12736, -0044 and ±262,142 to ±262,145, and the counts -2⁶³, -2⁶³ + 1, -2⁶³ + 2, 2⁶³ - 2 and 2⁶³ - 1, a count of -2⁶³ subtracted among them. The `Date` comes back through Arrow as its day count past chrono's range as well (to -106,751,992 and 106,751,991 days). Past 64 bits the `Int128` sum is outside the `Int64` range, which is the test of the translator's overflow issue (21 of 21)."
+    "A timestamp inside 0001-01-01 … 9999-12-31 plus or minus a `Duration` or an `Int64` count, written as sverify's translator writes it (both physical `Int64`s cast to `Int128`, added, cast back to `Int64` and to `Datetime(\"us\")`), is the sum of the microseconds, and `dt.epoch(\"us\") // 86_400_000_000` cast to `Int32` and to `Date` is that count's day, rounding down, before 1970 with a time of day too. Probed on 94 sums that 64 bits hold, all as stated on the streaming and the in-memory engine: one microsecond and one day past either end, the years 12736, -0044 and ±262,142 to ±262,145, and the counts -2⁶³, -2⁶³ + 1, -2⁶³ + 2, 2⁶³ - 2 and 2⁶³ - 1, a count of -2⁶³ subtracted among them. The `Date` comes back through Arrow as its day count past chrono's range as well (to -106,751,992 and 106,751,991 days). Past 64 bits the `Int128` sum is outside the `Int64` range, which is the test of the translator's overflow issue (21 of 21). The reference raises at sums of 2⁶³ - 1, -(2⁶³ - 1) and -2⁶³ and at a subtracted count of -2⁶³ (D82); Polars gives the sum at each, and the translator's issue does not test those counts until D82's build (#4215)."
   ],
-  "reference": "`date_range`: date arithmetic raises outside 0001-01-01 … 9999-12-31 (#251).",
+  "reference": "`date_range`: date arithmetic raises outside 0001-01-01 … 9999-12-31 (#251). By D82 the reference raises where a computed timestamp would be 2⁶³ - 1, -(2⁶³ - 1) or -2⁶³ microseconds, and where the count -2⁶³ is subtracted from a timestamp (its build is #4215). Polars gives the sum at each of them where it fits 64 bits.",
   "status": "decided",
   "evidence": "probe",
   "provenance": [
@@ -362,6 +362,7 @@
     }
   ],
   "issues": [
-    251
+    251,
+    4215
   ]
 }

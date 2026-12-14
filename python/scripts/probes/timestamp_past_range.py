@@ -8,6 +8,11 @@ sverify writes, on results just outside the range, far outside it, at the
 ends of the 64-bit range and one past them. It reads every value back
 through Arrow as a count (microseconds, days), never as text.
 
+That model is the reference before D82. D82 has the reference raise as well
+where a sum would be 2^63 - 1, -(2^63 - 1) or -2^63 and where the count
+-2^63 is subtracted (#4215), so at those cases this probe's `sum_ok` and
+`day_ok` read against the earlier model.
+
     python python/scripts/probes/timestamp_past_range.py duckdb
     python python/scripts/probes/timestamp_past_range.py polars
     python python/scripts/probes/timestamp_past_range.py spark
