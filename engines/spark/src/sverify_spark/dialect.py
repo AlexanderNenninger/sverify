@@ -34,7 +34,7 @@ result is the Lean value, checked on a local Spark session by
   a cast between the two keeps the microseconds. Intervals are `INTERVAL DAY TO
   SECOND`, microseconds like Lean. `extract(SECOND …)` is a decimal with the
   microseconds; `WEEK` is ISO, and `dayofweek` counts from Sunday = 1. Spark
-  holds timestamps beyond the reference's (years 0 and +10000), so the
+  holds timestamps beyond the portable profile's (years 0 and +10000), so the
   writer raises outside 0001-01-01 to 9999-12-31 before `date_part` (D32).
 * **Strings**: string literals take backslash escapes (with
   `spark.sql.parser.escapedStringLiterals` off), so backslashes are
@@ -47,12 +47,12 @@ result is the Lean value, checked on a local Spark session by
   JVM's default locale, and raise on the scalars the engines map differently (D51);
   patterns with `\\d`, `\\w` or `\\s` raise on non-ASCII text, where Java's tables
   differ from Rust's (#70).
-* **Decimals** (#27) follow the reference's types, which are Spark's own
+* **Decimals** (#27) follow the portable profile's types, which are Spark's own
   (`DecimalPrecision`) up to 38 digits; past them Spark cuts the scale to no
   less than 6 (`spark.sql.decimalOperations.allowPrecisionLoss`), so a sum
   or product whose type would pass 38 digits at a scale above 6 is refused.
   A smaller scale rounds half away from zero (`ROUND_HALF_UP`), as the
-  reference does. `-x` rounds past 34 significant digits (SP-1), so a
+  portable semantics does. `-x` rounds past 34 significant digits (SP-1), so a
   negation of more than 34 digits is `0 - x`, exact up to scale 6 at 38
   digits, and refused past it. A double goes to a decimal as
   `round(x · 10ˢ)` in doubles, through `BIGINT`, since Spark reads a double
@@ -65,7 +65,7 @@ result is the Lean value, checked on a local Spark session by
   ties and the rows of a FETCH are open, as `Rel.Allowed` leaves them, and
   the plan runs.
   A `SUM` or `AVG` of doubles is Spark's own, within the plan's bound of the
-  reference's correctly rounded sum (D25, `float_sum`).
+  portable profile's correctly rounded sum (D25, `float_sum`).
 * **Identifiers** are quoted with backticks; `spark.sql.caseSensitive` keeps
   `a` and `A` apart.
 """
@@ -107,12 +107,12 @@ _SPACE = "\\t\\n\\f\\r "
 
 _REPEATED_EMPTY = (
     "the regular expression {!r} repeats a group that can match '' and holds a capture: "
-    "Spark captures one more, empty, iteration than the reference (spark-regex)"
+    "Spark captures one more, empty, iteration than the portable semantics (spark-regex)"
 )
 
 
 def _empty_shapes(p: str) -> tuple[bool, bool]:
-    """Whether the reference's pattern `p` can match `''`, and whether a group
+    """Whether the portable profile's pattern `p` can match `''`, and whether a group
     that can match `''` and holds a capture is repeated (`*`, `+`, `{…}`).
     Java differs from RE2 on both: it does not skip an empty match right
     after a match in a global replace, and it repeats a group once more
@@ -180,7 +180,7 @@ def _empty_shapes(p: str) -> tuple[bool, bool]:
 
 
 def java_regex(p: str) -> str:
-    """The reference's pattern (`Text.simpleRegex`, RE2's meaning) as a
+    """The portable profile's pattern (`Text.simpleRegex`, RE2's meaning) as a
     `java.util.regex` pattern that matches as RE2 does on ASCII text
     (spark-regex): `.` stops only at `\\n` (Java's also at `\\r`), `$` is the
     end of the text (Java's also before a final `\\n`), and `\\s` is
@@ -224,7 +224,7 @@ def java_regex(p: str) -> str:
 
 
 def java_rewrite(r: str, shift: int = 0, after_ref: bool = False) -> str:
-    """The reference's replacement (`Text.rewriteOk`: `\\0` … `\\9` are groups,
+    """The portable profile's replacement (`Text.rewriteOk`: `\\0` … `\\9` are groups,
     `\\\\` a backslash) as Java's, which names group `k` `$k`, reads as many
     digits after `$` as name a group, and escapes `$` and `\\` with `\\`.
     Group `k` is Java's `k + shift`; a digit right after a reference, or
@@ -950,7 +950,7 @@ class SparkDialect(Dialect):
         if every and empty:
             raise self.to_duckdb(
                 f"regexp_replace(…, 'g') with {pattern!r}, which can match '': Spark "
-                "replaces an empty match right after a match, which the reference skips "
+                "replaces an empty match right after a match, which the portable semantics skips "
                 "(spark-regex)"
             )
         p = java_regex(pattern)

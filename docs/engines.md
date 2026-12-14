@@ -17,7 +17,7 @@ engine's profile, proof and extra.
   in the dialect you name. The dialect comes from an installed engine.
   Sverify refuses what a dialect cannot write (`UnsupportedError`).
 - `semantics=` on `verify` picks the profile the proof is under. That is
-  the reference by default, or an engine's own
+  the portable semantics by default, or an engine's own
   ([The core and the profiles](core-and-profiles.md)).
 
 DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL
@@ -29,9 +29,10 @@ promise ([Stability in 1.x](stability.md#engines)).
 ```bash
 # skip: installs software on the reader's machine
 pip install 'sverify[duckdb]'          # DuckDB: runs plans, holds tables, incremental maintenance
-pip install sverify                    # verify, contracts, DuckDB and Snowflake SQL (no engine runs plans)
+pip install sverify                    # verify, contracts, DuckDB SQL (no engine runs plans)
 pip install 'sverify[polars]'          # and Polars
 pip install 'sverify[spark]'           # and Spark (needs Java 17 or 21)
+pip install 'sverify[snowflake]'       # and Snowflake SQL and its profile
 pip install 'sverify[all]'             # every engine in the promise, Delta, Iceberg and the rest
 ```
 

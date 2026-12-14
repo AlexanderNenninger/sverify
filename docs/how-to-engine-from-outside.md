@@ -13,7 +13,7 @@ A `ProfilePlugin` is made of parts. Each is optional, and a plugin brings only t
 - `dialect`: the SQL that `Node.to_sql` and `Report.to_sql` write;
 - `sql`, a `SQLFrontEnd`: the SQL that `sverify.sql(dialect=...)` and `sverify check --dialect` read.
 
-An engine with a dialect and no profile gets the reference's translation, with no class claimed. Nothing bounds its doubles, so its route is refused where a postcondition holds a double the plan computes or the plan's rows depend on one (#4171). A route is also refused where the plugin's writer refuses the plan (`Dialect.refuse_plan`). [`sverify-fabric`](../engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime.
+An engine with a dialect and no profile gets the portable profile's translation, with no class claimed. [`sverify-fabric`](../engines/fabric/README.md) is that case: a T-SQL front-end, with no profile and no runtime. Nothing bounds such an engine's doubles, so its route is refused where a postcondition holds a double the plan computes or the plan's rows depend on one (#4171). A route is also refused where the plugin's writer refuses the plan (`Dialect.refuse_plan`).
 
 ## Register the plugin
 

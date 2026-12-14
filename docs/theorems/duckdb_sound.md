@@ -1,11 +1,11 @@
 # `Rel.duckdb_sound`
 
-A plan Sverify has proved, lowered for DuckDB, returns the reference's rows
+A plan Sverify has proved, lowered for DuckDB, returns the portable profile's rows
 on the model of DuckDB's functions, under DuckDB's default settings.
 
 Lean: `Substrait.Rel.duckdb_sound`, in
 [`engines/duckdb/Sverify/DuckDB/Profile.lean`](../../engines/duckdb/Sverify/DuckDB/Profile.lean).
-Layer: `eval`, the reference's result for the plan. Axioms: `propext`,
+Layer: `eval`, the portable profile's result for the plan. Axioms: `propext`,
 `Classical.choice`, `Quot.sound` and `Substrait.FloatCode.exp_fin`, a float
 fact that [the trusted base](../trusted-base.md) lists as trusted.
 
@@ -15,9 +15,9 @@ DuckDB is the engine Sverify runs by default. This theorem says that for a
 proved plan, DuckDB's functions as the SQL printer writes them (`MIN % -1`,
 `<<` and a double cast to an integer through their entries in DuckDB's
 lowering, decimals as the profile states them) give the
-reference's rows, under DuckDB's IEEE operations. It carries a size
+portable profile's rows, under DuckDB's IEEE operations. It carries a size
 hypothesis, and it trusts that DuckDB's aggregates are the Lean model's: a
-double `SUM` or `AVG` is within the reference's error bound of the model, and
+double `SUM` or `AVG` is within the portable profile's error bound of the model, and
 the bound is [proved in the float error bounds](../float-bounds.md).
 
 ## The statement, line by line
@@ -51,14 +51,14 @@ theorem Rel.duckdb_sound (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : 
 - `s`, `hieee`: DuckDB's settings, and the assumption that its operations on
   doubles are IEEE's, which is the default.
 - The conclusion: evaluating the plan with DuckDB's functions as the printer
-  writes them gives the same rows as the reference's `Rel.eval`. Where the
+  writes them gives the same rows as the portable profile's `Rel.eval`. Where the
   printer writes a function through the lowering, the lowering's entry gives
-  the reference's value wherever the reference does not raise
+  the portable profile's value wherever the portable semantics does not raise
   (`Lowering.duckdbBin_val`, `Lowering.duckdbUn_val`).
 
 ## What it rules out
 
-- A DuckDB result that differs from the reference's on data that meets the
+- A DuckDB result that differs from the portable profile's on data that meets the
   preconditions, for a plan Sverify proved.
 - A plan that may raise unchecked: `hm` allows only the issues the run
   checks first.

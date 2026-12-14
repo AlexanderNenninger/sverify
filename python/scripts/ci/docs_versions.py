@@ -55,7 +55,15 @@ PUBLISHED_SCHEMAS = ("openlineage-contract-facet", "refresh", "quarantine", "cli
 #: The oldest minor release with a page of its own.
 FIRST = (0, 9)
 #: The options of this tree's `great-docs.yml` that make up the brand, laid over every version.
-BRAND_KEYS = ("logo", "favicon", "navbar_color", "accent_color", "site", "pre_render")
+BRAND_KEYS = (
+    "logo",
+    "favicon",
+    "navbar_color",
+    "accent_color",
+    "site",
+    "pre_render",
+    "social_cards",
+)
 DEV = "dev"
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 VERSION_MAP = re.compile(r"""<meta name="gd-version-map" content=("[^"]*"|'[^']*')>""")
@@ -71,6 +79,10 @@ CANONICAL_SCRIPT = re.compile(
     r'<script>document\.addEventListener\("DOMContentLoaded",function\(\)\{var base="[^"]*";'
     r'[^<]*?link\.rel="canonical";[^<]*</script>'
 )
+#: The page Quarto writes at a moved page's old address (`aliases:`, `docs_pages.MOVED`): a
+#: script alone, and a canonical link to the old address itself. `assemble` puts a plain
+#: redirect in its place.
+QUARTO_ALIAS = re.compile(r'<title>Redirect</title>.*?var redirects = \{"":"([^"]+)"\};', re.S)
 #: A page's links to its icons, whose address gets the icon's hash (`bust_icons`).
 ICON_LINK = re.compile(
     r'(<link rel="(?:icon|shortcut icon|apple-touch-icon)"[^>]*? href=")([^"?]*)(")'
@@ -206,10 +218,19 @@ def bust_icons(text: str, hashes: Mapping[str, str]) -> str:
     return ICON_LINK.sub(tag, text)
 
 
-def _redirect(target: str) -> str:
+def _redirect(target: str, canonical: str | None = None, keep_hash: bool = False) -> str:
+    """A page that sends its reader to `target`, and names `canonical` (`target` by
+    default) as the page search engines keep. With `keep_hash`, a script carries the
+    link's query and `#anchor` along, which the refresh alone drops."""
+    script = (
+        f'<script>location.replace("{target}"+location.search+location.hash)</script>\n'
+        if keep_hash
+        else ""
+    )
     return (
-        f'<!DOCTYPE html>\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="0; '
-        f'url={target}">\n<link rel="canonical" href="{target}">\n<a href="{target}">{target}</a>\n'
+        f'<!DOCTYPE html>\n<meta charset="utf-8">\n{script}<meta http-equiv="refresh" '
+        f'content="0; url={target}">\n<link rel="canonical" href="{canonical or target}">\n'
+        f'<a href="{target}">{target}</a>\n'
     )
 
 
@@ -252,6 +273,10 @@ def assemble(
             if site:
                 link = f'<link rel="canonical" href="{canonical(out, page, site)}">'
                 new = CANONICAL_SCRIPT.sub(lambda _, link=link: link, new)
+            if moved := QUARTO_ALIAS.search(new):
+                target = moved[1]
+                there = Path(os.path.normpath(page.parent / target))
+                new = _redirect(target, canonical(out, there, site) if site else None, True)
         if new != text:
             page.write_text(new, encoding="utf-8")
             changed += 1

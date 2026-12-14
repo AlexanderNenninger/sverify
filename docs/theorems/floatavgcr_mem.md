@@ -5,12 +5,12 @@ checker's tolerance.
 
 Lean: `Substrait.floatAvgCR_mem`, in
 [`core/Sverify/Core/FloatExact.lean`](../../core/Sverify/Core/FloatExact.lean).
-Layer: `eval`, the reference's value of the aggregate. Axioms: `propext`,
+Layer: `eval`, the portable profile's value of the aggregate. Axioms: `propext`,
 `Classical.choice`, `Quot.sound` ([the trusted base](../trusted-base.md)).
 
 ## What it says
 
-The reference's `AVG` of doubles is the exact sum divided by the count,
+The portable profile's `AVG` of doubles is the exact sum divided by the count,
 rounded once (D25). A mean of values in `[lo, hi]` lies in `[lo, hi]`, and the
 rounded mean lies within the tolerance `avgTolScaled N` of that range. The
 range does not move with the count, and the checker's own bound for an `AVG`

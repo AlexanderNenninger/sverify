@@ -36,7 +36,7 @@ Lean's own split, each shard's exact sum rounded once and then the partials',
 is within `A / 2⁵⁰` of the whole's one rounding, and a split mean
 within `A / (n · 2⁴⁷) + 2⁻¹⁰⁷⁴` (`shard_tol_cr`, `shard_avg_tol_cr`). An
 engine adding the shards in its own order is within `shard_tol_scaled` of
-the reference's rounding; its `γ(n)` term covers that rounding, at most
+the portable profile's rounding; its `γ(n)` term covers that rounding, at most
 `u = 2⁻⁵³` relatively. A group with NaN or an infinity, near overflow or with
 more than 2³² values gets τ = ∞. `apriori_tolerance` gives the bound before
 running, from a cap on the rows (a contract's `sv.max_rows`) and a bound on

@@ -6,7 +6,7 @@ order with `rowid`. Its `=` and `<` on doubles are the model's: NaN equals
 itself and is largest, and -0.0 equals 0.0 (D31 keeps the values raw). Its `//` truncates BIGINTs
 (and is plain `/` on doubles), so integer division is built from `%`, which
 truncates, and is exact whichever way `//` rounds; `error()` raises where
-the reference does.
+the portable semantics does.
 
 Strings: `length`, `strpos` and `substring` count code points (DuckDB has
 `*_grapheme` variants for grapheme clusters), and strings compare bytewise
@@ -17,7 +17,7 @@ ASCII-only in RE2. `upper`/`lower` map case with utf8proc (black boxes in
 Lean; `'ß'` stays one character, where Rust's `to_uppercase` writes `'SS'`).
 So the SQL raises on non-ASCII text, where the engines would differ (#70).
 
-Where DuckDB computes a function differently from the reference (doubles'
+Where DuckDB computes a function differently from the portable semantics (doubles'
 NaN and ±inf, the elementary functions outside their domains, division and
 `%` by zero, `MIN % -1`, `<<`, `overflow` = `SILENT` or `SATURATE`), the SQL is
 the generated lowering's template, proved in Lean (`lowered`,
@@ -26,7 +26,7 @@ the generated lowering's template, proved in Lean (`lowered`,
 Times: `date_part`'s parts mean what they do in `Time.lean` (`millisecond`
 and `microsecond` within the minute, `week` ISO, `dow` from Sunday) on the
 proleptic calendar with a year 0. DuckDB's timestamps reach beyond the
-reference's (0001-01-01 to 9999-12-31, D32), so the writer raises outside them
+portable profile's (0001-01-01 to 9999-12-31, D32), so the writer raises outside them
 before `date_part`, truncation or date arithmetic. Adding months clamps to the
 end of the month, as `Time.addMonths` does. The
 timestamp 2⁶³ - 1 µs is DuckDB's `infinity` (and its range starts in 290309

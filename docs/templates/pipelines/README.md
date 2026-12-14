@@ -111,8 +111,10 @@ datasets. Its limits:
 
 An enterprise keeps its own store, catalog and orchestrator, and GitHub
 stays the control plane for pull requests, checks, approvals and alerts.
-The workflows reach your bucket on S3, R2, GCS, Azure or MinIO through OIDC
-with short-lived credentials. The repository variables `SVERIFY_STORE` and
+The workflows reach your bucket on S3, GCS, Azure or MinIO with
+short-lived credentials, through OIDC (MinIO's through OpenBao over
+Tailscale). R2 has no OIDC federation, so it takes a stored R2 API token,
+which only a job whose store is R2 receives. The repository variables `SVERIFY_STORE` and
 `SVERIFY_BUCKET` switch it on, and the workflows and the catalog stay the
 same. [The enterprise guide](docs/for-enterprise.md) has the setup and the
 variants coming next. One is AWS, Google Cloud and Azure end to end. The
@@ -129,9 +131,10 @@ the sverify container image exists
   `main` in the environment `production`, the only one that writes the
   production tables. Add required reviewers to `production` to approve
   each run from the GitHub app.
-- No long-lived key is stored for the cloud stores: the workflows log in
-  through OIDC, and each environment's role reads the sources and writes
-  only its stage
+- No long-lived key is stored for S3, GCS, Azure or MinIO: the workflows
+  log in through OIDC, and each environment's role reads the sources and
+  writes only its stage. R2 is the exception: each environment stores an R2
+  API token scoped to its stage
   ([the enterprise guide's stages](docs/for-enterprise.md#stages)).
 - A Claude Code session holds no lake credentials and reads only public
   sources while it probes.

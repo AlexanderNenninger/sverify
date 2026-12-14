@@ -44,16 +44,27 @@ def _refused(text: str, hint: str | None = None) -> SqlUnsupported:
     return SqlUnsupported(text, hint=hint, issue=ISSUE, construct="IF OBJECT_ID")
 
 
-#: A script's opening keyword, past whitespace and comments.
-_OPENING = re.compile(r"(?:\s+|--[^\n]*|/\*.*?\*/)*(\w+)", re.S)
+#: One run of whitespace, one line comment or one block comment. The loop in
+#: `_opening` skips them one at a time, so no match backtracks into another.
+_GAP = re.compile(r"\s+|--[^\n]*|/\*.*?\*/", re.S)
+_WORD = re.compile(r"\w+")
+
+
+def _opening(query: str) -> str | None:
+    """`query`'s first word, past whitespace and comments, in linear time."""
+    at = 0
+    while (gap := _GAP.match(query, at)) is not None:
+        at = gap.end()
+    word = _WORD.match(query, at)
+    return None if word is None else word[0]
 
 
 def script(query: str) -> list[Any] | None:
     """`query`'s statements when it opens with `DECLARE` or `IF`, the start of
     a preamble, else None: a query that opens otherwise goes to the lift
     unparsed here."""
-    opening = _OPENING.match(query)
-    if opening is None or opening[1].lower() not in ("declare", "if"):
+    opening = _opening(query)
+    if opening is None or opening.lower() not in ("declare", "if"):
         return None
     return [s for s in sqlglot.parse(query, read="tsql") if s is not None]
 
@@ -222,7 +233,7 @@ def read(statements: list[Any], schemas: Mapping[str, Any]) -> str:
         raise _refused(
             f"the SET is not read: the lift reads SET @{name} = (<subquery>) (ruling 396 G1)"
         )
-    source = inner.args.get("from_") or inner.args.get("from")
+    source = inner.args.get("from_")
     tables = list(inner.find_all(sge.Table))
     if (
         source is None
