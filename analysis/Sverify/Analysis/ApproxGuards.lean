@@ -21,69 +21,6 @@ namespace Substrait
 
 variable [Boxes.Ambient]
 
-/-! ## The loose plan has the rows -/
-
-theorem Rel.AllowedI.filter_true {t : ProfileTable} {I : Impl} {cat : Catalog} {r : Rel}
-    {i : Relation} (h : r.AllowedI t I cat i) :
-    (Rel.filter r (.lit (.bool true))).AllowedI t I cat i :=
-  ⟨i, h, (List.filter_eq_self.mpr fun _ _ => by simp [Expr.eval, Value.isTrue]).symm⟩
-
-/-- `loose` of a plan `Rel.looseExact` admits has, for each result `t` allows, one with
-the same rows. -/
-theorem Rel.looseExact_memI {t : ProfileTable} {cat : Catalog} :
-    ∀ {r : Rel}, r.looseExact = true → ∀ {i : Relation}, r.AllowedI t Impl.lean cat i →
-      ∃ i', r.loose.AllowedI t Impl.lean cat i' ∧ ∀ row, row ∈ i' ↔ row ∈ i
-  | .read _, _, _, h | .values _ _, _, _, h | .fetch _ _ _, _, _, h | .window _ _ _ _, _, _, h
-  | .aggregate _ _ _, _, _, h => ⟨_, h, fun _ => .rfl⟩
-  | .filter _ _, h, _, _ | .join _ _ .inner _, h, _, _ | .semi _ _ _ _, h, _, _
-  | .unnest _ _, h, _, _ | .distinct _, h, _, _ => by simp [looseExact] at h
-  | .project r es, h, _, ⟨i, hi, rfl⟩ => by
-    obtain ⟨i', hi', he⟩ := looseExact_memI (r := r) h hi
-    refine ⟨i'.map fun row => row ++ es.map (·.eval row), ⟨i', hi', rfl⟩, fun row => ?_⟩
-    simp only [List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (he x).mp hx, e⟩, fun ⟨x, hx, e⟩ => ⟨x, (he x).mpr hx, e⟩⟩
-  | .emit r m, h, _, ⟨i, hi, rfl⟩ => by
-    obtain ⟨i', hi', he⟩ := looseExact_memI (r := r) h hi
-    refine ⟨i'.map fun row => m.map (row.getD · .null), ⟨i', hi', rfl⟩, fun row => ?_⟩
-    simp only [List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (he x).mp hx, e⟩, fun ⟨x, hx, e⟩ => ⟨x, (he x).mpr hx, e⟩⟩
-  | .orderBy r _, h, _, ⟨i, hi, hp, _⟩ => by
-    obtain ⟨i', hi', he⟩ := looseExact_memI (r := r) h hi
-    exact ⟨i', hi', fun row => (he row).trans hp.mem_iff.symm⟩
-  | .cross a b, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    obtain ⟨x', hx', hex⟩ := looseExact_memI h.1 hx
-    obtain ⟨y', hy', hey⟩ := looseExact_memI h.2 hy
-    refine ⟨crossRows x' y', ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, mem_crossRows, mem_crossRows]
-    exact ⟨fun ⟨u, hu, v, hv, e⟩ => ⟨u, (hex u).mp hu, v, (hey v).mp hv, e⟩,
-      fun ⟨u, hu, v, hv, e⟩ => ⟨u, (hex u).mpr hu, v, (hey v).mpr hv, e⟩⟩
-  | .unionAll a b, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    obtain ⟨x', hx', hex⟩ := looseExact_memI h.1 hx
-    obtain ⟨y', hy', hey⟩ := looseExact_memI h.2 hy
-    refine ⟨x' ++ y', ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, List.mem_append, List.mem_append, hex, hey]
-  | .join a b .left on, h, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [looseExact, Bool.and_eq_true] at h
-    obtain ⟨x', hx', hex⟩ := looseExact_memI h.1 hx
-    obtain ⟨y', hy', hey⟩ := looseExact_memI h.2 hy
-    refine ⟨x'.flatMap fun row => leftJoinRow on (b.loose.arity cat) y' row,
-      ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff]
-    simp only [List.mem_flatMap, mem_leftJoinRow, loose_arity]
-    have hy : ∀ (P : Row → Prop), (∀ z ∈ y', P z) ↔ ∀ z ∈ y, P z :=
-      fun P => ⟨fun h z hz => h z ((hey z).mpr hz), fun h z hz => h z ((hey z).mp hz)⟩
-    have hy' : ∀ (P : Row → Prop), (∃ z ∈ y', P z) ↔ ∃ z ∈ y, P z :=
-      fun P => ⟨fun ⟨z, hz, h⟩ => ⟨z, (hey z).mp hz, h⟩, fun ⟨z, hz, h⟩ => ⟨z, (hey z).mpr hz, h⟩⟩
-    constructor
-    · rintro ⟨u, hu, hm⟩
-      refine ⟨u, (hex u).mp hu, ?_⟩
-      rwa [hy', hy] at hm
-    · rintro ⟨u, hu, hm⟩
-      refine ⟨u, (hex u).mpr hu, ?_⟩
-      rwa [hy', hy]
-
 /-! ## The hypothesis on the lowering -/
 
 /-- **`f` is exact on `es` with the functions `J`**: each mapped expression gives, with
@@ -241,8 +178,7 @@ def Rel.looseSubI : Rel → Bool
   | .read _ | .values _ _ => true
   | .fetch r _ _ | .window r _ _ _ | .aggregate r _ _ | .filter r _ | .project r _ | .emit r _
   | .orderBy r _ => r.looseSubI
-  | .cross a b | .unionAll a b | .join a b .inner _ | .semi a b _ _ => a.looseSubI && b.looseSubI
-  | .join a b .left _ => a.looseSubI && b.looseExact && b.looseSubI
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.looseSubI && b.looseSubI
   | .unnest _ _ | .distinct _ => false
 
 /-- **A result `t` allows lies in one it allows `loose`.** -/
@@ -296,16 +232,18 @@ theorem Rel.sub_looseI {t : ProfileTable} {cat : Catalog} :
     · exact List.mem_append_right _ (hsy row h)
   | .join a b .left on, hs, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [looseSubI, Bool.and_eq_true] at hs
-    obtain ⟨x', hx', hsx⟩ := sub_looseI hs.1.1 hx
-    obtain ⟨y', hy', hey⟩ := looseExact_memI hs.1.2 hy
-    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row hr => ?_⟩
+    obtain ⟨x', hx', hsx⟩ := sub_looseI hs.1 hx
+    obtain ⟨y', hy', hsy⟩ := sub_looseI hs.2 hy
+    refine ⟨_, ⟨_, _, ⟨x', y', hx', hy', .refl _⟩, ⟨x', y', hx', hy', .refl _⟩, .refl _⟩,
+      fun row hr => ?_⟩
     obtain ⟨u, hu, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp hr)
-    refine List.mem_flatMap.mpr ⟨u, hsx u hu, ?_⟩
-    rw [arity_filter, loose_arity]
-    rw [mem_leftJoinRow] at h ⊢
-    rcases h with ⟨z, hz, ht, rfl⟩ | ⟨hn, rfl⟩
-    · exact .inl ⟨z, (hey z).mpr hz, ht, rfl⟩
-    · exact .inr ⟨fun z hz => hn z ((hey z).mp hz), rfl⟩
+    rw [mem_leftJoinRow] at h
+    rcases h with ⟨z, hz, -, rfl⟩ | ⟨-, rfl⟩
+    · exact List.mem_append_left _ (mem_crossRows.mpr ⟨u, hsx u hu, z, hsy z hz, rfl⟩)
+    · -- An unmatched row is the loose left row padded by the join on `FALSE`.
+      refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨u, hsx u hu, ?_⟩)
+      rw [loose_arity, mem_leftJoinRow]
+      exact .inr ⟨fun _ _ => by simp [Expr.eval, Value.isTrue], rfl⟩
 
 /-- `Rel.sub_looseI`, or the result itself where the input is not loosened (`u = false`). -/
 theorem Rel.sub_looseI_if {t : ProfileTable} {cat : Catalog} {r : Rel} (hs : r.looseSubI = true)

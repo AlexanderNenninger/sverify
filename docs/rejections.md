@@ -58,6 +58,13 @@ both operands, as DuckDB and Polars do, so `(n != 0) & (x // n > 1)` still
 needs `n != 0` as a precondition. A `CASE` branch, `NULLIF` or a filter
 below the division guards it.
 
+A left join's condition doesn't guard an expression above the join. An
+engine may evaluate a filter above the join on pairs that the condition
+rejects, so `LEFT JOIN b ON a.k = b.k AND b.d != 0` under
+`WHERE 10 // b.d > 1` lists the division. Guard the expression itself
+(`CASE WHEN b.d != 0 THEN 10 // b.d END > 1`), or state `b.d != 0` as a
+precondition on `b`.
+
 ## Under an engine's profile
 
 Under `semantics="duckdb"`, `"polars"` or `"spark"`, sverify checks the plan

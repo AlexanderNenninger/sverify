@@ -177,7 +177,7 @@ an engine's unchecked functions gives `Rel.eval`'s rows.
 | `hcat`, `hA`, `hF`, `hT` | As `hcat`, `hS`, `hpre` and `hT : T.SoundAll` above | As above |
 | `hwf : r.WF cat` | The plan is well formed | The checker decides it |
 | `sz = true → r.Small cat` (`aeval_sound`), `hsmall : r.Small cat` | A window reads fewer than 2⁶² rows, an aggregate fewer than 2⁶³ | Trusted ([size hypothesis](trusted-base.md#trusted)). `aeval_sound` needs it only when its flag `sz` is set |
-| `hs : r.looseSub = true` | Removing the guards' filters (`Rel.loose`) keeps every row below them. It is false on any plan with an `UNNEST`. At a left join the right side must keep the same rows as a set (`Rel.looseExact`), which is false on a filter, an inner join, a semi join or a `DISTINCT` there | The checker decides it ([`Guards.lean`](../analysis/Sverify/Analysis/Guards.lean)) |
+| `hs : r.looseSub = true` | Removing the guards' filters (`Rel.loose`) keeps every row below them. It is false on any plan with an `UNNEST`, and true of every other | The checker decides it ([`Guards.lean`](../analysis/Sverify/Analysis/Guards.lean)) |
 | `hm` | `Rel.mayIssues` reports only assumed issues (`Issue.assumed`) | The checker decides it |
 | `hI : I.Faithful` | The engine's functions agree with Lean's wherever Lean reports no issue | Trusted for the functions the SQL calls unguarded, from each engine's facts ([the trusted parts in detail](trusted-base.md#the-trusted-parts-in-detail)) |
 

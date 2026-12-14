@@ -35,7 +35,6 @@ def Rel.distinctFree : Rel → Bool
   | .aggregate r _ _ | .unnest r _ => r.distinctFree
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.distinctFree && b.distinctFree
 
-mutual
 /-- **Every order's rows are rows of an order of the loose plan** (`Rel.mem_loose`,
 on every order). -/
 theorem Rel.orderAllowed_loose_sub {cat : Catalog} :
@@ -91,68 +90,17 @@ theorem Rel.orderAllowed_loose_sub {cat : Catalog} :
   | .join a b .left on, hs, hd, _, ⟨x, y, hx, hy, hp⟩ => by
     simp only [Rel.looseSub, Rel.distinctFree, Bool.and_eq_true] at hs hd
     obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_sub (r := a) hs.1 hd.1 hx
-    obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) hs.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row h => ?_⟩
+    obtain ⟨y', hy', hys⟩ := orderAllowed_loose_sub (r := b) hs.2 hd.2 hy
+    refine ⟨_, ⟨_, _, ⟨x', y', hx', hy', .refl _⟩, ⟨x', y', hx', hy', .refl _⟩, .refl _⟩,
+      fun row h => ?_⟩
     obtain ⟨xr, hxr, h⟩ := List.mem_flatMap.mp (hp.mem_iff.mp h)
-    refine List.mem_flatMap.mpr ⟨xr, hxs xr hxr, ?_⟩
-    rw [Rel.arity_filter, Rel.loose_arity]
-    rcases mem_leftJoinRow.mp h with ⟨yr, hyr, he, rfl⟩ | ⟨hn, rfl⟩
-    · exact mem_leftJoinRow.mpr (.inl ⟨yr, (hys yr).mpr hyr, he, rfl⟩)
-    · exact mem_leftJoinRow.mpr (.inr ⟨fun yr hyr => hn yr ((hys yr).mp hyr), rfl⟩)
+    rcases mem_leftJoinRow.mp h with ⟨yr, hyr, -, rfl⟩ | ⟨-, rfl⟩
+    · exact List.mem_append_left _ (mem_crossRows.mpr ⟨xr, hxs xr hxr, yr, hys yr hyr, rfl⟩)
+    · -- An unmatched row is the loose left row padded by the join on `FALSE`.
+      refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨xr, hxs xr hxr, ?_⟩)
+      rw [Rel.loose_arity]
+      exact mem_leftJoinRow.mpr (.inr ⟨fun _ _ => by simp [Expr.eval, Value.isTrue], rfl⟩)
 
-/-- On a plan `loose` keeps as a set, the rows of an order are those of an order
-of the loose plan. -/
-theorem Rel.orderAllowed_loose_exact {cat : Catalog} :
-    ∀ {r : Rel}, r.looseExact = true → r.distinctFree = true → ∀ {i : Relation},
-      r.OrderAllowed cat i → ∃ i', r.loose.OrderAllowed cat i' ∧ ∀ row, row ∈ i' ↔ row ∈ i
-  | .read _, _, _, i, h | .values _ _, _, _, i, h => ⟨i, h, fun _ => .rfl⟩
-  | .fetch _ _ _, _, _, i, h | .window _ _ _ _, _, _, i, h | .aggregate _ _ _, _, _, i, h =>
-    ⟨i, h, fun _ => .rfl⟩
-  | .filter _ _, he, _, _, _ | .join _ _ .inner _, he, _, _, _ | .semi _ _ _ _, he, _, _, _
-  | .unnest _ _, he, _, _, _ | .distinct _, he, _, _, _ => by simp [Rel.looseExact] at he
-  | .orderBy r _, he, hd, _, ⟨i, hi, hp, _⟩ => by
-    obtain ⟨i', hi', hiff⟩ := orderAllowed_loose_exact (r := r) he hd hi
-    exact ⟨i', hi', fun row => (hiff row).trans hp.mem_iff.symm⟩
-  | .project r es, he, hd, _, ⟨i, hi, rfl⟩ => by
-    obtain ⟨i', hi', hiff⟩ := orderAllowed_loose_exact (r := r) he hd hi
-    refine ⟨_, ⟨i', hi', rfl⟩, fun row => ?_⟩
-    simp only [List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (hiff x).mp hx, e⟩, fun ⟨x, hx, e⟩ => ⟨x, (hiff x).mpr hx, e⟩⟩
-  | .emit r m, he, hd, _, ⟨i, hi, rfl⟩ => by
-    obtain ⟨i', hi', hiff⟩ := orderAllowed_loose_exact (r := r) he hd hi
-    refine ⟨_, ⟨i', hi', rfl⟩, fun row => ?_⟩
-    simp only [List.mem_map]
-    exact ⟨fun ⟨x, hx, e⟩ => ⟨x, (hiff x).mp hx, e⟩, fun ⟨x, hx, e⟩ => ⟨x, (hiff x).mpr hx, e⟩⟩
-  | .cross a b, he, hd, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [Rel.looseExact, Rel.distinctFree, Bool.and_eq_true] at he hd
-    obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_exact (r := a) he.1 hd.1 hx
-    obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) he.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, mem_crossRows, mem_crossRows]
-    exact ⟨fun ⟨xr, hxr, yr, hyr, e⟩ => ⟨xr, (hxs xr).mp hxr, yr, (hys yr).mp hyr, e⟩,
-      fun ⟨xr, hxr, yr, hyr, e⟩ => ⟨xr, (hxs xr).mpr hxr, yr, (hys yr).mpr hyr, e⟩⟩
-  | .unionAll a b, he, hd, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [Rel.looseExact, Rel.distinctFree, Bool.and_eq_true] at he hd
-    obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_exact (r := a) he.1 hd.1 hx
-    obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) he.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy', .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, List.mem_append, List.mem_append, hxs, hys]
-  | .join a b .left on, he, hd, _, ⟨x, y, hx, hy, hp⟩ => by
-    simp only [Rel.looseExact, Rel.distinctFree, Bool.and_eq_true] at he hd
-    obtain ⟨x', hx', hxs⟩ := orderAllowed_loose_exact (r := a) he.1 hd.1 hx
-    obtain ⟨y', hy', hys⟩ := orderAllowed_loose_exact (r := b) he.2 hd.2 hy
-    refine ⟨_, ⟨x', y', hx', hy'.filter_true, .refl _⟩, fun row => ?_⟩
-    rw [hp.mem_iff, List.mem_flatMap, List.mem_flatMap, Rel.arity_filter, Rel.loose_arity]
-    have key : ∀ xr, row ∈ leftJoinRow on (b.arity cat) y' xr ↔ row ∈ leftJoinRow on (b.arity cat) y xr :=
-      fun xr => by
-        rw [mem_leftJoinRow, mem_leftJoinRow]
-        exact ⟨fun h => h.imp (fun ⟨yr, hyr, h1, h2⟩ => ⟨yr, (hys yr).mp hyr, h1, h2⟩)
-            (fun ⟨hn, h2⟩ => ⟨fun yr hyr => hn yr ((hys yr).mpr hyr), h2⟩),
-          fun h => h.imp (fun ⟨yr, hyr, h1, h2⟩ => ⟨yr, (hys yr).mpr hyr, h1, h2⟩)
-            (fun ⟨hn, h2⟩ => ⟨fun yr hyr => hn yr ((hys yr).mp hyr), h2⟩)⟩
-    exact ⟨fun ⟨xr, hxr, h⟩ => ⟨xr, (hxs xr).mp hxr, (key xr).mp h⟩,
-      fun ⟨xr, hxr, h⟩ => ⟨xr, (hxs xr).mpr hxr, (key xr).mpr h⟩⟩
-end
 
 /-! ## A1: issue options the issue analysis leaves unreached -/
 
@@ -339,28 +287,7 @@ theorem Rel.hasIssueAll_of_hitsAll {cat : Catalog} {os : List String}
       exact ⟨p, .inl hp⟩
     · obtain ⟨p, hp⟩ := hasIssueAll_of_hitsAll hos u (r := b) hc.2 hl.2 hd.2 hab.2 h
       exact ⟨p, .inr hp⟩
-  | _, .join a b ty on, hc, hl, hd, hab, h => by
-    simp only [Rel.closedB, Rel.distinctFree, Rel.issueAbsorbs, Bool.and_eq_true] at hc hd hab
-    -- The right side's loose rows: all of them (inner), or the same set (left).
-    have hb : b.looseSub = true ∧ ∀ {y : Relation}, b.OrderAllowed cat y →
-        ∃ y', b.loose.OrderAllowed cat y' ∧ ∀ row ∈ y, row ∈ y' := by
-      cases ty
-      · simp only [Rel.looseSub, Bool.and_eq_true] at hl
-        exact ⟨hl.2, fun hy => Rel.orderAllowed_loose_sub hl.2 hd.2 hy⟩
-      · simp only [Rel.looseSub, Bool.and_eq_true] at hl
-        exact ⟨Rel.looseExact_sub hl.2, fun hy => by
-          obtain ⟨y', hy', hiff⟩ := Rel.orderAllowed_loose_exact hl.2 hd.2 hy
-          exact ⟨y', hy', fun row h => (hiff row).mpr h⟩⟩
-    have ha : a.looseSub = true := by cases ty <;> simp_all [Rel.looseSub]
-    rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · obtain ⟨p, hp⟩ := hasIssueAll_of_hitsAll hos true (r := a) hc.1 ha hd.1 hab.1 h
-      exact ⟨p, .inl hp⟩
-    · obtain ⟨p, hp⟩ := hasIssueAll_of_hitsAll hos true (r := b) hc.2 hb.1 hd.2 hab.2 h
-      exact ⟨p, .inr (.inl hp)⟩
-    · obtain ⟨x', hx', hxs⟩ := Rel.orderAllowed_loose_sub ha hd.1 (Rel.allowed_orderAllowed hc.1 hx)
-      obtain ⟨y', hy', hys⟩ := hb.2 (Rel.allowed_orderAllowed hc.2 hy)
-      obtain ⟨p, hp⟩ := Expr.issues_of_hits hos hh
-      exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
+  | _, .join a b _ on, hc, hl, hd, hab, h
   | _, .semi a b _ on, hc, hl, hd, hab, h => by
     simp only [Rel.closedB, Rel.looseSub, Rel.distinctFree, Rel.issueAbsorbs, Bool.and_eq_true]
       at hc hl hd hab
