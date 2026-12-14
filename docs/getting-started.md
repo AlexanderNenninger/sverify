@@ -22,7 +22,8 @@ pip install sverify                 # verifies only, runs no engine
 ```
 
 The `duckdb` extra runs plans on DuckDB and maintains views incrementally.
-The plain install verifies contracts and writes SQL for DuckDB and Snowflake.
+The plain install verifies contracts and writes DuckDB SQL. Snowflake SQL
+needs the `snowflake` extra ([Install](how-to-install.md)).
 The wheels bundle the Lean checker as a small native binary, so you need no
 Lean toolchain. Wheels exist for Linux (x86_64, aarch64) and macOS (arm64),
 for Python 3.12 and later. [Install](how-to-install.md) lists the other
@@ -543,12 +544,12 @@ The most common, and what sverify does about each:
 |---|---|---|
 | Ties in `ROW_NUMBER`, `LAG`, `LIMIT`, top-N, dedup (44 of the 139 queries) | no engine promises an order among ties; Snowflake and Spark tables have no row order at all | without a key that rules ties out, nothing is proved (`deterministic=False`); Spark SQL is written with ties and a `LIMIT`'s rows open, as the portable semantics allows; asking for Lean's row order (`rows="sequence"`) needs a proved `deterministic=True` |
 | NULL join keys | SQL engines never match them; pandas `merge` does, Polars with `nulls_equal=True` | the portable profile's semantics, on every engine; proofs use it (`merchant` is never NULL after `a.merchant = b.merchant`) |
-| Integer division | PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale | truncates on every engine |
+| Integer division | PostgreSQL truncates; DuckDB and Spark give a double; Snowflake a NUMBER with extra scale | each front end's operator keeps its meaning on every engine: DuckDB SQL's `/` divides as doubles (`4699 / 2` is `2349.5`), and Ibis's integer `//` floors (`-7 // 2` is `-4`) |
 | Division by zero (14 queries) | Snowflake and PostgreSQL raise; DuckDB raises by default and returns NULL with `error_on_division_by_zero` off; Polars null or inf | proved impossible, or reported as `may fail` before the job runs |
 | Integer overflow | Polars wraps silently; DuckDB raises; Snowflake's NUMBER(38) doesn't overflow | an error at the declared width, reported as `may fail` unless a precondition rules it out; at the probed versions DuckDB and Spark raise there ([DuckDB](../engines/duckdb/facts/duckdb-R15-int-arith.json), [Spark](../engines/spark/facts/spark-int-arith.json)) and sverify guards Polars ([Polars](../engines/polars/facts/polars-int-arith.json)). A `SUM` that may overflow is assumed to fit (inferred) and checked on the data before the run |
 | NaN | in SQL engines NaN equals itself and is above every number (`NaN > 30` is TRUE); in Python and pandas it compares False | one NaN, as SQL engines have it, on every engine; contracts see it (`~_.v.isnan()` is refused unless proved; `isnan()` of NULL is NULL, so a column that may be NULL asks for `(~_.v.isnan()).fill_null(True)`) |
-| `NOT IN` with a NULL | standard SQL returns no rows | refused; write an anti join |
-| Guards that don't guard | DuckDB and Polars evaluate both operands of `AND` and `OR`, so `WHERE n <> 0 AND x / n > 1` can still fail; Polars evaluates a constant `when` branch once for the whole query, so it raises even where no row takes it | the runtime-error analysis only counts guards that hold: a `CASE` branch, `NULLIF`, a filter below a projection ([Guards](how-to-guards.md#guards)); a constant that raises makes the whole plan raise |
+| `NOT IN` with a NULL | standard SQL returns no rows | read as SQL reads it: `2 NOT IN (1, NULL)` is NULL, so the row is dropped. An equality anti join keeps that row, so it is no drop-in replacement |
+| Guards that don't guard | DuckDB and Polars evaluate both operands of `AND` and `OR`, so `WHERE n <> 0 AND x / n > 1` can still fail; Polars evaluates a constant `when` branch once for the whole query, so it raises even where no row takes it | the runtime-error analysis only counts guards that hold: a `CASE` branch, `NULLIF`, a filter below a projection, and the operand before it in the same `AND` or `OR`, which the written plan keeps guarded ([Guards](how-to-guards.md#guards)); a constant that raises makes the whole plan raise |
 | NULL ordering | PostgreSQL and Snowflake put NULLs last ascending and first descending, DuckDB last both ways, Spark first ascending, a Polars sort first | every `ORDER BY` says where NULLs go |
 
 Front ends change meaning too. The catalogue found Ibis rewriting TPC-H

@@ -4,13 +4,15 @@
 
 ## Extras
 
-The core verifies without an engine and writes DuckDB and Snowflake SQL.
+The core verifies without an engine and writes DuckDB SQL. Snowflake SQL
+needs the `snowflake` extra, which brings the `sverify-snowflake` package.
 
 | Group | Extra | Adds |
 |---|---|---|
 | Engines | `duckdb` | DuckDB, which runs plans and holds tables |
 | | `polars` | Polars |
 | | `spark` | Spark and its SQL; needs Java 17 or 21 |
+| | `snowflake` | Snowflake's SQL dialect and profile, and its connector |
 | Data input and output | `delta` | Delta Lake sources and sinks |
 | | `iceberg` | Iceberg sources and sinks |
 | | `flight` | Arrow Flight, for `sverify.io.flight` |
@@ -19,7 +21,8 @@ The core verifies without an engine and writes DuckDB and Snowflake SQL.
 | Development | `testing` | Hypothesis and pytest, for `sverify.testing` |
 | Secrets | `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-keychain` | one secret backend each ([Credentials](how-to-credentials.md)) |
 
-`all` installs every extra except the secret backends.
+`all` installs every extra except `snowflake` and the secret backends
+([`pyproject.toml`](../python/pyproject.toml)).
 
 The engine extras install the engine packages with their runtimes. Without
 `spark`, `report.to_sql("spark")` raises an error that names the extra.
