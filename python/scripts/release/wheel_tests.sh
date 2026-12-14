@@ -36,10 +36,12 @@ engines=(polars spark duckdb snowflake)
 #: wheel needs a Lean build of its own checker, which the Wheels workflow does
 #: not make yet (#3872). Without a lake build there, it installs no checker, as
 #: in the development environment, and its profile tests skip.
-install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= engine_wheels=()
+install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= engine_wheels=() sources=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --wheel) install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2"); shift 2 ;;
+    --wheel)
+      install+=(--with "sverify[all] @ $(uri "$2")"); wheel=$(uri "$2")
+      sources=(--no-sources-package=sverify); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
       install+=(--with-editable "$(cd "$2" && pwd)[all]")
@@ -110,7 +112,11 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 
 # The test dependencies the installed package doesn't bring. Add one here
 # when a test needs it, or skip the test with `pytest.importorskip`.
-uv run --isolated --no-project ${python[@]+"${python[@]}"} "${install[@]}" \
+# Snowflake's editable package is a workspace member, so its `sverify`
+# requirement would resolve to the workspace's `python/` (the root
+# `[tool.uv.sources]`) and clash with `--wheel`'s: `sources` drops sverify's
+# source there. `--editable` installs that same `python/` and keeps it.
+uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
   "${pins[@]}" --with pytest --with pytest-xdist --with pyyaml --with mpmath \
   --with "pyiceberg[sql-sqlite]" \
   pytest -p no:cacheprovider -W "ignore:The 'future.infer_string' option is deprecated" \
