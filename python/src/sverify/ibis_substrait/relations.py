@@ -133,7 +133,7 @@ def _decorrelated(op: Any) -> Any | None:
     """`op`, a filter or a projection, with each correlated scalar subquery
     in its predicates or values read from a left join of its input with the
     subquery's aggregates grouped by the correlated keys (#813), as the SQL
-    lift rewrites one (`sql_lift._base._decorrelate`, ruling 388):
+    lift rewrites one (`sql_lift.parse._decorrelate`, ruling 388):
 
         t.filter(t.x > u.filter(u.k == t.a).y.mean().as_scalar())
 

@@ -9,7 +9,7 @@
   "handling": "The lift refuses `t.*` in a SELECT with a USING or NATURAL join, where `qualify` leaves the keys out of the right table's columns (`_check_using`).",
   "found_by": "replay, `join/empty_joins.test`",
   "files": [
-    "python/src/sverify/sql_lift/_base.py"
+    "python/src/sverify/sql_lift/parse.py"
   ],
   "checked": [
     {

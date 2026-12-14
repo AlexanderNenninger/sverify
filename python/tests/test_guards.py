@@ -13,9 +13,9 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _snowflake import SNOWFLAKE, needs_snowflake
 from sverify.engine import connect, plan_json, written_plan
 from sverify.sql import Unsupported, to_sql
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify.testing import canonical
 from sverify_duckdb import engine as duckdb_engine
 from sverify_duckdb.dialect import DUCKDB
@@ -57,6 +57,7 @@ def test_without_preconditions_guards_stay(expr):
     assert not sv.verify(expr, on_inferred="off")._guard_free
 
 
+@needs_snowflake
 def test_unguarded_sql_has_no_row_checks():
     p = plan(GUARD_FREE[0])
     assert "error(" in to_sql(p, DUCKDB)
@@ -78,6 +79,7 @@ MIXED_FILTER = T.filter(T.a % T.b == 0).select(p=T.a * T.b)
 MIXED_REQUIRES = {"t": [_.a >= 0, _.a <= 1000, _.b >= 1]}
 
 
+@needs_snowflake
 def test_per_expression_guards():
     """`Rel.evalG_marks`: the division runs unchecked, the product keeps its check."""
     report = sv.verify(MIXED, requires=MIXED_REQUIRES, on_inferred="off")
@@ -89,6 +91,7 @@ def test_per_expression_guards():
     assert "sverify: integer overflow" in sql
 
 
+@needs_snowflake
 def test_per_expression_guards_below_a_projection():
     report = sv.verify(MIXED_FILTER, requires=MIXED_REQUIRES, on_inferred="off")
     sql = to_sql(plan(MIXED_FILTER), SNOWFLAKE, unchecked=report._unchecked)

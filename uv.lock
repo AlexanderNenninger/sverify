@@ -17,6 +17,7 @@ members = [
     "sverify-duckdb",
     "sverify-fabric",
     "sverify-polars",
+    "sverify-snowflake",
     "sverify-spark",
 ]
 
@@ -4959,7 +4960,7 @@ wheels = [
 
 [[package]]
 name = "sverify"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "python" }
 dependencies = [
     { name = "ibis-framework" },
@@ -5020,6 +5021,9 @@ secrets-gcp = [
 secrets-keychain = [
     { name = "keyring" },
 ]
+snowflake = [
+    { name = "sverify-snowflake", extra = ["run"] },
+]
 spark = [
     { name = "ibis-framework", extra = ["duckdb"] },
     { name = "sverify-duckdb", extra = ["run"] },
@@ -5048,7 +5052,7 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
     { name = "snowflake-connector-python" },
-    { name = "sverify", extra = ["all"] },
+    { name = "sverify", extra = ["all", "snowflake"] },
     { name = "sverify-fabric" },
 ]
 docs = [
@@ -5081,9 +5085,10 @@ requires-dist = [
     { name = "sverify-duckdb", editable = "engines/duckdb" },
     { name = "sverify-duckdb", extras = ["run"], marker = "extra == 'duckdb'", editable = "engines/duckdb" },
     { name = "sverify-polars", extras = ["run"], marker = "extra == 'polars'", editable = "engines/polars" },
+    { name = "sverify-snowflake", extras = ["run"], marker = "extra == 'snowflake'", editable = "engines/snowflake" },
     { name = "sverify-spark", extras = ["run"], marker = "extra == 'spark'", editable = "engines/spark" },
 ]
-provides-extras = ["duckdb", "polars", "spark", "delta", "iceberg", "flight", "testing", "openlineage", "odcs", "secrets-aws", "secrets-gcp", "secrets-azure", "secrets-keychain", "all"]
+provides-extras = ["duckdb", "polars", "spark", "snowflake", "delta", "iceberg", "flight", "testing", "openlineage", "odcs", "secrets-aws", "secrets-gcp", "secrets-azure", "secrets-keychain", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -5104,13 +5109,14 @@ dev = [
     { name = "ruff", specifier = ">=0.17.3" },
     { name = "snowflake-connector-python", specifier = "<5" },
     { name = "sverify", extras = ["all"], editable = "python" },
+    { name = "sverify", extras = ["snowflake"], editable = "python" },
     { name = "sverify-fabric", editable = "engines/fabric" },
 ]
 docs = [{ name = "great-docs", specifier = ">=0.11.0" }]
 
 [[package]]
 name = "sverify-dbt"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "dbt" }
 dependencies = [
     { name = "duckdb" },
@@ -5153,7 +5159,7 @@ dev = [
 
 [[package]]
 name = "sverify-duckdb"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/duckdb" }
 dependencies = [
     { name = "sverify" },
@@ -5173,7 +5179,7 @@ provides-extras = ["run"]
 
 [[package]]
 name = "sverify-fabric"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/fabric" }
 dependencies = [
     { name = "sverify" },
@@ -5184,7 +5190,7 @@ requires-dist = [{ name = "sverify", editable = "python" }]
 
 [[package]]
 name = "sverify-polars"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/polars" }
 dependencies = [
     { name = "sverify" },
@@ -5207,8 +5213,28 @@ requires-dist = [
 provides-extras = ["run"]
 
 [[package]]
+name = "sverify-snowflake"
+version = "0.12.0.dev0"
+source = { editable = "engines/snowflake" }
+dependencies = [
+    { name = "sverify" },
+]
+
+[package.optional-dependencies]
+run = [
+    { name = "snowflake-connector-python" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "snowflake-connector-python", marker = "extra == 'run'", specifier = ">=4.8,<5" },
+    { name = "sverify", editable = "python" },
+]
+provides-extras = ["run"]
+
+[[package]]
 name = "sverify-spark"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/spark" }
 dependencies = [
     { name = "sverify" },

@@ -12,8 +12,6 @@ on:
   pull_request:
     paths:
       - engines/snowflake/**
-      - python/src/sverify/sql/snowflake.py
-      - python/src/sverify/_builtin/snowflake.py
       - .github/workflows/snowflake.yml
   push:
     branches: [main]

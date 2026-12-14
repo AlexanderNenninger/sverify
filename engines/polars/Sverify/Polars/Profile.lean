@@ -19,17 +19,24 @@ elsewhere. Per option (D21, `docs/engine-profiles.md`, "Polars as a profile"):
 * The error side stays the reference's: an integer that overflows, a zero
   divisor and NaN creation raise, where Polars wraps, gives NULL or NaN. A
   verified plan never reaches them, so Polars's own values there need no
-  shim, and the profile is tighter than the engine (D21).
-* Every other option is the reference's: there, the translation to Polars
-  keeps its written arguments and shims (`Polars/Shims.lean`).
+  shim, and the profile is tighter than the engine (D21, ruling 255).
+  `Polars.impl` (`Polars/Engine.lean`) states Polars's own values on these
+  inputs, each citing its fact.
+* Every other option is the reference's. Where Polars computes another
+  value on such an option, the generated lowering writes a template over
+  Polars's functions (`Lowering.polars`, `Polars/Lowering.lean`). A plan
+  verified under the reference reaches Polars through the shims of
+  `Polars/Shims.lean`.
 
 A plan states the choice it makes: integer `divide` and `modulus` with
 `division_type: FLOOR`, which the parser reads as `Expr.floorDivOf` and
-`Expr.floorModOf`, templates in the reference's truncating operations that
-never overflow on 64-bit operands. `Write` writes them back as the calls, so
-Polars runs its own `//` and `%` (on the translated route, until the generated
-lowering of #271 gives the native one), and DuckDB, which has no `FLOOR`,
-refuses them.
+`Expr.floorModOf`, templates in the reference's truncating operations. On
+64-bit operands `Expr.floorDivOf` overflows only at `MIN // -1`, where the
+reference raises, and `Expr.floorModOf` cannot overflow (`Polars.floorDiv`).
+`Write` writes them back as the calls, so the translation runs Polars's own
+`//` and `%` (`floor_divide` in `sverify_polars/expr.py`, with guards for a
+zero divisor and `MIN // -1`), and DuckDB, which has no `FLOOR`, refuses
+them.
 
 What is proved here:
 
@@ -91,7 +98,7 @@ theorem floorModT_subst (a b : Expr) : floorModT.subst [a, b] = Expr.floorModOf 
 `x - y * floor(x / y)` in the reference's double operations
 (polars-double-modulus). A zero divisor raises (`fdiv`), and so does a finite
 `x % ±∞` (`y * 0` is `∞ * 0`, a NaN), where Polars gives NaN: the error side
-stays the reference's (D21). -/
+stays the reference's (D21, ruling 255). -/
 def floorFmodT : Expr := Expr.floorFmodOf (.field 0) (.field 1)
 
 theorem floorFmodT_subst (a b : Expr) : floorFmodT.subst [a, b] = Expr.floorFmodOf a b := rfl
@@ -377,8 +384,8 @@ theorem Profile.polars_idiv {a b : Int} (ha : inI64 a = true) (hb : inI64 b = tr
     by_cases d1 : a < 0 <;> by_cases d2 : 0 < b <;> by_cases d3 : b < 0 <;> by_cases d4 : 0 < a <;>
       simp only [d1, d2, d3, d4, ↓reduceIte, e, hd] <;> omega
 
-/-- A zero divisor raises under `Profile.polars`, as in the reference (D21:
-Polars gives `NULL`, which a verified plan never reaches). -/
+/-- A zero divisor raises under `Profile.polars`, as in the reference (D21,
+ruling 255: Polars gives `NULL`, which a verified plan never reaches). -/
 theorem Profile.polars_zero_divisor (f : BinFn) (hf : f = .idiv ∨ f = .imod) (a : Int) :
     Profile.polars.bin f (.int a) (.int 0) = .error .divByZero := by
   have hz : ∀ g : BinFn, g = .idiv ∨ g = .imod →
@@ -645,7 +652,7 @@ reference's double operations, which is Polars's `%` for a column divisor
 `/`, and `%` is that same formula over it (polars-scalar-divisor), so the
 engine runs it on the translated route too. Where Polars gives NaN
 (`x % 0`, a finite `x % ±∞`) the profile raises, as the reference does
-(D21). The numeric rows of the fact are checked against Polars in
+(D21, ruling 255). The numeric rows of the fact are checked against Polars in
 `engines/polars/tests/test_polars_profile.py`. -/
 
 /-- **Polars's `%` of doubles** is `x - y * floor(x / y)`, in the reference's
@@ -662,7 +669,8 @@ theorem Profile.polars_fmod (a b : Int) :
   rcases h2 : Profile.reference.un .ffloor q with _ | f <;> simp only []
 
 /-- A zero divisor of a double `%` raises under `Profile.polars`, as in the
-reference (D21: Polars gives NaN, which a verified plan never reaches). -/
+reference (D21, ruling 255: Polars gives NaN, which a verified plan never
+reaches). -/
 theorem Profile.polars_fmod_zero_divisor (a b : Int) (h : FloatCode.canon b = 0) :
     Profile.polars.bin .fmod (.float a) (.float b) = .error .divByZero := by
   rw [Profile.polars_fmod]

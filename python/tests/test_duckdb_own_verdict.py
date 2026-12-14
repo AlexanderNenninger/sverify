@@ -252,3 +252,14 @@ def test_one_definition_of_a_raise():
     returns_a_value = named - _RAISES
     assert not {b for b in returns_a_value if re.search(r"ERROR|THROW|RAISE|FAIL|ABORT", b)}
     assert named >= _RAISES
+
+
+@needs_repo
+def test_one_list_of_lifted_semantics():
+    """`NATIVE_VERDICT` is the checker's `ContractCheck.liftedSemantics`: the
+    semantics whose verdict a native run realizes, stated once (ruling 451)."""
+    from sverify.plan_json import NATIVE_VERDICT
+
+    check = (ROOT / "SubstraitLean/ContractCheck.lean").read_text()
+    listed = re.search(r"liftedSemantics : List String := \[([^\]]*)\]", check)
+    assert listed and tuple(re.findall(r'"([a-z_]+)"', listed.group(1))) == NATIVE_VERDICT

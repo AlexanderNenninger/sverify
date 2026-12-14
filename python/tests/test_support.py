@@ -162,7 +162,8 @@ def test_messages() -> None:
     assert _support.refusal("sverify_raise", "snowflake").endswith(
         ": Snowflake's SQL of the date guards grows past what it runs: a date from "
         "columns writes 208 MB of nested CASEs; run it with engine='duckdb' "
-        "(Snowflake is out of tree (private profile))"
+        "(see the open coverage issues, "
+        "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
     )
 
 
