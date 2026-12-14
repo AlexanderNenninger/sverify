@@ -375,25 +375,6 @@ theorem Expr.tol?_sound {t : Tol} {e : Expr} {o : Option Nat} (he : e.tol? t = s
     · rw [Expr.eval_rows (by assumption) h]; exact Tol.cell_refl _ _ _
     · exact absurd he (by simp)
 
-/-- The tolerances of a projection's expressions, by position. -/
-def Tol.exprs (t : Tol) (es : List Expr) : Tol := fun k =>
-  match es[k]? with
-  | some e => (e.tol? t).getD none
-  | none => none
-
-theorem Tol.rows_exprs {t : Tol} {es : List Expr} (hes : es.all (fun e => (e.tol? t).isSome) = true)
-    {x y : Row} (h : t.Rows x y) :
-    (Tol.exprs t es).Rows (es.map (·.eval x)) (es.map (·.eval y)) := by
-  refine ⟨by simp, fun k => ?_⟩
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases hk : es[k]? with
-  | none => exact Tol.cell_null _ _
-  | some e =>
-    simp only [Option.map_some, Option.getD_some]
-    have hs := List.all_eq_true.1 hes e (List.mem_of_getElem? hk)
-    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 hs
-    exact Expr.tol?_sound ho h (by simp [Tol.exprs, hk, ho, OLe.refl])
-
 omit [Boxes.Ambient] in
 theorem Tol.rows_refl (t : Tol) (x : Row) : t.Rows x x := ⟨rfl, fun j => Tol.cell_refl t j _⟩
 
@@ -429,21 +410,6 @@ theorem Measure.eval_rows {t : Tol} {m : Measure} (hm : m.tolOk t = true) {g g' 
       exact f.filter fun x y r => by rw [Expr.eval_rows hf r]
   unfold Measure.inputs
   rw [hk.map_eq fun x y r => Expr.eval_rows ha r]
-
-theorem aggregateEval_rows {t : Tol} {gs : List Expr} {ms : List Measure}
-    (hg : gs.all (fun g => t.exactOn g.cols) = true) (hm : ms.all (·.tolOk t) = true)
-    {a p : Relation} (f : Forall2 t.Rows a p) : aggregateEval gs ms a = aggregateEval gs ms p := by
-  have hkey : ∀ x y, t.Rows x y → groupKey gs x = groupKey gs y := fun x y r =>
-    List.map_congr_left fun g hg' => Expr.eval_rows (List.all_eq_true.1 hg g hg') r
-  have hmeas : ∀ g g', Forall2 t.Rows g g' → ms.map (·.eval g) = ms.map (·.eval g') :=
-    fun g g' f' => List.map_congr_left fun m hm' => Measure.eval_rows (List.all_eq_true.1 hm m hm') f'
-  unfold aggregateEval
-  split
-  · rw [hmeas _ _ f]
-  · rw [f.map_eq hkey]
-    refine List.map_congr_left fun k _ => ?_
-    unfold groupRows
-    rw [hmeas _ _ (f.filter fun x y r => by rw [hkey x y r])]
 
 open FloatCode
 

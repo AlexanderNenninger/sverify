@@ -157,6 +157,15 @@ def test_a_stored_zero_is_the_models_on_the_written_plan(label: str) -> None:
         assert model(expr, rows)[0] == (0, (0.0, -1.0))
 
 
+def test_abs_of_a_negative_zero_is_a_positive_zero() -> None:
+    """D57 (#3774): `abs` clears the sign, in the model and in the written SQL."""
+    rows = [(0, NEG_ZERO), (1, 0.0), (2, -1.5)]
+    expr = T.select(T.k, v=X.abs())
+    want = [(0, (0.0, 1.0)), (1, (0.0, 1.0)), (2, 1.5)]
+    assert model(expr, rows) == want
+    assert written(expr, rows) == want
+
+
 def test_the_zeros_are_one_key_at_the_identity_boundaries() -> None:
     """Grouping, `IN` and a comparison read `-0.0` as `0.0` on DuckDB
     (duckdb-float-signs); the written plan adds no canon."""
