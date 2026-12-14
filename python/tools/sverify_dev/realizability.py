@@ -249,7 +249,7 @@ def render(t: dict[str, Any]) -> str:
         "     `substrait-check --realizability`; tests/test_realizability.py checks it. -->",
         "",
         "For each engine and each option of the catalogue, how a plan verified under the",
-        "reference runs there: `obligations reference E` of",
+        "portable semantics runs there: `obligations reference E` of",
         "[core-semantics.md](core-semantics.md#obligations-option-by-option), computed",
         "from the portable profile's choices and tools and the engine's choices and observation",
         "rows (`SubstraitLean/Obligations.lean`). A row is per option, or per function",
@@ -262,7 +262,7 @@ def render(t: dict[str, Any]) -> str:
         "  (D18), such as rows as a multiset; a postcondition that observes more needs",
         "  the row's shim, or the plan is refused there.",
         "- observed (tolerance): within the plan's float bound (#85) of a result the",
-        "  reference allows, a tolerance being an observation of doubles.",
+        "  portable semantics allows, a tolerance being an observation of doubles.",
         "- precondition: the engine differs only where the portable semantics raises, so a plan",
         "  verified never to raise never reaches the difference; where the precondition",
         "  is checked on the data, its guard stays.",
@@ -326,8 +326,7 @@ def render(t: dict[str, Any]) -> str:
             f"{len(e['shims'])} shims ({by_cost}). Its run is proved sound by "
             f"`{e['theorem']}`, under `{e['side']}`.",
             "",
-            "| Group | Option | Reference's tool | Reference | "
-            f"{title} | Case | Level | Evidence |",
+            f"| Group | Option | Portable tool | Portable | {title} | Case | Level | Evidence |",
             "|---|---|---|---|---|---|---|---|",
         ]
         for r in e["rows"]:

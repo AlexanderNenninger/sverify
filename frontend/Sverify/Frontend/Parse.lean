@@ -955,7 +955,9 @@ def parseConstLiteral (j : Json) : J Const := do
     let p ← natD t "precision"
     let v ← getInt (← field t "value")
     if p ≤ 6 then return .ts (v * 10 ^ (6 - p))
-    else throw "timestamps finer than microseconds are not supported"
+    -- Only a virtual table's cell may be finer (`timestampCell`, ruling 457): there its
+    -- column gives the unit, where an expression's literal has the kind of microseconds.
+    else throw (nanosRefusal "a literal timestamp finer than microseconds")
   | (k, n) =>
     let i ← getInt n
     -- An integer literal holds its tag's width (#1491); the model's integers
@@ -1946,7 +1948,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       let p ← natD t "precision"
       let v ← getInt (← field t "value")
       if p ≤ 6 then return .un (.atUtc true) (.lit (.ts (v * 10 ^ (6 - p))))
-      else throw "timestamps finer than microseconds are not supported"
+      else throw (nanosRefusal "a literal timestamp finer than microseconds")
     if let some us := field? l "timestampTz" then
       return .un (.atUtc true) (.lit (.ts (← getInt us)))
   if let some c ← constOf? fns j then return ← constExpr c
@@ -2977,6 +2979,71 @@ def literalFits (ty : Json) (v : Value) : Bool :=
     | .bool, _ => false
     | _, _ => true
 
+/-- The precision of a timestamp type or literal: `precisionTimestamp`'s and
+`precisionTimestampTz`'s own, microseconds for the older `timestamp` and `timestampTz`;
+`none` for anything else. -/
+def timestampPrecision? (j : Json) : Option Nat :=
+  match ["precisionTimestamp", "precisionTimestampTz"].findSome? (field? j ·) with
+  | some t => (t.getObjValAs? Nat "precision").toOption
+  | none => if (field? j "timestamp").isSome || (field? j "timestampTz").isSome then some 6 else none
+
+/-- `timestampCell` of a cell, or of a list cell's element, that is no list. -/
+def timestampScalar (ty lit : Json) (i : Nat) : J (Option Value) := do
+  let (some cp, some p) := (timestampPrecision? ty, timestampPrecision? lit) | return none
+  let mismatch := s!"VALUES column {i} cannot hold {lit.compress}: its type is {ty.compress}"
+  if cp == 9 then
+    let some t := ["precisionTimestamp", "precisionTimestampTz"].findSome? (field? lit ·)
+      | throw mismatch
+    if p != 9 then throw mismatch
+    return some (.ts (← getInt (← field t "value")))
+  if p > 6 then throw mismatch
+  return none
+
+/-- A timestamp cell `lit` (a literal's body) of a virtual table's column `i` of type `ty`
+(ruling 457). The cell's precision is its column's, and its value the count in that unit: a
+nanosecond column takes precision 9 only, read here as a count of nanoseconds, and a
+microsecond column takes precision 6 or coarser, which `parseExpr` scales as it scales an
+expression's literal (`none`). A cell of another precision is refused: read in its column's
+unit, its count would be off by a power of ten. A list cell's elements follow the same rule
+with the column's element type; its other elements (a NULL) are read as `parseExpr` reads a
+list literal's. `none` too for a cell or column that holds no timestamp. -/
+def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
+  if let some et := (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) then
+    let some l := field? lit "list" | return none
+    let vs ← arrD l "values"
+    let cs ← vs.mapM (timestampScalar et · i)
+    if cs.all (·.isNone) then return none
+    return some (.list (← (vs.zip cs).mapM fun
+      | (_, some c) => pure c
+      | (e, none) => return (← parseExpr [] [] [] (Json.mkObj [("literal", e)])).eval []))
+  timestampScalar ty lit i
+
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+  (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "1199145601889268321")])])
+  0).toOption == some (some (.ts 1199145601889268321))
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+  (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6), ("value", "1")])]) 0).isOk == false
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+  (Json.mkObj [("timestamp", "1")]) 0).isOk == false
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
+  (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "1")])]) 0).isOk == false
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
+  (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 3), ("value", "1")])]) 0).toOption
+  == some none
+-- A list cell of a `list<precision_timestamp(9)>` column, with a NULL element (#4182's
+-- Polars replay, `test_rolling_group_by_extrema[dtype8]`).
+#guard letI := Boxes.Ambient.none; (timestampCell
+  (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
+  (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
+    Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "6")])],
+    Json.mkObj [("null", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])]])])])
+  0).toOption == some (some (.list [.ts 6, .null]))
+#guard letI := Boxes.Ambient.none; (timestampCell
+  (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
+  (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
+    Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6), ("value", "6")])]])])])
+  0).isOk == false
+
 def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
   let arity ← schemaArity r
   -- The model's times are microseconds, and its timestamps microseconds or nanoseconds (D61,
@@ -3000,18 +3067,22 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
       -- A field is a literal: evaluated here with the total evaluator, an
       -- expression would lose the overflow or division by zero it raises, so a
       -- computed field is refused, as the SQL lift refuses it (#1491).
+      let types := (← arrD ((field? (← field r "baseSchema") "struct").getD .null) "types")
+      let cell (lit : Json) (i : Nat) (read : P Value) : P Value := do
+        match ← timestampCell (types.getD i .null) lit i with
+        | some c => pure c
+        | none => read
       let rows ← match field? v "expressions" with
         | some _ => (← arrD v "expressions").mapM fun row => do
-            (← arrD row "fields").mapM fun e => do
-              if (field? e "literal").isNone then
-                throw "VALUES of computed values is not supported (a virtual table field is not a literal)"
-              pure ((← parseExpr fns [] [] e).eval [])
+            (← arrD row "fields").zipIdx.mapM fun (e, i) => do
+              let some lit := field? e "literal"
+                | throw "VALUES of computed values is not supported (a virtual table field is not a literal)"
+              cell lit i do pure ((← parseExpr fns [] [] e).eval [])
         | none => (← arrD v "values").mapM fun row => do
-            (← arrD row "fields").mapM fun e => do
-              return (← constExpr (← parseConstLiteral e)).eval []
+            (← arrD row "fields").zipIdx.mapM fun (e, i) => do
+              cell e i do return (← constExpr (← parseConstLiteral e)).eval []
       -- Each cell holds its column's type, or `--write` would emit a plan no
       -- consumer accepts.
-      let types := (← arrD ((field? (← field r "baseSchema") "struct").getD .null) "types")
       for row in rows do
         for ((cell, ty), i) in (row.zip types).zipIdx do
           if !literalFits ty cell then

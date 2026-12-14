@@ -89,7 +89,9 @@ search:
   execution and the facts.
 - An assumption is named in the report, and checked on the data before
   each run.
-- For each engine, `str(report)` prints one `evidence:` line. The line
+- For each engine, `report.details()` prints one `evidence:` line, after
+  the `semantics:` line. `str(report)` is the contract in plain words, and
+  leaves both out, so log `details()` where an audit needs them. The line
   gives the plan's class on that engine and what it rests on: a proof
   (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`).
   It ends with the engine facts behind it, which the
@@ -111,13 +113,16 @@ the names of the proofs.
 A report runs nothing. `report.run(con, engine)` runs the plan it checked,
 in four steps:
 
-1. It checks the tables against the schema the plan was proved for: a
+1. It chooses a route to the engine and records it in `report.routes`.
+2. It checks the tables against the schema the plan was proved for: a
    missing column, a changed type, a NULL in a non-null column, an integer
    outside its declared width.
-2. It checks the preconditions on the data, and refuses a batch that breaks
+3. It checks the preconditions on the data, and refuses a batch that breaks
    one (`PreconditionError`).
-3. It chooses a route to the engine and records it in `report.routes`.
 4. It runs the plan on that route.
+
+An entry in `report.routes` says which route a run took, not that its
+input passed: a batch refused in step 2 or 3 leaves its route recorded.
 
 `report.run` refuses a report that is not proved (`UnverifiedRunError`),
 unless `unverified=True` says otherwise. `report.to_json()` writes the

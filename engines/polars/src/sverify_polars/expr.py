@@ -38,8 +38,8 @@ except ImportError as e:
 
 from sverify_polars import lowering, shims
 
-#: The reference's dates and timestamps (D32), and the counts a computed
-#: timestamp may take (D82): `sverify._plan_read`'s.
+#: The reference's dates and timestamps (D32, polars-calendar-range), and the
+#: counts a computed timestamp may take (D82): `sverify._plan_read`'s.
 DAY_MIN, DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
 TS_MIN, TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
 TS_COUNT_MIN, TS_COUNT_MAX = _plan_read.TS_COUNT_MIN, _plan_read.TS_COUNT_MAX

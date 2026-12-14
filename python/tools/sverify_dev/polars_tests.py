@@ -851,8 +851,27 @@ def _code(v: Any) -> Any:
     return v
 
 
+def _ns_counts(column: Any) -> Any:
+    """A column of nanosecond timestamps, or of lists of them, as their counts of
+    nanoseconds, which the checker prints for them (ruling 457); `_code` reads
+    every other timestamp as microseconds."""
+    import pyarrow as pa
+
+    def counts(t: Any) -> Any:
+        if pa.types.is_timestamp(t) and t.unit == "ns":
+            return pa.int64()
+        if pa.types.is_list(t) or pa.types.is_large_list(t):
+            inner = counts(t.value_type)
+            if inner is not None:
+                return pa.list_(inner) if pa.types.is_list(t) else pa.large_list(inner)
+        return None
+
+    target = counts(column.type)
+    return column if target is None else column.cast(target)
+
+
 def _rows(table: Any) -> list[tuple]:
-    cols = [table.column(i).to_pylist() for i in range(table.num_columns)]
+    cols = [_ns_counts(table.column(i)).to_pylist() for i in range(table.num_columns)]
     return [tuple(_code(c[r]) for c in cols) for r in range(table.num_rows)]
 
 

@@ -914,7 +914,7 @@ class Dialect:
         """`a op b` of decimals or integers (of kinds `kinds`), exactly, as a
         `DECIMAL(p, s)`. A product widens `a` (of scale `sa`) to 38 digits
         first, so that the engine's own result type cannot overflow before the
-        portable profile's."""
+        portable profile's (duckdb-decimal-int-literal-digits)."""
         if op == "*":
             a = self.cast(a, Dec(38, sa))
         return self.cast(f"({a} {op} {b})", k)

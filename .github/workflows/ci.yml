@@ -355,6 +355,11 @@ jobs:
       - env:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
+          # Each xdist worker's Spark JVM gets a 2 GB heap, Spark's default
+          # being 1 GB: parsing the nested CASE SQL of an exact sum's limb state
+          # takes most of 1 GB by itself, and failed there with
+          # OutOfMemoryError (#4238). Two workers fit on the 16 GB runner.
+          PYSPARK_SUBMIT_ARGS: --driver-memory 2g pyspark-shell
           # The slowest tests, to see which to mark `slow` or what unbalances
           # the shards. Outside pull requests (main, merge queue, release
           # branches, a manual run) and in merge batches, the coverage data of

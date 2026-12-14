@@ -20,7 +20,8 @@ every possible input, or says why it can't
   - `native`: the plan was proved under the engine's own profile.
   - `translated`: through the portable profile's translation.
   - `transfer`: a check that the engine's choices are within the proof's.
-  - `recheck`: the checker proves the plan again under the engine's profile.
+  - `recheck`: the checker would prove the plan again under the engine's
+    profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
 
   The route names the plan's class on that engine: exact, equal under
   lenses the postcondition states (a float tolerance is one such lens), or

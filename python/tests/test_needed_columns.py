@@ -21,6 +21,7 @@ from hypothesis import HealthCheck, assume, given, settings
 
 from _repo import needs_repo
 from sverify.engine import written_plan
+from sverify.errors import UnsupportedError
 from sverify.sql.core import _base
 from sverify_dev import fuzz
 
@@ -77,7 +78,9 @@ def _same(query: str, ordered: bool, tables: dict) -> None:
     s = fuzz.Session(tables)
     try:
         plan = s.plan(query)
-    except fuzz.Refused:
+        # The writer may refuse a step the model does not cover yet (#27).
+        written_plan(plan)
+    except (fuzz.Refused, UnsupportedError):
         assume(False)
         return
     db = _db(s)

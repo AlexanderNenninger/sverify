@@ -9,7 +9,7 @@
 - A user `sverify` (uid 1000), the working directory `/work` and `PYTHONUNBUFFERED=1`.
 - The default command `sverify --help`.
 
-Polars, Spark and dbt are not in it. Add them in your own image on top, with `pip install sverify-polars` and the like ([the engines](engines.md)).
+Polars, Spark and dbt are not in it. Add them in your own image on top, with `pip install 'sverify[polars]'` and the like, which installs each engine package with its runtime ([the engines](engines.md)).
 
 ## Tags
 
