@@ -431,7 +431,7 @@ def test_substring_positions_fit_32_bits():
 def test_double_modulus_is_refused():
     # MOD of doubles is a - b * TRUNC(a / b) in doubles: MOD(1e308, 91300419324.95021) is 0.0
     # where fmod gives 38369009987.85356 (Snowflake behaviour recorded privately).
-    with pytest.raises(Unsupported, match="differs from the reference's fmod"):
+    with pytest.raises(Unsupported, match="differs from the portable profile's fmod"):
         SNOWFLAKE.float_mod("a", "b")
 
 

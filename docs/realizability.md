@@ -6,19 +6,19 @@
 For each engine and each option of the catalogue, how a plan verified under the
 reference runs there: `obligations reference E` of
 [core-semantics.md](core-semantics.md#obligations-option-by-option), computed
-from the reference's choices and tools and the engine's choices and observation
+from the portable profile's choices and tools and the engine's choices and observation
 rows (`SubstraitLean/Obligations.lean`). A row is per option, or per function
 group where a profile chooses by group.
 
-- native: the engine's behaviour is one the reference allows.
+- native: the engine's behaviour is one the portable semantics allows.
 - shim: the translation writes the shim first, at its cost: a written argument,
   an expression per row or group, or a sort.
-- observed: the same as a result the reference allows up to an observation
+- observed: the same as a result the portable semantics allows up to an observation
   (D18), such as rows as a multiset; a postcondition that observes more needs
   the row's shim, or the plan is refused there.
 - observed (tolerance): within the plan's float bound (#85) of a result the
   reference allows, a tolerance being an observation of doubles.
-- precondition: the engine differs only where the reference raises, so a plan
+- precondition: the engine differs only where the portable semantics raises, so a plan
   verified never to raise never reaches the difference; where the precondition
   is checked on the data, its guard stays.
 - not characterized: outside the prototype slice; the engine's profile allows

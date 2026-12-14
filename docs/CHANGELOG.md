@@ -7621,7 +7621,7 @@ under `semantics="polars"`
 
 ### The Polars shims, proved (#444)
 
-Each shim and guard of the translation from the reference to Polars
+Each shim and guard of the translation from the portable profile to Polars
 (`sverify._polars_shims`) now has a Lean theorem of its name,
 `Polars.<name>` in `SubstraitLean/PolarsShims.lean`: the shimmed expression
 gives the reference's value, and each guard flags exactly where the

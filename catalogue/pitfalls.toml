@@ -156,7 +156,7 @@ quirks = []
 
 [degenerate_statistic]
 description = "CORR of fewer than two pairs, or of a side whose values are all equal, has no value."
-engines = "The SQL standard and the reference model give NULL; DuckDB's own CORR gives NaN (docs/reference-semantics.md). sverify's written plans give NULL on DuckDB."
+engines = "The SQL standard and the reference model give NULL; DuckDB's own CORR gives NaN (docs/portable-semantics.md). sverify's written plans give NULL on DuckDB."
 quirks = []
 
 [null_at_extreme]

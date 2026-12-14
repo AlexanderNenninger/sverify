@@ -10,7 +10,7 @@ members ([`docs/development.md`](../../docs/development.md)).
 
 Its design is ruling F370 ([`docs/decisions/F370.json`](../../docs/decisions/F370.json)):
 the T-SQL lift translates each construct into the core's operations at the
-reference's options, with a fact behind it, or refuses it. The Warehouse adds
+portable profile's options, with a fact behind it, or refuses it. The Warehouse adds
 no core option and has no profile yet.
 
 - [`src/sverify_fabric/`](src/sverify_fabric/): the package. Where it is
@@ -19,9 +19,9 @@ no core option and has no profile yet.
   the constructs the lift reads, each with the fact behind it, and the
   module's docstring says how each reads. The lift refuses every other
   construct and names #3016. A plan read from T-SQL is verified under the
-  reference; `semantics="fabric"` is refused, since the Warehouse has no
+  portable semantics; `semantics="fabric"` is refused, since the Warehouse has no
   profile (F370 C4).
-- [`tests/`](tests/): one query per construct with the rows the reference's
+- [`tests/`](tests/): one query per construct with the rows the portable profile's
   evaluation of the lifted plan gives,
   the refusals, and the census's example items as golden tests.
 - [`facts/`](facts/): what the Warehouse does, as engine facts

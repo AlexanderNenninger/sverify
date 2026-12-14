@@ -4,7 +4,7 @@
   "decided_by": "user",
   "scope": "process",
   "status": "in-force",
-  "summary": "Lean names stay only on reference pages (trusted-base.md, reference-semantics.md); other user pages name no Lean lemma, D-number or issue number.",
+  "summary": "Lean names stay only on reference pages (trusted-base.md, portable-semantics.md); other user pages name no Lean lemma, D-number or issue number.",
   "issues": [
     754,
     1448

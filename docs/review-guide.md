@@ -23,8 +23,8 @@ Findings go into a new folder, `docs/reviews/`, as
 1. [The core semantics' Terminology](core-semantics.md#terminology): the
    core, the reference profile, engine profiles and translations. Every
    statement below uses these words.
-2. [The reference semantics](reference-semantics.md): what a plan means,
-   from its [principles](reference-semantics.md#principles) to each
+2. [The reference semantics](portable-semantics.md): what a plan means,
+   from its [principles](portable-semantics.md#principles) to each
    option's value.
 3. [What a result rests on](trusted-base.md), as far as
    [Kernel-checked](trusted-base.md#kernel-checked): how a `verify()` call

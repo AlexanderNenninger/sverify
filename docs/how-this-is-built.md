@@ -2,13 +2,13 @@
 
 Almost all of the code, the proofs and the text in this repository were
 written by Claude Code, Anthropic's coding agent. One maintainer sets the
-direction, decides what the reference semantics does and reports bugs
+direction, decides what the portable semantics does and reports bugs
 upstream.
 
 ## Who does what
 
 The maintainer decides what sverify is for and signs every decision that
-changes the reference semantics. Each is an entry of the
+changes the portable semantics. Each is an entry of the
 [decision log](decisions.md), with its date and its reasoning. The
 maintainer also files each [upstream report](upstream/README.md).
 
@@ -45,7 +45,7 @@ check.
 
 ## Where a person's judgement enters
 
-- The decisions. Where the reference could take two values, a person
+- The decisions. Where the portable semantics could take two values, a person
   chooses and the log says why ([the decision log](decisions.md)).
 - The engine facts' provenance. A fact says whether it was probed, read
   from documentation or inferred. When two pieces of evidence disagree, a

@@ -9,10 +9,10 @@ over (`eval`, `OrderAllowed`, `Allowed`, `AllowedP`, `Near`) and its axioms.
 | Card | Says |
 |---|---|
 | [`contract_sound`](contract_sound.md) | A proved postcondition is TRUE on every output row |
-| [`contract_sound_all`](contract_sound_all.md) | … in every row order the reference allows |
-| [`contract_sound_allowed`](contract_sound_allowed.md) | … on every result the reference allows, doubles summed in any order included |
+| [`contract_sound_all`](contract_sound_all.md) | … in every row order the portable semantics allows |
+| [`contract_sound_allowed`](contract_sound_allowed.md) | … on every result the portable semantics allows, doubles summed in any order included |
 | [`contract_sound_allowed_closed`](contract_sound_allowed_closed.md) | … with the float-safety condition replaced by a check on the plan |
-| [`Rel.duckdb_sound`](duckdb_sound.md) | A proved plan, lowered for DuckDB, returns the reference's rows on the model of DuckDB's functions |
+| [`Rel.duckdb_sound`](duckdb_sound.md) | A proved plan, lowered for DuckDB, returns the portable profile's rows on the model of DuckDB's functions |
 | [`Rel.polars_sound`](polars_sound.md) | … on the model of Polars's functions, after the shims |
 | [`Rel.spark_sound`](spark_sound.md) | … on the model of Spark's functions under ANSI |
 | [`Rel.keys_sound`](keys_sound.md) | A derived key holds on the output: no two rows share its columns |

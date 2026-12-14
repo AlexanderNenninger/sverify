@@ -5,12 +5,12 @@ values' range and the row cap.
 
 Lean: `Substrait.floatSumCR_mem`, in
 [`core/Sverify/Core/FloatExact.lean`](../../core/Sverify/Core/FloatExact.lean).
-Layer: `eval`, the reference's value of the aggregate. Axioms: `propext`,
+Layer: `eval`, the portable profile's value of the aggregate. Axioms: `propext`,
 `Classical.choice`, `Quot.sound` ([the trusted base](../trusted-base.md)).
 
 ## What it says
 
-The reference's `SUM` of doubles is the exact sum, rounded once to the
+The portable profile's `SUM` of doubles is the exact sum, rounded once to the
 nearest double (D25). If every value lies in `[lo, hi]` and there are at most
 `N` of them, the exact sum lies in `[min(lo, N·lo), max(hi, N·hi)]`, and the
 rounded sum is within half an ulp of it. The theorem states the rounded
@@ -58,7 +58,7 @@ can compute with.
 - A sum with no row count: `N` is the count, and with none the tolerance
   bound is not there, though the sign bound is. The report names the cap to
   declare.
-- The order of the sum. The reference's `SUM` is order-free; an engine that
+- The order of the sum. The portable profile's `SUM` is order-free; an engine that
   adds in another order is within the plan's bound of it, a bound
   [proved over the reals](../float-bounds.md).
 - Which tolerance a postcondition states: that is `sv.approx` and

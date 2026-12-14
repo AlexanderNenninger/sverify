@@ -398,7 +398,7 @@ theorem Rel.noDoubles_of_allowed {cat : Catalog} {tk : String → List Kind} (hc
     (hk : cat.HasKinds tk) {r : Rel} (hd : r.mayDouble cat tk = false) {i : Relation}
     (h : r.Allowed cat i) : NoDoubles i :=
   (Rel.allowedI_noDouble (Impl.within_reference.mpr rfl) hcat hk hd
-    (fun p _ => ProfileTable.leAt_refAt (os := floatOnlyOptions) fun _ b hb =>
+    (fun p _ => ProfileTable.leAt_refAt_target (os := floatOnlyOptions) (fun _ _ _ _ => rfl) fun _ b hb =>
       ⟨b, hb, by simp [behaviourLe]⟩)
     ((Rel.allowedI_reference cat r i).mpr h)).2
 
@@ -775,14 +775,15 @@ theorem InScope.append {os os' : List String} {c : Ctor} {args : List Value} {q 
   · exact .inl ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
   · exact .inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
 
-/-- **Unreached by parts**: a plan unreached at `os` and at `os'` is unreached at both. -/
-theorem Rel.not_hitsAll_append {cat : Catalog} {os os' : List String} :
-    ∀ {r : Rel}, ¬r.HitsAll cat os → ¬r.HitsAll cat os' →
-      ¬r.HitsAll cat (os ++ os')
+/-- **Unreached by parts**: a plan unreached at `os` and at `os'` is unreached at both,
+toward any table `vt`. -/
+theorem Rel.not_hitsAllI_append {vt : ProfileTable} {cat : Catalog} {os os' : List String} :
+    ∀ {r : Rel}, ¬r.HitsAllI vt cat os → ¬r.HitsAllI vt cat os' →
+      ¬r.HitsAllI vt cat (os ++ os')
   | .read _, _, _, h | .values _ _, _, _, h => h.elim
   | .filter r _, h1, h2, h | .project r _, h1, h2, h => by
     rcases h with h | ⟨i, hi, rest⟩
-    · exact not_hitsAll_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
+    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
     · first
       | (obtain ⟨row, hrow, hh⟩ := rest
          rcases Expr.hits_append hh with hh | hh
@@ -793,33 +794,38 @@ theorem Rel.not_hitsAll_append {cat : Catalog} {os os' : List String} :
          · exact h1 (.inr ⟨i, hi, row, hrow, e, he, hh⟩)
          · exact h2 (.inr ⟨i, hi, row, hrow, e, he, hh⟩))
   | .emit r _, h1, h2, h | .fetch r _ _, h1, h2, h | .orderBy r _, h1, h2, h
-  | .distinct r, h1, h2, h | .unnest r _, h1, h2, h => not_hitsAll_append (r := r) h1 h2 h
+  | .distinct r, h1, h2, h | .unnest r _, h1, h2, h => not_hitsAllI_append (r := r) h1 h2 h
   | .cross a b, h1, h2, h | .unionAll a b, h1, h2, h => by
     rcases h with h | h
-    · exact not_hitsAll_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAll_append (r := b) (fun h' => h1 (.inr h')) (fun h' => h2 (.inr h')) h
+    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
+    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr h')) (fun h' => h2 (.inr h')) h
   | .join a b _ _, h1, h2, h | .semi a b _ _, h1, h2, h => by
     rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · exact not_hitsAll_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAll_append (r := b) (fun h' => h1 (.inr (.inl h'))) (fun h' => h2 (.inr (.inl h'))) h
+    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
+    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr (.inl h'))) (fun h' => h2 (.inr (.inl h'))) h
     · rcases Expr.hits_append hh with hh | hh
       · exact h1 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
       · exact h2 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
   | .window r _ _ _, h1, h2, h => by
     rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
-    · exact not_hitsAll_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
+    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
     · rcases InScope.append hh with hh | hh
       · exact h1 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
       · exact h2 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
   | .aggregate r _ _, h1, h2, h => by
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, hg, hh⟩⟩
-    · exact not_hitsAll_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
+    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
     · rcases Expr.hits_append hh with hh | hh
       · exact h1 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
       · exact h2 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
     · rcases InScope.append hh with hh | hh
       · exact h1 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
       · exact h2 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
+
+theorem Rel.not_hitsAll_append {cat : Catalog} {os os' : List String} {r : Rel}
+    (h1 : ¬r.HitsAll cat os) (h2 : ¬r.HitsAll cat os') : ¬r.HitsAll cat (os ++ os') :=
+  mt (Rel.hitsAllI_reference r).mpr <| Rel.not_hitsAllI_append
+    (mt (Rel.hitsAllI_reference r).mp h1) (mt (Rel.hitsAllI_reference r).mp h2)
 
 /-- No call is in the scope of no option. -/
 theorem Expr.not_hits_nil : ∀ {e : Expr} {row : Row}, ¬e.Hits (InScope []) row
@@ -844,36 +850,39 @@ theorem Expr.not_hits_nil : ∀ {e : Expr} {row : Row}, ¬e.Hits (InScope []) ro
     · exact not_hits_nil h
     · exact not_hits_nil h
 
-theorem Rel.not_hitsAll_nil {cat : Catalog} : ∀ {r : Rel}, ¬r.HitsAll cat []
+theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}, ¬r.HitsAllI vt cat []
   | .read _, h | .values _ _, h => h.elim
   | .filter r _, h => by
     rcases h with h | ⟨_, -, _, -, hh⟩
-    · exact not_hitsAll_nil (r := r) h
+    · exact not_hitsAllI_nil (r := r) h
     · exact Expr.not_hits_nil hh
   | .project r _, h => by
     rcases h with h | ⟨_, -, _, -, _, -, hh⟩
-    · exact not_hitsAll_nil (r := r) h
+    · exact not_hitsAllI_nil (r := r) h
     · exact Expr.not_hits_nil hh
   | .emit r _, h | .fetch r _ _, h | .orderBy r _, h | .distinct r, h | .unnest r _, h =>
-    not_hitsAll_nil (r := r) h
+    not_hitsAllI_nil (r := r) h
   | .cross a b, h | .unionAll a b, h => by
     rcases h with h | h
-    · exact not_hitsAll_nil (r := a) h
-    · exact not_hitsAll_nil (r := b) h
+    · exact not_hitsAllI_nil (r := a) h
+    · exact not_hitsAllI_nil (r := b) h
   | .join a b _ _, h | .semi a b _ _, h => by
     rcases h with h | h | ⟨_, _, -, -, _, -, _, -, hh⟩
-    · exact not_hitsAll_nil (r := a) h
-    · exact not_hitsAll_nil (r := b) h
+    · exact not_hitsAllI_nil (r := a) h
+    · exact not_hitsAllI_nil (r := b) h
     · exact Expr.not_hits_nil hh
   | .window r _ _ _, h => by
     rcases h with h | ⟨_, -, _, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩
-    · exact not_hitsAll_nil (r := r) h
+    · exact not_hitsAllI_nil (r := r) h
     · exact List.not_mem_nil ho
   | .aggregate r _ _, h => by
     rcases h with h | ⟨_, -, ⟨_, -, _, -, hh⟩ | ⟨_, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩⟩
-    · exact not_hitsAll_nil (r := r) h
+    · exact not_hitsAllI_nil (r := r) h
     · exact Expr.not_hits_nil hh
     · exact List.not_mem_nil ho
+
+theorem Rel.not_hitsAll_nil {cat : Catalog} {r : Rel} : ¬r.HitsAll cat [] :=
+  mt (Rel.hitsAllI_reference r).mpr Rel.not_hitsAllI_nil
 
 /-! ## The decision -/
 

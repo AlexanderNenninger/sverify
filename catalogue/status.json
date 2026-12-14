@@ -510,7 +510,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -577,7 +577,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -764,7 +764,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -830,7 +830,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -891,7 +891,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -954,7 +954,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -1011,7 +1011,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "sql": {
    "source": "ibis",
@@ -6485,7 +6485,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6555,7 +6555,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6632,7 +6632,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6715,7 +6715,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6788,7 +6788,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6858,7 +6858,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -6932,7 +6932,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": false,
@@ -7032,7 +7032,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7106,7 +7106,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7252,7 +7252,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7393,7 +7393,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7466,7 +7466,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7540,7 +7540,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7613,7 +7613,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7686,7 +7686,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7760,7 +7760,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -7833,7 +7833,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8045,7 +8045,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8119,7 +8119,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8261,7 +8261,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8338,7 +8338,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8411,7 +8411,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8485,7 +8485,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
@@ -8626,7 +8626,7 @@
   "engines": {
    "duckdb": "runs",
    "polars": "runs",
-   "snowflake": "refused: snowflake does not compute decimals as the reference does yet (#27)"
+   "snowflake": "refused: snowflake does not compute decimals as the portable semantics does yet (#27)"
   },
   "contract": {
    "proved": true,
