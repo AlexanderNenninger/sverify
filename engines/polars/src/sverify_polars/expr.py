@@ -24,7 +24,17 @@ import pyarrow as pa
 
 from sverify import _case_tables, _decimals, _plan_read
 from sverify._lean_tables import export, issue_name
-from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
+from sverify._plan_read import (
+    DAY_MAX,
+    DAY_MIN,
+    OUTSIDE_DATES,
+    OUTSIDE_TS,
+    REPEAT_MAX,
+    TS_MAX,
+    TS_MIN,
+    US_PER_DAY,
+    unicode_classes,
+)
 from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     mod_digits,
@@ -865,10 +875,6 @@ def regex_groups(p: str) -> int | None:
 
 # --- Times (`core/Sverify/Core/Time.lean`) ---------------------------------------
 
-#: The reference's timestamps, 0001-01-01 00:00:00 to 9999-12-31
-#: 23:59:59.999999 (`Time.tsMin`, `Time.tsMax`, D32), in microseconds.
-TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
-OUTSIDE_TS = "outside the reference's timestamps (0001-01-01 to 9999-12-31)"
 #: Sub-day parts as `(modulus, divisor)` of the microseconds (`Time.partOf`).
 CLOCK_PARTS = {
     "hour": (US_PER_DAY, 3_600_000_000),
@@ -939,8 +945,6 @@ def date_trunc(unit: str, v: Val) -> Val:
     return Val(value, US, (*v.issues, issue(bad, Overflow, f"date_trunc to a {unit} {OUTSIDE_TS}")))
 
 
-#: The reference's dates, 0001-01-01 to 9999-12-31 (`Time.dayMin`, #251).
-DAY_MIN, DAY_MAX = -719162, 2932896
 #: The days Polars's calendar (chrono) computes, years -262143 to 262142:
 #: wider ones are NULL before a calendar call, which Polars would fail on.
 CHRONO_DAY_MIN, CHRONO_DAY_MAX = -96465292, 95026236
@@ -991,7 +995,7 @@ def date_range(v: Val, days: pl.Expr, lo: int, hi: int, what: str, *vals: Val) -
     x = _days(v)
     bad = (x < lo) | (x > hi) | (days < lo) | (days > hi)
     value = pl.when(bad).then(None).otherwise(days).cast(pl.Int32).cast(pl.Date)
-    message = f"{what} outside the reference's dates (0001-01-01 to 9999-12-31)"
+    message = f"{what} {OUTSIDE_DATES}"
     return Val(value, pl.Date, (*issues(v, *vals), issue(bad, Overflow, message)))
 
 
@@ -1002,7 +1006,7 @@ def day_part(part: str, v: Val) -> Val:
     bad = (x < DAY_MIN) | (x > DAY_MAX)
     ts = (pl.when(bad).then(None).otherwise(x) * US_PER_DAY).cast(US)
     part_of = date_part(part, Val(ts, US, ()))
-    message = f"date_part {part!r} outside the reference's dates (0001-01-01 to 9999-12-31)"
+    message = f"date_part {part!r} {OUTSIDE_DATES}"
     return Val(part_of.expr, part_of.dtype, (*v.issues, issue(bad, Overflow, message)))
 
 
@@ -1534,7 +1538,7 @@ class Exprs:
             x = _days(v)
             bad = (x < DAY_MIN) | (x > DAY_MAX)
             value = pl.when(bad).then(None).otherwise(v.expr).cast(US)
-            message = "CAST to TIMESTAMP outside the reference's dates (0001-01-01 to 9999-12-31)"
+            message = f"CAST to TIMESTAMP {OUTSIDE_DATES}"
             return Val(value, US, (*v.issues, issue(bad, Overflow, message)))
         if "date" in target and v.dtype == US:
             # `UnFn.toDate`: days since 1970-01-01, rounding down.

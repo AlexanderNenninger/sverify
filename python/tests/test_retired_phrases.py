@@ -6,7 +6,9 @@ stands.
 
 User-facing text also drops names the user retired from it
 (`USER_RETIRED`): the site's pages, the READMEs, the notebooks, the shipped
-skills, and the strings and docstrings of the packages' sources. Lean, the
+skills, and the strings and docstrings of the packages' sources. The
+checker's messages, the string literals of the Lean sources, don't call the
+semantics "the reference" either (#4227). Lean's names and comments, the
 contributor docs and the ledger keep them.
 """
 
@@ -32,6 +34,18 @@ USER_RETIRED = {
 }
 
 
+#: The semantics called "the reference" (or "the reference's"), not a
+#: reference to something.
+_THE_REFERENCE = re.compile(r"\bthe\s+reference\b(?!\s+(?:to|for)\b)", re.IGNORECASE)
+
+#: Lean strings no user reads: a build-time check's error and the header of
+#: the generated lowering tables.
+_LEAN_BUILD_TIME = (
+    "a row differs from the reference with no shim",
+    "the functions the engine computes as the reference does",
+)
+
+
 def _site_pages() -> list[Path]:
     """The files of `docs/` the site renders (`docs_pages.site_names`)."""
     script = ROOT / "python" / "scripts" / "ci" / "docs_pages.py"
@@ -48,6 +62,36 @@ def _strings(path: Path) -> str:
     tokens = tokenize.generate_tokens(io.StringIO(path.read_text(encoding="utf-8")).readline)
     kinds = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
     return "\n".join(t.string for t in tokens if t.type in kinds)
+
+
+def _lean_strings(path: Path) -> list[str]:
+    """The string literals of a Lean file, outside its comments (`--` and
+    nested `/- -/`); a literal may span lines."""
+    src, found, i = path.read_text(encoding="utf-8"), [], 0
+    while i < len(src):
+        if src.startswith("--", i):
+            end = src.find("\n", i)
+            i = len(src) if end < 0 else end
+        elif src.startswith("/-", i):
+            depth, i = 1, i + 2
+            while i < len(src) and depth:
+                pair = src[i : i + 2]
+                if pair in ("/-", "-/"):
+                    depth += 1 if pair == "/-" else -1
+                    i += 2
+                else:
+                    i += 1
+        elif src.startswith(("'\"'", "'\\\"'"), i):  # the character '"'
+            i += 3 if src[i + 1] == '"' else 4
+        elif src[i] == '"':
+            end = i + 1
+            while end < len(src) and src[end] != '"':
+                end += 2 if src[end] == "\\" else 1
+            found.append(src[i : end + 1])
+            i = end + 1
+        else:
+            i += 1
+    return found
 
 
 def _user_facing() -> dict[Path, str]:
@@ -89,5 +133,22 @@ def test_no_retired_name_in_user_facing_text() -> None:
         for path, text in texts.items()
         for phrase, why in USER_RETIRED.items()
         if re.search(re.escape(phrase).replace(r"\ ", r"\s+"), text, re.IGNORECASE)
+    ]
+    assert not found, "\n".join(found)
+
+
+@needs_repo
+def test_the_checkers_messages_say_portable() -> None:
+    files = [f for f in ROOT.rglob("*.lean") if ".lake" not in f.parts]
+    assert len(files) > 100
+    found = [
+        f"{path.relative_to(ROOT)}: {text}"
+        for path in files
+        for text in _lean_strings(path)
+        if (
+            _THE_REFERENCE.search(text)
+            or any(re.search(p.replace(" ", r"\s+"), text, re.I) for p in USER_RETIRED)
+        )
+        and not any(b in text for b in _LEAN_BUILD_TIME)
     ]
     assert not found, "\n".join(found)

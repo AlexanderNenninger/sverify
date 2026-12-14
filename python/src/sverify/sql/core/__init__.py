@@ -36,23 +36,18 @@ engine's generated, proved lowering covers from its table (`#241`): `render`
 writes a call from its template, and `entry` gives one template.
 """
 
+from sverify._plan_read import DAY_MAX, DAY_MIN, OUTSIDE_DATES, OUTSIDE_TS, TS_MAX, TS_MIN
 from sverify.sql.core import black_box, nested, strings, temporal
 from sverify.sql.core._base import (
     BIN_KINDS,
     BITWISE,
     CALLS,
-    DAY_MAX,
-    DAY_MIN,
     DOUBLE_FNS,
     EXPRS,
     FMATH,
     I64_MAX,
     I64_MIN,
     ORD,
-    OUTSIDE_DATES,
-    OUTSIDE_TS,
-    TS_MAX,
-    TS_MIN,
     UN_KINDS,
     UNISSUED,
     US_PER_DAY,

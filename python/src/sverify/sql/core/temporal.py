@@ -10,13 +10,8 @@ import calendar
 from collections.abc import Callable
 from datetime import date, timedelta
 
+from sverify._plan_read import DAY_MAX, DAY_MIN, OUTSIDE_DATES, OUTSIDE_TS, TS_MAX, TS_MIN
 from sverify.sql.core._base import (
-    DAY_MAX,
-    DAY_MIN,
-    OUTSIDE_DATES,
-    OUTSIDE_TS,
-    TS_MAX,
-    TS_MIN,
     Bin,
     Expr,
     FixedKind,

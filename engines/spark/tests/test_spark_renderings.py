@@ -60,7 +60,7 @@ def _raise(expr: ibis.Table, name: str, table: pa.Table) -> None:
     spark = spark_engine.session()
     spark_engine.put_tables({name: table}, spark)
     plan = written_plan(json.dumps(to_substrait(expr)))
-    with pytest.raises(Exception, match="outside the reference"):
+    with pytest.raises(Exception, match="outside the portable profile"):
         spark.sql(to_sql(plan, SPARK)).collect()
     rows = [tuple(r.values()) for r in table.to_pylist()]
     with pytest.raises(LeanRaised):

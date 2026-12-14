@@ -95,7 +95,7 @@ BinFn.trim	native
 BinFn.strRepeat	native
 BinFn.ilike	native
 BinFn.levenshtein	native
-BinFn.dateAdd	hand-written schema: date_add: error past the reference's dates
+BinFn.dateAdd	hand-written schema: date_add: error past the portable profile's dates
 BinFn.dateDiff	native
 BinFn.fatan2	refused
 BinFn.flogb	native

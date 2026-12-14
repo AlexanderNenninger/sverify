@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 from sverify import _case_tables, _decimals, _functions, _plan_read, _support, black_box
 from sverify._functions import FixedKind
+from sverify._plan_read import OUTSIDE_DATES, OUTSIDE_TS, TS_MAX, TS_MIN
 from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
@@ -6947,16 +6948,6 @@ class _Writer:
             case "sub", "interval", "interval":
                 return d.interval_sub(sa, sb)
         raise WriterUnsupported(f"{ka} {sym} {kb} is not supported")
-
-
-#: The reference's dates, 0001-01-01 to 9999-12-31 (`Time.dayMin`,
-#: `Time.dayMax`, #251), and its timestamps, their midnight to the last
-#: microsecond of 9999-12-31 (`Time.tsMin`, `Time.tsMax`, D32).
-DAY_MIN, DAY_MAX = -719162, 2932896
-TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
-#: What leaving the reference's dates or timestamps is called in an error.
-OUTSIDE_DATES = "outside the reference's dates (0001-01-01 to 9999-12-31)"
-OUTSIDE_TS = "outside the reference's timestamps (0001-01-01 to 9999-12-31)"
 
 
 #: `LIKE` pattern of a string with a vertical tab in it.

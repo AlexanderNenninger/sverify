@@ -2093,7 +2093,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       -- D32: an origin outside the reference's timestamps is refused here,
       -- never at run time; with one in range, the operand's check covers it.
       if o < Time.tsMin || o > Time.tsMax then
-        throw "date_bin's origin is outside the reference's timestamps (0001-01-01 to 9999-12-31)"
+        throw "date_bin's origin is outside the portable profile's timestamps (0001-01-01 to 9999-12-31)"
       let ts ← parseExpr fns cols bits tj
       if (ts.kind cols).isStrictTime then
         throw (strictRefusal (ts.kind cols) s!"date_bin of {(ts.kind cols).timeName}")

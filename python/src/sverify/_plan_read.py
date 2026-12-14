@@ -31,6 +31,14 @@ SUBSTR_MAX = 2**32
 #: engine fails on its own (ruling 267).
 REPEAT_MAX = 2**31 - 1
 US_PER_DAY = 86_400_000_000
+#: The portable profile's dates, 0001-01-01 to 9999-12-31 (`Time.dayMin`,
+#: `Time.dayMax`, #251), and its timestamps, their midnight to the last
+#: microsecond of 9999-12-31 (`Time.tsMin`, `Time.tsMax`, D32).
+DAY_MIN, DAY_MAX = -719162, 2932896
+TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
+#: What leaving the portable profile's dates or timestamps is called in an error.
+OUTSIDE_DATES = "outside the portable profile's dates (0001-01-01 to 9999-12-31)"
+OUTSIDE_TS = "outside the portable profile's timestamps (0001-01-01 to 9999-12-31)"
 
 Err = type[Exception]
 

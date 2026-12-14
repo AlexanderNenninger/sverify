@@ -973,7 +973,7 @@
      "duckdb-round-even"
     ],
     "group": "fp.round",
-    "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the reference (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
+    "note": "round(x, d) holds at 2.0.0 only: at 2.0.1 and 1 <= d <= 22 the exact product decides a midpoint (duckdb-round-digits-3). The writer writes round(x * 10^d) / 10^d there, a rendering tested against the portable semantics (Lowering.duckdbRenderings, docs/trusted-base.md), and semantics='duckdb' refuses those digits (#2825).",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -1006,7 +1006,7 @@
       "fp.floor",
       "cast.num"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "float_to_int"
    },
@@ -1030,7 +1030,7 @@
      "groups": [
       "cast.num"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "float_to_int",
     "q": {},
@@ -1349,7 +1349,7 @@
      "duckdb-window-sum-order"
     ],
     "group": null,
-    "note": "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the reference's correctly rounded sum (StdModel.epsilon_sum_cr, D25).",
+    "note": "Sequential only at one thread; partials merged in finishing order at more threads or when spilled (ANY); a constant vector, or a constant-compressed segment, is added as one fl(k · x), which is not known to be a tree sum (#633). Every one of them is within the plan's bound of the portable profile's correctly rounded sum (StdModel.epsilon_sum_cr, D25).",
     "option": "sum_order",
     "q": {
      "floats": {
@@ -1529,7 +1529,7 @@
       "agg.pick",
       "agg.first"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "tie_pick",
     "q": {},
@@ -1929,7 +1929,7 @@
      "groups": [
       "int.shift"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "shift_range"
    },
@@ -1992,7 +1992,7 @@
      "groups": [
       "str.case"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
    },
@@ -2788,7 +2788,7 @@
       "fp.div",
       "fp.round"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding",
     "q": {},
@@ -2832,7 +2832,7 @@
      "groups": [
       "fp.round"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding",
     "q": {},
@@ -2863,7 +2863,7 @@
       "fp.round",
       "fp.floor"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "float_to_int"
    },
@@ -2919,7 +2919,7 @@
      "groups": [
       "fp.div"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding",
     "precondition": "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
@@ -2959,7 +2959,7 @@
     ],
     "group": "fp.mod",
     "issue": 2544,
-    "note": "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432).",
+    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432).",
     "option": "division_type",
     "q": {},
     "rerun": {},
@@ -3314,7 +3314,7 @@
     ],
     "group": "list.order",
     "issue": 2544,
-    "note": "Polars orders a NULL element least (polars-list-order-2) and raises on `<` of lists; the reference's `<` gives NULL. Refused where a list or struct may hold a NULL element; a shim is after 1.0.",
+    "note": "Polars orders a NULL element least (polars-list-order-2) and raises on `<` of lists; the portable profile's `<` gives NULL. Refused where a list or struct may hold a NULL element; a shim is after 1.0.",
     "option": "list_null_order",
     "q": {},
     "shim": null,
@@ -3334,7 +3334,7 @@
     ],
     "group": "agg.order",
     "issue": 2544,
-    "note": "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the reference orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332).",
+    "note": "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the portable semantics orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332).",
     "option": "list_null_order",
     "q": {},
     "shim": null,
@@ -3468,7 +3468,7 @@
     ],
     "group": null,
     "issue": 2544,
-    "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Polars's own `LINEAR_DIFF` (polars-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
+    "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Polars's own `LINEAR_DIFF` (polars-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the portable semantics does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the portable profile's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
     "option": "quantile_interp",
     "q": {},
     "rerun": {},
@@ -3645,7 +3645,7 @@
       "agg.pick",
       "agg.first"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "tie_pick",
     "q": {},
@@ -3921,7 +3921,7 @@
       "dec.arith",
       "cast.dec"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "decimal_rescale",
     "q": {},
@@ -3976,7 +3976,7 @@
      "groups": [
       "int.shift"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "shift_range"
    },
@@ -4039,7 +4039,7 @@
      "groups": [
       "str.case"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
    },
@@ -4101,7 +4101,7 @@
      "groups": [
       "agg.var"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "distribution"
    },
@@ -4187,7 +4187,7 @@
      "polars-var-pop-one-nan-2"
     ],
     "group": "agg.var",
-    "note": "Two-pass blocks of at most 128 values (CHUNK_SIZE in crates/polars-compute/src/moment.rs, unchanged from py-2.1.0 to py-2.2.0, a hypothesis of the theorem), Welford's update and Schubert and Gertz's merge, over every partition of the values into blocks, every summation order and every merge tree, meet StatProps on finite values (FloatBounds.StdModel.core_var_polars, #1808; polars-var-bound fuzzes it); VAR and STDDEV of a NaN or an infinity are NaN on every path, the one-row streaming group_by included (polars-var-pop-one-nan-2), as the reference gives. Over a window the translation regroups each row's frame and aggregates its values the same way (`Windows.framewise`); Polars's own rolling and `over` variances are other algorithms (polars-rolling-var, polars-var-over).",
+    "note": "Two-pass blocks of at most 128 values (CHUNK_SIZE in crates/polars-compute/src/moment.rs, unchanged from py-2.1.0 to py-2.2.0, a hypothesis of the theorem), Welford's update and Schubert and Gertz's merge, over every partition of the values into blocks, every summation order and every merge tree, meet StatProps on finite values (FloatBounds.StdModel.core_var_polars, #1808; polars-var-bound fuzzes it); VAR and STDDEV of a NaN or an infinity are NaN on every path, the one-row streaming group_by included (polars-var-pop-one-nan-2), as the portable semantics gives. Over a window the translation regroups each row's frame and aggregates its values the same way (`Windows.framewise`); Polars's own rolling and `over` variances are other algorithms (polars-rolling-var, polars-var-over).",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -4287,7 +4287,7 @@
     ],
     "group": "fp.pow",
     "issue": 2544,
-    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
+    "note": "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved.",
     "option": "rounding",
     "q": {
      "floats": {
@@ -5866,7 +5866,7 @@
      "spark-round"
     ],
     "group": "fp.round",
-    "note": "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the reference's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it.",
+    "note": "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it.",
     "option": "rounding",
     "q": {},
     "rerun": {},
@@ -5894,7 +5894,7 @@
       "fp.round",
       "fp.floor"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "float_to_int"
    },
@@ -6321,7 +6321,7 @@
     ],
     "group": null,
     "issue": 2544,
-    "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Spark's own `LINEAR_DIFF` (spark-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the reference does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the reference's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
+    "note": "The writer takes the exact neighbours of `(n − 1)·q` from the sorted values (the decimal `q` read exactly, `contNeighbours`) and writes `lo + (hi − lo) · w` as Spark's own `LINEAR_DIFF` (spark-quantile), kept between the neighbours, which its rounding may leave by an ulp; a `-∞` lower neighbour below an upper one that is not NaN is written as `-∞` (the engine's value is NaN there) and a `+∞` below a finite upper neighbour (the difference overflowed) as the lower neighbour, all between the neighbours whatever the engine computes (`Shim.quant_diff_guard`; `quant_diff_nan_of` and `quant_diff_posInf_of` show these are the only sources of the two values); `-∞` beside `+∞` raises, as the portable semantics does (#561). That the neighbours are the group's non-NULL values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the portable profile's order is trusted, as is the code that forms the value: the verdict rests on the writer's quantile translation, which no proof covers (#2824, `Shim.quant_diff_guard` covers the correction alone).",
     "option": "quantile_interp",
     "q": {},
     "rerun": {},
@@ -6688,7 +6688,7 @@
      "groups": [
       "cast.dec"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "decimal_rescale",
     "q": {},
@@ -6724,7 +6724,7 @@
      "groups": [
       "cast.dec"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "decimal_rescale",
     "q": {},
@@ -6833,7 +6833,7 @@
      "groups": [
       "str.case"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
    },
@@ -6895,7 +6895,7 @@
      "groups": [
       "agg.var"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "distribution"
    },
@@ -7625,7 +7625,7 @@
      "groups": [
       "int.shift"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "shift_range"
    },
@@ -7644,7 +7644,7 @@
       "dec.arith",
       "cast.dec"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "decimal_rescale"
    },
@@ -7679,7 +7679,7 @@
       "agg.fsum",
       "agg.var"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding"
    },
@@ -7716,7 +7716,7 @@
      "groups": [
       "fp.round"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding"
    },
@@ -7983,7 +7983,7 @@
      "groups": [
       "str.match"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "case_sensitivity"
    },
@@ -8004,7 +8004,7 @@
      "groups": [
       "str.case"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "char_set"
    },
@@ -8162,7 +8162,7 @@
       "agg.pick",
       "agg.first"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "tie_pick"
    },
@@ -8217,7 +8217,7 @@
       "fp.floor",
       "cast.num"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "float_to_int"
    },
@@ -8253,7 +8253,7 @@
      "groups": [
       "agg.var"
      ],
-     "label": "proved for the lowered run (the reference's translation); under the engine's own profile this call is any value (ruling 295 W)"
+     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "distribution"
    },

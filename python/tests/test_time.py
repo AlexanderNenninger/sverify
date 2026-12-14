@@ -1036,7 +1036,7 @@ def test_constant_date_arithmetic_has_no_guard():
         (t.select(e=t.d + ibis.interval(years=1)), True),
     ]:
         sql = plan_sql(json.loads(written_plan(to_substrait_json(expr))), DUCKDB)
-        assert ("outside the reference" in sql) == guarded, sql
+        assert ("outside the portable profile" in sql) == guarded, sql
 
 
 def test_times_in_nanoseconds_are_refused():

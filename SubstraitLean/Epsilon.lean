@@ -303,7 +303,7 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
 
 /-- Why a `CORR` column has no bound, and what lifts it (D30). -/
 def corrWhy : String :=
-  "CORR has no data-free bound: its distance to the reference is bounded only under a lower bound on both sides' variances, which no precondition can state yet (#918, after 1.0); without one only [-1, 1] holds, and a tolerance on it is tested (D30)"
+  "CORR has no data-free bound: its distance to the portable profile's value is bounded only under a lower bound on both sides' variances, which no precondition can state yet (#918, after 1.0); without one only [-1, 1] holds, and a tolerance on it is tested (D30)"
 
 /-- A bound on `|e|` from the preconditions, for a double expression. -/
 def magOf (env : List AVal) (e : Expr) : Option Rat := do
@@ -1111,7 +1111,7 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
         (if site.win then " (the bound per partition" else " (the bound per group") ++
         " from its count and Σ|x|), or more than 2³² values: " ++ e.name ++
         "'s SUM adds in an order of its own (" ++ factsTxt ++ "), so " ++ e.name ++
-        " may keep other groups than the reference there. A group with no values has a NULL " ++
+        " may keep other groups than the portable semantics there. A group with no values has a NULL " ++
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++
         "DECIMAL, or verify with on_inferred=\"warn\" to keep them, the contract holding up " ++
         "to the bound"))])
@@ -1119,9 +1119,9 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       ("column", if root then toJson (plan.names.getD j "") else Json.null),
       ("threshold", match tf with | some f => toJson f | none => Json.null),
       ("label", toJson (col ++ " is farther than its bound from the threshold" ++ atT ++
-        (if site.win then " in every row, so the engine keeps the reference's rows (the bound " ++
+        (if site.win then " in every row, so the engine keeps the portable profile's rows (the bound " ++
           "per partition from its count and Σ|x|)"
-        else " in every group with a value, so the engine keeps the reference's groups (the " ++
+        else " in every group with a value, so the engine keeps the portable profile's groups (the " ++
           "bound per group from its count and Σ|x|)"))),
       ("conditions", toJson marginConditions),
       ("engines", Json.mkObj engines)]

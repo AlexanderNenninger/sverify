@@ -831,12 +831,12 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     help := "split a plan for evaluation on shards, or say why not (exit 5)", run := shard },
   planMode "--dependencies" .check "the options the plan meets and the transfer check (#444)"
     fun plan => do IO.println (plan.root.dependenciesJson es).compress; return 0,
-  planMode "--outcomes" .diagnostics "per VALUES row, the reference's value or error (#242)"
+  planMode "--outcomes" .diagnostics "per VALUES row, the portable profile's value or error (#242)"
     (outcomes Profile.reference),
   -- Internal stopgap; converges to `semantics="duckdb"` (#1288).
   planMode "--outcomes-duckdb-stopgap" .diagnostics "--outcomes under DuckDB's profile (internal)"
     (outcomes (Profile.duckdb {})),
-  planMode "--raises" .diagnostics "the first error the reference raises in the plan" raises,
+  planMode "--raises" .diagnostics "the first error the portable semantics raises in the plan" raises,
   planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
     (assumed false),
   planMode "--may-raise" .diagnostics
@@ -1002,9 +1002,9 @@ def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
        ("name", Lean.toJson i.name), ("rule", Lean.toJson i.rule)]).toArray).compress ++ "\n",
    prints "--options" .tables "the options, profiles' choices and observations, as JSON (#444)"
      fun _ => (tablesJson es).compress ++ "\n",
-   prints "--realizability" .tables "per engine, the reference's obligations, as JSON (#444)"
+   prints "--realizability" .tables "per engine, the portable profile's obligations, as JSON (#444)"
      fun _ => (realizabilityJson entries).compress ++ "\n",
-   prints "--profile-diff" .tables "where Substrait's choices and the reference's differ (#444)"
+   prints "--profile-diff" .tables "where Substrait's choices and the portable profile's differ (#444)"
      fun _ => substraitDiffJson.compress ++ "\n"]
 
 /-- `--help`'s page, from the flags' own lines. -/
@@ -1017,7 +1017,7 @@ def helpPage (modes : List (Flag (String → IO UInt32))) (cmds : List (Flag (Un
   let group := fun (g : Group) =>
     s!"{g.title}:\n" ++ "\n".intercalate ((rows.filter (·.1 == g)).map fun (_, u, h) => line u h)
   "substrait-check: Sverify's Lean checker. It parses a Substrait JSON plan, checks\n" ++
-  "it and evaluates it under the reference semantics, and answers sverify's requests.\n\n" ++
+  "it and evaluates it under the portable semantics, and answers sverify's requests.\n\n" ++
   "usage: substrait-check [MODE] <plan.json>\n" ++
   "       substrait-check COMMAND\n\n" ++
   "\n\n".intercalate ([Group.check, .diagnostics, .serve, .tables].map group) ++ "\n\n" ++
