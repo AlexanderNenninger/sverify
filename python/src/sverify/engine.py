@@ -29,7 +29,7 @@ import pyarrow.compute as pc
 import sqlglot as sg
 import sqlglot.expressions as sge
 
-from sverify import _context, _engines, _stages
+from sverify import _context, _engines, _plan_read, _stages
 from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.checker_path` and others)
     _CHECKER,
     _REBUILD,
@@ -1045,10 +1045,8 @@ def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
     con.put(name, table)
 
 
-#: The reference's dates and timestamps (D32), 0001-01-01 to 9999-12-31:
-#: days and microseconds since 1970-01-01 (`Time.dayMin` … `Time.tsMax`).
-_DAY_MIN, _DAY_MAX = -719162, 2932896
-_TS_MIN, _TS_MAX = -62135596800000000, 253402300799999999
+_DAY_MIN, _DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
+_TS_MIN, _TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
 _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 

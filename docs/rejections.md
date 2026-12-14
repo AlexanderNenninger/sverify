@@ -10,6 +10,7 @@ rules it out, and sverify works most of them out for you.
 |---|---|---|
 | `division by zero` | an integer or double `/`, `//` or `%` by zero | a precondition that the divisor is not zero (`_.n != 0`), a filter below the division, or a `CASE` that guards it |
 | `overflow` | an integer `+ - *` or negation whose result leaves its declared width | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
+| `overflow` | a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds; engines differ at those counts | bounds on the inputs, which sverify infers |
 | `overflow` | a result outside its type: `MIN / -1` or an integer `POWER` past 64 bits, a `repeat` past its byte limit, a decimal with more digits than its precision, a date or timestamp outside its range | bounds on the inputs |
 | `SUM overflow` | a group's integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision | a row cap (`sv.max_rows(n)`) or a bound on the rows per key (`sv.rows_per(...)`) with bounded values; otherwise assumed and checked on the data |
 | `overflow to infinity` | an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞` | bounds on the inputs where they prove it finite; otherwise assumed and checked on the data |

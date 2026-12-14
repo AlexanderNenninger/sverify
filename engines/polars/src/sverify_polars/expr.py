@@ -24,7 +24,17 @@ import pyarrow as pa
 
 from sverify import _case_tables, _decimals, _plan_read
 from sverify._lean_tables import export, issue_name
-from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
+from sverify._plan_read import (
+    DAY_MAX,
+    DAY_MIN,
+    REPEAT_MAX,
+    TS_COUNT_MAX,
+    TS_COUNT_MIN,
+    TS_MAX,
+    TS_MIN,
+    US_PER_DAY,
+    unicode_classes,
+)
 from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     mod_digits,
@@ -451,15 +461,27 @@ def wide(v: Val) -> pl.Expr:
     return v.expr.to_physical().cast(pl.Int128)
 
 
-def narrow(w: pl.Expr, out: DType, what: str, *vals: Val, kind=None) -> Val:
-    """A 128-bit result back in 64 bits. Leaving them is an issue: an error
-    for `MIN / -1` (`kind`), and `IntegerOverflow` otherwise
-    (the model's integers are unbounded, so wrapping would be wrong)."""
-    outside = (w < I64_MIN) | (w > I64_MAX)
+def narrow(
+    w: pl.Expr,
+    out: DType,
+    what: str,
+    *vals: Val,
+    kind=None,
+    lo: int = I64_MIN,
+    hi: int = I64_MAX,
+    also: pl.Expr | None = None,
+) -> Val:
+    """A 128-bit result back in 64 bits, or in `lo … hi`. Leaving them, or
+    `also`, is an issue: an error for `MIN / -1` (`kind`), and `IntegerOverflow`
+    otherwise (the model's integers are unbounded, so wrapping would be wrong)."""
+    outside = (w < lo) | (w > hi)
+    if also is not None:
+        outside = outside | also
+    within = "64 bits" if (lo, hi) == (I64_MIN, I64_MAX) else "the timestamps' range"
     return Val(
         pl.when(outside).then(None).otherwise(w).cast(pl.Int64).cast(out),
         out,
-        (*issues(*vals), issue(outside, kind or IntegerOverflow, f"{what} leaves 64 bits")),
+        (*issues(*vals), issue(outside, kind or IntegerOverflow, f"{what} leaves {within}")),
     )
 
 
@@ -865,9 +887,6 @@ def regex_groups(p: str) -> int | None:
 
 # --- Times (`core/Sverify/Core/Time.lean`) ---------------------------------------
 
-#: The reference's timestamps, 0001-01-01 00:00:00 to 9999-12-31
-#: 23:59:59.999999 (`Time.tsMin`, `Time.tsMax`, D32), in microseconds.
-TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
 OUTSIDE_TS = "outside the reference's timestamps (0001-01-01 to 9999-12-31)"
 #: Sub-day parts as `(modulus, divisor)` of the microseconds (`Time.partOf`).
 CLOCK_PARTS = {
@@ -939,8 +958,6 @@ def date_trunc(unit: str, v: Val) -> Val:
     return Val(value, US, (*v.issues, issue(bad, Overflow, f"date_trunc to a {unit} {OUTSIDE_TS}")))
 
 
-#: The reference's dates, 0001-01-01 to 9999-12-31 (`Time.dayMin`, #251).
-DAY_MIN, DAY_MAX = -719162, 2932896
 #: The days Polars's calendar (chrono) computes, years -262143 to 262142:
 #: wider ones are NULL before a calendar call, which Polars would fail on.
 CHRONO_DAY_MIN, CHRONO_DAY_MAX = -96465292, 95026236
@@ -1936,6 +1953,12 @@ class Exprs:
                 return Val(w, out, (*issues(a, b), bad))
             x, y = wide(a), wide(b)
             w = {"add": x + y, "subtract": x - y, "multiply": x * y}[name]
+            if isinstance(out, pl.Datetime):
+                # A timestamp stays inside ±(2⁶³ − 2) µs, and the count it
+                # subtracts above −2⁶³ (`BinFn.issue`, D82).
+                minus = name == "subtract" and isinstance(ta, pl.Datetime)
+                also = (y == I64_MIN) if minus else None
+                return narrow(w, out, name, a, b, lo=TS_COUNT_MIN, hi=TS_COUNT_MAX, also=also)
             return narrow(w, out, name, a, b)
         if (
             name in ("divide", "modulus")

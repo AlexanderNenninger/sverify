@@ -647,7 +647,8 @@ theorem int_overflows (f : BinFn) (hf : f = .add ∨ f = .sub ∨ f = .mul) (a b
     intOverflows (match f with | .add => a + b | .sub => a - b | _ => a * b) =
       (f.issue (.int a) (.int b)).isSome := by
   rcases hf with rfl | rfl | rfl <;>
-    simp only [BinFn.issue, wrapNum, BinFn.apply, Value.numOf?, wrapIf, intOverflows_eq] <;>
+    simp only [BinFn.issue, wrapNum, BinFn.apply, Value.numOf?, wrapIf, intOverflows_eq,
+      Bool.false_eq_true, ↓reduceIte] <;>
     split <;> simp_all
 
 /-- `div_overflows`: `MIN / -1`. -/

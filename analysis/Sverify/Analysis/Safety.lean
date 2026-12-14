@@ -400,11 +400,23 @@ theorem mayNegInfPow_sound {aa ab : AVal} {a b : Int} (ha : aa.Mem (.float a))
     subst this
     simpa using h4
 
+/-- Whether `a` may hold a timestamp: its numbers are of kind `.ts`, or of no kind known. -/
+def AVal.mayTs (a : AVal) : Bool := a.nk.all (· == .ts)
+
+/-- The bound `wrapNum` holds a sum or difference of `ar` to: a timestamp's,
+`tsCountMin … tsCountMax` (D82), where `ar` may hold one; 64 bits where it holds none. -/
+def AVal.wrapsFit (ar : AVal) : Bool :=
+  if ar.mayTs then ar.within tsCountMin tsCountMax else ar.within minI64 maxI64
+
 /-- `nz`: the divisor is never the integer 0; `sz`: the first argument's
 size, if it is a constant string. -/
 def BinFn.mayIssue : BinFn → AVal → AVal → AVal → Bool → Option Nat → List Issue
-  | .add, _, _, ar, _, _ | .sub, _, _, ar, _, _ | .mul, _, _, ar, _, _ =>
-    if ar.within minI64 maxI64 then [] else [.wraps]
+  | .add, _, _, ar, _, _ => if ar.wrapsFit then [] else [.wraps]
+  -- A timestamp less −2⁶³ raises (D82): the count subtracted is above it, or the
+  -- first operand is no timestamp.
+  | .sub, aa, ab, ar, _, _ =>
+    if ar.wrapsFit && (!aa.mayTs || ab.within (minI64 + 1) maxI64) then [] else [.wraps]
+  | .mul, _, _, ar, _, _ => if ar.within minI64 maxI64 then [] else [.wraps]
   | .dateAdd, aa, _, ar, _, _ => rangeMay Time.dayMin Time.dayMax aa ar
   | .idiv, _, _, ar, nz, _ =>
     (if nz then [] else [.divByZero]) ++ (if ar.within minI64 maxI64 then [] else [.overflow])
@@ -1505,6 +1517,93 @@ theorem substrSafe_sound {n : Option Nat} {ab : AVal} {a : Int} (hb : ab.Mem (.i
   simp only [Text.substrInRange, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨h.1, by omega⟩, hs.1⟩
 
+omit [Boxes.Ambient] in
+theorem wrapNum_eq_some {u : Value} {k : Issue} (h : wrapNum u = some k) : k = .wraps := by
+  unfold wrapNum wrapIf at h
+  repeat' split at h
+  all_goals first | exact (Option.some.inj h).symm | simp at h
+
+omit [Boxes.Ambient] in
+theorem AVal.mayTs_of_memTs {a : AVal} {i : Int} (h : a.MemNum .ts i) : a.mayTs = true := by
+  obtain ⟨_, _, _, hk⟩ := h
+  exact hk
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a number of kind `k`, no timestamp, inside 64 bits. -/
+theorem wrapNum_val_eq_none {k : NumKind} {i : Int} (hk : k ≠ .ts)
+    (h : between minI64 maxI64 i = true) : wrapNum (k.val i) = none := by
+  cases k <;> first
+    | exact absurd rfl hk
+    | simp [wrapNum, NumKind.val, Value.numOf?, wrapIf, inI64, h]
+
+omit [Boxes.Ambient] in
+/-- A number of `ar` other than a double is inside 64 bits where `ar.wrapsFit`. -/
+theorem AVal.between_of_wrapsFit {ar : AVal} {k : NumKind} {i : Int} (hf : ar.wrapsFit = true)
+    (hm : ar.MemNum k i) (hk : k ≠ .float) : between minI64 maxI64 i = true := by
+  have hn : k.norm i = i := by cases k <;> first | rfl | exact absurd rfl hk
+  unfold AVal.wrapsFit at hf
+  split at hf
+  · have h := AVal.within_memNum hf hm
+    rw [hn] at h
+    simp only [between, tsCountMin, tsCountMax, minI64, maxI64, Bool.and_eq_true,
+      decide_eq_true_eq] at h ⊢
+    omega
+  · simpa [hn] using AVal.within_memNum hf hm
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a value of `ar`, no double, where `ar.wrapsFit` (D82). -/
+theorem AVal.wrapNum_eq_none {ar : AVal} {u : Value} (hr : ar.Mem u) (hf : ar.wrapsFit = true)
+    (hu : ∀ i, u ≠ .float i) : wrapNum u = none := by
+  cases u
+  case ts i =>
+    have hm : ar.MemNum .ts i := hr
+    simp only [AVal.wrapsFit, AVal.mayTs_of_memTs hm, ↓reduceIte] at hf
+    have h := AVal.within_memNum hf hm
+    simp only [NumKind.norm] at h
+    simp [wrapNum, Value.numOf?, h]
+  case float i => exact absurd rfl (hu i)
+  case int i =>
+    exact wrapNum_val_eq_none (k := .int) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .int i) (by decide))
+  case date i =>
+    exact wrapNum_val_eq_none (k := .date) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .date i) (by decide))
+  case tod i =>
+    exact wrapNum_val_eq_none (k := .tod) (by decide)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum .tod i) (by decide))
+  case dec s i =>
+    exact wrapNum_val_eq_none (k := .dec s) (by simp)
+      (AVal.between_of_wrapsFit hf (hr : ar.MemNum (.dec s) i) (by simp))
+  all_goals simp [wrapNum, Value.numOf?]
+
+omit [Boxes.Ambient] in
+/-- `wrapNum` raises nothing on a value of `ar` inside 64 bits that is no double or timestamp. -/
+theorem AVal.wrapNum_eq_none_of_within {ar : AVal} {u : Value} (hr : ar.Mem u)
+    (hf : ar.within minI64 maxI64 = true) (hu : ∀ i, u ≠ .float i ∧ u ≠ .ts i) :
+    wrapNum u = none := by
+  cases u
+  case ts i => exact absurd rfl (hu i).2
+  case float i => exact absurd rfl (hu i).1
+  case int i =>
+    exact wrapNum_val_eq_none (k := .int) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .int i))
+  case date i =>
+    exact wrapNum_val_eq_none (k := .date) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .date i))
+  case tod i =>
+    exact wrapNum_val_eq_none (k := .tod) (by decide)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum .tod i))
+  case dec s i =>
+    exact wrapNum_val_eq_none (k := .dec s) (by simp)
+      (by simpa [NumKind.norm] using AVal.within_memNum hf (hr : ar.MemNum (.dec s) i))
+  all_goals simp [wrapNum, Value.numOf?]
+
+/-- A sum, difference or product of the core is no double, and a product no timestamp. -/
+theorem BinFn.addSubMul_kinds (v w : Value) (i : Int) :
+    BinFn.add.apply v w ≠ .float i ∧ BinFn.sub.apply v w ≠ .float i ∧
+      BinFn.mul.apply v w ≠ .float i ∧ BinFn.mul.apply v w ≠ .ts i := by
+  cases v <;> cases w <;> simp [BinFn.apply]
+
 theorem BinFn.mayIssue_sound (f : BinFn) {aa ab ar : AVal} {v w : Value} {nz : Bool}
     {sz : Option Nat} {k : Issue}
     (ha : aa.Mem v) (hb : ab.Mem w) (hr : ar.Mem (f.apply v w))
@@ -1517,25 +1616,50 @@ theorem BinFn.mayIssue_sound (f : BinFn) {aa ab ar : AVal} {v w : Value} {nz : B
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
     subst hk; rename_i h
     simp [BinFn.mayIssue, BlackBox.mayRaise_of_raisesOn h]
-  case add | sub | mul =>
-    simp only [BinFn.issue, wrapNum] at hk
-    split at hk
-    · rename_i kk i hnum
-      simp only [wrapIf] at hk
-      split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
-      subst hk
-      simp only [BinFn.mayIssue]
-      split
-      · rename_i hn hfits
-        rw [Value.numOf?_some hnum, AVal.mem_val] at hr
-        have hkk : kk ≠ .float := by
-          rintro rfl
-          cases v <;> cases w <;> simp [BinFn.apply, Value.numOf?] at hnum
-        have := AVal.within_memNum hfits hr
-        rw [show kk.norm i = i by cases kk <;> first | rfl | exact absurd rfl hkk] at this
-        exact absurd this hn
-      · simp
-    · simp at hk
+  case add =>
+    simp only [BinFn.issue] at hk
+    obtain rfl := wrapNum_eq_some hk
+    simp only [BinFn.mayIssue]
+    split
+    · rename_i hf
+      rw [AVal.wrapNum_eq_none hr hf fun i => (BinFn.addSubMul_kinds v w i).1] at hk
+      simp at hk
+    · simp
+  case sub =>
+    simp only [BinFn.issue] at hk
+    simp only [BinFn.mayIssue]
+    split
+    · rename_i hfit
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hfit
+      obtain ⟨hf, hsub⟩ := hfit
+      split at hk
+      · rename_i hs
+        exfalso
+        cases v <;> cases w <;> simp at hs
+        subst hs
+        rcases hsub with hn | hw
+        · have := AVal.mayTs_of_memTs (ha : aa.MemNum .ts _)
+          simp [this] at hn
+        · have h := AVal.within_memNum hw (hb : ab.MemNum .int _)
+          revert h
+          simp [NumKind.norm, between, minI64, maxI64]
+      · rw [AVal.wrapNum_eq_none hr hf fun i => (BinFn.addSubMul_kinds v w i).2.1] at hk
+        simp at hk
+    · have hw : k = .wraps := by
+        split at hk
+        · exact (Option.some.inj hk).symm
+        · exact wrapNum_eq_some hk
+      simp [hw]
+  case mul =>
+    simp only [BinFn.issue] at hk
+    obtain rfl := wrapNum_eq_some hk
+    simp only [BinFn.mayIssue]
+    split
+    · rename_i hf
+      rw [AVal.wrapNum_eq_none_of_within hr hf
+        fun i => ⟨(BinFn.addSubMul_kinds v w i).2.2.1, (BinFn.addSubMul_kinds v w i).2.2.2⟩] at hk
+      simp at hk
+    · simp
   case dmod =>
     simp only [BinFn.issue] at hk
     split at hk <;> simp only [Option.some.injEq, reduceCtorEq] at hk
