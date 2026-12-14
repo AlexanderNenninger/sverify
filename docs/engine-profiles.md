@@ -823,10 +823,7 @@ Three attributes are values: `local` (a `Connection` takes the engine),
 `modules` (what a run needs) and `credentials` (the secrets `run` takes).
 
 An installed package's record replaces a built-in record of the same engine
-whole. Sverify's own Snowflake record is writer-only
-(`sverify._builtin.snowflake`). The `sverify-snowflake` package in
-[`engines/snowflake/`](../engines/snowflake/README.md) brings Snowflake's
-profile, proofs and runner, and its record replaces that one. If
+whole. If
 two installed records claim one engine, sverify warns when it reads its
 plugins. Any use of that engine's name (`semantics=`, `dialect=`, a run, a
 lookup) then raises a `ValueError` that names both packages. The same goes
@@ -1064,17 +1061,19 @@ rewrite and ASOF differential tests run on DuckDB too.
 
 ### Snowflake
 
-Sverify itself writes Snowflake SQL and holds no Snowflake profile. The
+Sverify itself holds no Snowflake writer or profile. The
 `sverify-snowflake` package in
-[`engines/snowflake/`](../engines/snowflake/README.md) brings the profile
-(`semantics="snowflake"`), its Lean proofs, built into a checker of its own,
+[`engines/snowflake/`](../engines/snowflake/README.md) (`sverify[snowflake]`)
+brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs,
+built into a checker of its own,
 and a runner on a Snowflake connection. Its evidence is private. The checks
-in this section run sverify's writer on an emulator,
+in this section run the package's writer on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).
 
-`to_sql(plan, SNOWFLAKE)` (from `sverify.sql.snowflake`) writes checked plans
-and Lean delta plans as Snowflake SQL. Where Snowflake's documented
-behaviour differs from Lean, the SQL matches Lean:
+`to_sql(plan, SNOWFLAKE)` (from `sverify_snowflake.dialect`, in
+`sverify[snowflake]`) writes checked plans and Lean delta plans as Snowflake
+SQL. Where Snowflake's documented behaviour differs from Lean, the SQL
+matches Lean:
 
 - integers are `NUMBER(38,0)` and are checked against the 64-bit range;
   division and remainder truncate (through `MOD`, as `/` rounds to six
@@ -1201,7 +1200,7 @@ Polars computes every `+`, `-`, `×` and `/` of decimals as a
 `Decimal(38, max(s₁, s₂))`, rounds half to even, and averages to a `Float64`
 ([polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json),
 [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
-`sverify_polars.engine` keeps each value in the plan's `Decimal(p, s)` and
+`sverify_polars.expr` keeps each value in the plan's `Decimal(p, s)` and
 computes the rest on the unscaled values (`to_physical`, an `Int128`):
 
 | Reference | Polars by itself | Translation |

@@ -88,7 +88,8 @@ def test_the_engines_are_duckdb_polars_and_spark() -> None:
     from sverify import profiles
 
     runs = {e for e, p in profiles.plugins().items() if p.runtime and p.runtime.run}
-    assert runs == {"duckdb", "polars", "spark"}
+    # Snowflake runs from `sverify[snowflake]`, outside the 1.x promise.
+    assert runs - {"snowflake"} == {"duckdb", "polars", "spark"}
     assert ENGINES == ("duckdb", "polars")
     with pytest.raises(ValueError, match=r"expected one of \('duckdb', 'polars'\)"):
         sv.connect("sqlite")  # type: ignore[arg-type]

@@ -17,6 +17,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _snowflake import needs_snowflake
 from sverify.engine import plan_json_over, written_plan
 
 T = ibis.table({"i": "int64", "j": "int64"}, name="t")
@@ -43,14 +44,15 @@ def test_a_product_after_the_cast_is_exact_at_38_digits(engine):
     assert [int(v) for v in out.column("p").to_pylist()] == [2**70, -12]
 
 
+@needs_snowflake
 def test_the_snowflake_writer_refuses_where_it_dropped_the_cast():
     """W2 on the public Snowflake writer, which computes no decimal as the
     reference does yet (#27): it refuses the product, where it wrote it at
     64 bits before #1876."""
     import json
 
+    from _snowflake import SNOWFLAKE
     from sverify.sql import Unsupported, to_sql
-    from sverify.sql.snowflake import SNOWFLAKE
 
     plan = json.loads(written_plan(plan_json_over({}, T.select(p=T.i.cast(WIDE) * T.j))))
     with pytest.raises(Unsupported, match="decimals"):

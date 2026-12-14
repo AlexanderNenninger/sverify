@@ -30,6 +30,7 @@ import sqlglot
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from _snowflake import SNOWFLAKE, needs_snowflake
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import (
     connect,
@@ -42,7 +43,6 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import Unsupported, parse_plan
 from sverify.sql import to_sql as plan_sql
 from sverify.sql.core import Aggregate, Fetch, Rel, order_matters
-from sverify.sql.snowflake import SNOWFLAKE
 from sverify.testing import canonical, duckdb_ibis
 from sverify_dev import coverage
 from sverify_polars import engine as polars_engine
@@ -317,6 +317,7 @@ def engine_sql(case, engine: str, dialect, read: str) -> str | None:
     return sql
 
 
+@needs_snowflake
 @pytest.mark.backend("snowflake")
 @pytest.mark.parametrize("case", VERIFIED, ids=lambda c: c.label)
 def test_snowflake_sql(case):

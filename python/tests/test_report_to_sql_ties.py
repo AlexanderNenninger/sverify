@@ -12,12 +12,13 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify.errors import RouteError, UnsupportedError
+from _snowflake import needs_snowflake
+from sverify.errors import RouteError
 
 T = ibis.table({"k": "int64", "qty": "int64"}, name="t")
 QUERY = "select k, row_number() over (partition by k order by qty) as rn from t"
 DATA = pa.table({"k": [1, 1, 1, 2], "qty": [5, 5, 5, 7]})
-DIALECTS = ["duckdb", "snowflake", "spark"]
+DIALECTS = ["duckdb", pytest.param("snowflake", marks=needs_snowflake), "spark"]
 
 
 @pytest.fixture(scope="module")
@@ -37,8 +38,7 @@ def test_the_window_is_written_without_a_tiebreak(report, dialect):
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_a_sequence_of_ties_is_refused(dialect):
     sequence = sv.verify(QUERY, tables={"t": T}, ensures=[sv.equivalent(rows="sequence")])
-    error = UnsupportedError if dialect == "snowflake" else RouteError
-    with pytest.raises(error):
+    with pytest.raises(RouteError):
         sequence.to_sql(dialect)
 
 

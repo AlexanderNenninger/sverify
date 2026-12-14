@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import ibis
 import pytest
-import sverify_snowflake
 from ibis import _
 
 import sverify as sv
+import sverify_snowflake
 from sverify import _engine_settings, routes
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError

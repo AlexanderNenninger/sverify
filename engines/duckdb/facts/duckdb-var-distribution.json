@@ -38,7 +38,7 @@
     "Round 2 (source): `variance` is an alias of `var_samp` and `stddev` of `stddev_samp` in the function list. Each of the four has one `DOUBLE` overload, so `BIGINT` and `DECIMAL` arguments are cast to `DOUBLE` first (duckdb-stat-arg-types); the distribution is the same for every argument type. `var_samp` divides by `count - 1` and is NULL for one value; `var_pop` divides by `count` and is 0 for one value.",
     "Round 4 (probes): for BIGINT 1, 2, 4 `var_samp` is 7/3 and `var_pop` 14/9; for DECIMAL 1.5, 2.5, 4.0 `var_samp` is 1.5833… and `stddev_samp` its root. One value gives `var_samp` NULL and `var_pop` 0 for both types."
   ],
-  "reference": "Substrait's `variance` and `std_dev` take `distribution` (`SAMPLE`, `POPULATION`); sverify reads an omitted one as `SAMPLE` (`core/Sverify/Core/Options.lean`, `Parse.lean`), and the lift writes `VAR_SAMP`/`VAR_POP` (`sql_lift/_base.py`, `_distribution`). DuckDB's defaults agree.",
+  "reference": "Substrait's `variance` and `std_dev` take `distribution` (`SAMPLE`, `POPULATION`); sverify reads an omitted one as `SAMPLE` (`core/Sverify/Core/Options.lean`, `Parse.lean`), and the lift writes `VAR_SAMP`/`VAR_POP` (`sql_lift/windows.py`, `_distribution`). DuckDB's defaults agree.",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
