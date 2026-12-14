@@ -160,7 +160,7 @@ Over the 137 queries that verify (some only as DOUBLE):
 
 | engine: reason | queries |
 |---|---|
-| snowflake: refused: snowflake does not compute decimals as the reference does yet (#27) | 31 |
+| snowflake: refused: snowflake does not compute decimals as the portable semantics does yet (#27) | 31 |
 | snowflake: refused: first() (SQL first) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake doe | 3 |
 | snowflake: refused: std() over a window (SQL stddev_samp, stddev_pop OVER) runs on duckdb, polars and spark only: run it  | 2 |
 | snowflake: refused: MAX of doubles is not yet supported on snowflake: run it with engine='duckdb' (see the open coverage  | 2 |
