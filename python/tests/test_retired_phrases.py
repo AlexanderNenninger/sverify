@@ -46,6 +46,14 @@ _LEAN_BUILD_TIME = (
 )
 
 
+#: What starts a comment, a string or the character '"' in Lean.
+_LEAN_TOKEN = re.compile(r"--|/-|'\\?\"'|\"")
+#: The marks that open and close a nested block comment.
+_LEAN_BLOCK = re.compile("/-|-/")
+#: The rest of a string literal after its opening quote.
+_LEAN_STRING_REST = re.compile(r'(?:[^"\\]|\\.)*"', re.DOTALL)
+
+
 def _site_pages() -> list[Path]:
     """The files of `docs/` the site renders (`docs_pages.site_names`)."""
     script = ROOT / "python" / "scripts" / "ci" / "docs_pages.py"
@@ -64,33 +72,27 @@ def _strings(path: Path) -> str:
     return "\n".join(t.string for t in tokens if t.type in kinds)
 
 
-def _lean_strings(path: Path) -> list[str]:
-    """The string literals of a Lean file, outside its comments (`--` and
+def _lean_strings(src: str) -> list[str]:
+    """The string literals of a Lean source, outside its comments (`--` and
     nested `/- -/`); a literal may span lines."""
-    src, found, i = path.read_text(encoding="utf-8"), [], 0
-    while i < len(src):
-        if src.startswith("--", i):
+    found, i = [], 0
+    while start := _LEAN_TOKEN.search(src, i):
+        token, i = start.group(), start.end()
+        if token == "--":
             end = src.find("\n", i)
             i = len(src) if end < 0 else end
-        elif src.startswith("/-", i):
-            depth, i = 1, i + 2
-            while i < len(src) and depth:
-                pair = src[i : i + 2]
-                if pair in ("/-", "-/"):
-                    depth += 1 if pair == "/-" else -1
-                    i += 2
-                else:
-                    i += 1
-        elif src.startswith(("'\"'", "'\\\"'"), i):  # the character '"'
-            i += 3 if src[i + 1] == '"' else 4
-        elif src[i] == '"':
-            end = i + 1
-            while end < len(src) and src[end] != '"':
-                end += 2 if src[end] == "\\" else 1
-            found.append(src[i : end + 1])
-            i = end + 1
-        else:
-            i += 1
+        elif token == "/-":
+            depth = 1
+            while depth and (mark := _LEAN_BLOCK.search(src, i)):
+                depth += 1 if mark.group() == "/-" else -1
+                i = mark.end()
+            if depth:
+                break
+        elif token == '"':
+            end = _LEAN_STRING_REST.match(src, i)
+            assert end, src[start.start() : start.start() + 80]
+            found.append(src[start.start() : end.end()])
+            i = end.end()
     return found
 
 
@@ -141,10 +143,13 @@ def test_no_retired_name_in_user_facing_text() -> None:
 def test_the_checkers_messages_say_portable() -> None:
     files = [f for f in ROOT.rglob("*.lean") if ".lake" not in f.parts]
     assert len(files) > 100
+    # Most files never say "reference": only those that do are tokenized.
+    sources = {f: f.read_text(encoding="utf-8") for f in files}
     found = [
         f"{path.relative_to(ROOT)}: {text}"
-        for path in files
-        for text in _lean_strings(path)
+        for path, src in sources.items()
+        if re.search("reference", src, re.IGNORECASE)
+        for text in _lean_strings(src)
         if (
             _THE_REFERENCE.search(text)
             or any(re.search(p.replace(" ", r"\s+"), text, re.I) for p in USER_RETIRED)
