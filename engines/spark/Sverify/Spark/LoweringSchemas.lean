@@ -43,7 +43,7 @@ def sparkSchemas : Schemas where
     | .bit .shl => some (.expr Spark.shlTemplate (mkConst ``Spark.shlTemplate) "shl: error outside 0-63")
     | .bit .shr => some (.expr Spark.shrTemplate (mkConst ``Spark.shrTemplate) "shr: error outside 0-63")
     | .dateAdd => some (.expr Spark.dateAddTemplate (mkConst ``Spark.dateAddTemplate)
-        "date_add: error past the portable profile's dates")
+        "date_add: error past the reference's dates")
     | _ => none
   proofs := `Substrait.Spark
   entries := [(``UnFn.ffloor, ``Spark.ffloorEntry), (``UnFn.fceil, ``Spark.fceilEntry),

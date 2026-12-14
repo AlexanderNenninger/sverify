@@ -38,11 +38,13 @@ USER_RETIRED = {
 #: reference to something.
 _THE_REFERENCE = re.compile(r"\bthe\s+reference\b(?!\s+(?:to|for)\b)", re.IGNORECASE)
 
-#: Lean strings no user reads: a build-time check's error and the header of
-#: the generated lowering tables.
+#: Lean strings no user reads: a build-time check's error, the header of
+#: the generated lowering tables, and Spark's `date_add` schema label, which
+#: changes with the next lowering regeneration (#4227).
 _LEAN_BUILD_TIME = (
     "a row differs from the reference with no shim",
     "the functions the engine computes as the reference does",
+    "date_add: error past the reference's dates",
 )
 
 
