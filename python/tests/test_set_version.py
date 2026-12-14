@@ -163,6 +163,7 @@ def test_every_file_that_names_the_action_at_a_tag_is_listed():
     assert set(out) == set(_script().ACTION)
 
 
+@needs_repo
 @pytest.mark.parametrize(
     ("version", "expected"),
     [
