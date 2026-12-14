@@ -24,17 +24,7 @@ import pyarrow as pa
 
 from sverify import _case_tables, _decimals, _plan_read
 from sverify._lean_tables import export, issue_name
-from sverify._plan_read import (
-    DAY_MAX,
-    DAY_MIN,
-    REPEAT_MAX,
-    TS_COUNT_MAX,
-    TS_COUNT_MIN,
-    TS_MAX,
-    TS_MIN,
-    US_PER_DAY,
-    unicode_classes,
-)
+from sverify._plan_read import REPEAT_MAX, US_PER_DAY, unicode_classes
 from sverify.engines import UnsupportedError as _Unsupported
 from sverify.engines.plan import (
     mod_digits,
@@ -47,6 +37,12 @@ except ImportError as e:
     raise ImportError("the Polars engine needs polars: pip install 'sverify[polars]'") from e
 
 from sverify_polars import lowering, shims
+
+#: The reference's dates and timestamps (D32), and the counts a computed
+#: timestamp may take (D82): `sverify._plan_read`'s.
+DAY_MIN, DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
+TS_MIN, TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
+TS_COUNT_MIN, TS_COUNT_MAX = _plan_read.TS_COUNT_MIN, _plan_read.TS_COUNT_MAX
 
 #: The end of a refusal of what only DuckDB runs: its exit (the core's
 #: `DUCKDB_ONLY`, written here as the engine's own text).
