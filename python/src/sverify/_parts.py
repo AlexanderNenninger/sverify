@@ -501,8 +501,10 @@ class Expanded(Native):
     ) -> Callable[[], None]:
         """A view in DuckDB that computes the rows from the parts' files, as
         `view` does, when it is read: nothing is read or written here. Rows are
-        equal as DuckDB groups them, which is the merge plan's equality (NULLs
-        equal, one NaN, `-0.0` is `0.0`)."""
+        equal as the merge plan's equality has them: NULLs under `IS NOT
+        DISTINCT FROM`, one zero and one NaN at DuckDB's joins and grouping,
+        doubles inside lists and structs too (facts `duckdb-float-keys`,
+        `duckdb-nan-equality`)."""
         kind = "TABLE" if table else "VIEW"
         names, w = [_q(c) for c in self.schema.names], _q(WEIGHT)
 

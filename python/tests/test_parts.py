@@ -393,3 +393,39 @@ def test_a_negative_part_without_its_mark_is_added_up(store):
     store.expanded(wrong).attach(db, "t")
     with pytest.raises(duckdb.Error, match="negative number of copies"):
         db.sql("SELECT * FROM t").fetchall()
+
+
+def test_a_delete_finds_nested_doubles_as_the_merge_plan_does(store):
+    """Ruling 459, T2: a row holding doubles inside a list and a struct is
+    deleted in the other sign of zero and of NaN, and the table, read from the
+    parts and in DuckDB's view of them, is the sum's (fact
+    `duckdb-nan-equality`)."""
+    nan = float("nan")
+    # Spark's store holds no struct column: there, the list alone.
+    structs = type(store).__name__ != "SparkStore"
+    fields = [("k", pa.int64()), ("l", pa.list_(pa.float64()))]
+    fields += [("s", pa.struct([("f", pa.float64())]))] if structs else []
+    schema = pa.schema([*fields, (WEIGHT, pa.int64())])
+
+    def table(rows):
+        columns = {"k": [r[0] for r in rows], "l": [r[1] for r in rows]}
+        if structs:
+            columns["s"] = [{"f": r[2]} for r in rows]
+        return pa.table({**columns, WEIGHT: [r[3] for r in rows]}, schema=schema)
+
+    arrow = ArrowStore()
+    merge = Merger(sv.connect(None), schema, store)
+    merge_arrow = Merger(sv.connect(None), schema, arrow)
+    held = [(1, [1.0, -0.0], 0.0, 2), (2, [nan], -0.0, 1), (3, [0.0], nan, 1)]
+    other = [(i, [float(i)], 1.0, 1) for i in range(10, 30)]
+    state = store.kept(table(held + other))
+    expected = merge_arrow(table([]), table(held + other))
+    change = table([(1, [1.0, 0.0], -0.0, -1), (2, [-nan], 0.0, -1), (3, [-0.0], -nan, -1)])
+    state = _change(store, merge, state, change)
+    expected = merge_arrow(expected, change)
+    assert len(state.parts) == 2 and not store.has_negative(state)
+    out = store.expanded(state)
+    assert bag(rows_of(out)) == bag(arrow.expanded(expected))
+    db = duckdb.connect()
+    out.attach(db, "t")
+    assert bag(db.sql("SELECT * FROM t").to_arrow_table()) == bag(arrow.expanded(expected))

@@ -13,6 +13,7 @@ member an engine keeps, and each engine's input is read back to show that it
 got the bits it was given.
 
     python -m sverify_dev.probe_float_keys [--spark]
+    python -m sverify_dev.probe_float_keys --nested-keys
 
 prints one JSON object: per engine (Polars in memory and streaming), per
 boundary, the pairs that are one key. `--spark` adds Spark's local session (a
@@ -245,6 +246,42 @@ def duckdb_compare() -> dict[str, Any]:
     return out
 
 
+#: The boundaries a nested key is probed at (`--nested-keys`): DuckDB's view of
+#: a stored input matches and groups whole rows this way (ruling 459).
+NESTED_SQL = {
+    "is_not_distinct": "SELECT count(*) FROM t WHERE a IS NOT DISTINCT FROM b",
+    "semi": "SELECT count(*) FROM (SELECT a FROM t) l SEMI JOIN (SELECT b FROM t) r "
+    "ON l.a IS NOT DISTINCT FROM r.b",
+    "anti": "SELECT count(*) FROM (SELECT a FROM t) l ANTI JOIN (SELECT b FROM t) r "
+    "ON l.a IS NOT DISTINCT FROM r.b",
+    "group_by": "SELECT count(*) FROM (SELECT k FROM (SELECT a AS k FROM t UNION ALL "
+    "SELECT b FROM t) GROUP BY k)",
+    "distinct": "SELECT count(*) FROM (SELECT DISTINCT k FROM (SELECT a AS k FROM t "
+    "UNION ALL SELECT b FROM t))",
+}
+
+
+def duckdb_nested_keys() -> dict[str, Any]:
+    """Per shape and boundary, the element pairs whose containers DuckDB tells
+    apart (the reference: none)."""
+    import duckdb
+
+    con = duckdb.connect()
+    out: dict[str, Any] = {}
+    for shape in SHAPES:
+        table = shape_table(shape)
+        apart: dict[str, list[str]] = {}
+        for i, case in enumerate(cases(shape)):
+            con.register("t", table.slice(i, 1))
+            for bd, q in NESTED_SQL.items():
+                n = con.execute(q).fetchall()[0][0]
+                same = n == 0 if bd == "anti" else n == 1
+                if not same:
+                    apart.setdefault(bd, []).append(case)
+        out[shape] = {"apart": apart, "rows": table.num_rows}
+    return out
+
+
 def polars_compare(streaming: bool) -> dict[str, Any]:
     import polars as pl
 
@@ -307,7 +344,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--only-spark", action="store_true", help="probe Spark alone")
     parser.add_argument("--compare", action="store_true",
                         help="probe `=` and `<` of lists and structs instead of keys")  # fmt: skip
+    parser.add_argument("--nested-keys", action="store_true",
+                        help="probe lists and structs as keys on DuckDB alone")  # fmt: skip
     args = parser.parse_args(argv)
+    if args.nested_keys:
+        import duckdb
+
+        nested = {"versions": {"duckdb": duckdb.__version__}, "duckdb": duckdb_nested_keys()}
+        json.dump(nested, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+        return
     found: dict[str, Any] = {"keys": {n: f"0x{b:016X}" for n, b in KEYS.items()}}
     if not args.only_spark:
         import duckdb
