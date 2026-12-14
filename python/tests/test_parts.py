@@ -389,3 +389,7 @@ def test_a_negative_part_without_its_mark_is_added_up(store):
     assert not store.has_negative(wrong) and not wrong.consolidated
     with pytest.raises(ValueError, match="negative number of copies"):
         rows_of(store.expanded(wrong))
+    db = duckdb.connect()  # DuckDB's view of the table raises when read, not when made
+    store.expanded(wrong).attach(db, "t")
+    with pytest.raises(duckdb.Error, match="negative number of copies"):
+        db.sql("SELECT * FROM t").fetchall()

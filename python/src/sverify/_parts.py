@@ -417,10 +417,7 @@ class PartsState(Native):
         kind = "TABLE" if table else "VIEW"
         if self.parts:
             cols = ", ".join(_q(c) for c in self.schema.names)
-            globs = ", ".join(
-                "'" + os.path.join(p.path, "*.parquet").replace("'", "''") + "'" for p in self.parts
-            )
-            body = f"SELECT {cols} FROM read_parquet([{globs}])"
+            body = f"SELECT {cols} FROM read_parquet([{_globs(self.parts)}])"
         else:
             body = (
                 "SELECT "
@@ -439,6 +436,9 @@ class PartsState(Native):
 
     def readable(self) -> bool:
         return all(os.path.isdir(p.path) for p in self.parts)
+
+
+_NEGATIVE = "a bag of rows cannot hold a negative number of copies"
 
 
 class Expanded(Native):
@@ -488,7 +488,7 @@ class Expanded(Native):
                 )
             low = pc.call_function("min", [inside.column(WEIGHT)]).as_py()
             if low is not None and low < 0:
-                raise ValueError("a bag of rows cannot hold a negative number of copies")
+                raise ValueError(_NEGATIVE)
             rest = b.filtered(raw, z.schema, names, keys, anti=True)
             self._frame = b.union(b.copies(rest, names), b.copies(b.frame(inside), names))
         return self._frame
@@ -499,16 +499,42 @@ class Expanded(Native):
     def attach(
         self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
     ) -> Callable[[], None]:
-        """The rows written once as a part, which DuckDB reads where it is:
-        none of them pass through the driver. The part lives as long as the
-        view: the function that drops it holds it."""
-        written = self.written()
-        drop = written.attach(db, name, table=table)
+        """A view in DuckDB that computes the rows from the parts' files, as
+        `view` does, when it is read: nothing is read or written here. Rows are
+        equal as DuckDB groups them, which is the merge plan's equality (NULLs
+        equal, one NaN, `-0.0` is `0.0`)."""
+        kind = "TABLE" if table else "VIEW"
+        names, w = [_q(c) for c in self.schema.names], _q(WEIGHT)
 
-        def release(held: PartsState = written) -> None:  # noqa: ARG001 - held, kept alive
-            drop()
+        def of(t: str) -> str:
+            return ", ".join(f"{t}.{c}" for c in names)
 
-        return release
+        on = " AND ".join(f"p.{c} IS NOT DISTINCT FROM k.{c}" for c in names)
+        copies = f"CASE WHEN {w} < 0 THEN error('{_NEGATIVE}') ELSE {w} END"
+        z = self.state
+        body = (
+            f"WITH p AS (SELECT {of('t')}, t.{w} FROM read_parquet([{_globs(z.parts)}]) t), "
+            f"k AS (SELECT DISTINCT {of('t')} "
+            f"FROM read_parquet([{_globs(z.negative_parts())}]) t), "
+            f"inside AS (SELECT {of('p')}, sum(p.{w}) AS {w} FROM p SEMI JOIN k ON {on} "
+            "GROUP BY ALL), "
+            f"weighted AS (SELECT {of('p')}, p.{w} FROM p ANTI JOIN k ON {on} UNION ALL "
+            f"SELECT {of('inside')}, CAST({copies} AS BIGINT) FROM inside WHERE {w} <> 0) "
+            f"SELECT {of('weighted')} FROM weighted, range(weighted.{w})"
+        )
+        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS {body}")
+
+        def drop(held: PartsState = self.state) -> None:  # noqa: ARG001 - the parts live with the view
+            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+
+        return drop
+
+
+def _globs(parts: Sequence[Part]) -> str:
+    """The parts' Parquet files as DuckDB's `read_parquet` list."""
+    return ", ".join(
+        "'" + os.path.join(p.path, "*.parquet").replace("'", "''") + "'" for p in parts
+    )
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:
