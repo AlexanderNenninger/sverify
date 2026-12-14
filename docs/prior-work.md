@@ -91,13 +91,13 @@ WebAssembly's spec is the closest precedent for profiles of one language
 element of a set the spec defines (`nans_N`). Wasm's deterministic profile
 removes the rules that allow more than one, so that every NaN an operation
 creates is the positive canonical one, and every profile is a subset of the
-full one. The core is the full profile. The reference fixes the values Wasm's
+full one. The core is the full profile. The portable semantics fixes the values Wasm's
 deterministic profile fixes, NaNs among them, and leaves the order of ties
 open; sverify proves a plan's result determined where no order is left open
 ([D24](decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to
 the member of each class of doubles ([D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). The
-reference goes further on zeros: Wasm keeps `-0` and `+0` apart, and its
-`fmin(-0, +0)` is `-0`, while the reference has one zero (#89). D4's NaN
+portable semantics goes further on zeros: Wasm keeps `-0` and `+0` apart, and its
+`fmin(-0, +0)` is `-0`, while the portable semantics has one zero (#89). D4's NaN
 codes by sign follow Wasm's treatment of the sign as a choice; IEEE 754 does
 not interpret a NaN's sign and only recommends that payloads propagate
 [IEEE754, 6.3, 6.2.3].
@@ -209,5 +209,5 @@ As far as we found, no other project combines a mechanized semantics of plans wi
 | dbt model contracts, Gable | Check schemas and contracts statically | Schema level; sverify reasons about values |
 | Ibis, Narwhals, SQLGlot | One API or SQL across engines | Best effort; sverify proves each engine's expression lowering against a model of its functions, and tests the SQL it writes |
 | [substrait-validator](https://github.com/substrait-io/substrait-validator) | Checks that a plan is well formed | Sverify gives the plan its meaning |
-| SQLancer, SQLancer++ | Find engine bugs with metamorphic oracles | Sverify's oracle compares engines with a proved reference |
+| SQLancer, SQLancer++ | Find engine bugs with metamorphic oracles | Sverify's oracle compares engines with its proved portable semantics |
 | "Bounded, Indeterminate, or a Bug" (Mandarapu, Kunkunuru, [arXiv 2609.00381](https://arxiv.org/abs/2609.00381)) | Tests SUM, AVG and VARIANCE across 8 engines against exact results and condition-number bounds | The closest neighbour to sverify's float bounds, which are machine-checked |

@@ -125,7 +125,7 @@ expression meets no issue on data that meets the preconditions
 keeps, would never fire there (ruling 223).
 
 `Report.run` passes the marks of the plan it runs on a checked, translated
-run under the reference. The engine must be one that the checker names a
+run under the portable semantics. The engine must be one that the checker names a
 `"marks_theorem"` for: DuckDB (`Rel.duckdb_marks`). The run rests on
 `check_inputs` deciding the contract on the data the run reads, as Polars's
 guard-free run does. The marks are those of the plan as the checker writes
@@ -161,7 +161,7 @@ still gives ⊤. The elimination was also all or nothing per plan, and
 ### A double `SUM` no summation order overflows
 
 DuckDB writes a double `SUM` or `AVG` in two stages (ruling 212). Stage 1 is
-the engine's sum per group. Stage 2 is the reference's checks against `±∞`
+the engine's sum per group. Stage 2 is the portable profile's checks against `±∞`
 for the groups whose sum is not finite. Where no summation order can
 overflow, the second stage never runs, and a checked run writes the plain
 sum (#1787 item 4, rulings 238 and 242). `Rel.marks` marks measure `i` of an
@@ -176,7 +176,7 @@ aggregate (slot `i + 1`) where `Measure.finiteAnyOrder` holds:
 Then every sum and mean that any `sum_order` behaviour allows has a finite
 canonical code. These behaviours include DuckDB's `ANY` and
 `SCALED_CONSTANT`. The proof is `Rel.marks_measure_finite`, from
-`SumOrder.near` and `AvgOrder.near`. The reference's own bound (`crBound`,
+`SumOrder.near` and `AvgOrder.near`. The portable profile's own bound (`crBound`,
 which `Measure.mayInf` reads) has no margin for an order that rounds at
 every step, so the mark reads the bound above. D35's canonical clause covers
 a `-0.0` among the values. The marked measure is written as stage 1 writes
@@ -185,8 +185,8 @@ empty group.
 
 `python/tests/test_finite_any_order.py` checks that a capped, bounded `SUM`
 and `AVG` lose both stages and give the rows of the checked run, groups of
-`-0.0` included. It also checks that a contract whose reference bound
-passes, and whose margin does not, keeps both stages.
+`-0.0` included. It also checks that a contract whose bound passes under
+the portable semantics, and whose margin does not, keeps both stages.
 
 `python/scripts/bench/bench_finite_sum.py` times a grouped `SUM` and `AVG` of a
 bounded double over 10⁷ rows and 10⁵ groups on DuckDB 2.0.1 with 4 threads
@@ -223,7 +223,7 @@ A run writes the numbering only where the observation reads the order
 - Under `rows="sequence"`, or a `reproducible=` whose `rows` is
   `"sequence"`, a run can still leave the numbering out. It does so where
   the report is sequence-determined: the plan's last sort orders the result
-  on a key, so every result the reference allows is the same row by row
+  on a key, so every result the portable semantics allows is the same row by row
   (`check_sequence_determined_sound`). That rests on the preconditions, so
   the run must have checked them on its tables.
 - A margin check that reads open choices below its sum (a `LIMIT` or a
@@ -607,7 +607,7 @@ every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
 #1787). This is the gate. Its checks, in order, each with the code
 `report.rewrites.gate` names it by where it fails:
 
-- `profile`: the request is under the reference;
+- `profile`: the request is under the portable semantics;
 - `no_rewrite`: a rule that is on fired;
 - `rows`: the rewrite refines the plan, up to the order of rows for a
   `multiset` observation, exactly under an `ORDER BY` otherwise;
@@ -619,7 +619,7 @@ every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
 - `reads` and `functions`: the rewrite reads no option and calls no
   function that the plan does not.
 
-`Same` equates the reference's results and says nothing of where a plan
+`Same` equates the portable profile's results and says nothing of where a plan
 raises. So a rule that drops a part of the plan that may raise keeps the
 plan as written (#2006). An unused join input with an `assumed` overflow is
 such a part. The report names the check that kept the plan as written
@@ -789,7 +789,7 @@ when their row count leaves 0 and disappear when it returns to 0.
 row, and a row is in the view while its count is positive.
 
 Lean theorems prove that the old state plus the state of the change finishes to an
-aggregate of the new input the reference allows, with the groups that appear
+aggregate of the new input the portable semantics allows, with the groups that appear
 and disappear (`LinearAgg.aggregate_maintained`), and the same for
 `DISTINCT` (`LinearAgg.distinct_maintained`). The state keeps one row per
 class of keys equal up to `-0.0` and the NaN's sign, with any key of the
@@ -833,7 +833,7 @@ homelab).
 `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` of doubles keep their exact moments
 the same way: the count, `Σx`, `Σx²`, and for pairs `Σy`, `Σxy`, `Σy²`, with
 the counts of NaN and infinities. From these the view's value is the
-reference's: the exact moments rounded once (`varState_sound`,
+portable profile's: the exact moments rounded once (`varState_sound`,
 `covState_sound`, `corrState_sound`, and `LinearAgg.no_drift` for every
 batch sequence).
 
@@ -874,7 +874,7 @@ the state keeps each `MIN` or `MAX` measure's extreme beside the counts and
 sums. A batch merges the groups it only inserts into. It recomputes the
 groups it deletes from out of the new input, with a semi-join on their keys,
 as touched-group recompute does. A Lean theorem proves the result is an aggregate of
-the new input the reference allows, for any mix of `COUNT`, `SUM`, `MIN` and `MAX`
+the new input the portable semantics allows, for any mix of `COUNT`, `SUM`, `MIN` and `MAX`
 (`ExtremeAgg.extreme_maintained`). A time-series rollup whose batches only
 insert never reads its input.
 

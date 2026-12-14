@@ -240,3 +240,41 @@ def test_an_older_version_links_the_latest_page_as_canonical(dv, tmp_path):
     assert link("v/dev/new.html") == [f"{site}v/dev/new.html"]
     assert link("v/dev/myindex.html") == [f"{site}v/dev/myindex.html"]
     assert link("reference/verify.html") == []
+
+
+#: The page Quarto writes at a moved page's old address (`aliases:`), as quarto 1.11 does.
+QUARTO_ALIAS_PAGE = """<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>Redirect</title>
+  <script type="text/javascript">
+    var redirects = {"":"portable-semantics.html"};
+    window.location.replace(redirects[""]);
+  </script>
+  <link rel="canonical" href="https://alexandernenninger.github.io/sverify/semantics/reference-semantics.html">
+</head>
+<body>
+</body>
+</html>
+"""
+
+
+def test_a_moved_page_redirects_with_a_refresh_and_names_the_new_page(dv, tmp_path):
+    rels = dv.releases(["v0.9.0", "v0.10.1"])
+    store = tmp_path / "store"
+    for slot in ("latest", "v/dev"):
+        (store / slot / "index.html").parent.mkdir(parents=True, exist_ok=True)
+        (store / slot / "index.html").write_text(_page(slot), encoding="utf-8")
+    moved = store / "v/dev/semantics"
+    moved.mkdir(parents=True)
+    (moved / "portable-semantics.html").write_text(_page("v/dev"), encoding="utf-8")
+    (moved / "reference-semantics.html").write_text(QUARTO_ALIAS_PAGE, encoding="utf-8")
+    out = tmp_path / "site"
+    site = "https://alexandernenninger.github.io/sverify/"
+    dv.assemble(store, out, dv.versions_config(rels), rels, site)
+
+    text = (out / "v/dev/semantics/reference-semantics.html").read_text(encoding="utf-8")
+    assert '<meta http-equiv="refresh" content="0; url=portable-semantics.html">' in text
+    assert re.findall(r'<link rel="canonical" href="([^"]*)">', text) == [
+        f"{site}v/dev/semantics/portable-semantics.html"
+    ]
+    assert "location.hash" in text and "reference-semantics" not in text

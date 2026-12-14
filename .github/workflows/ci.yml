@@ -355,6 +355,11 @@ jobs:
       - env:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
+          # Each xdist worker's Spark JVM gets a 2 GB heap, Spark's default
+          # being 1 GB: parsing the nested CASE SQL of an exact sum's limb state
+          # takes most of 1 GB by itself, and failed there with
+          # OutOfMemoryError (#4238). Two workers fit on the 16 GB runner.
+          PYSPARK_SUBMIT_ARGS: --driver-memory 2g pyspark-shell
           # The slowest tests, to see which to mark `slow` or what unbalances
           # the shards. Outside pull requests (main, merge queue, release
           # branches, a manual run) and in merge batches, the coverage data of
@@ -987,8 +992,9 @@ jobs:
       # built with dbt on DuckDB and checked with sverify-dbt, against the
       # ledgers in dbt/replay/. A changed outcome warns (exit 1); an `unsound`
       # entry, a proof dbt's run contradicts, fails the job (exit 2). So does
-      # a crash: a traceback, or a proved test whose record is gone (a project
-      # that crashes loses all its records, unsound ones too).
+      # a crash (`python/scripts/ci/dbt_replay_crashed.py`): a traceback, but
+      # not one under "Exception ignored in" (#4196), or a proved test whose
+      # record is gone (a project that crashes loses all its records).
       - if: needs.changes.outputs.dbtreplay == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1007,7 +1013,7 @@ jobs:
           if [ "$code" = 2 ]; then
             echo "::error title=dbt replay: unsound::a test sverify-dbt proves fails in dbt's own run; see the step's log"
             exit 1
-          elif grep -qE '^Traceback \(most recent call last\)|: proved/[^ ]* -> None/None$' "$RUNNER_TEMP/replay.txt"; then
+          elif ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
             echo "::error title=dbt replay: crashed::the replay or a project in it crashed, so its proved tests went unchecked; see the step's log"
             exit 1
           elif [ "$code" != 0 ]; then

@@ -1,10 +1,10 @@
-"""Where the reference reads a DuckDB SQL text differently from DuckDB (#1484, D54).
+"""Where the portable semantics reads a DuckDB SQL text differently from DuckDB (#1484, D54).
 
 `sv.verify(sql)` reads the text as DuckDB's and the functions as the
-reference's. The reference gives a value DuckDB does not in the fields of
+portable profile's. The portable semantics gives a value DuckDB does not in the fields of
 `Profile` below. The report lists `corr`, `list_contains` and the order of lists, BETWEEN
 included (`Report.dialect_differences`).
-The raises of the reference (`domain_error`, `log_zero`) and of DuckDB (`min_mod_neg_one`,
+The raises of the portable semantics (`domain_error`, `log_zero`) and of DuckDB (`min_mod_neg_one`,
 listed as a guard's issue) are not here: a raise is visible and the inferred preconditions name
 its inputs.
 
@@ -33,7 +33,7 @@ class DialectDifference:
     where: str
     """`"the query"`, or the SQL condition the construct is in."""
     here: str
-    """What the reference does."""
+    """What the portable semantics does."""
     dialect: str
     """What DuckDB does."""
     example: str

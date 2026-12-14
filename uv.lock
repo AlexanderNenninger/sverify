@@ -4960,7 +4960,7 @@ wheels = [
 
 [[package]]
 name = "sverify"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "python" }
 dependencies = [
     { name = "ibis-framework" },
@@ -5116,7 +5116,7 @@ docs = [{ name = "great-docs", specifier = ">=0.11.0" }]
 
 [[package]]
 name = "sverify-dbt"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "dbt" }
 dependencies = [
     { name = "duckdb" },
@@ -5159,7 +5159,7 @@ dev = [
 
 [[package]]
 name = "sverify-duckdb"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/duckdb" }
 dependencies = [
     { name = "sverify" },
@@ -5179,7 +5179,7 @@ provides-extras = ["run"]
 
 [[package]]
 name = "sverify-fabric"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/fabric" }
 dependencies = [
     { name = "sverify" },
@@ -5190,7 +5190,7 @@ requires-dist = [{ name = "sverify", editable = "python" }]
 
 [[package]]
 name = "sverify-polars"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/polars" }
 dependencies = [
     { name = "sverify" },
@@ -5214,7 +5214,7 @@ provides-extras = ["run"]
 
 [[package]]
 name = "sverify-snowflake"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/snowflake" }
 dependencies = [
     { name = "sverify" },
@@ -5234,7 +5234,7 @@ provides-extras = ["run"]
 
 [[package]]
 name = "sverify-spark"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 source = { editable = "engines/spark" }
 dependencies = [
     { name = "sverify" },

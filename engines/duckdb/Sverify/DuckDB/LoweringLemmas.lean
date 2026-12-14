@@ -202,7 +202,8 @@ omit [Boxes.Ambient] in
 theorem Lowering.dtextFullTemplate_must : 0 ∈ Lowering.dtextFullTemplate.must := by
   simp [Expr.must, Lowering.dtextFullTemplate]
 
-/-- DuckDB's `round(x, d)` is the reference's at every `d` (duckdb-round-digits-2, D75):
+/-- DuckDB's `round(x, d)`, as the SQL printer writes it (the formula at 1 to 22 digits,
+`Lowering.duckdbRenderings`, duckdb-round-digits-3), is the reference's at every `d` (D75):
 IEEE's zero, and `+0.0` for every finite input below `d = -308`. -/
 theorem Lowering.froundTo_native (s : DuckDBSettings) (d : Int) (x : Value) :
     ((Profile.duckdb s).un (.froundTo d) x).Agree (Profile.reference.un (.froundTo d) x) := by

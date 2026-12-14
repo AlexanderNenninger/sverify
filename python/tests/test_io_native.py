@@ -665,3 +665,29 @@ def test_widening_is_the_one_conversion_table():
         Mismatch("c", "missing", "string", ""),
     ]
     assert schema_mismatches(expected, expected) == []
+
+
+def test_a_scan_groups_its_files_into_runs():
+    """#3616: the scan helpers every engine shares. Files read together are
+    consecutive, partitioned alike and with equal keys; a file that lost rows
+    or is under an equality delete is read alone."""
+    from sverify._scan import EqualityDelete
+
+    files = tuple(f"/t/{i}.parquet" for i in range(6))
+    schema = pa.schema([("a", pa.int64()), ("k", pa.string())])
+    parts = pa.table({"file": list(files), "k": ["x", "x", "x", "y", "y", "y"]})
+    deleted = pa.table({"file": [files[1], files[1]], "pos": pa.array([3, 0], pa.int64())})
+    under = EqualityDelete(file="/t/d.parquet", ids=(1,), columns=("a",), applies_to=(files[5],))
+    scan = Scan(files, schema, deleted=deleted, partitions=parts, equality=(under,))
+    assert scan.partition_columns() == ["k"]
+    assert scan.partition_values()[files[3]] == ("y",)
+    assert scan.deleted_by_file() == {files[1]: [3, 0]}
+    assert scan.runs() == [[files[0]], [files[1]], [files[2]], [files[3], files[4]], [files[5]]]
+    assert scan.runs(lambda f: f == files[4]) == [[f] for f in files]
+    plain = Scan(files[:3], schema)
+    assert (plain.partition_columns(), plain.partition_values(), plain.deleted_by_file()) == (
+        [],
+        {},
+        {},
+    )
+    assert plain.runs() == [list(files[:3])]

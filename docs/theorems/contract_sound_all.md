@@ -1,11 +1,11 @@
 # `contract_sound_all`
 
-A proved postcondition holds on every row, in every order the reference
+A proved postcondition holds on every row, in every order the portable semantics
 allows the plan to return its rows.
 
 Lean: `Substrait.contract_sound_all`, in
 [`analysis/Sverify/Analysis/Contracts/Sound.lean`](../../analysis/Sverify/Analysis/Contracts/Sound.lean).
-Layer: `OrderAllowed`, every row order the reference allows. Axioms:
+Layer: `OrderAllowed`, every row order the portable semantics allows. Axioms:
 `propext`, `Classical.choice`, `Quot.sound`
 ([the trusted base](../trusted-base.md)).
 
@@ -32,11 +32,11 @@ theorem contract_sound_all {cat : Catalog} (hcat : cat.WF)
 
 The hypotheses are [`contract_sound`](contract_sound.md)'s, `hT` included:
 `T.SoundAll` says the analysis's window keys are sound on every order the
-reference allows. Only the conclusion changes: it is about any `out` with
-`Q.OrderAllowed cat out`: every result that differs from the reference's
+portable semantics allows. Only the conclusion changes: it is about any `out` with
+`Q.OrderAllowed cat out`: every result that differs from the portable profile's
 only in how it breaks ties, takes the rows of a `FETCH`, or orders the rows
 of `FIRST`, `STRING_AGG` or a window. `contract_sound` follows from this
-theorem, since the reference's own result is one of them
+theorem, since the portable profile's own result is one of them
 (`Rel.eval_orderAllowed`).
 
 ## What it rules out

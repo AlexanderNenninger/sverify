@@ -14,7 +14,9 @@ release) both run this, and the reopening leaves the action at the release;
 `uv.lock` and the READMEs' links follow as the release skill says. The Wheels
 workflow sets a nightly's version (`0.10.0.dev42+gabc1234`) with it, and
 `--check` is its check that every place carries one version (`VERSION`, else
-`python/`'s), the action's tag included for a release.
+`python/`'s), the action's tag included for a release. An outside plugin is
+built for one `PLUGIN_API`, so the files of `MINOR` pin sverify to the
+version's minor release (`>=0.12.0.dev0,<0.13`) instead.
 """
 
 from __future__ import annotations
@@ -50,6 +52,10 @@ ACTION = (
     "docs/how-to-command-line.md",
     "docs/templates/pipelines/.github/workflows/check.yml",
 )
+#: The files that pin sverify to the version's minor release: the outside
+#: engine's template, which copies take as their start.
+MINOR = ("docs/templates/engine/toysql/pyproject.toml",)
+_MINOR_PIN = re.compile(r'("sverify(?:\[[a-z,]+\])?>=)([^"]*)"')
 _ACTION_TAG = re.compile(r"(AlexanderNenninger/sverify/distribution/github-action@v)([^\s]+)")
 _RELEASE = re.compile(r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?")
 _VERSION = re.compile(
@@ -83,6 +89,25 @@ def versions(root: Path = ROOT) -> dict[str, set[str]]:
     return found
 
 
+def minor_range(version: str) -> str:
+    """The range of `MINOR`'s pins for `version`: its minor release, dev
+    releases included (`0.12.0.dev3` → `0.12.0.dev0,<0.13`)."""
+    parts = re.match(r"([0-9]+)\.([0-9]+)", version)
+    if parts is None:
+        raise ValueError(f"no minor release in {version!r}")
+    major, minor = int(parts[1]), int(parts[2])
+    return f"{major}.{minor}.0.dev0,<{major}.{minor + 1}"
+
+
+def minor_pins(root: Path = ROOT) -> dict[str, set[str]]:
+    """The ranges each file of `MINOR` pins sverify to."""
+    return {
+        name: {m[2] for m in _MINOR_PIN.finditer((root / name).read_text(encoding="utf-8"))}
+        or {"no minor pin"}
+        for name in MINOR
+    }
+
+
 def action_tags(root: Path = ROOT) -> dict[str, set[str]]:
     """The versions each file of `ACTION` names the check action at."""
     return {
@@ -101,10 +126,13 @@ def check(version: str | None = None, root: Path = ROOT) -> list[str]:
     found = versions(root)
     if _RELEASE.fullmatch(version):
         found |= action_tags(root)
+    expected = dict.fromkeys(found, version)
+    found |= minor_pins(root)
+    expected |= dict.fromkeys(MINOR, minor_range(version))
     return [
-        f"{name}: {', '.join(sorted(found - {version}))} where {version} was expected"
-        for name, found in found.items()
-        if found != {version}
+        f"{name}: {', '.join(sorted(seen - {expected[name]}))} where {expected[name]} was expected"
+        for name, seen in found.items()
+        if seen != {expected[name]}
     ]
 
 
@@ -114,6 +142,14 @@ def set_version(version: str, root: Path = ROOT) -> None:
     for name, pins in PINS.items():
         path = root / name
         path.write_text(rewrite(path.read_text(), version, pins))
+    for name in MINOR:
+        path = root / name
+        text, n = _MINOR_PIN.subn(
+            rf'\g<1>{minor_range(version)}"', path.read_text(encoding="utf-8")
+        )
+        if not n:
+            raise ValueError(f"{name}: no minor pin")
+        path.write_text(text, encoding="utf-8")
     if _RELEASE.fullmatch(version):
         for name in ACTION:
             path = root / name
