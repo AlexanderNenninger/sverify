@@ -3011,27 +3011,27 @@ def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
       | (e, none) => return (← parseExpr [] [] [] (Json.mkObj [("literal", e)])).eval []))
   timestampScalar ty lit i
 
-#guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "1199145601889268321")])])
   0).toOption == some (some (.ts 1199145601889268321))
-#guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6), ("value", "1")])]) 0).isOk == false
-#guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
   (Json.mkObj [("timestamp", "1")]) 0).isOk == false
-#guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "1")])]) 0).isOk == false
-#guard (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
+#guard letI := Boxes.Ambient.none; (timestampCell (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])
   (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 3), ("value", "1")])]) 0).toOption
   == some none
 -- A list cell of a `list<precision_timestamp(9)>` column, with a NULL element (#4182's
 -- Polars replay, `test_rolling_group_by_extrema[dtype8]`).
-#guard (timestampCell
+#guard letI := Boxes.Ambient.none; (timestampCell
   (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
   (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
     Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9), ("value", "6")])],
     Json.mkObj [("null", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])]])])])
   0).toOption == some (some (.list [.ts 6, .null]))
-#guard (timestampCell
+#guard letI := Boxes.Ambient.none; (timestampCell
   (Json.mkObj [("list", Json.mkObj [("type", Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])])])
   (Json.mkObj [("list", Json.mkObj [("values", Json.arr #[
     Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6), ("value", "6")])]])])])
