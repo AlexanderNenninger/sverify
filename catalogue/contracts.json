@@ -220,7 +220,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "snowflake does not compute decimals as the reference does yet (#27)"
+        "reason": "snowflake does not compute decimals as the portable semantics does yet (#27)"
       },
       "spark": {
         "class": "shim",

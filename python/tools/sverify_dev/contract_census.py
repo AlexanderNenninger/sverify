@@ -194,7 +194,7 @@ REFUSED = [
         "nothing bounds its doubles: the plan's rows",
         "refused: no profile, rows depend on a computed double (#4171)",
     ),
-    ("does not compute decimals as the reference", "refused: the writer does not write it"),
+    ("does not compute decimals as the", "refused: the writer does not write it"),
     ("is not yet supported on snowflake", "refused: the writer does not write it"),
     ("window functions need an ORDER BY", "refused: the writer does not write it"),
 ]
