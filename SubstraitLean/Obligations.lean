@@ -399,7 +399,7 @@ def realizabilityJson (es : List EngineEntry) : Json :=
       ("side", toJson (reportedName entry.sideName)),
       ("shims", Json.arr <| ((shimNames os).map fun s => Json.mkObj [
         ("name", toJson s), ("cost", toJson ((e.shimCost? s).map ShimCost.name))]).toArray),
-      ("refused_functions", Json.arr <| (e.table.missing.map fun (f, ids) =>
+      ("refused_functions", Json.arr <| (e.missing.map fun (f, ids) =>
         Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray),
       -- Ruling 295 W: where the model allows any value at every call of a group, with
       -- ruling 315's label, which the reports read rather than copy.

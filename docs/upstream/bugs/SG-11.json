@@ -3,19 +3,19 @@
   "project": "sqlglot",
   "version": "30.22.0",
   "status": "fixed upstream",
-  "status_note": "Fixed in 30.26.0 by [tobymao/sqlglot#8704](https://github.com/tobymao/sqlglot/pull/8704) (respect dialect `INTERSECT` precedence): on 30.35.0 and main, `a UNION ALL b INTERSECT ALL c` parses as `a UNION ALL (b INTERSECT ALL c)` for DuckDB and Spark. sverify's runtime range (`<30.18`) and the development pin (30.22.0) predate it, so the lift's refusal stays until the cap is lifted.",
+  "status_note": "Fixed in 30.26.0 by [tobymao/sqlglot#8704](https://github.com/tobymao/sqlglot/pull/8704) (respect dialect `INTERSECT` precedence): on 30.35.0 and main, `a UNION ALL b INTERSECT ALL c` parses as `a UNION ALL (b INTERSECT ALL c)` for DuckDB and Spark. sverify requires `sqlglot>=30.35.0` (#3578), past the fix.",
   "summary": "SQLGlot parses a chain of set operations left to right at one level of precedence: `a UNION ALL b INTERSECT ALL c` reads as `(a UNION ALL b) INTERSECT ALL c`. SQL, DuckDB and Spark bind INTERSECT tighter than UNION and EXCEPT, `a UNION ALL (b INTERSECT ALL c)`, so the tree means other rows than the engines give. The DuckDB and Spark dialects both read it so.",
   "repro": [
     "```python\nimport sqlglot\nt = sqlglot.parse_one(\"SELECT x FROM a EXCEPT SELECT x FROM b UNION ALL SELECT x FROM a INTERSECT ALL SELECT x FROM b\", read=\"duckdb\")\ntype(t).__name__, type(t.this).__name__  # ('Intersect', 'Union')\n```",
     "observed: the root is the INTERSECT. With a = {1, 1, 2, 3} and b = {1, 2, 2}, DuckDB 2.0.0 gives {1, 2, 3} (INTERSECT first) and the left-to-right reading gives {1, 2}."
   ],
-  "handling": "The SQL lift refuses an INTERSECT whose left operand is an unparenthesised UNION or EXCEPT, naming the parentheses that keep the meaning (`_check_set_precedence`); a parenthesised operand is a subquery to SQLGlot and lifts as written.",
+  "handling": "No workaround since #3578: the floor, 30.35.0, is past the fix, so the lift reads `a UNION b INTERSECT c` as DuckDB and Spark do and the refusal is gone. `test_intersect_after_union_binds_first` lifts it.",
   "found_by": "the replay of Spark's golden files through the Spark SQL lift (`results/intersect-all.sql.out` L162 and L181, #2615), then checked on DuckDB",
   "issues": [
     2615
   ],
   "files": [
-    "python/src/sverify/sql_lift/_base.py",
+    "python/src/sverify/sql_lift/parse.py",
     "python/tests/test_sql_lift_relations.py"
   ],
   "checked": [

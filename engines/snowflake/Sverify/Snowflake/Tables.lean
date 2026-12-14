@@ -29,12 +29,11 @@ def Profile.snowflake.stated : List String :=
    "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "case_sensitivity",
    "string_positions", "decimal_rescale", "null_handling"]
 
-/-- Snowflake's choices, for the SQL `sverify.sql.snowflake` writes, under
+/-- Snowflake's choices, for the SQL `sverify_snowflake.dialect` writes, under
 the session parameters `sverify._engine_settings` checks. -/
 def Profile.snowflake.table : ProfileTable where
   name := "snowflake"
   version := "10.40.102"
-  alsoProbed := ["10.41.102", "10.42.104"]
   choices := [
     (none, "overflow", .any),
     (none, "on_division_by_zero", .oneOf ["ERROR"]),
@@ -177,7 +176,8 @@ are not the reference's `libm`: `elemUlps` bounds the functions it lists, S + R
 in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruling 409). -/
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
-    reruns := Profile.snowflake.reruns,
+    reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
+    recheckRoute := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],

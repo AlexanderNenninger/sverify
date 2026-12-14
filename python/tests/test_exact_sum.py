@@ -25,6 +25,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import rows
 from sverify import _exact_sum
+from sverify._state import arrow_of
 from sverify.counterexample import evaluate
 from sverify.engine import plan_json
 from sverify.io import Changes, StaticSource
@@ -442,7 +443,7 @@ def test_a_maintained_double_sum_is_exact(engine, seed, batches):
     node.refresh(engine=engine)
     assert rows(node) == []
     groups = node._stage.view.groups
-    assert groups is not None and groups.num_rows == 0
+    assert groups is not None and arrow_of(groups).num_rows == 0
 
 
 @pytest.mark.backend("spark")
@@ -610,12 +611,13 @@ def test_a_sink_from_the_old_first_build_is_computed_once(tmp_path, engine, monk
 
     with monkeypatch.context() as m:
         # The release before the fix: no #3920, and the plan's own sums.
-        m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:-1])
+        before = incremental.MEANING_CHANGES.index("#3920")
+        m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:before])
         m.setattr(incremental.IncrementalView, "_exact_first", lambda self: None)
         job().refresh(engine=engine)
     again = job()
     started = again.refresh(engine=engine)["sums"].started
-    assert started is not None and "(#3920)" in started
+    assert started is not None and "(#3920" in started
     assert sorted(r[:2] for r in rows(again)) == [(g, 4.0) for g in range(32)]
     fresh = sums(DeltaSource(path))
     fresh.refresh(engine=engine)

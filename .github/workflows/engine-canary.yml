@@ -2,7 +2,7 @@ name: Engine canary
 
 # The engine release canary (#2053, ruling 198, D70, K1 to K6; `sverify_dev.canary`).
 # Once a day it compares each engine's latest PyPI release with the versions its profile
-# was probed at (`version` and `alsoProbed` of `engines/<engine>/Sverify/…/Tables.lean`) and
+# was probed at (the checker's `profiles.<engine>.versions`) and
 # stops in seconds when nothing is new. For a release nobody has probed, one heavy job
 # runs: the upstream-bug ledger's entries fixed in that release, every fact probe compared
 # with its recording, the engine's suite with the full Hypothesis counts, and the

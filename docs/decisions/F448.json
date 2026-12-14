@@ -1,0 +1,18 @@
+{
+  "id": "F448",
+  "date": "2026-12-13",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4109: the clock gets its range as conditions on the context input, which `verify` supplies where a plan reads the clock and `Report.run` checks on the binding, as it checks a parameter's condition. `Report.to_sql` assumes the range, with a row in the trusted base. The change is Python and docs: `Rel.eval`, `Rel.Allowed`, D32 and every theorem stay, no engine is named, and no contract can state or change the range. Ruling 436's guard for a need on the clock is accepted as built in #4108.",
+  "issues": [
+    4109,
+    3949
+  ],
+  "prs": [
+    4108,
+    4136
+  ],
+  "source": "fable-ruling-448-4109-clock-range.md",
+  "note": "From lane L13's report on #4108: `today() + qty days` infers `0 <= qty < 1`. That is exact on main and no inference bug: the clock's columns have their type's range, 0001-01-01 … 9999-12-31 (D32), so one more day raises at its upper end and one day less at its lower end. #4109 said the clock had no range; it had the type's whole range. The window and the change to D80's sentence are the maintainer's (U-2026-12-13-clock-range). Declined: a range per engine, since the context is the reference's input and no engine fact bounds a clock; letting contracts state the range, since F386's K7 stands; widening D32. Tests asked of #4109's PR: the verdict before and after for `today() - 7 days` and for a calendar function on a moved `now`; the need of `today() + qty days` admits ordinary day counts; the three expressions of #4108's test get their verdicts pinned; a binding outside the range raises `PreconditionError`. Corrected the same day, from L13's probes: only a computed date raises outside D32's range (`dateAdd`); a timestamp moved by an interval raises at 64 bits only, and a calendar function raises on an operand outside the range. So `now() - 1 hour` was proved before and stays proved, `today() - 7 days` was unproved before as read, and the month of `now() - 1 hour` went from unproved to proved. PR #4136 builds it. In #4108, `_context.where` gives a condition that reads no parameter the clock's text and never the parameter form. No D-number of its own."
+}

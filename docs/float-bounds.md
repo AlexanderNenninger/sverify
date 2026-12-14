@@ -333,7 +333,7 @@ rows of DuckDB and Polars cite `StdModel.epsilon_sum`
 ### Against the correctly rounded sum
 
 The reference's `SUM` of doubles is the exact sum of the values rounded once
-([float aggregates](reference-semantics.md#of-doubles)). Its `AVG` is the
+([float aggregates](reference-semantics.md#aggregates-of-doubles)). Its `AVG` is the
 exact mean rounded once (`floatSumCR`, `floatAvgCR`,
 [`FloatExact.lean`](../core/Sverify/Core/FloatExact.lean)). The core
 computes them on integers, since every finite double is a multiple of

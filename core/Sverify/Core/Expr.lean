@@ -1051,6 +1051,14 @@ reference's double operations. A zero divisor raises, and so does a finite
 def Expr.floorFmodOf (a b : Expr) : Expr :=
   .bin .fsub a (.bin .fmul b (.un .ffloor (.bin .fdiv a b)))
 
+/-- `abs(a)` of a double, IEEE's (D57): it clears the sign, so `-0.0` gives
+`+0.0`. The codes below zero (negatives and `-∞`) are negated, a zero of
+either sign is `0.0`, and a NaN or `NULL` stays as it is. `Write`
+recognizes the shape and writes the call back. -/
+def Expr.absOf (a : Expr) : Expr :=
+  .ifThen (.bin .lt a (.lit (.float 0))) (.un .fneg a)
+    (.ifThen (.bin .eq a (.lit (.float 0))) (.lit (.float 0)) a)
+
 omit [Boxes.Ambient] in
 /-- A shifted field on a row with a column inserted at its position. -/
 theorem getD_shift_insert (w : Value) (i : Nat) (xa rest : Row) :
@@ -1088,6 +1096,17 @@ theorem Expr.eval_shift_insert {I : Impl} (w : Value) :
     congr 1; funext x
     have := Expr.eval_shift_insert (I := I) w b (x :: xa) rest
     simpa using this
+
+omit [Boxes.Ambient] in
+/-- An expression that reads below `n` reads below any `m ≥ n`. -/
+theorem Expr.refsLt_mono : ∀ (e : Expr) {n m : Nat}, n ≤ m → e.refsLt n → e.refsLt m
+  | .lit _, _, _, _, _ => trivial
+  | .field _, _, _, h, he => Nat.lt_of_lt_of_le he h
+  | .un _ a, _, _, h, he => Expr.refsLt_mono a h he
+  | .bin _ a b, _, _, h, he => ⟨Expr.refsLt_mono a h he.1, Expr.refsLt_mono b h he.2⟩
+  | .ifThen c t e, _, _, h, he =>
+    ⟨Expr.refsLt_mono c h he.1, Expr.refsLt_mono t h he.2.1, Expr.refsLt_mono e h he.2.2⟩
+  | .hof _ l b, _, _, h, he => ⟨Expr.refsLt_mono l h he.1, Expr.refsLt_mono b (Nat.succ_le_succ h) he.2⟩
 
 omit [Boxes.Ambient] in
 /-- A shifted expression reads one column more. -/

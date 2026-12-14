@@ -48,7 +48,7 @@ def dummy : EngineEntry :=
     executes := "batch",
     shims := Profile.spark.shimCosts,
     -- Spark's doubles: Java's functions, not the reference's `libm` (`sparkRows`).
-    sameLibm := false, elemUlps := sparkRows.elemUlps }
+    sameLibm := false, recheckRoute := false, elemUlps := sparkRows.elemUlps }
 
 #check_engine_profiles [dummy]
 

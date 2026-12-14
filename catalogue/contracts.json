@@ -10,8 +10,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.value > _.m) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.value > _.m)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -79,8 +82,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.m.isnull() | _.m.between(0, 500)) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m.isnull() | _.m.between(0, 500))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -101,8 +107,11 @@
         "reason": "agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -129,8 +138,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -154,8 +166,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "observed",
@@ -182,8 +197,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -210,8 +228,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "shim",
@@ -235,8 +256,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "shim",
@@ -260,8 +284,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "shim",
@@ -286,8 +313,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -316,8 +346,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -353,8 +386,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -432,8 +468,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -454,8 +493,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.m >= 50) reads m, which has no bound on its distance to the reference: write it as sv.approx((_.m >= 50)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -482,8 +524,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -507,8 +552,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -540,8 +588,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -577,8 +628,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -604,8 +658,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.total > 1000) reads total, which has no bound on its distance to the reference: write it as sv.approx((_.total > 1000)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -635,7 +692,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "median() or quantile() (SQL median, quantile_cont) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake does not run it yet; Snowflake is out of tree (private profile))"
+        "reason": "median() or quantile() (SQL median, quantile_cont) runs on duckdb, polars and spark only: run it with engine='duckdb' (snowflake does not run it yet; see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
       },
       "spark": {
         "causes": [
@@ -685,8 +742,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.ma.isnull() | _.ma.between(0, 100)) reads ma, which has no bound on its distance to the reference: write it as sv.approx((_.ma.isnull() | _.ma.between(0, 100))), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -729,8 +789,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -761,8 +824,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -796,8 +862,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -831,8 +900,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -865,8 +937,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -916,8 +991,11 @@
         "reason": "agg.fsum's sum_order: the postcondition (_.total.isnull() | (_.total <= 1000000)) reads total, which is within abs=1.11355e-07, rel=2.22045e-13 of the reference: write it as sv.approx((_.total.isnull() | (_.total <= 1000000))), or state sv.equivalent(floats=sv.within(rel=3e-13)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -938,8 +1016,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "observed",
@@ -1013,8 +1094,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -1044,8 +1128,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -1075,8 +1162,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [
@@ -1144,8 +1234,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "observed",
@@ -1166,8 +1259,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -1188,8 +1284,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it; agg.fsum's sum_order: the postcondition _.m.between(0, 100) reads m, which has no bound on its distance to the reference: write it as sv.approx(_.m.between(0, 100)), or bound the column with sv.max_rows(n) in requires and state sv.equivalent(floats=sv.within(...)) in ensures"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -1210,8 +1309,11 @@
         "reason": "a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values on polars than the reference: its threshold lies within the doubles' bound of their range; for a constant threshold, state a precondition that keeps the values away from it; for a threshold computed from the data (a mean, a sum), compare exact columns: for a mean of integers, `x * COUNT(y) > SUM(y)`, another query: it compares the exact mean, not the rounded one, and its product must fit BIGINT: a bound on y and a row cap (`sv.max_rows`) prove it"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "outcome": "refused",
@@ -1240,8 +1342,11 @@
         "outcome": "tested"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "not verified under semantics=\"snowflake\"; no translation from portable semantics to snowflake; no transfer from semantics=\"portable\" needed; no re-check: a contract checked under semantics=\"snowflake\" carries the reference's verdict, which licenses no run on snowflake (ruling 418; native Polars runs: #3811); verify with semantics='portable' to reach every engine (pending: #852, https://github.com/AlexanderNenninger/sverify/issues/852)"
+        "causes": [
+          "no bound on the doubles (a SUM or AVG without sv.max_rows)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "causes": [

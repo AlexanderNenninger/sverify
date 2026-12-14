@@ -28,31 +28,28 @@ from sverify.plan_json import (
     literal,
     logical,
 )
-from sverify.sql_lift._base import (
-    CONSTANT_FIX,
-    DUCKDB,
-    Column,
-    E,
-    Sub,
-    _category,
-    _decimal,
-    _digits,
-    _fits,
-    _generated,
-    _Lift,
-    _numeric,
-    _option,
-    _overflow,
-    _same,
-    _shown,
-    fn,
-    register,
-)
+from sverify.plan_json import decimal_dtype as _decimal
+from sverify.plan_json import same_type as _same
+from sverify.sql_lift._base import _Lift
+from sverify.sql_lift.surface import CONSTANT_FIX, DUCKDB, _category, _shown
 from sverify.sql_lift.temporal import (
     _count_times,
     _temporal_literals,
     _temporal_plus,
     _timestamp_diff,
+)
+from sverify.sql_lift.toolkit import (
+    Column,
+    E,
+    Sub,
+    _digits,
+    _fits,
+    _generated,
+    _numeric,
+    _option,
+    _overflow,
+    fn,
+    register,
 )
 
 _COMPARISONS: dict[type, str] = {
@@ -222,8 +219,7 @@ def _div(lf: _Lift, node: sge.Div, sub: Sub, scope: list[Column]) -> E:
             raise SqlUnsupported(
                 f"/ of {a.type} and {b.type} is not supported", construct="DIVISION"
             )
-    # `typed` is another dialect's integer division; `safe` is not checked: up
-    # to SQLGlot 30.8 the DuckDB dialect sets it on every `/`.
+    # `typed` is another dialect's integer division.
     if node.args.get("typed"):
         raise SqlUnsupported("typed division is not DuckDB's /", construct="DIVISION")
     # DuckDB's `/` divides as doubles (F1): integers as BIGINTs, decimals as

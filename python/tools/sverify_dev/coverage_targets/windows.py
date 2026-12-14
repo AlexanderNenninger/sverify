@@ -1,4 +1,4 @@
-"""Window functions (`sql_lift/_base.py`'s `_RANKING`)."""
+"""Window functions (`sql_lift/windows.py`'s `_RANKING`)."""
 
 from __future__ import annotations
 

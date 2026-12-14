@@ -260,22 +260,6 @@ theorem perm_filter_split {α : Type} (P : α → Bool) {L o : List α} (hP : �
 
 /-! ## Relations -/
 
-omit [Boxes.Ambient] in
-/-- Two rows of a keyed relation that agree on the key are the same row:
-`KeyOn.eq_of_keyOf` of `FunctionalDeps.lean`, which imports all of
-`Contracts`; private here so the two never meet in one environment. -/
-private theorem KeyOn.eq_of_keyOf' {k : List Nat} :
-    ∀ {xs : Relation}, KeyOn k xs → ∀ {a b : Row}, a ∈ xs → b ∈ xs → keyOf k a = keyOf k b → a = b
-  | [], _, _, _, ha, _, _ => by simp at ha
-  | x :: xs, h, a, b, ha, hb, he => by
-    unfold KeyOn at h
-    rw [List.pairwise_cons] at h
-    rcases List.mem_cons.mp ha with hax | ha <;> rcases List.mem_cons.mp hb with hbx | hb
-    · rw [hax, hbx]
-    · rw [hax] at he; exact absurd he (h.1 b hb)
-    · rw [hbx] at he; exact absurd he.symm (h.1 a ha)
-    · exact KeyOn.eq_of_keyOf' h.2 ha hb he
-
 /-- An exact refinement climbs through the layers above a site. -/
 theorem AsofLayer.apply_refines {cat : Catalog} {q r : Rel} (h : q.Refines cat r) :
     ∀ ls : List AsofLayer, (AsofLayer.apply ls q).Refines cat (AsofLayer.apply ls r)
@@ -437,10 +421,6 @@ theorem Value.eq_val_of_hasKind {k : Kind} {nk : NumKind} (hk : k.numKind? = som
     (hv : v.hasKind k = true) (hn : v ≠ .null) : ∃ i, v = nk.val i := by
   cases k <;> simp only [Kind.numKind?, Option.some.injEq, reduceCtorEq] at hk <;> subst hk <;>
     cases v <;> simp_all [Value.hasKind, NumKind.val]
-
-omit [Boxes.Ambient] in
-private theorem sortLe_single (k : SortKey) (a b : Row) : sortLe [k] a b = k.le a b := by
-  simp [sortLe, lexLe]
 
 omit [Boxes.Ambient] in
 /-- A row whose key is NULL sorts after every row where NULLs go last, and
@@ -609,14 +589,6 @@ theorem asofMask_eq {n m ron : Nat} {b : Expr} {z : Row} (hz : z.length = n + m)
 /-! ## Lists -/
 
 omit [Boxes.Ambient] in
-private theorem flatMap_congr_mem {α β : Type} {f g : α → List β} :
-    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.flatMap f = l.flatMap g
-  | [], _ => rfl
-  | a :: l, h => by
-    rw [List.flatMap_cons, List.flatMap_cons, h a List.mem_cons_self,
-      flatMap_congr_mem fun b hb => h b (List.mem_cons_of_mem _ hb)]
-
-omit [Boxes.Ambient] in
 theorem flatMap_ite_singletonB {α β : Type} (p : α → Bool) (f : α → β) :
     ∀ l : List α, (l.flatMap fun a => if p a then [f a] else []) = (l.filter p).map f
   | [] => rfl
@@ -702,7 +674,7 @@ theorem AsofCtx.samePart_eq (hC : AsofCtx cat tk N R n m c ron k e plain kl kr n
     rw [List.mem_singleton.mp hc', (hxr _ hx').1]; exact hC.c_lt
   rw [samePart_eq_keyOf, decide_eq_true_eq, keyOf_append_left (hck hxu),
     keyOf_append_left (hck hxv)] at h
-  exact hkey.eq_of_keyOf' hxu hxv h
+  exact hkey.eq_of_keyOf hxu hxv h
 
 /-- **The bound holds of the earlier of two matches of one left row once it
 holds of the later one** (ruling 424 L2). -/
@@ -1078,7 +1050,7 @@ theorem asofLeft_refines (hcat : cat.WF) (hk : cat.HasKinds tk)
         · simp [List.isEmpty_iff.mp hf2]
       · rw [List.isEmpty_iff.mp he]
         simp [hkeep, hpad xr hx']
-    rw [flatMap_congr_mem hper]
+    rw [flatMap_congr hper]
     refine List.Perm.trans ?_ (flatMap_append_perm x _ _)
     rw [flatMap_ite_singletonB, ← List.filter_flatMap]
     exact ((hs'.trans hj).filter keep).append (List.Perm.refl _)
@@ -1319,18 +1291,6 @@ theorem AsofSite.tolerated_refines {cat : Catalog} {tk : String → List Kind} (
 /-! ## The whole plan -/
 
 omit [Boxes.Ambient] in
-private theorem Expr.refsLt_mono : ∀ {e : Expr} {n n' : Nat}, n ≤ n' → e.refsLt n → e.refsLt n'
-  | .lit _, _, _, _, _ => trivial
-  | .field _, _, _, h, h' => Nat.lt_of_lt_of_le h' h
-  | .un _ a, _, _, h, h' => Expr.refsLt_mono (e := a) h h'
-  | .bin _ a b, _, _, h, h' => ⟨Expr.refsLt_mono (e := a) h h'.1, Expr.refsLt_mono (e := b) h h'.2⟩
-  | .ifThen a b c, _, _, h, h' =>
-    ⟨Expr.refsLt_mono (e := a) h h'.1, Expr.refsLt_mono (e := b) h h'.2.1,
-      Expr.refsLt_mono (e := c) h h'.2.2⟩
-  | .hof _ l b, _, _, h, h' =>
-    ⟨Expr.refsLt_mono (e := l) h h'.1, Expr.refsLt_mono (e := b) (Nat.add_le_add_right h 1) h'.2⟩
-
-omit [Boxes.Ambient] in
 theorem Expr.conjuncts_refsLt {n : Nat} :
     ∀ {e : Expr}, e.refsLt n → ∀ c ∈ e.conjuncts, c.refsLt n
   | .bin f p q, h, c, hc => by
@@ -1378,7 +1338,7 @@ theorem AsofSite.tolerated_wf {cat : Catalog} {tk : String → List Kind} {r : R
       (s.numbered.arity cat + s.right.arity cat + 1) := by
     have := hC.ron_lt
     simp only [tolConj, Expr.refsLt]
-    exact ⟨by omega, Expr.refsLt_mono (by omega) (Expr.refsLtB_iff.mp hC.erefs)⟩
+    exact ⟨by omega, Expr.refsLt_mono _ (by omega) (Expr.refsLtB_iff.mp hC.erefs)⟩
   rw [htol]
   refine ⟨?_, ?_, ?_⟩
   · refine AsofLayer.apply_wf_congr ?_ ?_ pre.reverse hwf'

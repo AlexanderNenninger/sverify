@@ -19,17 +19,24 @@ import pyarrow as pa
 import pytest
 
 
-def test_the_plugin_replaces_the_writer_only_record() -> None:
+def test_the_package_registers_snowflake() -> None:
     import sverify_snowflake
-
-    from sverify._builtin.snowflake import PLUGIN as writer
-    from sverify.profiles import plugins
+    from sverify.profiles import RANGE_GUARD, plugins
+    from sverify_snowflake.dialect import SNOWFLAKE
 
     plugin = plugins()["snowflake"]
     assert plugin is sverify_snowflake.PROFILE
     assert plugin.profile is not None and plugin.runtime is sverify_snowflake.SnowflakeRuntime
-    assert plugin.dialect is writer.dialect and plugin.guards == writer.guards
-    assert plugin.fired_check is writer.fired_check is not None
+    assert plugin.dialect is not None and plugin.dialect() is SNOWFLAKE
+    assert plugin.guards == (RANGE_GUARD,)
+    assert plugin.fired_check is not None
+
+
+def test_the_substring_bound_is_the_plan_readers() -> None:
+    from sverify._plan_read import SUBSTR_MAX as core
+    from sverify_snowflake.dialect import SUBSTR_MAX
+
+    assert core == SUBSTR_MAX
 
 
 def test_snowflake_keeps_no_pipeline_state() -> None:

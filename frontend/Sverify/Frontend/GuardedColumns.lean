@@ -195,15 +195,6 @@ columns, and wherever its reach holds, a chain's running column holds the
 eager conjunction (disjunction) of the operands so far, which is the lift's
 value (`Expr.andLift_eval`, `Expr.orLift_eval`). -/
 
-theorem Expr.refsLt_mono : ∀ (e : Expr) {n m : Nat}, n ≤ m → e.refsLt n → e.refsLt m
-  | .lit _, _, _, _, _ => trivial
-  | .field _, _, _, h, he => Nat.lt_of_lt_of_le he h
-  | .un _ a, _, _, h, he => Expr.refsLt_mono a h he
-  | .bin _ a b, _, _, h, he => ⟨Expr.refsLt_mono a h he.1, Expr.refsLt_mono b h he.2⟩
-  | .ifThen c t e, _, _, h, he =>
-    ⟨Expr.refsLt_mono c h he.1, Expr.refsLt_mono t h he.2.1, Expr.refsLt_mono e h he.2.2⟩
-  | .hof _ l b, _, _, h, he => ⟨Expr.refsLt_mono l h he.1, Expr.refsLt_mono b (Nat.succ_le_succ h) he.2⟩
-
 /-- Substituting expressions that read below `n` for the columns below `k`
 that `e` reads gives an expression that reads below `n`. -/
 theorem Expr.refsLt_subst_below {n : Nat} : ∀ {k : Nat} {σ : List Expr} {e : Expr},

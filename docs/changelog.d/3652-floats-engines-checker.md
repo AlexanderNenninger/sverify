@@ -1,0 +1,3 @@
+### A portable verdict no longer depends on the installed engines
+
+An observation that states its doubles (`sv.equivalent(floats="exact")` or a tolerance) is now judged on the engines whose profiles the checker holds (DuckDB, Polars and Spark), whatever engine packages are installed. Before, only the installed engines counted. So with only some engines installed, a report could read "no engine meets the lenses' doubles" where an uninstalled engine meets them, and the same plan verified differently on another machine. Such a report now shows the observation met, with the same verdict and `lenses:` line everywhere. An out-of-tree engine's doubles are judged on its own route ([#3652](https://github.com/AlexanderNenninger/sverify/issues/3652)).

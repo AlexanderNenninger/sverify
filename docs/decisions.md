@@ -898,6 +898,14 @@ Amended 2026-11-29 by the maintainer (ruling 300): the correction's "values stay
 
 ### D32. Calendar functions work on the reference's timestamps, 0001 to 9999
 
+Amended 2026-12-14 ([D82](#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits)): "A DATE or
+TIMESTAMP value of the reference lies in 0001–9999 by its type" below holds of a value a plan
+reads. A computed timestamp may leave those years: moved by an interval or by a count of
+microseconds it is the sum, and its cast to a date is that sum's day. A date moved by days or
+months still raises outside the range (#251), and every calendar function raises on an operand
+or a result outside it. A plan's output may therefore hold a DATE or TIMESTAMP outside
+0001–9999, which the next read refuses. Recomputes sinks: no.
+
 Decided 2026-11-08 (signed off by the maintainer, reviewed by the theory
 advisor).
 
@@ -1013,7 +1021,7 @@ never narrower; one not pinned down yet is every call.
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
 | `null_handling` | an argument is NULL |
-| `empty_group_aggregates` | an aggregate of no values |
+| `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
 | `stat_degenerate` | the reference's statistic is NULL for too few values or a constant side, or a population variance or deviation of exactly one value that is NaN or infinite (`AggFn.degenerate`) |
 | the others (`rounding`, `sum_order`, `stat_algo`, `tie_*`, `shift_range`, …) | every call |
@@ -1911,6 +1919,29 @@ at `10^28`, so a plan the reference accepted there would return a value that
 DuckDB cannot run. A raise the preconditions name is visible; a value the
 engine does not give is not.
 
+### D57. A double's `abs` clears the sign
+
+Decided 2026-11-19 (theory advisor, ruling 133).
+
+`abs(x)` of a double is IEEE's: it clears the sign, so `abs(-0.0)` is `+0.0`. A
+code below zero (a negative number or `-∞`) is negated, a zero of either sign
+is `0.0`, and NaN and `NULL` stay as they are (`Expr.absOf`). The parser reads
+`abs` of a double as that expression, and the writers write it back as the
+engine's native `abs`.
+
+Before, the reference negated only the codes below zero, so `abs(-0.0)` kept
+its sign. What changes for a plan: a `-0.0` argument now gives `+0.0`. The
+default observation (`zeros="canon"`) does not tell the two apart; an observation
+that keeps the sign of a zero does.
+
+Recomputes sinks: yes
+
+Why: DuckDB, Polars and Spark all clear the sign natively
+([`duckdb-float-signs`](../engines/duckdb/facts/duckdb-float-signs.json),
+[`polars-abs-zero`](../engines/polars/facts/polars-abs-zero.json),
+[`spark-zero-sign`](../engines/spark/facts/spark-zero-sign.json)), so the reference's
+value is each engine's own and the writers need no shim.
+
 ### D58. A timestamp's delta counts the unit boundaries crossed
 
 Decided 2026-11-19 (theory advisor, ruling 137).
@@ -2507,6 +2538,14 @@ narrower values cast up into it (ruling 339, `kept_schema`). A new sink takes th
 
 ### D80. Environment values are inputs: the context source
 
+Amended 2026-12-13 (ruling 448, [#4109](https://github.com/AlexanderNenninger/sverify/issues/4109);
+the maintainer's answer, "Yes, 1900–2999", as the coordinator relayed it): the clock has a range.
+`today` lies in 1900-01-01 … 2999-12-31 and `now` in the same days. Each run checks its binding
+against it, and SQL that sverify writes for the user to run assumes it. "Every theorem holds for
+every binding" below reads: for every binding in that range. The reference bounds a DATE and a
+TIMESTAMP to 0001-01-01 … 9999-12-31 (D32), so a clock with the type's whole range left no room
+for `CURRENT_DATE + 1 day`. #4109 builds it. Recomputes sinks: no.
+
 Amended 2026-12-12 (ruling 434, [#354](https://github.com/AlexanderNenninger/sverify/issues/354)):
 a parameter of the transformation is an input of the same kind: a column of the context source,
 bound once per run by the caller. No engine computes it, so no engine fact gates it, and its
@@ -2545,3 +2584,58 @@ Why: `now()` is in most pipelines (freshness windows, `loaded_at`), and the refu
 them back to the user. Read as an input, it costs the reference nothing: a proof over every
 binding covers the run's binding. #1098's body calls this decision D32 and later reserved D33;
 neither is its number.
+
+### D81. The loose reading of a left join keeps no fact from its condition
+
+Decided 2026-12-14 by the maintainer ("Accept now (Recommended)", as the coordinator relayed it),
+on ruling 446 and the census they asked for first
+([#3993](https://github.com/AlexanderNenninger/sverify/issues/3993), [#4019](https://github.com/AlexanderNenninger/sverify/issues/4019)).
+
+The reference does not fix where a filter runs. The loose reading states every row on which a
+condition may be evaluated, and the issue analysis reads it (`Rel.HasIssue`). For a left join it
+is every pair of rows of the two sides, and every left row padded with NULLs, as an inner join's
+is every pair. It keeps no fact from the join's condition.
+
+- An expression above a left join is analysed on pairs that fail the condition. A plan whose
+  proof that it cannot raise used a fact from the condition is reported "may raise": with
+  `ON a.k = b.k AND b.d <> 0`, a `WHERE 10 / b.d > 1` above the join lists the division.
+- The condition's facts still hold of the rows the join returns, so a postcondition proved from
+  them stands. `Rel.eval` and `Rel.Allowed` do not change.
+- It is one rule for every engine.
+
+Recomputes sinks: no. No value changes; a report can list an issue it did not list before.
+
+Why: by the probe reported on #3993, an engine turns a left join under a filter that rejects NULLs
+into an inner join and evaluates the filter on rows the condition rejects, within its documented
+contract. A left join under such a filter is an inner join, whose condition the loose reading
+already treats as movable, and a rule kept for some engines only would put one engine's optimizer
+into the reference's raise set. The census before the decision found no changed report in the
+catalogue (139 queries, 16 with a left join), the goldens, the DuckDB replay (325 entries with a
+left join) or eight dbt projects (1,878 models). One dbt project gave no evidence, and the Polars
+and Spark replays were not run. #4019 builds it.
+
+### D82. A computed timestamp keeps clear of the ends of 64 bits
+
+Decided 2026-12-14 by the maintainer ("Reference raises (Recommended)", as the coordinator relayed
+it), after their answer of 2026-12-13 on D32's sentence ("Keep the model if the engines are ok
+with that.") and the probe it asked for (rulings 448 and 460,
+[#4109](https://github.com/AlexanderNenninger/sverify/issues/4109)).
+
+A timestamp that a plan computes has a magnitude of at most 2⁶³ − 2 microseconds.
+
+- A sum or difference that gives a timestamp raises where it would be 2⁶³ − 1, −(2⁶³ − 1) or
+  −2⁶³, as it raises past 64 bits.
+- Subtracting a count from a timestamp is adding its negation: subtracting −2⁶³ raises, as
+  negating that integer does.
+- The difference of two timestamps is an integer and is unchanged.
+- [D32](#d32-calendar-functions-work-on-the-references-timestamps-0001-to-9999)'s sentence on the
+  type's range is corrected there: a computed timestamp may leave the years 0001 to 9999.
+
+Recomputes sinks: no. The inputs concerned are some 292,000 years from 1970.
+
+Why: the engines disagree there, and where engines disagree the reference raises
+([D21](#d21-tighten-the-reference-where-it-stays-practical)). In the probe (DuckDB 2.0.1, Polars
+2.2.0, Spark 4.3.0) every engine gave the model's sum and its day outside 0001 to 9999. DuckDB
+raised at results of 2⁶³ − 1 and −(2⁶³ − 1), which are its infinities, so no shim reaches a value
+there. DuckDB and Spark raised at a subtracted count of −2⁶³, and Polars gave the value. The probe
+did not cover a timestamp with a time zone, an interval from a column, or Spark with ANSI off.

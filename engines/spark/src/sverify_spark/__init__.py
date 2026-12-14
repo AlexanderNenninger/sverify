@@ -29,7 +29,7 @@ from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 14:
+if getattr(_profiles, "PLUGIN_API", None) != 18:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -152,8 +152,8 @@ def _run(
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given
-#: as one, or sverify's own reader read it, as for an Iceberg table in object
-#: storage until #3760.
+#: as one, or sverify's own reader read it, as for an Iceberg table in an
+#: object store other than S3 (#3760).
 _GIVEN_AS_ARROW = "an Arrow table, given as one or read by sverify's reader"
 
 
@@ -182,9 +182,11 @@ def _read_route(con: Any, name: str, session: Any) -> tuple[str, str]:
     if not table.readable():
         return "arrow", "some of its files are gone"
     from sverify_spark import engine as spark_engine
-    from sverify_spark.scan import reads, shares_filesystem, why_not
+    from sverify_spark.scan import positions_off_driver, reads, shares_filesystem, why_not
 
     spark = session if session is not None else spark_engine.session()
+    if (refused := positions_off_driver(spark, table)) is not None:
+        return "refused", refused
     shares = shares_filesystem(spark)
     if table.where is None and (reads(spark, table) or not shares):
         return "native", (

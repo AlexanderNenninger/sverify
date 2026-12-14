@@ -10,16 +10,18 @@ are `sverify._parts`; this module is what Polars supplies to it
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import os
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
 from sverify.engines import Scan
 from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -28,6 +30,16 @@ if TYPE_CHECKING:
     import polars as pl
 
 _OVERFLOW = "a row's weight sum leaves 64 bits"
+
+#: The read-ahead of the store's own scans of its parts, in row groups
+#: (`polars-streaming-parquet-memory`): by default Polars reads ahead in
+#: proportion to the file, so a small change's refresh held memory in
+#: proportion to the state (#4125, ruling 453).
+PREFETCH = "POLARS_ROW_GROUP_PREFETCH_SIZE"
+PREFETCH_ROW_GROUPS = 4
+
+_capping = threading.Lock()
+_capped = 0  # store runs under the store's cap, in every thread
 
 
 def _dtype(f: pa.Field) -> pl.DataType:
@@ -53,6 +65,29 @@ def _files(path: str) -> list[str]:
 class PolarsBackend(Backend):
     """Polars's frames (`LazyFrame`)."""
 
+    @contextlib.contextmanager
+    def sized(self, parts: Sequence[Part] = ()) -> Iterator[None]:
+        """Caps Polars's Parquet read-ahead (`PREFETCH`) while the store runs
+        a query over its parts, and puts back what was there after, on
+        failure too. Polars reads it when a scan starts, so the cap holds for
+        this run's scans; a scan that another thread starts meanwhile takes
+        it too, which changes no result. A value the user set is left alone,
+        and nothing is set for the user's own queries."""
+        global _capped
+        with _capping:
+            mine = _capped > 0 or PREFETCH not in os.environ
+            if mine:
+                _capped += 1
+                os.environ[PREFETCH] = str(PREFETCH_ROW_GROUPS)
+        try:
+            yield
+        finally:
+            if mine:
+                with _capping:
+                    _capped -= 1
+                    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
+                        del os.environ[PREFETCH]  # unless the user set it meanwhile
+
     def write(
         self, frame: pl.LazyFrame, schema: pa.Schema, path: str, *, merged: bool = False
     ) -> None:
@@ -66,12 +101,37 @@ class PolarsBackend(Backend):
         )
         os.makedirs(path)
         file = os.path.join(path, "part.parquet")
-        engine.sink_parquet(frame, file)
-        # The merge runs with its own guard off: a weight sum that leaves 64
-        # bits comes out NULL, which is checked natively on the written
-        # weights, one `any()`.
-        if merged and pl.scan_parquet(file).select(pl.col(WEIGHT).is_null().any()).collect().item():
-            raise engine.SumOverflow(_OVERFLOW)
+        with self.sized():
+            engine.sink_parquet(frame, file)
+            # The merge runs with its own guard off: a weight sum that leaves
+            # 64 bits comes out NULL, which is checked natively on the written
+            # weights, one `any()`.
+            if (
+                merged
+                and pl.scan_parquet(file).select(pl.col(WEIGHT).is_null().any()).collect().item()
+            ):
+                raise engine.SumOverflow(_OVERFLOW)
+
+    def write_files(self, frame: pl.LazyFrame, schema: pa.Schema, directory: str) -> list[str]:
+        import polars as pl
+
+        names = frame.collect_schema().names()
+        frame = frame.select(
+            [pl.col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
+        )
+        # The Arrow schema carries NOT NULL and Iceberg's field ids
+        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
+        own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema
+        arrow = pa.schema(
+            [
+                pa.field(f.name, t.type, f.nullable, f.metadata)
+                for f, t in zip(schema, own, strict=True)
+            ]
+        )
+        os.makedirs(directory)
+        file = os.path.join(directory, "part-0.parquet")
+        frame.sink_parquet(file, engine="streaming", arrow_schema=arrow)
+        return [file]
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> pl.LazyFrame:
         import polars as pl
@@ -87,7 +147,8 @@ class PolarsBackend(Backend):
     def arrow(self, frame: pl.LazyFrame, schema: pa.Schema, *, merged: bool = False) -> pa.Table:
         from sverify_polars import engine
 
-        table = engine.collect(frame).to_arrow().rename_columns(schema.names).cast(schema)
+        with self.sized():
+            table = engine.collect(frame).to_arrow().rename_columns(schema.names).cast(schema)
         if merged and WEIGHT in schema.names and table.column(WEIGHT).null_count:
             raise engine.SumOverflow(_OVERFLOW)
         return table
@@ -156,7 +217,7 @@ class PolarsBackend(Backend):
         from sverify_polars import engine
 
         old = frame.filter(pl.col(column) <= cutoff)
-        with engine.raising_issues():
+        with engine.raising_issues(), self.sized():
             gone = old.select(pl.col(column).n_unique()).collect()
         return int(gone.item()), frame.filter(pl.col(column) > cutoff)
 
@@ -167,13 +228,14 @@ class PolarsBackend(Backend):
 
         # Polars groups NULLs together and every NaN as one; `_key` makes `-0.0` `0.0`.
         keys = [_key(pl.col(c), schema.field(c).type) for c in cols]
-        n = (
-            frame.group_by(keys)
-            .agg(pl.len().alias("__n"))
-            .select((pl.col("__n") - 1).sum())
-            .collect()
-            .item()
-        )
+        with self.sized():
+            n = (
+                frame.group_by(keys)
+                .agg(pl.len().alias("__n"))
+                .select((pl.col("__n") - 1).sum())
+                .collect()
+                .item()
+            )
         rows = schema.empty_table()
         if n and limit:
             dup = frame.filter(pl.len().over(keys) > 1).head(limit)
@@ -192,6 +254,11 @@ def lazy_plan(lf: pl.LazyFrame) -> Lazy:
 
 class PolarsStore(PartsRows, WeightedSQL, PartsStore):
     """A view's state as parts of Parquet files that Polars writes."""
+
+    def footer_bounds(self, t: pa.DataType) -> bool:
+        # `polars-parquet-writer`: every probed type; NaN is left out of a
+        # double's bounds, and -0.0 sits below 0.0 in them.
+        return probed_footer_type(t)
 
     def default_backend(self) -> Backend:
         return BACKEND

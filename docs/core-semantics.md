@@ -112,6 +112,12 @@ Snowflake support is out of tree ([the engines](stability.md#engines)).
   - `Engine.Sound` proves that the rows the engine's model computes are a
     result the reference allows.
 
+  Where an engine gives a value and its profile raises, the profile keeps
+  the raise. The engine's functions (`Engine.impl`) record the engine's own
+  value there, citing the engine fact that records it. `Polars.impl` does
+  this for a wrapped integer ([ruling 255](ledger.md#f255),
+  [`engines/polars/Sverify/Polars/Engine.lean`](../engines/polars/Sverify/Polars/Engine.lean)).
+
   Some engines choose an option differently from the reference
   (`sum_order`, `stat_algo`). There, the engine's result is within the
   plan's tolerance of one the reference allows (`Relation.Near`,
@@ -178,6 +184,12 @@ A report and its routes use these terms:
   profile and reaches each engine through that engine's translation
   ([Verifying](verifying.md)). It is the default where neither the call nor
   its SQL steps name another semantics.
+- A lens is one component of an observation, such as `rows`, `floats` or
+  `zeros` ([The default observation](#the-default-observation)). Lens is
+  the name in the Python API and the user docs (`Report.lenses`,
+  [#1288](https://github.com/AlexanderNenninger/sverify/issues/1288)).
+  Observation stays the term in the core and its theory (`Obs`, `ObsCtx`,
+  `core/Sverify/Core/ObsEquiv.lean`).
 
 ### What strictness buys
 
@@ -383,7 +395,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | nested | `list.order` | `list_lt`, `ORDER BY`/`MIN`/`MAX` of lists | `list_null_order`, and the element's options |
 | nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter` | none |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
-| aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates`, `float_overflow` |
+| aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |
 | aggregates | `agg.var` | `variance`, `std_dev` | `distribution` (Substrait's: the sample's or the population's), `rounding`, `stat_algo`, `nan_creation`, `stat_degenerate`, `float_overflow` |
 | aggregates | `agg.stat` | `covar_samp`, `covar_pop`, `corr` | `stat_algo`, `nan_creation`, `stat_degenerate`, `float_overflow` |
 | aggregates | `agg.order` | `min`, `max`, `quantile_disc`, `median` of non-numbers | `nan_order`, `zero_sign`, `list_null_order` (of lists only, [#2439](https://github.com/AlexanderNenninger/sverify/issues/2439)) |
@@ -1284,7 +1296,9 @@ table gives each component with its default and the reason (#1285):
 | `errors` | `exact` | A proved plan raises nowhere, and a plan proved with checks stops at the check that fails with its message, so no result compares errors. On an input where the reference raises, an unproved run does what its engine's facts record at the probed version, and no theorem covers it. |
 
 A contract that names an observation (`sv.equivalent`) leaves each
-component it does not name exact, and `floats` too.
+component it does not name exact, `floats` included, except `rows`, which
+stays `multiset` (`sverify.observation.equivalent`). The order of rows is
+observed only where the contract asks for `rows="sequence"`.
 
 ### What the string levels hide
 
