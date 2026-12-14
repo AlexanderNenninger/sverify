@@ -613,7 +613,7 @@ def facts_page(
     tables = "\n".join(_overview(name(e, a), anchor(e, a), fs) for e, a, fs in groups)
     out = [
         ledger_front(title, f"{len(facts)} facts: what the engine does, with provenance", current),
-        "Each fact records what the engine does at a pinned version, what the portable semantics "
+        "Each fact records what the engine does at a pinned version, what the portable "
         "semantics does, and the checks behind it, from "
         f"[`engines/<engine>/facts/`]({TREE}/engines) "
         f"([the format]({BLOB}/engines/fact.schema.json)). "
