@@ -693,6 +693,19 @@ _THRESHOLD = (
 )
 
 
+#: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
+#: its reciprocal (ruling 441): the floor of that quotient may land one below the
+#: reference's.
+_SCALAR_DIVISOR = (
+    "a % or // of doubles divides by a value {engine} may hold as one value (a literal, a "
+    "table's column, a context value, or a value made from them), and {engine} divides by "
+    "one value through its reciprocal, so the floor of the quotient may be one below the "
+    "reference's (polars-scalar-divisor, polars-materialized-divisor). A grouping key "
+    "divides exactly, and so does every divisor over a relation of at most one row. Run the "
+    "plan on DuckDB or Spark, or with unverified=True"
+)
+
+
 def _cited(facts: Sequence[str] | None) -> str:
     return f" ({', '.join(facts)})" if facts else ""
 
@@ -785,6 +798,8 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
     if code == "threshold":
         return _THRESHOLD.format(engine=engine)
+    if code == "scalar_divisor":
+        return _SCALAR_DIVISOR.format(engine=engine)
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
         return f"{code} on {engine}"
     where, cited, stated = _where(p["group"], p["option"]), _cited(p.get("facts")), seen_by(report)

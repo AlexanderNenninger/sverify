@@ -294,6 +294,17 @@ domain errors, casts out of range, and a `SUM` excepted. -/
 def atIssue (env : List AVal) (fs : List Fact) : Issue × Expr → Except String Found
   | (.wraps, .un (.wrap n) a) => need env fs (-(2 ^ (n - 1))) (2 ^ (n - 1) - 1) a
   | (.wraps, .un (.dateTrunc u) a) => need env fs (minI64 + span u) maxI64 a
+  -- A timestamp's sum or difference stays inside ±(2⁶³ − 2), and the count it
+  -- subtracts above −2⁶³ (D82, `BinFn.mayIssue`).
+  | (.wraps, e@(.bin .add _ _)) =>
+    if (e.absD env fs).mayTs then need env fs tsCountMin tsCountMax e
+    else need env fs minI64 maxI64 e
+  | (.wraps, e@(.bin .sub a b)) =>
+    if (e.absD env fs).mayTs then do
+      let x ← need env fs tsCountMin tsCountMax e
+      if (a.absD env fs).mayTs then pure (x.append (← need env fs (minI64 + 1) maxI64 b))
+      else pure x
+    else need env fs minI64 maxI64 e
   | (.wraps, e) => need env fs minI64 maxI64 e
   -- 0001-01-01 is a Monday and starts every month, quarter and year, so the
   -- truncation of an operand in the reference's range is in it (D32).
