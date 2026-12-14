@@ -1,6 +1,5 @@
 import Sverify.Analysis.Weighted
 import Sverify.Core.Decomposable
-import Sverify.Analysis.Safety
 import Sverify.Analysis.Keys
 
 /-!
