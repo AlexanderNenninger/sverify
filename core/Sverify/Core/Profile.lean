@@ -561,10 +561,14 @@ No guard elimination is involved, so this needs neither a contract nor
 a pushed-down filter drops rows first); that skips evaluations without
 changing a value, which is the engine's own correctness, trusted as before. -/
 
-/-- Evaluating without errors under a profile is evaluating with its
-functions. -/
-theorem Expr.evalI_of_evalP {p : Profile} :
-    ∀ {e : Expr} {row : Row} {v : Value}, e.evalP p row = .ok v → e.eval row p.impl = v
+/-- **Evaluating without errors under a profile is evaluating with any
+functions that give its values**: `I`, agreeing with `p` on every call that does
+not raise, whatever it gives on one that does (`Profile.impl`'s `NULL`, an
+engine's own value). -/
+theorem Expr.eval_of_evalP {p : Profile} {I : Impl}
+    (hu : ∀ f v w, p.un f v = .ok w → I.un f v = w)
+    (hb : ∀ f v w x, p.bin f v w = .ok x → I.bin f v w = x) :
+    ∀ {e : Expr} {row : Row} {v : Value}, e.evalP p row = .ok v → e.eval row I = v
   | .lit _, _, _, h | .field _, _, _, h => by
     simp only [Expr.evalP, Except.ok.injEq] at h; subst h; rfl
   | .un f a, row, v, h => by
@@ -572,28 +576,27 @@ theorem Expr.evalI_of_evalP {p : Profile} :
     | error k => simp [Expr.evalP, ha, bind, Except.bind] at h
     | ok x =>
       simp only [Expr.evalP, ha, bind, Except.bind] at h
-      simp only [Expr.eval]; rw [evalI_of_evalP ha]
-      simp only [Profile.impl, h, Outcome.val]
+      simp only [Expr.eval]; rw [eval_of_evalP hu hb ha]; exact hu f x v h
   | .bin f a b, row, v, h => by
     cases ha : a.evalP p row with
     | error k => simp [Expr.evalP, ha, bind, Except.bind] at h
     | ok x =>
-      cases hb : b.evalP p row with
-      | error k => simp [Expr.evalP, ha, hb, bind, Except.bind] at h
+      cases hb' : b.evalP p row with
+      | error k => simp [Expr.evalP, ha, hb', bind, Except.bind] at h
       | ok y =>
-        simp only [Expr.evalP, ha, hb, bind, Except.bind] at h
-        simp only [Expr.eval]; rw [evalI_of_evalP ha, evalI_of_evalP hb]
-        simp only [Profile.impl, h, Outcome.val]
+        simp only [Expr.evalP, ha, hb', bind, Except.bind] at h
+        simp only [Expr.eval]; rw [eval_of_evalP hu hb ha, eval_of_evalP hu hb hb']
+        exact hb f x y v h
   | .ifThen c t e, row, v, h => by
     cases hc : c.evalP p row with
     | error k => simp [Expr.evalP, hc, bind, Except.bind] at h
     | ok x =>
       simp only [Expr.evalP, hc, bind, Except.bind] at h
-      simp only [Expr.eval, evalI_of_evalP hc]
+      simp only [Expr.eval, eval_of_evalP hu hb hc]
       split
-      · rename_i hx; simp only [hx, ↓reduceIte] at h; exact evalI_of_evalP h
+      · rename_i hx; simp only [hx, ↓reduceIte] at h; exact eval_of_evalP hu hb h
       · rename_i hx
-        simp only [hx, Bool.false_eq_true, ↓reduceIte] at h; exact evalI_of_evalP h
+        simp only [hx, Bool.false_eq_true, ↓reduceIte] at h; exact eval_of_evalP hu hb h
   | .hof f l b, row, v, h => by
     cases hl : l.evalP p row with
     | error k => simp [Expr.evalP, hl, bind, Except.bind] at h
@@ -603,12 +606,19 @@ theorem Expr.evalI_of_evalP {p : Profile} :
       · cases h
       · rename_i hn
         simp only [Except.ok.injEq] at h; subst h
-        simp only [Expr.eval, evalI_of_evalP hl]
+        simp only [Expr.eval, eval_of_evalP hu hb hl]
         refine HoFn.apply_congr f _ fun x hx => ?_
         have := (List.findSome?_eq_none_iff.mp hn) x hx
-        cases hb : b.evalP p (x :: row) with
-        | error k => simp [hb, Outcome.err?] at this
-        | ok y => rw [evalI_of_evalP hb]; rfl
+        cases hbx : b.evalP p (x :: row) with
+        | error k => simp [hbx, Outcome.err?] at this
+        | ok y => rw [eval_of_evalP hu hb hbx]; rfl
+
+/-- Evaluating without errors under a profile is evaluating with its
+functions. -/
+theorem Expr.evalI_of_evalP {p : Profile} {e : Expr} {row : Row} {v : Value}
+    (h : e.evalP p row = .ok v) : e.eval row p.impl = v :=
+  Expr.eval_of_evalP (fun _ _ _ hu => by simp only [Profile.impl, hu, Outcome.val])
+    (fun _ _ _ _ hb => by simp only [Profile.impl, hb, Outcome.val]) h
 
 /-- Where the reference does not raise, its value is `eval`'s. -/
 theorem Expr.evalP_reference_ok {e : Expr} {row : Row} {v : Value}
