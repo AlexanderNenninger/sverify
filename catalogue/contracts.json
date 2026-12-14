@@ -244,8 +244,11 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "causes": [
+          "translation tested (no row for the options; #271)"
+        ],
+        "class": "exact",
+        "outcome": "tested"
       },
       "spark": {
         "class": "shim",
@@ -445,7 +448,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
@@ -520,7 +523,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
@@ -748,7 +751,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
@@ -1200,7 +1203,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
@@ -1222,7 +1225,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition _.m.between(0, 100) reads m, which the plan computes; write it as sv.approx(_.m.between(0, 100)), or run on an engine with a profile; sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition _.m.between(0, 100) reads m, which the plan computes; write it as sv.approx(_.m.between(0, 100)), or run on an engine with a profile; sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
@@ -1244,7 +1247,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run on an engine with a profile"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
