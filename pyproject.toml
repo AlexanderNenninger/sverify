@@ -290,6 +290,13 @@ args = [
     { name = "engine", positional = true, required = true, help = "duckdb, polars or spark" },
 ]
 
+[tool.poe.groups.bench.tasks.probe-timestamp-range]
+help = "A timestamp moved outside 0001 to 9999 and its date on an engine, the date-range facts' evidence: `poe probe-timestamp-range duckdb` (python/scripts/probes/timestamp_past_range.py; `plan` verifies one plan and runs it on each engine; Spark on homelab)"
+cmd = "python python/scripts/probes/timestamp_past_range.py ${what}"
+args = [
+    { name = "what", positional = true, required = true, help = "duckdb, polars, spark or plan" },
+]
+
 [tool.poe.groups.bench.tasks.bench]
 help = "Run python/scripts/bench/bench_<NAME>.py with its arguments: `poe bench ordinal 1000000`"
 cmd = "python scripts/bench/bench_${name}.py ${args}"
