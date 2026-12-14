@@ -1545,7 +1545,8 @@ theorem AVal.between_of_wrapsFit {ar : AVal} {k : NumKind} {i : Int} (hf : ar.wr
   split at hf
   · have h := AVal.within_memNum hf hm
     rw [hn] at h
-    simp [between, tsCountMin, tsCountMax, minI64, maxI64] at h ⊢ <;> omega
+    -- `minI64` and `maxI64` stay folded: `omega` reads them as atoms, not powers.
+    simp [between, tsCountMin, tsCountMax] at h ⊢ <;> omega
   · simpa [hn] using AVal.within_memNum hf hm
 
 omit [Boxes.Ambient] in
