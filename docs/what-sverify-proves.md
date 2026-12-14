@@ -18,7 +18,7 @@ every possible input, or says why it can't
   the plan on DuckDB, Polars or Spark by one of four routes:
 
   - `native`: the plan was proved under the engine's own profile.
-  - `translated`: through the reference's translation.
+  - `translated`: through the portable profile's translation.
   - `transfer`: a check that the engine's choices are within the proof's.
   - `recheck`: the checker proves the plan again under the engine's profile.
 
@@ -50,18 +50,18 @@ every possible input, or says why it can't
   ([the theorem](proved-theorems.md#incremental-view-maintenance)). It
   writes the results to sinks exactly once, with the contract attached.
 
-## Reference semantics and engines
+## Portable semantics and engines
 
-By default sverify checks a plan against the reference semantics, written
-in Lean. [The reference semantics](reference-semantics.md#principles) gives
+By default sverify checks a plan against the portable semantics, written
+in Lean. [The portable semantics](portable-semantics.md#principles) gives
 its four principles and its choices.
 
-The reference raises where engines disagree on an answer
+The portable semantics raises where engines disagree on an answer
 ([the raise set](rejections.md)), so a proved plan runs alike on each
 engine. Among those cases are an operation on finite doubles that overflows
 to `±∞`, `power(-inf, 0.5)`, a `MEDIAN` between `-inf` and `+inf`, and a
 constant subexpression that raises. `AND` and `OR` evaluate both operands,
-as DuckDB and Polars do. A plan proved under the reference creates no NaN
+as DuckDB and Polars do. A plan proved under the portable semantics creates no NaN
 and no `±∞` its inputs did not hold.
 
 `semantics="duckdb"`, `"polars"` and `"spark"` check a plan under what that

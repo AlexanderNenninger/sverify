@@ -91,7 +91,7 @@ PARSE_REWRITES.extend([(_any_value, (sge.IgnoreNulls,)), (_named_windows, (sge.W
 def _nan_corr(
     args: list[E], out: Any, invocation: str, where: Json | None
 ) -> tuple[list[tuple[Json, Any]], Callable[[list[Json]], E]]:
-    """DuckDB's `CORR` (`duckdb-corr`): the reference's, but NaN where that
+    """DuckDB's `CORR` (`duckdb-corr`): the portable profile's, but NaN where that
     is NULL and some pair has no NULL (one pair, or a side whose values are
     all equal). Two measures: the correlation, and a count of those pairs."""
     pair = fn(

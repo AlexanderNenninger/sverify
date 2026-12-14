@@ -46,7 +46,7 @@ documentation they rest on:
   forms (`DAYOFWEEKISO`, `WEEKISO`) and truncates to Monday itself. There is
   no sub-minute millisecond part: it is `SECOND` and `NANOSECOND` combined.
   `TIMESTAMP_NTZ` holds years 0 to 302024, so the
-  writer raises outside the reference's timestamps, 0001-01-01 to
+  writer raises outside the portable profile's timestamps, 0001-01-01 to
   9999-12-31, before `date_part` (D32). `DATEADD(MONTH, …)`
   clamps to the end of a shorter month, as `Time.addMonths` does.
 * **Windows**: `LAG`/`LEAD` take the default when the offset leaves the
@@ -365,7 +365,7 @@ class SnowflakeDialect(Dialect):
     def float_mod(self, a: str, b: str) -> str:
         raise self.to_duckdb(
             "Snowflake's MOD of doubles is a - b * TRUNC(a / b) with each step rounded, which "
-            "differs from the reference's fmod where the quotient is large",
+            "differs from the portable profile's fmod where the quotient is large",
             "see #852",
         )
 

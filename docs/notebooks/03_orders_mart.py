@@ -416,7 +416,7 @@ def _(mo):
     with finance notices first. Sverify's translations write out what the
     plan means (integer division truncates on every engine). So the checked
     plan gives the same rows on each engine, whichever `engine=` the node is
-    refreshed with. Lean's model is the reference, and
+    refreshed with. Lean's model is the portable semantics, and
     [the engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) lists what each engine runs:
     """)
     return

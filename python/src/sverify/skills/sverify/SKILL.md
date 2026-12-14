@@ -205,7 +205,7 @@ test_doubles_are_big()
   subset so far (SELECT, WHERE, joins, subqueries and CTEs, GROUP BY with
   grouping sets, windows, set operations, ORDER BY, LIMIT, CASE, CAST and
   common functions): write the rest in Ibis. In DuckDB's SQL, `/` divides as
-  doubles; integer division is `//`. Checks use sverify's reference semantics
+  doubles; integer division is `//`. Checks use sverify's portable semantics
   unless you pass `semantics="duckdb"` (to `sv.sql`, `sv.verify` or
   `@sv.transform`), which models DuckDB's NaN and `±inf`.
 * Counts across rows are not tracked, so `COUNT(*) >= 1` per group and

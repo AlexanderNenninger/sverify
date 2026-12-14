@@ -1,17 +1,19 @@
-# Reference semantics
+# Portable semantics
 
-Sverify proves every plan under the reference semantics. For each
-construct, the reference gives the value a proved plan computes, the inputs
-where it raises, and the choices it leaves to the engine. Each function,
-type and option has its entry below.
+Sverify proves every plan under the portable semantics,
+`semantics="portable"`, the default. For each construct, it gives the
+value a proved plan computes, the inputs where it raises, and the choices
+it leaves to the engine. Each function, type and option has its entry
+below.
 
-The reference is one profile of the core, which leaves open every point
-where engines or Substrait differ.
+The portable semantics is one profile of the core, which leaves open every
+point where engines or Substrait differ. In Lean the portable profile is
+`Profile.reference`.
 [Terminology](core-semantics.md#terminology) defines the core, the
 profiles and the engines, and [What a result rests on](trusted-base.md)
 says what a result rests on. Every engine's row of the
 [realizability table](core-semantics.md#the-realizability-table) is that
-engine's difference from the reference.
+engine's difference from the portable semantics.
 
 ## Conventions
 
@@ -26,25 +28,25 @@ engine's difference from the reference.
 - Where these entries and the code disagree, the code is what `verify`
   proves, and the entry has a bug.
 - [Options](#options) gives each option's value, and
-  [Open choices](#open-choices) the options the reference leaves open. The
+  [Open choices](#open-choices) the options the portable semantics leaves open. The
   [decision log](decisions.md) gives the reason behind each choice, for
   contributors.
 
 ## Allowed results
 
-The reference is a relation: for each input it allows a set of results
+The portable semantics is a relation: for each input it allows a set of results
 (`Rel.Allowed`, `core/Sverify/Core/Allowed.lean`). An engine runs a plan
 correctly when, on every input, it returns an allowed result or raises only
-where the reference may raise. Resource errors, such as running out of
+where the portable semantics may raise. Resource errors, such as running out of
 memory, are excluded. Today a Lean theorem proves partial correctness: an
 allowed result or an error (`Rel.duckdb_shim_sound`). For a plan proved
 never to raise, partial correctness is full correctness
 (`Rel.duckdb_sound`). `Rel.eval` (`core/Sverify/Core/Rel.lean`) defines the
-reference and computes one
+portable semantics and computes one
 allowed result, a witness (`Rel.eval_allowed`), and `verify` proves its
 theorems through it.
 
-The set holds more than one result only where the reference leaves a choice
+The set holds more than one result only where the portable semantics leaves a choice
 to the engine ([Open choices](#open-choices)). A plan without these choices
 (`Rel.detPlan`) allows only `Rel.eval`'s rows, in any order
 (`Rel.allowed_perm_eval`). So a theorem about `Rel.eval`'s rows holds of
@@ -52,62 +54,62 @@ every allowed result. Where a plan leaves ties open, the contract checker
 proves its postconditions and keys over every order
 ([Tie order and determinism](#tie-order-and-determinism)).
 
-The reference models no engine, DuckDB included
+The portable semantics models no engine, DuckDB included
 ([Terminology](core-semantics.md#terminology)). Where engines disagree on
 an edge case it raises, so a proved plan never reaches that case. Each
 engine's facts (`engines/<engine>/facts/`) state which behaviours the
 engine has natively, which need a shim (a guard, a cast, a `CASE`), and
 which the translation refuses. Lean proves the shims against the
-reference, and tests check that each engine matches its profile
+portable semantics, and tests check that each engine matches its profile
 ([Profiles and shims in Lean](engine-profiles.md#profiles-and-shims-in-lean)).
 
 ## Principles
 
-The reference follows four principles:
+The portable semantics follows four principles:
 
 | # | Principle | What it means in practice |
 |---|---|---|
-| 1 | Follows Substrait, options included. | A function means what its extension YAML says. An option set in the plan is part of its meaning. Where the reference overrides Substrait, it says so, with the reason ([Overrides](#overrides)). |
+| 1 | Follows Substrait, options included. | A function means what its extension YAML says. An option set in the plan is part of its meaning. Where the portable semantics overrides Substrait, it says so, with the reason ([Overrides](#overrides)). |
 | 2 | The least surprising choice where Substrait is silent, with its reason. | An option the plan omits, or behaviour the spec leaves open, gets one choice, written down below with the reason. |
 | 3 | Every engine can follow it with reasonable effort. | Types keep their declared widths (`i8`…`i64`); there are no unbounded integers. Every choice has a reasonable shim or translation on each engine sverify supports, DuckDB, Polars, Spark and Snowflake ([the engines](stability.md#engines)), one that can be built and run. |
 | 4 | Keeps optimizations provable. | Filter pushdown, reordering, sharding and incremental maintenance stay provable. A rewrite refines the plan (`Rel.Refines`): it may narrow the set of allowed results, never widen it. This is why an error means "may raise" ([Errors](#errors)). |
 
 ## Overrides
 
-Where the reference departs from Substrait, and why:
+Where the portable semantics departs from Substrait, and why:
 
-| Override | What the reference does | Why |
+| Override | What the portable semantics does | Why |
 |---|---|---|
 | One zero at identity boundaries | Values stay IEEE's, `-0.0` included, and arithmetic gives IEEE's signed zeros. Where rows are compared or grouped (`=`, `<`, `ORDER BY`, the keys of `GROUP BY`, `DISTINCT`, joins and window partitions), `-0.0` and `0.0` are one value. | SQL users expect `-0.0 = 0.0`, and DuckDB, Polars and Spark normalise the zeros exactly there ([duckdb-R14](../engines/duckdb/facts/duckdb-R14.json), [spark-zero-sign](../engines/spark/facts/spark-zero-sign.json)). Substrait leaves the grouping and order of `-0.0` unspecified. |
 | One NaN | One NaN, equal to itself and greater than every number, `+∞` included. | DuckDB, Polars and Spark compare, group and sort NaN this way (`nan_equality` `NAN_IS_NAN`, `nan_order` `GREATEST` in their tables); IEEE's NaN, unequal to itself, would split `GROUP BY` and `DISTINCT` and drop rows from joins. |
-| The size hypothesis | Every string has fewer than 2³² characters (`Text.sizeCap`), every relation a window reads fewer than 2⁶² rows, and every relation an aggregate reads fewer than 2⁶³ rows (`Rel.Small`). | Substrait's types are unbounded; DuckDB's strings hold fewer than 2³² bytes, no machine's memory holds 2⁶² rows, `COUNT(*)` is a 64-bit integer in the reference and in every engine, and the range analysis needs a bound for `CHARACTER_LENGTH`, `strpos`, `ROW_NUMBER` and `SUM`. |
+| The size hypothesis | Every string has fewer than 2³² characters (`Text.sizeCap`), every relation a window reads fewer than 2⁶² rows, and every relation an aggregate reads fewer than 2⁶³ rows (`Rel.Small`). | Substrait's types are unbounded; DuckDB's strings hold fewer than 2³² bytes, no machine's memory holds 2⁶² rows, `COUNT(*)` is a 64-bit integer in the portable semantics and in every engine, and the range analysis needs a bound for `CHARACTER_LENGTH`, `strpos`, `ROW_NUMBER` and `SUM`. |
 
-Engine quirks belong in the profiles, and the reference has none. While
-sverify is on 0.x, a change to the reference ships in a minor version bump.
+Engine quirks belong in the profiles, and the portable semantics has none. While
+sverify is on 0.x, a change to the portable semantics ships in a minor version bump.
 A `docs/changelog.d/` fragment says what changed
-([changing the reference](decisions.md#d17-changing-the-reference)).
+([changing the portable semantics](decisions.md#d17-changing-the-reference)).
 
 ## Open choices
 
-The reference leaves a choice to the engine at these options, and allows
+The portable semantics leaves a choice to the engine at these options, and allows
 every value an option admits. Sverify proves a contract for every allowed
 result, so a proved postcondition holds whichever value the engine picks.
 
-| Option | What is open | What the reference allows |
+| Option | What is open | What the portable semantics allows |
 |---|---|---|
 | `tie_order` | the order of rows that tie in an `ORDER BY` or a window's order, and of the values `STRING_AGG` and `collect` gather | any order |
 | `tie_pick` | the row `FIRST`, `LAST`, `ARG_MIN`, `ARG_MAX`, `any_value` and `MODE` take among ties | any row of the tie |
-| `stat_algo`, in an engine | a statistical aggregate's value (`VARIANCE`, `STDDEV`, `COVAR_*`, `CORR`) | the reference's own value is the exact moments rounded once; an engine's is any value with the generic properties (`StatProps`, [Statistical aggregates](#statistical-aggregates)) |
+| `stat_algo`, in an engine | a statistical aggregate's value (`VARIANCE`, `STDDEV`, `COVAR_*`, `CORR`) | the portable profile's own value is the exact moments rounded once; an engine's is any value with the generic properties (`StatProps`, [Statistical aggregates](#statistical-aggregates)) |
 | `quantile_interp` | the value `QUANTILE_CONT` interpolates between neighbours | any double between them; Polars and Spark (`LINEAR_DIFF`, `lo + (hi − lo)·w`) also give NaN with a `-∞` lower neighbour and `+∞` where `hi − lo` overflows (`[-1e308, 1e308]`), and take the neighbours of their double position `(n − 1)·q` (`contNeighboursD`) |
 | `round_zero_sign` | which zero `round` and `ceil` give a negative value that rounds to zero | either |
 | one zero, one NaN | which member of its class a value takes: `-0.0` or `0.0`, and which NaN; `round_zero_sign` and the sign of a NaN are two places an operation picks one | any member of the class ([equivalence classes](#equivalence-classes)) |
 | the sign of a NaN | the sign of a NaN an operation produces (under a profile that lets one be created) | either |
 
-Every other option has one value in the reference, listed in
+Every other option has one value in the portable semantics, listed in
 [Options](#options). `sum_order` and `stat_algo` are among them, both
-`EXACT` in the reference ([D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums), [D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)). The engines' own orders and algorithms
+`EXACT` in the portable semantics ([D25](decisions.md#d25-float-aggregates-are-correctly-rounded-exact-sums), [D30](decisions.md#d30-statistical-aggregates-are-correctly-rounded-exact-moments)). The engines' own orders and algorithms
 stay bounded choices of the engines ([D35](decisions.md#d35-engine-summation-orders-are-bounded-sets)). Where an engine's pick is one the
-reference allows, the engine runs the plan natively at that option.
+portable semantics allows, the engine runs the plan natively at that option.
 Elsewhere its result is within the plan's bound of an allowed one, or the
 plan is refused there ([Verifying: the two paths](verifying.md)).
 
@@ -125,7 +127,7 @@ order. The contract checker proves postconditions and keys for every order
 `Rel.eval` fixes one of the allowed orders: a stable sort, with rows in the
 order the model holds them, and the rows of a `fetch` in list order.
 
-`Report.deterministic` is true when every result the reference allows is
+`Report.deterministic` is true when every result the portable semantics allows is
 `Rel.eval`'s, up to row order and up to the member of each class of doubles
 (`Rel.detClass`, `check_class_determined_sound`, [D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
 Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX` or
@@ -136,7 +138,7 @@ false where:
   `MODE`, or of a `FETCH`;
 - an expression reads a picked double and can tell the members apart
   (`atan2`);
-- the reference leaves a value open (the median of doubles);
+- the portable semantics leaves a value open (the median of doubles);
 - an aggregate is not proved a function of its values.
 
 `str(report)` names each place (`classIn_eq_nil`), and `Report.ties` gives
@@ -157,7 +159,7 @@ the pair is a key on the other (`KeyOn.eqVariants`). So a key breaks ties
 through a join from either side.
 
 Under the default `rows="multiset"`, ties in a sort, window or `LIMIT` are
-left to the engine, whose pick the reference allows. Under
+left to the engine, whose pick the portable semantics allows. Under
 `rows="sequence"` the writers refuse a window over ties (`RouteError` on
 DuckDB and Spark, `UnsupportedError` on Snowflake, whose tables have no row
 order), and on Snowflake a report whose `deterministic` is True lifts the
@@ -172,7 +174,7 @@ for that requirement.
 
 ### Equivalence classes
 
-Some sets of values are one value to the reference, and an engine may return
+Some sets of values are one value to the portable semantics, and an engine may return
 any member. Each such set is a class:
 
 - a zero: `0.0` and `-0.0`;
@@ -185,7 +187,7 @@ Wherever a value occurs, a scalar function's result included, an engine may
 return any member of the value's class. Sverify proves each postcondition
 for every member (`check_class_determined_sound`,
 [D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
-Where a zero's sign would decide a result's class, the reference raises:
+Where a zero's sign would decide a result's class, the portable semantics raises:
 `atan2` of a zero and a zero or negative `x` ([Floating point](#floating-point)).
 `signbit`, which reads the sign, runs on DuckDB only. Doubles within a
 tolerance, a decimal at two scales and strings equal up to case are not
@@ -212,7 +214,7 @@ tables below use. The other columns are:
 - Substrait: what the extension YAMLs at `v0.106.0` list, none with a
   default. That version is the `substrait-extensions` package `uv.lock`
   pins.
-- Reference: the reference's choice.
+- Reference: the portable profile's choice.
 - DuckDB: DuckDB 2.0 under its default settings, with the fact that records
   it.
 
@@ -294,11 +296,11 @@ in every profile.
 `Rel.eval` has no error value. It gives a row's value as if nothing went
 wrong, and `verify` reports separately where the plan may raise
 (`Rel.mayIssues`, `analysis/Sverify/Analysis/Safety.lean`). Those places
-make up the reference's raise set. [The raise set](rejections.md) lists its
+make up the portable profile's raise set. [The raise set](rejections.md) lists its
 cases and what rules each out. On a row where an error issue fires,
 `Rel.eval`'s value is not the answer.
 
-- An error means "may raise". The reference may raise wherever the plan
+- An error means "may raise". The portable semantics may raise wherever the plan
   hits an error issue. ✓
 - Rewrites are refinements. An optimized plan may raise in fewer cases
   than the original, and allow fewer results. It never gives a result the
@@ -334,7 +336,7 @@ cases and what rules each out. On a row where an error issue fires,
 
 A `SUM` overflow is an assumption, checked at run time. A group's integer
 sum may leave 64 bits, and a decimal sum its precision
-(`DECIMAL(min(38, p + 10), s)`). The reference raises there, and so does
+(`DECIMAL(min(38, p + 10), s)`). The portable semantics raises there, and so does
 DuckDB past 38 digits.
 
 The overflow is ruled out where the plan bounds a group's rows and the
@@ -377,18 +379,18 @@ statically. With values in `[-m, m]` and at most `n` rows in a group,
 |---|---|---|
 | `fp64` | IEEE 754 binary64. `+ − × ÷` are the exact result rounded once, to nearest, ties to even (`FloatArith.lean`), with IEEE 754's rules for infinities, NaN and the sign of zero; `pow`, `log` and the other libm functions use Lean's native `Float`. | ✓ |
 | `fp32` | IEEE binary32. | Not yet. `fp32` arithmetic is refused (fact [duckdb-R12](../engines/duckdb/facts/duckdb-R12.json)); modelling it is tracked in [issue #417](https://github.com/AlexanderNenninger/sverify/issues/417). |
-| Zero | `0.0` and `-0.0` are one [class](#equivalence-classes): an engine may return either wherever a zero occurs. The model computes IEEE's member: a read gives the stored double, and a scalar function IEEE's result, so `0.0 * -1.0` is `-0.0` and `atan2(-0.0, 1.0)` is `-0.0`. At the identity boundaries (`=`, `<`, `ORDER BY` and the keys of `GROUP BY`, `DISTINCT`, joins and partitions) `-0.0` equals `0.0`. Over both zeros, DuckDB and Spark give `0.0` for a `GROUP BY` key, a `DISTINCT` row, a `MIN` or a `MAX`, and Polars the one present. Where the engines disagree on a value, the reference raises: `x / -0.0` and `x % -0.0` raise as `x / 0.0` does. Domains read one zero: `ln(-0.0)` raises as `ln(0.0)` does. `CAST(-0.0 AS BIGINT)` is `0`. | ✓ |
-| Rounding to zero | `round` and `ceil` of a negative value that rounds to zero may give either zero: DuckDB and Polars give `-0.0`, Spark `0.0` ([spark-round](../engines/spark/facts/spark-round.json)). The option is `round_zero_sign`, open in the reference. The model computes IEEE's `-0.0`, as DuckDB and Polars do ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)). | ✓ |
-| NaN | One NaN, equal to itself, greater than every number, `+∞` included. `GROUP BY`, `DISTINCT` and sorting treat all NaNs alike. A NaN's sign is no value of the reference: the sign of a NaN an operation creates depends on the platform, negative on Linux x86_64 and positive on macOS arm64, in DuckDB and Polars alike ([duckdb-exec-platform](../engines/duckdb/facts/duckdb-exec-platform.json)). | ✓ |
+| Zero | `0.0` and `-0.0` are one [class](#equivalence-classes): an engine may return either wherever a zero occurs. The model computes IEEE's member: a read gives the stored double, and a scalar function IEEE's result, so `0.0 * -1.0` is `-0.0` and `atan2(-0.0, 1.0)` is `-0.0`. At the identity boundaries (`=`, `<`, `ORDER BY` and the keys of `GROUP BY`, `DISTINCT`, joins and partitions) `-0.0` equals `0.0`. Over both zeros, DuckDB and Spark give `0.0` for a `GROUP BY` key, a `DISTINCT` row, a `MIN` or a `MAX`, and Polars the one present. Where the engines disagree on a value, the portable semantics raises: `x / -0.0` and `x % -0.0` raise as `x / 0.0` does. Domains read one zero: `ln(-0.0)` raises as `ln(0.0)` does. `CAST(-0.0 AS BIGINT)` is `0`. | ✓ |
+| Rounding to zero | `round` and `ceil` of a negative value that rounds to zero may give either zero: DuckDB and Polars give `-0.0`, Spark `0.0` ([spark-round](../engines/spark/facts/spark-round.json)). The option is `round_zero_sign`, open in the portable semantics. The model computes IEEE's `-0.0`, as DuckDB and Polars do ([D75](decisions.md#d75-the-reference-keeps-ieees-zero-under-rounding)). | ✓ |
+| NaN | One NaN, equal to itself, greater than every number, `+∞` included. `GROUP BY`, `DISTINCT` and sorting treat all NaNs alike. A NaN's sign is no value of the portable semantics: the sign of a NaN an operation creates depends on the platform, negative on Linux x86_64 and positive on macOS arm64, in DuckDB and Polars alike ([duckdb-exec-platform](../engines/duckdb/facts/duckdb-exec-platform.json)). | ✓ |
 | No operation creates a NaN | A NaN from the data passes through. An operation on non-NaN inputs whose IEEE result is NaN raises instead: `0/0`, `inf - inf`, `inf + (-inf)`, `0 * inf`, `inf / inf`, domain errors (`sqrt(-1)`, `sin(±inf)`, a negative base to a fractional power), `fmod(±inf, y)`, and a double `SUM` or `AVG` of `+∞` and `-∞`. With no NaN in the inputs (`~_.v.isnan()` in `requires`, or `(~_.v.isnan()).fill_null(True)` on a column that may be NULL, since `isnan()` of NULL is NULL), there is none in the outputs. | ✓, see [NaN creation](#nan-creation) |
-| `power(-inf, y)`, `y` finite and not an integer | A domain error, as for a finite negative base ([when the reference raises](decisions.md#d47-raise-value-or-open-where-engines-differ)). IEEE 754 gives `+inf` for `y > 0` and `0` for `y < 0`, as DuckDB does, but Polars's `** 0.5` is a square root and gives NaN; raising keeps every engine within the reference with no shim, and a plan meets it only where `-inf` reaches a fractional power. `power(-inf, 2.0)` is `+inf` and `power(-inf, 3.0)` is `-inf`. | ✓ (`negInfPow` in `Safety.lean`; DuckDB's value in `Profile.duckdb`, fact [duckdb-R15-power-neginf](../engines/duckdb/facts/duckdb-R15-power-neginf.json)) |
+| `power(-inf, y)`, `y` finite and not an integer | A domain error, as for a finite negative base ([when the portable semantics raises](decisions.md#d47-raise-value-or-open-where-engines-differ)). IEEE 754 gives `+inf` for `y > 0` and `0` for `y < 0`, as DuckDB does, but Polars's `** 0.5` is a square root and gives NaN; raising keeps every engine within the portable semantics with no shim, and a plan meets it only where `-inf` reaches a fractional power. `power(-inf, 2.0)` is `+inf` and `power(-inf, 3.0)` is `-inf`. | ✓ (`negInfPow` in `Safety.lean`; DuckDB's value in `Profile.duckdb`, fact [duckdb-R15-power-neginf](../engines/duckdb/facts/duckdb-R15-power-neginf.json)) |
 | `power` of a NULL | Strict in both arguments: a NULL base or exponent gives NULL, also for the exponent `0` (`power(x, 0)` is 1 for every non-NULL `x`, NaN and `±inf` included). No literal exponent is folded; a literal and a column holding it evaluate alike. DuckDB, Polars and Spark give NULL ([duckdb-int-pow](../engines/duckdb/facts/duckdb-int-pow.json), [polars-int-pow-exponent](../engines/polars/facts/polars-int-pow-exponent.json), [spark-int-pow](../engines/spark/facts/spark-int-pow.json)). | ✓ ([D71](decisions.md#d71-power-is-strict-in-both-arguments)) |
 | `power(±1, ±inf)`, `power(1, NaN)` | `1`, C's `pow` (`pow_one_inf`, [D40](decisions.md#d40-power1--is-cs-pow)), as DuckDB and Polars give it. Java's `StrictMath.pow` gives NaN, so Spark's writer refuses double `power`. | ✓ (`powOneInf` in `Issue.lean`; facts [duckdb-pow-one-inf](../engines/duckdb/facts/duckdb-pow-one-inf.json), [polars-pow-one-inf](../engines/polars/facts/polars-pow-one-inf.json)) |
 | No operation creates `±∞` | A `±∞` from the data passes through. An operation on finite doubles whose IEEE result is `±∞` raises: `+`, `-`, `*`, `/` and `power` that overflow (`1e308 * 10`, `power(10, 400)`, `power(0, -1)`), `exp` past `709.78`, and a `SUM`, `AVG`, variance, covariance or correlation of finite values that overflows. As for a `SUM` that leaves 64 bits, `verify` rules the error out by an inferred precondition: proved from the bounds where they do it, otherwise listed in `Report.assumed` ("stays finite where its inputs are") and checked on the data, where the SQL sverify writes raises `overflow to infinity`. With no NaN and no `±∞` in the inputs, there is none in the outputs. | ✓, see [Overflow to infinity](#overflow-to-infinity) |
-| Division by zero | An error when `on_division_by_zero` is omitted or `ERROR`. `IEEE`, `LIMIT` and `NULL` when the plan asks. With `IEEE`, a zero divisor raises as with `ERROR`: its `±∞` would tell the two zeros apart ([D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result)); `±∞ / ±∞` would create a NaN, so it raises under the reference too. DuckDB's `/` is this division where the divisor is not a zero, and the lift of DuckDB's SQL under `semantics="duckdb"` states it there; it requires a nonzero divisor, as the default semantics does. | ✓ |
+| Division by zero | An error when `on_division_by_zero` is omitted or `ERROR`. `IEEE`, `LIMIT` and `NULL` when the plan asks. With `IEEE`, a zero divisor raises as with `ERROR`: its `±∞` would tell the two zeros apart ([D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result)); `±∞ / ±∞` would create a NaN, so it raises under the portable semantics too. DuckDB's `/` is this division where the divisor is not a zero, and the lift of DuckDB's SQL under `semantics="duckdb"` states it there; it requires a nonzero divisor, as the default semantics does. | ✓ |
 | Domain errors | `sqrt`, `log`, `asin`, `acos`, `logb` and shifts outside their domain raise (`on_domain_error`, `on_log_zero` = `ERROR`), and so does `atan2(y, x)` where `y` is a zero and `x` is a zero or negative: there `±π` or `±0` would tell the two zeros apart ([D76](decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result)). | ✓ |
 | `round(x, d)` | DuckDB-defined. Halves away from zero, as DuckDB 2.0 computes it ([`duckdb-round-digits-2`](../engines/duckdb/facts/duckdb-round-digits-2.json)): with `m = 10^abs(d)`, `round(x · m) / m` for `d ≥ 0` and `round(x / m) · m` for `d < 0`, `x` itself where that is not finite (`round(1.5e308, -308)` is `1.5e308`), and 0 for `d < 0` when `m` is infinite (`round(42, -1000)` is 0). `±∞` and NaN stay. | ✓ |
-| `%` on doubles | Substrait has no such function, so the reference defines its own, `sverify_fmod`: C's `fmod`, exact, with the dividend's sign. A zero divisor is an error (`NULL` if the plan asks), an infinite dividend is an error, an infinite divisor gives the dividend, and a NaN passes through. The parser also reads a `modulus` of doubles as the same function. DuckDB's own `%` of doubles gives NaN for a zero divisor, where its documentation says it raises ([DD-8](upstream/bugs/DD-8.json), [duckdb-R15-double-modulus](../engines/duckdb/facts/duckdb-R15-double-modulus.json)). | ✓: the checker writes `sverify_fmod`, the Ibis producer and the SQLGlot lift emit it for `%` of doubles |
+| `%` on doubles | Substrait has no such function, so the portable semantics defines its own, `sverify_fmod`: C's `fmod`, exact, with the dividend's sign. A zero divisor is an error (`NULL` if the plan asks), an infinite dividend is an error, an infinite divisor gives the dividend, and a NaN passes through. The parser also reads a `modulus` of doubles as the same function. DuckDB's own `%` of doubles gives NaN for a zero divisor, where its documentation says it raises ([DD-8](upstream/bugs/DD-8.json), [duckdb-R15-double-modulus](../engines/duckdb/facts/duckdb-R15-double-modulus.json)). | ✓: the checker writes `sverify_fmod`, the Ibis producer and the SQLGlot lift emit it for `%` of doubles |
 
 [Decimals](#decimals) and [Casts](#casts) give the casts to and from
 decimals.
@@ -473,7 +475,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | `substring` range | An offset outside `[-2³², 2³²)` or a length of `2³²` or more is an error, as in DuckDB ("Substring offset outside of supported range"); NULL arguments give NULL. `verify` reports it as a domain error unless the offset's bounds rule it out, for example `_.start >= -2**32` and `_.start < 2**32` in `requires`. | ✓: `Text.substrInRange`, `Issue.domain`; DuckDB raises itself, and the written plan guards the offset its wrap-around arithmetic shifts |
 | `replace` with an empty pattern | The string unchanged, NULL for a NULL replacement, as DuckDB's ([duckdb-replace-empty-pattern](../engines/duckdb/facts/duckdb-replace-empty-pattern.json), [ST-17](upstream/bugs/ST-17.json)). Polars's own `replace_all` inserts the replacement at every character; the plan folds the empty pattern to the string. | ✓ |
 | Matching | Case-sensitive only (`case_sensitivity` = `CASE_SENSITIVE`); `LIKE` has `%`, `_` and a backslash escape. | ✓ |
-| Black boxes | `ilike`, regular expressions and the digests `md5` and `sha256` are opaque to the proofs: no proof depends on what they compute, only on their types, that NULL in gives NULL out, and that equal inputs give equal outputs. Their meaning is Rust's (the `regex` crate). Lean's evaluator evaluates `ilike` on ASCII text only, and regular expressions with RE2's meaning (`core/Sverify/Core/Regex.lean`) where it agrees with Rust's, which is everywhere but `\d`, `\w`, `\s` and `\b` on non-ASCII text (and `\s` on `\v`). The reference raises the issue `nonAscii` on those texts ([D43](decisions.md#d43-text-the-engines-map-differently-is-an-issue-nonascii)), so a proof needs the column declared ASCII, and `substrait-check` prints an error instead of rows. | ✓ |
+| Black boxes | `ilike`, regular expressions and the digests `md5` and `sha256` are opaque to the proofs: no proof depends on what they compute, only on their types, that NULL in gives NULL out, and that equal inputs give equal outputs. Their meaning is Rust's (the `regex` crate). Lean's evaluator evaluates `ilike` on ASCII text only, and regular expressions with RE2's meaning (`core/Sverify/Core/Regex.lean`) where it agrees with Rust's, which is everywhere but `\d`, `\w`, `\s` and `\b` on non-ASCII text (and `\s` on `\v`). The portable semantics raises the issue `nonAscii` on those texts ([D43](decisions.md#d43-text-the-engines-map-differently-is-an-issue-nonascii)), so a proof needs the column declared ASCII, and `substrait-check` prints an error instead of rows. | ✓ |
 | `regexp_extract`, `regexp_replace` | A constant pattern that `Text.simpleRegex` accepts, or the plan is refused. `regexp_extract(s, p, g)` is group `g` (0 to 9; DuckDB raises past 9) of the leftmost-first match, `''` where nothing matches, the group took no part, or `p` has fewer groups. `regexp_replace` replaces the first match, or every match with the flag `'g'` (an empty match right after the previous one is skipped); in the replacement, `\0` … `\9` are groups and `\\` a backslash, and other escapes are refused. On DuckDB, Polars ([polars-regex](../engines/polars/facts/polars-regex.json)) and Spark ([spark-regex](../engines/spark/facts/spark-regex.json)), where Spark refuses a repeated group that can match `''` around a capture, and a global replace whose pattern can match `''`. | ✓ |
 | `regexp_matches`, `regexp_full_match` | Whether a constant pattern matches somewhere in the string, or all of it (the pattern in `^(?:…)$`); NULL for a NULL string. Both are `array_length(regexp_match(s, p)) > 0`. Options, and patterns outside `Text.simpleRegex`, are refused, and so is the operator `~`: SQLGlot reads it as a full match, DuckDB as a match anywhere ([SG-10](upstream/bugs/SG-10.json)). | ✓ |
 | `right`, `lpad`, `rpad` | DuckDB-defined. Of a constant count, in characters. `right(s, n)` is the last `n` characters, or all but the first `-n` for a negative `n`. `lpad(s, n, p)` and `rpad(s, n, p)` are the first `n` characters of `s`, or `s` filled to `n` with the constant `p` repeated and cut, as DuckDB pads; `''` for `n ≤ 0`. An empty `p` is refused, as DuckDB raises where `s` is shorter. | ✓ |
@@ -522,7 +524,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | Cast | Reference | Status |
 |---|---|---|
 | Out of range (`BIGINT` from a wider value, `i8`…`i32` from a larger integer, a double that is NaN, infinite or out of range) | An error: `FAILURE_BEHAVIOR_THROW_EXCEPTION`. | ✓ (`badCast`) |
-| Double or decimal to integer | Truncates toward zero. Monotone, so a double's bounds bound the integer: a computed double within its error bound `[x − ε, x + ε]` ([float bounds in contracts](float-bounds.md#in-contracts)) casts to `[trunc(x − ε), trunc(x + ε)]`. DuckDB's own cast rounds a double half to even and a decimal half away from zero (`CAST(2.5::DOUBLE AS INTEGER)` is 2, `CAST(2.5 AS INTEGER)` is 3, [duckdb-R9](../engines/duckdb/facts/duckdb-R9.json)), so the SQL lift refuses `CAST(x AS BIGINT)` of a double or decimal under the reference and names `CAST(round(x) AS BIGINT)`, `floor` and `ceil` ([D54](decisions.md#d54-the-lift-refines-the-dialect)); the SQL writers truncate a double first, `CAST(trunc(x) AS BIGINT)`. | ✓ |
+| Double or decimal to integer | Truncates toward zero. Monotone, so a double's bounds bound the integer: a computed double within its error bound `[x − ε, x + ε]` ([float bounds in contracts](float-bounds.md#in-contracts)) casts to `[trunc(x − ε), trunc(x + ε)]`. DuckDB's own cast rounds a double half to even and a decimal half away from zero (`CAST(2.5::DOUBLE AS INTEGER)` is 2, `CAST(2.5 AS INTEGER)` is 3, [duckdb-R9](../engines/duckdb/facts/duckdb-R9.json)), so the SQL lift refuses `CAST(x AS BIGINT)` of a double or decimal under the portable semantics and names `CAST(round(x) AS BIGINT)`, `floor` and `ceil` ([D54](decisions.md#d54-the-lift-refines-the-dialect)); the SQL writers truncate a double first, `CAST(trunc(x) AS BIGINT)`. | ✓ |
 | `TRY_CAST` (`failureBehavior: RETURN_NULL`) | NULL where the cast would raise, and then no error: a double to an integer (NaN, `±∞`, outside 64 bits), an integer to a narrower one, and a string (below). `TRY_CAST` to a DECIMAL and of a DECIMAL to an integer are refused. | ✓ on DuckDB |
 | A string to a BIGINT, DOUBLE, BOOLEAN, DATE or TIMESTAMP | DuckDB-defined. DuckDB's rules ([`duckdb-cast-varchar`](../engines/duckdb/facts/duckdb-cast-varchar.json)): spaces around dropped; numbers with a sign, fraction and exponent, a BIGINT rounding the exact decimal half away from zero, a DOUBLE correctly rounded; `true`/`t`/`yes`/`y`/`1` and `false`/`f`/`no`/`n`/`0` in any case; dates and timestamps in ISO form. `CAST` raises on a string DuckDB rejects, and is not NULL for a string; `TRY_CAST` is NULL there. A narrower integer is the BIGINT cast down. Black boxes ([Black boxes](#black-boxes)); a string to a DECIMAL is refused, tracked in [issue #27](https://github.com/AlexanderNenninger/sverify/issues/27). | ✓ on DuckDB |
 | Decimal to a smaller scale | Rounds half away from zero. | ✓ |
@@ -531,7 +533,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | Decimal to double | The nearest double, halves to even: within `2⁻⁵³` of the decimal, relatively (`FloatCode.ofDecimal_rel`), and monotone. | ✓ |
 | Integer to double | The nearest double, halves to even: exact up to `2⁵³` in magnitude (`FloatCode.ofInt_exact`), within `2⁻⁵³` relatively beyond (`FloatCode.ofInt_rel`), and monotone (`ofInt_mono`). An integer up to `2⁵³` survives the round trip to a double and back (`FloatCode.toInt?_ofInt`). | ✓ |
 | `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](../engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (`timestamp(0)`, `timestamp(3)`) it is refused too: the run reads such a column as microseconds, so its type there is `TIMESTAMP`, which the declared type's name does not say ([D61](decisions.md#d61-timestamp-precisions)). The message's exit is to write the type's name as a constant. | ✓ |
-| `date` ↔ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the reference's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓; other engines refuse the cast of a DATE column |
+| `date` ↔ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the portable profile's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓; other engines refuse the cast of a DATE column |
 | `timestamp` to `BIGINT` | `epoch_us(ts)`: the microseconds since 1970-01-01 (`UnFn.epochUs`), the same number. | ✓ on DuckDB |
 | A number to `timestamp`, in Ibis | Seconds since 1970-01-01, as Ibis reads them. An integer `x` is `as_timestamp("s")`, `x · 10⁶` microseconds. A double `x` is `x · 10⁶` computed as a double, rounded half to even, then cast to `BIGINT` microseconds: the double product rounds, not the exact `x · 10⁶`, so `2.5e-6` seconds is 2 microseconds and `1.5e-6` is 2. DuckDB's `to_timestamp` gives the same ([`duckdb-to-timestamp-double`](../engines/duckdb/facts/duckdb-to-timestamp-double.json)). Outside 64 bits, NaN and `±∞` raise. `try_cast` and a target with a time zone are refused ([#1922](https://github.com/AlexanderNenninger/sverify/issues/1922)). | ✓ |
 
@@ -574,12 +576,12 @@ ids `duckdb-var-stddev`, `duckdb-covar`, `duckdb-corr`,
 `polars-var-std-streaming`, `polars-cov`, `polars-corr`, `spark-var-stddev`,
 `spark-covar` and `spark-corr`.
 
-The reference picks none of these algorithms. Its value is the exact moments
+The portable semantics picks none of these algorithms. Its value is the exact moments
 rounded once (`varOf`, `covOf`, `corrOf`): one value, whatever the order of
 the rows. The generic properties below are what an engine's algorithm may
 give (`StatProps` in `core/Sverify/Core/StatProps.lean`, `StatAlgo` in
 `AllowedP.lean`), and each engine is within the plan's bound of the
-reference. They hold for `n ≤ 2³²` finite values at most `2³⁹⁸`. They use
+portable semantics. They hold for `n ≤ 2³²` finite values at most `2³⁹⁸`. They use
 `u = 2⁻⁵³`, `tiny = 2⁻¹⁰²²`, the exact co-moments
 `C = Σxy − Σx · Σy / n`, `S_xx` and `S_yy`, and `Q' = Σ (|xᵢ| + tiny)²` of
 each side:
@@ -610,7 +612,7 @@ property test checks DuckDB's results against them
 (`tests/test_float_bounds.py`). The textbook formula `Σx² − (Σx)²/n`
 cancels and is outside them.
 
-A NaN or an infinity among the values gives the reference's own value.
+A NaN or an infinity among the values gives the portable profile's own value.
 Finite values outside the range above (`Stat.fits`) allow any double, since
 an engine's algorithm may overflow on the way or round differently there.
 For example, `var_pop([1e150, 3e150])` is `1.0000000000000002e+300` exactly
@@ -619,7 +621,7 @@ rounded, and `9.999999999999999e+299` on DuckDB and streaming Polars
 
 An engine profile may name a stricter algorithm (`Profile.statAlgo`,
 `Profile.sumAlgo`, `AggAlgo`). Without one, the generic properties hold, and
-no profile names one yet. Engines differ from the reference where it
+no profile names one yet. Engines differ from the portable semantics where it
 raises. DuckDB and Polars give NaN for an infinite value and for `CORR` with
 a zero variance, and Spark gives NULL for the latter.
 
@@ -635,8 +637,8 @@ refused, tracked in [issue #469](https://github.com/AlexanderNenninger/sverify/i
 | Topic | Reference | Status |
 |---|---|---|
 | `QUANTILE_DISC(x, q)` | Of the `n` values in `ORDER BY` order (doubles: `-∞ < … < +∞ < NaN`), the one at position `⌈n·q⌉`, counting from 1, and the first where `n·q ≤ 1` (`discIndex`). Any type `MIN` takes; the result has the argument's type and is one of its values, so contracts keep the argument's range. DuckDB's `QUANTILE` and the `MEDIAN` of a value that is not a number are `QUANTILE_DISC(x, 0.5)`. | ✓ on DuckDB (`duckdb-quantile-disc`); other engines refuse it; refused over windows |
-| `QUANTILE_CONT(x, q)`, `MEDIAN(x)` | Of doubles, integers converted first; the result is a double. With `lo` and `hi` the values at 0-based positions `⌊(n−1)·q⌋` and `⌈(n−1)·q⌉`: `lo` where they coincide, else a double between `lo` and `hi` (`contAllowed`). Engines round the interpolation their own way; the model computes DuckDB's `lo·(1−d) + hi·d`, `d = frac((n−1)·q)`, kept between the two. Contracts know the result lies within the argument's range. `MEDIAN` is `QUANTILE_CONT(x, 0.5)`. Between `lo = -∞` and `hi = +∞` the interpolation is NaN (IEEE, DuckDB), a NaN created from numbers: the reference raises there, a domain error ruled out by a precondition ([the reference tightens where it stays practical](decisions.md#d21-tighten-the-reference-where-it-stays-practical)). DECIMAL, DATE and TIMESTAMP arguments are refused (DuckDB interpolates them in their own types). | ✓ on DuckDB, which may round past the neighbours: the written SQL clamps, and raises where the interpolation is NaN and no value is (`duckdb-quantile-cont-interpolation`); other engines refuse it |
-| `MODE(x ORDER BY …)` | The most frequent value; of the values that tie, the first in the aggregate's own `ORDER BY`, rows tied there in list order (`modeOf`). Refused without an `ORDER BY` for now, as DuckDB's ties then follow its scan; the reference allows any of the most frequent values there, and the refusal goes when each engine's `mode` has a fact that says it returns one of them. `MODE(x ORDER BY x)` takes the smallest of the most frequent values, and Ibis's `mode()` is written so; a report is `deterministic` when the order includes `x`'s column, or when the group's and the order's columns contain a key. | ✓ on DuckDB (`duckdb-mode-ties`); other engines refuse it |
+| `QUANTILE_CONT(x, q)`, `MEDIAN(x)` | Of doubles, integers converted first; the result is a double. With `lo` and `hi` the values at 0-based positions `⌊(n−1)·q⌋` and `⌈(n−1)·q⌉`: `lo` where they coincide, else a double between `lo` and `hi` (`contAllowed`). Engines round the interpolation their own way; the model computes DuckDB's `lo·(1−d) + hi·d`, `d = frac((n−1)·q)`, kept between the two. Contracts know the result lies within the argument's range. `MEDIAN` is `QUANTILE_CONT(x, 0.5)`. Between `lo = -∞` and `hi = +∞` the interpolation is NaN (IEEE, DuckDB), a NaN created from numbers: the portable semantics raises there, a domain error ruled out by a precondition ([the portable semantics tightens where it stays practical](decisions.md#d21-tighten-the-reference-where-it-stays-practical)). DECIMAL, DATE and TIMESTAMP arguments are refused (DuckDB interpolates them in their own types). | ✓ on DuckDB, which may round past the neighbours: the written SQL clamps, and raises where the interpolation is NaN and no value is (`duckdb-quantile-cont-interpolation`); other engines refuse it |
+| `MODE(x ORDER BY …)` | The most frequent value; of the values that tie, the first in the aggregate's own `ORDER BY`, rows tied there in list order (`modeOf`). Refused without an `ORDER BY` for now, as DuckDB's ties then follow its scan; the portable semantics allows any of the most frequent values there, and the refusal goes when each engine's `mode` has a fact that says it returns one of them. `MODE(x ORDER BY x)` takes the smallest of the most frequent values, and Ibis's `mode()` is written so; a report is `deterministic` when the order includes `x`'s column, or when the group's and the order's columns contain a key. | ✓ on DuckDB (`duckdb-mode-ties`); other engines refuse it |
 | `ARG_MIN(x, y)` / `ARG_MAX(x, y)` | `x` at the row with the smallest (largest) `y`, over the rows where neither is NULL: `FIRST(x ORDER BY y)` (`DESC`) with the filter `y IS NOT NULL`, which the parser makes it. `y` is a column. The result is one of `x`'s values. Ties are the engine's, as for `FIRST`: a report is `deterministic` only when the group's and `y`'s columns contain a key. | ✓ on DuckDB (`duckdb-arg-min-nulls`); other engines refuse it |
 
 ### Aggregates of decimals
@@ -695,7 +697,7 @@ writers read through `python/src/sverify/black_box.py`.
 | `base64` | `base64(encode(s))` (also `to_base64`): the UTF-8 bytes of a string in base64. Strict, and not NULL for a string. The checker evaluates it. | ✓ on DuckDB; other engines refuse it |
 | `printf`, `format` | `printf(fmt, x)` (C's format strings) and `format(fmt, x)` (`{}` fields) of one integer, string or boolean. Strict; raise where a field does not fit the value or has none, which `verify` reports as a domain error; a string where they do not. A double or a date is refused: the model's value of either is an integer, which the function could not tell apart from one (`duckdb-printf`). More values are refused. The checker does not evaluate them. | ✓ on DuckDB; other engines refuse them |
 | `octet_length`, `strlen` | `octet_length(encode(s))` and `strlen(s)`: the number of UTF-8 bytes of a string. Strict, not NULL for a string, and at least 0. The checker evaluates them. | ✓ on DuckDB; other engines refuse them |
-| `signbit` | `signbit(x)` of a double: its sign bit, TRUE for `-0.0` and a negative NaN. Strict, and not NULL for a double. The reference's doubles keep a zero's sign and have one NaN, so the checker evaluates it everywhere but at NaN and refuses to print rows there (`duckdb-signbit`). | ✓ on DuckDB; other engines refuse it |
+| `signbit` | `signbit(x)` of a double: its sign bit, TRUE for `-0.0` and a negative NaN. Strict, and not NULL for a double. The portable profile's doubles keep a zero's sign and have one NaN, so the checker evaluates it everywhere but at NaN and refuses to print rows there (`duckdb-signbit`). | ✓ on DuckDB; other engines refuse it |
 | `yearweek` | `yearweek(d)` of a date: its ISO year times 100 plus its ISO week, the week subtracted in the years up to 0 (`duckdb-yearweek`). Strict, between -587764053 and 588158053, and NULL for an infinite date and before 5877641-01-04 BC, where DuckDB raises (as `date_part` is NULL outside chrono's dates). The checker evaluates it. | ✓ on DuckDB; other engines refuse it |
 | `weekday` | `weekday(d)` is `dayofweek(d)`, `date_part('dow', d)`: modelled exactly, Sunday 0. | ✓ |
 | Vectors | `list_cosine_similarity`, `list_cosine_distance`, `list_distance`, `list_inner_product` (also `list_dot_product`), `list_negative_inner_product` and `array_cross_product` of two lists of doubles. Strict; raise where a list holds a NULL or the two differ in length (the cross product: are not of length 3). The similarity is at least `-1.0` and the cosine distance at least `+0.0`: NULL for empty lists, NaN for a zero vector or one with NaN or an infinity, so neither has an upper bound. The distance is not NULL and at least `+0.0`; the inner products and the cross product are not NULL (`duckdb-list-vectors`). The model has no fixed-size ARRAY, so DuckDB's `array_cosine_similarity`, `array_distance`, `array_inner_product`, … are read as the functions of lists. The checker does not evaluate them. | ✓ on DuckDB; other engines refuse them |
@@ -714,29 +716,29 @@ A plan reaches sverify as SQL, through the SQL lift, or as an Ibis
 expression, through the Ibis producer. What each construct then computes
 is in its section above.
 
-### DuckDB SQL under the reference
+### DuckDB SQL under the portable semantics
 
 Sverify reads a SQL text as DuckDB's under both semantics,
-`semantics="portable"` (the reference) and `semantics="duckdb"`: `/`, `//`, NULL
+`semantics="portable"` (the portable semantics) and `semantics="duckdb"`: `/`, `//`, NULL
 order and `replace` mean what they mean on DuckDB. The semantics decides what
 the functions then do.
 
 Under `semantics="portable"`, the lift refines the dialect
-([D54](decisions.md#d54-the-lift-refines-the-dialect)). Where the reference
+([D54](decisions.md#d54-the-lift-refines-the-dialect)). Where the portable semantics
 gives a value, DuckDB running the same text gives that value. Where the
-reference raises, DuckDB may give a value, and the inferred preconditions
-name those inputs. Where the reference gives a different value, the lift
+portable semantics raises, DuckDB may give a value, and the inferred preconditions
+name those inputs. Where the portable semantics gives a different value, the lift
 refuses the construct or lists it:
 
 - `float_to_int`: `CAST(x AS BIGINT)` of a double rounds half to even on DuckDB
-  and truncates in the reference (R9). The lift reads it, under both semantics,
+  and truncates in the portable semantics (R9). The lift reads it, under both semantics,
   as the cast of `round(x, rounding: TIE_TO_EVEN)` ([D55](decisions.md#d55-a-sql-cast-of-a-double-to-an-integer-rounds-half-to-even-as-a-composition), #322). Narrower
   integer targets are refused; the hint names `CAST(x AS BIGINT)` and
   `CAST(round(x) AS the type)`.
 - A cast of a decimal to an integer rounds half away from zero on DuckDB. The
   lift reads it, under both semantics, as the rescale to scale 0 (which rounds
   half away from zero) and the exact cast (#322).
-- `CAST(DECIMAL(p, p) AS VARCHAR)`: DuckDB prints `.500` and the reference
+- `CAST(DECIMAL(p, p) AS VARCHAR)`: DuckDB prints `.500` and the portable semantics
   `0.500`, so the lift refuses it, under both semantics. The message names
   the cast to `DECIMAL(p + 1, p)` first
   ([D72](decisions.md#d72-decimal-text), ruling 245).
@@ -978,7 +980,7 @@ The Lean model represents and evaluates a plan as follows.
 - Semi joins and `DISTINCT` are their own operators. `Rel.semi` keeps the left
   rows with some (or, for anti joins, no) matching right row. `Rel.distinct`
   keeps the first occurrence of every row. It treats NULLs as equal and
-  compares doubles by their codes as the reference reads them, with one zero
+  compares doubles by their codes as the portable semantics reads them, with one zero
   and one NaN. `DISTINCT` rows are a key (`Rel.keys`). The parser reads an
   aggregate with one empty grouping and no measures as `DISTINCT` of all
   columns.

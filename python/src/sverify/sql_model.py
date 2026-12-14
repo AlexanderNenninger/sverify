@@ -96,9 +96,9 @@ def sql(
     with every choice DuckDB's SQL leaves implicit written into the plan:
     `semantics="portable"` (the default) means what sverify's reference
     model computes, and `semantics="duckdb"` means what DuckDB computes,
-    where the two differ: a double divided by zero raises in the reference
+    where the two differ: a double divided by zero raises in the portable semantics
     and gives `inf` on DuckDB; a cast of a double to an integer truncates in
-    the reference and rounds on DuckDB. Before #411 the default was
+    the portable semantics and rounds on DuckDB. Before #411 the default was
     `"duckdb"`. The lift reads a subset of DuckDB's SQL so far (SELECT,
     WHERE, joins, GROUP BY with `count`/`sum`/`avg`/`min`/`max`, ORDER BY,
     LIMIT, CASE, CAST and arithmetic), and refuses the rest, saying what.

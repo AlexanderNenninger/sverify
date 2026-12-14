@@ -113,7 +113,7 @@ Where several ranges would do, the report shows one of them. For
   conditions by the parameter, `requires={"orders": [...], threshold: [_ > 0]}`,
   where `_` is the parameter. Such a condition reads parameters only
   (`lo <= hi`), and each run checks it on the binding
-  ([parameters](reference-semantics.md#parameters)).
+  ([parameters](portable-semantics.md#parameters)).
 * Preconditions describe data that comes from outside. On a source,
   sverify checks them on the data when the node is first refreshed and then
   on each batch (`PreconditionError`), or proves them from the table's
@@ -209,7 +209,7 @@ Where several ranges would do, the report shows one of them. For
   gives every left row a match. The aggregate's columns then stay as
   non-NULL as they are on their own, as for a `SUM` of a non-NULL column
   over a group. The report says "left join on a foreign key", and the step
-  is conditional on the reference. Without the foreign key, the column stays
+  is conditional on the portable semantics. Without the foreign key, the column stays
   unproved, and the report proposes the `sv.references` that would prove it.
 
 * _Windows:_ `LAG`, `LEAD` and `ROW_NUMBER` over `PARTITION BY … ORDER BY`.
@@ -217,7 +217,7 @@ Where several ranges would do, the report shows one of them. For
   `verify` proves the postconditions that hold for every order of the ties,
   and `report.deterministic` is `False`. `str(report)` names the window, and
   `report.ties` names the key that would close it
-  ([tie order](reference-semantics.md#tie-order-and-determinism)).
+  ([tie order](portable-semantics.md#tie-order-and-determinism)).
   A key on the partition and order columns makes the order total. Facts
   such as `prev_ts < ts` need a total order, and so does a rerun that must
   give the same rows.
@@ -236,7 +236,7 @@ Where several ranges would do, the report shows one of them. For
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
   engines compare them, with one zero and one NaN above every number
-  ([Overrides](reference-semantics.md#overrides)).
+  ([Overrides](portable-semantics.md#overrides)).
 
 * _Rounding:_ sums and means of doubles round once. Their signs are exact,
   and a mean of values in `[0, 100]` is in `[0, 100]`. With a row cap in `requires`,

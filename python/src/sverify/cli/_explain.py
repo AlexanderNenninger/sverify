@@ -26,11 +26,11 @@ CODES: dict[str, str] = {
         "the transform keeps, or deduplicate."
     ),
     "open_measure": (
-        "The plan has an aggregate whose result the reference leaves open: `quantile_cont` "
-        "or `median`, which may give another double between the two neighbouring inputs, or a "
-        "black box, which may receive its rows in another order. A postcondition or key is "
-        "proved for one of those results, not yet for every one, so it is not proved. Check "
-        'it on the data with `on_unproved="check"`.'
+        "The plan has an aggregate whose result the portable semantics leaves open: "
+        "`quantile_cont` or `median`, which may give another double between the two "
+        "neighbouring inputs, or a black box, which may receive its rows in another order. "
+        "A postcondition or key is proved for one of those results, not yet for every one, "
+        'so it is not proved. Check it on the data with `on_unproved="check"`.'
     ),
     "ties": (
         "Rows may tie in an ORDER BY (a window, `first`, a LIMIT), so the result is not "
@@ -105,7 +105,7 @@ CODES: dict[str, str] = {
         '(and prove it there), or check it on the data with `on_unproved="check"`.'
     ),
     "transfer": (
-        'Under `semantics="substrait"`, the proof holds for the reference but Substrait '
+        'Under `semantics="substrait"`, the proof holds for the portable semantics but Substrait '
         "allows more at some option; the report names the options."
     ),
     "floats": (

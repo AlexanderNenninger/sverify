@@ -604,7 +604,7 @@ def make_date_json(y: Json, m: Json, d: Json) -> Json:
     """`make_date(y, m, d)` of integers: the date by H. Hinnant's
     `days_from_civil`, NULL if an argument is. It raises for a month or day
     the calendar lacks, as DuckDB does, and for a year outside the
-    reference's 1 to 9999."""
+    portable profile's 1 to 9999."""
 
     def div(a: Json, k: int) -> Json:
         return call("divide", [a, _i64(k)])
