@@ -150,6 +150,7 @@ UnprovedReason = Literal[
     "always_false",
     "may_be_false",
     "may_be_null",
+    "may_raise",
     "not_proved_kind",
     "profile_open",
     "unknown",

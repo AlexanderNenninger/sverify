@@ -16,6 +16,13 @@ CODES: dict[str, str] = {
         "State `_.col.notnull()` in `requires` for the columns the report names, or write "
         "the postcondition so NULL passes (`_.x.isnull() | (_.x > 0)`)."
     ),
+    "may_raise": (
+        "Evaluating a postcondition may raise on a row the preconditions allow: an "
+        "overflow or a division by zero in its own arithmetic. Such a row has no value "
+        "to check, so sverify proves a postcondition only where it raises on no row. "
+        "State a bound on the columns it reads in `requires`, or write the same "
+        "statement without the operation (`x >= 0` rather than `x + 1 > 0`)."
+    ),
     "always_false": (
         "A postcondition is FALSE on every row the transform can output. The transform or "
         "the postcondition is wrong: check the comparison's direction and the column."

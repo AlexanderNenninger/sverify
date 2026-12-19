@@ -556,7 +556,10 @@ the rewrite only where the gate below lets it
   shows the condition certainly TRUE on the input's abstract rows
   (`AVal.certainlyTrue`, as for a postcondition), `filter r c` is `r`. If it
   shows the condition never TRUE (`tt = false`), the filter is an empty
-  `VALUES`. This composes: a downstream re-check of an upstream guarantee
+  `VALUES`. Either rewrite applies only where evaluating the condition raises
+  on no row (`Rel.condSafe`,
+  [#4469](https://github.com/AlexanderNenninger/sverify/issues/4469)):
+  `a + 1 > 1` stays where `a + 1` may overflow. This composes: a downstream re-check of an upstream guarantee
   disappears (`test_composed_pipeline_drops_the_downstream_check`).
 - GROUP BY simplification through functional dependencies.
   `Rel.fds` derives dependencies: input keys and aggregate groups determine

@@ -551,6 +551,18 @@ def _suggested(
     return {t: list[Condition](cs) for t, cs in conds.items() if t in assumable and cs}
 
 
+def _raised(found: Sequence[dict], names: Sequence[str]) -> tuple[str, ...]:
+    """Each issue a postcondition's own evaluation may raise (the checker's
+    `raises`, #4469), as "overflow in `(x + 1)`", with the transformation's
+    column names for Lean's `$i`."""
+
+    def name(m: re.Match[str]) -> str:
+        i = int(m[1])
+        return names[i] if i < len(names) else m[0]
+
+    return tuple(f"{r['kind']} in `{re.sub(r'\$(\d+)', name, r['expr'])}`" for r in found)
+
+
 def _why_hint(why: str, show: Callable[[str], str]) -> str:
     """Why no bound on an input column rules an issue out, from the
     inference's reason (`analysis/Sverify/Analysis/Infer.lean`), in the user's terms."""
@@ -2012,6 +2024,9 @@ def _prove_once(
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
                     _profile_open=tuple(opened or ()),
                     _profile_why=e.get("profile_why"),
+                    _raises=()
+                    if e["proved"]
+                    else _raised(e.get("raises") or (), list(result.names)),
                 )
             )
         checked[-1].condition = c

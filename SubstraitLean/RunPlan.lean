@@ -756,7 +756,7 @@ theorem Request.issuesIn_sound (R : Request) {data : Catalog} (hD : DataMeets R 
   have hin := Rel.issuesCapped_sound hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.keys hD.caps hP
     hwf hsm p hp
   rw [Rel.issuesCapped_congr hD.arity] at hin
-  simp only [Request.issuesIn, hT, hw, ↓reduceIte, List.mem_filter, List.mem_eraseDups,
+  simp only [Request.issuesIn, Request.keepIssue, hT, hw, ↓reduceIte, List.mem_filter, List.mem_eraseDups,
     List.mem_append, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
   by_cases hinf : p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs
   · exact .inr hinf
