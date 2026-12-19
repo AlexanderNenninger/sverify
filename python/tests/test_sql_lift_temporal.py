@@ -385,3 +385,28 @@ def test_an_interval_from_columns_needs_microsecond_timestamps(query):
     }
     with pytest.raises(Refused, match="only microsecond timestamps"):
         lift(query, schemas)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_the_time_guards_overflow_only_where_the_reference_does(engine, request):
+    """#4492: a bucket whose width is near 2^63 µs adds the width to a
+    negative remainder only (Y35); a NULL timestamp minus the least interval
+    is NULL (Y36)."""
+    import datetime as dt
+
+    from sverify.engine import connect, run_plan, substrait_json, written_plan
+
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    one = dt.datetime(1970, 1, 1, 0, 0, 0, 1)
+    con.create("u", ibis.schema({"i": "int64", "ts": "timestamp"}), [(0, one), (1, None)])
+
+    def rows(sql):
+        plan = written_plan(substrait_json(con, sql))
+        return sorted(tuple(r.values()) for r in run_plan(con, plan, target).to_pylist())
+
+    width = "INTERVAL '9223372036854775807' MICROSECOND"
+    bucket = f"SELECT i, time_bucket({width}, ts, TIMESTAMP '1970-01-01') AS b FROM u"
+    assert rows(bucket) == [(0, dt.datetime(1970, 1, 1)), (1, None)]
+    least = "SELECT i, ts - INTERVAL '-9223372036854775808' MICROSECOND AS m FROM u WHERE i = 1"
+    assert rows(least) == [(1, None)]
