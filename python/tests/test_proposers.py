@@ -274,3 +274,17 @@ def test_a_report_writes_its_proposals_only_where_it_has_some():
     back = sv.Report.from_json(doc)
     assert back.rewrites.proposals == (Proposal("a", None, refused), Proposal("b", None, confirmed))
     assert json.loads(back.to_json())["rewrites"] == doc["rewrites"]
+
+
+def test_a_timestamp_bound_in_the_last_year_keeps_its_microseconds():
+    """The Ibis text states the bound the SQL does, to the microsecond (X45)."""
+    from datetime import datetime, timedelta
+
+    from sverify.conditions import label
+    from sverify.proposers import _EPOCH, _bound_conditions
+
+    last = datetime(9999, 12, 31, 23, 59, 59, 500_000)
+    lo = (last - _EPOCH) // timedelta(microseconds=1)
+    (c,) = _bound_conditions("ts", ibis.dtype("timestamp"), lo, None)
+    assert "9999-12-31 23:59:59.500000" in str(c)
+    assert label(c) == "(_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"

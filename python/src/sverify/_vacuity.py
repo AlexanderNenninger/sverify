@@ -3,8 +3,8 @@
 Internal: not part of sverify's public API.
 
 `requires` such as `amount > 5` and `amount < 3` is accepted, and every
-postcondition then holds on the empty set of rows. `contradictions` finds the
-simple cases: comparisons of one column with a number, per table, whose
+postcondition on that input's rows then holds with no rows to check.
+`contradictions` finds the simple cases: comparisons of one column with a number, per table, whose
 bounds on a column leave no value. It reads Ibis conditions and SQL
 strings, and ignores any other condition.
 """
@@ -129,6 +129,7 @@ def contradictions(requires: Mapping[str, Sequence[Any]], schemas: Mapping[str, 
                 )
                 out.append(
                     f"the requires of {table!r} contradict each other on `{col}` ({shown}): "
-                    "no row meets them, so every ensures holds with nothing to check"
+                    "no row meets them, so that input is empty: an ensures about its rows holds "
+                    "with nothing to check, though an aggregate or an outer join still outputs rows"
                 )
     return out

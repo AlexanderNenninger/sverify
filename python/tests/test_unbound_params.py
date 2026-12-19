@@ -197,6 +197,19 @@ def test_a_condition_keyed_by_the_parameter_is_assumed_and_checked(con):
         report.run(con, params={p: -1})
 
 
+def test_suggested_requires_passed_back_to_verify_is_accepted(con):
+    """A condition keyed by a parameter is the context's, which a contract cannot
+    name: `suggested_requires` leaves it out, so it goes back to `verify` (X40)."""
+    t = con.table("u")
+    p = param("!int64")
+    expr = t.select("id", y=t.x * 0 + p)
+    ensures = [_.y > 0]
+    report = sv.verify(expr, requires={"u": [_.x.notnull()], p: [_ > 0]}, ensures=ensures)
+    assert "sverify_context" not in report.suggested_requires
+    again = sv.verify(expr, requires=report.suggested_requires, ensures=ensures)
+    assert again.verdict == sv.Verdict.UNPROVED  # the parameter's own condition is not suggested
+
+
 # C1: a condition may read the other parameters; each run checks it.
 def test_a_condition_across_parameters_is_checked_on_the_binding(con):
     t = con.table("u")
