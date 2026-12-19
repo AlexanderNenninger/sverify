@@ -10,6 +10,8 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import math
 import re
@@ -1555,6 +1557,46 @@ def show_duration(d: timedelta) -> str:
         if us and us % n == 0:
             return f"{us // n}{unit}"
     return f"{us / 1_000_000:g}s"
+
+
+@dataclass(frozen=True, eq=False)
+class Frozen:
+    """A function condition as `verify` read it (#4325): its value over the
+    input schema the plan was verified for. A later check of a report states
+    the condition that was proved, whatever the function would read by then
+    (state it captured, a module it reads), and names columns, never
+    positions. Its label is the function's."""
+
+    fn: Callable[[ir.Table], Any]
+    """The function as `requires` gave it."""
+    expr: ir.BooleanValue
+    """Its value over `rel`."""
+    rel: ops.Relation
+    """The unbound table, of the verified schema, `expr` reads."""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "__name__", label(self.fn))
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        return self.expr.op().replace({self.rel: table.op()}).to_expr()  # pyrefly: ignore[missing-attribute]
+
+
+def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
+    """`cond` as a `Frozen` over a table `name` of `schema` where it is a
+    function (or a method, or a `functools.partial`), so a later check reads
+    what `verify` proved; any other condition as it is. A function that
+    raises over the schema stays as it is: verify reports it."""
+    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
+    if schema is None or not (plain or isinstance(cond, functools.partial)):
+        return cond
+    rel = ibis.table(schema, name=name)
+    try:
+        expr = cond(rel)  # pyrefly: ignore[not-callable]
+    except Exception:  # noqa: BLE001 - verify reports the condition's own error
+        return cond
+    if not isinstance(expr, ir.BooleanValue):
+        return cond
+    return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:

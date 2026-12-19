@@ -741,3 +741,28 @@ def test_the_clocks_range_is_listed_and_a_run_outside_it_raises(monkeypatch):
     )
     with pytest.raises(PreconditionError, match=r"the run's clock, .*1850-01-01.* breaks now >="):
         report.run(con)
+
+
+def test_a_restarted_job_binds_the_context_again(tmp_path) -> None:
+    """#4300: a restart with the sources unchanged must not resume the rows of
+    the last run's binding; it computes them under its own (D80)."""
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    src, out = str(tmp_path / "orders"), str(tmp_path / "stamped")
+    write_deltalake(src, pa.table({"id": pa.array([1], pa.int64())}))
+
+    @sv.transform()
+    def stamped(orders):
+        return orders.mutate(at=ibis.now())
+
+    def job():
+        return DeltaSource(src, name="orders").pipe(stamped).write(DeltaSink(out))
+
+    job().refresh()
+    (first,) = DeltaSource(out).snapshot().table.column("at").to_pylist()
+    entry = job().refresh()["stamped"]
+    (second,) = DeltaSource(out).snapshot().table.column("at").to_pylist()
+    assert second > first
+    assert entry.started is not None and "context" in entry.started
