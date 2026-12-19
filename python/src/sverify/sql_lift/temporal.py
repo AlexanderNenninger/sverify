@@ -218,10 +218,20 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
         # `INTERVAL (n) DAY`, dbt's `dateadd` on DuckDB: n of the unit.
         one = _interval(lf, sge.Interval(this=sge.Literal.string("1"), unit=unit), sub, scope)
         return _count_times(lf, sub(value.unnest()), one)
+    parts = (0, 0)
+    for n, u in interval_terms(node):
+        months, micros = _INTERVAL_UNITS[u]
+        parts = (parts[0] + n * months, parts[1] + n * micros)
+    return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
+
+
+def interval_terms(node: sge.Interval) -> list[tuple[int, str]]:
+    """A constant interval's terms, each an integer and a unit of
+    `_INTERVAL_UNITS`: `INTERVAL '1 month 2 days'` is `[(1, "month"), (2, "day")]`."""
+    unit, value = node.args.get("unit"), node.this
     text = value.this if isinstance(value, sge.Literal) else None
     if isinstance(unit, sge.Var) and text is not None:
         text = f"{text} {unit.name}"
-    # `INTERVAL '1 month 2 days'`: integers, each with a unit.
     pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
     rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
     units = [u.removesuffix("s") for _, u in pairs]
@@ -231,11 +241,7 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
             f"unit ({', '.join(_INTERVAL_UNITS)})",
             construct="INTERVAL",
         )
-    parts = (0, 0)
-    for (n, _), u in zip(pairs, units, strict=True):
-        months, micros = _INTERVAL_UNITS[u]
-        parts = (parts[0] + int(n) * months, parts[1] + int(n) * micros)
-    return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
+    return [(int(n), u) for (n, _), u in zip(pairs, units, strict=True)]
 
 
 _DAY = 86_400_000_000

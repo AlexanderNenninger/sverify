@@ -254,8 +254,10 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
             "use days or less",
             construct="WINDOW FRAME",
         )
-    written = f"{value.this.name} {value.unit.name if value.unit else ''}".lower()
-    if key.is_timestamp() and key.timezone is not None and ("day" in written or "week" in written):
+    from sverify.sql_lift.temporal import interval_terms  # temporal imports _base
+
+    days = any(n and u in ("day", "week") for n, u in interval_terms(value))
+    if key.is_timestamp() and key.timezone is not None and days:
         # DuckDB adds a day in the session's time zone, which a daylight
         # saving change makes 23 or 25 hours; hours and smaller units are
         # exact (#4351, L23).
