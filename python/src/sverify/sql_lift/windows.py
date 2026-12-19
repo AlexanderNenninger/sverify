@@ -143,9 +143,26 @@ def _bool_json(lf: _Lift, e: E) -> Json:
     return lf.to(e, dt.boolean).json
 
 
+def _own(nodes: Sequence[sge.Expression | None], kind: type[sge.Expression]) -> list[Any]:
+    """The `kind` nodes in `nodes`, in order: the query's own, not those of
+    its subqueries (#4351, L12: a scalar subquery's `UNNEST` is not one of
+    the outer SELECT's)."""
+
+    def nested(x: sge.Expression, top: sge.Expression) -> bool:
+        return x is not top and isinstance(x, sge.Subquery | sge.Select)
+
+    return [
+        x
+        for n in nodes
+        if n is not None
+        for x in n.walk(prune=lambda x, n=n: nested(x, n))
+        if isinstance(x, kind)
+    ]
+
+
 def _explodes(parts: list[sge.Expression | None]) -> list[sge.Explode]:
     """The `UNNEST`s of the select list (SQLGlot's `Explode`)."""
-    return [x for p in parts if p is not None for x in p.find_all(sge.Explode)]
+    return _own(parts, sge.Explode)
 
 
 def _numbered(rel: Json, n: int) -> Json:
@@ -287,23 +304,10 @@ def _windows(nodes: list[sge.Expression | None]) -> list[sge.Window]:
     """The window functions in `nodes`, each once, in order; not those of
     subqueries."""
     found: list[sge.Window] = []
-    for n in nodes:
-        if n is None:
-            continue
-        for w in n.find_all(sge.Window):
-            nested = any(isinstance(p, sge.Subquery | sge.Select) for p in _parents(w, n))
-            if not nested and w not in found:
-                found.append(w)
+    for w in _own(nodes, sge.Window):
+        if w not in found:
+            found.append(w)
     return found
-
-
-def _parents(node: Any, top: Any) -> list[Any]:
-    out: list[Any] = []
-    p = node.parent
-    while p is not None and p is not top:
-        out.append(p)
-        p = p.parent
-    return out
 
 
 def _aggregates(nodes: list[sge.Expression | None]) -> list[sge.Expression]:

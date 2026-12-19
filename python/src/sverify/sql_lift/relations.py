@@ -34,7 +34,7 @@ from sverify.sql_lift.toolkit import (
     fn,
     register,
 )
-from sverify.sql_lift.windows import _numbered
+from sverify.sql_lift.windows import _numbered, _own
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:
@@ -290,7 +290,7 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
     def node(n: sge.Expr) -> sge.Expr:
         if not isinstance(n, sge.Select):
             return n
-        explodes = [x for e in n.expressions for x in e.find_all(sge.Explode)]
+        explodes = _own(n.expressions, sge.Explode)
         if not explodes or not all(isinstance(x.this, sge.Array) for x in explodes):
             return n
         if any(x.args.get("expressions") for x in explodes):
@@ -327,7 +327,7 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
         branches = []
         for i in range(size):
             b = n.copy()
-            for x in list(b.find_all(sge.Explode)):
+            for x in _own(b.expressions, sge.Explode):
                 x.replace(x.this.expressions[i].copy())
             branches.append(b)
         out: sge.Expression = branches[0]
@@ -482,12 +482,6 @@ def _series(tree: sge.Expr) -> sge.Expr:
         else:
             return n
         name = "range" if series.args.get("is_end_exclusive") else "generate_series"
-        if n.args.get("sample"):
-            raise SqlUnsupported(
-                f"{name} with TABLESAMPLE is not supported",
-                hint="sample the input before sverify reads it; write this step in Ibis",
-                construct=f"function {name}",
-            )
         start, end = _constant(series.args["start"]), _constant(series.args["end"])
         step_node = series.args.get("step")
         if start is None or end is None:
@@ -584,20 +578,31 @@ JOIN_METHODS["ASOF"] = _asof
 
 def _group_all(tree: sge.Expr) -> sge.Expr:
     """`GROUP BY ALL` (#1991): DuckDB groups by the select items that hold no
-    aggregate; none left is one group for the whole input. A select item with
-    a window function is refused: DuckDB's reading of it is not probed."""
+    aggregate and read a column of the query; none left is one group for the
+    whole input. A constant is no key (#4351, L16: `SELECT 1, count(*)` keeps
+    its row on an empty input), and an item whose only columns are a
+    subquery's is refused, since a correlated one is a key. A select item
+    with a window function is refused: DuckDB's reading of it is not probed."""
     for sel in list(tree.find_all(sge.Select)):
         group = sel.args.get("group")
         if group is None or not group.args.get("all"):
             continue
-        keys: list[sge.Expression] = []
+        keys: list[sge.Expr] = []
         for item in sel.expressions:
             if item.find(sge.Window):
                 raise SqlUnsupported(
                     "GROUP BY ALL with a window function in the SELECT", construct="GROUP BY ALL"
                 )
-            if not item.find(sge.AggFunc):
+            if item.find(sge.AggFunc):
+                continue
+            if isinstance(item, sge.Star) or _own([item], sge.Column):
                 keys.append(item.unalias().copy())
+            elif item.find(sge.Subquery):
+                raise SqlUnsupported(
+                    "GROUP BY ALL with a subquery in the SELECT",
+                    hint="list the grouping keys",
+                    construct="GROUP BY ALL",
+                )
         sel.set("group", sge.Group(expressions=keys) if keys else None)
     return tree
 
