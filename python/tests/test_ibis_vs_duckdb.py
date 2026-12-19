@@ -212,10 +212,7 @@ def _bag(rows: list[tuple]) -> list[tuple]:
 @pytest.mark.parametrize("seed", range(CASES))
 def test_the_ibis_frontend_gives_ibis_on_duckdbs_values(seed):
     rng = random.Random(seed)
-    try:
-        expr = _shape(rng)
-    except Exception:  # noqa: BLE001 - Ibis itself refuses the combination
-        pytest.skip("Ibis builds no such expression")
+    expr = _shape(rng)  # builds for every seed: a failure here is a regression
     data = _table(random.Random(10_000 + seed))
     # The reference first: where it gives a value, Ibis on DuckDB must give it too.
     try:
