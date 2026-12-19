@@ -28,7 +28,9 @@ entry's `issue`; `--check` exits 1 on an outcome that changed or an entry
 waiting on a closed issue (asked of `gh`, skipped without it), which CI
 turns into a warning. Either exits 2 on an `unsound` entry, read from the
 fresh run, never from a ledger, so re-recording cannot hide it: CI fails on
-it, since a wrong proof is a correctness bug.
+it, since a wrong proof is a correctness bug. Either exits 3 when a project
+crashed (`unextracted` reads `crashed: …`), whose proofs went unchecked; CI
+fails on that too.
 
 `--jobs N` builds and checks N projects at once, each in a process of its
 own, the suites' projects and the packages' alike; CI runs four.
@@ -155,7 +157,9 @@ def _clone(source: Source) -> Path:
         )
     head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     if head.stdout.strip() != source.commit:
-        raise SystemExit(f"{source.name}: {clone} is at {head.stdout.strip()}, not {source.commit}")
+        raise ReplayError(
+            f"{source.name}: {clone} is at {head.stdout.strip()}, not {source.commit}"
+        )
     return clone
 
 
@@ -180,7 +184,15 @@ def extract(source: Source, dest: Path) -> Path:
 
 
 class DbtRefused(ValueError):
-    """dbt writes no manifest for the project: it does not parse or compile."""
+    """dbt writes no manifest, or no run results, for the project: it does not
+    parse or compile, or its build stops before it runs a node."""
+
+
+class ReplayError(RuntimeError):
+    """The replay itself cannot run (a source at the wrong commit or version).
+    An ordinary exception, so its traceback fails CI's crash gate: a
+    `SystemExit` with a message ends the process with exit 1, which CI reads as
+    drift."""
 
 
 def _dbt(project: Path, *args: str, source: Source | None = None, quiet: bool = False) -> str:
@@ -277,11 +289,16 @@ def _replay(project: Path, source: Source | None = None, quiet: bool = False) ->
     out = _dbt(project, "build", source=source, quiet=quiet)
     if not (project / "target" / "manifest.json").exists():
         raise DbtRefused(f"dbt refuses the project: {dbt_error(out, project)}")
-    statuses = _statuses(project / "target" / "run_results.json")
+    results = project / "target" / "run_results.json"
+    if not results.exists():
+        # A build that stopped before it ran a node: every test would read
+        # "not run", and no proof could be checked against dbt.
+        raise DbtRefused(f"dbt build wrote no run results: {dbt_error(out, project)}")
+    statuses, messages = _statuses(results)
     _dbt(project, "docs", "generate", "--no-compile", source=source, quiet=quiet)
     proj = load(project)
     result = check(proj, counterexamples=0)
-    return _records(proj, result, statuses)
+    return _records(proj, result, statuses, messages)
 
 
 def _run_suite(source: Source, pool: Executor) -> dict[str, Any]:
@@ -295,7 +312,7 @@ def _run_suite(source: Source, pool: Executor) -> dict[str, Any]:
     if source.kind == "suite":
         installed = importlib.metadata.version(source.name)
         if installed != source.tag:
-            raise SystemExit(f"{source.name} {installed} is installed, not {source.tag}")
+            raise ReplayError(f"{source.name} {installed} is installed, not {source.tag}")
         package = source.project
         roots = [(Path(importlib.import_module(package).__path__[0]), package)]
     else:
@@ -359,15 +376,22 @@ def _packages(lock: Path) -> list[str]:
     return sorted(f"{e['package']}@{e['version']}" for e in entries if "package" in e)
 
 
-def _statuses(path: Path) -> dict[str, str]:
-    if not path.exists():
-        return {}
-    return {
-        r["unique_id"]: r["status"] for r in json.loads(path.read_text(encoding="utf-8"))["results"]
-    }
+def _statuses(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """The status and the message of each node in dbt's `run_results.json`."""
+    results = json.loads(path.read_text(encoding="utf-8"))["results"]
+    return (
+        {r["unique_id"]: r["status"] for r in results},
+        {r["unique_id"]: r.get("message") or "" for r in results},
+    )
 
 
-def _records(proj: Any, result: Any, statuses: dict[str, str]) -> dict[str, Any]:
+#: A message that blames a constraint: dbt's own, or the database's.
+_CONSTRAINT_FAILED = re.compile(r"constraint|duplicate key", re.I)
+
+
+def _records(
+    proj: Any, result: Any, statuses: dict[str, str], messages: dict[str, str] | None = None
+) -> dict[str, Any]:
     checked = {t.test: (t, m) for m in result.models for t in m.tests if t.test}
     refused = {m.unique_id: m.refused for m in result.models if m.refused}
     out = {}
@@ -414,10 +438,15 @@ def _records(proj: Any, result: Any, statuses: dict[str, str]) -> dict[str, Any]
                 if c.why:
                     rec["why"] = normalize(c.why)
             rec["dbt"] = statuses.get(m.unique_id, "not run")
-            if rec["outcome"] == "proved" and rec["dbt"] in ("error", "fail"):
+            if (
+                rec["outcome"] == "proved"
+                and rec["dbt"] in ("error", "fail")
+                and _CONSTRAINT_FAILED.search((messages or {}).get(m.unique_id, ""))
+            ):
                 # dbt's build of a model enforces its contract: a build that
-                # fails is a contract its data breaks, which the proof says
-                # cannot happen.
+                # fails on a constraint is a contract its data breaks, which the
+                # proof says cannot happen. Any other error (a timeout, a
+                # missing relation, a SQL error) says nothing about the proof.
                 rec["unsound"] = True
             out[f"{m.unique_id.split('.', 2)[-1]}::{c.label}"] = rec
     return out
@@ -552,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
         runs = [run(SOURCES[name]) for name in args.sources]
     found = []
     unsound = []
+    crashed = []
     for name, ran in zip(args.sources, runs, strict=True):
         source = SOURCES[name]
         fresh = ledger(source, ran)
@@ -561,6 +591,11 @@ def main(argv: list[str] | None = None) -> int:
         found += [f"{name}: {c}" for c in changes(fresh, stored)]
         unsound += [
             f"{name}: {k}: {r['test']}" for k, r in fresh["results"].items() if r.get("unsound")
+        ]
+        crashed += [
+            f"{name}: {k}: {why}"
+            for k, why in fresh.get("unextracted", {}).items()
+            if why.startswith("crashed:")
         ]
         if args.write:
             LEDGERS.mkdir(parents=True, exist_ok=True)
@@ -577,6 +612,13 @@ def main(argv: list[str] | None = None) -> int:
     if unsound:
         print("unsound, a proof dbt's own run contradicts:", *unsound, sep="\n  ", file=sys.stderr)
         return 2
+    if crashed:
+        # A sverify-dbt bug: the project's proofs went unchecked, and its
+        # records are gone from the ledger.
+        print(
+            "crashed, a project the replay could not check:", *crashed, sep="\n  ", file=sys.stderr
+        )
+        return 3
     if args.check and found:
         print("\n".join(found), file=sys.stderr)
         return 1
