@@ -74,8 +74,9 @@ def _(mo):
 
     ## 1. Check the file before it merges
 
-    A pipeline lives in a file. The `sverify` command proves every
-    transform and node in the file without running anything. A CI job or a
+    A pipeline lives in a file. The `sverify` command imports the file, so
+    its module-level code runs, and proves each node the file builds and
+    each transform that declares its input `schemas=`. A CI job or a
     pre-commit hook can then stop a change before it merges. This file
     computes each payment's price per unit:
     """)
@@ -194,8 +195,8 @@ def _(project, sys):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    `assert_engines_agree(node, data)` runs the same rows on every installed
-    engine. `cases(node)` draws inputs that meet the preconditions, for
+    `assert_engines_agree(node, data)` runs the same rows on each local
+    engine you have installed. `cases(node)` draws inputs that meet the preconditions, for
     Hypothesis
     ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-production.md#testing-with-pytest)).
 
@@ -389,8 +390,8 @@ def _(lake, mo, payments_at, rollup, sv, write_deltalake):
 def _(mo):
     mo.md(r"""
     Nothing was applied, so the closed hour finance reported on stays as it
-    was. The alert names the row, the watermark and the promise the row
-    broke. In the morning, whoever is on call decides whether the source or
+    was. The message names the number of late rows, the watermark and the
+    promise they broke, and `rows` on the exception holds the rows. In the morning, whoever is on call decides whether the source or
     the promise is wrong.
 
     ## What you got

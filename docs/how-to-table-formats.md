@@ -103,7 +103,7 @@ for engine in ENGINES:  # the same rows on DuckDB and Polars
 
 `sverify.io` reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg)
 tables. A table format plays four roles: a change source, a source of
-preconditions, proved file pruning (Delta only), and a sink that carries
+preconditions, proved file pruning, and a sink that carries
 the contract.
 
 ### Reading a table as a change source
@@ -119,9 +119,11 @@ commits nothing, so a retry never applies a batch twice, and a failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 
-Where the history is gone (CDF off, files vacuumed, row-level deletes in
-Iceberg), sverify diffs the data files that changed, and the report says
-so. `refresh(audit=True)` also compares the batch with the new snapshot and
+Where the history is gone, the report says so. For Iceberg (row-level
+deletes, overwrites) sverify diffs the data files that changed. For Delta
+(CDF off, files vacuumed) it reads the whole snapshot at the new version,
+diffs it against the stored state, and recomputes the nodes that read the
+table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and
 each node with a recompute, each before its own commit (`AuditError`).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3,
@@ -136,9 +138,14 @@ Otherwise sverify reads the snapshot into Arrow in the Python process, so
 size that process for the table. That happens for a Delta table with a
 reader feature the engines don't read, deletion vectors on S3, or column
 mapping over nested columns; for an Iceberg table with partition fields, a
-name mapping or a non-Parquet file; and for an engine that doesn't reach the
-files' store, such as a Spark session that doesn't share the driver's
-filesystem ([incremental.py, `_native`](../python/src/sverify/incremental.py)).
+name mapping or a non-Parquet file; and for a Spark session that shares the driver's
+filesystem, where the table has a `where` or the session lacks a Parquet
+setting the read needs
+([incremental.py, `_native`](../python/src/sverify/incremental.py)). A Spark
+Connect or cluster session that doesn't share the driver's filesystem has no
+such fallback: it reads a table without a `where` itself, and refuses a
+table with a `where`, or with many deleted positions, since the driver's
+files are out of its reach.
 
 A Delta table's partition values come from its log. Its column mapping by
 name or by id is followed, so a renamed column is found. Iceberg files are
@@ -195,10 +202,11 @@ nothing and leaves the others in use. A precondition then checked on the
 data names it, as in `checked on data; unread: card_last4 ~
 '^[0-9]{4}$' (Delta constraint)`.
 
-### Pruning Delta files with a proof
+### Pruning files with a proof
 
-`DeltaSource(uri, where="amount * 2 > 100")` reads only the rows on which
-the condition is TRUE. It skips a file only if the checker proves from the
+`DeltaSource(uri, where="amount * 2 > 100")` and
+`IcebergSource(catalog, identifier, where=...)` read only the rows on which
+the condition is TRUE. They skip a file only if the checker proves from the
 file's statistics that the condition is TRUE on none of its rows. That
 covers conditions the readers' own statistics pushdown doesn't, such as
 arithmetic on a column. Changes are filtered the same way, and the
@@ -250,7 +258,10 @@ report names the change. The data fits when the change adds columns or
 widens types whose values still fit. Otherwise the nodes reading the source
 are planned again and recomputed. A node with a contract is the exception,
 since its proof was for the old schema: `refresh` then raises `SchemaError`
-and changes nothing.
+and changes nothing. A source with a declared `schema=` is stricter: any
+difference from it, an added column included, raises `SchemaError` on every
+refresh, and a column declared NOT NULL that the table allows to be NULL
+raises too.
 
 ## Using tables outside a table format
 
