@@ -1216,8 +1216,7 @@ class Report:
             print(report.to_sql("snowflake"))
             ```
         """
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        from sverify.engine import write_sql
 
         internal = self._plan("write as SQL")
         if types := self._param_types():
@@ -1232,8 +1231,9 @@ class Report:
         plan = self._plan_to_run("translated", checked=optimize, engine="to_sql")
         # The checker wrote the plan with its sorts stated; a dialect that takes the
         # engine plan gets the shims where its table opens one (#2902).
-        written = writer_plan(plan, d, stated=True)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        sql = write_sql(
+            plan, d, stated=True, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         if self._context is not None:
             sql = self._bind_context(sql, d)
         reads = self._rewrite_reads() if plan != written_plan(internal) else []

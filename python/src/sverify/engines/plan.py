@@ -107,14 +107,18 @@ def to_sql(
             the dialect cannot express it.
     """
     # Every sort key states its NULL placement before the writer sees it
-    # (`stated_plan`, ruling 289 O1), and a dialect that takes the engine plan
-    # gets the checker's shims (`writer_plan`, #2902); a stated plan without an
-    # aggregate costs no checker call.
-    from sverify.engine import writer_plan
-    from sverify.sql.core import to_sql as _to_sql
+    # (`stated_plan`, ruling 289 O1), a dialect that takes the engine plan gets
+    # the checker's shims (#2902), and the dialect's refusals hold
+    # (`writer_plan`); a stated plan without an aggregate costs no checker call.
+    from sverify.engine import write_sql
 
-    plan = writer_plan(plan if isinstance(plan, str) else json.dumps(plan), dialect)
-    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows)
+    return write_sql(
+        plan if isinstance(plan, str) else json.dumps(plan),
+        dialect,
+        deterministic=deterministic,
+        finite=finite,
+        rows=rows,
+    )
 
 
 def rename_tables(plan: dict, names: dict[str, str]) -> None:
