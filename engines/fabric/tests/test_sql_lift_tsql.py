@@ -577,6 +577,9 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
         "SELECT CONCAT(s, u) AS r FROM t",
         # A variable outside the preamble ruling 396 reads.
         "DECLARE @x int = 1; SELECT a FROM t WHERE a > @x",
+        # T-SQL's WHERE reads no output alias, and `a` is both sides' (#4599).
+        "SELECT a AS z FROM t WHERE z > 0",
+        "SELECT l.a AS a FROM t l JOIN t r ON l.a = r.a WHERE a > 0",
     ],
 )
 def test_refused(query: str) -> None:

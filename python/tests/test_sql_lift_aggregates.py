@@ -140,6 +140,11 @@ def test_median_of_a_float_is_refused_as_it_interpolates():
             "SELECT amount + 1 AS amount FROM orders GROUP BY amount HAVING amount = 5",
             "both an input column and an output alias",
         ),
+        # Both sides of the join have `id`: DuckDB raises on the ambiguity (#4599).
+        (
+            "SELECT o.id AS id FROM orders o JOIN orders p ON o.id = p.id WHERE id > 0",
+            "a join's inputs may share",
+        ),
         ("SELECT stddev_samp(cost) FROM orders", "of a DECIMAL is not supported"),
         ("SELECT var_pop(customer) FROM orders", "variance of"),
         ("SELECT corr(customer, amount) FROM orders", "corr of"),
