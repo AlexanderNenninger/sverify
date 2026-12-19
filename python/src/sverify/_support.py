@@ -220,19 +220,14 @@ def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
                 base = _plan_read.base_name(name) if name is not None else None
                 if base == "sverify_raise":
                     msg = _guard_message(call)
-                    listed = [e for e, p in _engines().items() if _lists(p, msg)]
-                    if engine.lower() in _engines():
-                        runs = _guard_runs(msg, engine, ok)
-                    else:  # an engine not installed: any guard no engine lists
-                        runs = not listed
-                    if runs:
+                    if engine.lower() in _engines() and _guard_runs(msg, engine, ok):
                         continue
-                    if not listed:
-                        raise err(refusal(base, engine, window))
-                    able = [e for e in _engines() if _guard_runs(msg, e, ok)]
-                    raise err(
-                        f"{_guard_text(msg)} runs on {_listed(sorted(able))} only: "
-                        f"{engine} has no way to raise its guard ({not_yet(engine)})"
-                    )
+                    if any(_lists(p, msg) for p in _engines().values()):
+                        able = [e for e in _engines() if _guard_runs(msg, e, ok)]
+                        raise err(
+                            f"{_guard_text(msg)} runs on {_listed(sorted(able))} only: "
+                            f"{engine} has no way to raise its guard ({not_yet(engine)})"
+                        )
+                    # A guard no engine lists is a function like any other.
                 if name is not None and not ok(name, engine):
                     raise err(refusal(_plan_read.base_name(name), engine, window))

@@ -652,3 +652,17 @@ def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
             m.setattr(profiles, "plugins", lambda: found)
             m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _AcmeRuntime.modules})
             relations._backend_sql([SimpleNamespace(name="pyarrow")])
+
+
+def test_a_guard_no_engine_lists_is_checked_as_a_function_where_no_engine_is_installed() -> None:
+    """For an engine sverify has no plugin of, an unlisted guard is
+    `sverify_raise` like any function, checked by `supported` as before
+    #4278, and a guard an installed engine lists still names that engine."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    assert _support.supported("sverify_raise", "nowhere")
+    _support.check(plan, "nowhere")
