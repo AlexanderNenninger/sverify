@@ -1,8 +1,10 @@
-"""D74's rows five to ten and the cases that need none (ruling 425, #3831):
-each asserts Ibis on DuckDB, at the versions `uv.lock` pins, beside the
-frontend's value, from the cases the coverage tests' Ibis oracle skips."""
+"""D74's rows five to thirteen and the cases that need none (rulings 425, 465
+and 466): each asserts Ibis on DuckDB, at the versions `uv.lock` pins, beside
+the frontend's value. Rows five to ten come from the cases the coverage tests'
+Ibis oracle skips, rows eleven to thirteen from Codex's review."""
 
 import datetime as dt
+import decimal
 import math
 
 import ibis
@@ -129,8 +131,9 @@ def test_row_10_argmin_and_argmax_with_nulls():
 
 
 def test_epoch_seconds_agrees_under_ibis_execute():
-    """No row: Ibis's `execute` gives the integer it declares, truncated toward
-    zero, the frontend's value; only the raw SQL, `epoch(ts)`, is a double."""
+    """No row at the result: Ibis's `execute` gives the integer it declares,
+    truncated toward zero, the frontend's value. Inside an expression the raw
+    SQL, `epoch(ts)`, is a double: row 12."""
 
     def build(t):
         return t.select(x=t.ts.epoch_seconds())
@@ -164,3 +167,111 @@ def test_find_from_a_literal_start_agrees_and_another_start_is_refused():
     for start in (t.qty, -2):
         with pytest.raises(ProducerUnsupported, match="non-negative integer literal"):
             sv.verify(t.select(x=t.name.find("a", start)))
+
+
+def narrow(width: int, *values: int) -> pa.Table:
+    return pa.table({"a": pa.array(values, getattr(pa, f"int{width}")())})
+
+
+#: Each operation of row 11, on a column or an int, with an operand whose result fits the
+#: operands' width and one whose result is past it, for the width's largest value `hi`.
+NARROW_EDGES = {
+    "+": (lambda a: a + 1, lambda hi: hi - 1, lambda hi: hi),
+    "-": (lambda a: -a - 2, lambda hi: hi - 1, lambda hi: hi),
+    "*": (lambda a: a * 2, lambda hi: hi // 2, lambda hi: hi // 2 + 1),
+}
+
+
+@pytest.mark.parametrize("op", NARROW_EDGES)
+@pytest.mark.parametrize("width", [8, 16, 32])
+def test_row_11_narrow_integer_arithmetic(width, op):
+    """Ruling 465: inside the operands' width both give the value; past it and
+    inside Ibis's wider result type, Ibis on DuckDB raises at the operands' width
+    (duckdb-coerce-int-literal-width, IB-18) and the frontend gives the value. A
+    cast of an operand to the result type makes both agree."""
+    f, fits, past = NARROW_EDGES[op]
+    hi = 2 ** (width - 1) - 1
+
+    def build(t):
+        return t.select(x=f(t.a))
+
+    ok = narrow(width, fits(hi))
+    assert [r["x"] for r in ibis_on_duckdb(ok, build)] == [r["x"] for r in frontend(ok, build)]
+    over = narrow(width, past(hi))
+    with pytest.raises(Exception, match=f"Overflow in .* of INT{width} "):  # noqa: B017
+        ibis_on_duckdb(over, build)
+    (ours,) = [r["x"] for r in frontend(over, build)]
+    assert ours == f(past(hi))
+    assert abs(ours) > hi
+
+    def cast(t):
+        return t.select(x=f(t.a.cast(f(t.a).type())))
+
+    assert [r["x"] for r in ibis_on_duckdb(over, cast)] == [r["x"] for r in frontend(over, cast)]
+
+
+HALF = pa.table(
+    {
+        "ts": pa.array(
+            [
+                dt.datetime(1970, 1, 1, 0, 0, 0, 500000),
+                dt.datetime(1970, 1, 1, 0, 0, 1),
+                dt.datetime(1969, 12, 31, 23, 59, 59, 500000),
+            ],
+            pa.timestamp("us"),
+        )
+    }
+)
+
+
+def test_row_12_epoch_seconds_inside_an_expression():
+    """Ruling 466: the frontend reads the integer Ibis declares, truncated toward
+    zero; Ibis's DuckDB SQL keeps the fraction of the second (IB-19). The two
+    agree on whole seconds, and once the timestamp is truncated to seconds."""
+
+    def at(seconds):
+        return lambda t: t.filter(t.ts.epoch_seconds() == seconds)
+
+    def ts(rows):
+        return [r["ts"] for r in rows]
+
+    assert ts(ibis_on_duckdb(HALF, at(0))) == []
+    assert ts(frontend(HALF, at(0))) == [HALF["ts"][0].as_py(), HALF["ts"][2].as_py()]
+    assert ts(ibis_on_duckdb(HALF, at(1))) == ts(frontend(HALF, at(1))) == [HALF["ts"][1].as_py()]
+
+    def twice(t):
+        return t.select(x=t.ts.truncate("s").epoch_seconds() * 2)
+
+    assert [r["x"] for r in ibis_on_duckdb(HALF, twice)] == [0, 2, -2]
+    assert [r["x"] for r in frontend(HALF, twice)] == [0, 2, -2]
+
+
+def decimals(*values: str) -> pa.Table:
+    return pa.table({"d": pa.array([decimal.Decimal(v) for v in values], pa.decimal128(10, 2))})
+
+
+def test_row_13_a_decimal_mean():
+    """Ruling 466: the frontend's mean of a `decimal(10, 2)` is the exact mean at
+    six places; Ibis's DuckDB SQL has a double `AVG`, which it compares inside an
+    expression and rounds to the declared scale at the result (IB-20). The two
+    agree on a mean exact at two places, and once the mean is cast to
+    `decimal(14, 6)`; a cast to the declared type changes nothing in Ibis."""
+    thirds, exact = decimals("0", "0", "1"), decimals("0", "1", "0.5")
+
+    def above(t):
+        return t.aggregate(x=t.d.mean() > 0.333333, m=t.d.mean())
+
+    def rows(rows):
+        return [(r["x"], r["m"]) for r in rows]
+
+    assert rows(ibis_on_duckdb(thirds, above)) == [(True, decimal.Decimal("0.33"))]
+    assert rows(frontend(thirds, above)) == [(False, decimal.Decimal("0.333333"))]
+    assert rows(ibis_on_duckdb(exact, above)) == rows(frontend(exact, above)) == [(True, 0.5)]
+
+    for ty, theirs in (("decimal(10, 2)", True), ("decimal(14, 6)", False)):
+
+        def cast(t, ty=ty):
+            return t.aggregate(x=t.d.mean().cast(ty) > 0.333333)
+
+        assert [r["x"] for r in ibis_on_duckdb(thirds, cast)] == [theirs]
+        assert [r["x"] for r in frontend(thirds, cast)] == [False]
