@@ -1785,13 +1785,14 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
     return plan, c
 
 
-def _context_columns(context: Any) -> dict[str, str] | None:
-    """The context's columns and their types, as the manifest holds them."""
+def _context_columns(context: Any) -> list[list[str]] | None:
+    """The context's columns and their types, in order, as the manifest holds
+    them: pairs, since the manifest's objects keep no order."""
     import ibis
 
     if context is None:
         return None
-    return {f: str(t) for f, t in ibis.Schema.from_pyarrow(context).items()}
+    return [[f, str(t)] for f, t in ibis.Schema.from_pyarrow(context).items()]
 
 
 # -- the import ---------------------------------------------------------------
@@ -2064,7 +2065,7 @@ def context_of(manifest: Mapping[str, Any]) -> ibis.Schema | None:
     from sverify.sql_lift.surface import context_schema
 
     columns = manifest.get("context")
-    return context_schema(columns) if columns else None
+    return context_schema(dict(columns)) if columns else None
 
 
 _ROW_KINDS = ("row", "text")
@@ -2128,7 +2129,14 @@ def _request(imp: Imported, ensures: list[Json], *, keys: bool) -> Json:
     )
     # The manifest's numbers are doubles (`Struct`): whole ones go back as ints.
     request = json.loads(json.dumps(request), parse_float=_num)
-    if not keys:
+    if keys:
+        from sverify.conditions import ensures_keys
+
+        # The keys the export's own postconditions state, never the stored
+        # copy: the checker proves these positions (#4475).
+        posts = [_table_condition(e["entry"]) for e in imp.ensures if e.get("kind") != "row"]
+        request["ensures_keys"] = ensures_keys(posts, imp.plan["relations"][0]["root"]["names"])
+    else:
         # Other postconditions than the stored ones: no key, and no observation,
         # which describes the stored postconditions one by one.
         request["ensures_keys"] = []

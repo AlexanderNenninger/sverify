@@ -1222,6 +1222,17 @@ def test_a_recheck_assumes_only_the_exports_own_preconditions() -> None:
     assert not sv.Report.from_substrait(_edited(_keyed(), drop)).ensures[0].proved
 
 
+def test_a_recheck_proves_the_keys_the_export_states() -> None:
+    """#4475: a key postcondition edited to name another column is proved of
+    that column, not of the stored copy's positions."""
+
+    def rename(a: dict) -> None:
+        e = next(e for e in a["ensures"] if e.get("kind") != "row")
+        e["entry"]["fields"]["cols"], e["text"] = ["x"], "unique(x)"
+
+    assert not sv.Report.from_substrait(_edited(_keyed(), rename)).ensures[0].proved
+
+
 def test_a_recheck_proves_the_exports_own_plan() -> None:
     """#4475 X15: a plan among the stored facts doesn't stand in for the
     export's own."""

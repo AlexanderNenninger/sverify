@@ -181,6 +181,12 @@ class Unique(TableCondition):
         return Discharged(t, self._label, ON_DATA)
 
 
+def ensures_keys(ensures: Sequence[object], names: Sequence[str]) -> list[list[int]]:
+    """The output positions of each key postcondition (`unique`), in order:
+    what the checker proves of them, for `verify` and an import alike."""
+    return [_positions(c.cols, names) for c in ensures if isinstance(c, Unique)]
+
+
 def unique(*cols: str) -> Unique:
     """A key: at most one row per combination of `cols`.
 

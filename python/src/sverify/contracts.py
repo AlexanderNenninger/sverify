@@ -102,7 +102,6 @@ from sverify.conditions import (
     Inferred,
     TableCondition,
     TextFact,
-    _positions,
     condition_key,
     distinct_labels,
     expand_keys,
@@ -124,6 +123,7 @@ from sverify.conditions import References as _References
 from sverify.conditions import RowsPer as _RowsPer
 from sverify.conditions import Threshold as _Threshold
 from sverify.conditions import Unique as _Unique
+from sverify.conditions import ensures_keys as _ensures_keys
 from sverify.conditions import label as _label
 from sverify.conditions import unique as _unique
 from sverify.engine import (
@@ -1781,7 +1781,7 @@ def _prove_once(
         }
 
     keys = entries("keys")
-    ensures_keys = [_positions(c.cols, out_cols) for c in ensures if isinstance(c, _Unique)]
+    ensures_keys = _ensures_keys(ensures, out_cols)
     foreign_keys = entries("references")
     caps = {t: min(ns) for t, ns in entries("max_rows").items() if ns}
     per_key = {t: ps for t, ps in entries("rows_per").items() if ps}
