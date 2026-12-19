@@ -3757,10 +3757,13 @@ class ContractedTransform:
             if self.check_requires:
                 self._check_on_data(value, param, conds, found)
         # The report may be cached and shared by calls: this call's copy.
-        report = self.report = replace(
-            report,
-            preconditions=found or report.preconditions,
-            _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+        report = self.report = _with_upstream_choices(
+            replace(
+                report,
+                preconditions=found or report.preconditions,
+                _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+            ),
+            result,
         )
         checked: list[Condition] = []
         if not report._proved and raise_unproved:
@@ -3804,6 +3807,32 @@ class ContractedTransform:
             ),
         )
         return result
+
+
+def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
+    """`report`, proved over placeholders for its contracted inputs, with the
+    choices those inputs leave open (#4474). A placeholder is one fixed
+    table, so the body's proof says nothing of a `LIMIT` over ties upstream:
+    the result is determined only where every contracted input is. An input
+    read from a table (a stored node, a view) is data, whatever chose it."""
+    root = result.op()
+    open_ = [
+        prov.report
+        for op in root.find(lambda n: _lookup(n) is not None)
+        if op is not root
+        and not isinstance(op, ops.PhysicalTable)
+        and (prov := _lookup(op)) is not None
+        and not prov.report._exact
+    ]
+    if not open_:
+        return report
+    return replace(
+        report,
+        deterministic=report.deterministic and all(r.deterministic for r in open_),
+        _exact=False,
+        _class_places=[*report._class_places, *(p for r in open_ for p in r._class_places)],
+        _tie_places=[*report._tie_places, *(p for r in open_ for p in r._tie_places)],
+    )
 
 
 def _marked_checked(report: Report) -> Report:
