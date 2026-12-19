@@ -246,6 +246,26 @@ def test_two_keys_set_aside_every_copy():
     assert bag(node.to_arrow(), AB) == Counter({(1, 1): 1})
 
 
+def test_a_redelivered_row_with_a_column_no_view_reads_keeps_the_row(tmp_path):
+    """#4297: no view reads `customer`, so the store would leave it out; the
+    row delivered again must still count as identical to the one held."""
+    wide = pa.schema([("id", pa.int64()), ("customer", pa.string()), ("amount", pa.int64())])
+
+    def row(customer):
+        return pa.Table.from_pylist([{"id": 2, "customer": customer, "amount": 5}], wide)
+
+    path = str(tmp_path / "orders")
+    write_deltalake(path, row("bob"), configuration={"delta.enableChangeDataFeed": "true"})
+    node = DeltaSource(path, name="orders").pipe(make())
+    node.refresh()
+    write_deltalake(path, row("bob"), mode="append")
+    node.refresh()
+    assert bag(node.to_arrow()) == Counter({(2, 5): 1})
+    write_deltalake(path, row("eve"), mode="append")
+    node.refresh()
+    assert node.to_arrow().num_rows == 0
+
+
 # -- the default, and which policy holds ------------------------------------------
 
 
