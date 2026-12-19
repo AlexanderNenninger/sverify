@@ -15,6 +15,7 @@ import ibis
 import pyarrow as pa
 import pytest
 
+import sverify as sv
 from sverify._checker import run_checker
 from sverify._context import CONTEXT
 from sverify.engine import connect, put_table, substrait_json
@@ -132,3 +133,13 @@ def test_a_key_by_name_is_refused(field, value):
     code, _, err = run_checker(("--contract",), json.dumps(contract))
     assert code == 1, err
     assert "not a list of column positions" in err
+
+
+def test_a_virtual_table_read_twice_is_no_difference():
+    """The parser keys a virtual table by its rows and merges the schemas of its
+    reads, so a union of one memtable with itself is checked (#4475)."""
+    t = ibis.memtable({"x": [0, 1]})
+    chain = t.mutate(k=ibis.literal(0, type="int64")).union(
+        t.mutate(k=ibis.literal(1, type="int64")), distinct=False
+    )
+    sv.verify(chain, on_inferred="warn")
