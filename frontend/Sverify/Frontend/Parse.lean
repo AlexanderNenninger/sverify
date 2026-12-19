@@ -2301,10 +2301,16 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
           pure (.un (.ftod s) e)
         | _ => throw s!"unsupported cast from {repr k} to DECIMAL({p}, {s})"
       return .un (.decimal p s) e'
+    -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
+    -- which changes nothing. Checked before a decimal's cast to a double (#4440).
+    let ty ← field c "type"
+    if (ty.getObjVal? "fp32").toOption.isSome then
+      if k == .float && argBits bits input e == 32 then return e
+      throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     if let .dec p₀ s₀ := k then
       match target with
       | .int =>
-        let bits := intBits (← field c "type")
+        let bits := intBits ty
         -- A `DECIMAL(p, s)` with `p - s ≤ 18` integer digits always fits a `BIGINT`.
         if bits == 64 && p₀ - s₀ ≤ 18 then return .un (.dtrunc s₀) e
         if orNull then throw "TRY_CAST of a DECIMAL to an integer is not supported yet"
@@ -2316,14 +2322,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A duration (`ts - ts`) compared with an interval compares as
     -- microseconds; comparisons with intervals of days or months are refused
     -- (`calendarInterval`), so the order is the duration's.
-    let ty ← field c "type"
     if k == .time && ["intervalDayToSecond", "intervalCompound"].any
         fun t => (ty.getObjVal? t).toOption.isSome then return e
-    -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
-    -- which changes nothing.
-    if (ty.getObjVal? "fp32").toOption.isSome then
-      if k == .float && argBits bits input e == 32 then return e
-      throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     -- A boolean is 1 or 0, and NULL stays NULL (#1911); a narrower integer
     -- keeps its width through a `narrow` mark, as a projected constant does.
     if k == .bool && (target == .int || target == .float) then
