@@ -537,6 +537,13 @@ def _join_chain(op: Any) -> Json:
     for link in op.rest:
         right = rel(link.table.parent)
         if link.how == "cross":
+            if link.predicates:
+                # `join(how="cross")` keeps them, and Ibis's DuckDB SQL fails on
+                # them (#4352, M30): a product without them is another query.
+                raise ProducerUnsupported(
+                    "a cross join with predicates; join with how='inner' instead",
+                    construct="JOIN",
+                )
             current = {"cross": {"left": current, "right": right}}
             offsets[link.table] = width
             width += len(link.table.schema)
