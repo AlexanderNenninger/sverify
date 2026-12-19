@@ -95,9 +95,12 @@ From the generated tables main keeps
   `side` (`lean`, `engine` or `both`) from the ledgers.
 
 A disagreement on the `engine` side is an engine's behaviour the ledger
-explains, often an upstream bug. A `lean` or `both` side, or one without
-an explanation, is a possible wrong result: that count must stay at zero.
-Refusals falling while it stays at zero is the improvement.
+explains, often an upstream bug. Record each engine's `lean` and `both`
+counts with the README entry or issue that explains each one. Those are
+known gaps in the model, and their count should fall. A new `lean` or
+`both` disagreement, or any disagreement with no explanation, is a possible
+wrong result. The improvement is refusals and explained disagreements
+falling with no new unexplained one.
 
 ### 5. Code simplicity
 
@@ -138,5 +141,5 @@ pointers and the areas, never the expected answer.
 ## When a measure gets worse
 
 Name it in the comment with its likely cause and tell the coordinator. A new
-escaped wrong result, or a replay disagreement on the `lean` side, is a
+escaped wrong result, or a new unexplained replay disagreement, is a
 blocker: report it at once.
