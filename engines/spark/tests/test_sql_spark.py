@@ -510,3 +510,12 @@ def test_a_wide_union_all_is_a_balanced_tree_of_narrow_ones():
     flat = re.split(r"[()]", sql)
     assert max(part.count("UNION ALL") for part in flat) < SparkDialect.union_width
     assert d.union_all(*branches[:3]) == " UNION ALL ".join(branches[:3])
+
+
+def test_a_count_beside_a_distinct_sum_of_one_column_runs(spark):
+    """Measures of one argument share its column, which the DISTINCT step
+    carries once (#4492, Y23): Spark found it twice, ambiguous."""
+    con = connect()
+    con.create("t", pa.schema([("x", pa.int64())]), [(1,), (1,), (2,)])
+    plan = written_plan(substrait_json(con, "SELECT COUNT(x) AS c, SUM(DISTINCT x) AS s FROM t"))
+    assert run_plan(con, plan, spark).to_pylist() == [{"c": 3, "s": 3}]

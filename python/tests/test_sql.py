@@ -1118,3 +1118,13 @@ def test_an_engine_runs_the_approx_marked_plan_as_the_unmarked_one(engine):
         put_table(con, name, t)
     got = run_plan(con, json.dumps(marked(plan)), engine)
     assert got.to_pylist() == run_plan(con, json.dumps(plan), engine).to_pylist()
+
+
+def test_a_top_n_root_reads_only_the_columns_it_keeps():
+    """Under `rows="multiset"` a sorted top-N at the root selects only the
+    columns its pruned input has, and the keys it sorts by (#4492, Y22)."""
+    t = ibis.table({"a": "int64", "b": "int64", "c": "int64"}, name="t")
+    plan = json.loads(to_substrait_json(t.order_by("b").limit(1).select("a")))
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 2, 3), (4, 1, 6)) v(a, b, c)")
+    assert con.execute(to_sql(plan, DUCKDB, rows="multiset")).fetchall() == [(4,)]

@@ -739,3 +739,21 @@ def test_real_snowflake_matches_lean():
         finally:
             if schema:
                 cur.execute(f'DROP SCHEMA IF EXISTS "{schema}"')
+
+
+def test_a_variance_beside_a_distinct_sum_reads_defined_columns():
+    """A `VAR_*`'s shifted values are carried past the step that marks a
+    DISTINCT measure's first rows (#4492, Y24): every column the Snowflake
+    query reads is defined."""
+    from sqlglot.errors import OptimizeError
+    from sqlglot.optimizer.qualify import qualify
+
+    con = sv.connect()
+    con.create("t", ibis.schema({"x": "float64", "i": "int64"}), [])
+    plan = json.loads(substrait_json(con, "SELECT VAR_POP(x) AS v, SUM(DISTINCT i) AS s FROM t"))
+    sql = to_sql(plan, SNOWFLAKE)
+    schema: dict[str, object] = {'"t"': {'"x"': "DOUBLE", '"i"': "BIGINT"}}
+    try:
+        qualify(sqlglot.parse_one(sql, read="snowflake"), schema=schema, dialect="snowflake")
+    except OptimizeError as e:
+        pytest.fail(f"{e}\n{sql}")
