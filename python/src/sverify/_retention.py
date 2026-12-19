@@ -28,7 +28,6 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -65,6 +64,21 @@ _UNITS = {
 _NOT_ROW_LOCAL = (ops.WindowFunction, ops.Reduction, ops.Subquery)
 
 
+def _back(latest: Any, *spans: timedelta) -> Any:
+    """`latest` less `spans`, or None where that falls before the calendar's
+    first day: no row lies before it, so nothing is late and no bucket is final.
+    Watermarks are computed after a sink's commit, which must not raise there
+    (#4322)."""
+    if latest is None:
+        return None
+    try:
+        for d in spans:
+            latest = latest - d
+    except OverflowError:
+        return None
+    return latest
+
+
 @dataclass(frozen=True)
 class Retention:
     """How a view retires its final buckets: its column `column` is the
@@ -84,15 +98,16 @@ class Retention:
     @property
     def bound(self) -> int:
         """At most this many buckets are open: `⌈lateness / width⌉ + 1`."""
-        return math.ceil(self.lateness / self.width) + 1
+        # `timedelta // timedelta` is exact; `/` rounds through a float (#4322).
+        return -(-self.lateness // self.width) + 1
 
     def watermark(self, latest: Any) -> Any:
         """The watermark when the largest `ts` seen is `latest` (None: no row
-        yet, no watermark)."""
-        return None if latest is None else latest - self.lateness
+        yet, or one before the calendar's first day: no watermark)."""
+        return _back(latest, self.lateness)
 
     def _cutoff(self, latest: Any) -> Any:
-        return None if latest is None else latest - self.lateness - self.width
+        return _back(latest, self.lateness, self.width)
 
     def cutoff(self, latest: Any) -> Any:
         """The last bucket start that is final: a bucket starting at `b` is
@@ -341,7 +356,7 @@ def check_batch(
     rows expired; and the largest `ts` seen after the batch."""
     inserted, deleted = rows_of(positive(change)), rows_of(negative(change))
     nulls = inserted.column(cond.col).null_count + deleted.column(cond.col).null_count
-    watermark = None if latest is None else latest - cond.lateness
+    watermark = _back(latest, cond.lateness)
     late = open_ = expired = 0
     if watermark is not None:
         late = _before(inserted, cond.col, watermark)

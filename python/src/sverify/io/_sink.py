@@ -518,7 +518,7 @@ class Sink:
             # that state, as a restarted job finds it. Write on from there.
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
-        other = done is not None and bool(other_tables(done, contract))
+        other = done is not None and bool(other_tables(done, contract, _snapshot_sources(view)))
         if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract)
         if done is not None and (
@@ -547,7 +547,12 @@ class Sink:
             same = done.sources == contract.sources or _same_contents(view, done, contract)
             self._written = view.serial if same else None
             self._synced = _state_key(done) if self._written is not None else None
-            self._keep(view, contract, None)
+            if same:
+                self._keep(view, contract, None)
+            elif self._kept is not None:
+                # Another writer's rows, which this process cannot read: its
+                # own would be older ones (#4322).
+                self._kept.ahead(self.location)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
@@ -594,7 +599,9 @@ class Sink:
         """Hand the written state to the nodes reading the stored node, when
         they read it from this process."""
         kept = self._kept
-        if kept is None or (kept.table is not None and kept.epoch == contract.epoch):
+        if kept is None or (
+            kept.table is not None and kept.other is None and kept.epoch == contract.epoch
+        ):
             return
         table = view.con._arrow[view.name]
         before = kept.table
@@ -878,19 +885,24 @@ def _align(view: IncrementalView, done: Contract, contract: Contract) -> Contrac
     this process's: two processes number their reads independently, so an
     equal or higher version says nothing about which contents are newer
     (#965). The renumbered version changes nothing (`Source._above`); the
-    contract to write is then above `done`'s."""
+    contract to write is then above `done`'s. Where `done` records the same
+    contents at a higher version, the process takes that version, as
+    `RefreshSnap.next`'s skip does (ruling 470, #4322); a lower one it keeps,
+    since the source's change log is numbered for every reader."""
     moved = False
     versions = view.pipeline.versions
     for t, src in _snapshot_sources(view).items():
         theirs, ours = done.sources.get(t), contract.sources.get(t)
         if theirs is None or ours is None or theirs < ours:
             continue
-        if done.digests.get(t) == contract.digests.get(t):
+        digest = contract.digests.get(t)
+        same = digest is not None and digest == done.digests.get(t)
+        if same and theirs == ours:
             continue
         st = src._state
         if st is None or st.version != ours or versions.get(t) != ours:
             continue
-        src._above(theirs)
+        src._above(theirs - 1 if same else theirs)
         versions[t] = st.version
         moved = True
     return view_contract_record(view) if moved else contract
@@ -913,12 +925,15 @@ class _Kept:
         """The epoch of the state it holds."""
         self.table: pa.Table | None = None
         self.log: ChangeLog[_Write] = ChangeLog(KEEP)
+        self.other: str | None = None
+        """Where another writer's rows are, ahead of this process's: read
+        from nowhere until this process writes again."""
 
     def put(self, epoch: int, table: pa.Table, change: tuple[pa.Table, pa.Table] | None) -> None:
         """The next version: `table`, which `change` (inserts, deletes) made
         from the last, or which replaces it (None)."""
         self.version += 1
-        self.epoch, self.table = epoch, table
+        self.epoch, self.table, self.other = epoch, table, None
         if change is None:
             self.log.reset(self.version)
         else:
@@ -936,7 +951,18 @@ class _Kept:
             self.version = version + 1
             self.log.add(self.version, _Write(None, None))
 
+    def ahead(self, location: str) -> None:
+        """Another writer committed newer rows to `location` than this
+        process computed: the nodes reading this one have no rows to read."""
+        self.other = location
+
     def _table(self) -> pa.Table:
+        if self.other is not None:
+            raise RuntimeError(
+                f"{self.name}: another writer is ahead of this process in {self.other}, "
+                "and the sink has no reader for its rows (`Sink.source`); "
+                "refresh the node again once its sources reach that writer's versions"
+            )
         if self.table is None:
             raise RuntimeError(f"{self.name} has not been written yet")
         return self.table

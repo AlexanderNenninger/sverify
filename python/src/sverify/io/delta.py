@@ -57,7 +57,7 @@ from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
-from sverify._weighted import WEIGHT, expanded, rows_of
+from sverify._weighted import WEIGHT, expanded, fresh, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
 from sverify.io._common import (
@@ -1582,24 +1582,25 @@ class DeltaSink(_TableSink[DeltaTable]):
     ) -> tuple[int, int]:
         """Replace every row whose multiplicity `change` changed (a weighted
         table) with its copies in the view's `state`, in one commit."""
-        changed = _multiplicities(change, state, runtime=runtime)
+        changed, old_, new_ = _multiplicities(change, state, runtime=runtime)
         if not changed.num_rows:
             # Commit the record alone, as the native path does (#3756).
             dt.create_write_transaction(
                 [], mode="append", schema=dt.schema(), commit_properties=commit
             )
             return 0, 0
-        n_old, n_new = changed.column(_OLD), changed.column(_NEW)
-        rows = rows_of(changed.drop_columns([_OLD, _NEW]))
+        n_old, n_new = changed.column(old_), changed.column(new_)
+        rows = rows_of(changed.drop_columns([old_, new_]))
         gone = rows.filter(pc.call_function("greater", [n_old, 0]))
         came = expanded(rows.append_column(WEIGHT, n_new))
         nullable = pa.schema([f.with_nullable(True) for f in schema])
+        op = fresh(OP, schema.names)
         source = pa.concat_tables(
             [
                 t.rename_columns(schema.names)
                 .cast(nullable)
-                .append_column(OP, pa.repeat(pa.scalar(op), t.num_rows))
-                for t, op in ((gone, "d"), (came, "i"))
+                .append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
+                for t, kind in ((gone, "d"), (came, "i"))
             ]
         )
         names = schema.names
@@ -1607,13 +1608,13 @@ class DeltaSink(_TableSink[DeltaTable]):
         (
             dt.merge(
                 source,
-                predicate=f"(s.{q(OP)} = 'd') AND {same}",
+                predicate=f"(s.{q(op)} = 'd') AND {same}",
                 source_alias="s",
                 target_alias="t",
                 commit_properties=commit,
             )
             .when_matched_delete()
-            .when_not_matched_insert_all(predicate=f"s.{q(OP)} = 'i'", except_cols=[OP])
+            .when_not_matched_insert_all(predicate=f"s.{q(op)} = 'i'", except_cols=[op])
             .execute()
         )
         total = [pc.call_function("sum", [n]).as_py() for n in (n_new, n_old)]
@@ -1651,13 +1652,18 @@ def _native_metrics(
     return out
 
 
-def _multiplicities(change: pa.Table, state: pa.Table | Native, *, runtime: Runtime) -> pa.Table:
+def _multiplicities(
+    change: pa.Table, state: pa.Table | Native, *, runtime: Runtime
+) -> tuple[pa.Table, str, str]:
     """The rows `change` (a weighted table) changes, with their number of
-    copies before (`_OLD`) and after it (`_NEW`, their weight in the view's
-    `state`), and the difference (`WEIGHT`)."""
+    copies before and after it (their weight in the view's `state`), and the
+    difference (`WEIGHT`); and the names of the two counts, which no column of
+    the rows has (#4322)."""
     w = change.column(WEIGHT).combine_chunks()
     new = runtime.weights_in(state, change)
     old = pc.call_function("subtract", [new, w])
-    return (
-        rows_of(change).append_column(_OLD, old).append_column(_NEW, new).append_column(WEIGHT, w)
-    )
+    rows = rows_of(change)
+    old_ = fresh(_OLD, rows.column_names)
+    new_ = fresh(_NEW, [*rows.column_names, old_])
+    out = rows.append_column(old_, old).append_column(new_, new).append_column(WEIGHT, w)
+    return out, old_, new_
