@@ -411,3 +411,12 @@ def test_no_implied_predicate_on_a_source_whose_conditions_read_it_whole(tmp_pat
     node.refresh()
     assert rows(node) == []
     assert node._stage.pipe.sources["orders"].implied is None
+
+
+def test_a_nested_field_is_not_pruned_by_a_top_level_columns_bounds(tmp_path):
+    """#4311: `s.x` is the struct's field, not the top-level `x`: the file's
+    bounds of `x` say nothing about it, and the matching row stays."""
+    path = str(tmp_path / "t")
+    st = pa.struct([("x", pa.string())])
+    write_deltalake(path, pa.table({"x": ["z"], "s": pa.array([{"x": "a"}], st)}))
+    assert DeltaSource(path, where="s.x = 'a'").snapshot().table.num_rows == 1
