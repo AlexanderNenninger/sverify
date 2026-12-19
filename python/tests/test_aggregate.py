@@ -1361,6 +1361,7 @@ def test_quantile_of_several_fractions_agrees_with_duckdb(rows):
             assert lean_by_k[r["k"]] == pytest.approx(r["q"])
 
 
+@pytest.mark.parametrize("one", [False, True])
 @pytest.mark.parametrize("where", [False, True])
 @settings(max_examples=30, deadline=None)
 @given(
@@ -1374,17 +1375,29 @@ def test_quantile_of_several_fractions_agrees_with_duckdb(rows):
         max_size=9,
     )
 )
-def test_count_distinct_of_rows_agrees_with_duckdb(where, rows):
-    """`nunique()` of a table counts its distinct rows, NULLs equal (#1912)."""
-    expr = Q.aggregate(n=Q.nunique(where=Q.i > 0 if where else None))
+def test_count_distinct_of_rows_agrees_with_duckdb(one, where, rows):
+    """`nunique()` of a table counts its distinct rows, NULLs equal (#1912);
+    of a table of one column, its distinct values: no NULL (#4337)."""
+    t = ibis.table({"i": "int64"}, name="t") if one else Q
+    rows = [(i,) for _k, i, _x, _s in rows] if one else rows
+    expr = t.aggregate(n=t.nunique(where=t.i > 0 if where else None))
     plan = to_substrait_json(expr)
     lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"t": rows})))
     con = connect()
-    con.create("t", Q.schema(), rows)
+    con.create("t", t.schema(), rows)
     got = [tuple(r.values()) for r in run_plan(con, written_plan(plan), "duckdb").to_pylist()]
     assert [tuple([v]) if not isinstance(v, tuple) else v for v in lean] == got
     expect = duckdb_sql(con, ibis.to_sql(expr, dialect="duckdb")).to_pylist()
     assert got == [tuple(r.values()) for r in expect]
+
+
+def test_count_distinct_of_rows_reads_every_column():
+    """`nunique()` of a table compares whole rows (#4336): a binary column,
+    which no other part reads, stays in the plan, and DISTINCT over it is
+    refused rather than left out."""
+    t = ibis.table({"id": "int64", "payload": "binary"}, name="t")
+    with pytest.raises(sv.errors.UnsupportedError, match="DISTINCT over it"):
+        sv.verify(t.aggregate(n=t.nunique()))
 
 
 def test_arbitrary_is_one_of_the_groups_values():
