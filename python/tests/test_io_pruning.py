@@ -387,3 +387,12 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     discharge(t, "t", [_.a > -1], None, facts, "rows")
     # The unread fact is not tried again: one call per stage.
     assert len(calls) == 2
+
+
+def test_a_nested_field_is_not_pruned_by_a_top_level_columns_bounds(tmp_path):
+    """#4311: `s.x` is the struct's field, not the top-level `x`: the file's
+    bounds of `x` say nothing about it, and the matching row stays."""
+    path = str(tmp_path / "t")
+    st = pa.struct([("x", pa.string())])
+    write_deltalake(path, pa.table({"x": ["z"], "s": pa.array([{"x": "a"}], st)}))
+    assert DeltaSource(path, where="s.x = 'a'").snapshot().table.num_rows == 1

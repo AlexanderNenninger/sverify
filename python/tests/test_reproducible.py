@@ -325,3 +325,18 @@ def test_an_engine_without_a_profile_refuses_reruns(con) -> None:
         assert problems == [{"code": "rerun_unknown", "profile": False}], problems
         words = routes._rerun_problem("no-profile", problems[0], report, lenses)
         assert words.startswith("sverify has no profile of no-profile"), words
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT g FROM t GROUP BY g HAVING SUM(x) > 1",
+        "SELECT g, x FROM (SELECT g, x, SUM(x) OVER (PARTITION BY g) AS s FROM t) WHERE s > 1",
+    ],
+)
+def test_a_double_sums_open_zero_leaves_the_keys_and_inputs_fixed(sql) -> None:
+    """A double `SUM` leaves its own zero open (ruling 411), not the grouping key's or
+    the window input's: a plan that outputs only those is determined exactly (#4263)."""
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    report = sv.verify(sql, tables={"t": t}, requires={"t": ["x >= 0", "x <= 100"]})
+    assert report._exact
