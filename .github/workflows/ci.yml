@@ -1013,7 +1013,7 @@ jobs:
           if [ "$code" = 2 ]; then
             echo "::error title=dbt replay: unsound::a test sverify-dbt proves fails in dbt's own run; see the step's log"
             exit 1
-          elif ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
+          elif [ "$code" -ge 3 ] || ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
             echo "::error title=dbt replay: crashed::the replay or a project in it crashed, so its proved tests went unchecked; see the step's log"
             exit 1
           elif [ "$code" != 0 ]; then
