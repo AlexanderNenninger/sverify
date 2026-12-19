@@ -35,6 +35,7 @@ import struct
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Any, Literal
 
 import pyarrow as pa
@@ -112,9 +113,19 @@ class Within:
         d = abs(x - y)
         if self.abs is not None and d <= self.abs:
             return True
-        if self.rel is not None and d <= self.rel * max(abs(x), abs(y)):
+        if self.rel is not None and self._within_rel(x, y, d):
             return True
         return self.ulps is not None and _ulp_distance(x, y) <= self.ulps
+
+    def _within_rel(self, x: float, y: float, d: float) -> bool:
+        """`|x - y| <= rel · max(|x|, |y|)`, exactly where either side
+        overflows a double: `1e308` and `-1e308` are 2e308 apart."""
+        bound = self.rel * max(abs(x), abs(y))  # type: ignore[operator]
+        if math.isinf(d) or math.isinf(bound):
+            return abs(Fraction(x) - Fraction(y)) <= Fraction(self.rel) * max(
+                abs(Fraction(x)), abs(Fraction(y))
+            )
+        return d <= bound
 
     def __str__(self) -> str:
         parts = [f"{n}={getattr(self, n)!r}" for n in ("abs", "rel", "ulps") if getattr(self, n)]
