@@ -1363,7 +1363,8 @@ class IncrementalView:
         """What a record that names other engines or releases than this run's
         means for resuming from it: `(reason, note)`, a reason to recompute the
         view instead, or a note on the resumed one, or neither. A record without
-        the fields (written before them) says nothing.
+        the fields (written before them) says nothing, nor does a field this run
+        cannot tell yet (Snowflake's version before its first query).
 
         A view that is recomputed and diffed resumes, as the diff is sound for any
         state. A view maintained from the state resumes where its plan is
@@ -1374,7 +1375,7 @@ class IncrementalView:
         self.record_changes = {
             f: (was, now[f])
             for f in profiles.RUNTIME_FIELDS
-            if (was := getattr(stored, f)) is not None and was != now[f]
+            if (was := getattr(stored, f)) is not None and now[f] is not None and was != now[f]
         }
         moved = [f for f in ("engine", "engine_version") if f in self.record_changes]
         if not moved:
