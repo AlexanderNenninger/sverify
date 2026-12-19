@@ -4884,17 +4884,25 @@ def _same_bag(r: Rel) -> bool:
             return False
 
 
+WINDOW_CHOICE = "a window"
+"""`open_choices`'s word for a window that reads the order of tied rows."""
+
+
 def open_choices(r: Rel) -> list[str]:
     """The nodes of `r` whose rows `Rel.Allowed` leaves open: a `FETCH` takes
-    the first rows of an order that may have ties, and a window with a function
+    the first rows of an order that may have ties, a window with a function
     that reads the order of tied rows (`peer_dependent`) orders them as the
-    engine does. A window of ranks or whole-partition measures has one result.
-    A second statement over `r` sees its own choices (#1608)."""
+    engine does, and a `first` or `last` (`ANY_VALUE` among them) picks a value
+    from tied rows (`AggFn.pick`, ruling 463). A window of ranks or
+    whole-partition measures has one result. A second statement over `r` sees
+    its own choices (#1608)."""
     found: list[str] = []
     if isinstance(r, Fetch):
         found.append("a LIMIT")
     elif isinstance(r, Window) and any(map(peer_dependent, r.fns)):
-        found.append("a window")
+        found.append(WINDOW_CHOICE)
+    elif isinstance(r, Aggregate) and any(m.fn in ("first", "last") for m in r.measures):
+        found.append("a pick (ANY_VALUE, FIRST or LAST)")
     return found + [n for k in inputs(r) for n in open_choices(k)]
 
 
