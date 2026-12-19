@@ -76,9 +76,12 @@ class Relation:
         """The column types the project states: catalog.json's, else the
         YAML's `data_type`s (a seed's `column_types` among them), if every
         column has one; None otherwise. A seed's columns are its CSV's, so
-        types for some of them type no table (#3720)."""
+        types for some of them type no table (#3720). A snapshot's YAML is
+        never its whole schema, since dbt adds columns of its own (#4527)."""
         if self.catalog:
             return dict(self.catalog)
+        if self.resource_type == "snapshot":
+            return None
         names = self._names()
         if not names or self.untyped():
             return None
