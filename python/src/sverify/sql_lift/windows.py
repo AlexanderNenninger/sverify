@@ -21,7 +21,7 @@ from sverify.plan_json import (
     literal,
     type_json,
 )
-from sverify.sql_lift.surface import _function, _normalized, _shown
+from sverify.sql_lift.surface import _function, _normalized, _shown, interval_terms
 from sverify.sql_lift.toolkit import _AGGREGATES, PARSE_REWRITES, Bound, E, _option, fn
 
 if TYPE_CHECKING:
@@ -254,8 +254,6 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
             "use days or less",
             construct="WINDOW FRAME",
         )
-    from sverify.sql_lift.temporal import interval_terms  # temporal imports _base
-
     days = any(n and u in ("day", "week") for n, u in interval_terms(value))
     if key.is_timestamp() and key.timezone is not None and days:
         # DuckDB adds a day in the session's time zone, which a daylight

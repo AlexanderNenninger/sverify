@@ -18,6 +18,7 @@ import sqlglot.expressions as sge
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 
 from sverify import _functions
+from sverify.plan_json import SqlUnsupported
 
 #: DuckDB's functions SQLGlot parses as `Anonymous`, which the lift reads
 #: (`sverify_duckdb.sql.DUCKDB_SQL.known`; the areas add theirs).
@@ -427,3 +428,37 @@ def _normalized(name: str) -> str:
 def _normalized_in(name: str, dialect: str) -> str:
     """`_normalized`, once per name and dialect: a scan reads every column's."""
     return normalize_identifiers(sge.to_identifier(name), dialect=dialect).name
+
+
+#: An interval unit as (months, microseconds) per unit.
+_INTERVAL_UNITS = {
+    "microsecond": (0, 1),
+    "millisecond": (0, 1_000),
+    "second": (0, 1_000_000),
+    "minute": (0, 60_000_000),
+    "hour": (0, 3_600_000_000),
+    "day": (0, 86_400_000_000),
+    "week": (0, 7 * 86_400_000_000),
+    "month": (1, 0),
+    "quarter": (3, 0),
+    "year": (12, 0),
+}
+
+
+def interval_terms(node: sge.Interval) -> list[tuple[int, str]]:
+    """A constant interval's terms, each an integer and a unit of
+    `_INTERVAL_UNITS`: `INTERVAL '1 month 2 days'` is `[(1, "month"), (2, "day")]`."""
+    unit, value = node.args.get("unit"), node.this
+    text = value.this if isinstance(value, sge.Literal) else None
+    if isinstance(unit, sge.Var) and text is not None:
+        text = f"{text} {unit.name}"
+    pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
+    rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
+    units = [u.removesuffix("s") for _, u in pairs]
+    if not pairs or rest or any(u not in _INTERVAL_UNITS for u in units):
+        raise SqlUnsupported(
+            f"{_shown(node)} is not supported yet; an interval is integers, each with a "
+            f"unit ({', '.join(_INTERVAL_UNITS)})",
+            construct="INTERVAL",
+        )
+    return [(int(n), u) for (n, _), u in zip(pairs, units, strict=True)]

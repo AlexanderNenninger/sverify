@@ -27,7 +27,14 @@ from sverify.plan_json import (
 )
 from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.strings import _ANONYMOUS_STRINGS
-from sverify.sql_lift.surface import _KNOWN, CONSTANT_FIX, _shown, _sql
+from sverify.sql_lift.surface import (
+    _INTERVAL_UNITS,
+    _KNOWN,
+    CONSTANT_FIX,
+    _shown,
+    _sql,
+    interval_terms,
+)
 from sverify.sql_lift.toolkit import ANONYMOUS, Column, E, Sub, _overflow, fn, register
 
 
@@ -162,21 +169,6 @@ def _date_trunc(lf: _Lift, node: sge.TimestampTrunc, sub: Sub, scope: list[Colum
     return E(fn("date_trunc", [literal(name, dt.string), lf.to(a, ts).json], ts), ts)
 
 
-#: An interval unit as (months, microseconds) per unit.
-_INTERVAL_UNITS = {
-    "microsecond": (0, 1),
-    "millisecond": (0, 1_000),
-    "second": (0, 1_000_000),
-    "minute": (0, 60_000_000),
-    "hour": (0, 3_600_000_000),
-    "day": (0, 86_400_000_000),
-    "week": (0, 7 * 86_400_000_000),
-    "month": (1, 0),
-    "quarter": (3, 0),
-    "year": (12, 0),
-}
-
-
 def _at_time_zone(lf: _Lift, node: sge.AtTimeZone, sub: Sub, scope: list[Column]) -> E:
     """`x AT TIME ZONE 'UTC'` (D53): a timestamp as the instant at that wall clock in UTC,
     an instant as its UTC wall clock; the same microseconds. No other zone is read."""
@@ -223,25 +215,6 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
         months, micros = _INTERVAL_UNITS[u]
         parts = (parts[0] + n * months, parts[1] + n * micros)
     return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
-
-
-def interval_terms(node: sge.Interval) -> list[tuple[int, str]]:
-    """A constant interval's terms, each an integer and a unit of
-    `_INTERVAL_UNITS`: `INTERVAL '1 month 2 days'` is `[(1, "month"), (2, "day")]`."""
-    unit, value = node.args.get("unit"), node.this
-    text = value.this if isinstance(value, sge.Literal) else None
-    if isinstance(unit, sge.Var) and text is not None:
-        text = f"{text} {unit.name}"
-    pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
-    rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
-    units = [u.removesuffix("s") for _, u in pairs]
-    if not pairs or rest or any(u not in _INTERVAL_UNITS for u in units):
-        raise SqlUnsupported(
-            f"{_shown(node)} is not supported yet; an interval is integers, each with a "
-            f"unit ({', '.join(_INTERVAL_UNITS)})",
-            construct="INTERVAL",
-        )
-    return [(int(n), u) for (n, _), u in zip(pairs, units, strict=True)]
 
 
 _DAY = 86_400_000_000
