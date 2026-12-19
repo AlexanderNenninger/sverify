@@ -1228,15 +1228,15 @@ class Translator:
                 src = pl.from_arrow(src)
             assert isinstance(src, pl.DataFrame | pl.LazyFrame)
             lf = src.lazy()
-            if len(lf.collect_schema().names()) != len(types):
+            have, names = lf.collect_schema().names(), top_level_names(schema)
+            if len(have) != len(types) or (have != names and set(names) <= set(have)):
                 # A plan reads the columns it mentions (a struct it never uses is left
-                # out of it): the table's others are not read.
-                names = top_level_names(schema)
-                missing = [n for n in names if n not in lf.collect_schema().names()]
+                # out of it): the table's others are not read. A table holding the
+                # plan's columns in another order is read by name (#4310).
+                missing = [n for n in names if n not in have]
                 if missing:
                     raise Unsupported(
-                        f"table {name} has {len(lf.collect_schema().names())} columns, "
-                        f"the plan {len(types)}"
+                        f"table {name} has {len(have)} columns, the plan {len(types)}"
                     )
                 lf = lf.select(names)
             lf = positional(lf)
@@ -1888,7 +1888,8 @@ class Translator:
         plan free of them), so nothing in it can raise (ruling 424, amendment
         E). It is the form `AsofSite.tolerated` states, for a site the checker
         reads as the builder's ranking with the bound and the `on` column
-        numbers of one kind (`ranked`, `tolerance_kinded`), and
+        numbers of one kind (`ranked`, `tolerance_kinded`), in a plan whose
+        every measure an order allows (`closed`, #4265), and
         `Rel.tolerateSites_refines` proves that it refines the plan (#3833).
 
         Raises:
@@ -1997,6 +1998,15 @@ class Translator:
                     "asof_join is not run on Polars: its tolerance is run natively only for "
                     "`sverify.asof_join`'s ranking with the bound and the `on` column numbers "
                     f"of one kind; {ASOF_EXITS}"
+                )
+            if not site.get("closed"):
+                # `Rel.tolerateSites_refines` needs every measure an order allows
+                # (`Rel.closedB`), which a quantile's is not (#4265).
+                raise Unsupported(
+                    "asof_join is not run on Polars: its tolerance is run natively only in "
+                    "a plan whose every aggregate an order of its rows decides, which a "
+                    "quantile is not (#4265); run the plan on DuckDB, or compute the "
+                    "quantile from the joined rows in a separate plan"
                 )
             on = conds[0].expr
             for c in conds[1:]:
