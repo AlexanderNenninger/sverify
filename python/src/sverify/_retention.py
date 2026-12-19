@@ -63,6 +63,7 @@ _UNITS = {
 
 # Inside a view that retires buckets, these would read other rows than the row's own.
 _NOT_ROW_LOCAL = (ops.WindowFunction, ops.Reduction, ops.Subquery)
+OTHER_GROUPS = "a metric reads rows outside its group (a subquery or another relation)"
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,19 @@ def _row_local(values: Sequence[ops.Value], parent: ops.Relation) -> bool:
     """Every value reads only the columns of its own row of `parent`."""
     for v in values:
         if v.find(_NOT_ROW_LOCAL, filter=_own_tree):
+            return False
+        if any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree)):
+            return False
+    return True
+
+
+def _group_local(values: Sequence[ops.Value], parent: ops.Relation) -> bool:
+    """Every value reads only the rows of `parent` it is computed over: no
+    subquery, and no column of another relation. A metric or window that
+    reads more depends on rows outside its group, so a group's row changes
+    with rows of other groups (ruling 468, amendment A)."""
+    for v in values:
+        if v.find(ops.Subquery, filter=_own_tree):
             return False
         if any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree)):
             return False
@@ -252,6 +266,8 @@ def plan(
         return "the aggregate has no GROUP BY"
     if not _row_local(list(agg.groups.values()), agg.parent):
         return "a grouping key reads other rows"
+    if not _group_local(list(agg.metrics.values()), agg.parent):
+        return OTHER_GROUPS
     reasons = []
     for name, v in agg.groups.items():
         b = _bucket(v)
