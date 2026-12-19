@@ -24,7 +24,7 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 ## What sverify proves on Spark
 
-Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles ([the theorem](theorems/spark_sound.md)). The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## The profile in plain words
 

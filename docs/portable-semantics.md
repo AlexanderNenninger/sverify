@@ -461,10 +461,10 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 |---|---|---|
 | Logic | Three-valued (Kleene): `AND`, `OR`, `NOT`, comparisons. | ✓ |
 | Constants that raise | A constant subexpression that raises (`1 // 0 = 1`, in any branch of a `CASE`, in a `WHERE`) raises for the whole plan, on any data, an empty table included. Polars evaluates such a constant once for the query, so it raises in any `when` branch and on an empty frame ([polars-raising-constant](../engines/polars/facts/polars-raising-constant.json)), and a raise that depends on no data needs no precondition ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)). DuckDB 2.0.0 raised too, folding a `CASE`'s constant conditions when it planned the query ([DD-7](upstream/bugs/DD-7.json), fixed in 2.0.1). No precondition rules one out; the report names the constant (`Issue.constant`). | ✓ (`Rel.constIssues`) |
-| Errors under `AND`, `OR` | The core is eager ([D19](decisions.md#d19-and-and-or-raise-eagerly)), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), [D50](decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand). `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest (interim, [D50](decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand)), and so is a range guard before a cast, `x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) > 1` (D50-e). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`, `Expr.refineNF_sound`) |
+| Errors under `AND`, `OR` | The core is eager ([D19](decisions.md#d19-and-and-or-raise-eagerly)), and the SQL and Ibis frontends lift `p AND q` so an operation in `q` runs only where `p` is not FALSE (`OR`: not TRUE), [D50](decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand). `x <> 0 AND 10 // x > 1` is proved, for the top three levels of a nest and, deeper, in a filter condition with no subquery (interim, [D50](decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand)), and so is a range guard before a cast, `x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) > 1` (D50-e). `semantics="duckdb"` keeps the eager reading. | ✓ (`Expr.andLift`, `Expr.andG_false`, `Expr.refineNF_sound`) |
 | `WHERE`, `ON`, `HAVING`-style conditions | Keep a row only when the condition `IS TRUE` (`Value.isTrue`). | ✓ |
 | Functions | Propagate NULL, unless Substrait says otherwise (`COALESCE`, `IS NULL`, `CASE`, `any_match`…). | ✓ |
-| Equality for grouping | `GROUP BY`, `DISTINCT`, `UNION`, `EXCEPT`, `INTERSECT`, a window's `PARTITION BY`, `IS NOT DISTINCT FROM` and list equality treat NULLs as equal (`[1, NULL] = [1, NULL]` is TRUE). In a predicate (`WHERE`, a join's `ON`, `IN`, a `CASE` condition) a NULL never matches. A key (`sv.unique`) uses the first: two rows with NULL in a key column collide, which is stricter than SQL's `UNIQUE`. | ✓ |
+| Equality for grouping | `GROUP BY`, `DISTINCT`, `UNION`, `EXCEPT`, `INTERSECT`, a window's `PARTITION BY`, `IS NOT DISTINCT FROM` and list equality treat NULLs as equal (`[1, NULL] = [1, NULL]` is TRUE). In a predicate (`WHERE`, a join's `ON`, `IN`, a `CASE` condition) a NULL never matches, except through `IS NOT DISTINCT FROM`. A key (`sv.unique`) uses the first: two rows with NULL in a key column collide, which is stricter than SQL's `UNIQUE`. | ✓ |
 
 ## Strings
 
@@ -489,11 +489,11 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 |---|---|---|
 | `date` | Days since 1970-01-01, proleptic Gregorian. | ✓ |
 | `timestamp` | Microseconds since 1970-01-01 00:00, no time zone. | ✓ |
-| `timestampTz` (an instant) | A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) as an instant, and written back as one; calendar functions, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused ([#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)). The conversion with a naive timestamp at UTC keeps the microseconds (`UnFn.atUtc`), and a literal with an offset is an instant. DuckDB and Polars. | ✓ |
+| `timestampTz` (an instant) | A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) as an instant, and written back as one; a calendar function in SQL, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused. The Ibis producer reads a calendar function of an instant (`year`, `date`, `truncate`, `strftime`, …) over its UTC wall clock ([D69](decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock); [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)). The conversion with a naive timestamp at UTC keeps the microseconds (`UnFn.atUtc`), and a literal with an offset is an instant. DuckDB and Polars. | ✓ |
 | `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00, which 64 bits bound to 1677-09-21 to 2262-04-11: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit; calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
-| Timestamp delta | `a.delta(b, unit)` is the number of unit boundaries crossed from `b` to `a` ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB. | ✓ on DuckDB |
-| Intervals | Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month. | ✓ |
-| An integer's count of an interval | `n.as_interval(unit)` and `n.cast("interval(unit)")` of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are `n` times the unit's microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL ([#1926](https://github.com/AlexanderNenninger/sverify/issues/1926)). A count of months or years, and other uses of the interval, are refused. | ✓ |
+| Timestamp delta | `a.delta(b, unit)` is the number of unit boundaries crossed from `b` to `a` ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB, Polars and Spark. | ✓ |
+| Intervals | Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month, or takes the month's last day where it is shorter (2024-01-31 plus one month is 2024-02-29). | ✓ |
+| An integer's count of an interval | `n.as_interval(unit)` and `n.cast("interval(unit)")` of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are `n` times the unit's microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL ([#1926](https://github.com/AlexanderNenninger/sverify/issues/1926)). A column's count of months or years, added to a date or a timestamp, is added as months ([#1925](https://github.com/AlexanderNenninger/sverify/issues/1925)); a cast of an integer to a month or year interval, and other uses of the interval, are refused. | ✓ |
 | Time of day (`TIME`) | Microseconds since midnight, from 0 to a day less one microsecond. | ✓ |
 | Time of day ± interval | The time plus the interval's microseconds, modulo a day (Euclidean, `Time.timeOfDay` of the sum): it wraps around midnight both ways, so `TIME '23:30' + INTERVAL 1 HOUR` is `00:30` and `TIME '00:30' - INTERVAL 1 HOUR` is `23:30`. The interval is a constant of days or less; one with months is refused. DuckDB computes the same and drops an interval's months ([`duckdb-time-plus-interval`](../engines/duckdb/facts/duckdb-time-plus-interval.json)). | ✓ on DuckDB |
 | Truncating a time of day | A floor of the microseconds to an hour, minute, second or millisecond (`Time.trunc`), which stays within the day. | ✓ on DuckDB |
@@ -524,7 +524,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | Cast | Portable | Status |
 |---|---|---|
 | Out of range (`BIGINT` from a wider value, `i8`…`i32` from a larger integer, a double that is NaN, infinite or out of range) | An error: `FAILURE_BEHAVIOR_THROW_EXCEPTION`. | ✓ (`badCast`) |
-| Double or decimal to integer | Truncates toward zero. Monotone, so a double's bounds bound the integer: a computed double within its error bound `[x − ε, x + ε]` ([float bounds in contracts](float-bounds.md#in-contracts)) casts to `[trunc(x − ε), trunc(x + ε)]`. DuckDB's own cast rounds a double half to even and a decimal half away from zero (`CAST(2.5::DOUBLE AS INTEGER)` is 2, `CAST(2.5 AS INTEGER)` is 3, [duckdb-R9](../engines/duckdb/facts/duckdb-R9.json)), so the SQL lift refuses `CAST(x AS BIGINT)` of a double or decimal under the portable semantics and names `CAST(round(x) AS BIGINT)`, `floor` and `ceil` ([D54](decisions.md#d54-the-lift-refines-the-dialect)); the SQL writers truncate a double first, `CAST(trunc(x) AS BIGINT)`. | ✓ |
+| Double or decimal to integer | Truncates toward zero. Monotone, so a double's bounds bound the integer: a computed double within its error bound `[x − ε, x + ε]` ([float bounds in contracts](float-bounds.md#in-contracts)) casts to `[trunc(x − ε), trunc(x + ε)]`. DuckDB's own cast rounds a double half to even and a decimal half away from zero (`CAST(2.5::DOUBLE AS INTEGER)` is 2, `CAST(2.5 AS INTEGER)` is 3, [duckdb-R9](../engines/duckdb/facts/duckdb-R9.json)), so the SQL lift reads `CAST(x AS BIGINT)` of a double or decimal as DuckDB's value, not the truncation ([D54](decisions.md#d54-the-lift-refines-the-dialect)), and refuses a narrower integer target, naming `CAST(round(x) AS …)`, `floor` and `ceil` (`round` rounds half away from zero, so it differs from DuckDB's cast at `2.5`); the SQL writers truncate a double first, `CAST(trunc(x) AS BIGINT)`. | ✓ |
 | `TRY_CAST` (`failureBehavior: RETURN_NULL`) | NULL where the cast would raise, and then no error: a double to an integer (NaN, `±∞`, outside 64 bits), an integer to a narrower one, and a string (below). `TRY_CAST` to a DECIMAL and of a DECIMAL to an integer are refused. | ✓ on DuckDB |
 | A string to a BIGINT, DOUBLE, BOOLEAN, DATE or TIMESTAMP | DuckDB-defined. DuckDB's rules ([`duckdb-cast-varchar`](../engines/duckdb/facts/duckdb-cast-varchar.json)): spaces around dropped; numbers with a sign, fraction and exponent, a BIGINT rounding the exact decimal half away from zero, a DOUBLE correctly rounded; `true`/`t`/`yes`/`y`/`1` and `false`/`f`/`no`/`n`/`0` in any case; dates and timestamps in ISO form. `CAST` raises on a string DuckDB rejects, and is not NULL for a string; `TRY_CAST` is NULL there. A narrower integer is the BIGINT cast down. Black boxes ([Black boxes](#black-boxes)); a string to a DECIMAL is refused, tracked in [issue #27](https://github.com/AlexanderNenninger/sverify/issues/27). | ✓ on DuckDB |
 | Decimal to a smaller scale | Rounds half away from zero. | ✓ |
@@ -533,7 +533,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | Decimal to double | The nearest double, halves to even: within `2⁻⁵³` of the decimal, relatively (`FloatCode.ofDecimal_rel`), and monotone. | ✓ |
 | Integer to double | The nearest double, halves to even: exact up to `2⁵³` in magnitude (`FloatCode.ofInt_exact`), within `2⁻⁵³` relatively beyond (`FloatCode.ofInt_rel`), and monotone (`ofInt_mono`). An integer up to `2⁵³` survives the round trip to a double and back (`FloatCode.toInt?_ofInt`). | ✓ |
 | `typeof` | Of a column, a string constant: DuckDB's name of the column's type (`BIGINT`, `DECIMAL(10,2)`, `VARCHAR[]`; [`duckdb-typeof-names`](../engines/duckdb/facts/duckdb-typeof-names.json)), whichever engine runs the plan, so every engine gives the same string. The Ibis producer folds it before the plan is checked. Of an expression, or of a struct or map, it is refused: DuckDB infers that type its own way. Of a timestamp column of scale 0 or 3 (`timestamp(0)`, `timestamp(3)`) it is refused too: the run reads such a column as microseconds, so its type there is `TIMESTAMP`, which the declared type's name does not say ([D61](decisions.md#d61-timestamp-precisions)). The message's exit is to write the type's name as a constant. | ✓ |
-| `date` ↔ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the portable profile's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓; other engines refuse the cast of a DATE column |
+| `date` ↔ `timestamp` | A date is days since 1970-01-01, a timestamp microseconds. `date` to `timestamp` is midnight (`UnFn.dateTime`), an error outside the portable profile's dates; `timestamp` to `date` rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does. | ✓ on DuckDB, Polars and Spark |
 | `timestamp` to `BIGINT` | `epoch_us(ts)`: the microseconds since 1970-01-01 (`UnFn.epochUs`), the same number. | ✓ on DuckDB |
 | A number to `timestamp`, in Ibis | Seconds since 1970-01-01, as Ibis reads them. An integer `x` is `as_timestamp("s")`, `x · 10⁶` microseconds. A double `x` is `x · 10⁶` computed as a double, rounded half to even, then cast to `BIGINT` microseconds: the double product rounds, not the exact `x · 10⁶`, so `2.5e-6` seconds is 2 microseconds and `1.5e-6` is 2. DuckDB's `to_timestamp` gives the same ([`duckdb-to-timestamp-double`](../engines/duckdb/facts/duckdb-to-timestamp-double.json)). Outside 64 bits, NaN and `±∞` raise. `try_cast` and a target with a time zone are refused ([#1922](https://github.com/AlexanderNenninger/sverify/issues/1922)). | ✓ |
 
@@ -773,8 +773,10 @@ DuckDB's SQL:
 - Sources: the input tables, subqueries, `VALUES`, `range` and
   `generate_series` with constant bounds, `UNNEST` of one list (in `FROM` or
   the select list) and `UNPIVOT` of one value column.
-- Joins: inner, left, right, full, cross, semi, anti and `ASOF`, with `ON`,
-  `USING` or `NATURAL`.
+- Joins: inner, left, right, full, cross, semi and anti, with `ON`, `USING` or
+  `NATURAL`; `ASOF` and `ASOF LEFT`, with an `ON` of equalities and exactly one
+  of `>=`, `>`, `<=` or `<` that compares a left and a right expression (no
+  `USING`).
 - Subqueries: uncorrelated scalar, `IN` and `EXISTS`; correlated `[NOT] EXISTS`
   and `[NOT] IN` as conjuncts of `WHERE`; correlated scalar subqueries of an
   aggregate per key.
@@ -810,7 +812,7 @@ DuckDB's SQL:
   `second`, `dayofweek`, `dayofyear`, `isodow`, `isoyear`, `weekday`,
   `dayname`, `monthname`, `last_day`, `make_date`, a constant `INTERVAL` added
   or subtracted, `DATE - DATE`, `datediff`, `epoch`, `epoch_ms`, `epoch_us`,
-  `strftime`, `time_bucket`, `AT TIME ZONE`, `CURRENT_DATE` and
+  `strftime`, `time_bucket`, `AT TIME ZONE 'UTC'`, `CURRENT_DATE` and
   `CURRENT_TIMESTAMP`. A plan that reads the clock is proved for a clock
   from 1900-01-01 to before 3000-01-01, which the report lists under
   `sverify_context` and each run checks, so `CURRENT_DATE - INTERVAL 7 DAY`
@@ -819,7 +821,8 @@ DuckDB's SQL:
 - Lists: `[a, b]` (`array_value`), `l[i]` (`list_extract`), `len`,
   `list_contains`, `list_concat`, `list_append`, `list_prepend`, `flatten`,
   `list_position`, `list_first` and `list_last`.
-- Casts and black boxes: `CAST` and `TRY_CAST` as [Casts](#casts) lists, and
+- Casts and black boxes: `CAST` as [Casts](#casts) lists and `TRY_CAST` of a
+  string only (any other `TRY_CAST` is refused), and
   the functions of [Black boxes](#black-boxes).
 
 Some refusals name what to write instead:
@@ -834,11 +837,11 @@ Some refusals name what to write instead:
 | `median` of a date or timestamp | `quantile_disc(x, 0.5)`, or a cast to `DOUBLE` |
 | `median`, `quantile_cont` of a `DECIMAL` | a cast to `DOUBLE` first |
 | `string_agg` of a non-string | a cast to `VARCHAR` |
-| A double cast to an integer narrower than `BIGINT` | `CAST(x AS BIGINT)`, or `CAST(round(x) AS …)` |
+| A double cast to an integer narrower than `BIGINT` | `CAST(x AS BIGINT)`, or `CAST(round(x) AS …)`, `floor` or `ceil` (`round` is half away from zero, DuckDB's cast half to even) |
 | `CAST(DECIMAL(p, p) AS VARCHAR)` | a cast to `DECIMAL(p + 1, p)` first |
 | A cast to `TIMESTAMP_S`, `TIMESTAMP_MS` | `date_trunc` to the unit |
 | A cast to or from `TIMESTAMPTZ` | `x AT TIME ZONE 'UTC'` |
-| `CAST` inside an aggregate with `FILTER` | `TRY_CAST` |
+| `CAST` of a non-constant string to a non-string type inside an aggregate with `FILTER` | `TRY_CAST` |
 | The `~` operator | `regexp_matches(s, p)` |
 | A `RANGE` frame of months or years | an `INTERVAL` of days or less |
 | `random()`, `uuid()` and other per-run values | the value as a column or a constant |
@@ -923,7 +926,7 @@ Each column is chosen on its own. `FIRST` skips NULLs column by column, so
 `distinct(on="name")` may keep `a` from one row and `b` from another. A fact
 about every input row, such as `a <= b`, need not hold of the result.
 `keep=None` keeps the groups of one row, but the report still calls the
-result not `deterministic`. The plan runs on DuckDB only.
+result not `deterministic`. DuckDB, Polars and Spark run the plan ([coverage](coverage.md)).
 
 #### Parameters
 
@@ -1023,7 +1026,8 @@ The Lean model represents and evaluates a plan as follows.
   `POWER` or a cast fails, the value in the model is `NULL`.
 - Strings are Unicode scalar values. `substring`, `strpos`, `LIKE`, `btrim`,
   `||`, `character_length`, `repeat`, `reverse`, `replace`, `ascii` and
-  `levenshtein` are computed exactly, by Rust's string functions. `python/tests/test_text.py`
+  `levenshtein` are computed exactly by Lean's `Text` functions (`Text.lean`), which
+  take their meaning from Rust's string functions. `python/tests/test_text.py`
   checks them against DuckDB where DuckDB computes them so, and against
   Polars and DuckDB running Lean's plans everywhere. A `repeat` of more than
   2³¹ - 1 bytes is an error.
