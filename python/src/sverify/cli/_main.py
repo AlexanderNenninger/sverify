@@ -440,7 +440,11 @@ def _check_file(
     if not path.is_file():
         raise UsageError(f"{path}: no such file")
     _load(path, budget, d, args)
-    return d, Check(d, target, budget, getattr(args, "require_proved", False))
+    check = Check(d, target, budget, getattr(args, "require_proved", False))
+    if getattr(args, "against_sink", False):  # each check of the file, also after --fix
+        with budget.armed():
+            check.compare_sinks()
+    return d, check
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -536,9 +540,6 @@ def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
                 args, ExitCode.PROVED, {"file": str(path), "status": "skipped"}, lambda: note
             )
         return ExitCode.PROVED
-    if args.against_sink:
-        with check.budget.armed():
-            check.compare_sinks()
     if not (args.fix or args.diff):
         return _show(args, check)
     plan = place(path, check.checked)

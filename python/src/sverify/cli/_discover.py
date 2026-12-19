@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._hooks import Collected, collecting
 from sverify.cli._common import UsageError
@@ -158,14 +158,15 @@ def load(path: str | Path, out: Discovery | None = None) -> Discovery:
     folder = str(path.resolve().parent)
     sys.path.insert(0, folder)
     sys.modules[name] = module
+    before = dict(sys.modules)
     try:
         with collecting() as collected:
             out._collected = collected
             try:
                 spec.loader.exec_module(module)
                 out.module = module
-            except Exception as e:  # noqa: BLE001 - reported, with what was found before it
-                out.error = e
+            except (Exception, SystemExit) as e:  # noqa: BLE001 - reported, with what was found before it
+                out.error = _exited(path, e)
             finally:
                 _scan(module, out)
                 if out.error is None:
@@ -174,7 +175,44 @@ def load(path: str | Path, out: Discovery | None = None) -> Discovery:
     finally:
         if sys.path and sys.path[0] == folder:
             sys.path.pop(0)
+        _forget_neighbours(before, Path(folder))
     return out
+
+
+def _exited(path: Path, error: BaseException) -> BaseException:
+    """A file's `SystemExit` as an error of the file's own (exit 8): it ends
+    that target's check, not the command."""
+    if isinstance(error, SystemExit):
+        return RuntimeError(f"{path} exited while it was checked (SystemExit({error.code!r}))")
+    return error
+
+
+def _forget_neighbours(before: dict[str, ModuleType], folder: Path) -> None:
+    """Take the modules a file imported from its own folder out of
+    `sys.modules` again, and put back any they displaced, so the next target
+    imports its own neighbours of the same name (#4274). The transforms keep
+    the modules they use."""
+    for mod, module in list(sys.modules.items()):
+        if before.get(mod) is not module and _found_in(mod, module, folder):
+            if mod in before:
+                sys.modules[mod] = before[mod]
+            else:
+                del sys.modules[mod]
+
+
+def _found_in(mod: str, module: Any, folder: Path) -> bool:
+    """Whether `module` was imported from `folder` as an entry of `sys.path`:
+    its top-level package or module lies directly in it (a virtual
+    environment inside the folder is not)."""
+    file = getattr(module, "__file__", None)
+    if file is None:
+        return False
+    try:
+        first = Path(file).resolve().relative_to(folder).parts[0]
+    except ValueError:
+        return False
+    top = mod.partition(".")[0]
+    return first in (top, f"{top}.py") or first.startswith(f"{top}.")
 
 
 def _scan(module: ModuleType, out: Discovery) -> None:
@@ -198,6 +236,6 @@ def _check_declared(out: Discovery) -> None:
             continue
         try:
             t.verify(*(t.schemas[p] for p in t.signature.parameters))
-        except Exception as e:  # noqa: BLE001 - reported, with what was found before it
-            out.error = e
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - reported, with what was found before it
+            out.error = _exited(out.path, e)
             return

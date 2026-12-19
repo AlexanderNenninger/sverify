@@ -466,23 +466,34 @@ stored = orders.pipe(ids).write(DeltaSink(SINK))
 @pytest.mark.slow
 def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
     """In a process of its own: the limit is the process's DuckDB's."""
-    sink = tmp_path / "lake" / "ids"
-    path = tmp_path / "big.py"
+    sink, breached = tmp_path / "lake" / "ids", tmp_path / "lake" / "breached"
+    path, small = tmp_path / "big.py", tmp_path / "small.py"
     path.write_text(MEMORY.replace("SINK", repr(str(sink))))
+    small.write_text(MEMORY.replace("SINK", repr(str(breached))))
     env = {**os.environ, "SVERIFY_TIMEOUT": "0", "SVERIFY_TEMP_DIRECTORY": str(tmp_path / "spill")}
-    argv = [sys.executable, "-m", "sverify.cli", "refresh", f"{path}:stored", "--format", "json"]
-    done = subprocess.run(
-        [*argv, "--memory-limit", "20MB"], capture_output=True, text=True, env=env
-    )
-    assert done.returncode == 5, done.stderr
-    doc = json.loads(done.stdout)
+
+    def refresh(file: Path, *extra: str, **env_: str) -> subprocess.Popen[str]:
+        argv = [sys.executable, "-m", "sverify.cli", "refresh", f"{file}:stored"]
+        return subprocess.Popen(
+            [*argv, "--format", "json", *extra],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**env, **env_},
+        )
+
+    # The breach and a run with room, at once: each writes a sink of its own.
+    over = refresh(small, "--memory-limit", "20MB", SVERIFY_TEMP_DIRECTORY=str(tmp_path / "over"))
+    room = refresh(path, SVERIFY_MEMORY_LIMIT="2GB")
+    (out, err), (room_out, room_err) = over.communicate(), room.communicate()
+    assert over.returncode == 5, err
+    doc = json.loads(out)
     assert doc["error"]["code"] == "memory_limit"
     assert doc["error"]["type"] == "MemoryLimitError"
-    assert not sink.exists()
-    env["SVERIFY_MEMORY_LIMIT"] = "2GB"
-    done = subprocess.run(argv, capture_output=True, text=True, env=env)
-    assert done.returncode == 0, done.stdout + done.stderr
+    assert not breached.exists()
+    assert room.returncode == 0, room_out + room_err
     assert sink.exists()
+    env["SVERIFY_MEMORY_LIMIT"] = "2GB"
     # A breach after an earlier commit leaves that commit as it was (M7).
     from deltalake import DeltaTable
 
@@ -891,3 +902,35 @@ def test_without_sigalrm_the_time_budget_raises_in_the_main_thread(monkeypatch):
     with pytest.raises(KeyboardInterrupt), Budget(60, on_hard_stop=hard_stop).armed():
         signal.raise_signal(signal.SIGINT)
     assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_a_target_that_exits_is_an_error_and_the_others_still_run(tmp_path, capsys):
+    """`raise SystemExit(0)` in one target ends neither the check nor its
+    output (#4274): that target is an error (exit 8)."""
+    stop = tmp_path / "stop.py"
+    stop.write_text("raise SystemExit(0)\n")
+    unproved = str(write(tmp_path, NOT_PROVED, "unproved.py"))
+    code, out = run(capsys, "check", str(stop), unproved, "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert [d["status"] for d in docs] == ["error", "not_proved"]
+    assert "SystemExit" in docs[0]["error"]["message"]
+    assert code == 8
+    assert run(capsys, "check", str(stop))[0] == 8
+
+
+def test_each_target_imports_its_own_neighbours(tmp_path, capsys):
+    """Two targets in two folders, each importing a module of the same name
+    from its folder (#4274): each is checked against its own."""
+    for folder, limit in (("a", 10), ("b", 20)):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "local_contract.py").write_text(f"LIMIT = {limit}\n")
+        (tmp_path / folder / "p.py").write_text(
+            "import sverify as sv\nfrom ibis import _\nfrom local_contract import LIMIT\n"
+            "@sv.transform(schemas={'orders': {'amount': 'int64'}}, ensures=[_.amount > LIMIT])\n"
+            "def paid(orders):\n    return orders.filter(orders.amount > 10)\n"
+        )
+    a, b = (str(tmp_path / f / "p.py") for f in "ab")
+    code, out = run(capsys, "check", a, b, "--format", "json")
+    assert [json.loads(line)["status"] for line in out.splitlines()] == ["proved", "not_proved"]
+    assert code == 1
+    assert "local_contract" not in sys.modules
