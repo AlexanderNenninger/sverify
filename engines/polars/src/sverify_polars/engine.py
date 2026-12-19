@@ -1049,6 +1049,7 @@ class Windows:
             # (ruling 301). The fold skips NaN, as Polars's `min` and `max` do:
             # `MIN` reads `shims.min_ignore_nan` and `MAX` the group's shim
             # (`Polars.min_ignore_nan`, `Polars.max_nan_greatest`).
+            v = v.cast(pl.Float64)
             r = self.fold(v.fill_nan(None), fr, f.agg[1:])
             if f.agg == "fmin":
                 return shims.min_ignore_nan(r, some)
@@ -1452,8 +1453,9 @@ class Translator:
                     return WindowSpec("agg", dsum, agg="dsum", col=idx, frame=frame)
                 if name not in ("count", "min", "max"):
                     raise Unsupported(f"{name} of a DECIMAL over a window is not supported")
-            if name in ("min", "max") and t == pl.Float64 and not itof:
-                # By the codes' order: NaN the greatest double, one zero.
+            if name in ("min", "max") and (t == pl.Float64 or itof):
+                # By the codes' order: NaN the greatest double, one zero. An
+                # integer column under `itof` is cast to double first.
                 fn = "f" + name
             out = {"count": pl.Int64, "sum": pl.Int64, "fsum": pl.Float64, "avg": pl.Float64,
                    "fmin": pl.Float64, "fmax": pl.Float64, "iavg": pl.Int64,
