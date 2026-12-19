@@ -919,6 +919,31 @@ def find(engine: Any) -> ProfilePlugin | None:
 RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
 
 
+def _installed_version(engine: str) -> str | None:
+    """`routes.installed_version`, here so `runtime` reads it without
+    importing the routes."""
+    p = find(engine)
+    if p is None or p.runtime is None or p.runtime.version is None:
+        return None
+    try:
+        return p.runtime.version()
+    except ImportError:
+        return None
+
+
+def _session_version(engine: Any) -> str | None:
+    """`routes.session_version`, here so `runtime` reads it without
+    importing the routes."""
+    v = None if isinstance(engine, str) else getattr(engine, "version", None)
+    return v if isinstance(v, str) else None
+
+
+def _package(engine: str) -> str | None:
+    """The package (`name==version`) engine `engine` comes from, None for one
+    of sverify's own. Asks the engine nothing, unlike `runtime`."""
+    return _registry().packages.get(engine.lower())
+
+
 def runtime(engine: Any) -> dict[str, str | None]:
     """The engine's name and library version, the version of sverify, and, for an
     engine that comes from another package than sverify (its facts ship with it),
@@ -928,7 +953,7 @@ def runtime(engine: Any) -> dict[str, str | None]:
     `Runtime.version`), and the distribution of a module it runs on only for a
     runtime with no `version`. One that cannot tell yet (Snowflake before its
     first connection) leaves it unknown."""
-    from sverify import _meta, routes
+    from sverify import _meta
 
     plugin = find(engine)
     out: dict[str, str | None] = dict.fromkeys(RUNTIME_FIELDS)
@@ -936,10 +961,8 @@ def runtime(engine: Any) -> dict[str, str | None]:
     out["engine"] = plugin.engine if plugin else (engine if isinstance(engine, str) else None)
     if plugin is None:
         return out
-    out["package"] = _registry().packages.get(plugin.engine)
-    out["engine_version"] = routes.session_version(engine) or routes.installed_version(
-        plugin.engine
-    )
+    out["package"] = _package(plugin.engine)
+    out["engine_version"] = _session_version(engine) or _installed_version(plugin.engine)
     if out["engine_version"] is not None or (plugin.runtime and plugin.runtime.version):
         return out
     modules = plugin.runtime.modules if plugin.runtime is not None else ()

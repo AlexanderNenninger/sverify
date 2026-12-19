@@ -727,10 +727,13 @@ def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
         (name,) = names
         where = f"on the Ibis backend {name}"
         reads = {e: p for e, p in profiles.plugins().items() if p.sql is not None}
-        # The engine of that name, else the engines that run on a module of it.
+        # The engine of that name, whose SQL is its own even where it has no
+        # front-end; else the engines that run on a module of it.
         found = (
             [reads[name]]
             if name in reads
+            else []
+            if name in profiles.plugins()
             else [p for e, p in reads.items() if name in _engines.MODULES.get(e, ())]
         )
         if len(found) > 1:
