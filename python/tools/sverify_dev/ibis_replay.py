@@ -55,7 +55,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-from sverify_dev import replay_ledger
+from sverify_dev import _git, replay_ledger
 from sverify_dev.replay_ledger import normalize
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -101,7 +101,8 @@ def fetch() -> Path:
             check=True,
         )
     data = ibis_dir / "ci" / "ibis-testing-data"
-    if not (data / "parquet").exists():
+    # The cache holds one data checkout: fetch again when it is at another commit.
+    if not (data / "parquet").exists() or _git.head(data) != DATA_COMMIT:
         data.mkdir(parents=True, exist_ok=True)
         git = ["git", "-C", str(data)]
         subprocess.run([*git, "init", "-q"], check=True)
@@ -148,13 +149,19 @@ _busy = [False]
 def _value(v: Any) -> Any:
     """A value in a form two equal results share: doubles to 12 significant
     digits (sverify's plan may sum in another order), NaN as a string, the
-    two zeros as one, dates and decimals as text, lists element-wise."""
+    two zeros as one, dates and decimals as text, lists element-wise. Booleans,
+    integers and doubles carry their kind, as Python's `==` equates `True`, `1`
+    and `1.0`."""
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, int):
+        return ("int", v)
     if isinstance(v, float):
         if math.isnan(v):
-            return "nan"
+            return ("float", "nan")
         if math.isinf(v):
-            return str(v)
-        return float(f"{v:.12g}") + 0.0
+            return ("float", str(v))
+        return ("float", float(f"{v:.12g}") + 0.0)
     if isinstance(v, dict):
         return tuple(sorted((k, _value(x)) for k, x in v.items()))
     if isinstance(v, list | tuple):
@@ -201,7 +208,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
         return {"outcome": "skipped", "reason": f"a {type(expr).__name__}"}
     con = connect()
     for t in cast(Any, expr.op()).find(ops.DatabaseTable):
-        key = (id(backend), t.name)
+        key = (id(backend), t.name)  # per test: `pytest_runtest_setup` clears them
         if key not in _tables:
             _tables[key] = original_to_pyarrow(backend, t.to_expr())
         put_table(con, t.name, _tables[key])
@@ -235,9 +242,13 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
             reason = normalize(f"{type(e).__name__}: {e}")
             return {"outcome": "disagree", "side": "run", "reason": reason}
     theirs = original_to_pyarrow(backend, expr)
-    if not report.deterministic and ours.num_rows == theirs.num_rows:
+    if not report.deterministic and (ours.num_rows, ours.num_columns) == (
+        theirs.num_rows,
+        theirs.num_columns,
+    ):
         # Rows that tie (a LIMIT without an order, a window's ties): every
-        # pick the reference allows is right, and Ibis's is one of them.
+        # pick the reference allows is right, and Ibis's is one of them. Which
+        # one the rows hold is not compared, only their shape.
         return {"outcome": "agree"}
     if (diff := same(ours, theirs)) is not None:
         return {"outcome": "disagree", "side": "rows", "reason": diff[:300]}
@@ -282,6 +293,8 @@ def pytest_collection_modifyitems(session: Any, config: Any, items: list) -> Non
 
 
 def pytest_runtest_setup(item: Any) -> None:
+    # A test may create, replace or drop a table of a name another test used.
+    _tables.clear()
     _current.start(item.nodeid)
 
 

@@ -62,7 +62,7 @@ import os
 import re
 import tempfile
 import warnings
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1140,8 +1140,20 @@ def _module(test: str) -> str:
     return path.replace("/", "__")
 
 
+def unused_triage(records: Iterable[dict[str, Any]], triaged: Mapping[str, Any]) -> list[str]:
+    """The triage keys of a test that ran whose collects have no such plan:
+    stale, since the test or its plan changed."""
+    ran = [r for r in records if r["passed"] and not r.get("skip")]
+    tests = {r["test"] for r in ran}
+    used = {f"{r['test']}@{c['plan']}" for r in ran for c in r["replays"] if "plan" in c}
+    return sorted(k for k in triaged if k.rsplit("@", 1)[0] in tests and k not in used)
+
+
 def ledgers(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     triaged = triage()
+    records = list(records)
+    if stale := unused_triage(records, triaged):
+        print(f"{len(stale)} stale triage key(s), no collect has the plan:", *stale, sep="\n  ")
     by_module = replay_ledger.by_module(records, _module, lambda rec: classify(rec, triaged))
     return {
         module: {
