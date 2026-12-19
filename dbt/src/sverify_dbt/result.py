@@ -360,9 +360,7 @@ class CheckResult:
             fqn = ".".join(parts)
             if any(c in fqn for c in "*?[]"):
                 continue
-            if all(
-                u in skippable for u, other in fqns.items() if _fqn_selects(fqn, other)
-            ):
+            if all(u in skippable for u, other in fqns.items() if _fqn_selects(fqn, other)):
                 out.add(fqn)
         return sorted(out)
 
