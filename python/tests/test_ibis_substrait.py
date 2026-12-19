@@ -78,9 +78,10 @@ l_rows = st.lists(st.tuples(small, st.one_of(st.none(), st.lists(small, max_size
 
 
 def normalize(rows: list[tuple], schema: ibis.Schema, lean: bool) -> list[tuple]:
-    """Values as Python values of the expression's Ibis types, doubles rounded
-    (Lean prints six decimals). Lean writes small doubles, timestamps and
-    dates as integer codes; an engine may return other types than Ibis
+    """Values as Python values of the expression's Ibis types, doubles exact
+    but for the one zero and the one NaN the reference makes at an output
+    (`lean_values(exact=True)` gives Lean's doubles as codes). Lean writes
+    doubles, timestamps and dates as integer codes; an engine may return other types than Ibis
     declares (an integer `POW`, a timestamp for `ts.date()`, decimals)."""
 
     def value(v: object, t: idt.DataType) -> object:
@@ -93,7 +94,7 @@ def normalize(rows: list[tuple], schema: ibis.Schema, lean: bool) -> list[tuple]
             v = int(v)
         if t.is_floating():
             x = decode_double(v) if lean and isinstance(v, int) else float(cast(float, v))
-            return "nan" if math.isnan(x) else round(x, 4) + 0.0
+            return "nan" if math.isnan(x) else x + 0.0
         if t.is_timestamp() and isinstance(v, int):
             return EPOCH + dt.timedelta(microseconds=v)
         if t.is_time() and isinstance(v, int):
@@ -147,9 +148,8 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
 
         got, expected = bags(got), bags(expected)
     if case.label in APPROXIMATE:
-        # Each engine's own algorithm (#54), and doubles rounded to four
-        # decimals above: a last-bit difference may round either way, so
-        # doubles agree within 1e-4 (rows matched by their other values).
+        # Each engine's own algorithm (#54): doubles agree within 1e-4
+        # (rows matched by their other values).
         def key(r: tuple) -> str:
             rounded = (round(v) if isinstance(v, float) and math.isfinite(v) else v for v in r)
             return repr(tuple(rounded))
@@ -266,7 +266,7 @@ def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
         out = duckdb_ibis(con, expr)
     except Exception as duck:  # noqa: BLE001 - compared with the reference's raise below
         try:
-            lean_values(json.dumps(plan))
+            lean_values(json.dumps(plan), exact=True)
         except LeanRaised as lean:
             issue = str(lean).rsplit(".", 1)[-1]
             if same_raise(issue, duck):
@@ -275,7 +275,7 @@ def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
     rows = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
     expected = normalize(rows, schema, lean=False)
     try:
-        got = normalize(lean_values(json.dumps(plan)), schema, lean=True)
+        got = normalize(lean_values(json.dumps(plan), exact=True), schema, lean=True)
     except LeanRaised as lean:
         non_finite = any(isinstance(v, float) and not math.isfinite(v) for r in rows for v in r)
         if str(lean).endswith("divByZero") and non_finite:
@@ -337,7 +337,7 @@ def test_mixed_comparisons_promote_the_integer(t):
     out = duckdb_ibis(con, expr)
     rows = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
     plan = inline_tables(to_substrait(expr), {"t": t})
-    got = lean_values(json.dumps(plan))
+    got = lean_values(json.dumps(plan), exact=True)
     schema = expr.schema()
     assert canonical(normalize(got, schema, lean=True)) == canonical(
         normalize(rows, schema, lean=False)
@@ -399,7 +399,7 @@ CORRELATED_U = [("ada", "north"), ("ada", "south"), ("bob", None), (None, "north
 
 def correlated_rows(expr: ibis.Table) -> list[tuple]:
     plan = inline_tables(to_substrait(expr), {"t": CORRELATED_T, "u": CORRELATED_U})
-    return sorted(lean_values(json.dumps(plan)), key=repr)
+    return sorted(lean_values(json.dumps(plan), exact=True), key=repr)
 
 
 def test_a_correlated_count_of_no_rows_is_zero():
@@ -496,7 +496,7 @@ def test_a_timestamp_of_integer_columns_is_duckdbs_make_timestamp():
     want = [
         r[0] for r in zip(*(c.to_pylist() for c in duckdb_ibis(con, expr).columns), strict=True)
     ]
-    got = [r[0] for r in lean_values(json.dumps(plan))]
+    got = [r[0] for r in lean_values(json.dumps(plan), exact=True)]
     schema = expr.schema()
     assert canonical(normalize([(g,) for g in got], schema, lean=True)) == canonical(
         normalize([(w,) for w in want], schema, lean=False)
@@ -504,7 +504,7 @@ def test_a_timestamp_of_integer_columns_is_duckdbs_make_timestamp():
     for row in bad:
         con, plan = run([row])
         with pytest.raises(LeanRaised):
-            lean_values(json.dumps(plan))
+            lean_values(json.dumps(plan), exact=True)
         with pytest.raises(Exception, match="out of range"):
             duckdb_ibis(con, expr)
 
@@ -535,7 +535,7 @@ def test_a_column_of_months_or_years_moves_a_date_as_duckdb_does():
     for name, value in cases.items():
         expr = tab.select(x=value)
         plan = inline_tables(to_substrait(expr), {"tm": rows})
-        got = [r[0] for r in lean_values(json.dumps(plan))]
+        got = [r[0] for r in lean_values(json.dumps(plan), exact=True)]
         want = duckdb_ibis(con, expr).columns[0].to_pylist()
 
         unit = 86_400_000_000 if name.startswith("d ") else 1

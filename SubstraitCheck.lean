@@ -140,17 +140,21 @@ def asofSites (plan : Plan) : IO UInt32 := do
 /-- A result value, printed by its column's kind: integers (unbounded in the
 model, so `MAX + 1` is a value) exactly, doubles as doubles, and the values
 in a list or struct by their own kinds (a decimal in a list with its scale,
-#628). A column of unknown kind falls back to `Value.render`. -/
-partial def renderCell : Kind → Value → String
-  | _, .float c => s!"{FloatCode.toFloat c}d"
+#628). A column of unknown kind falls back to `Value.render`. With `codes`, a
+double is its code, as `valueJson` writes it, so the text keeps every bit
+(`--rows-exact`). -/
+partial def renderCell (codes : Bool := false) : Kind → Value → String
+  | _, .float c => if codes then toString c else s!"{FloatCode.toFloat c}d"
   | _, .dec s i => decimalString s i
   | _, .int i | _, .ts i | _, .date i => toString i
-  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCell k)) ++ "]"
+  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCell codes k)) ++ "]"
   | .struct ks, .struct vs =>
-    "[" ++ ", ".intercalate ((vs.zipIdx).map fun (v, i) => renderCell (ks.getD i .other) v) ++ "]"
+    "[" ++ ", ".intercalate
+      ((vs.zipIdx).map fun (v, i) => renderCell codes (ks.getD i .other) v) ++ "]"
   | _, v => v.render
 
 #guard renderCell (.list (.dec 4 1)) (.list [.dec 1 10, .null, .dec 1 25]) == "[1.0, NULL, 2.5]"
+#guard renderCell (codes := true) (.list .float) (.list [.float 7, .null]) == "[7, NULL]"
 #guard renderCell (.struct [.str, .dec 9 3]) (.struct [.str "a", .dec 3 1500]) == "[\"a\", 1.500]"
 
 /-- A value as JSON, doubles as their codes (`core/Sverify/Core/Float.lean`). -/
@@ -310,8 +314,9 @@ def assumed (may : Bool) (plan : Plan) : IO UInt32 := do
 /-- `spec`: evaluate with `Rel.eval`, the specification, in place of
 `Rel.evalFast` (equal by `Rel.evalFast_eq`; `--eval-spec`, for tests).
 `full := false` prints only the well-formedness verdict and the rows
-(`--rows`). -/
-def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32 := do
+(`--rows`); `codes` prints doubles as their codes (`--rows-exact`). -/
+def check (plan : Plan) (spec : Bool := false) (full : Bool := true) (codes : Bool := false) :
+    IO UInt32 := do
   let cat := plan.catalog
   if full then
     IO.println plan.root.render
@@ -334,7 +339,7 @@ def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32
   -- where `Rel.kinds` calls it an integer (#96).
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let rows := (if spec then plan.root.eval cat else plan.root.evalFast cat).map fun row =>
-    let cells := row.zipIdx.map fun (v, i) => renderCell (kinds.getD i .other) v
+    let cells := row.zipIdx.map fun (v, i) => renderCell codes (kinds.getD i .other) v
     s!"({", ".intercalate cells})"
   IO.println s!"rows ({rows.length}):"
   for row in rows do
@@ -809,6 +814,9 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (check · true),
   planMode "--rows" .check "the well-formedness verdict and the rows only (#825)"
     (check · false false),
+  planMode "--rows-exact" .diagnostics
+    "--rows with each double as its integer code, every bit kept; for sverify's tests only"
+    (check · false false true),
   planMode "--eval-choices" .check "the rows with every value the ties allow, as JSON"
     evalChoices,
   planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,
