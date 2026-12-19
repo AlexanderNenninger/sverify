@@ -300,6 +300,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Knowledge.contract_sound_all
 #print axioms Substrait.ContractCheck.check_proved_sound
 #print axioms Substrait.ContractCheck.check_proved_allowed
+#print axioms Substrait.ContractCheck.check_proved_raises_not
+#print axioms Substrait.ContractCheck.check_proved_raises_not_allowed
 #print axioms Substrait.contract_sound_allowed_fk
 #print axioms Substrait.ContractCheck.check_keys_sound_allowed
 #print axioms Substrait.Rel.keys_sound_allowed

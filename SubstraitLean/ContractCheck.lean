@@ -2160,60 +2160,29 @@ theorem check_proved_sound {input : Json} {R : Request} {rep : Report}
   exact Knowledge.contract_sound_all_fk hD.wf hK hD.fks hQ (henv ▸ hall)
     (Rel.orderAllowed_capReads hD.caps ho)
 
-/-- **A proved postcondition raises on no row** (#4469, ruling 475 K1-K3): when
-`check` reports every column of the request's `k`-th postcondition proved, the
-condition of each column it adds to the transformation's (`p.mapping`, past the
-transformation's arity) has no issue the profile counts (`keepIssue`) on any
-row of any result the reference allows of the transformation. With
-`check_proved_sound`, a proved postcondition is TRUE on every output row and
-its own evaluation cannot raise there. No hypothesis beyond
-`check_proved_sound`'s: the verdict reads each condition's issues
-(`safeCols`, `Expr.mayIssues`) under the transformation's analysis, which
-holds on its rows. -/
-theorem check_proved_raises_not {input : Json} {R : Request} {rep : Report}
+/-- The step of `check_proved_raises_not` and `check_proved_raises_not_allowed` on one
+row the transformation's analysis describes: the verdict's mask leaves each
+condition column safe, so its condition raises nothing the profile counts there. -/
+private theorem check_proved_raises_not_row {input : Json} {R : Request} {rep : Report}
     (hR : parse input = .ok R) (hc : check input = .ok rep)
     {data : Catalog} (hD : DataMeets R data)
     {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
-    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
-    ∀ {out : Relation}, T.root.OrderAllowed data out → ∀ row ∈ out, ∀ j ∈ p.mapping,
-      T.root.arity data ≤ j →
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) {row : List Value}
+    (hmem : EnvMem (R.rootEnvIn R.kenv T.root).1 row)
+    (hfacts : FactsHold (R.rootEnvIn R.kenv T.root).2 row) :
+    ∀ j ∈ p.mapping, T.root.arity data ≤ j →
       ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
-  intro out ho row hrow j hj hle q hq
+  intro j hj hle q hq
   let pq := p.plan T
   have hq' : R.ensures[k]? = some pq := by
     simp [Request.ensures, hT, hp, pq]
   have hall : (R.ensureEnv pq).all AVal.certainlyTrue = true := by
     rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq'] at hproved
     exact Request.resultsOf_all pq _ hproved
-  have hK : R.kenv.Sound data :=
-    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   have htw := (Request.check_ok (check_parse hR hc)).transformWF
   simp only [hT, Option.all_some] at htw
   have hwfC : T.root.WF R.cat := Rel.checkWF_iff.mp htw
-  have hwfT : T.root.WF data := Rel.wf_congr hD.arity hwfC
-  -- The transformation's analysis, on the catalog and on the data.
   let t := R.rootEnvIn R.kenv T.root
-  let r := (T.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts (R.kenv.windows data)
-    R.foreignKeysOf
-  have ht : t = (r.aeval data R.kenv.cols R.kenv.facts (R.kenv.windows data) false false
-      R.kenv.minRows, r.facts data R.kenv.facts (R.kenv.windows data) ++
-      r.ratioPart data R.kenv.cols R.kenv.facts (R.kenv.windows data) false false R.kenv.minRows) := by
-    simp only [t, r, Request.rootEnvIn, KnowledgeEnv.windows, Rel.keyedWindows_congr hD.arity,
-      (Rel.aeval_congrL hD.arity _ _ _ false _ _).1, (Rel.aeval_congrL hD.arity _ _ _ false _ _).2,
-      Rel.facts_congr hD.arity, Rel.fkLeft_congr hD.arity]
-  have hwfr : r.WF data := Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfT)
-  have hor : r.OrderAllowed data out :=
-    Rel.fkLeft_orderAllowed hD.wf hK.cols hK.facts (hK.windows hD.wf) hD.fks
-      (Rel.capReads_wf (caps := R.caps) hwfT) (Rel.orderAllowed_capReads hD.caps ho)
-  have hmem : EnvMem t.1 row := by
-    rw [ht]
-    exact Rel.aeval_sound_allWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows hwfr hor
-      row hrow
-  have hfacts : FactsHold t.2 row := by
-    rw [ht]
-    exact FactsHold.append (Rel.facts_sound_all hD.wf hK.facts (hK.windows hD.wf) hwfr hor row hrow)
-      (Rel.ratioPart_sound_allSzWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows
-        (sz := false) hwfr nofun hor row hrow)
   have hlen : t.1.length = T.root.arity data := by
     simp only [t, Request.rootEnvIn]
     rw [Rel.aeval_length (Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfC)), Rel.arity_fkLeft,
@@ -2232,6 +2201,94 @@ theorem check_proved_raises_not {input : Json} {R : Request} {rep : Report}
   have := Expr.mayIssues_sound hmem hfacts (ks := []) (fun _ h => by simp at h) _ q hq
   have hk := hsafe q this
   simpa using hk
+
+/-- **A proved postcondition raises on no row** (#4469, ruling 475 K1-K3): when
+`check` reports every column of the request's `k`-th postcondition proved, the
+condition of each column it adds to the transformation's (`p.mapping`, past the
+transformation's arity) has no issue the profile counts (`keepIssue`) on any
+row of any result of the transformation in an order the reference allows
+(`check_proved_raises_not_allowed` for every result it allows). With
+`check_proved_sound`, a proved postcondition is TRUE on every output row and
+its own evaluation cannot raise there. No hypothesis beyond
+`check_proved_sound`'s: the verdict reads each condition's issues
+(`safeCols`, `Expr.mayIssues`) under the transformation's analysis, which
+holds on its rows. -/
+theorem check_proved_raises_not {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, T.root.OrderAllowed data out → ∀ row ∈ out, ∀ j ∈ p.mapping,
+      T.root.arity data ≤ j →
+      ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
+  intro out ho row hrow
+  have hK : R.kenv.Sound data :=
+    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have htw := (Request.check_ok (check_parse hR hc)).transformWF
+  simp only [hT, Option.all_some] at htw
+  have hwfT : T.root.WF data := Rel.wf_congr hD.arity (Rel.checkWF_iff.mp htw)
+  let r := (T.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+    R.foreignKeysOf
+  have ht : R.rootEnvIn R.kenv T.root = (r.aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows, r.facts data R.kenv.facts
+      (R.kenv.windows data) ++ r.ratioPart data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+      false false R.kenv.minRows) := by
+    simp only [r, Request.rootEnvIn, KnowledgeEnv.windows, Rel.keyedWindows_congr hD.arity,
+      (Rel.aeval_congrL hD.arity _ _ _ false _ _).1, (Rel.aeval_congrL hD.arity _ _ _ false _ _).2,
+      Rel.facts_congr hD.arity, Rel.fkLeft_congr hD.arity]
+  have hwfr : r.WF data := Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfT)
+  have hor : r.OrderAllowed data out :=
+    Rel.fkLeft_orderAllowed hD.wf hK.cols hK.facts (hK.windows hD.wf) hD.fks
+      (Rel.capReads_wf (caps := R.caps) hwfT) (Rel.orderAllowed_capReads hD.caps ho)
+  refine check_proved_raises_not_row hR hc hD hT hp hproved ?_ ?_
+  · rw [ht]
+    exact Rel.aeval_sound_allWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows hwfr hor
+      row hrow
+  · rw [ht]
+    exact FactsHold.append (Rel.facts_sound_all hD.wf hK.facts (hK.windows hD.wf) hwfr hor row hrow)
+      (Rel.ratioPart_sound_allSzWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows
+        (sz := false) hwfr nofun hor row hrow)
+
+/-- **A proved postcondition raises on no row of any allowed result**:
+`check_proved_raises_not` over `Rel.Allowed`, whichever values the plan's open
+measures take (ruling 475, amendment A), through the same analysis, with window
+keys and the foreign-key rewrite, as `check_proved_allowed`. -/
+theorem check_proved_raises_not_allowed {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, T.root.Allowed data out → ∀ row ∈ out, ∀ j ∈ p.mapping,
+      T.root.arity data ≤ j →
+      ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
+  intro out ho row hrow
+  have hK : R.kenv.Sound data :=
+    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have htw := (Request.check_ok (check_parse hR hc)).transformWF
+  simp only [hT, Option.all_some] at htw
+  have hwfT : T.root.WF data := Rel.wf_congr hD.arity (Rel.checkWF_iff.mp htw)
+  let r := (T.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+    R.foreignKeysOf
+  have ht : R.rootEnvIn R.kenv T.root = (r.aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows, r.facts data R.kenv.facts
+      (R.kenv.windows data) ++ r.ratioPart data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+      false false R.kenv.minRows) := by
+    simp only [r, Request.rootEnvIn, KnowledgeEnv.windows, Rel.keyedWindows_congr hD.arity,
+      (Rel.aeval_congrL hD.arity _ _ _ false _ _).1, (Rel.aeval_congrL hD.arity _ _ _ false _ _).2,
+      Rel.facts_congr hD.arity, Rel.fkLeft_congr hD.arity]
+  have hW := Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys
+  have hwfr : r.WF data := Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfT)
+  have hor : r.Allowed data out :=
+    Rel.fkLeft_allowed hD.wf hK.cols hK.facts hW hD.fks (Rel.capReads_wf (caps := R.caps) hwfT)
+      (Rel.allowed_capReads hD.caps ho)
+  refine check_proved_raises_not_row hR hc hD hT hp hproved ?_ ?_
+  · rw [ht]
+    exact Rel.aeval_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
+      nofun hor row hrow
+  · rw [ht]
+    exact FactsHold.append (Rel.facts_sound_allI .reference hD.wf hK.facts hW hwfr hor.toI row hrow)
+      (Rel.ratioPart_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
+        nofun hor row hrow)
 
 /-- **A proved postcondition holds on every result the reference allows** for
 its plan, whichever values the plan's open measures take (rulings 377, 381,
