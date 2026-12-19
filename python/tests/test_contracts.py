@@ -243,6 +243,7 @@ def test_a_function_condition_is_proved_again_when_its_state_changes():
     low["a"] = 0  # the first state again: its proof is the cached one
     con.put("t", pa.table({"a": [7]}))
     assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [7]
+    assert len(keep._cache) == 2  # one proof per condition stated, not per call
 
 
 def test_a_consumer_assumes_what_its_producer_proved_not_what_its_function_says_now():
@@ -340,6 +341,89 @@ def test_a_consumer_assumes_every_stateful_condition_as_proved(which):
         at_least(0)
 
 
+def test_verify_reads_a_function_condition_once():
+    """Codex on #4437: the proof and the later check of the inputs state one
+    reading of the function, here one that changes on every call."""
+    pa = pytest.importorskip("pyarrow")
+    cuts = iter([0])
+    t = ibis.table({"x": "int64"}, name="t")
+    report = sv.verify(
+        t.select("x"), requires={"t": [lambda q: q.x > next(cuts, -100)]}, ensures=[_.x > 0]
+    )
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"x": [-1]}))
+    with pytest.raises(PreconditionError):
+        report.check_inputs(con)
+
+
+def test_a_transform_reads_each_function_condition_once_per_call():
+    """Codex on #4437: the cache key, the proof and the guarantee of a call
+    state one reading of the function, here one that changes on every call."""
+    t = ibis.table({"x": "int64"}, name="t")
+    cuts = iter([10, 0])
+
+    @sv.transform(ensures=[lambda q: q.x >= next(cuts, 10)])
+    def nonneg(u):
+        return u.filter(u.x >= 0)
+
+    @sv.transform(ensures=[_.x >= 10])
+    def consumer(u):
+        return u.select("x")
+
+    with pytest.raises(VerificationError):
+        nonneg(t)  # reads x >= 10
+    out = nonneg(t)  # reads x >= 0, and guarantees that
+    with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= 10\)"):
+        consumer(out)
+    with pytest.raises(VerificationError):
+        nonneg(t)  # reads x >= 10 again: the first call's failed proof
+
+
+def test_a_report_run_checks_a_function_postcondition_as_verified():
+    """Codex on #4437: `Report.run` checks the postcondition left to the
+    output as the transform read it, not as the function reads it now."""
+    pa = pytest.importorskip("pyarrow")
+    limit = {"a": 0.1}
+    data = pa.table({"g": [1, 1, 1], "x": [0.1, 0.1, 0.1]})
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), lambda q: q.a <= limit["a"]],
+        on_unproved="check",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    node = means(sv.io.StaticSource(data, name="t"))
+    limit["a"] = 1
+    con = sv.connect("duckdb")
+    con.put("t", data)
+    with pytest.raises(PostconditionError):
+        node.report.run(con)
+
+
+def test_a_requirement_on_a_derived_input_is_assumed_as_proved():
+    """Codex on #4437: a transform's requirement on another expression's
+    result is what a consumer assumes, as it read when applied."""
+    limit = {"x": 0}
+    t = ibis.table({"x": "int64"}, name="t")
+
+    @sv.transform(requires={"u": [lambda q: q.x >= limit["x"]]})
+    def proj(u):
+        return u.select("x")
+
+    out = proj(t.filter(t.x >= 0))
+    limit["x"] = 10
+
+    @sv.transform(requires={"v": [_.x >= 10]})
+    def consumer(v):
+        return v.select("x")
+
+    with pytest.raises(VerificationError):
+        consumer(out)
+
+
 def test_a_transform_proves_again_under_its_sql_steps_semantics():
     """#4472: under DuckDB's semantics the average's sum order is open, so the
     bound is not proved; a portable proof of the same SQL isn't reused."""
@@ -380,6 +464,27 @@ def test_a_postcondition_resting_on_ignored_floats_is_checked_not_guaranteed():
     assert means.report is not None
     (a,) = means.report.ensures
     assert a.proved and not a.portable
+
+
+def test_a_postcondition_resting_on_ignored_floats_is_no_guarantee():
+    """#4471, where nothing raises first: a postcondition proved only up to
+    the floats the observation ignores is left out of the guarantees."""
+    from sverify.contracts import UnprovedWarning, provenance
+
+    t = ibis.table({"g": "int64", "x": "float64"}, name="t")
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), _.a <= 0.1],
+        on_unproved="warn",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    with pytest.warns(UnprovedWarning):
+        out = means(t)
+    prov = provenance(out)
+    assert prov is not None and prov.guarantees == []
 
 
 def test_checks_on_data_do_not_warn_through_pandas():

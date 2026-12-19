@@ -75,7 +75,7 @@ import re
 import sys
 import warnings
 import weakref
-from collections.abc import Callable, Collection, Container, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -915,6 +915,11 @@ def verify(
     _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(tables, requires, ensures)
     by_input = requires_by_input(requires, inputs)
+    if not isinstance(transform, str):
+        # A function is read once, here, over its table's schema: the proof
+        # and every later check state that value (#4325).
+        leaves = leaf_tables(transform)
+        by_input = {t: [freeze(c, leaves.get(t), t) for c in cs] for t, cs in by_input.items()}
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
     if context is not None:
@@ -1058,8 +1063,9 @@ def infer_bounds(
     }
     conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
-    # A function is read once, over the verified schema: a later check states
-    # what was proved (#4325).
+    # A function a SQL query's conditions hold is read here, over the
+    # verified schema (an Ibis query's were read in `verify`), so a later
+    # check states what was proved (#4325).
     report._conditions = {
         t: [freeze(c, report.inputs.get(t), t) for c in cs] for t, cs in conditions.items()
     }
@@ -3145,13 +3151,6 @@ def _distinct(requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Con
     distinct_labels(ensures, "ensures")
 
 
-def _stated(cond: Condition, schema: ibis.Schema | None) -> Hashable:
-    """`condition_key`, with a function condition stated by its value over
-    `schema` (`freeze`): a proof cached for it is reused only while the
-    function states the same condition, whatever state it captured (#4325)."""
-    return condition_key(freeze(cond, schema, "t"))
-
-
 def _paired(conds: Sequence[Condition], report: Report) -> list[tuple[Condition, _Postcondition]]:
     """Each of `conds` with its postcondition in `report`, which keeps their
     order and leaves the observation out: by position, never by label, which
@@ -3490,7 +3489,6 @@ class ContractedTransform:
 
         inputs = frozenset(inputs)
         budget = default_counterexamples() if counterexamples is None else counterexamples
-        schemas = {**leaf_tables(body), **(unread or {})}
         semantics = _expr_semantics(body) if self.semantics is None else self.semantics
         key = (
             tag,
@@ -3509,14 +3507,11 @@ class ContractedTransform:
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
                 sorted(
-                    (
-                        (t, tuple(_stated(c, schemas.get(t)) for c in cs))
-                        for t, cs in assumptions.items()
-                    ),
+                    ((t, tuple(condition_key(c) for c in cs)) for t, cs in assumptions.items()),
                     key=lambda tc: tc[0],
                 )
             ),
-            tuple(_stated(c, body.schema()) for c in ensures),
+            tuple(condition_key(c) for c in ensures),
             budget,
             tuple(sorted((n, str(s)) for n, s in (unread or {}).items())),
         )
@@ -3754,6 +3749,10 @@ class ContractedTransform:
             entry = Collected(self, node)
             collected.append(entry)
         result = self.fn(*args, **kwargs)
+        # Each function condition is read once, here, over its table's schema
+        # (#4325): the cached proof's key, the proof, the checks on the data and
+        # the guarantees a consumer assumes all state that one value.
+        ensures = [freeze(c, result.schema(), "t") for c in self.ensures]
         placeholders: dict[Node, tuple[str, list[Condition]]] = {}
         base: dict[str, list[Condition]] = {}
         bound_inputs: dict[str, tuple[str, ir.Table]] = {}
@@ -3769,12 +3768,12 @@ class ContractedTransform:
         for param, value in inputs.items():
             if not isinstance(value, ir.Table):
                 continue
-            conds = list(self.requires.get(param, ()))
             op = value.op()
-            if _is_base(op) and _lookup(op) is None:
-                # Data from outside: checked when bound to a backend, and
-                # assumed downstream as stated now (#4470).
-                conds = [freeze(c, value.schema(), op.name) for c in conds]  # type: ignore[attr-defined]
+            outside = _is_base(op) and _lookup(op) is None
+            read_as = op.name if outside else param  # type: ignore[attr-defined]
+            conds = [freeze(c, value.schema(), read_as) for c in self.requires.get(param, ())]
+            if outside:
+                # Data from outside: checked when bound to a backend.
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
                 if self.check_requires:
@@ -3810,7 +3809,7 @@ class ContractedTransform:
         report = self.report = self._verify(
             abstraction.body,
             assumptions,
-            self.ensures,
+            ensures,
             "ensures",
             {*base, *plain},
             self.on_inferred != "off",
@@ -3841,7 +3840,7 @@ class ContractedTransform:
             # Runtime errors cannot be checked on the data beforehand: in
             # "check" mode the engine raises them if they happen.
             if self.on_unproved == "check" and (node or is_bound(result)):
-                checked = [c for c, e in _paired(self.ensures, report) if not report._holds(e)]
+                checked = [c for c, e in _paired(ensures, report) if not report._holds(e)]
                 report = self.report = _marked_checked(report)
                 for c in [] if node else checked:
                     if n := violations(result, c, self.check_engine):
@@ -3863,25 +3862,19 @@ class ContractedTransform:
             policies,
             {t: {_label(c): {self.on_violation} for c in cs} for t, cs in base.items()},
         )
-        schema = result.schema()
         _register(
             result.op(),
             Provenance(
                 transform=self,
                 body=abstraction.body,
                 assumptions=assumptions,
-                # As proved: a function condition stated by its value over
-                # the result, so a later consumer assumes what was proved,
-                # whatever state the function captured (#4470).
-                guarantees=[
-                    freeze(c, schema, "t")
-                    for c, e in _paired(self.ensures, report)
-                    if report._holds(e)
-                ],
+                # As proved: a consumer assumes what was proved, whatever
+                # state a function captured (#4470).
+                guarantees=[c for c, e in _paired(ensures, report) if report._holds(e)],
                 report=report,
                 external=external,
                 unproved_links=unproved_links + abstraction.unproved_links,
-                checked=[freeze(c, schema, "t") for c in checked],
+                checked=checked,
                 policies=policies,
             ),
         )
