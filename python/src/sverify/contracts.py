@@ -2474,9 +2474,6 @@ def _checker_type(ty: Any, k: dict) -> Any:
             return dt.Decimal(k["precision"], k["scale"], nullable=ty.nullable)
         case "int" if k["bits"] in _INT_TYPES:
             return _INT_TYPES[k["bits"]](nullable=ty.nullable)
-        case "float" if not ty.is_floating():
-            # A decimal times an exponent float is a double (M17).
-            return dt.Float64(nullable=ty.nullable)
         case "time" if ty.is_timestamp() and ty.timezone is None:
             return dt.Timestamp(scale=6, nullable=ty.nullable)
         case "instant" if ty.is_timestamp():
