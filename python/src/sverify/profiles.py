@@ -293,8 +293,8 @@ class Runtime[S](ABC):
         the ordinal (`Report.run`, an incremental view);
       - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
         engine whose checker names a `"marks_theorem"` (ruling 223);
-      - `issue_free`, `credentials` and `verified`: where the class
-        attributes of those names say.
+      - `issue_free` and `credentials`: where the class attributes of those
+        names say.
     - `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)`
       runs one over Arrow tables by name. `guard_free=True` leaves out the
       per-row checks a `guard_free` contract report discharged, keeping the
