@@ -171,3 +171,31 @@ def test_status_says_the_view_is_maintained():
     customers.apply(Changes(inserts=table(CUSTOMERS, [("b", 1)])))
     out = node.refresh()
     assert "recomputed" not in out[node.name].summary()
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        lambda j: j.select("b", "a"),
+        lambda j: j.select("b"),
+        lambda j: j.select(x="b", y="a"),
+    ],
+    ids=["reordered", "fewer", "renamed"],
+)
+def test_the_joins_own_columns_by_name(shape):
+    """#4299: a semi join whose output reorders, drops or renames the left
+    columns keeps each value under its own name."""
+    import sverify as sv
+    from sverify.incremental import Pipeline
+
+    con = sv.connect()
+    con.put("l", pa.table({"a": pa.array([1, 3], pa.int64()), "b": pa.array([2, 4], pa.int64())}))
+    con.put("r", pa.table({"k": pa.array([3], pa.int64())}))
+    pipe = Pipeline(con)
+    left, right = con.table("l"), con.table("r")
+    v = pipe.view("v", shape(left.semi_join(right, left.a == right.k)))
+    assert v.semi is not None
+    pipe.apply({"r": Changes(inserts=[(1,)]), "l": Changes(inserts=[(5, 6)])})
+    pipe.apply({"r": Changes(deletes=[(3,)])})
+    want = shape(left.semi_join(right, left.a == right.k)).to_pyarrow().to_pylist()
+    assert v.rows() == sorted(tuple(r.values()) for r in want)
