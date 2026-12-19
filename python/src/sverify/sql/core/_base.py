@@ -1064,9 +1064,13 @@ class Dialect:
         NULL without one (`FIRST_VALUE(v IGNORE NULLS)`). New on DuckDB only (#271)."""
         raise self.to_duckdb(f"{fn} over a window is not supported on {self.name}")
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         """`AggFn.concat` over the frame `w` (#1915): the frame's non-NULL
-        strings ordered by `order` (the window's sort keys), joined by `sep`; NULL without values.
+        strings ordered by `order` (the node's order of its rows), joined by
+        `sep`; NULL without values. `in_order`: `w`'s own ORDER BY is
+        `order`, which a dialect that cannot order the inputs itself needs.
         New on DuckDB only (#271)."""
         raise self.to_duckdb(f"string_agg over a window is not supported on {self.name}")
 
@@ -1537,6 +1541,10 @@ def frame_moves(fr: Frame) -> bool:
     return fr.lo[0] != "unbounded" or fr.hi not in (("unbounded", 0), ("preceding", 0))
 
 
+#: The window functions that return one row's value of their frame.
+_VALUE_FNS = ("first_value", "last_value", "nth_value")
+
+
 @dataclass(frozen=True)
 class WinFn:
     fn: Literal[
@@ -1554,7 +1562,7 @@ class WinFn:
     @property
     def reads(self) -> bool:
         """Does it read column `col`?"""
-        return self.fn in ("lag", "lead", "first_value", "last_value", "nth_value")
+        return self.fn in ("lag", "lead", *_VALUE_FNS)
 
 
 @dataclass(frozen=True)
@@ -4694,6 +4702,14 @@ def numbers_copies(w: Window) -> bool:
 _ORDER_FREE_FNS = frozenset({"count", "sum", "fsum", "avg", "iavg", "min", "max"})
 
 
+def picks_a_row(f: WinFn) -> bool:
+    """Does `f` return one row's value of its frame (`FIRST_VALUE`,
+    `LAST_VALUE`, `NTH_VALUE`, a window `first` or `last`)?"""
+    if f.fn == "agg":
+        return f.measure is not None and f.measure.fn in ("first", "last")
+    return f.fn in _VALUE_FNS
+
+
 def peer_dependent(f: WinFn) -> bool:
     """Does `f` read how a window orders its tied rows? Ranks, `CUME_DIST` and
     the order-free measures over the whole partition or a RANGE frame do not."""
@@ -6052,11 +6068,20 @@ class _Writer:
                 if f.frame == WHOLE and f.fn == "agg" and exact:
                     # The whole partition, in any order.
                     w = whole()
+                elif (self.stable or fixed) and f.frame.range and picks_a_row(f):
+                    # The node's arrangement is the ordinal's or the inner
+                    # number's, which a RANGE frame's keys alone don't follow.
+                    w = self.range_pick(f, partition, keys)
                 else:
                     w = self.framed(f.frame, partition, keys, peers, sort, ks, col)
                 if f.fn == "agg":
                     assert f.measure is not None
-                    sql = self.window_measure(f.measure, col, ks, w, frame_moves(f.frame), keys)
+                    # A RANGE frame orders by the sort keys alone: the node's
+                    # arrangement only where nothing else fixes the ties.
+                    in_order = not (f.frame.range and (self.stable or fixed))
+                    sql = self.window_measure(
+                        f.measure, col, ks, w, frame_moves(f.frame), keys, in_order
+                    )
                 elif f.fn == "nth_value":
                     sql = f"NTH_VALUE({col(f.col)}, {f.offset}) {w}"
                 else:
@@ -6115,6 +6140,35 @@ class _Writer:
             top.append(outer.get(j, f"{b}.{col} AS {col}"))
         return self.select(top, d.subquery(self.select(inner, src), b))
 
+    def range_pick(self, f: WinFn, partition: list[str], keys: list[str]) -> str:
+        """`OVER (…)` of a function that returns one row's value over a RANGE
+        frame, in a node whose ties are arranged by `keys`, the ordinal's or
+        the inner number's (ruling 476). The RANGE frame orders by the sort
+        keys alone, so which tied row it picks would be the engine's, where
+        `ROW_NUMBER` beside it numbers by `keys`.
+        Its one exact form is written: FIRST_VALUE, NULLs kept, from UNBOUNDED
+        PRECEDING to CURRENT ROW or later, whose frame starts at the
+        partition's first row and is never empty, so ROWS from there to the
+        row itself, ordered with the ordinal, is the same. The rest is refused."""
+        fr = f.frame
+        first = f.fn == "first_value" or (
+            f.fn == "agg" and f.measure is not None and f.measure.fn == "first"
+            and f.measure.filter is None
+        )  # fmt: skip
+        reaches_row = fr.hi[0] in ("unbounded", "following") or fr.hi[1] == 0
+        if first and fr.lo[0] == "unbounded" and reaches_row:
+            spec = "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+            return self.d.over_frame(partition, keys, spec)
+        name = f.measure.fn if f.fn == "agg" and f.measure is not None else f.fn
+        raise WriterUnsupported(
+            f"{name} over a RANGE frame whose sort keys can tie, beside a function that "
+            'reads the order of the ties or under rows="sequence": the frame orders by '
+            "the keys alone, so the row it picks among ties is the engine's",
+            hint="use a ROWS frame: a fill-forward such as LAST_VALUE(x IGNORE NULLS) OVER "
+            "(ORDER BY ts) is ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW; or sort by "
+            "keys that are unique together",
+        )
+
     def framed(
         self,
         fr: Frame,
@@ -6163,10 +6217,12 @@ class _Writer:
         w: str,
         moving: bool,
         keys: list[str],
+        in_order: bool = True,
     ) -> str:
         """`Measure.eval` over the frame `w` (the argument is a column or a
         constant, `Parse.issueFree`); `moving`: rows leave the frame
-        (`frame_moves`); `keys`: the window's sort keys."""
+        (`frame_moves`); `keys`: the node's order of its rows; `in_order`:
+        `w`'s own ORDER BY is `keys`."""
         d = self.d
         v = self.expr(m.arg, col, ks, None)
         # A window measure's only filter is `NOT arg IS NULL` (ruling 353): a no-op for the
@@ -6209,7 +6265,7 @@ class _Writer:
             case "first" | "last":
                 return d.window_pick(m.fn, v, w, ignore_nulls=skip)
             case "string_agg":
-                return d.window_string_agg(v, d.str_lit(m.sep), keys, w)
+                return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
             as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
