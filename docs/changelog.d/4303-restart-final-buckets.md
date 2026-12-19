@@ -6,5 +6,9 @@ that no longer serves the recorded version, a source behind it, and a table
 dropped and created again. The restart raises `ValueError`, says why it
 could not resume and how to recover, and the sink keeps its rows. Before, it
 computed the view from the current source and replaced the sink, which lost
-buckets whose rows the source had expired
+buckets whose rows the source had expired. The sink's contract record has a
+new optional field, `retention`, that names the bucket column and the last
+final bucket. A record without it, from an earlier release, can't show the
+sink holds no final bucket, so such a restart is refused for a node that
+drops buckets
 ([#4303](https://github.com/AlexanderNenninger/sverify/issues/4303)).

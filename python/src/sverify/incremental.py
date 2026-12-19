@@ -706,6 +706,9 @@ class Stored:
     conditions: dict[str, dict[str, str]] | None = None
     """The conditions that set rows aside, by source table
     (`Contract.conditions`), or None where the record does not say."""
+    retention: dict[str, Any] | None = None
+    """The bucket column and the last final bucket (`Contract.retention`),
+    or None where the record does not say."""
 
     @staticmethod
     def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
@@ -725,6 +728,7 @@ class Stored:
             c.semantics,
             c.package,
             c.conditions,
+            c.retention,
         )
 
 
@@ -1119,6 +1123,9 @@ class IncrementalView:
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
+        self.retired_rows = 0
+        """How many rows retiring dropped from the state: the sink alone holds
+        them (`Contract.retention`)."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -2508,6 +2515,7 @@ class Pipeline:
                 report.waiting = f"sink {behind[0]} writes them"
             elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
                 report.retired = v.store.retire(v, spec.column, cutoff)
+                v.retired_rows += report.retired
                 lin = v.linear
                 if lin is not None and v.groups is not None and spec.column in lin.columns:
                     key = lin.keys[lin.columns.index(spec.column)]

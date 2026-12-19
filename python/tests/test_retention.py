@@ -529,6 +529,10 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     node.refresh(engine=engine)
     before = _sink_state(out)
     assert T0 in {r[1] for r in before[0]}
+    # The record names the final buckets (ruling 464, amendment A).
+    record = before[1]
+    assert record is not None
+    assert record.retention == {"column": "bucket", "final_through": "2026-11-03T01:00:00"}
     # A crash; the source moves on and serves only its new version.
     later = [r for r in rows if r[1] >= 60] + [("a", 300, 1)]
     again = StaticSource(samples(later), name="samples", version=src.version + 1)
@@ -590,3 +594,20 @@ def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
     with pytest.raises(ValueError, match="dropped and created again"):
         _hourly_job(DeltaSource(uri), out).refresh()
     assert _sink_state(out) == before
+
+
+def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
+    """Ruling 464 D3: a record without `retention` cannot show the sink holds
+    no final bucket, so a view that drops final buckets is refused."""
+    from sverify.io import _common
+
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    with monkeypatch.context() as m:
+        m.setattr(_common, "_retention", lambda view: None)  # an older sverify
+        _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
+    record = DeltaSource(out).contract()
+    assert record is not None and record.retention is None
+    again = StaticSource(samples(rows), name="samples", version=3)
+    with pytest.raises(ValueError, match="predates the field"):
+        _hourly_job(again, out).refresh()

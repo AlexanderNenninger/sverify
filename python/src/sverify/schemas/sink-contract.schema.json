@@ -86,6 +86,15 @@
     "package": {
       "description": "For an engine that comes from another package than sverify, that package as name==version: its facts ship with it.",
       "type": "string"
+    },
+    "retention": {
+      "description": "For a node that drops its final time buckets (arrives_within): its bucket column and the start of the last bucket final at this commit (ISO 8601, null while none is). A restart that cannot resume from this record refuses to compute the node again over those buckets. Absent for other nodes and in records written before this field.",
+      "type": "object",
+      "properties": {
+        "column": {"type": "string"},
+        "final_through": {"type": ["string", "null"]}
+      },
+      "required": ["column", "final_through"]
     }
   },
   "additionalProperties": true

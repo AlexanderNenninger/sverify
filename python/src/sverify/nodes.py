@@ -824,32 +824,49 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
 
 
 def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
-    """Refuse to compute `view` again over a sink that holds final buckets
+    """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
-    can have expired their rows. A bucket is final when it starts at least
-    the lateness and a bucket's width before the latest bucket stored: every
-    stored row's time is at or after its bucket's start, so the watermark
-    the sink was written at had passed its end."""
+    can have expired their rows. The record decides (`Contract.retention`): it
+    names the last bucket final at the commit. A record written before that
+    field says nothing, so where the view drops final buckets it is refused
+    too."""
+    record = stored.retention
+    if record is not None and record.get("final_through") is None:
+        return  # no bucket was final
+    if record is None and (view.retention is None or not sink.keeps_retired):
+        return  # the record predates the field, and the view keeps every bucket
+    if record is not None:
+        holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
+    else:
+        holds = "has a record that predates the field naming its final buckets, so it may hold some"
+        if (certain := _certainly_final(view, stored)) is not None:
+            holds += f" (at least those starting at or before {certain})"
+    why = why.removeprefix("computed: ")
+    raise ValueError(
+        f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
+        f"it ({why}). Computed from the source as it is now, the view would replace them, "
+        "and the source may no longer have their rows. Bring back the version of the "
+        "source the sink recorded, or write the node to a new sink and keep this one as "
+        "the record."
+    )
+
+
+def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
+    """The start of the last stored bucket that is certainly final, from the
+    sink's rows alone: one starting at least the lateness and a bucket's width
+    before the latest stored bucket, as every row's time is at or after its
+    bucket's start. None where no stored bucket is. It can miss final buckets
+    (the watermark can run ahead of the rows the view keeps), so it names
+    buckets in a message and decides nothing."""
     spec = view.retention
-    if spec is None or not sink.keeps_retired or spec.column not in stored.table.column_names:
-        return
+    if spec is None or spec.column not in stored.table.column_names:
+        return None
     column = stored.table.column(spec.column)
     latest = _call("max", column).as_py()
     if latest is None:
-        return
+        return None
     final = latest - spec.lateness - spec.width
-    first = _call("min", column).as_py()
-    if first > final:
-        return
-    why = why.removeprefix("computed: ")
-    raise ValueError(
-        f"{view.name}: the sink {stored.location} holds final buckets (column "
-        f"{spec.column}, those starting at or before {final}), and the job cannot "
-        f"resume from it ({why}). Computed from "
-        "the source as it is now, the view would replace them, and the source may no "
-        "longer have their rows. Bring back the version of the source the sink recorded, "
-        "or write the node to a new sink and keep this one as the record."
-    )
+    return final if _call("min", column).as_py() <= final else None
 
 
 class _Stage:

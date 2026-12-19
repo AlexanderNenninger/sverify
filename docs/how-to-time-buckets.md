@@ -83,11 +83,13 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   version the sink recorded, so keep the source's own retention longer than
   the longest gap between refreshes. A job that can't resume, because that
   version is gone or the source table was created again, raises
-  `ValueError` once the sink holds a final bucket, and the sink keeps its
-  rows. Computed from the source as it is now, the view would replace
-  buckets whose rows the source may have expired. Bring back the recorded
-  version, or write the node to a new sink and keep the old one as the
-  record.
+  `ValueError` when the sink's record names a final bucket, and the sink
+  keeps its rows. Computed from the source as it is now, the view would
+  replace buckets whose rows the source may have expired. Bring back the
+  recorded version, or write the node to a new sink and keep the old one as
+  the record. A sink written by sverify 0.11 or earlier doesn't name its
+  final buckets, so for a node that drops buckets such a restart is refused
+  too.
 
 The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,
