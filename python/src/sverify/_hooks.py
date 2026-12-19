@@ -143,6 +143,12 @@ def export() -> Any:
     return importlib.import_module("sverify.substrait_export")
 
 
+def contracts() -> Any:
+    """`sverify.contracts`, whose request facts an import derives again from
+    the export's own preconditions (`substrait_export._precondition_facts`)."""
+    return importlib.import_module("sverify.contracts")
+
+
 def report_json() -> Any:
     """`sverify.report_json`, which writes and reads a report as JSON."""
     return importlib.import_module("sverify.report_json")
