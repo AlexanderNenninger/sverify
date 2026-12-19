@@ -73,6 +73,16 @@ class Batch:
     kind: Kind = "append"
     deletes: Any = None
 
+    def __post_init__(self) -> None:
+        if self.kind not in ("append", "snapshot", "changes"):
+            raise ValueError(f"unknown batch kind {self.kind!r}: append, snapshot or changes")
+        if self.deletes is not None and self.kind != "changes":
+            # The source would drop them while its cursor moves past them (#4271).
+            raise ValueError(
+                f'a batch of kind "{self.kind}" carries no deletes: return '
+                'Batch(kind="changes", table=..., deletes=...)'
+            )
+
 
 def as_arrow(data: Any) -> pa.Table:
     """`data` as an Arrow table: an Arrow table or record batch reader, a
@@ -459,12 +469,10 @@ class Source(Pipeable, ABC):
             else:
                 inserts, deletes = split(snapshot_diff(st.table, rows))
             table = rows
-        elif batch.kind == "changes":
+        else:
             inserts = rows
             deletes = empty if batch.deletes is None else self._fit(batch.deletes)
             table = self._changed(st.table, inserts, deletes)
-        else:
-            raise ValueError(f"{self.name}: unknown batch kind {batch.kind!r}")
         st.cursor = batch.cursor
         if not inserts.num_rows and not deletes.num_rows:
             return
