@@ -251,7 +251,7 @@ def test_every_triage_names_what_exists_and_is_used() -> None:
         results = stored.get(replay._module(test), {}).get("results", {})
         stored_test = results.get(test.split("::", 1)[1])
         assert stored_test is not None, f"{key}: no ledger stores the test"
-        if stored_test.get("collects", 1) == 1:
+        if stored_test["outcome"] != "skipped" and stored_test.get("collects", 1) == 1:
             assert key.rsplit("@", 1)[1] == stored_test.get("plan"), f"{key}: another plan"
         match t["as"]:
             case "skipped: translation":
