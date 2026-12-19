@@ -394,6 +394,22 @@ def _from_context(node: sge.Expr) -> sge.Expr:
     return sub
 
 
+def transform_up(tree: sge.Expr, fun: Callable[[sge.Expr], sge.Expr]) -> sge.Expr:
+    """`tree` with `fun` applied to each node, its children before it, in place.
+    SQLGlot's `transform` skips the subtree of a node it replaced, so a
+    rewrite nested in a rewritten node stayed as written (#4351, L59, L60:
+    a nested simple CASE, a nested COALESCE); here `fun` sees each node's
+    children rewritten already."""
+    for node in reversed(list(tree.walk(bfs=False))):
+        new = fun(node)
+        if new is not node:
+            if node is tree:
+                tree = new
+            else:
+                node.replace(new)
+    return tree
+
+
 def _as_written(node: sge.Expr) -> sge.Expr:
     """A context read as the function the query wrote (`_from_context`)."""
     return node.meta.get(CONTEXT, node) if isinstance(node, sge.Subquery) else node
