@@ -170,6 +170,13 @@ def _arith(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
         and b.type.timezone is None
     ):
         return _timestamp_diff(a, b)
+    if name == "subtract" and a.type.is_timestamp() and b.type.is_date():
+        # A whole-day TIMESTAMP (`E.midnight`) or a TIMESTAMP minus a DATE.
+        raise SqlUnsupported(
+            "a TIMESTAMP minus a DATE (an interval) is not supported yet",
+            issue=342,
+            construct="SUBTRACT",
+        )
     if name in ("add", "subtract") and a.type.is_date() != b.type.is_date():
         return _date_plus_days(name, a, b)
     if name == "subtract" and a.type.is_date() and b.type.is_date():

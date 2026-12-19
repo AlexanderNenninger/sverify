@@ -373,6 +373,11 @@ def test_date_part_of_a_date_cast_to_a_timestamp(part):
     assert result.ok, f"{result.stage}: {result.detail}"
 
 
+def test_a_whole_day_timestamp_minus_a_date_names_its_issue():
+    with pytest.raises(Refused, match="TIMESTAMP minus a DATE"):
+        lift("SELECT (day + INTERVAL 1 DAY) - day AS d FROM orders", SCHEMAS)
+
+
 @pytest.mark.parametrize(
     "query",
     [

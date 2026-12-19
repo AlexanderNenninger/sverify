@@ -444,6 +444,10 @@ def test_sorts_put_nulls_last_unless_told():
             " QUALIFY row_number() OVER (ORDER BY id) > 1",
             "DISTINCT ON with QUALIFY",
         ),
+        (
+            "SELECT id FROM orders QUALIFY row_number() OVER (ORDER BY id) > 1 ORDER BY amount + 1",
+            "with QUALIFY: order by an output column",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):
