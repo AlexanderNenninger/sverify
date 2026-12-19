@@ -116,10 +116,12 @@ class TableCondition:
         return None
 
 
-def _positions(cols: Sequence[str], names: Sequence[str]) -> list[int]:
+def _positions(cols: Sequence[str], names: Sequence[str], what: str = "unique") -> list[int]:
+    """The positions of `cols` in `names`; `what` names the condition whose
+    columns they are, for the refusal."""
     missing = [c for c in cols if c not in names]
     if missing:
-        raise ValueError(f"unique() names unknown columns: {missing}")
+        raise ValueError(f"{what}() names unknown columns: {missing}")
     return [list(names).index(c) for c in cols]
 
 
@@ -445,7 +447,11 @@ class References(TableCondition):
             other = names(self.table)
         except KeyError:
             raise ValueError(f"references() names an unknown table: {self.table!r}") from None
-        return [_positions(self.cols, names(t)), self.table, _positions(self.others, other)]
+        return [
+            _positions(self.cols, names(t), "references"),
+            self.table,
+            _positions(self.others, other, "references"),
+        ]
 
     def check_types(self, t: str, schemas: Mapping[str, Any]) -> None:
         """Refuse a pair of columns that do not compare, on which the data
@@ -520,7 +526,17 @@ def references(
             raise TypeError(f"references(to=...) takes columns of one table, not of {tables}")
         table, others = tables[0], tuple(o for _, o in named)
     else:
-        table, other = to  # type: ignore[misc]
+        if not (
+            isinstance(to, list | tuple)
+            and len(to) == 2
+            and isinstance(to[0], str)
+            and (isinstance(to[1], str) or (isinstance(to[1], list | tuple) and to[1]))
+        ):
+            raise TypeError(
+                f"references(to=...) takes columns of one table (to=customers.id) or a pair "
+                f"(table name, column or columns), such as to=('customers', 'id'), not {to!r}"
+            )
+        table, other = to
         others = (other,) if isinstance(other, str) else tuple(other)
     if len(others) != len(cols):
         raise ValueError(
@@ -728,7 +744,7 @@ class RowsPer(TableCondition):
         return over
 
     def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
-        return [_positions(self.cols, names(t)), self.n]
+        return [_positions(self.cols, names(t), "rows_per"), self.n]
 
     def _per_key(self) -> tuple[tuple[str, ...], int] | None:
         return self.cols, self.n
@@ -863,7 +879,7 @@ class NonOverlapping(TableCondition):
         if missing:
             raise ValueError(f"non_overlapping() names unknown columns: {missing}")
         return {
-            "by": _positions(self.by, cols),
+            "by": _positions(self.by, cols, "non_overlapping"),
             "lo": list(cols).index(self.lo),
             "hi": list(cols).index(self.hi),
         }
@@ -1045,12 +1061,12 @@ def approx(
 
     Raises:
         TypeError: `cond` is a SQL snippet.
-        ValueError: A tolerance is negative.
+        ValueError: A tolerance is negative or not finite.
     """
     if isinstance(cond, str):
         raise TypeError("approx takes an Ibis condition, not SQL; write the slack in the SQL")
-    if any(t is not None and t < 0 for t in (rel, abs, ulps)):
-        raise ValueError("approx's tolerances are 0 or more")
+    if any(t is not None and not (math.isfinite(t) and t >= 0) for t in (rel, abs, ulps)):
+        raise ValueError("approx's tolerances are finite numbers, 0 or more")
     if isinstance(cond, Deferred):
         _check_approx(cond)
     if rel is None and abs is None and ulps is None:
@@ -1423,8 +1439,11 @@ class Inferred(str):
 
 
 def label(cond: Condition) -> str:
-    """The text `cond` is reported under, also its key in
-    `ConditionError.errors`. A SQL string is its own label."""
+    """The text `cond` is named by, also its key in `ConditionError.errors`.
+    A SQL string is its own label. A `key` and a `threshold` stand for the
+    conditions `expand_keys` makes of them, and a report names those: the
+    `unique` and `IS NOT NULL` conditions of a key, the strict condition of a
+    threshold."""
     if isinstance(cond, Inferred | PlannedCondition):
         return cond.text
     if isinstance(cond, TableCondition):
