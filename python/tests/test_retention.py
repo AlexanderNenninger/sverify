@@ -540,9 +540,11 @@ def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
 
     @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
     def daily(samples):
-        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
-            n=samples.count()
-        ).mutate(today=ibis.today())
+        return (
+            samples.group_by(["host", samples.ts.truncate("h").name("bucket")])
+            .aggregate(n=samples.count())
+            .mutate(today=ibis.today())
+        )
 
     uri = str(tmp_path / "samples")
     write_deltalake(uri, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)

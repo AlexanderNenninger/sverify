@@ -1154,7 +1154,7 @@ class IncrementalView:
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
-        elif (first := self._exact_first()) is not None:
+        elif (first := self._exact_on({})) is not None:
             result = first[0]
         else:
             result = _run(
@@ -1447,7 +1447,7 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
-        if (first := self._exact_first()) is not None:
+        if (first := self._exact_on({})) is not None:
             result, self.groups = first
         else:
             result = _run(
@@ -1577,7 +1577,7 @@ class IncrementalView:
         if fr is not None and rows.column(fr.ts).null_count:
             fr = None  # a NULL time is in no frame: recompute the partitions
         if fr is None and spec.recompute is None:
-            return self._diff(new_tables), 0, "diff"
+            return self._diff(self._finished_on(new_tables)), 0, "diff"
         names = (self.name + "$in", self.name + "$keys", self.name + "$range")
         keys = None
         olo = ohi = None
@@ -1632,16 +1632,18 @@ class IncrementalView:
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
 
-    def _exact_first(self) -> tuple[pa.Table, State] | None:
+    def _exact_on(
+        self, new_tables: Mapping[str, pa.Table | Native]
+    ) -> tuple[pa.Table, State] | None:
         """With SUMs or AVGs of doubles kept exact (`Linear.exact`): the view's
-        rows finished from the state per group, and that state, as a change
-        finishes the groups it touches. The plan would sum in the engine's
-        order, which the maintained rows don't (#3920, ruling 435). None
-        otherwise."""
+        rows on the new inputs finished from the state per group, and that
+        state, as a change finishes the groups it touches. The plan would sum
+        in the engine's order, which the maintained rows don't (#3920, ruling
+        435; a recompute and an audit too, #4295). None otherwise."""
         spec = self.linear
         if spec is None or not spec.exact:
             return None
-        groups = self._groups_on({})
+        groups = self._groups_on(new_tables)
         assert groups is not None
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
@@ -1849,10 +1851,25 @@ class IncrementalView:
             self.con, self.plan, self.engine, new_tables, self.tables, rows=self.lens_rows
         )
 
-    def _diff(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
-        """The view's change by recomputing it on the new inputs and diffing,
-        as a weighted table."""
-        new = self._kept(self._result_on(new_tables).cast(self.schema))
+    def _recomputed(
+        self, new_tables: Mapping[str, pa.Table | Native]
+    ) -> tuple[pa.Table, State | None]:
+        """The view's rows on the new inputs, as its maintained rows are
+        computed (`_exact_on`), and its state per group (None without one)."""
+        if (exact := self._exact_on(new_tables)) is not None:
+            return exact
+        return self._result_on(new_tables), self._groups_on(new_tables)
+
+    def _finished_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+        """The view's rows on the new inputs, as its maintained rows are
+        computed: without the state per group, unless exact measures need it."""
+        exact = self._exact_on(new_tables)
+        return self._result_on(new_tables) if exact is None else exact[0]
+
+    def _diff(self, result: pa.Table) -> pa.Table:
+        """The view's change from its state to `result`, its rows recomputed
+        on the new inputs, as a weighted table."""
+        new = self._kept(result.cast(self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
     def _retires(self) -> bool:
@@ -2961,7 +2978,7 @@ class Pipeline:
         """Compare every view's new state with its recomputation on the new
         tables, before the commit."""
         for v in self._views:
-            want = v._kept(v._result_on(pending.new_tables).cast(v.schema))
+            want = v._kept(v._finished_on(pending.new_tables).cast(v.schema))
             state = v._kept(pending.states.get(v.name, v.state))
             if arrow_of(v._merge(weighted(want, 1), v.store.negated(state))).num_rows:
                 raise AuditError(
@@ -3097,8 +3114,9 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                delta = v._diff(new_tables)
-                if (g := v._groups_on(new_tables)) is not None:
+                result, g = v._recomputed(new_tables)
+                delta = v._diff(result)
+                if g is not None:
                     groups[v.name] = g
             elif v.linear is not None:
                 delta, g = v._linear_change(deltas, new_tables)
