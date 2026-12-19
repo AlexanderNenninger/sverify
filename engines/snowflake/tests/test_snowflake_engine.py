@@ -155,3 +155,18 @@ def test_live_runs_agree_with_duckdb() -> None:
             differ.append(case.label)
     assert n > 100
     assert differ == []
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("[1, undefined, 3]", [1, None, 3]),
+        ('{"k": undefined}', {"k": None}),
+        ('["x,undefined,y"]', ["x,undefined,y"]),
+        (r'["a\"", "undefined", undefined]', ['a"', "undefined", None]),
+    ],
+)
+def test_undefined_is_null_only_outside_strings(text: str, value: Any) -> None:
+    from sverify_snowflake.engine import _json_loads
+
+    assert _json_loads(text) == value
