@@ -1786,6 +1786,12 @@ def _prove_once(
     caps = {t: min(ns) for t, ns in entries("max_rows").items() if ns}
     per_key = {t: ps for t, ps in entries("rows_per").items() if ps}
     ranges = {t: rs for t, rs in entries("ranges").items() if rs}
+    # What a counterexample's tables must also meet: the row caps, rows per key,
+    # ranges and arrivals, checked on rows by the conditions themselves.
+    limits = {
+        t: [c for c in cs if isinstance(c, _MaxRows | _RowsPer | _NonOverlapping | _ArrivesWithin)]
+        for t, cs in requires.items()
+    }
     # The context has its one row (D80): verify adds it, and a run binds it
     # (ruling 391, M5). No other input states a lower bound.
     min_rows = {_context.CONTEXT: 1} if _context.CONTEXT in schemas else {}
@@ -1942,6 +1948,7 @@ def _prove_once(
                         "references": foreign_keys,
                         "output_types": output_types(),
                         "rows": min_rows,
+                        "limits": limits,
                         "shown": _context.column_types(schemas),
                     },
                 )
