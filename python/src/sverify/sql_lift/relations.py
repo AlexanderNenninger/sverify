@@ -482,6 +482,14 @@ def _series(tree: sge.Expr) -> sge.Expr:
         else:
             return n
         name = "range" if series.args.get("is_end_exclusive") else "generate_series"
+        if n.args.get("joins"):
+            # FROM-first joins hang on the first table (as `source` refuses for
+            # a table); the VALUES below would drop them (#4598).
+            raise SqlUnsupported(
+                f"FROM {name}(…) with joins is not supported yet",
+                hint="write SELECT … FROM first, or join the series in a subquery",
+                construct="FROM",
+            )
         if n.args.get("sample"):
             raise SqlUnsupported(
                 f"{name} with TABLESAMPLE is not supported",

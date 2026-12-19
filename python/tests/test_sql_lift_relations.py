@@ -232,6 +232,8 @@ def test_sorts_put_nulls_last_unless_told():
     ("query", "message"),
     [
         ("SELECT id FROM orders UNION BY NAME SELECT id FROM orders", "UNION BY NAME"),
+        # FROM-first joins hang on the series, which VALUES would drop (#4598).
+        ("FROM range(1) a, orders b SELECT count(*) AS n", "range.*with joins"),
         (
             "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t) SELECT n FROM t",
             "RECURSIVE",
