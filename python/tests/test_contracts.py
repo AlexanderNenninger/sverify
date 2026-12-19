@@ -529,3 +529,41 @@ def test_contracts_re_exports_no_public_name():
     for name in ("unique", "Report", "Unique", "Lenses", "Issue"):
         with pytest.raises(ImportError, match=f"cannot import name '{name}'"):
             exec(f"from sverify.contracts import {name}")
+
+
+def test_a_variadic_parameter_checks_its_tables_preconditions() -> None:
+    """#4502 Z5: each table of a `*args` takes the parameter's `requires`."""
+    pa = pytest.importorskip("pyarrow")
+    con = sv.connect()
+    con.put("t", pa.table({"x": [-1, 2]}))
+
+    @sv.transform(requires={"ts": [_.x > 0]})
+    def first(*ts):
+        return ts[0]
+
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of ts violate"):
+        first(con.table("t"))
+
+
+def test_a_contracted_transform_checks_its_options_as_the_decorator_does() -> None:
+    """#4502 Z32: `ContractedTransform` refuses what `sv.transform` refuses."""
+    from sverify.contracts import ContractedTransform
+
+    with pytest.raises(ValueError, match="on_unproved must be"):
+        ContractedTransform(lambda t: t, on_unproved="sometimes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="check_requires=False turns off"):
+        ContractedTransform(lambda t: t, check_requires=False, on_violation="quarantine")
+
+
+def test_a_negative_counterexamples_budget_is_refused() -> None:
+    """#4502 Z79: as `SVERIFY_COUNTEREXAMPLES` is."""
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(ValueError, match="counterexamples must be 0 or more"):
+        sv.verify(t, counterexamples=-1)
+
+
+def test_a_budget_below_three_still_searches() -> None:
+    """#4502 Z78: the budget is spread over the three input sizes."""
+    t = ibis.table({"x": "!int64"}, name="t")  # every row breaks the postcondition
+    report = sv.verify(t, ensures=[_.x.isnull()], counterexamples=1)
+    assert report.ensures[0].counterexample is not None

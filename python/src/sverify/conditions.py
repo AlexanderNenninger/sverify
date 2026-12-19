@@ -1098,9 +1098,10 @@ _DATA_ONLY = frozenset(
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class Postcondition:
-    """One postcondition in a `Report`, and what became of its proof."""
+    """One postcondition in a `Report`, and what became of its proof.
+    Frozen: a transform's cached report serves every call (#4502 Z2)."""
 
     label: str
     """The condition as written, e.g. "(_.amount >= 0)" or "unique(id)"."""
