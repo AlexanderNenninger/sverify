@@ -184,3 +184,23 @@ def test_an_earlier_reports_shims_read_as_its_route_line_said_them() -> None:
     r = report_json.route(saved)
     assert r.shim_texts == ("integer division rewritten to truncate", "list lt")
     assert str(r).startswith("shim (integer division rewritten to truncate; list lt)")
+
+
+def test_the_plans_bound_and_robustness_come_back():
+    """#4268: a report read back keeps the plan's bound, which
+    `lenses.equal` reads, and each postcondition's robustness."""
+    readings = ibis.table({"k": "int64", "x": "float64"}, name="readings")
+    report = sv.verify(
+        readings.group_by("k").aggregate(m=readings.x.mean()),
+        requires={"readings": [_.x.between(-1000, 1000), sv.max_rows(1000)]},
+        ensures=[_.m >= -2000],
+    )
+    assert report.lenses.bound is not None and report.ensures[0].robust
+    doc = _round_trip(report)
+    assert doc["lenses"]["bound"] == {"abs": report.lenses.bound.abs, "rel": None, "ulps": None}
+    back = Report.from_json(json.dumps(doc))
+    assert back.lenses.bound == report.lenses.bound
+    assert (back.ensures[0].robust, back.ensures[0].robust_on) == (
+        True,
+        report.ensures[0].robust_on,
+    )

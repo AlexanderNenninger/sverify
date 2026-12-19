@@ -48,7 +48,10 @@ TARGETS = [
         "in",
         "DuckDB style SQL; replay (binder tests)",
         True,
-        sql="SELECT if(flag, 1, 0), substr(name, 2) FROM t",
+        sql=(
+            "SELECT if(flag, 1, 0), substr(name, 2) FROM t",
+            "SELECT len(name), arbitrary(qty) FROM t GROUP BY name",
+        ),
         issue=328,
     ),
     target(
