@@ -19,6 +19,8 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import ibis
@@ -311,9 +313,18 @@ _COMPARISON = re.compile(
 )
 
 
-def _meets(measure: float | None, comparison: str) -> bool:
+def _decimal(text: str) -> Decimal:
+    """`text`, a number `_COMPARISON` matched, as the decimal it writes."""
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
+def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
     """Whether `measure` meets `comparison` ("< 10", "between 0 and 5", "!= 0"),
-    as SQL compares: a NULL measure meets none."""
+    as SQL compares: a NULL measure meets none. The comparison's numbers are
+    doubles, or with `exact` the decimals as written."""
     m = _COMPARISON.fullmatch(comparison)
     if m is None:
         raise ValueError(
@@ -322,8 +333,11 @@ def _meets(measure: float | None, comparison: str) -> bool:
         )
     if measure is None:
         return False
+    num: Callable[[str], Any] = _decimal if exact else float
+    if exact:
+        measure = Decimal(measure)  # type: ignore[assignment]
     if m["op"]:
-        k = float(m["k"])
+        k = num(m["k"])
         return {
             "==": measure == k,
             "=": measure == k,
@@ -334,7 +348,7 @@ def _meets(measure: float | None, comparison: str) -> bool:
             ">": measure > k,
             ">=": measure >= k,
         }[m["op"]]
-    inside = float(m["lo"]) <= measure <= float(m["hi"])
+    inside = num(m["lo"]) <= measure <= num(m["hi"])
     return inside != bool(m["neg"])
 
 
@@ -389,7 +403,14 @@ def threshold(
     if not passes and not fails:
         raise ValueError("threshold: give the comparisons the check passes or fails on")
     for where, measure in (("when every row meets it", none_failing), ("on an empty table", empty)):
-        ok = all(_meets(measure, c) for c in passes) and not any(_meets(measure, c) for c in fails)
+        # The tool may compare its numbers as doubles or as written: both
+        # readings agree, or a rounded literal (`<= -1e-400`) could pass a
+        # check the measure fails (#4475 X34).
+        ok = all(
+            all(_meets(measure, c, exact) for c in passes)
+            and not any(_meets(measure, c, exact) for c in fails)
+            for exact in (False, True)
+        )
         if not ok:
             raise ValueError(
                 f"threshold: the check fails {where} (its measure is "
@@ -947,6 +968,18 @@ class Approx(_observation.Tolerant):
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         return _relax(resolve(self.cond, table), self.slack)
 
+    def moves(self, schema: Any) -> bool:
+        """Whether the tolerance moves a bound of the condition over a table of
+        `schema`. A zero tolerance, or one below the doubles' spacing at each
+        number, leaves an exact comparison, which the routes treat as one
+        (#4475 X12); so does a condition it cannot read."""
+        try:
+            table = ibis.table(schema, name="t")
+            exact = _relax(resolve(self.cond, table), lambda k: 0.0)
+            return not self(table).equals(exact)
+        except Exception:  # noqa: BLE001 - not read: held as exact
+            return False
+
     def slack(self, k: float) -> float:
         """How far a comparison with `k` moves: the largest of `abs`,
         `rel · max(1, |k|)` and `ulps` units in the last place of `k`."""
@@ -958,6 +991,11 @@ class Approx(_observation.Tolerant):
         if self.ulps is not None:
             out = max(out, self.ulps * math.ulp(k))
         return out
+
+
+def _integers(x: Any, k: Any) -> bool:
+    """Whether `x`, a column's expression, is an integer and `k` an `int`."""
+    return x.dtype.is_integer() and isinstance(k, int) and not isinstance(k, bool)
 
 
 def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.BooleanValue:
@@ -981,6 +1019,11 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
         if isinstance(node, ops.Between):
             lo, hi = number(node.lower_bound), number(node.upper_bound)
             if lo is not None and hi is not None:
+                if _integers(node.arg, lo) and _integers(node.arg, hi):
+                    return node.arg.to_expr().between(
+                        math.ceil(Fraction(lo) - Fraction(slack(lo))),
+                        math.floor(Fraction(hi) + Fraction(slack(hi))),
+                    )
                 return node.arg.to_expr().between(lo - slack(lo), hi + slack(hi))
         up = (ops.Less, ops.LessEqual)
         down = (ops.Greater, ops.GreaterEqual)
@@ -991,11 +1034,20 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
             if k is not None:
                 e = x.to_expr()
                 d = slack(k)
-                if isinstance(node, ops.Equals):
-                    return e.between(k - d, k + d)
                 # `k <= x` bounds `x` from below, as `x >= k` does.
                 bound_above = isinstance(node, up) != flipped
                 strict = isinstance(node, (ops.Less, ops.Greater))
+                if _integers(x, k):
+                    # Exact integer bounds: `k ± d` in doubles rounds a `k`
+                    # past 2⁵³, and moves even a zero tolerance (#4475 X13).
+                    lo, hi = Fraction(k) - Fraction(d), Fraction(k) + Fraction(d)
+                    if isinstance(node, ops.Equals):
+                        return e.between(math.ceil(lo), math.floor(hi))
+                    if bound_above:
+                        return e <= (math.ceil(hi) - 1 if strict else math.floor(hi))
+                    return e >= (math.floor(lo) + 1 if strict else math.ceil(lo))
+                if isinstance(node, ops.Equals):
+                    return e.between(k - d, k + d)
                 if bound_above:
                     return e < k + d if strict else e <= k + d
                 return e > k - d if strict else e >= k - d

@@ -72,6 +72,17 @@ def test_contradictory_sql_requires_are_flagged():
     assert any("`amount`" in n and "contradict" in n for n in report._all_hints())
 
 
+def test_double_literals_that_round_to_one_value_are_no_contradiction():
+    """#4475 X43: a DOUBLE column compares with the double a literal rounds
+    to, so `p >= 0.10000000000000001` and `p <= 0.1` meet at 0.1."""
+    schema = {"t": ibis.schema({"p": "float64", "f": "float32"})}
+    assert contradictions({"t": ["p >= 0.10000000000000001", "p <= 0.1"]}, schema) == []
+    assert contradictions({"t": ["p > 0.10000000000000001", "p <= 0.1"]}, schema) != []
+    # A float32 is flagged only where every reading of the literals is empty.
+    assert contradictions({"t": ["f >= 0.1000000001", "f <= 0.1"]}, schema) == []
+    assert contradictions({"t": ["f > 1", "f < 0"]}, schema) != []
+
+
 def test_a_condition_the_check_cannot_read_is_not_flagged():
     assert contradictions({"orders": [_.amount + 1 > 5, "amount % 2 = 0"]}, SCHEMA) == []
 

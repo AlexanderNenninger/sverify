@@ -44,6 +44,15 @@ def test_a_threshold_that_fails_when_no_row_fails_is_refused(kw, where):
         sv.threshold("x >= 0", **kw)
 
 
+@pytest.mark.parametrize("rounded", ["<= -1e-400", "== 1e-400", "between 1e-400 and 1"])
+def test_a_comparison_that_holds_only_in_doubles_is_refused(rounded):
+    """#4475 X34: `-1e-400` is `-0.0` as a double, so a measure of 0 met `<=
+    -1e-400`, a check it fails as written. Both readings must agree."""
+    with pytest.raises(ValueError, match="when every row meets it"):
+        sv.threshold("x >= 0", passes=[rounded])
+    sv.threshold("x >= 0", passes=["between -1e-400 and 1e-400"])
+
+
 @pytest.mark.parametrize("bad", ["about 10", "between 1", ""])
 def test_a_comparison_it_cannot_read_is_refused(bad):
     with pytest.raises(ValueError, match="cannot read the comparison"):

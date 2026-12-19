@@ -11,7 +11,8 @@ strings, and ignores any other condition.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import struct
+from collections.abc import Callable, Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -91,10 +92,28 @@ def atoms(cond: Any, columns: Mapping[str, Any]) -> list[Atom]:
     return out
 
 
-def _empty(atoms_: Sequence[Atom], integer: bool) -> bool:
+def _single(n: Fraction) -> Fraction:
+    """`n` rounded to the nearest float32."""
+    return Fraction(struct.unpack("f", struct.pack("f", float(n)))[0])
+
+
+def _double(n: Fraction) -> Fraction:
+    """`n` rounded to the nearest double."""
+    return Fraction(float(n))
+
+
+def _empty(
+    atoms_: Sequence[Atom], integer: bool, rounded: Callable[[Fraction], Fraction] | None = None
+) -> bool:
+    """Whether no value meets every comparison: an integer column's values
+    are integers, and with `rounded` each number is the float it rounds to, as
+    a float column compares with it, so `x >= 0.10000000000000001` and
+    `x <= 0.1` meet at 0.1 for a double (#4475 X43)."""
     lo: tuple[Fraction, bool] | None = None
     hi: tuple[Fraction, bool] | None = None
     for _, cmp, n in atoms_:
+        if rounded is not None:
+            n = rounded(n)
         if cmp in (">", ">="):
             lo = max(lo, (n, cmp == ">"), key=lambda b: (b[0], b[1])) if lo else (n, cmp == ">")
         if cmp in ("<", "<="):
@@ -123,7 +142,16 @@ def contradictions(requires: Mapping[str, Sequence[Any]], schemas: Mapping[str, 
                 by_col.setdefault(atom[0], []).append(atom)
         for col, found in by_col.items():
             dtype = columns.get(col)
-            if _empty(found, bool(dtype is not None and dtype.is_integer())):
+            integer = bool(dtype is not None and dtype.is_integer())
+            if dtype is not None and dtype.is_float64():
+                empty = _empty(found, integer, _double)
+            elif dtype is not None and dtype.is_floating():
+                # An engine may compare a float32 with the literal, its double
+                # or its single: empty under every reading.
+                empty = all(_empty(found, integer, r) for r in (None, _double, _single))
+            else:
+                empty = _empty(found, integer)
+            if empty:
                 shown = " and ".join(
                     f"{c} {op} {n if n.denominator != 1 else int(n)}" for c, op, n in found
                 )
