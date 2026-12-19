@@ -169,6 +169,9 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # A unit read from a column (#4351, L29, L30).
+        ("SELECT date_diff(o.customer, day, day + 1) AS n FROM orders o", "must be a string"),
+        ("SELECT date_trunc(customer, day) AS n FROM orders", "must be a string"),
     ],
 )
 def test_refusals_say_what(query, message):

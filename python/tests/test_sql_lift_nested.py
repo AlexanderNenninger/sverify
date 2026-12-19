@@ -62,6 +62,13 @@ LIST_QUERIES = [
     # A bare alias names the column too, and `u` binds to it before the table.
     "SELECT a, u FROM t, UNNEST(l) AS u",
     "SELECT a, u + 1 AS v FROM t CROSS JOIN UNNEST(l) AS u WHERE u > 1",
+    # A parenthesised index is 1-based too (#4351, L15).
+    "SELECT a, list_extract(l, (1)) AS f FROM t",
+    # A scalar subquery's UNNEST is its own, not the outer SELECT's (#4351, L12, L13).
+    "SELECT a, (SELECT max(u) FROM (SELECT unnest([1, 2, 3]) AS u)) AS m FROM t",
+    "SELECT a, (SELECT unnest([7, 8]) LIMIT 1) AS m FROM t",
+    "SELECT unnest([a, a + 1]) AS u, (SELECT max(v) FROM (SELECT unnest([10, 20]) AS v)) AS m"
+    " FROM t",
 ]
 
 
