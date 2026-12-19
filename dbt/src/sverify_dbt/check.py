@@ -782,13 +782,6 @@ def _rewrite(
         wanted[_parts(t)] = name
     ctes = _cte_reads(tree)
 
-    def find(t: sg.exp.Table) -> str | None:
-        parts = _parts(t)
-        if parts in wanted:
-            return wanted[parts]
-        hits = [n for p, n in wanted.items() if p[-len(parts) :] == parts]
-        return hits[0] if len(hits) == 1 else None
-
     own_parts = _parts(sg.exp.to_table(own, dialect=dialect)) if own else None
     unknown = []
     for t in list(tree.find_all(sg.exp.Table)):
@@ -804,7 +797,7 @@ def _rewrite(
             )
         if id(t) in ctes:
             continue
-        name = find(t)
+        name = wanted.get(_parts(t))
         if name is None and own_parts and _parts(t) == own_parts:
             raise _Unreadable(
                 "it reads its own table, `{{ this }}`: this compile rendered the "
@@ -847,7 +840,14 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
         raise _Unreadable(f"sverify-dbt cannot tell its CTEs apart: {_first_line(e)}") from e
     for scope in scopes:
         for t in scope.tables:
-            src = scope.sources.get(t.alias_or_name)
+            # Identifiers fold case as the engines do, as `_parts` and
+            # `_rename_ctes` do; sqlglot's own lookup is exact, and leaves a
+            # differently cased CTE name as an unresolved table in `sources`.
+            name = t.alias_or_name.lower()
+            src = next(
+                (s for k, s in scope.sources.items() if isinstance(s, Scope) and k.lower() == name),
+                None,
+            )
             if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
                 out[id(t)] = (t, cte)
     return out

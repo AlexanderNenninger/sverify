@@ -688,3 +688,12 @@ def test_dbts_default_thresholds_are_strict() -> None:
     assert _thresholds().strict and conds(_thresholds()) == ["c IS NOT NULL"]
     # Under severity warn, error_if is never compared.
     assert _thresholds(severity="warn", error_if="< 5").strict
+
+
+def test_a_quoted_column_is_compared_as_dbt_passes_it() -> None:
+    """dbt passes the macro `"c"`, quotes included, and the macro compares it
+    with the adapter's raw column names: the test fails where the unquoted
+    name would pass (#4529)."""
+    test = t("dbt_expectations.expect_column_to_exist", "c", column_name='"c"')
+    got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+    assert got.schema is not None and got.schema(["c"]) is not None
