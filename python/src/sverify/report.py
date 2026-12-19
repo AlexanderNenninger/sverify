@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import ibis
@@ -37,6 +38,7 @@ from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
+from sverify._plan_read import objects
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
@@ -1723,18 +1725,32 @@ class Report:
             self._check_assumed(con, engine if engine is not None else con.engine)
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
-        """Check the assumed issues on the data, on `engine` (#2018, ruling
-        195): the checker's plan (`_assumed_check`) returns one row, one
-        column per place in the plan as written where an issue may occur, `1`
-        where it occurs on some row that place evaluates. Its verdict is a
-        value in the result, which every engine computes: a guard inside the
-        plan that runs is a side effect an engine skips where it needs no
-        value (a column nothing reads, a filter or limit pushed below it, a
-        join to an empty input). Those guards stay, for data that changes
-        between the check and the run.
+        """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
 
         Raises:
             PreconditionError: An assumed issue occurs on the data.
+        """
+        if (broken := self._assumed_broken(con, engine)) is not None:
+            raise PreconditionError(
+                f"the batch breaks an assumed precondition, {broken}: refused before the run"
+            )
+
+    def _assumed_broken(
+        self, con: Connection, engine: str, renamed: Mapping[str, str] = MappingProxyType({})
+    ) -> str | None:
+        """The assumed preconditions the data breaks, as a report names them, or None,
+        where `con` holds each table the plan reads under its name in `renamed`, else
+        its own (#2018, ruling 195): the checker's plan (`_assumed_check`) returns one
+        row, one column per place in the plan as written where an issue may occur, `1`
+        where it occurs on some row that place evaluates. Its verdict is a value in the
+        result, which every engine computes: a guard inside the plan that runs is a side
+        effect an engine skips where it needs no value (a column nothing reads, a filter
+        or limit pushed below it, a join to an empty input). Those guards stay, for data
+        that changes between the check and the run.
+
+        Raises:
+            PreconditionError: The report holds no check, or the rows the
+                check reads are open.
         """
         if self._assumed_check is None:
             labels = ", ".join(_assumption(i) for i in self.assumed)
@@ -1772,6 +1788,11 @@ class Report:
                     refuse=False,
                 )
         plan, issues = self._assumed_check
+        if renamed:
+            plan = json.loads(json.dumps(plan))
+            for o in objects(plan):
+                if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
+                    names[0] = renamed.get(names[0], names[0])
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
@@ -1780,10 +1801,8 @@ class Report:
             found = {issues[j] for j, v in enumerate(row) if v}
             # An issue the report shows folded with others names them all.
             broken = [i for i in self.assumed if (i.kind, i.expr) in found] or self.assumed
-            labels = ", ".join(dict.fromkeys(_assumption(i) for i in broken))
-            raise PreconditionError(
-                f"the batch breaks an assumed precondition, {labels}: refused before the run"
-            )
+            return ", ".join(dict.fromkeys(_assumption(i) for i in broken))
+        return None
 
     def _plan(self, to: str) -> str:
         """The plan (`internal_plan`), or a refusal for a report that holds

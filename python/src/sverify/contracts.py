@@ -3110,6 +3110,10 @@ class Provenance:
     policies: Policies = field(default_factory=dict)
     """For each precondition in `external`, by table and label, the
     `on_violation` of every transform that states it (None: unset)."""
+    inputs: dict[str, str] = field(default_factory=dict)
+    """The placeholders of `body` whose input is a table: by placeholder, the
+    table's name. The report reads the placeholder; an incremental view reads
+    the table (`IncrementalView.assumed`)."""
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3855,6 +3859,11 @@ class ContractedTransform:
                 unproved_links=unproved_links + abstraction.unproved_links,
                 checked=checked,
                 policies=policies,
+                inputs={
+                    name: op.name
+                    for op, (name, _) in placeholders.items()
+                    if isinstance(op, ops.PhysicalTable)
+                },
             ),
         )
         return result

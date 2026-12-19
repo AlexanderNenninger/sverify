@@ -53,7 +53,14 @@ from sverify.conditions import Discharged, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.incremental import BatchRefresh, IncrementalView, Pipeline, Stored, VersionedSource
+from sverify.incremental import (
+    BatchRefresh,
+    IncrementalView,
+    Pipeline,
+    Stored,
+    VersionedSource,
+    _checked_text,
+)
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
 from sverify.observation import PLAN_BOUND, Lenses
@@ -1086,6 +1093,7 @@ class StageRefresh:
         parts += [f"{n} touched group(s) recomputed" for n in self.report.touched.values()]
         parts += [f"{n} row(s) in touched frames recomputed" for n in self.report.framed.values()]
         parts += [f"recomputed and diffed ({why})" for why in self.report.diffed.values()]
+        parts += [_checked_text(what) for what in self.report.assumed.values()]
         if self.quarantined:
             parts.append(f"{self.quarantined} row(s) quarantined")
         if self.report.postconditions:

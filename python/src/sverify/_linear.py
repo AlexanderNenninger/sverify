@@ -138,7 +138,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     keys = [f"k{i}" for i in range(len(groups))]
 
     exact = tuple(
-        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt)
+        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt, _shown(m))
         for i, m in enumerate(measures)
         if m.kind in EXACT_KINDS
     )
@@ -337,6 +337,16 @@ class _Measure:
 
 EXACT_KINDS = ("fsum", "favg", "var", "cov", "corr")
 """The measures kept from exact moments (`sverify._exact_sum`)."""
+
+_SHOWN = {"fsum": "sum", "favg": "avg", "var": "var", "cov": "covar", "corr": "corr"}
+
+
+def _shown(m: _Measure) -> str:
+    """An exact measure as a report shows the aggregate, `sum(x)`: by its
+    argument's column, or by the measure where the argument is computed."""
+    fn = "stddev" if m.sqrt else _SHOWN[m.kind]
+    args = [a.name if isinstance(a, ops.Field) else m.name for a in (m.arg, m.arg2) if a]
+    return f"{fn}({', '.join(args)})"
 
 
 def _measure(name: str, v: ops.Value) -> _Measure | str:

@@ -1,5 +1,6 @@
 """`SverifyError`, the base of every exception sverify raises on purpose,
-`UnsupportedError`, the class of every refusal of an input,
+`UnsupportedError`, the class of every refusal of an input, `CheckFired`,
+sverify's own run-time check that fired,
 `SverifyWarning`, the base of every warning sverify issues, and
 `warn_deprecated`, the one place a deprecation warns.
 
@@ -18,6 +19,16 @@ COVERAGE_ISSUES = (
 )
 #: Where a refusal points when an engine's writer does not run something yet.
 OPEN_COVERAGE = f"see the open coverage issues, {COVERAGE_ISSUES}"
+
+
+class CheckFired(ArithmeticError):
+    """A run-time check of sverify's own fired on a refresh's batch, as an
+    engine's guard does (`sverify._fired`, ruling 483): the node holds and
+    commits nothing. `check` says which, without the data it fired on."""
+
+    def __init__(self, check: str):
+        self.check = check
+        super().__init__(check)
 
 
 def not_yet(engine: str) -> str:

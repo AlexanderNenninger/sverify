@@ -99,9 +99,10 @@ def test_view_named_after_an_input_is_rejected():
 
 
 def test_a_table_named_like_another_s_change_is_refused():
-    """#4647: a refresh loads the change of `a` as table `a$delta`, which
-    would overwrite a source of that name. A name ending in `$delta` is
-    refused when the view is built, before anything is read or written."""
+    """#4647, ruling 483 B1: a refresh loads the change of `a` as table
+    `a$delta`, which would overwrite a source of that name. A name of the form
+    the store gives its tables is refused where the source is registered,
+    before the connection holds it."""
     import pyarrow as pa
 
     import sverify as sv
@@ -114,7 +115,7 @@ def test_a_table_named_like_another_s_change_is_refused():
 
     table = pa.table({"id": [1, 2], "v": [10, 20]})
     node = both(from_frame(lambda: table, name="a"), from_frame(lambda: table, name="a$delta"))
-    with pytest.raises(ValueError, match=r"'a\$delta' ends in '\$delta', which sverify reserves"):
+    with pytest.raises(ValueError, match=r"'a\$delta' has a '\$', which sverify reserves"):
         node.refresh()
 
 

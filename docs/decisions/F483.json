@@ -1,0 +1,14 @@
+{
+  "id": "F483",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4647: a refresh must not commit a value the portable semantics refuses. The exact state of a double SUM, AVG, VAR, STDDEV, COVAR or CORR raises where the measure's final value is ±∞ from finite inputs, under a profile whose `float_overflow` raises, for every maintained measure of a touched group, read or not; the node holds and commits nothing. A view whose report assumes an issue at a value it may not compute checks that assumption on every row of its inputs on each refresh. A table name of the form the store gives its own tables is refused where it is registered.",
+  "issues": [
+    4647,
+    4641
+  ],
+  "source": "fable-ruling-483-4647-refresh-assumed-overflow.md",
+  "note": "Related: F482 (ruling 482, the composition slices; slice 10 is done by #4647) and F463. A1-A2: the guard sits where the exact state is finished (`_exact_sum.finish`), which decides the reference's condition exactly, and reads no flag from the report. A3: it reads the profile's `float_overflow` choice for the measure's function group (portable reads the reference's), with no branch on an engine's name. A5: AVG divides the exact sum once, so an AVG of finite values never raises; a group with an infinity or a NaN among its inputs keeps its value. A6: the error is a run-time check that fired, which a refresh holds on. A7: the check of an assumed issue at a value reads the whole input; restricting it to the batch is slice 11's design, and a count above a handful, or a bad cost, returns to the theory advisor. B1: one predicate, a '$' in the name, covers the change table `t$delta` (`isDeltaName`) and every other table the store makes. B2: N5 withdrawn; `_reads` asserts the plan's read names equal the caller's."
+}

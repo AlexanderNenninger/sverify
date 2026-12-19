@@ -54,6 +54,7 @@ import pyarrow.compute as pc
 
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG
 from sverify._keys import canonical_keys
+from sverify._unsupported import CheckFired
 
 SCALE = 2**1074
 """Every finite double is a multiple of `2⁻¹⁰⁷⁴` (`FloatCode.exact`)."""
@@ -151,6 +152,8 @@ class Exact:
     kind: Kind
     sample: bool = False
     sqrt: bool = False
+    shown: str = ""
+    """The aggregate as a report shows it, `sum(x)`: what an overflow names."""
 
     @property
     def pair(self) -> bool:
@@ -419,11 +422,10 @@ def finish(
     return -_of_mag(m) if c < 0 else _of_mag(m)
 
 
-def raises(kind: Kind, mo: Moments, value: float | None) -> str | None:
-    """Why the written plan raises where the state finishes to `value`: a
+def raises(kind: Kind, mo: Moments) -> str | None:
+    """Why the written plan raises where the state holds the moments `mo`: a
     `SUM` that adds `+∞` and `-∞`, or a statistical aggregate of an
-    infinity, creates a NaN (#257); a finite result past the largest double
-    overflows (#575)."""
+    infinity, creates a NaN (#257)."""
     nt = len(TERMS[kind])
     nan, pinf, ninf = mo[nt : nt + 3]
     if kind in ("fsum", "favg"):
@@ -431,9 +433,15 @@ def raises(kind: Kind, mo: Moments, value: float | None) -> str | None:
             return "domain error: a SUM of doubles adds +inf and -inf (#257)"
     elif pinf > 0 or ninf > 0:
         return f"domain error: a {kind.upper()} of an infinity (#257)"
-    if value is not None and math.isinf(value) and pinf == 0 and ninf == 0:
-        return f"overflow: a {kind.upper()} of finite doubles leaves the range of doubles (#575)"
     return None
+
+
+def overflows(kind: Kind, mo: Moments, value: float | None) -> bool:
+    """Whether `value`, the final value of moments `mo`, is ±∞ from finite
+    inputs only: an overflow, where a group with an infinity or a NaN among
+    its inputs keeps its value (ruling 483, A5)."""
+    nt = len(TERMS[kind])
+    return value is not None and math.isinf(value) and not any(mo[nt : nt + 3])
 
 
 # --- Reading the limbs back, and the finish ------------------------------------
@@ -474,12 +482,21 @@ def _call(name: str, *args: Any) -> Any:
     return pc.call_function(name, list(args))
 
 
-def attach(state: pa.Table, keys: Sequence[str], exact: Sequence[Exact], check: bool) -> pa.Table:
+def attach(
+    state: pa.Table,
+    keys: Sequence[str],
+    exact: Sequence[Exact],
+    check: bool,
+    raising: frozenset[int] = frozenset(),
+) -> pa.Table:
     """`state` (a group's own row and its limb rows, per group) with each
     exact measure's `__s` finished from its limbs. Raises where a group has
     more values than the limbs hold, a value's split failed, a limb is NULL,
     a measure with no values has limbs that are not 0, or a limb row has no
-    own row of its group; with `check`, also where the written plan raises.
+    own row of its group; with `check`, also where the written plan raises
+    a domain error. `CheckFired` where a measure of `raising` (by index) of a
+    touched group finishes to ±∞ from finite inputs, whether or not the
+    view reads the measure (ruling 483, A4).
     Python reads the state's rows only, a chunk at a time: a group's rows and
     limbs, never an input row."""
     if not exact:
@@ -501,11 +518,12 @@ def attach(state: pa.Table, keys: Sequence[str], exact: Sequence[Exact], check: 
     done: dict[int, list[float | None]] = {e.index: [] for e in exact}
     cur: tuple | None = None
     counts: list[int] = []
-    slots: dict[tuple[int, int], int] = {}
+    slots: dict[int, dict[int, int]] = {}
+    """A group's slots, by measure index: each slot's integer."""
 
     def flush() -> None:
         for e, n in zip(exact, counts, strict=True):
-            own = {s: v for (i, s), v in slots.items() if i == e.index}
+            own = slots.get(e.index, {})
             if n == 0 and any(own.values()):
                 # Linear over Z-sets, a measure with no values has no limbs;
                 # one left means a deleted row the group did not hold.
@@ -521,21 +539,26 @@ def attach(state: pa.Table, keys: Sequence[str], exact: Sequence[Exact], check: 
                 )
             mo = moments(e, own)
             value = finish(e.kind, mo, n, e.sample, e.sqrt)
-            if check and (why := raises(e.kind, mo, value)):
+            if check and (why := raises(e.kind, mo)):
                 raise ValueError(why)
+            if e.index in raising and overflows(e.kind, mo, value):
+                what = e.shown or f"measure {e.index}"
+                raise CheckFired(f"overflow to infinity: {what} stays finite on finite inputs")
             done[e.index].append(value)
 
     for batch in rows.to_batches(max_chunksize=_CHUNK):
-        for r in batch.to_pylist():
-            code = r[CODE]
-            key = key_of([r[k] for k in keys])
+        # By column: a row's counts are read on a group's own row only.
+        col = {name: batch.column(name).to_pylist() for name in batch.schema.names}
+        key_cols, values = [col[k] for k in keys], col[VALUE]
+        for j, code in enumerate(col[CODE]):
+            key = key_of([c[j] for c in key_cols])
             if code is None:
                 if cur is not None:
                     if key == cur:
                         raise ValueError("a group of the exact state has two own rows (#1447)")
                     flush()
                 cur = key
-                counts = [r[n] or 0 for n in ns]
+                counts = [col[n][j] or 0 for n in ns]
                 slots = {}
                 continue
             if key != cur:  # sorted by key, then code: a group's own row comes first
@@ -545,9 +568,10 @@ def attach(state: pa.Table, keys: Sequence[str], exact: Sequence[Exact], check: 
             i, rest = divmod(code, _SLOTS * _LIMBS)
             slot, limb = divmod(rest, _LIMBS)
             if i in by_index:
-                if r[VALUE] is None:  # an engine `SUM` that overflowed to NULL
+                if (v := values[j]) is None:  # an engine `SUM` that overflowed to NULL
                     raise ValueError(f"a limb of measure {i} is NULL: its sum overflowed (#1447)")
-                slots[(i, slot)] = slots.get((i, slot), 0) + (int(r[VALUE]) << (_BITS * limb))
+                own = slots.setdefault(i, {})
+                own[slot] = own.get(slot, 0) + (int(v) << (_BITS * limb))
     if cur is not None:
         flush()
     own_rows = _call("is_null", state.column(CODE))

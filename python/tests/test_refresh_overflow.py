@@ -3,12 +3,16 @@
 of it, whose committed table it reads, keeps the epoch it committed, so a
 refresh of several nodes is atomic per node, not across them."""
 
+import math
+
+import pyarrow as pa
 import pytest
 from deltalake import DeltaTable
+from ibis import _
 
 import sverify as sv
 from _pipelines import make_orders, paid
-from sverify.io import DeltaSink
+from sverify.io import DeltaSink, from_frame
 
 
 @sv.transform()
@@ -26,7 +30,114 @@ def test_a_node_whose_batch_overflows_writes_nothing(tmp_path) -> None:
     r = sv.group(up, down).refresh()
     held = {s.node: s.held for s in r.nodes}
     assert r.outcome == "held"
-    assert "a run-time check fired: overflow to infinity" in str(held[down.name])
+    # The check of the assumed precondition fires before the run (#4647).
+    fired = "a run-time check fired: the batch breaks an assumed precondition, amount * 1e+306"
+    assert fired in str(held[down.name])
     assert DeltaTable(str(tmp_path / "up")).to_pyarrow_table().num_rows == 1
     with pytest.raises(Exception):  # noqa: B017 - nothing was written
         DeltaTable(str(tmp_path / "down"))
+
+
+# -- an exact double measure of a node's state (ruling 483) --------------------
+
+BOUNDED = [_.x.notnull(), _.x >= 0, _.x <= 1.7e308]
+
+
+def _sums(name, read=True, requires=BOUNDED, **options):
+    def body(samples):
+        agg = samples.group_by("g").aggregate(n=samples.count(), s=samples.x.sum())
+        return agg if read else agg.select("g", "n")
+
+    body.__name__ = name
+    return sv.transform(requires={"samples": requires}, **options)(body)
+
+
+def _frame(rows):
+    return pa.table({"g": [g for g, _ in rows], "x": pa.array([x for _, x in rows], pa.float64())})
+
+
+def _job(transform, source):
+    node = transform(from_frame(lambda: source["t"], name="samples"))
+    return node, lambda: sv.group(node).refresh()
+
+
+@pytest.mark.parametrize("read", [True, False], ids=["read", "unread"])
+def test_a_sum_of_finite_doubles_that_overflows_holds_the_refresh(read):
+    """#4647, ruling 483: the reference raises where a SUM of finite doubles
+    is ±inf, and `Report.run` refuses such a batch. A refresh holds instead of
+    committing `inf`, on its first build and on a later batch, whether or not
+    the view reads the sum (A4); its state and versions stay."""
+    source = {"t": _frame([(1, 1e308), (2, 1.0)])}
+    node, refresh = _job(_sums("sums", read), source)
+    assert refresh().outcome != "held"
+    view = node._stage.view
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _frame([(1, 1e308), (1, 1e308), (2, 1.0)])
+    r = refresh()
+    assert r.outcome == "held"
+    held = str(r.nodes[0].held)
+    assert "a run-time check fired: overflow to infinity: sum(x) stays finite" in held
+    assert view.rows() == before and view.versions == versions
+    # The first build of the same rows holds too.
+    first, refresh_first = _job(_sums("first", read), source)
+    assert refresh_first().outcome == "held" and first._stage is None
+
+
+def test_a_profile_that_gives_infinity_keeps_it():
+    """Ruling 483, A3: under DuckDB's profile a SUM of doubles past the largest
+    is +inf, as DuckDB gives it: the refresh commits it."""
+    source = {"t": _frame([(1, 1e308), (1, 1e308)])}
+    node, refresh = _job(_sums("duck", semantics="duckdb"), source)
+    assert refresh().outcome != "held"
+    assert node._stage.view.rows() == [(1, 2, math.inf)]
+
+
+def test_an_avg_whose_exact_sum_is_past_the_largest_double_is_finite():
+    """Ruling 483, A5: AVG of three 1.7e308 is 1.7e308, from the exact sum."""
+
+    @sv.transform(requires={"samples": BOUNDED})
+    def avgs(samples):
+        return samples.group_by("g").aggregate(a=samples.x.mean())
+
+    node, refresh = _job(avgs, {"t": _frame([(1, 1.7e308)] * 3)})
+    assert refresh().outcome != "held"
+    assert node._stage.view.rows() == [(1, 1.7e308)]
+
+
+def test_a_sum_with_an_infinity_among_its_values_keeps_it():
+    """Ruling 483, A5: +inf among the values is no overflow."""
+    node, refresh = _job(
+        _sums("infinite", requires=[_.x.notnull(), _.x >= 0]),
+        {"t": _frame([(1, math.inf), (1, 1.0)])},
+    )
+    assert refresh().outcome != "held"
+    assert node._stage.view.rows() == [(1, 2, math.inf)]
+
+
+@sv.transform(requires={"samples": BOUNDED})
+def squares_unread(samples):
+    return samples.mutate(y=samples.x * samples.x).select("g", "x")
+
+
+def test_an_unread_value_that_overflows_holds_the_refresh():
+    """Ruling 483, A7: the report assumes `x * x` stays finite, and the
+    maintained plan never computes `y`. Each refresh checks the assumption on
+    every row of the view's inputs, and holds where it breaks."""
+    source = {"t": _frame([(1, 1.0), (2, 2.0)])}
+    node, refresh = _job(squares_unread, source)
+    assert refresh().outcome != "held"
+    # A batch that keeps it is checked on every row, and the summary says so.
+    source["t"] = _frame([(1, 1.0), (2, 2.0), (3, 3.0)])
+    assert "every input row checked: x * x stays finite" in str(refresh())
+    view = node._stage.view
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _frame([(1, 1.0), (2, 2.0), (3, 3.0), (4, 1.7e308)])
+    r = refresh()
+    assert r.outcome == "held"
+    assert "a run-time check fired: the batch breaks an assumed precondition" in str(
+        r.nodes[0].held
+    )
+    assert view.rows() == before and view.versions == versions
+    # The first build checks it too.
+    first, refresh_first = _job(squares_unread, {"t": _frame([(1, 1.7e308)])})
+    assert refresh_first().outcome == "held" and first._stage is None
