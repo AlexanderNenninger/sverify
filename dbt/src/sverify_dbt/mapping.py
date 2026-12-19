@@ -315,13 +315,14 @@ _BARE_CALL = re.compile(r"\s*(env_var|ref|var|source|doc)\s*\(.+\)\s*")
 
 
 def _is_jinja(name: str, x: Any) -> bool:
-    """`x`, the value of argument `name`, is rendered by dbt. `relationships`
-    names its model as a bare `ref(...)` in `to`, which a mapping reads."""
+    """`x`, the value of argument `name`, is rendered by dbt. The arguments
+    that name a model (`to`, `pk_table_name`) are bare `ref(...)`s that a
+    mapping reads through the test's dependencies, not their text."""
     return isinstance(x, str) and (
         "{{" in x
         or "{%" in x
         or "{#" in x
-        or (name != "to" and _BARE_CALL.fullmatch(x) is not None)
+        or (name not in ("to", "pk_table_name") and _BARE_CALL.fullmatch(x) is not None)
     )
 
 
