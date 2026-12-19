@@ -74,6 +74,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Literal
 
+import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
@@ -1234,7 +1235,7 @@ class Translator:
                         f"table {name} has {len(lf.collect_schema().names())} columns, "
                         f"the plan {len(types)}"
                     )
-                lf = lf.select(names)
+                lf = lf.select(cs.by_name(*names))
             lf = positional(lf)
             have = list(lf.collect_schema().dtypes())
             types = [h if o else w for h, w, o in zip(have, types, opaque, strict=True)]

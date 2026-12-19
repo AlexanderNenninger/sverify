@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import polars as pl
+import polars.selectors as cs
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -137,7 +138,7 @@ def _read(
     )
     if positions is not None:
         lf = lf.filter(~pl.col(_POS).is_in(positions)).drop(_POS)
-    lf = lf.select(*names).rename(names)
+    lf = lf.select(cs.by_name(*names)).rename(names)
     # The partition values are literals keyed by the descriptor's own file string:
     # no match between it and the path Polars reports can fail silently.
     return lf.select(
@@ -146,7 +147,7 @@ def _read(
             (
                 pl.lit(constants[c])
                 if c in constants
-                else pl.col(c)
+                else cs.by_name(c)
                 if c in names.values()
                 else pl.lit(None)
             )
@@ -165,12 +166,14 @@ def _equality(
     delete = (
         pl.scan_parquet(e.file, storage_options=store.options)
         .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
-        .select([pl.col(c).cast(dtypes[c]) for c in e.columns])
+        .select([cs.by_name(c).cast(dtypes[c]) for c in e.columns])
         .unique()
         .with_columns(pl.lit(True).alias(_HIT))
     )
+    # Selectors, not `on=` names: a name is read as a wildcard or a regex there.
+    keys = cs.by_name(*e.columns)
     joined = lf.join(
-        delete, on=list(e.columns), how="left", nulls_equal=True, maintain_order="left"
+        delete, left_on=keys, right_on=keys, how="left", nulls_equal=True, maintain_order="left"
     )
     gone = pl.col(_FILE).is_in(list(e.applies_to)) & pl.col(_HIT).is_not_null()
     return joined.filter(~gone).drop(_HIT)

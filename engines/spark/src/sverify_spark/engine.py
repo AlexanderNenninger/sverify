@@ -125,6 +125,14 @@ NANOS = (
 )
 
 
+def col(name: str) -> Any:
+    """The column called `name`, taken whole: a bare name is read as a path
+    (`a.b` is field `b` of `a`) and a backtick ends a quoted one."""
+    from pyspark.sql import functions as F
+
+    return F.col(SPARK.quote(name))
+
+
 def spark_type(t: pa.DataType) -> str:
     """The Spark type of an Arrow column, as `sverify_spark.dialect` writes it."""
     if pa.types.is_integer(t):
