@@ -115,7 +115,7 @@ theorem BinFn.domainSafe_logb {x y : Bound} (hs : BinFn.domainSafe .flogb (some 
     · have := Bound.le_allLe h4 hj; omega
   have hc : 0 < i ∧ 0 < j ∧ j ≠ FloatCode.one ∧ ¬(i = FloatCode.posInf ∧ j = FloatCode.posInf) :=
     ⟨by omega, by omega, hne, hinf⟩
-  unfold logb?; rw [hci, hcj, if_pos hc]; rfl
+  unfold logb?; rw [hci, hcj, ite_eq_left hc]; rfl
 
 omit [Boxes.Ambient] in
 theorem BinFn.domainSafe_bit {op : BitOp} {ox : Option Bound} {y : Bound}
