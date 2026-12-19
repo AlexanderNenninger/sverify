@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import threading
 import weakref
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
@@ -183,6 +184,7 @@ def arrow_type(t: pa.DataType) -> pa.DataType:
 #: The views sverify registered under its own names (`__sverify_<i>`, which
 #: `sverify.engine.run_plan` gives a plan's tables), per session: the Arrow
 #: table each holds. A run over the same table does not send it again.
+_VIEW_LOCK = threading.RLock()
 _VIEWS: weakref.WeakKeyDictionary[Any, dict[str, Any]] = weakref.WeakKeyDictionary()
 
 
@@ -319,8 +321,11 @@ def run_df(
     check_time_type(plan, spark)
     dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
     sql = to_sql(plan, dialect, deterministic=deterministic, finite=finite)
-    put_tables(tables, spark)
-    return parse_sql(spark, sql)
+    # The views are the session's, shared by every thread: the registration and
+    # the analysis that reads them go together (the analysed plan keeps the data).
+    with _VIEW_LOCK:
+        put_tables(tables, spark)
+        return parse_sql(spark, sql)
 
 
 #: The setting a plan with a time of day needs (spark-time-type, F287).
