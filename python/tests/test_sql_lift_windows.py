@@ -203,7 +203,7 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
         _support.check(plan, "polars")
 
 
-@pytest.mark.parametrize("offset", ["INTERVAL 1 DAY", "INTERVAL '1 day 1 hour'"])
+@pytest.mark.parametrize("offset", ["INTERVAL 1 DAY", "INTERVAL '1 day 1 hour'", "INTERVAL 1 WEEK"])
 def test_a_day_over_a_timestamptz_is_refused(offset):
     """DuckDB adds a day in the session's time zone, 23 or 25 hours across a
     daylight saving change (#4351, L23); an offset in hours is fixed."""
@@ -211,4 +211,5 @@ def test_a_day_over_a_timestamptz_is_refused(offset):
     frame = "PRECEDING AND CURRENT ROW) AS n FROM tz"
     with pytest.raises(Refused, match="session time zone"):
         lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {offset} {frame}", schema)
-    lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN INTERVAL 23 HOUR {frame}", schema)
+    for hours in ("INTERVAL 23 HOUR", "INTERVAL 30 HOURS", "INTERVAL 1440 MINUTES"):
+        lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {hours} {frame}", schema)
