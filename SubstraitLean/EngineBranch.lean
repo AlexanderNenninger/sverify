@@ -112,7 +112,18 @@ On branch (i) Polars's run is a result its approximate table allows with Lean's 
 (`Engine.polars_soundRuns`). Lean's functions are ones any table allows
 (`Impl.lean_within`), so that run is a result the approximate table allows
 (`Rel.AllowedP`), which is what `contract_sound_profile_assumed` and
-`keys_sound_profile_assumed` read, at the table `Engine.polars.table.approx`. -/
+`keys_sound_profile_assumed` read, at the table `Engine.polars.table.approx`.
+
+What the checker does not decide yet (#4262), so no run rests on these theorems until
+the re-check route's step 3 (#3811) decides or proves each:
+- `hW`, the windows oracle sound at `Engine.polars.table.approx`: the checker's oracle
+  (`Rel.keyedWindows`) is proved sound at the reference's table only
+  (`Rel.keyedWindows_soundAllI`).
+- `hb`, a basis for each option the approximate table moves: `Absorbers.basis` has none for
+  `sum_order` on a plan with a double, so a double `SUM` or `AVG` never meets it.
+- `hproved`, the postconditions proved over the plan as written: the checker proves them
+  over its reads capped (`Rel.capReads`), the foreign-key rewrite (`Rel.fkLeft`) and the
+  tables' minimum rows, so its verdict is not `hproved`. -/
 
 section
 variable {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
@@ -134,10 +145,11 @@ theorem Engine.polars_allowedP_of_runs {r : Rel}
     Engine.polars_soundRuns (Engine.loweredSide_of_branchB hcat hA hF hW hk hsm hd) hrun⟩
 
 /-- **A contract holds of every result Polars runs for the plan** (#3811, ruling 419): on
-branch (i) (`hd`), where the checker proves the contract (`hproved`, `hrob`) and decides each
-option the approximate table moves at (`hb`, at `Engine.polars.table.approx`), on data on
-which no assumed issue occurs (`Rel.AssumedHold`, checked in the run), rows observed as a
-multiset. -/
+branch (i) (`hd`), where the postconditions hold in the abstract evaluation of the plan as
+written (`hproved`, `hrob`) and each option the approximate table moves at has a basis (`hb`,
+at `Engine.polars.table.approx`), on data on which no assumed issue occurs
+(`Rel.AssumedHold`, checked in the run), rows observed as a multiset. The section's note
+says which of these the checker does not decide yet. -/
 theorem Engine.polars_contract_runs {S : String → List AVal} {pre : String → List Expr}
     {r : Rel} {es : List Expr} {mp : List Nat}
     (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
