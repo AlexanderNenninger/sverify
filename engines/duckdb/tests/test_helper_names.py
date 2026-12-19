@@ -89,3 +89,13 @@ def test_a_rowid_column_is_an_ordinary_one_where_no_row_order_is_read() -> None:
     plan = json.dumps(to_substrait(t.select("rowid")))
     data = pa.table({"rowid": [2, 1], "x": ["first", "second"]})
     assert run(plan, {"t": data}).column("rowid").to_pylist() == [2, 1]
+
+
+def test_exported_sql_refuses_a_rowid_column_where_the_plan_numbers_rows() -> None:
+    """`to_sql` does not read the data, so the writer refuses the declared
+    column itself (#4349): `rowid` in the SELECT would be the user's values."""
+    from sverify.engines.plan import to_sql
+    from sverify_duckdb.dialect import DUCKDB
+
+    with pytest.raises(UnsupportedError, match="column named rowid"):
+        to_sql(PLAN, DUCKDB, rows="sequence")
