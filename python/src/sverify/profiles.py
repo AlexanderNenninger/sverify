@@ -640,13 +640,13 @@ class ProfilePluginWarning(SverifyWarning):
 
 #: The names no plugin registers: the portable semantics, and its name
 #: before 1.0, which `verify` reads without any plugin (#4277).
-RESERVED = frozenset({"portable", "reference"})
+_RESERVED = frozenset({"portable", "reference"})
 
 
 def _reserved(name: str) -> bool:
     """Whether `name` is the portable semantics' own, warning that a record
     of it is skipped."""
-    if name.lower() not in RESERVED:
+    if name.lower() not in _RESERVED:
         return False
     warnings.warn(
         f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
