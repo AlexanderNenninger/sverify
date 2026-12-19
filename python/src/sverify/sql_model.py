@@ -40,6 +40,7 @@ from typing import Any, cast, overload
 import ibis.expr.types as ir
 import sqlglot as sg
 
+from sverify._unsupported import PluginConflictError
 from sverify.contracts import ContractedTransform
 from sverify.engine import checker_failed, plan_json_over, run_checker
 from sverify.ibis_substrait import SQLModel, sql_model_schema
@@ -183,6 +184,8 @@ def _semantics(dialect: str, semantics: str) -> Semantics:
 
     try:
         plugin, _ = profiles.sql_front_end(dialect)
+    except PluginConflictError:
+        raise  # its own type and code, which callers catch (#4271)
     except ValueError as e:
         raise ValueError(f"sverify.sql: {e}") from None
     from sverify.contracts import semantics_names
