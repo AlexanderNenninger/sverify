@@ -79,7 +79,15 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   bucket. A node without a sink holds only its open buckets.
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
-  the end of its first refresh.
+  the end of its first refresh. To resume, the source must still serve the
+  version the sink recorded, so keep the source's own retention longer than
+  the longest gap between refreshes. A job that can't resume, because that
+  version is gone or the source table was created again, raises
+  `ValueError` once the sink holds a final bucket, and the sink keeps its
+  rows. Computed from the source as it is now, the view would replace
+  buckets whose rows the source may have expired. Bring back the recorded
+  version, or write the node to a new sink and keep the old one as the
+  record.
 
 The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,

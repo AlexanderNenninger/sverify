@@ -49,6 +49,7 @@ from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
+from sverify._weighted import _call
 from sverify.conditions import Discharged, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
@@ -822,6 +823,35 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
+def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """Refuse to compute `view` again over a sink that holds final buckets
+    (ruling 464): they may be the only copy of their history, as the source
+    can have expired their rows. A bucket is final when it starts at least
+    the lateness and a bucket's width before the latest bucket stored: every
+    stored row's time is at or after its bucket's start, so the watermark
+    the sink was written at had passed its end."""
+    spec = view.retention
+    if spec is None or not sink.keeps_retired or spec.column not in stored.table.column_names:
+        return
+    column = stored.table.column(spec.column)
+    latest = _call("max", column).as_py()
+    if latest is None:
+        return
+    final = latest - spec.lateness - spec.width
+    first = _call("min", column).as_py()
+    if first > final:
+        return
+    why = why.removeprefix("computed: ")
+    raise ValueError(
+        f"{view.name}: the sink {stored.location} holds final buckets (column "
+        f"{spec.column}, those starting at or before {final}), and the job cannot "
+        f"resume from it ({why}). Computed from "
+        "the source as it is now, the view would replace them, and the source may no "
+        "longer have their rows. Bring back the version of the source the sink recorded, "
+        "or write the node to a new sink and keep this one as the record."
+    )
+
+
 class _Stage:
     """One incremental view and the pipeline around it: the state of a node."""
 
@@ -840,13 +870,19 @@ class _Stage:
         """The stage at `versions`, or resumed from what `sink` stored (at
         its versions; the caller refreshes it to `versions`). `target` holds
         the rows an earlier run set aside."""
-        stored = sink._stored() if sink is not None else None
-        if stored is not None and (
-            set(stored.sources) != set(versions)
-            or any(stored.sources[t] > n for t, n in versions.items())
-            or (sink is not None and _recreated(sink, leaves, stored))
-        ):
-            stored = None
+        found = stored = sink._stored() if sink is not None else None
+        why: str | None = None
+        if stored is not None:
+            ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
+            if set(stored.sources) != set(versions):
+                why = f"it was stored from {', '.join(sorted(stored.sources))}"
+            elif ahead:
+                t = ahead[0]
+                why = f"it was stored from {t}@v{stored.sources[t]}, and {t} is at v{versions[t]}"
+            elif sink is not None and _recreated(sink, leaves, stored):
+                why = "a source table was dropped and created again"
+            if why is not None:
+                stored = None
         failed: str | None = None
         if stored is not None:
             try:
@@ -872,6 +908,8 @@ class _Stage:
                     sink._attach(stage.view, stored)
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if found is not None and sink is not None:
+            _refuse_over_final(stage.view, sink, found, why or failed or "")
         if failed is not None:
             stage.view.resumed = failed
         if sink is not None:

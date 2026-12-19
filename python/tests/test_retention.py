@@ -21,6 +21,7 @@ from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
+CDF = {"delta.enableChangeDataFeed": "true"}
 BOUNDS = [_.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1), _.cpu.notnull()]
 
 
@@ -502,3 +503,90 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def _hourly_job(src, out):
+    return src.pipe(rollup()).write(DeltaSink(out))
+
+
+def _sink_state(out):
+    rows = sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
+    return rows, DeltaSource(out).contract()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
+    """#4303, ruling 464: the source no longer serves the version the sink
+    recorded, and the sink holds final buckets the source expired; the
+    restart refuses to rebuild, and the sink and its record stay."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh(engine=engine)
+    # An expiry: hour 0 is final, and the source drops it.
+    src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+    node.refresh(engine=engine)
+    before = _sink_state(out)
+    assert T0 in {r[1] for r in before[0]}
+    # A crash; the source moves on and serves only its new version.
+    later = [r for r in rows if r[1] >= 60] + [("a", 300, 1)]
+    again = StaticSource(samples(later), name="samples", version=src.version + 1)
+    with pytest.raises(ValueError, match="final buckets") as e:
+        _hourly_job(again, out).refresh(engine=engine)
+    assert "rollup" in str(e.value) and "bucket" in str(e.value)
+    assert _sink_state(out) == before
+
+
+def test_a_restart_without_a_final_bucket_computes_again(tmp_path):
+    """Ruling 464 R2: with no final bucket in the sink, a restart that cannot
+    resume computes the view again and says why, as before (#3750)."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 70, 1)])))
+    node.refresh()
+    again = StaticSource(samples([*rows, ("a", 70, 1), ("a", 80, 1)]), name="samples", version=5)
+    entry = _hourly_job(again, out).refresh()["rollup"]
+    assert entry.started is not None and "could not resume" in entry.started
+
+
+def test_a_restart_behind_the_sink_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R2: a source at a version below the one the sink recorded."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    node.refresh()
+    before = _sink_state(out)
+    with pytest.raises(ValueError, match=r"samples@v1, and samples is at v0"):
+        _hourly_job(StaticSource(samples(rows[6:]), name="samples"), out).refresh()
+    assert _sink_state(out) == before
+    # K6: with the recorded version back, the job resumes and still holds
+    # the arrival boundary.
+    back = _hourly_job(src, out)
+    assert back.refresh()["rollup"].started.startswith("resumed from")
+    src.apply(Changes(inserts=samples([("a", 5, 1)])))
+    with pytest.raises(PreconditionError, match="violate arrives_within"):
+        back.refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R3: the source table was dropped and created again."""
+    import shutil
+
+    uri, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    write_deltalake(uri, samples(rows), configuration=CDF)
+    _hourly_job(DeltaSource(uri), out).refresh()
+    before = _sink_state(out)
+    shutil.rmtree(uri)
+    write_deltalake(uri, samples(rows[6:]), configuration=CDF)
+    with pytest.raises(ValueError, match="dropped and created again"):
+        _hourly_job(DeltaSource(uri), out).refresh()
+    assert _sink_state(out) == before
