@@ -166,7 +166,10 @@ def expr(
                 return r
             # `Text.repeatFits`; the count capped so that the product fits.
             cap = d.int_lit(REPEAT_MAX + 1)
-            capped = f"(CASE WHEN {n} > {cap} THEN {cap} ELSE {n} END)"
+            zero = d.int_lit(0)
+            capped = (
+                f"(CASE WHEN {n} > {cap} THEN {cap} WHEN {n} < {zero} THEN {zero} ELSE {n} END)"
+            )
             big = f"({capped} * {d.octet_length(sa)} > {d.int_lit(REPEAT_MAX)})"
             fail = d.raise_("repeat beyond 2^31 - 1 bytes", sa, "str", "overflow")
             return d.case_when(big, fail, r)
