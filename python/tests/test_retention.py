@@ -502,3 +502,21 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def test_a_batch_counts_each_copy_of_a_row():
+    """#4423: two identical rows arrive as one entry of weight 2 (or -2);
+    the expired, late and NULL counts are of rows, not entries."""
+    from sverify._retention import check_batch
+    from sverify._weighted import weighted
+
+    cond = sv.arrives_within("ts", timedelta(hours=1))
+    latest = T0 + timedelta(hours=5)
+
+    def batch(rows, weight):
+        return weighted(samples(rows), weight)
+
+    _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
+    assert expired == 2
+    found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
+    assert found is not None and found.late == 3
