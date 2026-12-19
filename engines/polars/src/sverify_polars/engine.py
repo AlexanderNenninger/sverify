@@ -1224,15 +1224,15 @@ class Translator:
                 src = pl.from_arrow(src)
             assert isinstance(src, pl.DataFrame | pl.LazyFrame)
             lf = src.lazy()
-            if len(lf.collect_schema().names()) != len(types):
+            have, names = lf.collect_schema().names(), top_level_names(schema)
+            if len(have) != len(types) or (have != names and set(names) <= set(have)):
                 # A plan reads the columns it mentions (a struct it never uses is left
-                # out of it): the table's others are not read.
-                names = top_level_names(schema)
-                missing = [n for n in names if n not in lf.collect_schema().names()]
+                # out of it): the table's others are not read. A table holding the
+                # plan's columns in another order is read by name (#4310).
+                missing = [n for n in names if n not in have]
                 if missing:
                     raise Unsupported(
-                        f"table {name} has {len(lf.collect_schema().names())} columns, "
-                        f"the plan {len(types)}"
+                        f"table {name} has {len(have)} columns, the plan {len(types)}"
                     )
                 lf = lf.select(names)
             lf = positional(lf)
