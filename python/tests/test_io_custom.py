@@ -556,10 +556,72 @@ def test_from_query_resumes_from_a_timestamp_cursor(tmp_path):
     job().refresh()
     recorded = DeltaSource(str(tmp_path / "big")).contract()
     assert recorded is not None
-    assert recorded.cursors == {"payments": {"$cursor": "datetime", "value": t0.isoformat()}}
+    assert recorded.cursors == {
+        "payments": {"on": "ts", "value": {"$cursor": "datetime", "value": t0.isoformat()}}
+    }
     f.add({"id": 2, "ts": datetime(2026, 11, 3, 12, 1), "amount": 40})
     w = job().refresh().writes[0]
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
+
+
+def test_from_query_restarted_on_another_column_reads_the_whole_table(tmp_path):
+    """#4320 (H18): the recorded cursor is a value of `ts`; read as one of
+    `id` it would replay rows the sink holds."""
+    f = feed()
+
+    def job(on):
+        def since(value):
+            t = f.table
+            return t if value is None else t.filter(pc.call_function("greater", [t[on], value]))
+
+        src = from_query(since, cursor_on=on, name="payments")
+        return big(src).write(DeltaSink(str(tmp_path / "big")))
+
+    job("ts").refresh()
+    f.add({"id": 3, "ts": 30, "amount": 50})
+    w = job("id").refresh().writes[0]
+    assert w.mode == "overwrite"
+    ids = DeltaTable(str(tmp_path / "big")).to_pyarrow_table()["id"].to_pylist()
+    assert sorted(ids) == [1, 3]
+
+
+def test_from_query_resumes_from_a_nanosecond_cursor(tmp_path):
+    """#4320 (H29): a datetime would drop the nanosecond, and the restarted
+    job would read the last row again."""
+    pytest.importorskip("pandas")
+    ns = pa.timestamp("ns")
+    table = pa.table({"id": [1], "ts": pa.array([1_700_000_000_000_000_001], ns), "amount": [30]})
+
+    def since(ts):
+        if ts is None:
+            return table
+        return table.filter(pc.call_function("greater", [table["ts"], pa.scalar(ts, ns)]))
+
+    def job():
+        src = from_query(since, cursor_on="ts", name="payments")
+        # Delta's reader takes no nanosecond column: the sink holds none.
+        return ids(src).write(DeltaSink(str(tmp_path / "ids")))
+
+    job().refresh()
+    assert job().refresh().writes[0].mode == "skipped"
+
+
+def test_from_query_refuses_a_null_cursor(tmp_path):
+    """#4320 (H52): no high-water mark reads a row whose cursor is NULL; an
+    all-NULL batch would be read again on every refresh."""
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+    table = pa.Table.from_pylist([{"id": 1, "ts": None, "amount": 30}], schema=schema)
+    with pytest.raises(ValueError, match="NULL ts"):
+        big(from_query(lambda ts: table, cursor_on="ts", name="payments")).refresh()
+
+
+def test_from_query_audits_a_source_with_no_rows(tmp_path):
+    """#4320 (H53): `fn` returns None for no rows, as the docstring allows."""
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+    src = from_query(lambda ts: None, cursor_on="ts", name="payments", schema=schema)
+    node = big(src).write(DeltaSink(str(tmp_path / "big")))
+    node.refresh()
+    assert node.refresh(audit=True).writes[0].mode == "skipped"
 
 
 def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
