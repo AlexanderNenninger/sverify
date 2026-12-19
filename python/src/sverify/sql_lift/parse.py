@@ -473,13 +473,34 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
     an input's table or column, a CTE or an alias only in another case: the
     engine resolves names by their exact case (`Surface.case_sensitive`),
     SQLGlot without it."""
+    # Within one table, or among the tables, names that differ only in case
+    # are refused. Across tables they are read where the reference says which
+    # table's: qualified, by the exact name that table has.
+    for names in (list(schemas), *(list(schema) for schema in schemas.values())):
+        seen: dict[str, str] = {}
+        for name in sorted(names):
+            if (other := seen.setdefault(name.lower(), name)) != name:
+                raise Unsupported(
+                    f"the inputs' names {other} and {name} differ only in case, which "
+                    f"SQLGlot does not tell apart and {s.title} does here: rename one",
+                    construct="NAME RESOLUTION",
+                )
     inputs = set(schemas) | {c for schema in schemas.values() for c in schema}
-    seen: dict[str, str] = {}
-    for name in sorted(inputs):
-        if (other := seen.setdefault(name.lower(), name)) != name:
+    spellings: dict[str, set[str]] = {}
+    for c in inputs - set(schemas):
+        spellings.setdefault(c.lower(), set()).add(c)
+    tables = {t.alias_or_name: schemas.get(t.name) for t in tree.find_all(sge.Table)}
+    for col in tree.find_all(sge.Column):
+        if len(spellings.get(col.name.lower(), ())) < 2:
+            continue
+        schema = tables.get(col.table) if col.table else None
+        if schema is None or col.name not in schema:
+            names = ", ".join(sorted(spellings[col.name.lower()]))
             raise Unsupported(
-                f"the inputs' names {other} and {name} differ only in case, which SQLGlot "
-                f"does not tell apart and {s.title} does here: rename one",
+                f"{_shown(col)} could name any of {names}, "
+                f"which differ only in case: SQLGlot does not tell them apart and {s.title} "
+                "does here",
+                hint="qualify the column with the table that has it, in that table's case",
                 construct="NAME RESOLUTION",
             )
     defined = inputs | {a.alias for a in tree.find_all(sge.Alias) if a.alias}

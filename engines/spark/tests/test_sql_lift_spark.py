@@ -1139,3 +1139,23 @@ def test_spark_raises_at_a_partial_sum_in_some_order(spark) -> None:
             outcomes.add("raised")
     assert "raised" in outcomes
     assert outcomes <= {"raised", _MAX - 1}
+
+
+def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> None:
+    """`l.k` and `r.K`, each in its own table, are two names to Spark: a
+    reference qualified with the table that has it, in its case, is read,
+    and the others are refused (#4599)."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    plan = json.dumps(lift_spark("SELECT l.x AS a FROM l JOIN r ON l.k = r.K", schemas).plan)
+    join = plan[plan.index('"join"') :]
+    # l.k is field 0 of the join's input, r.K field 2.
+    assert join.index('"field": 0') < join.index('"field": 2')
+    for query in (
+        "SELECT k FROM l JOIN r ON l.k = r.K",
+        "SELECT l.K AS a FROM l JOIN r ON l.k = r.K",
+    ):
+        with pytest.raises(Unsupported, match="differ only in case"):
+            lift_spark(query, schemas)
