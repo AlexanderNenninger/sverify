@@ -740,10 +740,10 @@ def plugins() -> dict[str, ProfilePlugin]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel
-        if value is not None:
-            seen.add(value)
         if _reserved(ep.name):
             continue  # not loaded either: a failed load would block the name
+        if value is not None:
+            seen.add(value)
         try:
             plugin = ep.load()
         except Exception as err:  # a broken plugin must not break sverify

@@ -1604,7 +1604,7 @@ class Report:
                 try:
                     d.refuse_plan(json.loads(self.internal_plan))
                 except ValueError as e:
-                    reason = str(e)
+                    reason = str(e) or f"{d.name} refuses the plan"
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",
