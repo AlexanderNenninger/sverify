@@ -7,6 +7,7 @@ where the result does not depend on the order of ties."""
 
 import decimal
 import json
+from collections.abc import Callable
 
 import ibis
 import pytest
@@ -644,7 +645,7 @@ def test_ordered_first_last_in_mutate_match_duckdb(pick, rows):
     )
 
 
-def _cast_over_window(window: object, to: str) -> dict:
+def _cast_over_window(window: Callable[[ibis.Table], ibis.Value], to: str) -> dict:
     """One projection holding `CAST(window AS to)`, as other producers write it
     (Ibis puts the window in a projection of its own)."""
     t = ibis.table({"k": "int64", "d": "decimal(3,1)", "i": "int32"}, name="t")
