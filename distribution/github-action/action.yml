@@ -148,11 +148,17 @@ runs:
           dbt --no-use-colors deps "${dbt_flags[@]}"
           dbt --no-use-colors compile "${dbt_flags[@]}"
           check=(--timeout "$TIMEOUT" --format sarif)
-          [ "$SELECTORS" = "true" ] && check+=(--selectors) && selectors+=("$target/selectors.yml")
+          [ "$SELECTORS" = "true" ] && check+=(--selectors)
+          # A selector counts only where this check wrote it: one left from an
+          # earlier check (this one timed out or failed first) is not (#4270).
+          touch "$parts/dbt-$n.started"
           # The project goes first: `--selectors` takes an optional file name.
           code=0
           sverify-dbt check "$target" "${check[@]}" > "$parts/dbt-$n.sarif" || code=$?
           [ "$code" -gt "$worst" ] && worst=$code
+          if [ "$SELECTORS" = "true" ] && [ "$target/selectors.yml" -nt "$parts/dbt-$n.started" ]; then
+            selectors+=("$target/selectors.yml")
+          fi
           logs+=("$target" "$parts/dbt-$n.sarif")
         done
         # Each log after the directory its files are named from; sverify's own merge.
