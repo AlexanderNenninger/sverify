@@ -1,9 +1,9 @@
 name: Retarget
 
-# A pull request into a branch other than main (a stacked one) runs only
+# A pull request into a branch other than main or a release branch (a stacked one) runs only
 # `static` in CI, and its `qa` fails (ci.yml's header). When it is retargeted
-# to main, nothing new is pushed, so this starts CI on it: a run of ci.yml
-# on the pull request's branch that checks out its merge with main and runs
+# to main or a release branch, nothing new is pushed, so this starts CI on it: a run of ci.yml
+# on the pull request's branch that checks out its merge with its base and runs
 # everything. Its `qa` lands on the pull request's head commit.
 #
 # This lives apart from ci.yml so that an edit of a title or body starts no
@@ -21,13 +21,14 @@ permissions:
 
 jobs:
   ci:
-    if: github.event.changes.base && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.changes.base && (github.event.pull_request.base.ref == 'main' || startsWith(github.event.pull_request.base.ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.ref }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
           # GitHub recomputes the merge with the new base in the background.
@@ -38,7 +39,7 @@ jobs:
           done
           echo "mergeable: $state"
           if [ "$state" = CONFLICTING ]; then
-            echo "::error::The pull request conflicts with main: CI runs once it is rebased."
+            echo "::error::The pull request conflicts with $BASE: CI runs once it is rebased."
             exit 1
           fi
           # The merge ref can still be the merge with the old base for a while
@@ -48,7 +49,7 @@ jobs:
             # Reading the pull request's mergeability makes GitHub recompute
             # its test merge, so the ref follows main when main moves.
             gh api "repos/$GH_REPO/pulls/$PR" --jq .mergeable >/dev/null || true
-            main=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+            main=$(gh api "repos/$GH_REPO/git/ref/heads/$BASE" --jq .object.sha)
             merge=$(gh api "repos/$GH_REPO/git/ref/pull/$PR/merge" --jq .object.sha) || merge=
             parent=$([ -n "$merge" ] && gh api "repos/$GH_REPO/git/commits/$merge" --jq '.parents[0].sha') || parent=
             [ "$parent" = "$main" ] && break
@@ -56,7 +57,7 @@ jobs:
           done
           echo "merge: $merge, first parent: $parent, main: $main"
           if [ "$parent" != "$main" ]; then
-            echo "::error::After 5 minutes, refs/pull/$PR/merge is still not a merge with main ($main). Retarget again, or push, to start CI."
+            echo "::error::After 5 minutes, refs/pull/$PR/merge is still not a merge with $BASE ($main). Retarget again, or push, to start CI."
             exit 1
           fi
           gh workflow run ci.yml --ref "$BRANCH" -f pr="$PR"

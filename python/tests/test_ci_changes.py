@@ -60,7 +60,7 @@ SINGLE = [
     ),
     (
         ".github/workflows/ci.yml",
-        " ".join(sorted([*_SETUP_CHANGE.split(), "floats"])),
+        " ".join(sorted([*_SETUP_CHANGE.split(), "floats", "proofs"])),
     ),
     (".pre-commit-hooks.yaml", "action code polars spark"),
     (".python-version", "code noduckdb polars python spark"),
@@ -115,6 +115,8 @@ SINGLE = [
         "code polars proofs spark",
     ),
     ("engines/polars/replay/README.md", "ledger polarsreplay"),
+    ("engines/polars/replay/expr__test_exprs.json", "code polars polarsreplay spark"),
+    ("engines/duckdb/replay/aggregate.json", "code polars replay spark"),
     ("engines/polars/pyproject.toml", "code noduckdb polars python spark"),
     (
         "engines/polars/src/sverify_polars/__init__.py",
@@ -185,6 +187,12 @@ SINGLE = [
     ("python/tools/sverify_dev/polars_tests.py", "code polars polarsreplay spark"),
     ("python/tools/sverify_dev/probe_polars.py", "code polars"),
     ("python/tools/sverify_dev/slt.py", "code polars replay spark"),
+    ("python/tools/sverify_dev/lift.py", "code polars replay spark"),
+    ("python/tools/sverify_dev/_git.py", "code polars polarsreplay replay spark"),
+    ("catalogue/backend_semantics.py", "code notebooks"),
+    ("dbt/examples/shop/dbt_project.yml", "action code dbt dbtreplay"),
+    ("python/scripts/ci/dbt_replay_crashed.py", "code dbt dbtreplay"),
+    ("tests/contracts/int_division.json", "code polars proofs spark"),
     (
         "python/tools/sverify_dev/trusted_base.py",
         "code polars proofs spark",
@@ -258,6 +266,24 @@ def test_the_lean_caches_key_on_the_lean_inputs(changes):
         text = (ROOT / ".github" / "actions" / name / "action.yml").read_text(encoding="utf-8")
         assert "changes.py --lean-hash" in text and "*.lean" not in text, name
     assert f"--lean-hash {action}" in (ROOT / action).read_text(encoding="utf-8")
+
+
+def test_lean_reads_only_lean_inputs(changes):
+    """A file a Lean source embeds is a Lean input: it keys the Lean caches and
+    starts `lean`, which a change to it can fail (#4360)."""
+    embedded = {
+        (lean.parent / m[1]).resolve().relative_to(ROOT).as_posix()
+        for lean in map(ROOT.joinpath, changes.lean_inputs())
+        if lean.suffix == ".lean"
+        for m in re.finditer(r'include_str\s+"([^"]+)"', lean.read_text(encoding="utf-8"))
+    }
+    assert embedded
+    assert all(changes.area_of(f, "lean") for f in embedded), embedded
+
+
+def test_a_release_branch_counts_as_main(changes):
+    out = changes.outputs("pull_request", "release/1.0", "feature", ["README.md"])
+    assert jobs(out) == jobs(changes.outputs("pull_request", "main", "batch/1", ["README.md"]))
 
 
 def test_a_merge_batch_runs_every_gate(changes):
