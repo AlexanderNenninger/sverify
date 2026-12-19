@@ -69,7 +69,7 @@ TOOLKIT_USE = {
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
-    "sverify.engines.plan": 9,
+    "sverify.engines.plan": 10,
     "sverify.engines.parts": 6,
 }
 

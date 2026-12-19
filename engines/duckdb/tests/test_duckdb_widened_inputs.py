@@ -2,12 +2,10 @@
 adds two FLOAT columns as FLOAT, and `schema_mismatches` accepts a float32 column
 for a declared double (#4490)."""
 
-import json
-
 import ibis
 import pyarrow as pa
 
-from sverify._run_schema import declared_columns, widened
+from sverify.engines.plan import widen_inputs
 from sverify.ibis_substrait import to_substrait_json
 from sverify_duckdb import engine as E
 
@@ -28,8 +26,7 @@ def _data() -> pa.Table:
 
 
 def test_widened_casts_float32_and_narrow_integers_to_the_declared_type() -> None:
-    declared = declared_columns(json.loads(_plan()))["t"][0]
-    got = widened(_data(), declared)
+    got = widen_inputs(_plan(), {"t": _data()})["t"]
     assert got.schema.types == [pa.float64(), pa.float64(), pa.int64()]
 
 

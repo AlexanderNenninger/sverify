@@ -117,6 +117,22 @@ def to_sql(
     return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows)
 
 
+def widen_inputs(plan: dict | str, tables: dict[str, Any]) -> dict[str, Any]:
+    """`tables` with each Arrow table read at the width the plan declares: a
+    float32 column the plan declares double, and an integer column narrower than
+    its declared type, are cast to the declared type, so no engine does the plan's
+    arithmetic in the narrower type. Other inputs are returned as they are."""
+    import pyarrow as pa
+
+    from sverify._run_schema import declared_columns, widened
+
+    declared = declared_columns(json.loads(plan) if isinstance(plan, str) else plan)
+    return {
+        name: widened(t, declared[name][0]) if isinstance(t, pa.Table) and declared.get(name) else t
+        for name, t in tables.items()
+    }
+
+
 def rename_tables(plan: dict, names: dict[str, str]) -> None:
     """Rename the named tables a plan (parsed, `json.loads`) reads, in place:
     a table named in `names` takes its value, others keep theirs."""
@@ -138,6 +154,7 @@ __all__ = [
     "read_tables",
     "rename_tables",
     "substrait_json",
+    "widen_inputs",
     "to_sql",
     "written_plan",
 ]

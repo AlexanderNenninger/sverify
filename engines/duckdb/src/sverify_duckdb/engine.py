@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 import pyarrow as pa
 
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
-from sverify._run_schema import declared_columns, widened
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
+from sverify.engines.plan import widen_inputs
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
 from sverify_duckdb.dialect import DUCKDB
@@ -154,13 +154,11 @@ def run(
     )
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     ordered = DUCKDB.row_ordinal() in sql
-    declared = declared_columns(json.loads(plan) if isinstance(plan, str) else plan)
+    tables = widen_inputs(plan, tables)
     with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
         drops: list[Callable[[], None]] = []
         try:
             for name, table in tables.items():
-                if isinstance(table, pa.Table) and declared.get(name):
-                    table = widened(table, declared[name][0])
                 if isinstance(table, Native):
                     # A view reads the table where it is; a table holds its
                     # rows in order when the plan needs `rowid`.
