@@ -1,7 +1,7 @@
-"""D74's rows five to thirteen and the cases that need none (rulings 425, 465
-and 466): each asserts Ibis on DuckDB, at the versions `uv.lock` pins, beside
-the frontend's value. Rows five to ten come from the cases the coverage tests'
-Ibis oracle skips, rows eleven to thirteen from Codex's review."""
+"""D74's rows five to nineteen and the cases that need none (rulings 425, 465,
+466 and 467): each asserts Ibis on DuckDB, at the versions `uv.lock` pins,
+beside the frontend's value. Rows five to ten come from the cases the coverage
+tests' Ibis oracle skips, rows eleven to nineteen from Codex's review."""
 
 import datetime as dt
 import decimal
@@ -12,6 +12,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify.errors import UnsupportedError
 from sverify.plan_json import ProducerUnsupported
 
 
@@ -275,3 +276,91 @@ def test_row_13_a_decimal_mean():
 
         assert [r["x"] for r in ibis_on_duckdb(thirds, cast)] == [theirs]
         assert [r["x"] for r in frontend(thirds, cast)] == [False]
+
+
+def test_row_14_round_of_a_double_at_a_tie_of_the_double_product():
+    """`2.675 * 100` is `267.5` as a double, and the exact product is below it:
+    DuckDB's `round` lets the exact product decide (duckdb-round-digits-3), the
+    reference rounds the double product half away from zero (ruling 467).
+    Under `semantics="duckdb"` the digits are refused."""
+    x = pa.table({"x": [2.675, 0.125]})
+
+    def build(t):
+        return t.select(r=t.x.round(2))
+
+    assert ibis_on_duckdb(x, build) == [{"r": 2.67}, {"r": 0.13}]
+    assert frontend(x, build) == [{"r": 2.68}, {"r": 0.13}]
+    t = ibis.table({"x": "float64"}, name="t")
+    with pytest.raises(UnsupportedError, match="duckdb-round-digits-3"):
+        sv.verify(build(t), semantics="duckdb")
+
+
+def test_row_15_typeof_names_the_type_ibis_declares():
+    """`length` is `int32` in Ibis and a `BIGINT` in DuckDB: the frontend's
+    `typeof` names the type it computes at, on every engine (ruling 467)."""
+    s = pa.table({"s": ["hello"]})
+
+    def build(t):
+        return t.select(n=t.s.length()).select(x=lambda u: u.n.typeof())
+
+    assert ibis_on_duckdb(s, build) == [{"x": "BIGINT"}]
+    assert frontend(s, build) == [{"x": "INTEGER"}]
+
+
+def test_row_16_a_decimal_with_a_double():
+    """Ibis declares `d * f` as the decimal, and `execute` rounds the double
+    its SQL computes to it; the frontend returns the double, and the report
+    says so (ruling 467, IB-21)."""
+    d = pa.table({"d": pa.array([decimal.Decimal("0.75")], pa.decimal128(10, 2)), "f": [0.5]})
+
+    def build(t):
+        return t.select(x=t.d * t.f)
+
+    assert ibis_on_duckdb(d, build) == [{"x": decimal.Decimal("0.38")}]
+    assert frontend(d, build) == [{"x": 0.375}]
+
+
+def test_row_17_corr_of_a_sample():
+    """Ibis's DuckDB compiler implements only `how="pop"`; a correlation is
+    the same number for a sample and a population (ruling 467)."""
+    c = pa.table({"a": [1.0, 2.0, 3.0], "b": [1.0, 3.0, 2.0]})
+    with pytest.raises(Exception, match="only implements `pop`"):
+        ibis_on_duckdb(c, lambda t: t.aggregate(c=t.a.corr(t.b)))
+    pop = ibis_on_duckdb(c, lambda t: t.aggregate(c=t.a.corr(t.b, how="pop")))
+    assert frontend(c, lambda t: t.aggregate(c=t.a.corr(t.b))) == pop == [{"c": 0.5}]
+
+
+def test_row_18_an_integer_past_32_bits_cast_to_seconds():
+    """Ibis's SQL casts the count to `INTEGER` first and raises past 32 bits;
+    the reference adds the seconds (ruling 467, IB-22)."""
+    n = pa.table(
+        {
+            "n": pa.array([3_000_000_000, 2], pa.int64()),
+            "ts": pa.array([dt.datetime(2000, 1, 1)] * 2, pa.timestamp("us")),
+        }
+    )
+
+    def build(t):
+        return t.select(x=t.ts + t.n.cast("interval('s')"))
+
+    with pytest.raises(Exception, match="out of range for the destination type INT32"):
+        ibis_on_duckdb(n, build)
+    assert frontend(n, build) == [
+        {"x": dt.datetime(2095, 1, 24, 5, 20)},
+        {"x": dt.datetime(2000, 1, 1, 0, 0, 2)},
+    ]
+    small = n.slice(1)
+    assert ibis_on_duckdb(small, build) == [{"x": dt.datetime(2000, 1, 1, 0, 0, 2)}]
+
+
+def test_row_19_microseconds_as_a_timestamp():
+    """Ibis's DuckDB compiler refuses `as_timestamp("us")`, the reference's own
+    unit (D61): the frontend gives the instant (ruling 467, IB-23)."""
+    e = pa.table({"e": pa.array([1_700_000_000_123_456], pa.int64())})
+
+    def build(t):
+        return t.select(x=t.e.as_timestamp("us"))
+
+    with pytest.raises(Exception, match="'us' unit is not supported"):
+        ibis_on_duckdb(e, build)
+    assert frontend(e, build) == [{"x": dt.datetime(2023, 11, 14, 22, 13, 20, 123456)}]

@@ -2326,6 +2326,12 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | Integer `+`, `-` and `*` of operands narrower than the type Ibis infers (`int8 + 1` is `int16`) | a result past the operands' width and inside Ibis's type: `127 + 1` at `int8` | raises: DuckDB computes at the operands' width, `Overflow in addition of INT8` ([duckdb-coerce-int-literal-width](../engines/duckdb/facts/duckdb-coerce-int-literal-width.json), [IB-18](upstream/bugs/IB-18.json)) | the exact value, 64 bits in the plan ([F114](ledger.md#f114)): `128` | ruling 465 |
 | `epoch_seconds`, read inside an expression | a timestamp with a fractional second: `00:00:00.5` | the SQL's `EPOCH(ts)`, a double with the fraction: `0.5` ([IB-19](upstream/bugs/IB-19.json)) | the integer Ibis declares, truncated toward zero: `0` | ruling 466 |
 | A decimal `mean` | a mean with more places than the column: `0`, `0` and `1` at `decimal(10, 2)` | the SQL's `AVG`, a double: compared inside an expression (`mean() > 0.333333` is true), rounded to the column's scale at the result (`0.33`) ([IB-20](upstream/bugs/IB-20.json)) | the exact mean at four more places: `0.333333` | ruling 466 |
+| `round(x, d)` of a double, `d` from 1 to 22 | a double product `x · 10^d` that is a tie where the exact product is not: `2.675` at 2 | DuckDB's `round`, which lets the exact product decide: `2.67` ([duckdb-round-digits-3](../engines/duckdb/facts/duckdb-round-digits-3.json)) | the double product rounded half away from zero, on every engine: `2.68` | ruling 467 |
+| `typeof` of an expression DuckDB types wider than Ibis | every input: `s.length()` | DuckDB's type of the SQL: `BIGINT` | the type Ibis declares, which the frontend computes at on every engine: `INTEGER` | ruling 467 |
+| A decimal combined with a double: `d * f` | a double with more places than the decimal: `0.75 * 0.5` at `decimal(10, 2)` | the double, which `execute` rounds to the decimal Ibis declares: `0.38` ([IB-21](upstream/bugs/IB-21.json)) | the double, `0.375`, which `Report.output` states as `float64` | ruling 467 |
+| `corr` with the default `how="sample"` | every input | raises: Ibis's DuckDB compiler implements only `how="pop"` | the correlation, the same number for a sample and a population: `0.5` | ruling 467 |
+| An integer cast to an interval: `n.cast("interval('s')")` | a count past 32 bits: `3000000000` | raises: the SQL casts the count to `INTEGER` first ([IB-22](upstream/bugs/IB-22.json)) | the count's interval: `2000-01-01` plus it is `2095-01-24 05:20:00` | ruling 467 |
+| `as_timestamp("us")` | every input | raises: Ibis's DuckDB compiler refuses the unit ([IB-23](upstream/bugs/IB-23.json)) | the instant in the reference's own unit ([D61](#d61-timestamp-precisions)): `1700000000123456` is `2023-11-14 22:13:20.123456` | ruling 467 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
@@ -2376,6 +2382,15 @@ input where the two agree, and the remedy that makes them agree: a cast of an op
 result type (row 11), the timestamp truncated to seconds (row 12), or the mean cast to
 `decimal(p + 4, s + 4)` (row 13). A cast of the mean to its declared type leaves Ibis's SQL
 unchanged.
+
+Amended 2026-12-19 (ruling 467, [#4352](https://github.com/AlexanderNenninger/sverify/issues/4352)):
+rows 14 to 19. Where Ibis on DuckDB raises for every input and another spelling runs on both
+sides, the frontend refuses the spelling and its message names the other: a cast of an integer
+to an interval of weeks names `n.as_interval("W")`. Rows 17 and 19 have no other spelling, and
+row 18's raise depends on the data, so they are listed. Row 14's DuckDB rounding is what
+`semantics="duckdb"` states, and that semantics refuses the digits where DuckDB 2.0.1's
+rounding differs from its profile. Row 16 changes no value: `Report.output` states the double
+the run returns. `tests/test_ibis_d74_rows.py` asserts each row on both sides.
 
 DuckDB is the anchor because it is sverify's default oracle, and Ibis promises no equality
 across its own backends. On Polars and Spark sverify runs the verified plan through its own
