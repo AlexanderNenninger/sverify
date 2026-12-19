@@ -25,7 +25,6 @@ from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
 from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
 from sverify.ibis_substrait.windows import (
-    _row_number_from_zero,
     _window_functions,
     window,
     window_inputs,
@@ -368,7 +367,7 @@ def _project(op: Any) -> Json:
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     y = Exprs({op.parent: 0}, cols)
-    exprs = [_row_number_from_zero(y, v) for v in values]
+    exprs = [y(v) for v in values]
     return project_rel(windowed, width + len(wins), exprs)
 
 

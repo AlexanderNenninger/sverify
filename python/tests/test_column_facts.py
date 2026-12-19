@@ -132,3 +132,12 @@ def test_a_bound_past_the_types_other_edge_is_none() -> None:
     assert _bound_value(-past, {}, dt.Timestamp(), upper=True) is None
     assert _bound_value(10**7, {}, dt.date, upper=False) is None  # days
     assert _bound_value(-(10**7), {}, dt.date, upper=True) is None
+
+
+def test_output_is_nullable_where_ibis_types_a_nullable_column_non_null():
+    """#4327: Ibis types `lag()` of a non-NULL column as non-NULL; its first
+    row is NULL, and the output says so."""
+    t = ibis.table({"x": "!int64"}, name="t")
+    r = sv.verify(t.select("x", prev=t.x.lag().over(order_by=t.x)), on_inferred="off")
+    assert str(r.output["prev"]) == "int64" and str(r.output["x"]) == "!int64"
+    assert r.facts["prev"].nullable

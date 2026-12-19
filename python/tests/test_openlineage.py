@@ -670,11 +670,13 @@ class _Marquez:
                 return self._send(201, {})
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
-        Thread(target=self.server.serve_forever, daemon=True).start()
+        # `shutdown` waits for the loop's next poll: 0.5 s at the default.
+        Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
     def close(self):
         self.server.shutdown()
+        self.server.server_close()
 
 
 @pytest.fixture
@@ -1049,6 +1051,51 @@ def test_only_the_latest_completed_run_of_a_job_gives_queries():
     (query,) = ol.Events(old + new).queries()
     assert query.run == "r2" and "id > 2" in query.sql
     assert sv.verify(query).verdict == "proved"
+
+
+def _run_of(run: str, id_type: str | None) -> dict:
+    """`_task`'s statement, `SELECT id FROM public.orders`, in run `run`, its
+    input declaring `id` as `id_type` (no schema facet for None)."""
+    event = _task("duckdb")
+    event["run"] = {"runId": run}
+    event["job"]["facets"]["sql"]["query"] = "SELECT id FROM public.orders"
+    (orders,) = event["inputs"]
+    if id_type is None:
+        del orders["facets"]
+    else:
+        orders["facets"]["schema"]["fields"] = [{"name": "id", "type": id_type}]
+    return event
+
+
+def test_a_query_is_verified_against_its_own_runs_schema():
+    """#4269: the latest run declared `id` VARCHAR, so its query reads that,
+    not the BIGINT an earlier run declared."""
+    (query,) = ol.Events([_run_of("r1", "BIGINT"), _run_of("r2", "VARCHAR")]).queries()
+    assert query.run == "r2"
+    assert query.inputs[0].fields == [{"name": "id", "type": "VARCHAR"}]
+
+
+def test_a_run_without_a_schema_reads_what_was_known_before_it():
+    """#4269: a run that declares no schema reads the dataset as the events up
+    to it have it, not as a later writer left it."""
+    later = {
+        "eventType": "COMPLETE",
+        "job": {"namespace": "airflow", "name": "writer"},
+        "run": {"runId": "w"},
+        "outputs": [
+            {
+                "namespace": "duckdb://warehouse",
+                "name": "public.orders",
+                "facets": {"schema": {"fields": [{"name": "id", "type": "VARCHAR"}]}},
+            }
+        ],
+    }
+    events = ol.Events([_run_of("r1", "BIGINT"), _run_of("r2", None), later])
+    (query,) = events.queries()
+    assert query.run == "r2"
+    assert query.inputs[0].fields == [{"name": "id", "type": "BIGINT"}]
+    now = events.dataset("duckdb://warehouse", "public.orders")
+    assert now.fields == [{"name": "id", "type": "VARCHAR"}]
 
 
 @pytest.mark.parametrize(
