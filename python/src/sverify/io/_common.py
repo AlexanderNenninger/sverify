@@ -658,31 +658,71 @@ class SinkWrite:
         )
 
 
-def _promises(
+def _promised(
     guarantees: Sequence[Condition], proved_not_null: Sequence[str], schema: ibis.Schema
-) -> tuple[list[str], dict[str, str], list[list[str]]]:
-    """What a sink's contract record promises about every row, from a node's
-    guarantees and the columns its proved report shows never NULL: the NOT
-    NULL columns, the CHECK constraints by name, and the unique column sets.
-    The one builder of the committed record and the fresh one `drift`
-    compares it with."""
-    not_null: list[str] = []
-    checks: dict[str, str] = {}
-    unique: list[list[str]] = []
+) -> list[tuple[str, Any, Condition]]:
+    """Each promise a sink's contract record makes about every row, with the
+    guarantee it comes from: `("not_null", column)`, `("check", sql)` or
+    `("unique", columns)`. The columns the node's proved report shows never
+    NULL come last, as `_.column.notnull()`. A guarantee no SQL states
+    (`max_rows`) makes none."""
+    out: list[tuple[str, Any, Condition]] = []
     for c in guarantees:
         if isinstance(c, Unique):
-            unique.append(list(c.cols))
+            out.append(("unique", list(c.cols), c))
             continue
         sql = condition_sql(c, schema)
         if sql is None:
             continue
         col = not_null_column(sql)
-        if col is not None:
-            not_null.append(col)
+        out.append(("not_null", col, c) if col is not None else ("check", sql, c))
+    named = {v for kind, v, _ in out if kind == "not_null"}
+    out += [
+        ("not_null", col, ibis._[col].notnull())
+        for col in proved_not_null
+        if col in schema and col not in named
+    ]
+    return out
+
+
+def _promises(
+    guarantees: Sequence[Condition], proved_not_null: Sequence[str], schema: ibis.Schema
+) -> tuple[list[str], dict[str, str], list[list[str]]]:
+    """What a sink's contract record promises about every row (`_promised`):
+    the NOT NULL columns, the CHECK constraints by name, and the unique
+    column sets. The one builder of the committed record and the fresh one
+    `drift` compares it with."""
+    promised = _promised(guarantees, proved_not_null, schema)
+    texts = (v for kind, v, _ in promised if kind == "check")
+    return (
+        [v for kind, v, _ in promised if kind == "not_null"],
+        {f"sverify_{i}": sql for i, sql in enumerate(texts, 1)},
+        [v for kind, v, _ in promised if kind == "unique"],
+    )
+
+
+def unrecorded(
+    record: Contract,
+    guarantees: Sequence[Condition],
+    proved_not_null: Sequence[str],
+    schema: ibis.Schema,
+) -> list[Condition]:
+    """The guarantees of a node whose promise (`_promised`) `record` lacks:
+    a NOT NULL column it doesn't list, a CHECK whose text it doesn't have,
+    a unique set no key of it implies (a smaller key implies a larger one)."""
+    texts, seen = set(record.checks.values()), set(record.not_null)
+    out: list[Condition] = []
+    for kind, value, c in _promised(guarantees, proved_not_null, schema):
+        if kind == "unique":
+            carried = any(set(u) <= set(value) for u in record.unique)
+        elif kind == "check":
+            carried = value in texts
         else:
-            checks[f"sverify_{len(checks) + 1}"] = sql
-    not_null += [c for c in proved_not_null if c in schema and c not in not_null]
-    return not_null, checks, unique
+            carried = value in seen
+            seen.add(value)
+        if not carried:
+            out.append(c)
+    return out
 
 
 @dataclass

@@ -53,7 +53,14 @@ from sverify.conditions import Discharged, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.incremental import BatchRefresh, IncrementalView, Pipeline, Stored, VersionedSource
+from sverify.incremental import (
+    BatchRefresh,
+    IncrementalView,
+    Pipeline,
+    ResumeRefused,
+    Stored,
+    VersionedSource,
+)
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
 from sverify.observation import PLAN_BOUND, Lenses
@@ -851,7 +858,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except Held:
+            except (Held, ResumeRefused):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).

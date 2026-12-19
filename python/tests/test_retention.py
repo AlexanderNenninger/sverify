@@ -15,9 +15,10 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
+from sverify._meta import WEIGHT
 from sverify._state import arrow_of
-from sverify.errors import PreconditionError
-from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
+from sverify.errors import PostconditionError, PreconditionError
+from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
@@ -553,3 +554,145 @@ def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
     node.refresh()
     node.refresh()
     assert {r[1] for r in _stored(out)} == {T0 + timedelta(hours=h) for h in range(5)}
+
+
+# -- a resume under a changed contract (#4421, ruling 474) ---------------------
+
+
+def _capped(cap, ensures):
+    """Rows per host and hour, over a source of at most `cap` rows."""
+
+    @sv.transform(requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(cap)]}, ensures=ensures)
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count()
+        )
+
+    return hourly
+
+
+LATE_2H = sv.arrives_within("ts", timedelta(hours=2))
+
+
+class KeepingSink(Sink):
+    """A sink of its own that keeps final buckets and records its contract,
+    with no CHECK constraints: it applies each change's inserts and deletes
+    to the rows it holds."""
+
+    keeps_retired = True
+    writes_atomically = True
+
+    def __init__(self, held):
+        super().__init__("hourly")
+        self.held = held  # {"rows": Counter, "record": json}
+
+    def contract(self, version=None):
+        record = self.held.get("record")
+        return None if record is None else Contract.from_json(record)
+
+    def source(self):
+        if "rows" not in self.held:
+            return None
+        rows = [r for r, n in self.held["rows"].items() for _ in range(n)]
+        names = self.held["names"]
+        table = [dict(zip(names, r, strict=True)) for r in rows]
+        return StaticSource(pa.Table.from_pylist(table, self.held["schema"]), name=self.name)
+
+    def write(self, change):
+        names = change.schema.names
+        if change.replace:
+            held = Counter(tuple(r.values()) for r in change.table.to_pylist())
+        else:
+            held = self.held["rows"]
+            for r in change.change.to_pylist():
+                w = r.pop(WEIGHT)
+                held[tuple(r[c] for c in names)] += w
+        self.held.update(rows=+held, names=names, schema=change.schema)
+        self.held["record"] = change.contract.to_json()
+
+
+def _sink(kind, tmp_path):
+    if kind == "delta":
+        return lambda: DeltaSink(str(tmp_path / "hourly"))
+    held: dict = {}
+    return lambda: KeepingSink(held)
+
+
+@pytest.mark.parametrize("kind", ["delta", "own"])
+def test_a_resume_checks_a_new_guarantee_on_the_stored_rows(kind, tmp_path):
+    """#4421: the stored rows keep hour 0 (n = 2) after the source expires
+    it. A job restarted under `max_rows(1)` proves `n <= 1` of the live
+    source only; the record doesn't carry it, so the resume checks it on the
+    stored rows and refuses, on a Delta sink (a CHECK) and a sink of its own
+    (none). Nothing is written."""
+    sink = _sink(kind, tmp_path)
+    rows = [("a", 0, 1), ("a", 10, 1), ("a", 300, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    node = src.pipe(_capped(3, [])).write(sink())
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    node.refresh()
+    again = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    with pytest.raises(PostconditionError, match=r"n <= 1.*'n': 2"):
+        again.pipe(_capped(1, [_.n <= 1])).write(sink()).refresh()
+    resumed = again.pipe(_capped(3, [])).write(sink())
+    entry = resumed.refresh()[resumed.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+
+
+def _totals(cap, extra, ensures):
+    @sv.transform(
+        requires={"t": [_.x <= cap, _.x >= 0, _.x.notnull(), _.g.notnull(), *extra]},
+        ensures=ensures,
+    )
+    def totals(t):
+        return t.group_by("g").aggregate(total=t.x.sum())
+
+    return totals
+
+
+def _xs(xs):
+    return pa.table({"g": pa.array(["a"] * len(xs)), "x": pa.array(xs, pa.int64())})
+
+
+def test_a_resume_checks_the_live_source_under_new_preconditions(tmp_path):
+    """Ruling 474, N2: a live row `x = 500` stored under `x <= 1000` breaks
+    the restarted job's `x <= 10`, so the resume raises before 60 rows of
+    `x = 10` could take the total past the `total <= 1000` it proves.
+    Guards the existing check (`Pipeline._check_new_requires` on every view
+    build): the whole live source is checked under the current
+    preconditions before a resume uses the stored state."""
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([500]), name="t")
+    src.pipe(_totals(1000, [], [])).write(DeltaSink(out)).refresh()
+    again = StaticSource(_xs([500]), name="t", version=src.version)
+    node = again.pipe(_totals(10, [sv.max_rows(100)], [_.total <= 1000])).write(DeltaSink(out))
+    with pytest.raises(PreconditionError, match=r"x <= 10"):
+        node.refresh()
+    assert DeltaSource(out).snapshot().table.to_pylist() == [{"g": "a", "total": 500}]
+
+
+def test_a_resume_under_a_looser_precondition_goes_on(tmp_path):
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([5]), name="t")
+    src.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out)).refresh()
+    again = StaticSource(_xs([5]), name="t", version=src.version)
+    node = again.pipe(_totals(1000, [], [_.total >= 0])).write(DeltaSink(out))
+    entry = node.refresh()[node.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+
+
+def test_a_resume_under_the_same_contract_checks_no_stored_row(tmp_path, monkeypatch):
+    import sverify.incremental as inc
+
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([5]), name="t")
+    src.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out)).refresh()
+    checked = []
+    real = inc.violations
+    monkeypatch.setattr(inc, "violations", lambda *a, **k: checked.append(a) or real(*a, **k))
+    again = StaticSource(_xs([5]), name="t", version=src.version)
+    node = again.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out))
+    entry = node.refresh()[node.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    assert checked == []
