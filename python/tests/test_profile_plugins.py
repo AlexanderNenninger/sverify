@@ -604,3 +604,52 @@ def test_a_writers_plan_refusal_holds_without_a_route() -> None:
     t = ibis.table({"x": "int64"}, name="t")
     with pytest.raises(routes.RouteError, match="Acme writes no plan yet"):
         sv.verify(t.select(t.x)).to_sql(Acme("acme"))
+
+
+def test_a_plugin_that_names_itself_portable_is_skipped(
+    install_plugins: Callable[..., None],
+) -> None:
+    """#4277: the record's own name is checked too, not only its entry
+    point's."""
+    install_plugins(("acme", ProfilePlugin("portable")))
+    with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
+        found = profiles.plugins()
+    assert "portable" not in found and "acme" not in found
+
+
+def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#4277: an entry point skipped for its reserved name is not read, so
+    another entry point of the same module:attribute still loads."""
+    from importlib.metadata import entry_points
+
+    class Named:
+        def __init__(self, name: str) -> None:
+            self.name, self.value = name, "pkg:PLUGIN"
+
+        def load(self) -> ProfilePlugin:
+            return ProfilePlugin("acme")
+
+    eps = [*entry_points(group=profiles.GROUP), Named("portable"), Named("acme")]
+    monkeypatch.setattr(profiles, "entry_points", lambda group: eps)
+    profiles.plugins.cache_clear()
+    try:
+        with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
+            found = profiles.plugins()
+        assert "acme" in found
+    finally:
+        profiles.plugins.cache_clear()
+
+
+def test_a_writers_refusal_without_a_message_still_refuses() -> None:
+    """#4277: a `refuse_plan` that raises `ValueError()` refuses the SQL too."""
+    from sverify.sql import dialect_of
+
+    class Acme(type(dialect_of("duckdb"))):  # type: ignore[misc]
+        def refuse_plan(self, plan: dict) -> None:
+            raise ValueError
+
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(routes.RouteError, match="acme refuses the plan"):
+        sv.verify(t.select(t.x)).to_sql(Acme("acme"))
