@@ -689,11 +689,17 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     `sverify.engines.plan.to_sql`, `Node.to_sql`, `Report.to_sql`) goes
     through this.
 
+    The dialect's own refusals (`Dialect.refuse_plan`) run on the plan this
+    returns, the one the writer writes (#4606): every path to a writer or a
+    runner passes here, an optimized plan, a node without a report and a
+    dialect object under an installed engine's name included.
+
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
 
     Raises:
-        UnsupportedError: The checker cannot read the plan.
+        UnsupportedError: The checker cannot read the plan, or the dialect
+            refuses it.
         ValueError: `dialect` names no dialect.
     """
     if isinstance(dialect, str):
@@ -701,8 +707,27 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
 
         dialect = dialect_of(dialect)
     if getattr(dialect, "engine_plan", False) and _shims_open(dialect.name):
-        return engine_plan(plan_json, dialect.name)
-    return plan_json if stated else stated_plan(plan_json)
+        out = engine_plan(plan_json, dialect.name)
+    else:
+        out = plan_json if stated else stated_plan(plan_json)
+    if dialect is not None:
+        _refuse(dialect, out)
+    return out
+
+
+def _refuse(dialect: Any, plan_json: str) -> None:
+    """`dialect`'s refusal of the plan it is to write, as the writer's."""
+    from sverify.sql.core._base import Dialect, WriterUnsupported
+
+    if type(dialect).refuse_plan is Dialect.refuse_plan:
+        return  # refuses nothing: no parse
+    try:
+        dialect.refuse_plan(json.loads(plan_json))
+    except ValueError as e:
+        raise WriterUnsupported(
+            str(e) or f"{dialect.name} refuses the plan",
+            hint="verify the plan for another engine, or rewrite the step it refuses",
+        ) from e
 
 
 def written_plan(plan_json: str) -> str:
