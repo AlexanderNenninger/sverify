@@ -1598,6 +1598,13 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif self.internal_plan:
+                # The writer's own refusals, which a route checks where there is
+                # one (`routes.choose`, #4277).
+                try:
+                    d.refuse_plan(json.loads(self.internal_plan))
+                except ValueError as e:
+                    reason = str(e)
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",

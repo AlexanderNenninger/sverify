@@ -569,3 +569,38 @@ def test_the_plugins_load_whichever_module_is_imported_first(first):
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     assert "duckdb" in p.stdout
+
+
+@pytest.mark.parametrize("name", ["portable", "reference"])
+def test_no_plugin_takes_the_portable_semantics_name(
+    install_plugins: Callable[..., None], name: str
+) -> None:
+    """#4277: the portable semantics belongs to no engine. A record that
+    registers it, or an entry point of that name that does not load, is
+    skipped with a warning, and `verify` never reads it."""
+
+    def refuse(plan: object) -> None:
+        raise AssertionError("the portable semantics read a plugin's refusal")
+
+    install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
+        found = profiles.plugins()
+    assert name not in found and profiles.find(name) is None
+    assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
+    install_plugins((name, ImportError("no module named acme")))
+    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
+        assert profiles.find(name) is None
+
+
+def test_a_writers_plan_refusal_holds_without_a_route() -> None:
+    """#4277: `Dialect.refuse_plan` refuses SQL for a writer that has no
+    profile, so no route checks it first."""
+    from sverify.sql import dialect_of
+
+    class Acme(type(dialect_of("duckdb"))):  # type: ignore[misc]
+        def refuse_plan(self, plan: dict) -> None:
+            raise ValueError("Acme writes no plan yet")
+
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(routes.RouteError, match="Acme writes no plan yet"):
+        sv.verify(t.select(t.x)).to_sql(Acme("acme"))
