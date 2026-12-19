@@ -208,7 +208,10 @@ class CheckResult:
 
     @property
     def proved_tests(self) -> list[TestResult]:
-        """The tests proved before any model runs: `dbt build` may skip them."""
+        """The tests proved before any model runs. Not all of them may be
+        skipped: an incremental model's incremental runs can still break its
+        proved tests. `skippable` and `write_selectors` hold the ones
+        `dbt build` may skip (#4270)."""
         return [t for m in self.models for t in m.tests if t.status == "proved"]
 
     @property
@@ -276,14 +279,44 @@ class CheckResult:
         lines.append(self.summary())
         return "\n".join(lines)
 
-    def to_dict(self, exit_code: int = 0) -> dict[str, Any]:
+    def _exit(self, fail_on: str = "contract") -> int:
+        """The exit `sverify-dbt check --fail-on fail_on` returns: 1 where
+        something is not proved, else 3 where a model is refused and
+        `fail_on="refused"` asks, else 0. A refused model's tests are not
+        checked, and its reason is the refusal; but a refused model with an
+        enforced contract fails the contract gate, since its contract is
+        unchecked (#1995)."""
+        if fail_on == "never":
+            return 0
+        failed = bool(self.contract_errors or self.unproved_constraints or self.refused_contracts)
+        if fail_on in ("unproved", "refused"):
+            failed = (
+                failed
+                or any(
+                    m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
+                    for m in self.models
+                )
+                or bool(self.project_tests)
+            )  # never checked (#3723)
+        if failed:
+            return ExitCode.NOT_PROVED.value
+        if fail_on == "refused" and any(m.refused for m in self.models):
+            return ExitCode.UNSUPPORTED.value
+        return 0
+
+    def to_dict(self, exit_code: int | None = None) -> dict[str, Any]:
         """The result as JSON-ready data: the envelope of `sverify check
         --format json` (`cli.schema.json`), with each model as an item and
         the dbt project's own keys beside it. `exit_code` is the exit the
-        CLI returns."""
+        CLI returns: by default the one `sverify-dbt check` returns, which
+        fails on a contract that does not match, a constraint not proved and
+        an enforced contract left unchecked (#4270)."""
         from importlib.metadata import version
 
         from sverify_dbt import formats
+
+        if exit_code is None:
+            exit_code = self._exit()
 
         items = []
         for m in self.models:

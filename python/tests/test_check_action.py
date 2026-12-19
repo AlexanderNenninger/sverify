@@ -73,3 +73,14 @@ def test_the_summary_counts_the_proved_selector_only(tmp_path):
         encoding="utf-8",
     )
     assert proved(str(selectors)) == ["p.t1"]
+
+
+@needs_repo
+def test_the_action_counts_a_selector_only_where_this_check_wrote_it():
+    """A selectors file left by an earlier check is not summarised after a
+    check that stopped before writing one (#4270)."""
+    step = (ROOT / "distribution" / "github-action" / "action.yml").read_text()
+    checked = step.index('sverify-dbt check "$target"')
+    added = step.index('selectors+=("$target/selectors.yml")')
+    assert checked < added
+    assert '[ "$target/selectors.yml" -nt "$parts/dbt-$n.started" ]' in step[checked:added]
