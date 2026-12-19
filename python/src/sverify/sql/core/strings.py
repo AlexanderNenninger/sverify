@@ -161,37 +161,46 @@ def expr(
         case Bin(op="repeat", left=a, right=b):
             sa = self.operand(a, "str", ref, cols, "repeat")
             n = self.int_operand(b, ref, cols, "repeat")
-            r = d.repeat(sa, n)
+            # A count past the bound gives '' of '' and raises of anything
+            # else, so the engine never sees one (Spark casts it to INT, #4492
+            # Y34).
+            most = d.int_lit(REPEAT_MAX)
+            r = d.repeat(sa, f"(CASE WHEN {n} > {most} THEN {most} ELSE {n} END)")
             if not d.guards:
                 return r
-            # `Text.repeatFits`; the count capped so that the product fits.
+            # `Text.repeatFits` (of `n.toNat`); the count clamped to [0, cap]
+            # first, so that the product fits (#4492, Y33).
             cap = d.int_lit(REPEAT_MAX + 1)
             zero = d.int_lit(0)
             capped = (
                 f"(CASE WHEN {n} > {cap} THEN {cap} WHEN {n} < {zero} THEN {zero} ELSE {n} END)"
             )
-            big = f"({capped} * {d.octet_length(sa)} > {d.int_lit(REPEAT_MAX)})"
+            big = f"({capped} * {d.octet_length(sa)} > {most})"
             fail = d.raise_("repeat beyond 2^31 - 1 bytes", sa, "str", "overflow")
             return d.case_when(big, fail, r)
         case Bin(op="substr", left=a, right=b, length=length, param=start):
             sa = self.operand(a, "str", ref, cols, "substring")
-            sb = self.int_operand(b, ref, cols, "substring")
-            if start != "LEFT_OF_BEGINNING" and not (
-                isinstance(b, Lit) and isinstance(b.value, int) and b.value >= 0
-            ):
+            offset = sb = self.int_operand(b, ref, cols, "substring")
+            lit = b.value if isinstance(b, Lit) and isinstance(b.value, int) else None
+            if start != "LEFT_OF_BEGINNING" and not (lit is not None and lit >= 0):
                 # `Text.substrWrap`: a negative start counts from the end.
                 shifted = d.int_add(d.int_add(sb, d.char_length(sa)), d.int_lit(1))
-                wrapped = f"(CASE WHEN {sb} < {d.int_lit(0)} THEN {shifted} ELSE {sb} END)"
-                if d.guards:
-                    # `Text.substrInRange` (#336): the engine raises on an
-                    # offset out of range, but sees the shifted one here.
-                    low = f"({sb} < {d.int_lit(-SUBSTR_MAX)})"
-                    fail = d.raise_(
-                        "substring offset outside of supported range", sa, "int", "domain"
-                    )
-                    wrapped = d.case_when(low, fail, wrapped)
-                sb = wrapped
-            return self.substring(sa, sb, length)
+                sb = f"(CASE WHEN {sb} < {d.int_lit(0)} THEN {shifted} ELSE {sb} END)"
+            out = self.substring(sa, sb, length)
+            long = length is not None and length >= SUBSTR_MAX
+            fits = lit is not None and -SUBSTR_MAX <= lit < SUBSTR_MAX and not long
+            if not d.guards or fits:
+                return out
+            # `Text.substrInRange` (#336) of the offset as written, before any
+            # shift or shortcut (#4492, Y32): the reference raises there.
+            out_of_range = (
+                f"{offset} IS NOT NULL"
+                if long
+                else f"({offset} < {d.int_lit(-SUBSTR_MAX)} OR {offset} >= {d.int_lit(SUBSTR_MAX)})"
+            )
+            bad = f"({sa} IS NOT NULL AND {out_of_range})"
+            fail = d.raise_("substring offset outside of supported range", sa, "str", "domain")
+            return d.case_when(bad, fail, out)
         case Bin(op="trim", left=a, right=b, sides=sides):
             sa, sb = (self.operand(x, "str", ref, cols, "trim") for x in (a, b))
             return d.trim(sa, sb, *sides)

@@ -491,11 +491,13 @@ def test_the_need_on_a_count_of_seconds_is_as_before_d82(minus, lo, hi):
     assert sv.verify(expr, requires=r.suggested_requires).verdict == sv.Verdict.PROVED
 
 
-@pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
+@pytest.mark.parametrize("unit", ["D", "h", "m", "s"])
 def test_an_integer_cast_to_an_interval_is_its_count(unit):
     """An integer cast to an interval is the integer's count of the unit (#1926,
     Ibis's own `test_interval_add_cast_column`): the plan of
-    `n.as_interval(unit)`, whose multiplication is checked."""
+    `n.as_interval(unit)`, whose multiplication is checked. Weeks are refused,
+    since Ibis's DuckDB compiler raises on them (ruling 467,
+    `test_ibis_window_temporal_forms.py`)."""
     expected = to_substrait(T.select(x=T.ts + T.n.as_interval(unit)))
     assert to_substrait(T.select(x=T.ts + T.n.cast(f"interval('{unit}')"))) == expected
 
