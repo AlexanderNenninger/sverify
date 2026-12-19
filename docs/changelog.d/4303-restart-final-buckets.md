@@ -13,5 +13,7 @@ that count isn't 0, a restart that would compute the view again, after a
 change of plan, of sverify or of the engine, is refused too; with no expiry
 it computes the view again as before. A record without it, from an earlier release, can't show the
 sink holds no final bucket, so such a restart is refused for a node that
-drops buckets
+drops buckets. A job that resumes takes its watermark at least as late as
+the record's last final bucket needs, so deleting the source's latest rows
+no longer reopens a final bucket
 ([#4303](https://github.com/AlexanderNenninger/sverify/issues/4303)).

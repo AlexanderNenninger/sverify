@@ -79,7 +79,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   bucket. A node without a sink holds only its open buckets.
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
-  the end of its first refresh. To resume, the source must still serve the
+  the end of its first refresh. The watermark never falls below the one
+  that made the sink's last final bucket final, so deleting the source's
+  latest rows doesn't reopen it. To resume, the source must still serve the
   version the sink recorded, so keep the source's own retention longer than
   the longest gap between refreshes. A job that can't resume, because that
   version is gone or the source table was created again, raises

@@ -684,3 +684,30 @@ def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_pa
     again = StaticSource(samples(rows), name="samples", version=3)
     with pytest.raises(ValueError, match="predates the field"):
         _hourly_job(again, out).refresh()
+
+
+def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
+    """Ruling 468 amendment A, item 2: the source's latest rows are deleted
+    and hour 0 expires, so its largest `ts` falls back. A restart resumes the
+    watermark from the record's final buckets: a row in a final hour stays
+    late."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    gone = [r for r in rows if r[1] < 60 or r[1] >= 180]
+    src.apply(Changes(deletes=samples(gone)))
+    node.refresh()
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["final_through"] == "2026-11-03T01:00:00"
+    left = [r for r in rows if r not in gone]
+    again = StaticSource(samples(left), name="samples", version=src.version)
+    restarted = _hourly_job(again, out)
+    restarted.refresh()
+    before = _sink_state(out)
+    again.apply(Changes(inserts=samples([("a", 90, 5)])))  # 01:30, in a final hour
+    with pytest.raises(PreconditionError, match="late"):
+        restarted.refresh()
+    assert _sink_state(out) == before

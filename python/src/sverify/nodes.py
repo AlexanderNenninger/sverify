@@ -37,7 +37,7 @@ import json
 import logging
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -861,6 +861,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view.expired_rows = None if record is None else record.get("expired")
+        _floor_watermark(view, record)
         return
     if record is None:
         if view.retention is None or not sink.keeps_retired:
@@ -887,6 +888,22 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         + (", or stay on the earlier version" if upgrade else "")
         + "."
     )
+
+
+def _floor_watermark(view: IncrementalView, record: Mapping[str, Any] | None) -> None:
+    """A resumed view's largest `ts` is the source's, and at least what the
+    record's final buckets need: deleted latest rows don't move the
+    watermark back and reopen a final bucket (ruling 468, amendment A)."""
+    spec = view.retention
+    if spec is None or record is None or record.get("final_through") is None:
+        return
+    if record.get("column") != spec.column:
+        return
+    key = (spec.table, spec.ts)
+    floor = spec.floor(record["final_through"])
+    now: Any = view.pipeline.latest.get(key)
+    if now is None or now < floor:
+        view.pipeline.latest[key] = floor
 
 
 def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
