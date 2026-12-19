@@ -69,7 +69,8 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 - Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
 - A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
-- A snapshot is an input only.
+- A snapshot is an input only. dbt adds columns of its own to it (`dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to`, under the names its config gives), so a model that reads one needs `target/catalog.json` from `dbt snapshot` and `dbt docs generate`: the YAML never lists them, and sverify-dbt refuses the model without it ([#4527](https://github.com/AlexanderNenninger/sverify/issues/4527)).
+- A table with an enforced contract has the contract's column order, as dbt creates it, and the SELECT's order is only the query's. A contract's constraints hold of the relation downstream only where it is its SELECT (a table or view), or where the table's DDL enforces them (a table's `not_null` and `primary_key`). A view enforces none, and an incremental model's table may not have them ([#4518](https://github.com/AlexanderNenninger/sverify/issues/4518), [#4526](https://github.com/AlexanderNenninger/sverify/issues/4526)).
 - A Python model is refused.
 
 ## Limits

@@ -232,7 +232,14 @@ class _Checker:
                 types, why = self.engine.file_types(r, self.p.root)
                 if types is not None:
                     self.file_typed.add(r.unique_id)
-            if types is None:
+            if types is None and r.resource_type == "snapshot":
+                why = (
+                    f"{r.ref} is a snapshot, whose columns include some dbt adds and no YAML "
+                    "lists (dbt_scd_id, dbt_updated_at, dbt_valid_from, dbt_valid_to, under "
+                    "the names its config gives): run `dbt snapshot` and then `dbt docs "
+                    "generate`, so that target/catalog.json has the columns of the loaded table"
+                )
+            elif types is None:
                 untyped = r.untyped()
                 some = untyped and any(c.data_type for c in r.columns.values())
                 what = f"no column type for {', '.join(untyped)}" if some else "no column types"
@@ -254,7 +261,9 @@ class _Checker:
         for t in self.p.tests_on(r.unique_id):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if r.contract:
+        if r.is_model and r.contract and r.materialized == "table":
+            # The table's DDL enforces them (a view's DDL, an incremental
+            # model's older table, do not).
             for c in r.columns.values():
                 for k in c.constraints:
                     if k.get("type") in ("not_null", "primary_key"):
@@ -262,7 +271,21 @@ class _Checker:
             for k in r.constraints:
                 if k.get("type") in ("not_null", "primary_key"):
                     out.update(k.get("columns") or [])
+        else:
+            kept = self._constraint_conditions(r)
+            out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
         return out
+
+    def _constraint_conditions(self, r: Relation) -> list:
+        """The conditions of `r`'s contract constraints that hold of the
+        relation downstream: proved of its SELECT, which is the built relation
+        only for a table or view without a hook. An incremental run appends to
+        a table its SELECT's proof does not cover, and a hook may change it
+        (#4518)."""
+        res = self.results.get(r.unique_id)
+        if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
+            return []
+        return [k for c in res.constraints if c.status == "proved" for k in c.conditions]
 
     def _holds(self, t: Test) -> bool:
         """The test holds when the model downstream runs: `dbt build` stops
@@ -301,11 +324,7 @@ class _Checker:
                     conds += got.conditions
                 elif got.reason and t.kind not in ("relationships", "dbt_constraints.foreign_key"):
                     skipped.append(f"{r.ref}: {t.short}: {got.reason}")
-            if r.is_model and r.contract:
-                res = self.results.get(r.unique_id)
-                for c in res.constraints if res else []:
-                    if c.status == "proved":
-                        conds += c.conditions
+            conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
 
@@ -371,6 +390,7 @@ class _Checker:
         names = [self.names[r.unique_id] for r in inputs]
         try:
             res.types = self.engine.plan(res.sql, names)
+            res.types = self._built_order(m, res.types)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
@@ -386,6 +406,21 @@ class _Checker:
             self._blame_nulls(res, inputs, tables, requires, ensures)
         self._settle(m, res)
         return res
+
+    @staticmethod
+    def _built_order(m: Relation, types: dict[str, Any]) -> dict[str, Any]:
+        """`types` in the order of the table dbt builds. It creates an
+        enforced contract's table (an incremental model's first one too) with
+        the contract's columns in the contract's order and inserts by name; a
+        view, or a table without a contract, has its SELECT's order (#4526)."""
+        declared = [c.name for c in m.columns.values()]
+        if (
+            m.contract
+            and m.materialized in ("table", "incremental")
+            and set(declared) == set(types)
+        ):
+            return {c: types[c] for c in declared}
+        return types
 
     def _settle(self, m: Relation, res: ModelResult) -> None:
         """Mark `m`'s tests not skippable where the table dbt builds is not
