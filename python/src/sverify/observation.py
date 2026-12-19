@@ -113,23 +113,24 @@ class Within:
         d = abs(x - y)
         if self.abs is not None and d <= self.abs:
             return True
-        if self.rel is not None and self._within_rel(x, y, d):
+        if self.rel is not None and _within_rel(self.rel, x, y, d):
             return True
         return self.ulps is not None and _ulp_distance(x, y) <= self.ulps
-
-    def _within_rel(self, x: float, y: float, d: float) -> bool:
-        """`|x - y| <= rel · max(|x|, |y|)`, exactly where either side
-        overflows a double: `1e308` and `-1e308` are 2e308 apart."""
-        bound = self.rel * max(abs(x), abs(y))  # type: ignore[operator]
-        if math.isinf(d) or math.isinf(bound):
-            return abs(Fraction(x) - Fraction(y)) <= Fraction(self.rel) * max(
-                abs(Fraction(x)), abs(Fraction(y))
-            )
-        return d <= bound
 
     def __str__(self) -> str:
         parts = [f"{n}={getattr(self, n)!r}" for n in ("abs", "rel", "ulps") if getattr(self, n)]
         return f"within({', '.join(parts)})"
+
+
+def _within_rel(rel: float, x: float, y: float, d: float) -> bool:
+    """`|x - y| <= rel · max(|x|, |y|)`, exactly where either side overflows a
+    double: `1e308` and `-1e308` are 2e308 apart."""
+    bound = rel * max(abs(x), abs(y))
+    if math.isinf(d) or math.isinf(bound):
+        return abs(Fraction(x) - Fraction(y)) <= Fraction(rel) * max(
+            abs(Fraction(x)), abs(Fraction(y))
+        )
+    return d <= bound
 
 
 def _ordered_bits(x: float) -> int:
