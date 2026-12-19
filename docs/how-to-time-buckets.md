@@ -89,7 +89,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   recorded version, or write the node to a new sink and keep the old one as
   the record. A sink written by sverify 0.11 or earlier doesn't name its
   final buckets, so for a node that drops buckets such a restart is refused
-  too.
+  too. A sink that holds buckets whose rows the source expired is never
+  computed again, also after a change of plan or of sverify: the build
+  raises `ValueError` and says what to do.
 
 The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,

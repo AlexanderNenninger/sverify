@@ -553,11 +553,14 @@ class Contract:
     as `name==version`: its facts ship with it."""
     retention: dict[str, Any] | None = None
     """For a node that drops its final time buckets (`arrives_within`), its
-    bucket `column` and `final_through`, the start of the last bucket final
-    at this commit (ISO 8601; None while none is). The sink may be the only
-    copy of those buckets, so a restart that cannot resume from this record
-    refuses to compute the node again over them. None for any other node, and
-    in records written before this field."""
+    bucket `column`; `final_through`, the start of the last bucket final at
+    this commit (ISO 8601; None while none is); and `expired`, how many rows
+    of final buckets the sources expired over the sink's history (None where
+    that is not known). The sink may be the only copy of those buckets, so a
+    restart that cannot resume from this record refuses to compute the node
+    again over them, and one that recomputes from the recorded versions
+    refuses where `expired` is not 0 (ruling 464). None for any other node,
+    and in records written before this field."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
@@ -805,7 +808,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    return {"column": spec.column, "final_through": last}
+    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:

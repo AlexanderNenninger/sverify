@@ -851,6 +851,44 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     )
 
 
+def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
+    """`view` was built at the versions `stored` records. Resumed, it carries
+    on the record's count of expired rows. Computed again (`_mismatch`), it
+    is refused where the sources expired rows of its final buckets (ruling
+    464, amendment B): the recompute can't bring them back, and it would
+    replace those buckets in the sink with what is left. With no expiry the
+    recompute is complete and goes ahead."""
+    record = stored.retention
+    if view.resumed is None or not view.resumed.startswith("computed: "):
+        view.expired_rows = None if record is None else record.get("expired")
+        return
+    if record is None:
+        if view.retention is None or not sink.keeps_retired:
+            return
+        holds = (
+            "has a record that predates the field naming its final buckets, so the sources "
+            "may have expired rows of some"
+        )
+    else:
+        expired = record.get("expired")
+        if expired == 0:
+            return
+        count = "some" if expired is None else str(expired)
+        holds = (
+            f"holds final buckets of {record['column']} through {record['final_through']}, "
+            f"and the sources expired {count} of their rows"
+        )
+    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
+    upgrade = why.startswith(("sverify changed", "the engine changed"))
+    raise ValueError(
+        f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
+        f"again ({why}), and replace those buckets with what the sources still hold. Write "
+        "the node to a new sink and keep this one as the record"
+        + (", or stay on the earlier version" if upgrade else "")
+        + "."
+    )
+
+
 def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
     """The start of the last stored bucket that is certainly final, from the
     sink's rows alone: one starting at least the lateness and a bucket's width
@@ -922,6 +960,7 @@ class _Stage:
                 )
             else:
                 if sink is not None:
+                    _expired_on_load(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
