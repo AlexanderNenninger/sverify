@@ -502,3 +502,27 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
+    """Ruling 468 amendment A, item 1: a metric with a scalar subquery over
+    the whole source makes a bucket's row depend on later rows, with no
+    expiry. Such a view keeps every bucket, and the sink stays the full
+    result."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def shares(samples):
+        total = samples.aggregate(z=samples.count()).z.as_scalar()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), of=total
+        )
+
+    sink = Recorder()
+    history = StaticSource(samples([("a", 0, 1), ("a", 300, 1)]), name="samples")
+    node = history.pipe(shares).write(sink)
+    node.refresh()
+    history.apply(Changes(inserts=samples([("a", 360, 1)])))
+    out = node.refresh()["rollup"]
+    assert sink.sorted() == full(node, history)
+    (report,) = out.retention
+    assert report.off is not None and "other" in report.off

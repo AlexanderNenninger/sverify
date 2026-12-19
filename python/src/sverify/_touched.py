@@ -32,7 +32,15 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._retention import _aggregate, _bucket, _own_tree, _row_local, _under
+from sverify._retention import (
+    OTHER_GROUPS,
+    _aggregate,
+    _bucket,
+    _group_local,
+    _own_tree,
+    _row_local,
+    _under,
+)
 
 SQL = "the view is SQL; touched groups need an Ibis expression"
 NOT_AGGREGATE = "not an aggregate or a window under filters and projections of its rows"
@@ -242,6 +250,8 @@ def _split(
             return "the aggregate has no GROUP BY"
         if not _row_local(list(agg.groups.values()), agg.parent):
             return "a grouping key reads other rows"
+        if not _group_local(list(agg.metrics.values()), agg.parent):
+            return OTHER_GROUPS
         return agg, dict(agg.groups), names, "aggregate"
     found = _under(op, _windowed)
     if found is None:
@@ -255,11 +265,8 @@ def _split(
     part = next(iter(parts))
     if not part and _frame(proj) is None:
         return "the windows have no PARTITION BY and no bounded RANGE frame over a time column"
-    for v in proj.values.values():
-        if v.find(ops.Subquery, filter=_own_tree) or any(
-            f.rel != proj.parent for f in v.find(ops.Field, filter=_own_tree)
-        ):
-            return "a window reads another relation"
+    if not _group_local(list(proj.values.values()), proj.parent):
+        return "a window reads another relation"
     if any(isinstance(w.func, ops.Analytic) and not w.order_by for w in wins):
         return "an analytic window function has no ORDER BY"
     by = {}
