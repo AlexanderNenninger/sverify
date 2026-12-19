@@ -201,6 +201,9 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # A constant is no key of GROUP BY ALL: the empty input keeps its row (#4351, L16, L53).
+    "SELECT 1 AS c, count(*) AS n FROM orders WHERE amount < 0 GROUP BY ALL",
+    "SELECT 2 AS c, customer, count(*) AS n FROM orders GROUP BY ALL",
 ]
 
 
@@ -326,7 +329,25 @@ def test_sorts_put_nulls_last_unless_told():
         ("SELECT id FROM orders POSITIONAL JOIN customers", "POSITIONAL JOIN"),
         # What SQLGlot hangs on a table.
         ("FROM orders o1, orders o2 SELECT count(*)", "with joins"),
-        ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "with sample"),
+        ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "SAMPLE is not"),
+        # A decorrelated subquery's sample (#4351, L31, L32).
+        (
+            "SELECT id, (SELECT count(*) FROM orders p WHERE p.id = o.id"
+            " USING SAMPLE 0 PERCENT (bernoulli)) AS n FROM orders o",
+            "SAMPLE is not",
+        ),
+        (
+            "SELECT id FROM orders o WHERE EXISTS (SELECT 1 FROM orders p WHERE p.id = o.id"
+            " USING SAMPLE 0 PERCENT (bernoulli))",
+            "SAMPLE is not",
+        ),
+        (
+            "WITH sverify_context AS (SELECT DATE '2000-01-01' AS today) SELECT id FROM orders",
+            "sverify_context is the name",
+        ),
+        ("SELECT (SELECT 5) AS c, count(*) AS n FROM orders GROUP BY ALL", "with a subquery"),
+        # DuckDB keeps every row, Spark makes one group (#4434, Codex).
+        ("SELECT 2 AS c FROM orders GROUP BY ALL", "neither a column nor an aggregate"),
         ("SELECT * FROM orders PIVOT (sum(amount) FOR customer IN ('ada'))", "with pivots"),
         (
             "SELECT orders.*, c.* FROM orders FULL JOIN customers AS c (customer, region)"
@@ -646,12 +667,13 @@ def test_a_percent_limit_is_not_read_as_a_row_count(tail):
 
 
 def test_a_bigint_sum_over_a_series_keeps_its_64_bit_check():
-    """DuckDB sums a BIGINT into a HUGEINT (8192 rows of 9e18 give 7.4e22). The
+    """DuckDB sums a BIGINT into a HUGEINT (two rows of 9e18 give 1.8e19). The
     reference's sum is 64 bits and its fit is a checked precondition: the plan is
-    not proved without it, and the run refuses a batch that breaks it."""
+    not proved without it, and the run refuses a batch that breaks it. Two rows
+    break it as 8192 do (#321's report), at a hundredth of the time."""
     sql = (
         "SELECT sum(CASE WHEN x >= 0 THEN 9000000000000000000::BIGINT END) AS s "
-        "FROM range(8192) AS t(x)"
+        "FROM range(2) AS t(x)"
     )
     report = sv.verify(sql, on_inferred="ignore")
     assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS
@@ -802,7 +824,6 @@ def test_a_using_key_held_twice_is_refused_as_duckdb_refuses_it(query, key):
     [
         "SELECT a.va FROM a JOIN b USING (k) JOIN c USING (k)",
         "SELECT a.va FROM a JOIN b USING (k, x) JOIN c USING (x)",
-        "SELECT a.va FROM a, b JOIN c USING (k)",
         "SELECT a.va FROM a SEMI JOIN b USING (k) JOIN c USING (x)",
         "SELECT a.va FROM a NATURAL JOIN b NATURAL JOIN c",
         "SELECT a.va FROM a JOIN (SELECT k AS x FROM b) s USING (x) JOIN c USING (x)",
@@ -812,6 +833,22 @@ def test_a_using_key_held_once_still_lifts(query):
     """Each key names one column on its join's left side, as DuckDB reads it."""
     _keys_duckdb().execute(query)
     lift(query, _KEYS)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a.va FROM a, b JOIN c USING (k)",
+        "SELECT a.va FROM a, b NATURAL JOIN c",
+        "SELECT a.va, c.x FROM a, b RIGHT JOIN c ON b.k = c.k",
+        "SELECT a.va, c.x FROM a, b FULL JOIN c ON b.k = c.k",
+    ],
+)
+def test_a_join_after_a_comma_that_reads_otherwise_is_refused(query):
+    """DuckDB joins it to the sources after the comma alone (#4351, L4, L5)."""
+    _keys_duckdb().execute(query)
+    with pytest.raises(Refused, match="after a comma join"):
+        lift(query, _KEYS)
 
 
 def test_parenthesised_set_operations_mean_what_duckdb_computes():
@@ -967,3 +1004,12 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_a_subquerys_aggregate_leaves_its_item_a_group_by_all_key():
+    """A subquery's `max` is not the SELECT's aggregate: the item reads `id`,
+    so GROUP BY ALL groups by it, and the two equal rows are one (#4434,
+    Codex). Without the key the plan had no aggregate and kept both."""
+    q = "SELECT 42 AS c, id + (SELECT max(id) FROM orders) AS y FROM orders GROUP BY ALL"
+    plan = json.dumps(lift(q, SCHEMAS).plan)
+    assert '"aggregate"' in plan.split('"subquery"')[0]

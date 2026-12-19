@@ -207,13 +207,15 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     return E(ref, elem)
 
 
-def _index(k: sge.Expression) -> sge.Expression:
-    """A constant index as SQLGlot reads one inside brackets: less 1 (SG-16)."""
+def _index(k: sge.Expr) -> sge.Expr:
+    """An index as SQLGlot reads one inside brackets: less 1 (SG-16), folded
+    for a number written out, else `(k) - 1` (#4351, L15: `CAST(1 AS BIGINT)`)."""
+    k = k.unnest()  # `(1)`
     if isinstance(k, sge.Literal) and not k.is_string and k.this.lstrip("-").isdigit():
         return sge.Literal.number(int(k.this) - 1)
     if isinstance(k, sge.Neg) and isinstance(k.this, sge.Literal) and k.this.this.isdigit():
         return sge.Literal.number(-int(k.this.this) - 1)
-    return k
+    return sge.Sub(this=sge.paren(k, copy=False), expression=sge.Literal.number(1))
 
 
 def _rewrite(tree: sge.Expr) -> sge.Expr:
