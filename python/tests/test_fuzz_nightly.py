@@ -262,15 +262,16 @@ def test_a_crashed_fuzzer_is_not_ok_and_names_its_last_case(tmp_path, monkeypatc
 
 RULES = [
     {"kind": "core:rows:polars", "shape": r"i \+ \?", "class": "null", "issue": 1234},
-    {"kind": "hypothesis:AssertionError", "shape": "test_floats", "fact": "DD-1"},
+    {"kind": "hypothesis:AssertionError", "shape": "test_floats", "fact": "duckdb-F1"},
 ]
 
 
+@needs_repo
 def test_a_rule_explains_its_signatures_only(tmp_path):
     a = _batch(tmp_path / "a", "core", 7, **{"core.json": CORE})
     h = _batch(tmp_path / "h", "hypothesis:1/6", 9, **{"junit.xml": JUNIT})
     ledger, night = nightly.merge({}, [a, h], RULES)
-    assert sorted(e["explained"] for e in ledger["entries"].values()) == ["#1234", "fact DD-1"]
+    assert sorted(e["explained"] for e in ledger["entries"].values()) == ["#1234", "fact duckdb-F1"]
     # Another value class is another mismatch: the rule doesn't cover it.
     nan = _batch(tmp_path / "n", "core", 8, **{"core.json": CORE.replace("None", "nan")})
     _, night = nightly.merge({}, [nan], RULES)
@@ -296,7 +297,7 @@ def test_rule_problems_name_bad_rules(tmp_path):
         {"kind": "k", "shape": "(", "issue": 1},
         {"kind": "k", "shape": "x", "fact": "nope"},
         {"kind": "k", "shape": "x", "upstream": "DUCK-1"},
-        {"kind": "k", "shape": "x", "issue": 1, "fact": "DD-1"},
+        {"kind": "k", "shape": "x", "issue": 1, "fact": "duckdb-F1"},
     ]
     problems = nightly.rule_problems(rules, tmp_path)
     assert [p.split(":")[0] for p in problems] == ["rule 0", "rule 1", "rule 3"]
@@ -312,3 +313,69 @@ def test_a_spark_core_batch_runs_the_written_plans_on_spark(tmp_path):
     cmd, _ = nightly.command("core:spark", 3, 60, tmp_path)
     assert cmd[cmd.index("--engine") + 1] == "spark"
     assert "--engine" not in nightly.command("core", 3, 60, tmp_path)[0]
+
+
+def test_a_class_test_keeps_its_class_and_its_parameter_in_the_repro(tmp_path):
+    assert nightly.test_node("tests.test_a.TestK", "test_m[x-1]") == (
+        "tests/test_a.py::TestK::test_m[x-1]"
+    )
+    junit = """<testsuites><testsuite><testcase classname="tests.test_a.TestK" name="test_m[x 1]">
+<failure type="AssertionError" message="boom"/></testcase></testsuite></testsuites>"""
+    d = _batch(tmp_path / "h", "hypothesis:1/6", 9, **{"junit.xml": junit})
+    (found,) = nightly.findings(d)
+    assert found["sig"][1] == "tests/test_a.py::TestK::test_m"
+    assert "'tests/test_a.py::TestK::test_m[x 1]'" in found["repro"]
+
+
+def test_a_disagreement_on_rows_is_not_covered_by_a_division_flag(tmp_path):
+    rows = {
+        "cls": "disagree",
+        "sql": "SELECT i + 1, i // j FROM t",
+        "lean": "[[1, 2]]",
+        "duckdb": "[[1, 3]]",
+        "reason": "verify: division by zero: i / j",
+    }
+    d = _batch(
+        tmp_path / "b",
+        "duckdb:int_division",
+        2,
+        **{"duckdb__fuzz__x.json": json.dumps({"results": [rows]})},
+    )
+    assert len(nightly.findings(d)) == 1
+
+
+def test_a_rule_that_names_no_fact_explains_nothing(tmp_path):
+    rules = [{"kind": "core:rows", "shape": "SELECT", "fact": "NOPE-1"}]
+    assert nightly.usable_rules(rules) == []
+    a = _batch(tmp_path / "a", "core", 7, **{"core.json": CORE})
+    _, night = nightly.merge({}, [a], rules)
+    assert night[0]["explained"] is None
+
+
+def test_an_old_batchs_findings_are_not_the_new_batchs(tmp_path, monkeypatch):
+    out = tmp_path / "b"
+    _batch(out, "core", 7, **{"core.json": CORE, "progress.json": "{}"})
+    (out / "duckdb").mkdir()
+    (out / "duckdb" / "x.json").write_text("{}")
+    dies = ([nightly.sys.executable, "-c", "import sys; sys.exit(3)"], {})
+    monkeypatch.setattr(nightly, "command", lambda *a: dies)
+    rec = nightly.batch("core", 8, 1, out, timeout=30, rss_mb=10**6)
+    assert rec["status"] == "exit 3"
+    assert not (out / "core.json").exists() and not (out / "duckdb").exists()
+    assert nightly.findings(out) == []
+
+
+def test_a_test_run_that_failed_without_a_failed_test_is_a_crash(tmp_path, monkeypatch):
+    # Exit 1 and no junit file: pytest ended before it said what failed.
+    dies = ([nightly.sys.executable, "-c", "import sys; sys.exit(1)"], {})
+    monkeypatch.setattr(nightly, "command", lambda *a: dies)
+    rec = nightly.batch("hypothesis:1/6", 8, 1, tmp_path / "b", timeout=30, rss_mb=10**6)
+    assert rec["status"] == "exit 1"
+
+
+def test_the_report_names_what_makes_the_night_incomplete(tmp_path):
+    a = _batch(tmp_path / "a", "core", 7, **{"core.json": CORE})
+    ledger, night = nightly.merge({}, [a])
+    assert "incomplete: 0\n" in nightly.report(night, ledger["last_batches"])
+    text = nightly.report(night, ledger["last_batches"], caveats=["the fuzz jobs ended failure"])
+    assert "incomplete: 1\n" in text and "- the fuzz jobs ended failure" in text
