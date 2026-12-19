@@ -781,3 +781,110 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
         assert content_digest(a) != content_digest(b)
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
+
+
+def test_a_process_behind_another_never_writes_a_lower_epoch(tmp_path):
+    """Q reads payments@v2 by its own count while P, another process, has
+    written the sink at v4 with other contents. A source that cannot restore
+    numbers its reads per process, so Q's lower version says nothing of which
+    contents are newer: Q numbers its read above P's and replaces the rows at
+    a higher epoch, never a lower one (#4322)."""
+    table = {"t": frame(entries())}
+    q = frame_job(tmp_path, table)
+    q.refresh()
+    theirs = {"t": frame(entries())}
+    p = frame_job(tmp_path, theirs)
+    for i in (3, 4, 5):
+        theirs["t"] = frame([*entries(), {"id": i, "ts": 10 * i, "amount": 50}])
+        p.refresh()
+    epoch = p.sink.contract().epoch
+    table["t"] = frame([*entries(), {"id": 9, "ts": 90, "amount": 60}])
+    w = q.refresh()["big"].write
+    assert w is not None and w.contract.epoch > epoch
+    assert q.sink.contract().epoch > epoch
+    assert sink_ids(tmp_path) == [1, 9]
+
+
+def test_a_skip_on_the_same_contents_takes_the_records_higher_version(tmp_path):
+    """Q reads contents A at v1 by its own count. P, another process, goes A,
+    B, A and records A at v3. Q's refresh skips, since the sink holds its
+    state, and takes the record's version, as the model's skip does (ruling
+    470, #4322); its next change is numbered above it and written on."""
+    table = {"t": frame(entries())}
+    q = frame_job(tmp_path, table)
+    q.refresh()
+    theirs = {"t": frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])}
+    p = frame_job(tmp_path, theirs)
+    p.refresh()
+    theirs["t"] = frame(entries())
+    p.refresh()
+    assert p.sink.contract().sources == {"payments": 3}
+    w = q.refresh()["big"].write
+    assert w is not None and w.mode == "skipped" and w.contract.sources == {"payments": 3}
+    table["t"] = frame([*entries(), {"id": 4, "ts": 40, "amount": 60}])
+    w = q.refresh()["big"].write
+    assert w is not None and w.contract.sources == {"payments": 4}
+    assert sink_ids(tmp_path) == [1, 4]
+
+
+def test_contents_that_come_back_are_written_as_they_are(tmp_path):
+    """A frame's contents go A, B, A, and the digest repeats: each refresh
+    leaves the sink with the plan over the current contents, written as a
+    change on the last commit, and a new process with contents A resumes
+    (ruling 470, #4322)."""
+    a = frame(entries())
+    b = frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])
+    table = {"t": a}
+    node = frame_job(tmp_path, table)
+    for contents, ids in ((a, [1]), (b, [1, 3]), (a, [1]), (b, [1, 3]), (a, [1])):
+        table["t"] = contents
+        node.refresh()
+        assert sink_ids(tmp_path) == ids
+    again = frame_job(tmp_path, {"t": a}).refresh()["big"]
+    assert again.write is not None and again.write.mode == "skipped"
+    assert sink_ids(tmp_path) == [1]
+
+
+def test_a_skip_on_the_same_contents_keeps_a_higher_own_version(tmp_path):
+    """Q's source has counted five reads, through a second node, while P,
+    another process, recorded the same contents at v1. Q's node skips and
+    keeps v5: the source's change log is numbered for every reader, so its
+    version never goes down, and the second node still gets its changes
+    (ruling 470 B, #4322)."""
+    a = frame(entries())
+    b = frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])
+    frame_job(tmp_path, {"t": a}).refresh()
+    table = {"t": a}
+    src = from_frame(lambda: table["t"], name="payments")
+    node = big(src).write(DeltaSink(str(tmp_path / "big")))
+    other = big(src).write(DeltaSink(str(tmp_path / "other")))
+    for contents in (b, a, b, a):
+        table["t"] = contents
+        other.refresh()
+    w = node.refresh().writes[0]
+    assert w.mode == "skipped"
+    assert w.contract.sources["payments"] > 1
+    table["t"] = b
+    assert other.refresh().writes[0].contract.sources["payments"] > w.contract.sources["payments"]
+    ids = sorted(
+        r["id"] for r in DeltaTable(str(tmp_path / "other")).to_pyarrow_table().to_pylist()
+    )
+    assert ids == [1, 3]
+    assert node.refresh().writes[0].mode != "skipped"
+    assert sink_ids(tmp_path) == [1, 3]
+
+
+def test_two_processes_skip_on_each_others_records_and_resume(tmp_path):
+    """P and Q write the same contents in turn and skip on each other's
+    records; a new process of each then resumes and writes nothing (ruling
+    470, #4322)."""
+    a = frame(entries())
+    p = frame_job(tmp_path, {"t": a})
+    q = frame_job(tmp_path, {"t": a})
+    p.refresh()
+    assert q.refresh()["big"].write.mode == "skipped"
+    assert p.refresh()["big"].write.mode == "skipped"
+    for _round in range(2):
+        again = frame_job(tmp_path, {"t": a}).refresh()["big"]
+        assert again.started.startswith("resumed from")
+        assert again.write is not None and again.write.mode == "skipped"

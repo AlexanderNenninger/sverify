@@ -502,3 +502,30 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def test_the_open_bucket_bound_is_counted_in_integers():
+    """`⌈lateness / width⌉ + 1` divides the spans exactly: a float quotient of
+    two long spans rounds, and the bound came out wrong (#4322)."""
+    from sverify._retention import Retention
+
+    def bound(lateness: timedelta, width: timedelta) -> int:
+        return Retention("t", "ts", lateness, "b", width).bound
+
+    assert bound(timedelta(minutes=15), timedelta(minutes=5)) == 4
+    assert bound(timedelta(minutes=16), timedelta(minutes=5)) == 5
+    assert bound(timedelta(days=999_999_999), timedelta(microseconds=7)) == 12342857130514285716
+
+
+def test_a_watermark_before_the_calendar_is_none():
+    """A time near 0001-01-01 less the lateness falls before the calendar: no row
+    is before that watermark and no bucket is final, so the watermark is None
+    and nothing raises after a sink's commit (#4322)."""
+    from sverify._retention import Retention
+
+    r = Retention("t", "ts", timedelta(hours=1), "b", timedelta(hours=1))
+    early = datetime(1, 1, 1, 0, 30)
+    assert r.watermark(early) is None
+    assert r.cutoff(early) is None
+    assert r.watermark(T0) == T0 - timedelta(hours=1)
+    assert r.cutoff(T0) == T0 - timedelta(hours=2)
