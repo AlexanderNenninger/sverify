@@ -973,6 +973,13 @@ class SparkDialect(Dialect):
             raise self.to_duckdb("Spark window functions need an ORDER BY")
         return super().over(partition, order)
 
+    def range_key(self, x: str, kind: Kind) -> str | None:
+        # Spark casts a RANGE offset to the key's type and computes the bound
+        # there: an offset past a narrow key's range raises on every input
+        # (spark-range-offset-cast). As a BIGINT the key keeps its order and
+        # takes any offset a plan holds, with DuckDB's raises at the edge rows.
+        return f"CAST({x} AS BIGINT)" if kind == "int" else None
+
     def over_frame(self, partition: Sequence[str], order: Sequence[str], frame: str) -> str:
         # An aggregate over the whole partition needs no ORDER BY: Spark
         # aggregates the partition once (spark-window-agg).
