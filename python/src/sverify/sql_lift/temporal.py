@@ -408,7 +408,7 @@ def _date_part(lf: _Lift, part: str, a: E) -> E:
         raise SqlUnsupported(
             f"the date part {part} is not supported yet", construct="function date_part"
         )
-    if a.type.is_date() and not a.midnight and p in _TIME_PARTS:
+    if a.type.is_date() and p in _TIME_PARTS:
         raise SqlUnsupported(f"the {p} of a DATE is not supported", construct="function date_part")
     if not (a.type.is_date() or a.type.is_timestamp() or a.type.is_null()):
         raise SqlUnsupported(
@@ -418,8 +418,6 @@ def _date_part(lf: _Lift, part: str, a: E) -> E:
         raise SqlUnsupported(
             "timestamps with a time zone are not supported", construct="TIMESTAMP WITH TIME ZONE"
         )
-    if a.type.is_date() and p in _TIME_PARTS:
-        return E(literal(0, dt.int64), dt.int64, 0)  # a DATE at midnight
     return E(fn("date_part", [literal(p, dt.string), a.json], dt.int64), dt.int64)
 
 
@@ -739,16 +737,20 @@ def _time_bucket(lf: _Lift, node: sge.DateBin, sub: Sub, scope: list[Column]) ->
 def _month_bucket(lf: _Lift, months: int, ts: E, origin: E | None) -> E:
     """The first of the month, `months` wide, counted from the origin's month: with the month
     count `t` since year 0 and the origin's `c`, `c + ⌊(t - c) / months⌋ · months`. A year
-    outside 1 to 9999 raises, where DuckDB goes below year 1."""
+    outside 1 to 9999 raises, where DuckDB goes below year 1. Each step is a column of its
+    own where the SELECT list binds one (`_Lift.share`): `make_date_json` names the year and
+    month many times."""
     c = 2000 * 12
     if origin is not None:
         c = _origin_date(origin).year * 12 + _origin_date(origin).month - 1
     d = _day(lf, ts)
     t = call("add", [call("multiply", [_part("year", d), _i64(12)]), _part("month", d)])
-    t = call("subtract", [t, _i64(1 + c)])
-    b = call("add", [call("multiply", [_floor_div(t, months), _i64(months)]), _i64(c)])
-    year = _floor_div(b, 12)
-    month = call("add", [call("subtract", [b, call("multiply", [year, _i64(12)])]), _i64(1)])
+    t = lf.share(call("subtract", [t, _i64(1 + c)]))
+    b = lf.share(call("add", [call("multiply", [_floor_div(t, months), _i64(months)]), _i64(c)]))
+    year = lf.share(_floor_div(b, 12))
+    month = lf.share(
+        call("add", [call("subtract", [b, call("multiply", [year, _i64(12)])]), _i64(1)])
+    )
     first = make_date_json(year, month, _i64(1))
     if ts.type.is_date() and not (origin is not None and origin.type.is_timestamp()):
         return E(first, dt.date)

@@ -95,6 +95,8 @@ QUERIES = {
     "Group": "SELECT b, max(a) AS m FROM t GROUP BY b",
     "Join": "SELECT t.a, u.v FROM t JOIN u ON t.a = u.k",
     "Join left": "SELECT t.a, u.v FROM t LEFT JOIN u ON t.a = u.k",
+    # Spark's CROSS JOIN with ON is the inner join (#4331).
+    "Join cross on": "SELECT t.a, u.v FROM t CROSS JOIN u ON t.a = u.k",
     "Order": "SELECT a, b FROM t ORDER BY a",
     "Ordered": "SELECT a, c FROM t ORDER BY c DESC, a",
     # An integer literal's column is named by its digits (order-by-alias.sql.out).
@@ -246,6 +248,8 @@ DECIMAL_RAISES = {
     "sum cast back": "SELECT k, CAST(sum(x) AS DECIMAL(18,2)) AS c FROM w GROUP BY k",
     "narrower precision": "SELECT CAST(y AS DECIMAL(18,2)) AS n FROM w",
     "integer": "SELECT CAST(i AS DECIMAL(18,2)) AS n FROM m",
+    # A bare DECIMAL is Spark's DECIMAL(10, 0) (#4333).
+    "bare": "SELECT CAST(i AS DECIMAL) AS n FROM m",
 }
 
 
@@ -422,6 +426,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(x AS DECIMAL(18,1)) AS r FROM m",
         "SELECT CAST(x AS DOUBLE) AS r FROM m",
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
+        # Spark counts the rows where every argument is non-NULL (#4332).
+        "SELECT count(a, c) AS n FROM t",
     ],
 )
 def test_refused(query: str) -> None:
@@ -796,6 +802,9 @@ DECIMAL_ARITH_RAISES = {
         ("SELECT f % i AS r FROM n", (20, 10)),
         # A literal at its unscaled digits.
         ("SELECT 0.5 AS r FROM n", (1, 1)),
+        # A bare DECIMAL is a DECIMAL(10, 0), and DECIMAL(p) a DECIMAL(p, 0) (#4333).
+        ("SELECT CAST(i AS DECIMAL) AS r FROM n", (10, 0)),
+        ("SELECT CAST(i AS DECIMAL(5)) AS r FROM n", (5, 0)),
         ("SELECT -1.50 AS r FROM n", (3, 2)),
         ("SELECT sum(d) AS r FROM n", (20, 2)),
     ],
