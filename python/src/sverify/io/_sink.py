@@ -537,7 +537,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
-            done.epoch >= contract.epoch or _same_contents(view, done, contract)
+            _at_or_after(done, contract) or _same_contents(view, done, contract)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
@@ -853,6 +853,16 @@ def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     return {
         t: s for t, s in view.pipeline.sources.items() if isinstance(s, Source) and not s._durable()
     }
+
+
+def _at_or_after(done: Contract, contract: Contract) -> bool:
+    """Whether the record `done` is the state `contract` describes or a later
+    one: every source at the version this state read or later. The epoch, a
+    sum of versions, doesn't tell two states of several sources apart
+    (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
+    return done.sources.keys() == contract.sources.keys() and all(
+        done.sources[t] >= n for t, n in contract.sources.items()
+    )
 
 
 def _same_contents(view: IncrementalView, done: Contract, contract: Contract) -> bool:

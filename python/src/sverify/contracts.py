@@ -95,7 +95,7 @@ from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
-from sverify._user_text import did_you_mean
+from sverify._user_text import did_you_mean, free_name
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
@@ -3158,15 +3158,6 @@ def _merge(into: dict[str, list[Condition]], extra: Mapping[str, Sequence[Condit
                 have.append(c)
 
 
-def _fresh(name: str, taken: set[str]) -> str:
-    out, n = name, 1
-    while out in taken:
-        n += 1
-        out = f"{name}_{n}"
-    taken.add(out)
-    return out
-
-
 @dataclass
 class _Abstraction:
     """An expression with its contracted parts replaced by placeholder tables
@@ -3200,7 +3191,7 @@ def _abstract(
     for op in expr.op().find(lambda n: _lookup(n) is not None):
         prov = _lookup(op)
         if prov is not None and op not in placeholders and op is not expr.op():
-            placeholders[op] = (_fresh(prov.transform.name, taken), list(prov.guarantees))
+            placeholders[op] = (free_name(prov.transform.name, taken), list(prov.guarantees))
     mapping: dict[Node, Node] = {
         op: ibis.table(op.to_expr().schema(), name=name).op()  # type: ignore[attr-defined]
         for op, (name, _) in placeholders.items()
@@ -3717,7 +3708,7 @@ class ContractedTransform:
                 _merge({name: assumed}, {name: link.assumptions[param]})
             else:
                 prov = _lookup(op)
-                name = _fresh(prov.transform.name if prov else param, taken)
+                name = free_name(prov.transform.name if prov else param, taken)
                 placeholders[op] = (name, link.assumptions[param])
                 table_params[name] = param
                 if prov is None:
