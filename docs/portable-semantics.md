@@ -897,6 +897,7 @@ meaning.
 | `v.corr(w)` with the default `how="sample"` | the correlation | error: only `how="pop"` is implemented | the correlation |
 | `n.cast("interval('s')")` with `n` past 32 bits | the interval | error: the count is cast to a 32-bit integer ([IB-22](upstream/bugs/IB-22.json)) | the interval |
 | `e.as_timestamp("us")` | the instant | error: the unit is refused ([IB-23](upstream/bugs/IB-23.json)) | the instant |
+| `rows_window(preceding=3, following=-1)` | the offset on the other side: `3 PRECEDING` to `1 PRECEDING` | error: a negative `FOLLOWING` ([IB-4](upstream/bugs/IB-4.json)); write `preceding=(3, 1)` | error: no translation of a window function |
 | `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
 | `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
 | `v.sign()` with `v = NaN` | NaN | `0` | NaN |
