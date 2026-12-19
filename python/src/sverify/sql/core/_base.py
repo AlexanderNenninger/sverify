@@ -9,6 +9,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -291,7 +292,8 @@ class Dialect:
     def refuse_plan(self, plan: dict) -> None:
         """Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
         for its engine, which the route check reports before anything runs
-        (`sverify.routes`). A plan the writer cannot read is not refused here.
+        (`sverify.routes`) and `to_sql` raises as `Unsupported` for the plan it
+        writes. A plan the writer cannot read is not refused here.
         None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string
         (ruling 405)."""
 
@@ -7076,6 +7078,12 @@ def _no_fields() -> str:
     )
 
 
+#: True while `to_sql` asks its dialect's `refuse_plan`: a dialect whose
+#: refusals are its writer's own (Snowflake's) returns at once, as the write
+#: that follows raises them.
+_WRITING: ContextVar[bool] = ContextVar("_WRITING", default=False)
+
+
 def to_sql(
     plan: dict | str,
     dialect: Dialect | str,
@@ -7181,6 +7189,21 @@ def to_sql(
     if finite is not True:
         dialect = replace(dialect, finite=finite)
     _support.check(plan, dialect.name, Unsupported)
+    # The dialect's own refusals, on the plan it is asked to write: every path
+    # to SQL passes here, an optimized plan and a node's fused one included
+    # (#4606). Once: a `refuse_plan` that writes the plan itself doesn't ask
+    # again.
+    if not _WRITING.get():
+        asking = _WRITING.set(True)
+        try:
+            dialect.refuse_plan(plan)
+        except ValueError as e:
+            raise WriterUnsupported(
+                str(e) or f"{dialect.name} refuses the plan",
+                hint="verify the plan for another engine, or rewrite the step it refuses",
+            ) from e
+        finally:
+            _WRITING.reset(asking)
     p = parse_plan(plan, dialect)
     n = arity(p.root)
     names = p.names or [f"c{i}" for i in range(n)]

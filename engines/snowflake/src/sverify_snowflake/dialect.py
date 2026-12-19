@@ -84,6 +84,7 @@ from sverify.sql.core import (
     Lst,
     Unsupported,
     _timestamp_text,
+    _WRITING,
     parse_plan,
     to_sql,
 )
@@ -142,7 +143,10 @@ class SnowflakeDialect(Dialect):
         refuses it too (ruling 456, W1): a route that is not refused claims
         the plan can be written. Written as the most permissive report would
         (no ties on a window's keys); what depends on the report is
-        `to_sql`'s. A plan the writer cannot read is not refused here."""
+        `to_sql`'s. A plan the writer cannot read is not refused here, nor
+        one `to_sql` asks about: the write that follows refuses it."""
+        if _WRITING.get():
+            return
         try:
             parse_plan(plan)
         except Unsupported:

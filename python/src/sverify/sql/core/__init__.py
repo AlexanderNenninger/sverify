@@ -38,6 +38,7 @@ writes a call from its template, and `entry` gives one template.
 
 from sverify.sql.core import black_box, nested, strings, temporal
 from sverify.sql.core._base import (
+    _WRITING,
     BIN_KINDS,
     BITWISE,
     CALLS,
@@ -192,6 +193,7 @@ __all__ = [
     "WHOLE",
     "WinFn",
     "Window",
+    "_WRITING",
     "_timestamp_text",
     "arity",
     "davg_kind",
