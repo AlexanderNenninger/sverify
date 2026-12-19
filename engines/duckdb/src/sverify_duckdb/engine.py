@@ -154,7 +154,10 @@ def run(
         )
     )
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
-    # The ordinal is selected as `rowid AS "o"`; a column named `rowid` is quoted.
+    # The ordinal is selected as `rowid AS "o"` at one site of the writer
+    # (`Read`); a column named `rowid` is quoted. The check reads the table's
+    # physical columns, which the writer does not know: a column the plan does
+    # not declare shadows `rowid` as well.
     ordered = f"{DUCKDB.row_ordinal()} AS {DUCKDB.quote(ORD)}" in sql
     if ordered:
         for name, table in tables.items():
