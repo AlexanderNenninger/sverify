@@ -685,6 +685,38 @@ def _promises(
     return not_null, checks, unique
 
 
+def unrecorded(
+    record: Contract,
+    guarantees: Sequence[Condition],
+    proved_not_null: Sequence[str],
+    schema: ibis.Schema,
+) -> list[Condition]:
+    """The guarantees of a node whose promise (`_promises`) `record` lacks:
+    a NOT NULL column it doesn't list, a CHECK whose text it doesn't have,
+    a unique set no key of it implies (a smaller key implies a larger one).
+    A guarantee with no promise of its own (`max_rows`) is not among them."""
+    out: list[Condition] = []
+    texts = set(record.checks.values())
+    seen = set(record.not_null)
+    for c in guarantees:
+        if isinstance(c, Unique):
+            if not any(set(u) <= set(c.cols) for u in record.unique):
+                out.append(c)
+            continue
+        sql = condition_sql(c, schema)
+        if sql is None:
+            continue
+        col = not_null_column(sql)
+        if col is None:
+            if sql not in texts:
+                out.append(c)
+        elif col not in seen:
+            out.append(c)
+            seen.add(col)
+    out += [ibis._[c].notnull() for c in proved_not_null if c in schema and c not in seen]
+    return out
+
+
 @dataclass
 class Drift:
     """How a stored node's contract now compares with the one its sink last

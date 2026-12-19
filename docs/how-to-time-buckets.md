@@ -80,6 +80,11 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
   the end of its first refresh.
+- A restarted job whose contract changed checks the live source against its
+  preconditions, as every start does, and checks each guarantee the sink's
+  record lacks against the stored rows. A stored row that breaks one, such as
+  a final bucket an earlier contract allowed, stops the job before it writes,
+  with the row and the guarantee in the error.
 
 The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,
