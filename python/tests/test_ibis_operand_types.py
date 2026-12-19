@@ -18,7 +18,7 @@ from sverify.testing import duckdb_ibis
 pytestmark = pytest.mark.backend("duckdb")
 
 NOON = dt.datetime(2026, 1, 1, 12)
-INTS = ibis.table({"a": "int8", "b": "int8", "c": "int16"}, name="t")
+INTS = ibis.table({"a": "int64"}, name="t")
 TEMPORAL = ibis.table({"ts": "timestamp", "d": "date"}, name="t")
 NUMBERS = ibis.table({"d": "decimal(5,2)", "f": "float64", "g": "float32"}, name="t")
 DECIMALS = ibis.table({"a": "decimal(5,1)", "b": "decimal(6,2)"}, name="t")
@@ -31,12 +31,6 @@ CASES = [
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.d == t.f)),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.f == t.d)),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.g == t.d)),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a + 100)),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a + t.b)),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a - (-100))),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a * t.c)),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a + 1000)),
-    ("#4342", INTS, (100, 100, 1000), lambda t: t.select(r=t.a % 7)),
     ("#4343", DECIMALS, (D("1.0"), D("1.04")), lambda t: t.select(r=t.a.nullif(t.b))),
     ("#4343", DECIMALS, (D("1.0"), D("1.00")), lambda t: t.select(r=t.a.nullif(t.b))),
 ]

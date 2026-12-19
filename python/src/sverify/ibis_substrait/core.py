@@ -77,36 +77,13 @@ def _logical(name: str, kind: type) -> Callable[[Exprs, Any], Json]:
     return go
 
 
-def _int_width(left: Any, right: Any) -> Any:
-    """The type DuckDB computes integer arithmetic in: the operands' common
-    type, where an integer literal takes the other operand's type if its
-    value fits and is an INTEGER or a BIGINT otherwise
-    (`duckdb-coerce-int-literal-width`). Ibis types `int8 + int8` an
-    `int16`, while its SQL raises past 127 (#4342)."""
-
-    def own(op: Any, other: Any) -> Any:
-        if not isinstance(op, ops.Literal) or isinstance(other, ops.Literal):
-            return exact(op)
-        to = exact(other)
-        if to.is_integer() and to.bounds.lower <= op.value <= to.bounds.upper:
-            return to
-        return dt.int32 if dt.int32.bounds.lower <= op.value <= dt.int32.bounds.upper else dt.int64
-
-    return _common(own(left, right), own(right, left))
-
-
 def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     """Ibis computes in the operation's type: cast the operands to it. The
-    model computes decimals at their exact scales itself, and integers at
-    DuckDB's width (`_int_width`), cast to the operation's type after."""
+    model computes decimals at their exact scales itself."""
 
     def rule(x: Exprs, op: Any) -> Json:
         if exact(op).is_decimal():
             return call(name, [x.operand(op.left), x.operand(op.right)])
-        if exact(op).is_integer() and exact(op.left).is_integer() and exact(op.right).is_integer():
-            w = _int_width(op.left, op.right)
-            e = call(name, [x(op.left, w), x(op.right, w)])
-            return e if same_type(w, exact(op)) else cast_json(e, exact(op))
         return call(name, [x(op.left, exact(op)), x(op.right, exact(op))])
 
     return rule
