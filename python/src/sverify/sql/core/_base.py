@@ -391,6 +391,14 @@ class Dialect:
         (`tests/test_guards_issues.py`)."""
         raise self.not_written("an error at run time")
 
+    def raise_always(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
+        """`raise_` that fails on every row it's evaluated on, NULL `dep`
+        included: Lean's `UnFn.raise` (`Lowering.ref_raise`), which the
+        lowered templates and the plan's `raise` render (#4511). Its dependency
+        is never NULL and still reads `dep`, so the engine cannot fold it."""
+        text = f"coalesce({self.cast(dep, 'str')}, {self.str_lit('NULL')})"
+        return self.raise_(message, text, kind, issue)
+
     def trunc_div(self, a: str, b: str) -> str:
         """`a / b` rounded toward zero, for `b <> 0`; must raise on `MIN / -1`."""
         raise self.not_written("integer division")
@@ -6342,7 +6350,7 @@ class _Writer:
             case Un(op="not", arg=a):
                 return d.not3(go(a, "bool"))
             case Un(op="raise", arg=a, param=msg):
-                return d.raise_(msg, go(a, kind(a)), ctx or "int", raised_issue(msg))
+                return d.raise_always(msg, go(a, kind(a)), ctx or "int", raised_issue(msg))
             case Un(op="is_null", arg=a):
                 return d.is_null(go(a))
             case Un(op="neg", arg=a):

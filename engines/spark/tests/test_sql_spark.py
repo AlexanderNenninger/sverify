@@ -510,3 +510,15 @@ def test_a_wide_union_all_is_a_balanced_tree_of_narrow_ones():
     flat = re.split(r"[()]", sql)
     assert max(part.count("UNION ALL") for part in flat) < SparkDialect.union_width
     assert d.union_all(*branches[:3]) == " UNION ALL ".join(branches[:3])
+
+
+def test_a_spark_lean_raise_raises_on_null(spark):
+    """Lean's `UnFn.raise` raises on every input, NULL included
+    (`Lowering.ref_raise`): Spark's `raise_always` raises where its `raise_`,
+    the writer's own guards' form, is NULL (#4511)."""
+    src = "(SELECT CAST(NULL AS BIGINT) AS x)"
+    guard = SPARK.raise_("boom", "x", "int", "domain")
+    assert [tuple(r) for r in spark.sql(f"SELECT {guard} FROM {src}").collect()] == [(None,)]
+    fail = SPARK.raise_always("boom", "x", "int", "domain")
+    with pytest.raises(Exception, match="sverify: boom: NULL"):
+        spark.sql(f"SELECT {fail} FROM {src}").collect()
