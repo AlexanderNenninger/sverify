@@ -182,6 +182,10 @@ class Connection:
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
+        # What a table format's metadata says about each table read from one
+        # (`contracts.register_facts`): the table's own, dropped with it, so
+        # a replacement never inherits them (#4475).
+        self._facts: dict[str, list[Any]] = {}
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
         # The tables in Ibis (`Runtime.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
@@ -311,6 +315,7 @@ class Connection:
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
+        self._facts.pop(name, None)
         if self._tables.pop(name, None) is None:
             return
         if self._ibis_tables not in (_UNASKED, None):
