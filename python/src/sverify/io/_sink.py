@@ -594,7 +594,12 @@ class Sink:
         """Hand the written state to the nodes reading the stored node, when
         they read it from this process."""
         kept = self._kept
-        if kept is None or (kept.table is not None and kept.epoch == contract.epoch):
+        if kept is None:
+            return
+        rewritten = change is not None and change.replace
+        if kept.table is not None and kept.epoch == contract.epoch and not rewritten:
+            # The same state; a rewrite at the same epoch (a view that reads
+            # the context, D80) can hold other rows (#4301).
             return
         table = view.con._arrow[view.name]
         before = kept.table
