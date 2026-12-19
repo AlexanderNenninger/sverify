@@ -17,7 +17,7 @@ from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.ibis_substrait.aggregates import measure
 from sverify.ibis_substrait.temporal import _const_interval
-from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, call, literal
+from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, literal
 from sverify.plan_json import anchor as _anchor
 
 
@@ -129,12 +129,13 @@ _RANKS = {
 
 
 def _ordered_first_last(x: Exprs, op: Any) -> Json:
-    """`FIRST_VALUE(x) OVER (… ORDER BY o ROWS BETWEEN UNBOUNDED PRECEDING AND
-    UNBOUNDED FOLLOWING)`, as Ibis writes it: a NULL first value stays NULL,
-    whatever `include_null` says (IB-13; as for the unordered form below)."""
+    """`FIRST_VALUE(x) OVER (… ORDER BY o <the window's frame>)`, as Ibis
+    writes it: a NULL first value stays NULL, whatever `include_null` says
+    (IB-13; as for the unordered form below). In a window with no order,
+    Ibis's SQL drops the aggregate's order and leaves the rows' order to the
+    engine; the aggregate's order picks one of the values it may give."""
     func = op.func
     name = "first_value" if isinstance(func, ops.First) else "last_value"
-    # Ibis copies the aggregate's order into the window's.
     if op.order_by and tuple(op.order_by) != tuple(func.order_by):
         raise ProducerUnsupported(
             "first/last(order_by=) in a window with another order is not supported",
@@ -146,9 +147,8 @@ def _ordered_first_last(x: Exprs, op: Any) -> Json:
             "partitions": [x(g) for g in op.group_by],
             "sorts": [_sort_key(x, k) for k in func.order_by],
             "arguments": [{"value": x(func.arg)}],
-            "lowerBound": {"unbounded": {}},
-            "upperBound": {"unbounded": {}},
-            "boundsType": "BOUNDS_TYPE_ROWS",
+            # The window's own frame, a current-row bound included (#4339).
+            **_frame(op),
         }
     }
 
@@ -249,12 +249,3 @@ def _frame(op: Any) -> Json:
         "upperBound": _bound(op, op.end),
         "boundsType": "BOUNDS_TYPE_RANGE" if op.how == "range" else "BOUNDS_TYPE_ROWS",
     }
-
-
-def _row_number_from_zero(x: Exprs, v: Any) -> Json:
-    # Ibis's ROW_NUMBER, RANK, DENSE_RANK and NTILE count from 0: its compiler
-    # subtracts 1.
-    zero = (ops.RowNumber, ops.MinRank, ops.DenseRank, ops.NTile)
-    if isinstance(v, ops.WindowFunction) and isinstance(v.func, zero):
-        return call("subtract", [x(v), literal(1, dt.int64)])
-    return x(v)

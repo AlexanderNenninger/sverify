@@ -46,6 +46,10 @@ from sverify.plan_json import decimal_dtype as _decimal
 #: translated: the input itself at 0, join tables at their join offsets.
 Offsets = Mapping[Any, int]
 
+#: Ibis's window functions that count from 0: ROW_NUMBER, RANK, DENSE_RANK
+#: and NTILE.
+_FROM_ZERO = (ops.RowNumber, ops.MinRank, ops.DenseRank, ops.NTile)
+
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case with ifelse"
 
@@ -96,7 +100,11 @@ class Exprs:
 
     def translate(self, op: Any) -> Json:
         if op in self.windows:
-            return field_ref(self.windows[op])
+            ref = field_ref(self.windows[op])
+            if isinstance(op, ops.WindowFunction) and isinstance(op.func, _FROM_ZERO):
+                # Ibis's compiler subtracts 1, wherever the rank is read (#4338).
+                return call("subtract", [ref, literal(1, dt.int64)])
+            return ref
         rule = _RULES.get(type(op))
         if rule is None:
             name = type(op).__name__
