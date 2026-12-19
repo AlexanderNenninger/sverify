@@ -35,6 +35,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify._lean_eval import inline_tables, lean_values
+from sverify._plan_read import TS_COUNT_MAX, TS_MAX, TS_MIN
 from sverify.engine import (
     connect,
     put_table,
@@ -46,14 +47,12 @@ from sverify.engine import (
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import Unsupported, to_substrait, to_substrait_json
 from sverify.plan_json import Unsupported as LiftRefused
-from sverify.testing import canonical, duckdb_sql
+from sverify.testing import LeanRaised, canonical, duckdb_sql
 from sverify_duckdb import engine as duckdb_engine
 from sverify_polars import engine as polars_engine
 
 MIN, MAX = -(2**63), 2**63 - 1
-#: The reference's timestamps, 0001-01-01 to 9999-12-31 (`Time.tsMin`,
-#: `Time.tsMax`, D32), and the nanosecond range, which is inside them.
-TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
+#: The nanosecond range, which is inside the reference's timestamps.
 NS_MIN, NS_MAX = -9223372036854775, 9223372036854775
 DAY = 86_400_000_000
 
@@ -429,6 +428,67 @@ def test_timestamp_plus_column_interval_at_the_edge():
     for ts, n in [(0, 2**62), (TS_MAX, 2_500_000_000)]:
         with pytest.raises(duckdb.Error):
             both(ts, n)
+
+
+#: Seconds that take a timestamp of 1970 to the far ends of 64 bits.
+_FAR = TS_COUNT_MAX // 1_000_000
+
+
+@pytest.mark.parametrize(
+    ("ts", "minus", "raises"),
+    [
+        (TS_COUNT_MAX - _FAR * 1_000_000, False, False),
+        (TS_COUNT_MAX - _FAR * 1_000_000 + 1, False, True),
+        (-TS_COUNT_MAX + _FAR * 1_000_000, True, False),
+        (-TS_COUNT_MAX + _FAR * 1_000_000 - 1, True, True),
+        (-TS_COUNT_MAX + _FAR * 1_000_000 - 2, True, True),
+    ],
+)
+def test_a_timestamp_moved_past_its_last_count_raises_everywhere(ts, minus, raises):
+    """D82: a timestamp plus or minus a count raises where the result is more
+    than 2⁶³ − 2 µs from 1970: at 2⁶³ − 1 and −(2⁶³ − 1), DuckDB's infinities,
+    and at −2⁶³. Polars gives a value there: the reference raises, and Lean,
+    Polars and DuckDB's written plans raise with it. A table's timestamps are
+    in 0001 to 9999, so the count of seconds takes them there."""
+    n = _FAR
+    shift = T.n.as_interval("s")
+    expr = T.select(x=T.ts - shift if minus else T.ts + shift)
+    plan = to_substrait_json(expr)
+    written = written_plan(plan)
+    rows = inline_tables(json.loads(plan), {"t": [(ts, n)]})
+    con = connect()
+    put_table(con, "t", pa.table({"ts": pa.array([ts], pa.timestamp("us")), "n": [n]}))
+    want = ts + (-n if minus else n) * 1_000_000
+    if not raises:
+        assert lean_values(json.dumps(rows)) == [(want,)]
+        for engine in ("polars", "duckdb"):
+            out = run_plan(con, written, engine)
+            assert out.column("x").cast(pa.int64()).to_pylist() == [want]
+        return
+    with pytest.raises(LeanRaised):
+        lean_values(json.dumps(rows))
+    with pytest.raises(polars_engine.IntegerOverflow):
+        run_plan(con, written, "polars")
+    with pytest.raises(duckdb.Error, match="sverify"):
+        run_plan(con, written, "duckdb")
+
+
+@pytest.mark.parametrize(
+    ("minus", "lo", "hi"),
+    [(False, -9_000_000_000_000, 8_796_093_022_208), (True, -8_796_093_022_208, 9_000_000_000_000)],
+)
+def test_the_need_on_a_count_of_seconds_is_as_before_d82(minus, lo, hi):
+    """D82 moves the bound on a timestamp's sum by one or two microseconds, which
+    the inferred need on the count of seconds, rounded, does not show: it is
+    the one before D82, and it proves the plan."""
+    shift = T.n.as_interval("s")
+    expr = T.select(x=T.ts - shift if minus else T.ts + shift)
+    r = sv.verify(expr, on_inferred="ignore")
+    assert [str(c) for c in r.suggested_requires["t"]] == [
+        f"(_['n'].isnull() | (_['n'] >= {lo}))",
+        f"(_['n'].isnull() | (_['n'] < {hi}))",
+    ]
+    assert sv.verify(expr, requires=r.suggested_requires).verdict == sv.Verdict.PROVED
 
 
 @pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
@@ -1036,7 +1096,7 @@ def test_constant_date_arithmetic_has_no_guard():
         (t.select(e=t.d + ibis.interval(years=1)), True),
     ]:
         sql = plan_sql(json.loads(written_plan(to_substrait_json(expr))), DUCKDB)
-        assert ("outside the reference" in sql) == guarded, sql
+        assert ("outside the portable profile" in sql) == guarded, sql
 
 
 def test_times_in_nanoseconds_are_refused():

@@ -31,6 +31,14 @@ SUBSTR_MAX = 2**32
 #: engine fails on its own (ruling 267).
 REPEAT_MAX = 2**31 - 1
 US_PER_DAY = 86_400_000_000
+#: The reference's dates, 0001-01-01 to 9999-12-31 (`Time.dayMin`,
+#: `Time.dayMax`, #251), and its timestamps, their midnight to the last
+#: microsecond of 9999-12-31 (`Time.tsMin`, `Time.tsMax`, D32): days and
+#: microseconds since 1970-01-01.
+DAY_MIN, DAY_MAX = -719162, 2932896
+TS_MIN, TS_MAX = -62135596800000000, 253402300799999999
+#: The counts a computed timestamp may take, ±(2⁶³ − 2) µs (`tsCountMin`, D82).
+TS_COUNT_MIN, TS_COUNT_MAX = -(2**63) + 2, 2**63 - 2
 
 Err = type[Exception]
 

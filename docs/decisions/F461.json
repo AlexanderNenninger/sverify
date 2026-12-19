@@ -1,0 +1,18 @@
+{
+  "id": "F461",
+  "date": "2026-12-14",
+  "decided_by": "fable",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#3821: the incremental store's gate does not hold on main 2c6986544. Row D fails on 45 of 48 rows and row C on Polars's delete; S and K pass. Row D's figure as F422 wrote it mixes the size of the change, the memory of the engines that run inside the driver's process and the bench's own batches, so a split of the growth comes first and each share goes to its owner. #4125 stays open.",
+  "issues": [
+    3821,
+    4124,
+    4125
+  ],
+  "amends": [
+    "F422"
+  ],
+  "source": "fable-ruling-461-3821-gate-row-d.md",
+  "note": "The numbers are the store-soundness session's (homelab run 1214-001012-547a83, posted on #3821): row D's median is 1.59 times against the bar of 1.25, and the pipelines whose keys grow with the rows reach 2.2 to 3.1 times. Protocol A feeds inserts of a quarter of the rows, so at 4M each refresh handles four times the rows of the 1M run; `aggregate` keeps 1,000 groups and still grows 1.4 times on DuckDB and Spark. With a Delta source the bench's split explains almost none of the growth. The split: a 1,000-row insert after a load of 1M and of 4M on the view pipelines; protocol A with a fixed batch; the growth by holder (Python heap, Arrow pool, the Delta reader, the engine); and the bench's batches built outside the driver. What sverify's own code holds and grows is a store bug for 1.0 under #4124. The translation of the maintainer's rule into F422's row D was the theory advisor's, so what the row covers went to the maintainer (U-2026-12-14-store-gate-row-d)."
+}

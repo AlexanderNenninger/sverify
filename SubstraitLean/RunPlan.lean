@@ -564,6 +564,69 @@ def runPlanJson : Except String (List (String × Json)) :=
       ("run_gate", RunGate.noRewrite.name), ("run_unchecked", .null),
       ("run_exact_lowering", .null)]
 
+/-- A precondition entry of a request, as its `"rewrite_reads"` names it
+(#3603): `["requires", i]` for the `i`-th precondition plan, `[kind, table, j]`
+for the `j`-th entry of a table's `keys`, `references`, `rows_per` or `ranges`,
+and `[kind, table]` for a table's `max_rows` or `text`. -/
+structure PreEntry where
+  kind : String
+  table : String
+  index : Option Nat
+  deriving BEq
+
+/-- The entry `j` names, or none where it names none. -/
+def PreEntry.ofJson? (j : Json) : Option PreEntry :=
+  match j.getArr?.toOption.map Array.toList with
+  | some [.str "requires", i] => i.getNat?.toOption.map fun i => ⟨"requires", "", some i⟩
+  | some [.str k, .str t, i] => i.getNat?.toOption.map fun i => ⟨k, t, some i⟩
+  | some [.str k, .str t] => some ⟨k, t, none⟩
+  | _ => none
+
+/-- `R` without the precondition entries `ds`. A table's list keeps the
+entries at the positions `ds` does not name, counted in `R`'s list. The plans
+and tables stay, so only the description of the inputs shrinks. -/
+def withoutEntries (ds : List PreEntry) : Request :=
+  let n := R.requires.length
+  let gone (i : Nat) : Bool := ds.contains ⟨"requires", "", some i⟩
+  let input := ds.foldl (init := R.input) fun inp e =>
+    match R.input.getObjVal? e.kind, inp.getObjVal? e.kind with
+    | .ok (.obj orig), .ok (.obj kvs) =>
+      let v : Json := match e.index, orig.get? e.table with
+        | some _, some (.arr es) =>
+          .obj (kvs.insert e.table (.arr ((es.toList.zipIdx.filter fun (_, j) =>
+            !ds.contains ⟨e.kind, e.table, some j⟩).map (·.1)).toArray))
+        | none, _ => .obj (kvs.erase e.table)
+        | _, _ => .obj kvs
+      inp.setObjVal! e.kind v
+    | _, _ => inp
+  { R with
+    input := input
+    requires := (R.requires.zipIdx.filter fun (_, i) => !gone i).map (·.1)
+    -- `pre` lists the precondition plans last first.
+    pre := (R.pre.zipIdx.filter fun (_, k) => !gone (n - 1 - k)).map (·.1) }
+
+/-- The plan to run as the report writes it (`runPlanJson`'s `run_plan`), or
+none where a gate keeps the plan as written. -/
+def writtenRunPlan : Option Json :=
+  match R.transform, R.runPlanLogIn (memoKnowledge R.knowsTable R.know) with
+  | some p, .ok (s, _) => some (Write.writePlan (Write.planSchemas p) R.cat s.writeSorts p.names)
+  | _, _ => none
+
+/-- **The preconditions the plan to run reads** (#3603, ruling 322), as the
+positions in `ds` of the entries it keeps. Each entry is dropped in turn, in
+`ds`'s order, and one without which the plan to run is written the same stays
+dropped, so the rest suffice for the rewrite. An entry `ds` misnames (none)
+stays. The request is parsed once for every entry. -/
+def rewriteReads (ds : List (Option PreEntry)) : List Nat :=
+  let target := R.writtenRunPlan
+  let step := fun (acc : List PreEntry × List Nat) (x : Option PreEntry × Nat) =>
+    match x.1 with
+    | some e =>
+      if (R.withoutEntries (e :: acc.1)).writtenRunPlan == target then (e :: acc.1, acc.2)
+      else (acc.1, acc.2 ++ [x.2])
+    | none => (acc.1, acc.2 ++ [x.2])
+  (ds.zipIdx.foldl step ([], [])).2
+
 end Request
 
 /-- The gate's table, for `substrait-check --rules`: each rule's name, whether

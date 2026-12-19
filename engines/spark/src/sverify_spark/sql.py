@@ -11,16 +11,16 @@ integers, booleans and strings (`values`); everything else is refused, naming
 integers raises where the value doesn't fit (spark-cast-int-narrow), and a
 string constant cast to an integer folds to the value Spark parses (`_cast`,
 spark-cast-string). Doubles it reads in comparisons, `min`, `max`, keys,
-`CASE`, `IF`, `COALESCE` and negation, where Spark computes the reference's
+`CASE`, `IF`, `COALESCE` and negation, where Spark computes the portable profile's
 value (spark-nan-equality, spark-nan-order, spark-zero-order,
 spark-exec-evaluation-order, spark-negated-nan-literal), and in arithmetic,
 `CAST(DOUBLE AS BIGINT)`, `sum` and `avg`, through Spark's generated Lean tables
 (`substrait-check --lift-table`): under semantics `"spark"` each entry is
 proved to mean what `Profile.spark` computes (`SparkFn` in
-`engines/spark/Sverify/Spark/SQL.lean`); under `"portable"` what the reference
-computes, which is Spark's value wherever the reference gives one
+`engines/spark/Sverify/Spark/SQL.lean`); under `"portable"` what the portable semantics
+computes, which is Spark's value wherever the portable semantics gives one
 (`liftSparkReference_refines_spark`, D54).
-Decimals it reads where Spark computes the reference's value: `+`, `-`, `*`
+Decimals it reads where Spark computes the portable profile's value: `+`, `-`, `*`
 and `%` at Spark's result type where that keeps the exact scale
 (`_arithmetic`), negation, comparisons and keys where the common type fits 38
 digits, `sum`, and a `CAST` to a decimal that keeps the scale or
@@ -83,7 +83,7 @@ PROFILE_OPTIONS: Mapping[str, tuple[str | None, str]] = {
 def spark_profile() -> Profile:
     """What Spark's functions do, as the lift reads them: `Profile.spark`'s
     one choice for each field of `PROFILE_OPTIONS`, read from the checker
-    (ruling 288 H4). The other fields keep the reference's value and no rule
+    (ruling 288 H4). The other fields keep the portable profile's value and no rule
     that reads them is in `RULES`, since Spark's choice there is not one value
     (`domain_error`, `log_zero`, `corr_degenerate`).
 
@@ -245,7 +245,7 @@ def _lazy_coalesce(tree: Any) -> Any:
     NULL THEN b ELSE c END`: Spark evaluates an argument only on the rows the
     ones before it leave NULL, of every type (spark-exec-evaluation-order),
     where the model's `coalesce` evaluates each, and raises where a later one
-    would. The `CASE` is lazy for every type but booleans: the reference reads
+    would. The `CASE` is lazy for every type but booleans: the portable semantics reads
     a boolean `CASE` eagerly (`Parse.eagerly`), which raises where Spark may
     not, so such a plan is unproved, never wrong. It names each argument but
     the last twice, which changes no value: a scalar gives one value per row,
@@ -440,7 +440,7 @@ type Digits = tuple[int, int]
 def _decimal_cast(source: Any, target: Any) -> bool:
     """`CAST(x AS DECIMAL(p, s))` of a decimal or an integer that keeps the
     scale or widens it: Spark gives the value, and raises (ANSI) where it
-    doesn't fit, as the reference does (spark-cast-decimal). A narrower scale
+    doesn't fit, as the portable semantics does (spark-cast-decimal). A narrower scale
     rounds, which waits for #322."""
     if not target.is_decimal():
         return False
@@ -467,7 +467,7 @@ def _digits(e: E) -> Digits | None:
 
 
 def _model_digits(e: E) -> Digits:
-    """`(precision, scale)` the reference gives a decimal or integer operand
+    """`(precision, scale)` the portable semantics gives a decimal or integer operand
     (`Parse.decType?`): an integer column at 19 digits, a literal at its own."""
     if e.type.is_integer() and not (e.literal and e.constant):
         return 19, 0
@@ -477,11 +477,11 @@ def _model_digits(e: E) -> Digits:
 
 
 def operand_checked(ds: Sequence[Digits]) -> bool:
-    """Whether the reference checks an operand of `+` or `-` of the decimal types
+    """Whether the portable semantics checks an operand of `+` or `-` of the decimal types
     `ds` on its own (D56): `Parse.decimalCall` checks each operand whose value
     at the larger scale `s` can have more than 38 digits, `38 < pᵢ + (s − sᵢ)`,
     at `DECIMAL(38, s)`, and raises where Spark, which adds exactly, gives the
-    sum (ruling 397 A2). `ds` are the reference's types (`_model_digits`)."""
+    sum (ruling 397 A2). `ds` are the portable profile's types (`_model_digits`)."""
     s = max(r for _, r in ds)
     return any(q + s - r > _decimals.MAX_DIGITS for q, r in ds)
 
@@ -590,11 +590,11 @@ _DECIMAL_ARITHMETIC: dict[type, str] = {
 
 def _result_digits(name: str, a: Digits, b: Digits) -> Digits | None:
     """Spark's type of `a + b`, `a - b`, `a * b` (Hive's, `DecimalPrecision`:
-    the reference's, `_decimals.add` and `_decimals.mul` before their cap) and
-    `a % b` (the reference's, `mod_digits`; spark-decimal-modulus). Past 38
+    the portable profile's, `_decimals.add` and `_decimals.mul` before their cap) and
+    `a % b` (the portable profile's, `mod_digits`; spark-decimal-modulus). Past 38
     digits Spark keeps 38 and cuts the scale to `max(38 - integer digits,
     min(s, 6))` (`allowPrecisionLoss`, spark-decimal-arith): a scale of at most
-    6 stays, the reference's capped type; a larger one rounds, and is None."""
+    6 stays, the portable profile's capped type; a larger one rounds, and is None."""
     (p1, s1), (p2, s2) = a, b
     if name == "modulus":
         return mod_digits(a, b)
@@ -611,10 +611,10 @@ def _result_digits(name: str, a: Digits, b: Digits) -> Digits | None:
 def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
     """`+`, `-`, `*` and `%` with a decimal operand, typed as Spark types them
     (`_result_digits`), an integer as Spark widens it (`_digits`): the
-    reference's exact value at that type, raising past its precision, as Spark
+    portable profile's exact value at that type, raising past its precision, as Spark
     does under ANSI (spark-decimal-arith, spark-decimal-modulus). Refused where
     Spark rounds the result, and where an operand of `+` or `-` at the larger
-    scale can have more than 38 digits, which the reference checks on its own
+    scale can have more than 38 digits, which the portable semantics checks on its own
     (D56, `operand_checked`) and Spark doesn't. Other operands go to the shared
     rule (ruling 397)."""
     sub = read_once(sub)
@@ -635,7 +635,7 @@ def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
             raise SqlUnsupported(DECIMAL_MOD_38, construct="MODULO")
         raise SqlUnsupported(
             f"{shown} is a decimal of more than 38 digits, whose scale Spark cuts and "
-            "rounds (spark-decimal-arith), which waits for the reference's rescale (#27)",
+            "rounds (spark-decimal-arith), which waits for the portable profile's rescale (#27)",
             hint="cast an operand to a DECIMAL with fewer digits",
             issue=27,
             construct=name.upper(),
@@ -646,7 +646,7 @@ def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
         raise SqlUnsupported(DECIMAL_MOD_38, construct="MODULO")
     if name in ("add", "subtract") and operand_checked([_model_digits(x) for x in (a, b)]):
         raise SqlUnsupported(
-            f"{shown} brings an operand to scale {s} past 38 digits, where the reference "
+            f"{shown} brings an operand to scale {s} past 38 digits, where the portable semantics "
             f"raises on the operand and Spark doesn't (D56), which the lift reads later (#{ISSUE})",
             hint="cast an operand to a DECIMAL with fewer digits",
             issue=ISSUE,
@@ -665,13 +665,13 @@ def _arithmetic(lf: Any, node: sge.Expression, sub: Any, scope: Any) -> E:
 
 def _division(lf: Any, node: sge.Div, sub: Any, scope: Any) -> E:
     """`/`, refused with a decimal operand: Spark rounds the quotient at a scale
-    of its own (spark-decimal-arith), which waits for the reference's decimal
+    of its own (spark-decimal-arith), which waits for the portable profile's decimal
     quotient (#27). Other operands go to the shared rule."""
     sub = read_once(sub)
     if any(sub(n).type.is_decimal() for n in (node.this, node.expression)):
         raise SqlUnsupported(
             f"{node.sql('spark')} divides a DECIMAL, whose quotient Spark rounds at a scale "
-            "of its own, which waits for the reference's decimal quotient (#27)",
+            "of its own, which waits for the portable profile's decimal quotient (#27)",
             hint="CAST an operand to DOUBLE to divide as doubles",
             issue=27,
             construct="DIVISION",
@@ -701,7 +701,8 @@ def _cast(lf: Any, node: sge.Cast, sub: Any, scope: Any) -> E:
     if not a.constant:
         raise SqlUnsupported(
             f"{shown} parses a string column as Spark does, which differs from the "
-            "reference's parsing ('1e3', '0x10' and '1.5' fail in Spark), and is not read in "
+            "portable profile's parsing ('1e3', '0x10' and '1.5' fail in Spark), and is not "
+            "read in "
             f"Spark SQL yet (#{ISSUE})",
             hint="cast a string constant, or cast the column in Ibis",
             issue=ISSUE,
@@ -735,11 +736,11 @@ TRANSLATIONS: Mapping[type, Any] = {
 
 
 def _decimal_measure(name: str, d: Digits) -> Digits:
-    """Spark's type of `sum` and `avg` of a `DECIMAL(p, s)`: the reference's,
+    """Spark's type of `sum` and `avg` of a `DECIMAL(p, s)`: the portable profile's,
     `DECIMAL(min(38, p + 10), s)` and `DECIMAL(p + 4, s + 4)`
     (spark-decimal-arith, spark-sum-decimal). `avg` is the exact mean rounded
     half away from zero at its scale (`DecimalDivideWithOverflowCheck`), the
-    reference's `decimalAvgs`, with the partial sums of its buffer
+    portable profile's `decimalAvgs`, with the partial sums of its buffer
     (`_partial_sums`)."""
     return sum_digits(d) if name == "sum" else avg_digits(d)
 

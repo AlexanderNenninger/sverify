@@ -10,6 +10,8 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import math
 import re
@@ -72,7 +74,7 @@ class TableCondition:
         """A relation of one row and one column, `v`, that counts how many rows
         of the bound `table` break it, before `_settle`; `tables` gives the other
         tables of the connection by name. It is an ordinary Ibis relation: the
-        engine that runs the plan counts it, with the reference's meaning
+        engine that runs the plan counts it, with the portable profile's meaning
         (`sverify.report.violations`)."""
         raise NotImplementedError
 
@@ -1126,7 +1128,7 @@ class Postcondition:
     ignores: tuple[str, ...] = ()
     """The components of the observation (`sv.equivalent`) the condition
     depends on but the observation ignores (D12, #444): the proof under the
-    reference does not carry to an engine whose result is only equal up to
+    portable semantics does not carry to an engine whose result is only equal up to
     the observation. Empty for a condition the observation keeps."""
 
     reads: tuple[str, ...] | None = None
@@ -1148,7 +1150,7 @@ class Postcondition:
     (`FloatBounds.StdModel.TreeSum.sign`). On the others it rests on the
     engine's facts, and a route there is tested."""
     allowed: bool = field(default=False, repr=False, compare=False)
-    """Proved on every result the reference allows, whichever values the
+    """Proved on every result the portable semantics allows, whichever values the
     plan's open measures take (`QUANTILE_CONT`, a black box). The checker's
     proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`),
     so it equals `proved`; an answer that does not say so leaves it false, and
@@ -1175,19 +1177,19 @@ class Postcondition:
     """Proved on the orders of the rows, where the plan has an open measure
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
-    neighbours, and the proof covers one". The verdict covers every result the reference allows
-    (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    neighbours, and the proof covers one". The verdict covers every result the
+    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
     #688): `why` reads it first."""
     _profile_open: tuple[str, ...] = field(default=(), repr=False, compare=False)
-    """Proved under the reference, and not under the engine's own profile the
+    """Proved under the portable semantics, and not under the engine's own profile the
     report's verdict is under (`semantics="duckdb"`, ruling 375): the
     options that profile leaves open with no basis."""
     _profile_why: str | None = field(default=None, repr=False, compare=False)
     """With `_profile_open`, why in words: the options the profile pins to a
-    value other than the reference's, which the proof does not cover yet, and
+    value other than the portable profile's, which the proof does not cover yet, and
     those it leaves open (#3175)."""
     ties: bool = False
     """Unproved only because rows may tie: the checker proves it where every
@@ -1218,7 +1220,7 @@ class Postcondition:
         * `"profile_open"`: it holds under the portable semantics, and the
           engine's own profile the verdict is under (`semantics="duckdb"`)
           sets an option the plan reads to another value than the
-          reference's, or allows other values there, and the proof does
+          portable profile's, or allows other values there, and the proof does
           not cover that yet.
         * `"unknown"`: Lean knows nothing that decides it.
         """
@@ -1553,6 +1555,46 @@ def show_duration(d: timedelta) -> str:
         if us and us % n == 0:
             return f"{us // n}{unit}"
     return f"{us / 1_000_000:g}s"
+
+
+@dataclass(frozen=True, eq=False)
+class Frozen:
+    """A function condition as `verify` read it (#4325): its value over the
+    input schema the plan was verified for. A later check of a report states
+    the condition that was proved, whatever the function would read by then
+    (state it captured, a module it reads), and names columns, never
+    positions. Its label is the function's."""
+
+    fn: Callable[[ir.Table], Any]
+    """The function as `requires` gave it."""
+    expr: ir.BooleanValue
+    """Its value over `rel`."""
+    rel: ops.Relation
+    """The unbound table, of the verified schema, `expr` reads."""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "__name__", label(self.fn))
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        return self.expr.op().replace({self.rel: table.op()}).to_expr()  # pyrefly: ignore[missing-attribute]
+
+
+def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
+    """`cond` as a `Frozen` over a table `name` of `schema` where it is a
+    function (or a method, or a `functools.partial`), so a later check reads
+    what `verify` proved; any other condition as it is. A function that
+    raises over the schema stays as it is: verify reports it."""
+    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
+    if schema is None or not (plain or isinstance(cond, functools.partial)):
+        return cond
+    rel = ibis.table(schema, name=name)
+    try:
+        expr = cond(rel)  # pyrefly: ignore[not-callable]
+    except Exception:  # noqa: BLE001 - verify reports the condition's own error
+        return cond
+    if not isinstance(expr, ir.BooleanValue):
+        return cond
+    return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:

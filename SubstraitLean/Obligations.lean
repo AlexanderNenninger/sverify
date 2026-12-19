@@ -112,8 +112,8 @@ Chan's merge. -/
 def behaviourRefines : List (String × Behaviour × Behaviour × String) := [
   ("sum_order", "SEQUENTIAL", "ANY", "FloatSums: a sequential sum is one order of the additions"),
   ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie"),
-  ("round_zero_sign", "IEEE", "ANY", "-0.0 is one of the zeros the reference leaves open (duckdb-R15-round, polars-round)"),
-  ("round_zero_sign", "POSITIVE", "ANY", "+0.0 is one of the zeros the reference leaves open (spark-round)"),
+  ("round_zero_sign", "IEEE", "ANY", "-0.0 is one of the zeros the portable semantics leaves open (duckdb-R15-round, polars-round)"),
+  ("round_zero_sign", "POSITIVE", "ANY", "+0.0 is one of the zeros the portable semantics leaves open (spark-round)"),
   ("stat_algo", "WELFORD_CHAN", "GENERIC", "Welford with Chan's merge meets the generic properties (duckdb-var-stddev, polars-var-std-streaming)")]
 
 /-- Each behaviour of `a` is one of `b`'s, or refines one of them. -/
@@ -275,16 +275,20 @@ example : Rel.looseGapPlan.Raises Profile.reference Rel.looseGapCat := by
   · simp [Expr.RaisesOn, Expr.evalP_reference, Expr.refOutcome_err, Rel.looseGapCond,
       Expr.issues, firstError, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue, UnFn.issue,
       UnFn.apply, Issue.isError]
-/-- `Rel.HasIssue` reads the condition over the loose join, `{(1, 1, -1)}`, where
-nothing happens. -/
-example : ∀ p, ¬Rel.looseGapPlan.HasIssue Rel.looseGapCat false p := by
-  intro p h
-  simp [Rel.looseGapPlan, Rel.HasIssue, Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat,
-    Rel.looseGapCond, leftJoinRow,
-    Expr.issues, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue, UnFn.issue, BinFn.apply,
-    UnFn.apply, Value.isTrue, BinFn.infIssue, UnFn.infIssue, inI64, between] at h
-  obtain ⟨_, ⟨h, -⟩, -⟩ := h
-  exact absurd (h (by simp [FloatCode.minI64])) (by simp [FloatCode.maxI64])
+/-- `Rel.HasIssue` reads the condition over the loose join (D81): its pairs,
+`{(1, 1, -1)}`, and its padded rows, `{(1, NULL, NULL)}`, where the divisor is 0.
+Before D81 the loose join gave `{(1, 1, -1)}` alone, and no issue held. -/
+example : ∃ p, Rel.looseGapPlan.HasIssue Rel.looseGapCat false p := by
+  have hrow : [Value.int 1, .null, .null] ∈ (Rel.join (.read "a")
+      (.filter (.read "b") (.bin .lt (.lit (.int 0)) (.field 1))) .left
+      (.bin .eq (.field 0) (.field 1))).loose.eval Rel.looseGapCat := by
+    simp [Rel.loose, Rel.eval, Rel.arity, Rel.looseGapCat, leftJoinRow, crossRows, Expr.eval,
+      Value.isTrue]
+  have hne : Rel.looseGapCond.issues [.int 1, .null, .null] ≠ [] := by
+    simp [Rel.looseGapCond, Expr.issues, Expr.eval, BinFn.issueAll, UnFn.issueAll, BinFn.issue,
+      UnFn.issue, BinFn.apply, UnFn.apply, Value.isTrue, BinFn.infIssue, UnFn.infIssue]
+  obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ hne
+  exact ⟨p, .inr ⟨_, hrow, hp⟩⟩
 
 end LooseGap
 

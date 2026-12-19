@@ -1,8 +1,21 @@
 [project]
 name = "sverify"
-version = "0.11.0.dev0"
+version = "0.12.0.dev0"
 description = "Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark"
 readme = "README.md"
+keywords = [
+    "substrait",
+    "lean",
+    "formal-verification",
+    "data-contracts",
+    "incremental-view-maintenance",
+    "sql",
+    "duckdb",
+    "polars",
+    "spark",
+    "dbt",
+    "data-engineering",
+]
 # MPL-2.0 for sverify; the vendored `ibis_substrait` keeps its Apache-2.0.
 # `LICENSE` is a copy of the repository's, since license files must sit under
 # this directory; `tests/test_license.py` keeps the two equal.
@@ -26,7 +39,7 @@ dependencies = [
     # DuckDB's engine package (`engines/duckdb/`, #1189), released with sverify
     # at its version, without DuckDB itself: it writes DuckDB's SQL, which
     # `verify` needs. Running plans on DuckDB is the `duckdb` extra (#1288).
-    "sverify-duckdb==0.11.0.dev0",
+    "sverify-duckdb==0.12.0.dev0",
     # The Ibis producer reads Ibis's operations and internals, so the cap is
     # the next major; the PR that moves the lock past it raises the cap, as
     # #2955 did for SQLGlot (#3582).
@@ -54,20 +67,20 @@ dependencies = [
 # DuckDB is a package of its own (`engines/duckdb/`, #1189), released with
 # sverify at its version; `run` brings `duckdb`. Ibis reads and writes tables
 # through its DuckDB backend.
-duckdb = ["sverify-duckdb[run]==0.11.0.dev0", "ibis-framework[duckdb]>=12.0.0,<13"]
+duckdb = ["sverify-duckdb[run]==0.12.0.dev0", "ibis-framework[duckdb]>=12.0.0,<13"]
 # Polars is a package of its own (`engines/polars/`, #1189), released with
 # sverify at its version; `run` brings `polars` and `numpy`. A connection on
 # Polars holds Arrow tables and needs no DuckDB (#1764).
-polars = ["sverify-polars[run]==0.11.0.dev0"]
+polars = ["sverify-polars[run]==0.12.0.dev0"]
 # Spark is a package of its own (`engines/spark/`, #1189), released with
 # sverify at its version; `run` brings PySpark. Spark runs plans over a
 # connection's tables but does not hold them (it is not a local engine), so a
 # connection needs DuckDB or Polars: this extra brings DuckDB (#1764).
-spark = ["sverify-spark[run]==0.11.0.dev0", "sverify[duckdb]"]
+spark = ["sverify-spark[run]==0.12.0.dev0", "sverify[duckdb]"]
 # Snowflake is a package of its own (`engines/snowflake/`, #3872), released with
 # sverify at its version; `run` brings the Snowflake connector. Its writer
 # (`dialect="snowflake"`) comes with it.
-snowflake = ["sverify-snowflake[run]==0.11.0.dev0"]
+snowflake = ["sverify-snowflake[run]==0.12.0.dev0"]
 delta = ["deltalake>=1.6.6"]
 # `sql-sqlite` opens a local catalog (`IcebergSink(catalog="sqlite:///...")`).
 iceberg = ["pyiceberg[pyarrow,sql-sqlite]>=0.12.0"]
@@ -112,6 +125,7 @@ Homepage = "https://github.com/AlexanderNenninger/sverify"
 Documentation = "https://alexandernenninger.github.io/sverify/"
 Source = "https://github.com/AlexanderNenninger/sverify"
 Issues = "https://github.com/AlexanderNenninger/sverify/issues"
+Changelog = "https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling>=1.27"]

@@ -16,7 +16,7 @@ defaults:
   Lean's value is NULL and `analysis/Sverify/Analysis/Safety.lean` says when that can
   happen; the SQL raises there too (`Dialect.raise_`).
 * Doubles keep their values raw, `-0.0` included (D31): a read, a scalar
-  operation or an aggregate prints no canon, as the reference computes them.
+  operation or an aggregate prints no canon, as the portable semantics computes them.
   Only identity boundaries tell the zeros apart or not: `-0.0` is `0.0` and
   NaN equals itself and is above `inf` in comparisons, join conditions,
   groups, window partitions and sort keys, where the engine's facts say its

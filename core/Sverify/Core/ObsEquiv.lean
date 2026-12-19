@@ -806,11 +806,24 @@ def Tol.add (t₁ t₂ : Tol) : Tol := fun c =>
   | some a, none | none, some a => some a
   | none, none => none
 
-/-- `t` at least as tight as `t'` on every column. -/
-def Tol.le (t t' : Tol) : Prop := ∀ c, match t c, t' c with
+/-- Exact (`none`) is the tightest tolerance. Numeric bounds compare by `≤`. -/
+def OLe : Option Nat → Option Nat → Prop
   | none, _ => True
   | some a, some b => a ≤ b
   | some _, none => False
+
+theorem OLe.refl : ∀ o, OLe o o
+  | none => trivial
+  | some a => Nat.le_refl a
+
+/-- `t` at least as tight as `t'` on every column. -/
+def Tol.Le (t t' : Tol) : Prop := ∀ c, OLe (t c) (t' c)
+
+theorem Tol.Le.refl (t : Tol) : t.Le t := fun _ => OLe.refl _
+
+theorem Tol.Le.trans {t₁ t₂ t₃ : Tol} (h₁ : t₁.Le t₂) (h₂ : t₂.Le t₃) : t₁.Le t₃ := fun c => by
+  have a := h₁ c; have b := h₂ c
+  revert a b; cases t₁ c <;> cases t₂ c <;> cases t₃ c <;> simp [OLe] <;> omega
 
 /-- The context of a tolerance: the double columns `kind` names, compared
 within `t` (after making zeros and NaNs one), everything else exact. -/
@@ -862,7 +875,7 @@ theorem Relation.Near_add {kind : Nat → ColKind} {t₁ t₂ : Tol} {a b d : Re
       fun _ _ _ _ (h₁ : _ = _) h₂ => h₁.trans h₂⟩ h₁ h₂
 
 /-- A tighter tolerance gives a closer pair. -/
-theorem Relation.Near_mono {kind : Nat → ColKind} {t t' : Tol} (ht : t.le t') {a b : Relation}
+theorem Relation.Near_mono {kind : Nat → ColKind} {t t' : Tol} (ht : t.Le t') {a b : Relation}
     (h : Relation.Near kind t a b) : Relation.Near kind t' a b := by
   refine Relation.Equiv.trans (c₁ := ObsCtx.ofTol kind t) (c₂ := ObsCtx.ofTol kind fun _ => none)
     (c₃ := ObsCtx.ofTol kind t')
@@ -871,7 +884,7 @@ theorem Relation.Near_mono {kind : Nat → ColKind} {t t' : Tol} (ht : t.le t') 
   change t.near c x y at h₁; change Tol.near (fun _ => none) c y z at h₂; show t'.near c x z
   unfold Tol.near at *; simp only at h₂; subst h₂
   have hl := ht c
-  cases h1 : t c <;> cases h2 : t' c <;> simp only [h1, h2] at h₁ hl ⊢
+  cases h1 : t c <;> cases h2 : t' c <;> simp only [h1, h2, OLe] at h₁ hl ⊢
   all_goals first | exact h₁ | (subst h₁; simp) | omega
 
 /-! ## Examples -/

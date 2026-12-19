@@ -1,5 +1,5 @@
 """The meaning `verify` gives the Ibis operations whose result depends on the
-Ibis backend (`docs/reference-semantics.md`, "The Ibis frontend").
+Ibis backend (`docs/portable-semantics.md`, "The Ibis frontend").
 
 Each expression goes through the vendored producer, as `verify` compiles it,
 and Lean's evaluation (`Rel.eval`) must give the documented rows: the meaning
@@ -107,6 +107,18 @@ MEANINGS = [
         "row_number is 0-based",
         lambda t: t.select("a", r=ibis.row_number().over(order_by=t.a)).order_by("a"),
         [(-7, 0), (5, 1), (7, 2)],
+    ),
+    (
+        "row_number is 0-based inside an expression (#4338)",
+        lambda t: t.select("a", r=ibis.row_number().over(order_by=t.a) == 0).order_by("a"),
+        [(-7, True), (5, False), (7, False)],
+    ),
+    (
+        "last(order_by=) reads the window's frame (#4339)",
+        lambda t: t.select(
+            "a", r=t.a.last(order_by=t.a).over(ibis.window(order_by=t.a, rows=(None, 0)))
+        ).order_by("a"),
+        [(-7, -7), (5, 5), (7, 7)],
     ),
     (
         "NULLs last in a descending sort",

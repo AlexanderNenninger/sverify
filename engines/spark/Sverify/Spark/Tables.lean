@@ -139,7 +139,7 @@ def Profile.spark.obs : ObsTable := [
   (none, "min_mod_neg_one", (ObsRow.native ["spark-int-modulus"]).proved "Rel.spark_sound"),
   (none, "rounding", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-ieee-arith-linux-x86-64", "spark-ieee-arith-macos-arm64", "spark-var-stddev"]).proved "Rel.spark_sound"),
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
-    note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the reference's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the reference does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
+    note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it." }).proved "Rel.spark_sound"),
   (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),
   -- A finite partial sum that overflows beside an infinity is NaN, as on DuckDB (ruling 417,
@@ -218,7 +218,7 @@ def Profile.spark.obs : ObsTable := [
   -- Unstated, Spark puts NULLs first in an ascending key; the writer states
   -- each key's placement (`Shim.null_order`).
   (none, "null_order", (ObsRow.shimmed "null_order"
-      "NULLs sorted as the reference sorts them" ["spark-null-order"]).proved "Shim.null_order"),
+      "NULLs sorted as the portable semantics sorts them" ["spark-null-order"]).proved "Shim.null_order"),
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
       "sort on the keys" ["spark-clustered"]).tracking 2544),
   -- After a shuffle, ties come in the order the partitions' rows arrive.

@@ -86,18 +86,9 @@ issue of `r` that is not assumed happens (`Rel.HasIssue`), read at either level 
 
 `Rel.HasIssue` reads filter and join conditions over the loose input
 (`Rel.loose`), and `Rel.Raises` over the strict one, so the statement needs
-the strict rows among the loose rows: `Rel.looseSub` (`Rel.mem_loose`). Without
-it the statement is false. Take `a = {(1)}`, `b = {(1, -1)}` and
-
-  `filter (join a (filter b (v > 0)) .left (a.k = b.k)) (1 / coalesce(b.v, 0) > 0)`.
-
-The strict join pads `(1)` with NULLs, and the condition divides by zero on
-`(1, NULL, NULL)`. The loose join drops `b`'s filter and gives `(1, 1, -1)`
-alone, where nothing raises. The report still lists that zero divisor:
-`Rel.mayIssues` reads a loose left join's right columns as nullable, whatever
-its condition. Under `ON TRUE` over a right side whose filter empties it (a
-`HAVING` on a global aggregate) that needs `Rel.loose`'s filter by `TRUE`
-(ruling 442). -/
+the strict rows among the loose rows: `Rel.looseSub` (`Rel.mem_loose`). It holds
+of every plan without an `UNNEST`: a left join's loose form holds its pairs and
+its padded rows whatever its sides' filters (D81). -/
 theorem Rel.hasIssue_of_raises {cat : Catalog} :
     ∀ {r : Rel} (u : Bool), r.looseSub = true → r.Raises Profile.reference cat →
       ∃ p, r.HasIssue cat u p ∧ p.1.assumed = false
@@ -139,10 +130,7 @@ theorem Rel.hasIssue_of_raises {cat : Catalog} :
     · obtain ⟨p, hp, hn⟩ := hasIssue_of_raises u hs.2 h; exact ⟨p, .inr hp, hn⟩
   | .join a b ty on, _, hs, h | .semi a b _ on, _, hs, h => by
     have hab : a.looseSub = true ∧ b.looseSub = true := by
-      first
-        | (cases ty <;> simp only [Rel.looseSub, Bool.and_eq_true] at hs <;>
-            exact ⟨hs.1, by first | exact hs.2 | exact Rel.looseExact_sub hs.2⟩)
-        | (simp only [Rel.looseSub, Bool.and_eq_true] at hs; exact hs)
+      simp only [Rel.looseSub, Bool.and_eq_true] at hs; exact hs
     by_cases ha : a.Raises Profile.reference cat
     · obtain ⟨p, hp, hn⟩ := hasIssue_of_raises true hab.1 ha; exact ⟨p, .inl hp, hn⟩
     by_cases hb : b.Raises Profile.reference cat

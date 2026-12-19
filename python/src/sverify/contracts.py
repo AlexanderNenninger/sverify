@@ -106,6 +106,7 @@ from sverify.conditions import (
     condition_key,
     distinct_labels,
     expand_keys,
+    freeze,
     is_identity,
     q,
     resolve,
@@ -249,8 +250,8 @@ def _own_raises(
     out: Mapping[str, Any], semantics: str, lifted: bool, plan: Mapping[str, Any]
 ) -> list[Issue]:
     """Under `semantics`'s own verdict, an error per option the plan reads
-    where that profile allows a raise the reference's does not, with no basis
-    (ruling 378 R1): the reference's errors do not list it. Fails closed:
+    where that profile allows a raise the portable profile's does not, with no basis
+    (ruling 378 R1): the portable profile's errors do not list it. Fails closed:
     no theorem says the plan never reaches it. A `lifted` plan (from the
     engine's SQL) has none at an option of `_LIFT_GUARDED`, and a plan whose
     divisors are literals other than -1 none at `min_mod_neg_one`."""
@@ -270,7 +271,7 @@ def _own_raises(
                 OWN_RAISE,
                 f"{o} ({g})",
                 True,
-                shown=f"{semantics} may raise at {o} ({g}), which the reference does not",
+                shown=f"{semantics} may raise at {o} ({g}), which the portable semantics does not",
             ),
         )
     return list(seen.values())
@@ -278,15 +279,15 @@ def _own_raises(
 
 def _own_verdict(out: dict, semantics: str) -> dict:
     """The checker's answer `out` with the verdict under `semantics`'s own
-    profile in place of the reference's (ruling 375 S1, S4): each
+    profile in place of the portable profile's (ruling 375 S1, S4): each
     postcondition and key as `meaning` gives it, and `"profile"` its label.
-    The reference's verdict stays beside it (`meaning`'s `"portable"`), for
-    display only. A postcondition proved under the reference and not under
+    The portable profile's verdict stays beside it (`meaning`'s `"portable"`), for
+    display only. A postcondition proved under the portable semantics and not under
     the profile names the options without a basis that reach it
     (`"profile_open"`), the checker's `"tainted_by"` where it gives one (ruling
     384) and else every such option of the plan, and says why in words
     (`"profile_why"`): an option the profile pins to a value other than the
-    reference's, or one it leaves open.
+    portable profile's, or one it leaves open.
 
     Raises:
         ValueError: The answer has no verdict labelled `semantics`."""
@@ -596,8 +597,10 @@ def column_names(schema: ibis.Schema) -> list[str]:
 
 
 def leaf_tables(expr: ir.Table) -> dict[str, ibis.Schema]:
-    leaves = expr.op().find((ops.UnboundTable, ops.DatabaseTable))
-    return {t.name: t.schema for t in leaves if isinstance(t, ops.UnboundTable | ops.DatabaseTable)}
+    """The schemas of the tables `expr` reads, by name (`ibis_substrait._base.leaves`)."""
+    from sverify.ibis_substrait._base import leaves
+
+    return {name: t.schema for name, t in leaves(expr.op()).items()}
 
 
 def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
@@ -753,16 +756,16 @@ def verify(
 
     A proof is about the plan `transform` compiles to, under `Rel.eval`. An
     Ibis expression compiles with sverify's own producer, so it means what
-    `docs/reference-semantics.md` ("The Ibis frontend") says, whichever Ibis
+    `docs/portable-semantics.md` ("The Ibis frontend") says, whichever Ibis
     backend it came from; where
     Ibis backends disagree (`%` on Polars, `-0.0 == 0.0` on some backends, …),
     no backend's `execute` is guaranteed to match. `sverify.engines.run`
     runs the verified plan with that meaning (or fails) on DuckDB and
     Polars. A SQL string, and a SQL condition, is DuckDB's SQL, lifted by
-    `sverify.sql_lift` with `semantics`: the reference semantics by default,
+    `sverify.sql_lift` with `semantics`: the portable semantics by default,
     or what DuckDB computes with `semantics="duckdb"`. The report says
     which (`Report.semantics`).
-    Where the reference reads the SQL differently from DuckDB on a value, the
+    Where the portable semantics reads the SQL differently from DuckDB on a value, the
     lift refuses it with a hint (`CAST(x AS BIGINT)` of a double: write
     `CAST(round(x) AS BIGINT)`) or the report lists it
     (`Report.dialect_differences`).
@@ -803,7 +806,7 @@ def verify(
             (`Report.run(params=...)`).
         semantics: What the SQL `verify` lifts means, the transformation
             if it is a SQL string and every SQL condition: `"portable"`
-            (the default), sverify's portable semantics (the reference profile), where an
+            (the default), sverify's portable semantics (the portable profile), where an
             operation that would create a NaN raises; or `"duckdb"`, what
             DuckDB computes, NaN and ±inf included. An `sv.sql` expression
             inside an Ibis transformation keeps its own `semantics`. Unstated
@@ -816,7 +819,7 @@ def verify(
             (`Report.semantics` is `"portable"`).
             `"substrait"` checks an Ibis transformation under Substrait's
             own semantics (`Profile.substrait`): the proof under the
-            reference holds there where Substrait allows nothing more at
+            portable semantics holds there where Substrait allows nothing more at
             the options the plan meets, and the report lists the options
             where it allows more.
         on_inferred: What a precondition sverify infers does. sverify
@@ -1055,7 +1058,11 @@ def infer_bounds(
     }
     conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
-    report._conditions = conditions
+    # A function is read once, over the verified schema: a later check states
+    # what was proved (#4325).
+    report._conditions = {
+        t: [freeze(c, report.inputs.get(t), t) for c in cs] for t, cs in conditions.items()
+    }
     out = _observed(report, observed or _observation.PLAN_BOUND, ensures)
     out._stated = observed is not None
     from sverify import routes as _routes
@@ -1115,12 +1122,11 @@ class UnprovedWarning(_SverifyWarning):
 
 
 def _typed(dtypes: Mapping[str, Any], facts: Mapping[str, ColumnFacts]) -> dict[str, Any]:
-    """The output's types, not nullable where `facts` proves a column never
-    NULL: one value for both (ruling 184, F2)."""
-    return {
-        c: t.copy(nullable=False) if c in facts and not facts[c].nullable else t
-        for c, t in dtypes.items()
-    }
+    """The output's types, not nullable exactly where `facts` proves a column
+    never NULL: one value for both (ruling 184, F2). The type Ibis or SQL
+    infers says nothing either way: Ibis types `lag()` of a non-NULL column
+    as non-NULL (#4327)."""
+    return {c: t.copy(nullable=c not in facts or facts[c].nullable) for c, t in dtypes.items()}
 
 
 def _needing(c: Postcondition, needs: Sequence[Needed]) -> Postcondition:
@@ -1649,7 +1655,20 @@ def _prove_once(
     sql_names = SQL_DIALECT if isinstance(transform, str) else None
     schemas = {name: input_schema(s, sql_names) for name, s in (tables or {}).items()}
     if not isinstance(transform, str):
-        schemas = {**leaf_tables(transform), **schemas}
+        leaves = leaf_tables(transform)
+        # The plan reads a leaf with its own schema, and the conditions name
+        # columns by `tables`'s: both must be one schema (#4324).
+        for name in leaves.keys() & schemas.keys():
+            if schemas[name] != leaves[name]:
+                given, read = (
+                    "(" + ", ".join(f"{c} {t}" for c, t in sch.items()) + ")"
+                    for sch in (schemas[name], leaves[name])
+                )
+                raise ValueError(
+                    f"tables[{name!r}] is {given}, but the expression reads {name!r} as "
+                    f"{read}: give the table's own schema, or leave {name!r} out of tables"
+                )
+        schemas = {**leaves, **schemas}
     schemas = drop_unmentioned(schemas, mentioned())
     # The verifier holds schemas, not tables: unbound Ibis tables, and for SQL
     # the schemas as Arrow gives them back.
@@ -2273,7 +2292,7 @@ def _issues(
 ) -> list[Issue]:
     """The checker's issues, one per expression the user wrote and kind
     (#687): the sub-expressions of an expression that may overflow, and the
-    branches of the reference's form of a floor division (`_user_text.fold`),
+    branches of the portable profile's form of a floor division (`_user_text.fold`),
     are reported as the expression, with the bounds that rule out all of
     them. A partial sum the lift added for `partial`'s engine is named by
     its cause (`_partial_sum`)."""
@@ -3173,6 +3192,25 @@ class _Abstraction:
     external: dict[str, list[Condition]]
     unproved_links: list[str]
     policies: Policies = field(default_factory=dict)
+    schema: ibis.Schema | None = None
+    """The input's schema for its placeholder, where `_link` proved it."""
+
+
+def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
+    """`schema` with each column nullable unless `output` (a `Report.output`)
+    types it non-NULL. Ibis's type of a derived column says nothing: Ibis
+    types `lag()` of a non-NULL column as non-NULL (#4326)."""
+    return ibis.schema(
+        {c: t.copy(nullable=getattr(output.get(c), "nullable", True)) for c, t in schema.items()}
+    )
+
+
+def _placeholder_schema(op: Node) -> ibis.Schema:
+    """The schema of the placeholder of a contracted result: its proof's
+    output types."""
+    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+    prov = _lookup(op)
+    return schema if prov is None else _as_proved(schema, prov.report.output)
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3186,9 +3224,11 @@ def _abstract(
     expr: ir.Table,
     placeholders: Mapping[Node, tuple[str, list[Condition]]] | None = None,
     taken: set[str] | None = None,
+    schemas: Mapping[Node, ibis.Schema] | None = None,
 ) -> _Abstraction:
     """Replace `placeholders` (op -> table name and its assumptions) and every
-    other contracted result inside `expr` by placeholder tables."""
+    other contracted result inside `expr` by placeholder tables, of the
+    `schemas` given or their proofs' output types."""
     placeholders = dict(placeholders or {})
     given = set(placeholders)
     taken = set(leaf_tables(expr)) | {n for n, _ in placeholders.values()} | (taken or set())
@@ -3197,7 +3237,7 @@ def _abstract(
         if prov is not None and op not in placeholders and op is not expr.op():
             placeholders[op] = (_fresh(prov.transform.name, taken), list(prov.guarantees))
     mapping: dict[Node, Node] = {
-        op: ibis.table(op.to_expr().schema(), name=name).op()  # type: ignore[attr-defined]
+        op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
         for op, (name, _) in placeholders.items()
     }
     root = expr.op()
@@ -3519,15 +3559,26 @@ class ContractedTransform:
         out = _Abstraction(
             value, {param: known + needed}, inner.external, inner.unproved_links, inner.policies
         )
-        if not needed:
+        # A plain expression's placeholder is non-NULL where its plan is
+        # proved so, never by Ibis's type alone (#4326).
+        typed = prov is None and any(not t.nullable for t in value.schema().values())
+        if not needed and not typed:
             return out
-        report = self._verify(
-            inner.body,
-            inner.assumptions,
-            needed,
-            f"link {param}",
-            counterexamples=counterexamples,
-        )
+        try:
+            report = self._verify(
+                inner.body,
+                inner.assumptions,
+                needed,
+                f"link {param}",
+                counterexamples=counterexamples,
+            )
+        except _Unsupported:
+            if needed:
+                raise
+            out.schema = _as_proved(value.schema(), {})
+            return out
+        if prov is None:
+            out.schema = _as_proved(value.schema(), report.output)
         unproved = [c for c, e in _paired(needed, report) if not e.proved]
         if not unproved:
             return out
@@ -3690,6 +3741,7 @@ class ContractedTransform:
         policies: Policies = {}
         unproved_links: list[str] = []
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
+        schemas: dict[Node, ibis.Schema] = {}
         taken = set(leaf_tables(result))
         for param, value in inputs.items():
             if not isinstance(value, ir.Table):
@@ -3707,6 +3759,8 @@ class ContractedTransform:
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
+            if link.schema is not None:
+                schemas[op] = link.schema
             if op in placeholders:  # the same input under two parameters
                 name, assumed = placeholders[op]
                 _merge({name: assumed}, {name: link.assumptions[param]})
@@ -3717,7 +3771,7 @@ class ContractedTransform:
                 table_params[name] = param
                 if prov is None:
                     plain[name] = (param, value)
-        abstraction = _abstract(result, placeholders, taken)
+        abstraction = _abstract(result, placeholders, taken, schemas)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
         # A `references()` target the transform takes but does not read.

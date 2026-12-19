@@ -7,13 +7,13 @@ conforming consumer of Substrait 0.106:
   (`add:i64_i64`) and its output type (`_substrait_extensions.json`, from
   the YAMLs);
 - every option the proof depends on (`Report._depends`) is pinned in the
-  call's options, at the reference's behaviour, so the consumer cannot
+  call's options, at the portable profile's behaviour, so the consumer cannot
   choose differently (`overflow`, `rounding`, `on_division_by_zero`, …);
 - where Substrait has no option for a choice the proof uses (a spec gap,
   `docs/upstream/bugs/ST-*.json`), the gap is handled in one of three ways:
-  the reference raises there, and the contract's preconditions rule those
+  the portable semantics raises there, and the contract's preconditions rule those
   inputs out (`unexercised`); the plan is rewritten into well-specified
-  Substrait (`shims`); or the consumer's result equals the reference's up
+  Substrait (`shims`); or the consumer's result equals the portable profile's up
   to an observation the postconditions allow (`up_to`). Otherwise the
   export is refused with the gap named (`ExportError`).
 
@@ -922,7 +922,7 @@ class _Typer:
         return t.expr(copy.deepcopy(e), cols)
 
     def _canonical(self, e: Json) -> None:
-        """A double operation `x` as the reference has its result, with one
+        """A double operation `x` as the portable semantics has its result, with one
         zero and one NaN (ST-4): `y = x + 0.0` has no `-0.0`, and
         `if is_nan(y) then NaN else y` makes every NaN the positive one."""
         fp64 = {"literal": {"fp64": 0.0}}
@@ -1307,7 +1307,7 @@ def _pin(report: Report, typer: _Typer, shims: Shims) -> Handling:
             # The reference leaves the choice open too: the proof covers
             # every behaviour, Substrait's among them.
             h.unexercised.append(
-                {"group": g, "option": o, "why": "the reference leaves it open as well"}
+                {"group": g, "option": o, "why": "the portable semantics leaves it open as well"}
             )
             continue
         if (
@@ -1339,7 +1339,8 @@ def _pin(report: Report, typer: _Typer, shims: Shims) -> Handling:
                     "group": g,
                     "option": o,
                     **({"gap": gap} if gap else {}),
-                    "why": "the reference raises there, and the preconditions rule those inputs out"
+                    "why": "the portable semantics raises there, and the preconditions rule those "
+                    "inputs out"
                     + ("; an assumed precondition covers it" if o in assumed_options else ""),
                 }
             )
@@ -1363,7 +1364,7 @@ def _pin(report: Report, typer: _Typer, shims: Shims) -> Handling:
                 h.up_to.append({"group": g, "option": o, "lenses": {"floats": met}})
                 continue
             observed = (
-                f"{where}: a Substrait consumer agrees with the reference only up to {q}, "
+                f"{where}: a Substrait consumer agrees with the portable semantics only up to {q}, "
                 f"and the postconditions observe its {', '.join(missed)} ({report.lenses}); "
                 f"state {', '.join(missed)} in sv.equivalent(...)"
             )

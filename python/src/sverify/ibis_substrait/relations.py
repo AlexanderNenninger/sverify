@@ -25,7 +25,6 @@ from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
 from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
 from sverify.ibis_substrait.windows import (
-    _row_number_from_zero,
     _window_functions,
     window,
     window_inputs,
@@ -368,7 +367,7 @@ def _project(op: Any) -> Json:
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     y = Exprs({op.parent: 0}, cols)
-    exprs = [_row_number_from_zero(y, v) for v in values]
+    exprs = [y(v) for v in values]
     return project_rel(windowed, width + len(wins), exprs)
 
 
@@ -397,12 +396,19 @@ def _count_distinct_rows(op: Any, x: Exprs) -> Json:
     n = len(op.parent.schema)
     cols = [field_ref(i) for i in range(n)]
     distinct = distinct_rel(project_rel(input, n, groups + cols), len(groups) + n)
+    # Of one column, Ibis writes COUNT(DISTINCT (x)), and DuckDB reads the
+    # one-tuple as x: a NULL is no value (#4337). Of more, the row tuple
+    # of NULLs is a value.
+    if n == 1:
+        counted = ops.Count(ops.Field(op.parent, op.parent.schema.names[0]), None)  # pyrefly: ignore
+    else:
+        counted = ops.CountStar(op.parent, None)  # pyrefly: ignore
     return {
         "aggregate": {
             "input": distinct,
             "groupingExpressions": [field_ref(i) for i in range(len(groups))],
             "groupings": ([{"expressionReferences": list(range(len(groups)))}] if groups else []),
-            "measures": [measure(x, ops.CountStar(op.parent, None))],  # pyrefly: ignore
+            "measures": [measure(Exprs({op.parent: len(groups)}), counted)],  # pyrefly: ignore
         }
     }
 

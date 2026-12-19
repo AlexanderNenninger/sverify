@@ -25,9 +25,9 @@ name. DuckDB's text reads the
 same in both modes (`engines/duckdb/facts/`, F1–F3): `/` divides as doubles,
 `//` divides integers, NULLs sort last, an integer literal has the narrowest
 type that holds it, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
-what the functions then do where DuckDB and the reference (#185, #209) differ:
+what the functions then do where DuckDB and the portable semantics (#185, #209) differ:
 
-* `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the reference gives a
+* `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the portable semantics gives a
   value (D54, as amended). A double `/` by a zero requires a nonzero divisor, as
   under the default semantics (D76, U-2026-11-29-d76-division-nonzero), where
   DuckDB gives `±inf`; `∞ / ∞` is NaN (`on_division_by_zero: IEEE`). The plan
@@ -38,14 +38,14 @@ what the functions then do where DuckDB and the reference (#185, #209) differ:
   means what DuckDB computes, NaN and ±inf included, on the inputs the
   precondition admits (`DuckFn.excepted`); the other rules are written by hand,
   pending generation.
-* `semantics="portable"` (`PORTABLE`): sverify's reference profile. A double `/`
+* `semantics="portable"` (`PORTABLE`): sverify's portable profile. A double `/`
   by zero raises (`ERROR`, decided on #185). A cast of a double or decimal
   to an integer is refused, with the spellings that mean the same under both
   semantics (`CAST(round(x) AS BIGINT)`): DuckDB's cast rounds and the
-  reference's (R9, decided on #209) truncates, and the lift refines the
+  portable profile's (R9, decided on #209) truncates, and the lift refines the
   dialect (D54). The written SQL is guarded where DuckDB differs.
 
-`docs/reference-semantics.md`, section "What the SQL lift reads", lists what
+`docs/portable-semantics.md`, section "What the SQL lift reads", lists what
 the lift reads and the refusals that name an exit. Anything else, unknown
 functions (`Anonymous`) included, raises `Unsupported` saying what.
 """

@@ -53,7 +53,7 @@
       ]
     },
     "verdict_profile": {
-      "description": "The profile the verdict is under, where it is not the reference's: under semantics duckdb, duckdb. Absent: the reference's. Null: the checker's answer named none, and the verdict is unproved. A native run cites only its own engine's.",
+      "description": "The profile the verdict is under, where it is not the portable profile's: under semantics duckdb, duckdb. Absent: the portable profile's. Null: the checker's answer named none, and the verdict is unproved. A native run cites only its own engine's.",
       "type": ["string", "null"],
       "examples": [
         "duckdb",
@@ -93,11 +93,11 @@
       "$ref": "#/$defs/lenses"
     },
     "deterministic": {
-      "description": "Whether every result the reference allows is one up to row order and up to the member of each class of doubles, -0.0 and 0.0 and every NaN (Report.deterministic, D48): no ties in an ORDER BY a window, an ordered aggregate or a LIMIT reads, no expression that tells the members of a picked class apart, and no other value the reference leaves open.",
+      "description": "Whether every result the portable semantics allows is one up to row order and up to the member of each class of doubles, -0.0 and 0.0 and every NaN (Report.deterministic, D48): no ties in an ORDER BY a window, an ordered aggregate or a LIMIT reads, no expression that tells the members of a picked class apart, and no other value the portable semantics leaves open.",
       "type": "boolean"
     },
     "deterministic_exact": {
-      "description": "Whether every result the reference allows is one up to row order, the member of each class of doubles included: deterministic with no class pick (ties.places is empty).",
+      "description": "Whether every result the portable semantics allows is one up to row order, the member of each class of doubles included: deterministic with no class pick (ties.places is empty).",
       "type": "boolean"
     },
     "class_places": {
@@ -324,7 +324,7 @@
       }
     },
     "dialect_differences": {
-      "description": "For SQL, where the reference reads the text differently from DuckDB: the construct (its category and the SQL as written), where it is, both readings, an example and the spellings that mean the same under both semantics.",
+      "description": "For SQL, where the portable semantics reads the text differently from DuckDB: the construct (its category and the SQL as written), where it is, both readings, an example and the spellings that mean the same under both semantics.",
       "type": "array",
       "items": {
         "type": "object",
@@ -343,7 +343,7 @@
       }
     },
     "fk_joins": {
-      "description": "The transformation's left joins on a foreign key: the table and column the left key comes from, the table and column the right side keeps every value of, and whether the contract declares the reference. The proofs read the declared ones as inner joins.",
+      "description": "The transformation's left joins on a foreign key: the table and column the left key comes from, the table and column the right side keeps every value of, and whether the contract declares the portable semantics. The proofs read the declared ones as inner joins.",
       "type": "array",
       "items": {
         "type": "array",
@@ -414,7 +414,7 @@
       }
     },
     "transfer": {
-      "description": "Under semantics=\"substrait\", the options where the reference's proof does not carry over; null under the other profiles.",
+      "description": "Under semantics=\"substrait\", the options where the portable profile's proof does not carry over; null under the other profiles.",
       "type": [
         "array",
         "null"
@@ -461,7 +461,7 @@
       }
     },
     "sequence_determined": {
-      "description": "Every result the reference allows is its result row by row (check_sequence_determined_sound): deterministic, and the result comes out of a sort whose columns contain a key of its input.",
+      "description": "Every result the portable semantics allows is its result row by row (check_sequence_determined_sound): deterministic, and the result comes out of a sort whose columns contain a key of its input.",
       "type": "boolean"
     },
     "sorted": {
@@ -559,16 +559,27 @@
                   ]
                 },
                 "open_measure": {
-                  "description": "With ruleId open_measure: why the proof covers one result of the plan's open measures (QUANTILE_CONT, a black box) and not every result the reference allows, one clause per measure.",
+                  "description": "With ruleId open_measure: why the proof covers one result of the plan's open measures (QUANTILE_CONT, a black box) and not every result the portable semantics allows, one clause per measure.",
                   "type": "string"
                 },
                 "allowed": {
-                  "description": "Proved on every result the reference allows, whichever values the plan's open measures take. Absent: false.",
+                  "description": "Proved on every result the portable semantics allows, whichever values the plan's open measures take. Absent: false.",
                   "type": "boolean"
                 },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
                   "type": "boolean"
+                },
+                "robust": {
+                  "description": "Proved on every value an engine's doubles may take within the plan's bound (Postcondition.robust). Absent: false.",
+                  "type": "boolean"
+                },
+                "robust_on": {
+                  "description": "With robust: the engines where it is a theorem (Postcondition.robust_on).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "ignores": {
                   "type": "array",
@@ -954,6 +965,30 @@
         }
       }
     },
+    "within": {
+      "description": "A tolerance on doubles (sv.within): two values are equal within any one of the bounds given.",
+      "type": "object",
+      "properties": {
+        "abs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rel": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ulps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
     "lenses": {
       "description": "What the result's consumer can tell apart (sv.equivalent): its text and its components; a tolerance on doubles is {abs, rel, ulps}.",
       "type": "object",
@@ -965,6 +1000,10 @@
         "text": {
           "type": "string"
         },
+        "bound": {
+          "description": "Under floats=plan, the plan's bound as a tolerance (Lenses.bound), which equal() reads; no component, since equal lenses may differ in it. Absent where the report knows none.",
+          "$ref": "#/$defs/within"
+        },
         "components": {
           "type": "object",
           "properties": {
@@ -974,27 +1013,7 @@
                   "type": "string"
                 },
                 {
-                  "type": "object",
-                  "properties": {
-                    "abs": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "rel": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "ulps": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/$defs/within"
                 }
               ]
             }

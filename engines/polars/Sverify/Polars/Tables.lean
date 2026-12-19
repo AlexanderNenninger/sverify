@@ -208,7 +208,7 @@ def Profile.polars.obs : ObsTable := [
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan"
       ["polars-var-std-streaming", "polars-var-bound", "polars-var-pop-one-nan-2"] with
     rerun := some { floats := .within "plan" },
-    note := "Two-pass blocks of at most 128 values (CHUNK_SIZE in crates/polars-compute/src/moment.rs, unchanged from py-2.1.0 to py-2.2.0, a hypothesis of the theorem), Welford's update and Schubert and Gertz's merge, over every partition of the values into blocks, every summation order and every merge tree, meet StatProps on finite values (FloatBounds.StdModel.core_var_polars, #1808; polars-var-bound fuzzes it); VAR and STDDEV of a NaN or an infinity are NaN on every path, the one-row streaming group_by included (polars-var-pop-one-nan-2), as the reference gives. Over a window the translation regroups each row's frame and aggregates its values the same way (`Windows.framewise`); Polars's own rolling and `over` variances are other algorithms (polars-rolling-var, polars-var-over)." }).proved
+    note := "Two-pass blocks of at most 128 values (CHUNK_SIZE in crates/polars-compute/src/moment.rs, unchanged from py-2.1.0 to py-2.2.0, a hypothesis of the theorem), Welford's update and Schubert and Gertz's merge, over every partition of the values into blocks, every summation order and every merge tree, meet StatProps on finite values (FloatBounds.StdModel.core_var_polars, #1808; polars-var-bound fuzzes it); VAR and STDDEV of a NaN or an infinity are NaN on every path, the one-row streaming group_by included (polars-var-pop-one-nan-2), as the portable semantics gives. Over a window the translation regroups each row's frame and aggregates its values the same way (`Windows.framewise`); Polars's own rolling and `over` variances are other algorithms (polars-rolling-var, polars-var-over)." }).proved
     "FloatBounds.StdModel.core_var_polars"),
   -- `lo + (hi - lo) · w`: with an infinite neighbour `hi - lo` is infinite and the
   -- result a NaN where `lo` is `-∞` and `+∞` where `hi - lo` overflows
@@ -229,10 +229,10 @@ def Profile.polars.obs : ObsTable := [
   -- decide, and Polars raises on `<` of lists (ruling 332).
   (some "list.order", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
     cls := .refused
-    note := "Polars orders a NULL element least (polars-list-order-2) and raises on `<` of lists; the reference's `<` gives NULL. Refused where a list or struct may hold a NULL element; a shim is after 1.0." }).tracking 2544),
+    note := "Polars orders a NULL element least (polars-list-order-2) and raises on `<` of lists; the portable profile's `<` gives NULL. Refused where a list or struct may hold a NULL element; a shim is after 1.0." }).tracking 2544),
   (some "agg.order", "list_null_order", ({ ObsRow.native ["polars-list-order-2"] with
     cls := .refused
-    note := "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the reference orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332)." }).tracking 2544),
+    note := "`min` and `max` of lists and structs order a NULL element least on Polars 2.2 (polars-list-order-2), where the portable semantics orders it greatest (`GREATEST`). Refused where a NULL element can decide, until a shim is proved (ruling 332)." }).tracking 2544),
   -- `min`/`max` of `-0.0` and `0.0`: either zero, up to one zero (`Polars.min_ignore_nan`).
   (some "agg.order", "zero_sign", ({ ObsRow.native
     ["polars-zero-order", "polars-min-max-zero"] with
@@ -255,7 +255,7 @@ def Profile.polars.obs : ObsTable := [
   -- key, a written argument. `Shim.null_order`: with it, Polars orders as
   -- `sortLe`.
   (none, "null_order", (ObsRow.shimmed "null_order"
-      "NULLs sorted as the reference sorts them" ["polars-null-order"]).proved "Shim.null_order"),
+      "NULLs sorted as the portable semantics sorts them" ["polars-null-order"]).proved "Shim.null_order"),
   (none, "clustered", (ObsRow.shimmed "sort on the keys"
       "sort on the keys" ["polars-clustered"]).tracking 2544),
   -- A streaming sort of a large input does not keep ties in input order.
@@ -277,14 +277,14 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["polars-cast-double-to-int"]).proved
     "Rel.polars_sound"),
-  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
-    precondition := "every divisor of a double division is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. The plan does not show a divisor's length (#3690), so the plan's bound is the reciprocal's, `rule_div_recip`, for every double division, IEEE division included (#3691); it is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
+    precondition := "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
+    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. Decided on #444: no exact-IEEE shim for `/`. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
   -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
   (some "fp.pow", "rounding", ({ ObsRow.approxWithin "plan" ["polars-ulp-arith", "polars-elem-rounding", "polars-ulp-libm"] with
-    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the reference's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
+    note := "A literal integer exponent from 2 to 9 is computed as n − 1 products, rounding after each: up to n − 1 ulp from libm's pow (polars-ulp-arith, 3.8 ulp seen). A plan does not show whether an exponent is such a literal, so the plan's bound adds 8 ulp plus the portable profile's 1 to every pow on Polars (Epsilon.opExtra, #3692). A bound tested, not proved." }).tracking 2544),
   -- `log10` and `log2` are `ln x / ln b` (polars-log-base), where the
   -- reference takes the platform's `libm`: within 2.1 ulp (polars-ulp-libm),
   -- which the plan's bound adds per call (`Epsilon.opExtra`). Tested, not
@@ -298,9 +298,9 @@ def Profile.polars.obs : ObsTable := [
   -- `semantics="polars"`, runs Polars's own `%` on the translated route
   -- (`Profile.polars_fmod`), the divisions by a scalar taking `/`'s class
   -- (polars-scalar-divisor).
-  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor"] with
+  (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor"] with
     cls := .refused
-    note := "`%` of doubles floors the quotient, so the reference's truncating `fmod` has no exact form on Polars: refused under the reference, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), and its `/` may take the reciprocal, which the plan does not show (#3690): refused there too (ruling 432)." }).tracking 2544),
+    note := "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause." }).tracking 2544),
   -- `x + 0.0`, `x - 0.0` and `0.0 - x` take the literal kernel's shortcut in a morsel of two
   -- rows or more (polars-zero-sign-streaming, polars-zero-add): a zero result is a member of
   -- the class of IEEE's, which morsels pick, so not a function of the inputs (ruling 300),
@@ -324,7 +324,7 @@ def Profile.polars.obs : ObsTable := [
   (none, "case_sensitivity", (ObsRow.native ["polars-match-functions"]).proved "Lowering.polars_exact"),
   -- `substring` from Polars's `str.slice`, code points from 0 (ruling 286 B).
   (some "str.sub", "string_positions", (ObsRow.shimmed "substring from the slice"
-      "substring positions rewritten as the reference reads them" ["polars-substring"]).proved
+      "substring positions rewritten as the portable semantics reads them" ["polars-substring"]).proved
     "Polars.substrWrap_agree"),
   -- `strpos` from the split, without `str.find`'s 0-based positions (ruling 286, ruling 332).
   (some "str.match", "string_positions", (ObsRow.shimmed "strpos from the split"

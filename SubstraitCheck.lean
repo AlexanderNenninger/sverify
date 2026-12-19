@@ -26,7 +26,7 @@ changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
 starts reading a new key or row of it, or when the plans the checker writes
 change (a shim added or dropped), so that a stale build fails with a clear
 message instead of a `KeyError` or a plan its writers misread (#3843). -/
-def protocol : Nat := 5
+def protocol : Nat := 6
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -685,6 +685,12 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
             (K.windows R.cat) R.tableKinds).getD Lean.Json.null)
       else base
+    -- The precondition entries the plan to run reads, only where the request
+    -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
+    let base := match (j.getObjValAs? (Array Lean.Json) "rewrite_reads").toOption with
+      | some ds => base.setObjVal! "run_plan_reads"
+          (Lean.toJson (R.rewriteReads (ds.toList.map ContractCheck.Request.PreEntry.ofJson?)))
+      | none => base
     match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep => profileMeaning R K e.table e.name rep) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
@@ -825,12 +831,12 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     help := "split a plan for evaluation on shards, or say why not (exit 5)", run := shard },
   planMode "--dependencies" .check "the options the plan meets and the transfer check (#444)"
     fun plan => do IO.println (plan.root.dependenciesJson es).compress; return 0,
-  planMode "--outcomes" .diagnostics "per VALUES row, the reference's value or error (#242)"
+  planMode "--outcomes" .diagnostics "per VALUES row, the portable profile's value or error (#242)"
     (outcomes Profile.reference),
   -- Internal stopgap; converges to `semantics="duckdb"` (#1288).
   planMode "--outcomes-duckdb-stopgap" .diagnostics "--outcomes under DuckDB's profile (internal)"
     (outcomes (Profile.duckdb {})),
-  planMode "--raises" .diagnostics "the first error the reference raises in the plan" raises,
+  planMode "--raises" .diagnostics "the first error the portable semantics raises in the plan" raises,
   planMode "--assumed" .diagnostics "the first assumed issue the plan runs into (#2018)"
     (assumed false),
   planMode "--may-raise" .diagnostics
@@ -996,9 +1002,9 @@ def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
        ("name", Lean.toJson i.name), ("rule", Lean.toJson i.rule)]).toArray).compress ++ "\n",
    prints "--options" .tables "the options, profiles' choices and observations, as JSON (#444)"
      fun _ => (tablesJson es).compress ++ "\n",
-   prints "--realizability" .tables "per engine, the reference's obligations, as JSON (#444)"
+   prints "--realizability" .tables "per engine, the portable profile's obligations, as JSON (#444)"
      fun _ => (realizabilityJson entries).compress ++ "\n",
-   prints "--profile-diff" .tables "where Substrait's choices and the reference's differ (#444)"
+   prints "--profile-diff" .tables "where Substrait's choices and the portable profile's differ (#444)"
      fun _ => substraitDiffJson.compress ++ "\n"]
 
 /-- `--help`'s page, from the flags' own lines. -/
@@ -1011,7 +1017,7 @@ def helpPage (modes : List (Flag (String → IO UInt32))) (cmds : List (Flag (Un
   let group := fun (g : Group) =>
     s!"{g.title}:\n" ++ "\n".intercalate ((rows.filter (·.1 == g)).map fun (_, u, h) => line u h)
   "substrait-check: Sverify's Lean checker. It parses a Substrait JSON plan, checks\n" ++
-  "it and evaluates it under the reference semantics, and answers sverify's requests.\n\n" ++
+  "it and evaluates it under the portable semantics, and answers sverify's requests.\n\n" ++
   "usage: substrait-check [MODE] <plan.json>\n" ++
   "       substrait-check COMMAND\n\n" ++
   "\n\n".intercalate ([Group.check, .diagnostics, .serve, .tables].map group) ++ "\n\n" ++

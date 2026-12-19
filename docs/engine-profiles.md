@@ -1,6 +1,6 @@
-# Engine profiles: the reference semantics and the engines
+# Engine profiles: the portable semantics and the engines
 
-Sverify proves a plan under the reference profile, and an engine runs the
+Sverify proves a plan under the portable profile, and an engine runs the
 plan. This note sums up how the two relate: the design, and what the Lean
 theorems prove today. The evidence for each engine is in
 [`engines/<engine>/facts/`](../engines/).
@@ -9,25 +9,25 @@ core, its profiles and the engines that run them.
 [Which plans run on an engine](core-semantics.md#which-plans-run-on-an-engine)
 gives the classes of an engine's functions and which plans each engine runs.
 
-## Reference profile
+## Portable profile
 
 `verify` proves facts about `Rel.eval`, the core evaluated under the
-reference profile ([Terminology](core-semantics.md#terminology)). The
-reference profile models no engine, DuckDB included.
-[The reference semantics](reference-semantics.md) holds its principles, its
+portable profile ([Terminology](core-semantics.md#terminology)). The
+portable profile models no engine, DuckDB included.
+[The portable semantics](portable-semantics.md) holds its principles, its
 decided defaults and every row of its behaviour, with its status on `main`.
 
 An engine runs a plan correctly when, on every input, it gives a result the
-reference allows or raises only where the reference may raise
-([engine correctness](reference-semantics.md#allowed-results)). Resource errors,
+portable semantics allows or raises only where the portable semantics may raise
+([engine correctness](portable-semantics.md#allowed-results)). Resource errors,
 such as running out of memory, are excluded. Today the Lean theorems prove
 partial correctness: the engine gives `Rel.eval`'s rows or an error
 (`Rel.duckdb_shim_sound`, below). For a plan proved to never raise, the two
 agree (`Rel.duckdb_sound`).
 
-The reference also makes a size hypothesis. Integers have their declared
-widths, and so do lengths, positions and ranks. The reference assumes the
-bounds of [Overrides](reference-semantics.md#overrides) on strings, windows
+The portable semantics also makes a size hypothesis. Integers have their declared
+widths, and so do lengths, positions and ranks. The portable semantics assumes the
+bounds of [Overrides](portable-semantics.md#overrides) on strings, windows
 and aggregates, which every engine's memory guarantees. The hypothesis is
 trusted and stated where it is used:
 
@@ -45,14 +45,14 @@ sverify infers.
 ## What an engine profile holds
 
 An engine profile states what the engine computes, from its facts. It is a
-sibling of the reference profile, and neither refines the other
+sibling of the portable profile, and neither refines the other
 ([Terminology](core-semantics.md#terminology)). Two profiles state the
-reference's value in places: `Profile.polars` on Polars's error side
+portable profile's value in places: `Profile.polars` on Polars's error side
 ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical), [Polars as a profile](#polars-as-a-profile)), and `Profile.duckdb` on
 decimals, where it states the SQL sverify writes (ruling 185,
 [Decimals](#decimals)). The engine's row of
 [the realizability table](core-semantics.md#the-realizability-table) records
-where it differs from the reference:
+where it differs from the portable semantics:
 
 - the options the engine implements natively, and those that need a shim;
 - its settings, such as DuckDB's `error_on_division_by_zero`;
@@ -60,8 +60,8 @@ where it differs from the reference:
 - its frontend quirks.
 
 The translation compensates for those differences. The translation writes each function
-in a form the engine evaluates to the reference result, or refuses the
-function where no shim exists. Where the reference raises (overflow, NaN
+in a form the engine evaluates to the portable profile's result, or refuses the
+function where no shim exists. Where the portable semantics raises (overflow, NaN
 creation, a domain error), a plan proved to never raise needs no shim. It
 needs only the guard of a precondition checked on the data
 ([What strictness buys](core-semantics.md#what-strictness-buys)).
@@ -84,11 +84,11 @@ which are in the 1.x promise. The [realizability table](realizability.md)
 gives each engine's class on every option, its shims and the theorem that
 its run is sound. DuckDB, Polars and Spark each have a profile, and their
 runs are proved sound under a side condition: on a plan and catalog that meet
-it, the run gives a result the reference allows (`Engine.Sound`, in
+it, the run gives a result the portable semantics allows (`Engine.Sound`, in
 [Sound.lean](../engines/Sverify/Engines/Sound.lean);
 `Engine.duckdb_sound` under `Engine.NoRaiseSide`, `Engine.polars_sound`,
 `Engine.spark_sound`). Partial correctness, without a side condition, is
-`Rel.duckdb_shim_sound` for DuckDB ([Reference profile](#reference-profile)),
+`Rel.duckdb_shim_sound` for DuckDB ([Portable profile](#portable-profile)),
 `Rel.polars_sound_or_raises` for Polars and `Rel.spark_sound_or_raises` for
 Spark.
 
@@ -97,7 +97,7 @@ Sverify reads SQL strings through SQLGlot and its own lift
 `sv.sql(query, semantics="duckdb" | "portable")`. The lift's two profiles
 are generated Lean modules, `engines/duckdb/Sverify/DuckDB/Lift/Duckdb` and
 `Reference`. The second is read under `semantics="portable"` and lifts to
-Lean's reference profile. DuckDB is the default oracle.
+Lean's portable profile. DuckDB is the default oracle.
 
 <a id="profiles-and-shims-in-lean-185-first-slice"></a>
 
@@ -111,13 +111,13 @@ Lean's reference profile. DuckDB is the default oracle.
   runs on every element.
 - `Profile.reference` raises exactly where `Safety.lean` reports an error.
   Evaluating under it is `eval`, raising the first error `issues` reports
-  (`Expr.evalP_reference`). So the reference is one profile among others.
+  (`Expr.evalP_reference`). So the portable semantics is one profile among others.
 - `Profile.duckdb s` states what DuckDB 2.0 computes under the settings
   `s`, as probed (`python -m sverify_dev.probe`,
   `engines/duckdb/replay/probes.json`, FACTS R15). Lean states DuckDB's own
   values where the probes found a difference (`duckBin`, `duckUn`). Where
   they found none, or a function was not probed, DuckDB is trusted to
-  compute the reference's value. With `ieee_floating_point_ops` on (the default), DuckDB
+  compute the portable profile's value. With `ieee_floating_point_ops` on (the default), DuckDB
   differs in these ways:
   - operations on doubles that have no value give NaN (`∞ - ∞`, `0 · ∞`,
     `∞ / ∞`, `sqrt(-1)`);
@@ -134,7 +134,7 @@ Lean's reference profile. DuckDB is the default oracle.
 ### Generated shims
 
 The shims are generated. A shim rewrites an expression into one that DuckDB
-evaluates to the reference's outcome. Its guards are two functions of the
+evaluates to the portable profile's outcome. Its guards are two functions of the
 model:
 
 - `UnFn.raise` is always an error (`Issue.raised`), DuckDB's `error()`;
@@ -146,7 +146,7 @@ So a shimmed plan is an ordinary plan, written and run like any other.
 metaprogram that `poe regen-lowering` runs. It works per construct: each
 constructor of `UnFn` and `BinFn`, with the signature and options as its
 parameters. For each construct it first tries to prove the engine's function
-equal to the reference's. Where that fails, it searches for a guarded
+equal to the portable profile's. Where that fails, it searches for a guarded
 template, `CASE WHEN g THEN error() ELSE f(x, y) END`, or a constant in
 place of `error()`. The guard `g` is built from NULL tests and comparisons
 with constants.
@@ -160,13 +160,13 @@ no entry shows as `missing` in the coverage report
 
 `overflow` = `SATURATE` is `UnFn.fit`, which DuckDB has no function for. It
 gets a `CASE` clamping to the width's bounds, which the search finds among
-`CASE` chains over constants the reference gives. Two kinds of construct are
+`CASE` chains over constants the portable semantics gives. Two kinds of construct are
 beyond the search and have hand-written schemas
 (`LoweringSearch.duckdbSchemas`):
 
 - `SILENT`'s wrap-around, `((x + 2^(w-1)) % 2^w + 2^w) % 2^w - 2^(w-1)` in
   128-bit arithmetic;
-- the guards for DuckDB's IEEE operations, which copy the reference's error
+- the guards for DuckDB's IEEE operations, which copy the portable profile's error
   conditions atom for atom: `nanCase` for `+ - * / % ^` of doubles (with the
   zero divisor for `/` and `%`), `FMath.inDomain` for the elementary
   functions, `0` for `MIN % -1`, and a range check for `>>`.
@@ -207,19 +207,19 @@ guards in DuckDB's SQL are the proved ones.
 
 `engines/Sverify/Engines/Lowering.lean` proves once that lowering with any
 such table is correct. Under the engine's profile, the lowered expression
-has the reference's outcome, the same value or an error
+has the portable profile's outcome, the same value or an error
 (`Lowering.lower_correct`). `Lowering.lowerRel_sound` states the same for
 plans, by `Rel.evalI_mapExprs`.
 
 A template's guards are its outer chain of `CASE WHEN c THEN error(m)`,
-where `m` is the reference issue's name. A writer may drop the guards of
+where `m` is the portable semantics issue's name. A writer may drop the guards of
 issues a plan never meets (`Lowering.lowerWith`). Suppose each dropped guard
 always evaluates and fires only at its own issue (`Lowering.GuardsFor`).
 Then the run is `Rel.eval`'s or raises, on every catalog
 (`Lowering.lowerRelWith_sound`). `Lowering.lowerRelWith_mayIssues_sound`
 takes the issues to drop from `Rel.mayIssues`, as `Rel.guardFree_sound`
 does. The kept guards need no new proof, since the template with all its
-guards has the reference's outcome.
+guards has the portable profile's outcome.
 
 DuckDB's generated guards are proved exact (`duckdbOn.guardsFor_none`, in
 `engines/duckdb/Sverify/DuckDB/LoweringOn/Guards.lean`). So
@@ -272,14 +272,14 @@ computed when the entries are generated, and no theorem covers that reading.
 ### What is proved for DuckDB
 
 A plan that `verify` proves error-free from its contract needs no shim.
-DuckDB raises on two functions where the reference gives a value,
+DuckDB raises on two functions where the portable semantics gives a value,
 `MIN % -1` and `<<`. The SQL printer writes these, and a double cast to an
 integer, through their entries in DuckDB's lowering, with or without guards.
 `Profile.duckdbWritten` is DuckDB's functions as the printer writes them:
 `Profile.duckdb`'s, with those three through their lowering entries. The
 generator proves the entries exact (`Lowering.duckdb_allExact`), so
-`Profile.duckdbWritten`, with IEEE operations on, agrees with the reference
-wherever the reference does not raise (`Profile.duckdbWritten_faithful`), and
+`Profile.duckdbWritten`, with IEEE operations on, agrees with the portable semantics
+wherever the portable semantics does not raise (`Profile.duckdbWritten_faithful`), and
 the printer is trusted only as for every lowered template. Guard elimination
 (`Rel.guardFree_sound`) then gives `Rel.duckdb_sound`. On every catalog that
 meets the preconditions, the plan evaluated with DuckDB's functions gives
@@ -287,7 +287,7 @@ meets the preconditions, the plan evaluated with DuckDB's functions gives
 
 Partial correctness covers a plan that may raise, such as one with an
 overflow check or a division. Every lowered expression, run with DuckDB's
-functions, gives the reference's value on every row where it does not raise
+functions, gives the portable profile's value on every row where it does not raise
 (`Lowering.duckdb_exact`). `Rel.duckdb_shim_sound` lifts this to plans
 (`Lowering.lowerRel`): unless an expression raises on a row it is evaluated
 on, DuckDB gives `Rel.eval`'s rows. So DuckDB returns the rows a contract is
@@ -316,13 +316,13 @@ Each profile refines the loose core of
 
 <a id="the-polars-example"></a>
 
-### Where Polars differs from the reference
+### Where Polars differs from the portable semantics
 
 Polars 2.2.0's characterization
-([Polars's facts](../engines/polars/facts/README.md)) lists where Polars differs from the reference. The differences fall into three kinds.
+([Polars's facts](../engines/polars/facts/README.md)) lists where Polars differs from the portable semantics. The differences fall into three kinds.
 
 On the error side, 15 differences need no shim for a proved plan. The
-reference raises on each, so a proved plan never reaches Polars's behaviour:
+portable semantics raises on each, so a proved plan never reaches Polars's behaviour:
 
 - integer `overflow` of `+ - ×`, negate and `**` (wraps,
   [int-arith](../engines/polars/facts/polars-int-arith.json)),
@@ -386,19 +386,19 @@ The others are shims with a cost:
 Some options stay open, native or `observed`:
 
 - `tie_pick` and `tie_order`: Polars picks deterministically, which the
-  reference allows;
+  portable semantics allows;
 - `sum_order` and `stat_algo`: `observed` within `ε`;
 - `log10` and `log2`, an ulp off
   ([log-base](../engines/polars/facts/polars-log-base.json)).
 
 Some functions are refused. The shifts, `ntile`, `percent_rank`, `cume_dist`
 and seven string functions have no Polars expression. `<`, `min` and `max`
-of lists raise in Polars where the reference does not, and the reference's
+of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
-value the reference chose.
+value the portable semantics chose.
 
 `engines/polars/Sverify/Polars/Shims.lean` proves each shim of
 `engines/polars/src/sverify_polars/shims.py` once, as `Polars.<name>`. The
@@ -408,7 +408,7 @@ proofs cover:
 
 - the value shims:
   - `sum_empty_null`: NULL for no values;
-  - `avg_int_declared`: the reference's truncated mean, which its clamp
+  - `avg_int_declared`: the portable profile's truncated mean, which its clamp
     leaves (`Shim.avg_trunc`, shared with Spark's `int_avg_decimal`);
   - `round_half_away`: `roundMag`;
   - `null_order`: the key order `sortLe`;
@@ -416,12 +416,12 @@ proofs cover:
     preorder is;
 - the guards `int_overflows`, `div_overflows`, `zero_divisor`,
   `sum_leaves_i64`, `sum_makes_nan`, `makes_infinite` and
-  `agg_makes_infinite`. On the values the reference computes, each flags
-  exactly the rows or groups where the reference's issue is, so a guard
+  `agg_makes_infinite`. On the values the portable semantics computes, each flags
+  exactly the rows or groups where the portable profile's issue is, so a guard
   refuses exactly the batches the precondition rules out. Polars sums a
   double `SUM` in its own order (`sum_order`), so on Polars
   `agg_makes_infinite` flags the groups whose own sum overflows. These
-  differ from the reference's only at the edge, where one order's rounding
+  differ from the portable profile's only at the edge, where one order's rounding
   overflows and another's does not.
 
 `engines/polars/Sverify/Polars/Engine.lean` proves the error side.
@@ -448,14 +448,14 @@ plan's meaning under the engine's profile as `Report.meaning`
 ([#2545](https://github.com/AlexanderNenninger/sverify/issues/2545)).
 Under `semantics="duckdb"` that verdict is the report's own, since the run on
 DuckDB is native. There, a postcondition is unproved, with the reason
-`profile_open`, when the reference proves it and DuckDB's profile leaves it
+`profile_open`, when the portable semantics proves it and DuckDB's profile leaves it
 open or sets it to another value
 ([#3086](https://github.com/AlexanderNenninger/sverify/issues/3086),
 [#3175](https://github.com/AlexanderNenninger/sverify/issues/3175)). The
-proof under the reference carries over when every option the plan reads is
+proof under the portable semantics carries over when every option the plan reads is
 of one of two kinds:
 
-- transferred: the engine's table allows only what the reference allows
+- transferred: the engine's table allows only what the portable semantics allows
   there (`transferB`);
 - unreached: the engine's value at the option never matters for this plan.
   The basis says why:
@@ -479,7 +479,7 @@ PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's
-table allows is one the reference allows (`Rel.allowed_of_basis` and
+table allows is one the portable semantics allows (`Rel.allowed_of_basis` and
 `contract_sound_profile`,
 [ProfileReportCases.lean](../engines/Sverify/Engines/ProfileReportCases.lean)).
 An option with no basis leaves the postconditions unproved under the
@@ -499,15 +499,15 @@ sum_order, nan_creation, float_overflow allow more`.
 The profile's verdict carries over the portable one. So a verdict of not
 proved with no option open repeats a portable failure. For example,
 `ensures=[_.odd >= 0]` of `x % 2` under `semantics="spark"` gives
-`under spark's own profile: not proved`, because the reference's `%`
-truncates. The report's counterexample, `x = -1`, is the reference's.
+`under spark's own profile: not proved`, because the portable profile's `%`
+truncates. The report's counterexample, `x = -1`, is the portable profile's.
 
 The engine's table may also leave an option open at a function group,
 with no basis, and the engine's model then allows any value at every call of
 the group. The
 checker's `--realizability` lists these pairs per engine as `any_value`.
 For such a call, the line adds that the call is proved for the lowered run,
-which takes the reference's translation, and is any value under the
+which takes the portable profile's translation, and is any value under the
 engine's own profile. Polars's `x / 3.0` at `rounding` is one such call.
 
 Until the engine runs its own semantics natively, the rest of the report
@@ -521,7 +521,7 @@ is the profile `semantics="polars"` verifies under, and the one
 `--contract` takes with `"profile": "polars"`. It is an evaluable `Profile`,
 as `Profile.duckdb` is. It takes Polars's own value at `division_type`,
 `decimal_rescale` and `float_overflow`. On the error side it raises, as the
-reference does, where Polars wraps, gives NULL or gives NaN ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)). What
+portable semantics does, where Polars wraps, gives NULL or gives NaN ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)). What
 Polars computes there is recorded in its choice table,
 `Profile.polars.table`
 ([Polars/Tables.lean](../engines/polars/Sverify/Polars/Tables.lean)), and
@@ -533,26 +533,26 @@ Polars computes there is recorded in its choice table,
 - The rest of the report is the portable route's verdict. The plan runs on
   Polars by that route, which is the translated route.
 
-The verdict under the profile is the reference's proof carried over
+The verdict under the profile is the portable profile's proof carried over
 ([A verdict under the engine's profile](#a-verdict-under-the-engines-profile)).
 
 | Option | `Profile.polars` | Polars 2.2.0 | Why |
 |---|---|---|---|
 | `division_type` (integer `//`, `%`) | `FLOOR` | `FLOOR` ([int-divide](../engines/polars/facts/polars-int-divide.json), [int-modulus](../engines/polars/facts/polars-int-modulus.json)) | Polars's own value, so a native route would need no shim |
 | `float_overflow` | `INFINITY`, with no precondition | `INFINITY` ([double-arith](../engines/polars/facts/polars-double-arith.json)) | as under DuckDB's profile |
-| `overflow` (integers) | `ERROR` | `SILENT` ([int-arith](../engines/polars/facts/polars-int-arith.json)) | the reference's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)): a plan proved under the profile never wraps, so Polars's wrap needs no shim |
-| `on_division_by_zero` (integers) | `ERROR` | `NULL` ([int-divide](../engines/polars/facts/polars-int-divide.json), [int-modulus](../engines/polars/facts/polars-int-modulus.json)) | the reference's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)), as for `overflow` |
-| `nan_creation`, `on_domain_error` | `ERROR` | `NAN` ([double-arith](../engines/polars/facts/polars-double-arith.json), [math-domain](../engines/polars/facts/polars-math-domain.json)) | the reference's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)), as for `overflow` |
-| `decimal_rescale` (a double to a decimal) | `TIE_TO_EVEN` on the product `x · 10ˢ` (`Polars.ftodEvenT`) | the same ([decimal-casts](../engines/polars/facts/polars-decimal-casts.json)) | Polars's own value; the translation writes the reference's half away from zero (`double_to_decimal`), and the lowering refuses the cast (ruling 278) |
-| `decimal_rescale` (a decimal to a smaller scale) | `TIE_TO_EVEN` (`Polars.droundEvenT`) | the same ([decimal-casts](../engines/polars/facts/polars-decimal-casts.json)) | Polars's own value; the translation writes the reference's half away from zero (`decimal_round_half_away`), and so does the lowering, from Polars's truncation (`Polars.droundEntry`, ruling 278's addendum, [#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)) |
-| every other option | the reference's | the table above | the translation keeps its written arguments and shims there |
+| `overflow` (integers) | `ERROR` | `SILENT` ([int-arith](../engines/polars/facts/polars-int-arith.json)) | the portable profile's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)): a plan proved under the profile never wraps, so Polars's wrap needs no shim |
+| `on_division_by_zero` (integers) | `ERROR` | `NULL` ([int-divide](../engines/polars/facts/polars-int-divide.json), [int-modulus](../engines/polars/facts/polars-int-modulus.json)) | the portable profile's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)), as for `overflow` |
+| `nan_creation`, `on_domain_error` | `ERROR` | `NAN` ([double-arith](../engines/polars/facts/polars-double-arith.json), [math-domain](../engines/polars/facts/polars-math-domain.json)) | the portable profile's value ([D21](decisions.md#d21-tighten-the-reference-where-it-stays-practical)), as for `overflow` |
+| `decimal_rescale` (a double to a decimal) | `TIE_TO_EVEN` on the product `x · 10ˢ` (`Polars.ftodEvenT`) | the same ([decimal-casts](../engines/polars/facts/polars-decimal-casts.json)) | Polars's own value; the translation writes the portable profile's half away from zero (`double_to_decimal`), and the lowering refuses the cast (ruling 278) |
+| `decimal_rescale` (a decimal to a smaller scale) | `TIE_TO_EVEN` (`Polars.droundEvenT`) | the same ([decimal-casts](../engines/polars/facts/polars-decimal-casts.json)) | Polars's own value; the translation writes the portable profile's half away from zero (`decimal_round_half_away`), and so does the lowering, from Polars's truncation (`Polars.droundEntry`, ruling 278's addendum, [#2566](https://github.com/AlexanderNenninger/sverify/issues/2566)) |
+| every other option | the portable profile's | the table above | the translation keeps its written arguments and shims there |
 
 A plan states the choice. Under `semantics="polars"`, the Ibis producer
 writes integer `//` and `%` as `divide` and `modulus` with
 `division_type: FLOOR`. The parser reads them as `Expr.floorDivOf` and
-`Expr.floorModOf`, templates in the reference's truncating operations.
+`Expr.floorModOf`, templates in the portable profile's truncating operations.
 On 64-bit operands `Expr.floorDivOf` overflows only at `MIN // -1`, where
-the reference raises, and `Expr.floorModOf` cannot overflow. `Write` writes them back as the
+the portable semantics raises, and `Expr.floorModOf` cannot overflow. `Write` writes them back as the
 calls, so the checker needs no profile of its own: it checks the plan the
 parser reads, and the report says `"profile": "polars"`. Lean proves:
 
@@ -562,7 +562,7 @@ parser reads, and the report says `"profile": "polars"`. Lean proves:
   `Polars/Profile.lean`. A zero divisor raises
   (`Profile.polars_zero_divisor`).
 - Evaluating an expression under `Profile.polars` is evaluating its
-  elaboration under the reference, with each `//` and `%` replaced by its
+  elaboration under the portable semantics, with each `//` and `%` replaced by its
   template (`Polars.elaborate_eq`). So a contract proved of the parsed plan
   holds of the plan under `Profile.polars`.
 - `Allowed_polars ⊆ Allowed_core`, from the choices table
@@ -582,8 +582,8 @@ translated route writes the plan for DuckDB, Spark and Snowflake too. The
 `transfer` route, which would run the plan under DuckDB's own profile, is
 refused: DuckDB's choices are not within Polars's at `division_type`. The re-check
 route also targets the profile. `--contract` with `"profile": "polars"`
-proves the reference plan again, with its unstated `//` and `%` as the
-reference's `TRUNCATE`, which the translation shims.
+proves the portable semantics plan again, with its unstated `//` and `%` as the
+portable profile's `TRUNCATE`, which the translation shims.
 
 Two things are tested and trusted. First, Polars computes `Polars.floorDiv`
 and `Polars.floorMod`; `engines/polars/tests/test_polars_profile.py` runs them
@@ -593,7 +593,7 @@ translation writes the stated calls as Polars's operators.
 ### Spark as a profile
 
 `Profile.spark` ([Spark/Profile.lean](../engines/spark/Sverify/Spark/Profile.lean)) is
-what Spark computes, from its facts. It is the reference's functions with
+what Spark computes, from its facts. It is the portable profile's functions with
 Spark's own values where they differ (`sparkBin`, `sparkUn`), built as
 DuckDB's profile is. `Engine.spark` runs them where they do not raise. Each
 value of Spark's own is in the scope of an option Spark's table allows
@@ -606,17 +606,17 @@ value of Spark's own is in the scope of an option Spark's table allows
 | Option | `Profile.spark` | Spark 4.3.0, ANSI | Why |
 |---|---|---|---|
 | `float_overflow` | `INFINITY`, with no precondition | `INFINITY` ([double-arith](../engines/spark/facts/spark-double-arith.json)) | as under DuckDB's and Polars's profiles |
-| `overflow`, `on_division_by_zero` | `ERROR` | `ERROR` ([int-arith](../engines/spark/facts/spark-int-arith.json), [int-divide](../engines/spark/facts/spark-int-divide.json)) | native: ANSI raises where the reference raises |
-| `nan_creation`, `on_domain_error` | `NAN`, NULL for a logarithm of `x ≤ 0` | the same ([math-domain](../engines/spark/facts/spark-math-domain.json)) | the reference raises there, so a proved plan never reaches them |
-| `avg_int_result` | the reference's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal`, proved as `Shim.avg_trunc` |
-| `null_order` | the reference's | first for an ascending key ([null-order](../engines/spark/facts/spark-null-order.json)) | shim `null_order`, a written argument |
+| `overflow`, `on_division_by_zero` | `ERROR` | `ERROR` ([int-arith](../engines/spark/facts/spark-int-arith.json), [int-divide](../engines/spark/facts/spark-int-divide.json)) | native: ANSI raises where the portable semantics raises |
+| `nan_creation`, `on_domain_error` | `NAN`, NULL for a logarithm of `x ≤ 0` | the same ([math-domain](../engines/spark/facts/spark-math-domain.json)) | the portable semantics raises there, so a proved plan never reaches them |
+| `avg_int_result` | the portable profile's | `FP64` ([avg-int](../engines/spark/facts/spark-avg-int.json)) | shim `int_avg_decimal`, proved as `Shim.avg_trunc` |
+| `null_order` | the portable profile's | first for an ascending key ([null-order](../engines/spark/facts/spark-null-order.json)) | shim `null_order`, a written argument |
 | `decimal_rescale` (a double to a decimal) | unstated (`Spark.doubleToDecimal`, ruling 414) | the double's shortest decimal text, half up ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json)) | loose: no tie mode of the product. The generated lowering has no entry for the cast (ruling 278), so `Engine.spark_sound` doesn't cover a plan with it; the writer writes it as `round(x · 10ˢ)` (`decimal_cast`, below) |
-| every other option | the reference's | the table | native, or the writer's shims |
+| every other option | the portable profile's | the table | native, or the writer's shims |
 
 Spark runs the plan its generated lowering writes (`Lowering.spark`), so a
-plan the reference proves runs on Spark (`Engine.spark_sound`). Spark does
+plan the portable semantics proves runs on Spark (`Engine.spark_sound`). Spark does
 not run its own semantics natively yet, so a `"profile": "spark"` request
-gets the reference's report, labelled `"reference"`, and the verdict under
+gets the portable profile's report, labelled `"reference"`, and the verdict under
 Spark's profile as its `"meaning"`
 ([A verdict under the engine's profile](#a-verdict-under-the-engines-profile)).
 
@@ -644,7 +644,7 @@ in the files linked at each item:
   hypothesis gives that bound for every aggregate
   (`Spark.partial_sums_fit_small`).
 - `Shim.avg_trunc`, `Shim.null_order`: the other shims give
-  the reference's value, by the lemmas Polars's shims share
+  the portable profile's value, by the lemmas Polars's shims share
   ([Shims.lean](../engines/Sverify/Engines/Shims.lean)).
 - `Rel.spark_sound` and `Rel.spark_sound_or_raises`
   ([Spark/Engine.lean](../engines/spark/Sverify/Spark/Engine.lean)). Spark
@@ -655,7 +655,7 @@ in the files linked at each item:
   `Rel.polars_sound` holds for Polars, and for any plan, every guard kept,
   where Spark does not raise (ruling 277). Spark's own values on the error
   side (NaN, a `date_add` wrapped past 2³¹ days, SP-2) are where the
-  reference raises. The NaN values are rows of `Profile.spark.table`, and
+  portable semantics raises. The NaN values are rows of `Profile.spark.table`, and
   the wrap is `sparkBin`'s `date_add` arm, within the table through the
   uncharacterized `date_range` option.
 - `Spark.decimal_negate_sub`. Spark's `-x` and `abs` round a decimal past
@@ -666,14 +666,14 @@ in the files linked at each item:
 - `Rel.allowed_spark_core`: `Allowed_spark ⊆ Allowed_core`
   ([Spark/Tables.lean](../engines/spark/Sverify/Spark/Tables.lean)).
 
-Decimals run on Spark at the reference's types, which are Spark's own up to
+Decimals run on Spark at the portable profile's types, which are Spark's own up to
 38 digits. Past 38 digits Spark cuts the scale to no less than 6
 ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)), so a sum
 or product whose type would pass 38 digits at a scale above 6 is refused.
 
 Spark's own cast from a double to a decimal reads the double's shortest
 text: `CAST(0.145 AS DECIMAL(10,2))` is 0.15 there and 0.14 in the
-reference. The writer therefore writes a double to a decimal as
+portable semantics. The writer therefore writes a double to a decimal as
 `round(x · 10ˢ)` in doubles, through `BIGINT` (`decimal_cast`), and refuses
 a target past 18 digits. This cast has no entry in the generated lowering
 (ruling 278), so it is tested, and no theorem covers it. Division
@@ -798,7 +798,7 @@ A `Profile` has these fields:
   checker carries them, as for sverify's own;
 - `settings`: the settings it assumes (`Setting`), checked before a routed
   run;
-- `translation`: its translation from the reference, as a route line names
+- `translation`: its translation from the portable semantics, as a route line names
   it;
 - `guard_free_theorem`: the theorem that covers a run without the checks a
   `guard_free` contract report discharged;
@@ -827,7 +827,7 @@ whole. If
 two installed records claim one engine, sverify warns when it reads its
 plugins. Any use of that engine's name (`semantics=`, `dialect=`, a run, a
 lookup) then raises a `ValueError` that names both packages. The same goes
-for an engine whose record does not load. The reference and the other
+for an engine whose record does not load. The portable semantics and the other
 engines work as before.
 
 An installed plugin works as sverify's own engines do
@@ -839,7 +839,7 @@ An installed plugin works as sverify's own engines do
 - `sverify.routes.choose` routes plans to the engine with their class;
 - a runner and a dialect give the engine `connect`, `run` and `to_sql`.
 
-An engine with a SQL dialect and no profile gets the reference's
+An engine with a SQL dialect and no profile gets the portable profile's
 translation, with no class claimed.
 
 ### An engine that runs on another engine
@@ -874,10 +874,10 @@ the checker with the `dummy` and `toysql` entries and runs those tests.
 
 ## Translations
 
-Each engine reaches the reference through a translation, a function from a
+Each engine reaches the portable semantics through a translation, a function from a
 plan to something the engine runs. Lean theorems prove the shims a
 translation applies. They also prove that the shimmed plan refines the
-reference under the engine's profile (the theorems in [Engines](#engines)).
+portable semantics under the engine's profile (the theorems in [Engines](#engines)).
 The code that writes the shimmed plan for the engine, described below, is
 trusted and tested against `Rel.eval`.
 
@@ -935,7 +935,7 @@ semantics and takes no Polars defaults:
   of each set of equal rows in place. `FetchRel` therefore takes the same
   rows as Lean, and the tests compare Polars with Lean row for row.
 - Doubles compare, join, partition and sort with one zero and one NaN
-  (`-inf < … < 0.0 < … < inf < NaN`), as the reference reads the float
+  (`-inf < … < 0.0 < … < inf < NaN`), as the portable semantics reads the float
   codes. Sorts place NULLs as each key says. `DISTINCT` compares rows as `Value`s: NULLs are equal,
   and so are -0.0 and 0.0, and all NaNs.
 - Aggregates (`aggregateEval`): one row per group, in order of first
@@ -944,7 +944,7 @@ semantics and takes no Polars defaults:
   `DISTINCT` measures keep the first of equal values. Integer `SUM` is exact
   and raises `IntegerOverflow` outside 64 bits. `SUM` and `AVG` of doubles
   are the exact sum and mean rounded once, whatever the order of the rows
-  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles)).
+  ([correctly rounded sums](portable-semantics.md#aggregates-of-doubles)).
 - Strings are sequences of Unicode scalar values: `character_length`,
   `strpos` and `substring` count characters, and `substring` with a start
   below 1 keeps only the positions that exist. `LIKE` escapes with a
@@ -962,7 +962,7 @@ semantics and takes no Polars defaults:
 - Runtime errors are the `Issue`s of `analysis/Sverify/Analysis/Safety.lean`:
   division by zero, `MIN / -1`, bad `POWER`s, out-of-range casts, regular
   expressions that do not compile, and calendar functions outside the
-  reference's timestamps (0001-01-01 to 9999-12-31). Each expression carries
+  portable profile's timestamps (0001-01-01 to 9999-12-31). Each expression carries
   a per-row flag for each one, masked by `CASE` as `Expr.issues` masks it.
   An operator raises the matching error when a flag is set on a row it
   evaluates. Polars runs filters where the plan puts them, so a filter
@@ -971,9 +971,11 @@ semantics and takes no Polars defaults:
 - Doubles divide by a reciprocal: Polars divides a column by a one-row
   divisor by multiplying with its reciprocal, which rounds differently
   ([polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json),
-  [PL-3](upstream/bugs/PL-3.json)). The plan doesn't
-  show a divisor's length, so every Polars division takes the reciprocal's
-  bound.
+  [PL-3](upstream/bugs/PL-3.json)). A divisor Polars holds at the frame's
+  height (a grouping key, arithmetic over one, any divisor over at most one
+  row: `Rel.polarsHeld`) divides exactly; every other division takes the
+  reciprocal's bound. A table's column is not one: a caller's frame or a
+  partition can hold it as one value.
 
 `engines/polars/tests/test_polars.py` runs every golden fixture (among them
 sorts, `DISTINCT`, semi, anti and outer joins, and the string and time
@@ -994,7 +996,7 @@ The writer has known gaps. It gives virtual tables placeholder `i64` column
 types and writes `FetchRel`'s deprecated `offset`/`count`, and doubles in a
 virtual table come out as their integer codes. The translator refuses `lt`
 on strings and booleans; the model compares strings by code point
-([reference semantics](reference-semantics.md#strings)).
+([portable semantics](portable-semantics.md#strings)).
 
 ### DuckDB, through generated SQL
 
@@ -1013,7 +1015,7 @@ the engine:
 - subqueries name their columns `c0, c1, …`;
 - integers are `BIGINT`, and overflow raises;
 - division and remainder truncate; on division by zero, `MIN / -1`, a bad
-  `POWER` or `CAST(double AS BIGINT)`, the reference raises (`Expr.issues`
+  `POWER` or `CAST(double AS BIGINT)`, the portable semantics raises (`Expr.issues`
   reports it, and `eval`'s value there is NULL), and so does the SQL;
 - doubles have one zero and one NaN (`-inf < … < 0.0 < … < inf < NaN`) in
   comparisons, joins, partitions and sorts, and the SQL turns −0.0 into 0.0
@@ -1026,15 +1028,15 @@ the engine:
 - aggregates group by the same keys as `DISTINCT`; a `DISTINCT` measure
   counts the first row of each value, integer `SUM` raises outside 64 bits,
   and a `SUM` or `AVG` of doubles is the engine's own, within the plan's
-  bound of the reference's correctly rounded sum
-  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles));
+  bound of the portable profile's correctly rounded sum
+  ([correctly rounded sums](portable-semantics.md#aggregates-of-doubles));
 - strings: lengths and positions count characters, a negative `substring`
   start counts from the end unless the plan asks for `LEFT_OF_BEGINNING`
   (either way the start is normalized before it reaches the engine), and
   `LIKE` names its escape character;
 - `date_part` and `date_trunc` use the engine's calendar functions where they
   agree with `core/Sverify/Core/Time.lean` (ISO weeks, `dow` from Sunday,
-  milliseconds within the minute), and the SQL raises where the reference's
+  milliseconds within the minute), and the SQL raises where the portable profile's
   calendar truncation fails;
 - where the observation's `rows` is `"sequence"`, an ordinal column carries
   Lean's list order below a `FETCH`, a window or a sort, so `LIMIT` and ties
@@ -1093,8 +1095,8 @@ Where Snowflake can't match, the plan is refused
   whose `deterministic` is True has it written with its sort keys alone
   (`Report.to_sql`). A `FETCH` stays refused.
 - A `SUM` or `AVG` of doubles runs natively, within the plan's bound of the
-  reference's correctly rounded sum
-  ([correctly rounded sums](reference-semantics.md#aggregates-of-doubles)). Over a
+  portable profile's correctly rounded sum
+  ([correctly rounded sums](portable-semantics.md#aggregates-of-doubles)). Over a
   moving window frame, the writer adds the frame's values anew
   (`window_float_sum`).
 - Interval-valued expressions (`ts1 - ts0`) are refused: Snowflake has no
@@ -1135,7 +1137,7 @@ The SQL matches Lean where Spark differs:
 - integers are `BIGINT`; division is `div` (`/` gives a double) and
   remainder `%`, both truncating; a `SUM` adds `DECIMAL(38,0)` values, since
   Spark raises when a partial sum overflows even if the total fits;
-- doubles divided by zero raise, as the reference does (`on_division_by_zero`
+- doubles divided by zero raise, as the portable semantics does (`on_division_by_zero`
   = ERROR); under ANSI, IEEE division (`on_division_by_zero` = `IEEE`) raises
   at a zero divisor of either sign too, where IEEE gives ±inf or NaN
   ([spark-double-divide](../engines/spark/facts/spark-double-divide.json),
@@ -1166,7 +1168,7 @@ without one, the Spark tests are skipped. `poe test-spark` runs them.
 
 ### Decimals
 
-The reference computes a `DECIMAL(p, s)` as its unscaled integer, exactly, and
+The portable semantics computes a `DECIMAL(p, s)` as its unscaled integer, exactly, and
 raises where a result needs more than `p` digits. `substrait-check --write`
 writes decimal plans back as Substrait's own typed calls and casts, and
 refuses any it cannot (a plan whose written form does not parse back to the
@@ -1177,10 +1179,10 @@ Of the SQL dialects, DuckDB and Spark run decimal plans
 [Spark as a profile](#spark-as-a-profile) covers Spark's decimals. Polars
 runs decimal plans too ([Decimals on Polars](#decimals-on-polars)). DuckDB
 computes `+`, `-` and `×` exactly, and rounds half away from zero when a
-cast drops decimal places, as the reference does. Its translation
+cast drops decimal places, as the portable semantics does. Its translation
 compensates where DuckDB differs:
 
-| Reference | DuckDB by itself | Translation |
+| Portable | DuckDB by itself | Translation |
 |---|---|---|
 | a result has the plan's `DECIMAL(p, s)` | its own result types | `CAST(… AS DECIMAL(p, s))` around each operation |
 | `×` is exact up to 38 digits | `DECIMAL(15, 2) × DECIMAL(15, 2)` is a `DECIMAL(18, 4)`, which overflows | the left operand is cast to `DECIMAL(38, s)` first |
@@ -1200,10 +1202,10 @@ Polars computes every `+`, `-`, `×` and `/` of decimals as a
 `Decimal(38, max(s₁, s₂))`, rounds half to even, and averages to a `Float64`
 ([polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json),
 [polars-decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
-`sverify_polars.engine` keeps each value in the plan's `Decimal(p, s)` and
+`sverify_polars.expr` keeps each value in the plan's `Decimal(p, s)` and
 computes the rest on the unscaled values (`to_physical`, an `Int128`):
 
-| Reference | Polars by itself | Translation |
+| Portable | Polars by itself | Translation |
 |---|---|---|
 | a result of more than `p` digits raises | raises past 38 digits | checks `p` (`fit_decimal`) |
 | `×` is exact at scale `s₁ + s₂` | rounds to `max(s₁, s₂)`, half to even | the product of the unscaled values, where it fits `p` digits |
@@ -1219,14 +1221,14 @@ queries with decimal columns run on Polars (`catalogue/status.json`).
 
 #### `MIN` and `MAX` of doubles on Polars
 
-The reference orders doubles by their codes: NaN above `+∞`, one zero. On
+The portable semantics orders doubles by their codes: NaN above `+∞`, one zero. On
 the streaming engine, Polars's `min` and `max` differ in aggregates and over
 windows. They skip NaN unless every value is NaN
 ([polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json)),
 and they keep whichever zero `f64::min` picks
 ([polars-min-max-zero](../engines/polars/facts/polars-min-max-zero.json)):
 
-| Reference | Polars by itself | Translation |
+| Portable | Polars by itself | Translation |
 |---|---|---|
 | `MIN` is NaN only when every value is NaN | the same | native, up to one zero (`Polars.min_ignore_nan`) |
 | `MAX` of a group with a NaN is NaN | skips NaN | `max_nan_greatest`: NaN where the group holds one (`Polars.max_nan_greatest`) |

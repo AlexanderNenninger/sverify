@@ -46,7 +46,7 @@ documentation they rest on:
   forms (`DAYOFWEEKISO`, `WEEKISO`) and truncates to Monday itself. There is
   no sub-minute millisecond part: it is `SECOND` and `NANOSECOND` combined.
   `TIMESTAMP_NTZ` holds years 0 to 302024, so the
-  writer raises outside the reference's timestamps, 0001-01-01 to
+  writer raises outside the portable profile's timestamps, 0001-01-01 to
   9999-12-31, before `date_part` (D32). `DATEADD(MONTH, …)`
   clamps to the end of a shorter month, as `Time.addMonths` does.
 * **Windows**: `LAG`/`LEAD` take the default when the offset leaves the
@@ -84,6 +84,8 @@ from sverify.sql.core import (
     Lst,
     Unsupported,
     _timestamp_text,
+    parse_plan,
+    to_sql,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -134,6 +136,21 @@ class SnowflakeDialect(Dialect):
     }
     # Snowflake tables have no row order, so ties and the rows of a `LIMIT` are open.
     rows = "multiset"
+
+    def refuse_plan(self, plan: dict) -> None:
+        """A plan this writer refuses, with its reason, so that the route
+        refuses it too (ruling 456, W1): a route that is not refused claims
+        the plan can be written. Written as the most permissive report would
+        (no ties on a window's keys); what depends on the report is
+        `to_sql`'s. A plan the writer cannot read is not refused here."""
+        try:
+            parse_plan(plan)
+        except Unsupported:
+            return
+        try:
+            to_sql(plan, self, deterministic=True)
+        except Unsupported as e:
+            raise ValueError(str(e)) from e
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):
@@ -365,7 +382,7 @@ class SnowflakeDialect(Dialect):
     def float_mod(self, a: str, b: str) -> str:
         raise self.to_duckdb(
             "Snowflake's MOD of doubles is a - b * TRUNC(a / b) with each step rounded, which "
-            "differs from the reference's fmod where the quotient is large",
+            "differs from the portable profile's fmod where the quotient is large",
             "see #852",
         )
 

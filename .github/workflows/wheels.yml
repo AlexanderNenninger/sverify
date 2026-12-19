@@ -452,7 +452,7 @@ jobs:
         run: |
           # docs/dbt-measurements.md, "jaffle_shop with source assumptions", without the range.
           test "$CODE" = 0 && test "$SELECTORS" = jaffle_shop/selectors.yml
-          test "$PROVED" = 15 || { echo "::error::$PROVED tests proved, measured 15"; exit 1; }
+          test "$PROVED" = 16 || { echo "::error::$PROVED tests proved, measured 16"; exit 1; }
           python - <<'PY'
           import json
           (run,) = json.load(open("jaffle_shop.sarif", encoding="utf-8"))["runs"]
@@ -662,7 +662,7 @@ jobs:
 
   test-pythons:
     if: github.event_name != 'pull_request'
-    needs: [build, test-matrix]
+    needs: [nightly, build, test-matrix]
     strategy:
       fail-fast: false
       matrix:
@@ -670,6 +670,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - *checkout
+      # `wheel_tests.sh` installs Snowflake's package from this checkout, so
+      # the checkout carries the nightly's version, as `build`'s does.
+      - name: Set the nightly version
+        if: needs.nightly.outputs.version
+        env:
+          VERSION: ${{ needs.nightly.outputs.version }}
+        run: python3 python/scripts/release/set_version.py "$VERSION"
       # A prerelease Python (3.15 before October 2026) is used while it is the
       # only one of its version.
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3

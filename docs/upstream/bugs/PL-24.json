@@ -11,13 +11,13 @@
     "Where `x` is a value the streaming engine holds as a scalar in each morsel but `is_scalar_ae` does not see as one, such as a `when/then/otherwise` over a column `with_columns` set to a literal, the repeat's length differs from the morsel's. With 2 or 4 threads the streaming engine then raises `ShapeError: zip node received non-equal length inputs` in a filter; the in-memory engine gives the right rows."
   ],
   "repro": "```python\nimport polars as pl  # run with POLARS_MAX_THREADS=2\nlf = pl.LazyFrame({'k': [1, 2, 3, 4, 5]}).with_columns(i=pl.lit(None, pl.Int64))\nx = pl.when(pl.lit(None).cast(pl.Int64) == pl.col('i')).then(None).otherwise(None)\nq = lf.filter(x == pl.lit(None))\nq.explain(optimized=False)   # FILTER null.repeat([when(...).len()])\nq.collect(engine='in-memory')  # 0 rows\nq.collect(engine='streaming')  # ShapeError: zip node received non-equal length inputs\n```",
-  "handling": "The Polars writer writes a comparison with an operand that is NULL on every row (an untyped NULL or a NULL literal) as a NULL Boolean literal, the reference's value, keeping both operands' issues, so Polars never sees `x == NULL` (`null_comparison`, `engines/polars/src/sverify_polars/engine.py`).",
+  "handling": "The Polars writer writes a comparison with an operand that is NULL on every row (an untyped NULL or a NULL literal) as a NULL Boolean literal, the reference's value, keeping both operands' issues, so Polars never sees `x == NULL` (`compare`, `engines/polars/src/sverify_polars/expr.py`).",
   "found_by": "the nightly fuzz (run 46210789830, signature bacf36e5c265, seed 4802; #2761)",
   "issues": [
     2761
   ],
   "files": [
-    "engines/polars/src/sverify_polars/engine.py",
+    "engines/polars/src/sverify_polars/expr.py",
     "engines/polars/tests/test_polars_null_compare.py"
   ],
   "checked": [

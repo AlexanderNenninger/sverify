@@ -350,7 +350,7 @@ def _(mo):
     DuckDB and Polars run the checked plan with the same rows, whichever
     `engine=` the node is refreshed with ([the engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines)). Snowflake
     and Spark tables have no row order. The SQL sverify writes for them
-    leaves ties in a window open, as the reference does. The report's
+    leaves ties in a window open, as the portable semantics does. The report's
     `deterministic` says whether a rerun can return other rows. Sverify
     proves it from the key:
     """)
