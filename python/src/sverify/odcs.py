@@ -74,6 +74,7 @@ ODCS_VERSION = "v3.2.0"
 _READS = ("v3.0.0", "v3.0.1", "v3.0.2", "v3.1.0", "v3.2.0")
 _VENDOR = "sverify"
 _ZERO = ({"mustBe": 0}, {"mustBeLessThan": 1}, {"mustBeLessOrEqualTo": 0})
+_ZERO_SHARE = ({"mustBe": 0}, {"mustBeLessOrEqualTo": 0})
 
 
 class UnreadRuleWarning(SverifyWarning):
@@ -241,16 +242,16 @@ def export(
             continue
         meta = _sverify({"status": st, "label": lab})
         rule_id = _rule_id(lab)
-        if isinstance(cond, Unique):
+        if isinstance(cond, Unique) and cond.cols:
             uniques.append((tuple(cond.cols), st))
             continue
-        if isinstance(cond, MaxRows):
+        if isinstance(cond, MaxRows | Unique):  # `unique()` of no column: one row at most
             rules[None].append(
                 {
                     "id": rule_id,
                     "name": lab,
                     "metric": "rowCount",
-                    "mustBeLessOrEqualTo": cond.n,
+                    "mustBeLessOrEqualTo": cond.n if isinstance(cond, MaxRows) else 1,
                     "customProperties": meta,
                 }
             )
@@ -591,7 +592,9 @@ def _load(source: str | Path | Mapping[str, Any]) -> dict[str, Any]:
         import yaml
     except ImportError as e:  # pragma: no cover - the extra installs it
         raise ImportError("reading ODCS YAML needs PyYAML: pip install 'sverify[odcs]'") from e
-    return yaml.safe_load(text)
+    # libyaml's parser where PyYAML has it (its wheels do): the same
+    # documents, read about ten times as fast.
+    return yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # noqa: S506
 
 
 def _ident(col: str) -> sg.exp.Expr:
@@ -615,7 +618,10 @@ def _or_null(col: str, e: sg.exp.Expr, required: bool) -> str:
 
 
 def _is_zero(rule: Mapping[str, Any]) -> bool:
-    return any(all(rule.get(k) == v for k, v in z.items()) for z in _ZERO)
+    """Whether the rule lets no row fail. Under one is none only for a count
+    of rows: under 1 % lets some through (#4273)."""
+    zero = _ZERO if rule.get("unit") != "percent" else _ZERO_SHARE
+    return any(all(rule.get(k) == v for k, v in z.items()) for z in zero)
 
 
 #: ODCS's threshold keys, as datacontract-cli writes them for Soda
@@ -687,41 +693,60 @@ def _aggregate(e: sg.exp.Expr | None) -> str | None:
     return None
 
 
+def _count_star(e: Any) -> bool:
+    return isinstance(e, sg.exp.Count) and isinstance(e.this, sg.exp.Star)
+
+
+def _only(e: sg.exp.Expr, *clauses: str) -> bool:
+    """Whether `e` sets no clause but `clauses`."""
+    return not {k for k, v in e.args.items() if v} - set(clauses)
+
+
 def _where(e: sg.exp.Expr | None) -> sg.exp.Expr | None:
     """W of a parsed `SELECT COUNT(*) FROM {object} WHERE W` with no other
     clause, so the rule's WHERE is not parsed a second time; None otherwise."""
     if not isinstance(e, sg.exp.Select) or e.args.get("where") is None:
         return None
-    if {k for k, v in e.args.items() if v} - {"expressions", "from_", "where"}:
+    if not _only(e, "expressions", "from_", "where"):
         return None
     return e.args["where"].this
 
 
 def _rows_per(e: sg.exp.Expr | None, cols: set[str]) -> Any | None:
     """`rows_per` of `SELECT COUNT(*) FROM (SELECT k FROM {object} GROUP BY k
-    HAVING COUNT(*) > n)`, parsed."""
+    HAVING COUNT(*) > n)`, parsed, as `export` writes it and nothing more: a
+    filter, a join or another count states something else (#4273)."""
     from sverify.conditions import rows_per
 
-    if e is None:
+    if not isinstance(e, sg.exp.Select) or not _only(e, "expressions", "from_"):
         return None
-    sub = e.args.get("from_") or e.args.get("from")
-    inner = getattr(sub, "this", None)
-    if isinstance(inner, sg.exp.Subquery):
-        inner = inner.this
+    if len(e.expressions) != 1 or not _count_star(e.expressions[0].unalias()):
+        return None
+    sub = e.args["from_"].this
+    inner = sub.this if isinstance(sub, sg.exp.Subquery) else None
     if not isinstance(inner, sg.exp.Select):
+        return None
+    if not _only(inner, "expressions", "from_", "group", "having"):
+        return None
+    source = inner.args["from_"].this
+    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and not source.db):
         return None
     group, having = inner.args.get("group"), inner.args.get("having")
     if group is None or having is None:
         return None
     keys = [k.name for k in group.expressions if isinstance(k, sg.exp.Column)]
+    picked = [k.name for k in inner.expressions if isinstance(k, sg.exp.Column)]
     cond = having.this
     if (
         len(keys) != len(group.expressions)
+        or picked != keys
+        or len(picked) != len(inner.expressions)
         or not keys
         or not set(keys) <= cols
         or not isinstance(cond, sg.exp.GT)
-        or not isinstance(cond.this, sg.exp.Count)
+        or not _count_star(cond.this)
         or not isinstance(cond.expression, sg.exp.Literal)
+        or not cond.expression.is_int
     ):
         return None
     return rows_per(*keys, at_most=int(cond.expression.this))
