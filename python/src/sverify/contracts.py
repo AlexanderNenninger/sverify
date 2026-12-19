@@ -2622,10 +2622,13 @@ SUM_BOUND = 1_000_000_000
 
 
 #: What a report suggests for an error under `AND`/`OR` (#604, D19).
+#: Fired only where the proof evaluates both operands: an Ibis `&` or `|`,
+#: and SQL under an engine's semantics. The portable semantics lifts a SQL
+#: AND or OR so the guard protects the operation (D50).
 AND_OR_HINT = (
-    "`{}` is inside an AND or OR you wrote (`{}`), and DuckDB and Polars evaluate "
-    "both operands on every row, so a guard in the other operand does not keep it "
-    "from raising. Guard the operation itself with {} (a boolean CASE is "
+    "`{}` is inside an AND or OR you wrote (`{}`), and the proof evaluates both "
+    "operands on every row, as DuckDB and Polars do, so a guard in the other operand "
+    "does not keep it from raising. Guard the operation itself with {} (a boolean CASE is "
     "evaluated whole, as AND and OR are), or state the guard as a precondition"
 )
 
