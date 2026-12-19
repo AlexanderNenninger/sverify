@@ -450,8 +450,8 @@ class Log(Source):
     """A log read by sequence number: the cursor is the number of entries
     read, and it lasts across processes."""
 
-    def __init__(self, entries, *, durable=True):
-        super().__init__("payments", assumes="entries are only appended")
+    def __init__(self, entries, *, durable=True, schema=None):
+        super().__init__("payments", assumes="entries are only appended", schema=schema)
         self.entries, self.durable, self.reads = entries, durable, []
 
     def read(self, since):
@@ -781,3 +781,20 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
         assert content_digest(a) != content_digest(b)
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
+
+
+def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_path):
+    """#4320 (H5, I5, K12): the cursor no longer restores and the source is
+    now empty. The first read must not take the sink's version, or the node
+    resumes over rows the source no longer has."""
+    log = entries()
+
+    def job():
+        schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+        return big(Log(log, schema=schema)).write(DeltaSink(str(tmp_path / "big")))
+
+    job().refresh()
+    del log[:]  # the log was truncated to nothing: cursor 2 is gone
+    w = job().refresh().writes[0]
+    assert w.mode == "overwrite"
+    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0

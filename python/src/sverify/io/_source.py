@@ -228,6 +228,9 @@ class Source(Pipeable, ABC):
     _declared: pa.Schema | None = None
     _state: _State | None = None
     _base: int = 0
+    _unrestored: bool = False
+    """A resume at `_base` did not restore: the first read is numbered
+    above it, empty or not, so no node resumes over it (#4320)."""
     _vouches: str | None = "its deletes found against the table it holds"
     """A pipeline reads the source's table in place, at the version it
     consumed (ruling 333): `_take` diffs a snapshot against the table it
@@ -429,6 +432,8 @@ class Source(Pipeable, ABC):
             self._state = _State(self._base, schema.empty_table())
             self._take(batch)
             self._state.oldest = self._state.version
+            if self._unrestored:
+                self._above(self._base)
         return self._state
 
     def _fit(self, data: Any, schema: pa.Schema | None = None) -> pa.Table:
@@ -546,6 +551,7 @@ class Source(Pipeable, ABC):
         if not highest or (st is not None and st.restored and st.version >= version):
             return
         restored = self._restored(version, cursor)
+        self._unrestored = restored is None
         if restored is not None:
             self._state = restored
         elif st is not None and st.restored:
