@@ -95,6 +95,10 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
+_version_checked: Any = None
+"""This package's connection whose server version a verified run checked."""
+
+
 def _run(
     con: Any,
     plan_json: str,
@@ -112,16 +116,19 @@ def _run(
     Snowflake).
 
     A verified run (`verified`) checks the server's version first where the
-    route could not (`Runtime.verified`): on a caller's connection, or on
-    this package's when it opens for this run (#4276)."""
+    route could not (`Runtime.verified`): on a caller's connection, each
+    time, and on this package's until a verified run has checked it, whether
+    or not an unverified run opened it before (#4276)."""
+    global _version_checked
     from sverify.engines.plan import read_tables
     from sverify.routes import check_version
     from sverify_snowflake import engine
 
-    unread = session is not None or engine.connection.cache_info().currsize == 0
     conn = session if session is not None else engine.connection()
-    if verified and unread:
+    if verified and (session is not None or conn is not _version_checked):
         check_version("snowflake", _server_version(conn))
+        if session is None:
+            _version_checked = conn
     tables = {t: con._arrow[t] for t in read_tables(json.loads(plan_json))}
     return engine.run(plan_json, tables, conn, deterministic=tie_free, finite=finite)
 

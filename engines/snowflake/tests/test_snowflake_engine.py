@@ -194,3 +194,27 @@ def test_a_verified_run_checks_the_servers_version_first(monkeypatch) -> None:
     current = _Connection(sverify_snowflake.VERSIONS[0])
     run(None, '{"relations": []}', current, keep=False, finite=True, tie_free=False, verified=True)
     assert len(loaded) == 2
+
+
+def test_an_unverified_run_opening_the_connection_does_not_skip_the_check(monkeypatch) -> None:
+    """This package's connection, opened first by an unverified run (a shared
+    margin fill), is still checked by the first verified run, and only by it
+    (#4276)."""
+    import sverify_snowflake
+    from sverify.routes import EngineVersionError
+    from sverify_snowflake import engine
+
+    monkeypatch.setattr(engine, "run", lambda *a, **k: None)
+    monkeypatch.setattr(sverify_snowflake, "_version_checked", None)
+    own = _Connection("1.0.0")
+    monkeypatch.setattr(engine, "connection", lambda: own)
+    run = sverify_snowflake.SnowflakeRuntime.run
+    assert run is not None
+    run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False)
+    assert own.queries == []
+    with pytest.raises(EngineVersionError):
+        run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False, verified=True)
+    own.version = sverify_snowflake.VERSIONS[0]
+    for _ in range(2):
+        run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False, verified=True)
+    assert own.queries == ["SELECT CURRENT_VERSION()"] * 2
