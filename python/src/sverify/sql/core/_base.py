@@ -7097,10 +7097,11 @@ def to_sql(
     `sverify.engines.plan.to_sql` is its public form, which always writes every
     check (ruling 322).
 
-    `deterministic=True` promises that no two rows tie on any window's
-    PARTITION BY and ORDER BY columns (what a contract report's
-    `deterministic` says). Then windows need no ordinal tiebreak, so engines without a
-    stable scan order can run them; FETCH still needs one.
+    `deterministic=True` promises that no two rows tie on any sort's keys or
+    any window's PARTITION BY and ORDER BY columns (what a contract report's
+    `deterministic` says). Then sorts and windows need no ordinal tiebreak, so
+    engines without a stable scan order can run them; a FETCH below no sort
+    still needs one.
 
     `rows` says what the SQL promises about the order of rows. `"multiset"`
     leaves it open where `Rel.Allowed` does (the observation's `rows` of
@@ -7127,8 +7128,9 @@ def to_sql(
             `sverify.engines.plan.written_plan`'s output.
         dialect: The engine to write SQL for, by name (`"duckdb"`,
             `"snowflake"`, `"spark"`), or its `Dialect`.
-        deterministic: Promise that windows have no ties on their PARTITION
-            BY and ORDER BY columns (`Report.deterministic`). Default: False.
+        deterministic: Promise that no two rows tie on any sort's keys or any
+            window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
+            Default: False.
         guards: Write the run-time checks. Default: True.
         unchecked: The expressions to write without checks, as a contract
             report's `unchecked` (`sverify.Report._unchecked`) for this plan.
