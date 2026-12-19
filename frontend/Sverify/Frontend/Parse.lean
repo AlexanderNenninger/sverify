@@ -2717,6 +2717,14 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
   let anchor ← natD w "functionReference"
   let some name := fns.lookup anchor
     | throw s!"function reference {anchor} is not declared in extensions"
+  -- No window function is evaluated over distinct values: the measure below is
+  -- rebuilt without the invocation, so it is read here, for every function (#4438).
+  match field? w "invocation" with
+    | none | some (.str "AGGREGATION_INVOCATION_ALL")
+    | some (.str "AGGREGATION_INVOCATION_UNSPECIFIED") => pure ()
+    | some (.str "AGGREGATION_INVOCATION_DISTINCT") =>
+      throw "DISTINCT window aggregates are not supported"
+    | some i => throw s!"unsupported aggregate invocation: {i.compress}"
   let part ← (← arrD w "partitions").mapM (parseColumn fns cols "partitions")
   let sort ← (← arrD w "sorts").mapM (parseSortKey fns cols)
   -- A variance's distribution may be a leading enum argument (`parseMeasure`).
@@ -2796,7 +2804,6 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
         ("arguments", (field? w "arguments").getD (.arr #[])),
         ("outputType", (field? w "outputType").getD .null),
         ("options", Json.arr (wopts.filter (!isNH ·)).toArray)])])
-      if m.distinct then throw "DISTINCT window aggregates are not supported"
       -- A decimal `SUM` (and the `SUM` of a decimal `AVG`) takes its column
       -- bare: the sum of the unscaled values is the decimal's (#27).
       let m := match m.fn, m.arg with

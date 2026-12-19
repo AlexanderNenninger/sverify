@@ -1079,6 +1079,8 @@ def writeWindow (cols : List WKind) (part : List Nat) (sort : List SortKey) (f :
           | .var sample _ => [obj [("name", "distribution"),
               ("preference", Json.arr #[if sample then "SAMPLE" else "POPULATION"])]]
           | _ => []) ++ skip
+        -- A distinct measure says so, and the parser refuses it (#4438).
+        (if m.distinct then [("invocation", Json.str "AGGREGATION_INVOCATION_DISTINCT")] else []) ++
         (match m.fn with | .iavg => [("outputType", i64Type)] | _ => []) ++
           (if opts.isEmpty then [] else [("options", Json.arr opts.toArray)])
       | _ => [])))]
