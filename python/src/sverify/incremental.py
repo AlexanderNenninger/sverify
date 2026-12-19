@@ -1120,6 +1120,11 @@ class IncrementalView:
         if it does."""
         self.retention_off: str | None = found if isinstance(found, str) else None
         """Why a view over a source with `arrives_within` keeps every bucket."""
+        if self.retention is not None and self.context is not None:
+            # Its sink is replaced on every run (D80), and a replacement from
+            # a retired state would drop the final buckets (#4302).
+            self.retention = None
+            self.retention_off = "it reads the context, so every run replaces its sink"
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
@@ -1161,7 +1166,7 @@ class IncrementalView:
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
-        elif (first := self._exact_first()) is not None:
+        elif (first := self._exact_on({})) is not None:
             result = first[0]
         else:
             result = _run(
@@ -1309,6 +1314,9 @@ class IncrementalView:
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
         holds its inputs at, or None if it is."""
+        if self.context is not None:
+            # Its rows hold the last run's binding; this run binds anew (D80, #4300).
+            return "it reads the context, which every run binds anew"
         if stored.plan != plan_digest(self.plan, semantics=self.semantics):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
@@ -1454,7 +1462,7 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
-        if (first := self._exact_first()) is not None:
+        if (first := self._exact_on({})) is not None:
             result, self.groups = first
         else:
             result = _run(
@@ -1584,7 +1592,7 @@ class IncrementalView:
         if fr is not None and rows.column(fr.ts).null_count:
             fr = None  # a NULL time is in no frame: recompute the partitions
         if fr is None and spec.recompute is None:
-            return self._diff(new_tables), 0, "diff"
+            return self._diff(self._finished_on(new_tables)), 0, "diff"
         names = (self.name + "$in", self.name + "$keys", self.name + "$range")
         keys = None
         olo = ohi = None
@@ -1639,16 +1647,18 @@ class IncrementalView:
         assert keys is not None
         return arrow_of(change), keys.num_rows, "groups"
 
-    def _exact_first(self) -> tuple[pa.Table, State] | None:
+    def _exact_on(
+        self, new_tables: Mapping[str, pa.Table | Native]
+    ) -> tuple[pa.Table, State] | None:
         """With SUMs or AVGs of doubles kept exact (`Linear.exact`): the view's
-        rows finished from the state per group, and that state, as a change
-        finishes the groups it touches. The plan would sum in the engine's
-        order, which the maintained rows don't (#3920, ruling 435). None
-        otherwise."""
+        rows on the new inputs finished from the state per group, and that
+        state, as a change finishes the groups it touches. The plan would sum
+        in the engine's order, which the maintained rows don't (#3920, ruling
+        435; a recompute and an audit too, #4295). None otherwise."""
         spec = self.linear
         if spec is None or not spec.exact:
             return None
-        groups = self._groups_on({})
+        groups = self._groups_on(new_tables)
         assert groups is not None
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
@@ -1856,10 +1866,25 @@ class IncrementalView:
             self.con, self.plan, self.engine, new_tables, self.tables, rows=self.lens_rows
         )
 
-    def _diff(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
-        """The view's change by recomputing it on the new inputs and diffing,
-        as a weighted table."""
-        new = self._kept(self._result_on(new_tables).cast(self.schema))
+    def _recomputed(
+        self, new_tables: Mapping[str, pa.Table | Native]
+    ) -> tuple[pa.Table, State | None]:
+        """The view's rows on the new inputs, as its maintained rows are
+        computed (`_exact_on`), and its state per group (None without one)."""
+        if (exact := self._exact_on(new_tables)) is not None:
+            return exact
+        return self._result_on(new_tables), self._groups_on(new_tables)
+
+    def _finished_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+        """The view's rows on the new inputs, as its maintained rows are
+        computed: without the state per group, unless exact measures need it."""
+        exact = self._exact_on(new_tables)
+        return self._result_on(new_tables) if exact is None else exact[0]
+
+    def _diff(self, result: pa.Table) -> pa.Table:
+        """The view's change from its state to `result`, its rows recomputed
+        on the new inputs, as a weighted table."""
+        new = self._kept(result.cast(self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
     def _retires(self) -> bool:
@@ -2153,7 +2178,10 @@ class Pipeline:
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the names its label mentions, as `contracts._mentioned_names` reads
         them. None where some view reads every column (a plan outside the
-        incremental fragment), or nothing is left out."""
+        incremental fragment), nothing is left out, or `t` sets rows aside:
+        quarantine tells rows apart by every column (#4297)."""
+        if self._quarantining(t):
+            return None
         keep: set[str] = set()
         for v in self._views:
             if t not in v.tables:
@@ -2708,7 +2736,6 @@ class Pipeline:
                 if new is None:
                     new = src.snapshot(batch.end).table
                     new = _conform(new, schema) if evolved else new
-                recompute.add(t)
                 # The diff's inserts are rows of the new snapshot.
                 facts[t] = batch.snapshot_facts
                 mode = "recomputed"
@@ -2729,6 +2756,11 @@ class Pipeline:
                     if native is not None:
                         whole[t] = native.scan
                     detail = f"{batch.fallback}; Δ = snapshot v{batch.end} − state"
+                if gone or ch.num_rows:
+                    # Vacuumed files leave no state to diff against, so even
+                    # an empty snapshot recomputes the views (#4294); an
+                    # empty diff changes nothing.
+                    recompute.add(t)
             else:
                 ch = self.runtime.consolidated(change_table(batch.changes, schema))
                 facts[t] = batch.facts
@@ -2979,7 +3011,7 @@ class Pipeline:
         """Compare every view's new state with its recomputation on the new
         tables, before the commit."""
         for v in self._views:
-            want = v._kept(v._result_on(pending.new_tables).cast(v.schema))
+            want = v._kept(v._finished_on(pending.new_tables).cast(v.schema))
             state = v._kept(pending.states.get(v.name, v.state))
             if arrow_of(v._merge(weighted(want, 1), v.store.negated(state))).num_rows:
                 raise AuditError(
@@ -3105,15 +3137,19 @@ class Pipeline:
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
+        forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(t in deltas and deltas[t].num_rows for t in v.tables):
+            if v.context is None and not any(
+                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            ):
                 continue
             rerun = v.recomputed or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
-                delta = v._diff(new_tables)
-                if (g := v._groups_on(new_tables)) is not None:
+                result, g = v._recomputed(new_tables)
+                delta = v._diff(result)
+                if g is not None:
                     groups[v.name] = g
             elif v.linear is not None:
                 delta, g = v._linear_change(deltas, new_tables)

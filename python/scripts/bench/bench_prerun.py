@@ -8,13 +8,14 @@ before it alone (the schema, the preconditions, the assumed issues). Median
 of 7, ms.
 """
 
+import json
 import statistics
 import sys
 import time
 
 import sverify as sv
 from sverify.engine import connect, put_table
-from sverify.report import violation_counts
+from sverify.report import refuse_schema, violation_counts
 from sverify_dev import catalogue
 
 ROWS = int(sys.argv[1]) if len(sys.argv) > 1 else 1_000_000
@@ -53,7 +54,7 @@ parts = {
     "run": lambda: report.run(con, "duckdb"),
     "plan alone (check_requires=False)": lambda: report.run(con, "duckdb", check_requires=False),
     "check_inputs": lambda: report.check_inputs(con, "duckdb"),
-    "schema": lambda: report._check_schema(con, "duckdb"),
+    "schema": lambda: refuse_schema(json.loads(report._plan("check")), con, "duckdb"),
     "conditions": conditions,
     "assumed check": lambda: report._check_assumed(con, "duckdb"),
 }
