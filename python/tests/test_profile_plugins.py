@@ -666,3 +666,52 @@ def test_a_guard_no_engine_lists_is_checked_as_a_function_where_no_engine_is_ins
     plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
     assert _support.supported("sverify_raise", "nowhere")
     _support.check(plan, "nowhere")
+
+
+def test_a_guard_an_installed_engine_lists_names_it_where_no_engine_is_installed(
+    acme: None,
+) -> None:
+    """The other half of the test above: with acme listing the date guard,
+    an engine without a plugin is refused, naming the engines that run it."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    with pytest.raises(ValueError, match=r"make_date.* runs on .*acme.*: nowhere has no way"):
+        _support.check(plan, "nowhere")
+
+
+def test_an_engine_without_sql_keeps_its_backend_from_an_alias(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polars has no SQL front-end: an engine that runs on its module doesn't
+    read a Polars backend's SQL in its place (#4278)."""
+    from types import SimpleNamespace
+
+    from sverify import _engines
+    from sverify.ibis_substrait import relations
+    from sverify.plan_json import ProducerUnsupported
+
+    if "polars" not in profiles.plugins():
+        pytest.skip("needs the polars engine")
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": ("polars",)})
+    with pytest.raises(ProducerUnsupported, match="Ibis backend polars"):
+        relations._backend_sql([SimpleNamespace(name="polars")])
+
+
+def test_the_checker_record_asks_no_engine_for_its_version(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A report records the package of the engine that names the checker, and
+    never asks that engine for its version: Snowflake's would run a query
+    (#4278)."""
+    import sys
+
+    def gone() -> str:
+        raise RuntimeError("the connection is gone")
+
+    monkeypatch.setattr(_AcmeRuntime, "version", staticmethod(gone))
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (Path(sys.executable), "acme"))
+    assert _checker.checker_record()["source"] == "acme"
