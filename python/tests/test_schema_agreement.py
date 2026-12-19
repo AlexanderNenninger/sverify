@@ -119,6 +119,20 @@ def test_plans_with_other_column_names_are_refused():
     assert "table i has different schemas in different plans" in err
 
 
+def test_a_table_named_like_the_parsers_own_is_refused():
+    """`$` starts the parser's own table entries (`$values`), whose reads skip
+    the schema check, so a plan's table named `$x` is refused: two reads of it
+    with other schemas would otherwise pass unchecked (#4475)."""
+    transform, requires = _plans()
+    for plan in (transform, requires):
+        for node in _dicts(plan):
+            if "namedTable" in node:
+                node["namedTable"]["names"] = ["$x"]
+    code, err = _check(transform, requires)
+    assert code == 1, err
+    assert "a name starting with `$` is reserved" in err
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [("keys", {"i": [["a"]]}), ("keys", {"i": ["a"]}), ("ensures_keys", [["a"]])],

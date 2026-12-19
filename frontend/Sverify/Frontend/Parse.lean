@@ -88,7 +88,8 @@ where
     | .hof f l b => "h" ++ fnKey (reprStr f) ++ exprKey l ++ exprKey b
   fnKey (s : String) : String := s!"{s.length}:{s}"
 
-/-- An entry of `Tables` that is not a named table. -/
+/-- An entry of `Tables` that is not a named table: the parser refuses a
+plan's table whose name starts with `$`. -/
 def isInternalKey (t : String) : Bool := t.startsWith "$"
 
 abbrev P := StateT Tables J
@@ -3060,6 +3061,10 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
     | ("namedTable", t) =>
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
+      -- `$` starts the parser's own entries (`isInternalKey`), so a plan's
+      -- table may not: its reads would be merged without the schema check.
+      if isInternalKey name then
+        throw s!"table {name}: a name starting with `$` is reserved for sverify's own tables"
       modify ((name, arity, ← field r "baseSchema") :: ·)
       pure (Rel.read name)
     | (_, v) =>
