@@ -151,9 +151,10 @@ Where several ranges would do, the report shows one of them. For
   on a node at every refresh
   ([Nodes](how-to-nodes.md#nodes-composing-storing-refreshing)). With
   `on_unproved="warn"`, you get a warning.
-* Every exception sverify raises on purpose derives from
-  `sverify.errors.SverifyError`, and keeps its built-in base (`ValueError`,
-  `RuntimeError`); import the exceptions from `sverify.errors`.
+* Sverify's own refusals and failures derive from
+  `sverify.errors.SverifyError`, and keep their built-in base
+  (`ValueError`, `RuntimeError`); import them from `sverify.errors`. An
+  invalid argument raises a plain `ValueError`.
 
 ## Using what the checker tracks
 

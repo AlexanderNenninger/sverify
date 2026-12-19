@@ -111,7 +111,8 @@ def sql(
         dialect: The query's SQL dialect, one an installed engine's
             plugin reads: `"duckdb"` (the default), or `"spark"` with
             sverify-spark.
-        semantics: `"portable"` (the default) or `"duckdb"`.
+        semantics: `"portable"` (the default), or the dialect's engine's own
+            (`"duckdb"` for `dialect="duckdb"`, `"spark"` for `"spark"`).
         tables: For the body of a transform: the Ibis tables the query
             reads, by name.
 
