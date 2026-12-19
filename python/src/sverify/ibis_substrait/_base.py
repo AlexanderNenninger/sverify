@@ -356,6 +356,26 @@ def _sort_key(x: Exprs, k: Any) -> Json:
 # Plans
 
 
+def leaves(op: Any) -> dict[str, Any]:
+    """The tables `op` reads, by name: a plan names a table by its name
+    alone (#4328).
+
+    Raises:
+        Unsupported: Two different tables share a name, such as `orders` of
+            two databases, or two unbound tables of one name with
+            different schemas.
+    """
+    out: dict[str, Any] = {}
+    for t in op.find((ops.UnboundTable, ops.DatabaseTable)):
+        if out.setdefault(t.name, t) != t:
+            raise ProducerUnsupported(
+                f"the expression reads two tables named {t.name!r}",
+                "a plan names a table by its name alone, without its database or "
+                "schema; give each table its own name",
+            )
+    return out
+
+
 def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
@@ -363,6 +383,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     from sverify.profiles import check_declared_types
 
     check_declared_types(expr)
+    leaves(expr.op())
     from sverify.ibis_substrait.prune import prune_unmentioned
 
     expr = prune_unmentioned(expr)
