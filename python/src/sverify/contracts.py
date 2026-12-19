@@ -3808,6 +3808,9 @@ class ContractedTransform:
         # The report may be cached and shared by calls: this call's copy.
         report = self.report = replace(
             report,
+            # The context a step's SQL reads (`CURRENT_DATE`), which a run
+            # and `Node.to_sql` bind, as `verify` records it (#4501).
+            _context=report._context or _context_of(abstraction.body),
             preconditions=found or report.preconditions,
             _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
         )
@@ -3853,6 +3856,13 @@ class ContractedTransform:
             ),
         )
         return result
+
+
+def _context_of(body: ir.Table) -> Any:
+    """The schema of the context `body` reads (D80), an SQL step's included,
+    as an Arrow schema, or None: what `verify` records and a view binds."""
+    found = _context.of_ibis(body, "portable")[1]
+    return None if found is None else found.to_pyarrow()
 
 
 def _marked_checked(report: Report) -> Report:
