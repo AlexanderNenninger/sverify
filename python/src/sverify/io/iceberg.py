@@ -168,10 +168,10 @@ def _replace_schema(tx: Transaction, old: pa.Schema, new: pa.Schema) -> None:
         update.union_by_name(new)
 
 
-def _ancestry(t: Table) -> list[IcebergSnapshot]:
-    """The current snapshot and its ancestors, newest first."""
+def _ancestry(t: Table, s: IcebergSnapshot | None = None) -> list[IcebergSnapshot]:
+    """Snapshot `s` (default: the current one) and its ancestors, newest first."""
     out = []
-    s = t.current_snapshot()
+    s = t.current_snapshot() if s is None else s
     while s is not None:
         out.append(s)
         s = None if s.parent_snapshot_id is None else t.snapshot_by_id(s.parent_snapshot_id)
@@ -389,17 +389,26 @@ def _fileio_storage(t: Table, catalog: Catalog) -> Storage:
 
 
 def _last_record(
-    t: Table, record: Callable[[Summary], Summary | None], keeps: Callable[[Summary], bool]
+    t: Table,
+    record: Callable[[Summary], Summary | None],
+    keeps: Callable[[Summary], bool],
+    s: IcebergSnapshot | None = None,
 ) -> LastRecord[IcebergSnapshot, Summary]:
-    """The newest snapshot whose summary is a `record`, walking the current
-    snapshot's ancestry back through snapshots that `keep` what it recorded
-    (`last_record`); a snapshot without a summary keeps nothing."""
+    """The newest snapshot whose summary is a `record`, walking the ancestry
+    of snapshot `s` (default: the current one) back through snapshots that
+    `keep` what it recorded (`last_record`); a snapshot without a summary
+    keeps nothing."""
     return last_record(
-        _ancestry(t),
+        _ancestry(t, s),
         lambda s: None if s.summary is None else record(s.summary),
         lambda s: s.summary is not None and keeps(s.summary),
         stop=True,
     )
+
+
+def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
+    """A `_last_record` record: the summary of the write that recorded `c`."""
+    return lambda m: m if m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch) else None
 
 
 def _rewrites(summary: Summary) -> bool:
@@ -407,19 +416,46 @@ def _rewrites(summary: Summary) -> bool:
     return summary.operation == Operation.REPLACE
 
 
-def contract_facts(t: Table) -> list[Fact]:
-    """The contract the table's properties record, if every snapshot of the
-    table was written under it, by a record that names the conditions that
-    set its rows aside: an earlier one may promise what a restart under other
-    conditions never checked (#3688), and its promises are checked on the
-    data instead."""
-    text = t.properties.get(KEY)
-    if text is None:
+def _contract_at(t: Table, version: int | None) -> Contract | None:
+    """The contract `IcebergSource.contract` describes."""
+    if version is None:
+        text = t.properties.get(KEY)
+        return None if text is None else Contract.from_json(text)
+    from pyiceberg.serializers import FromInputFile
+
+    files = [t.metadata_location, *(e.metadata_file for e in reversed(t.metadata.metadata_log))]
+    for f in files:
+        try:
+            meta = FromInputFile.table_metadata(t.io.new_input(f))
+        except (OSError, ValueError):
+            continue
+        s = meta.snapshot_by_id(meta.current_snapshot_id) if meta.current_snapshot_id else None
+        if _version(s) <= version:
+            text = meta.properties.get(KEY)
+            return None if text is None else Contract.from_json(text)
+    return None
+
+
+def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
+    """What the contract recorded at snapshot `version` (default: the current
+    one) promises of that snapshot's rows. Only where the contract is the
+    record of the write the snapshot holds: the snapshot, or the one whose
+    files it only rewrites, was written at the contract's plan and epoch (a
+    contract of another write promises what these rows may never have met,
+    #4308). Every snapshot back from it was written under that plan, and the
+    record names the conditions that set its rows aside: an earlier one may
+    promise what a restart under other conditions never checked (#3688), and
+    its promises are checked on the data instead."""
+    s = now = t.current_snapshot()
+    if version is not None and (now is None or _version(now) != version):
+        s = _at(t, version)
+    else:
+        version = None  # the table's properties hold the current snapshot's contract
+    c = _contract_at(t, version)
+    if s is None or c is None or c.conditions is None:
         return []
-    c = Contract.from_json(text)
-    if (
-        c.conditions is None
-        or not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept
+    if _last_record(t, _write_of(c), _rewrites, s).record is None or any(
+        x.summary is None or x.summary.get(PLAN) != c.plan for x in _ancestry(t, s)
     ):
         return []
     return [Fact(f"{q(col)} IS NOT NULL", CONTRACT) for col in c.not_null] + [
@@ -528,10 +564,12 @@ class IcebergSource(_TableSource):
         self._verify_declared(_arrow_schema(t))
         self._seen(version, _table_id(t))
 
-    def _facts(self, t: Table, files: list[dict[str, Any]], source: str) -> list[Fact]:
+    def _facts(
+        self, t: Table, version: int | None, files: list[dict[str, Any]], source: str
+    ) -> list[Fact]:
         schema = _arrow_schema(t)
         stats = [_stats(e, schema.names) for e in files]
-        return self._facts_of(contract_facts(t), stats, schema, source)
+        return self._facts_of(contract_facts(t, version), stats, schema, source)
 
     def _keep_entries(
         self, t: Table, files: list[dict[str, Any]], *, record: bool = True
@@ -589,7 +627,7 @@ class IcebergSource(_TableSource):
         v = _version(s)
         self._read_at(t, v)
         rows, files = self._rows(t, s)
-        return Snapshot(version=v, table=rows, facts=self._facts(t, files, f"file stats @v{v}"))
+        return Snapshot(version=v, table=rows, facts=self._facts(t, v, files, f"file stats @v{v}"))
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
         """The snapshot at `version` as the Parquet files the engines read
@@ -645,7 +683,7 @@ class IcebergSource(_TableSource):
             tuple(equality),
             storage=_fileio_storage(t, self.catalog) if remote else None,
         )
-        return ScanSnapshot(v, scan, self._facts(t, live, f"file stats @v{v}"))
+        return ScanSnapshot(v, scan, self._facts(t, v, live, f"file stats @v{v}"))
 
     def contract(self, version: int | None = None) -> Contract | None:
         """The contract the table property `sverify.contract` records.
@@ -660,23 +698,7 @@ class IcebergSource(_TableSource):
             The contract, or None if the table had none then (or its
             metadata file is gone).
         """
-        t = self.table()
-        if version is None:
-            text = t.properties.get(KEY)
-            return None if text is None else Contract.from_json(text)
-        from pyiceberg.serializers import FromInputFile
-
-        files = [t.metadata_location, *(e.metadata_file for e in reversed(t.metadata.metadata_log))]
-        for f in files:
-            try:
-                meta = FromInputFile.table_metadata(t.io.new_input(f))
-            except (OSError, ValueError):
-                continue
-            s = meta.snapshot_by_id(meta.current_snapshot_id) if meta.current_snapshot_id else None
-            if _version(s) <= version:
-                text = meta.properties.get(KEY)
-                return None if text is None else Contract.from_json(text)
-        return None
+        return _contract_at(self.table(), version)
 
     def stored(self) -> Stored | None:
         """The node state the current snapshot holds, if an `IcebergSink`
@@ -695,11 +717,7 @@ class IcebergSource(_TableSource):
         if s is None or text is None:
             return None
         c = Contract.from_json(text)
-        mine = _last_record(
-            t,
-            lambda m: m if m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch) else None,
-            _rewrites,
-        )
+        mine = _last_record(t, _write_of(c), _rewrites)
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"
@@ -732,7 +750,7 @@ class IcebergSource(_TableSource):
         self._read_at(t, end)
         files = _live_files(t, current)
         snapshot_facts = self._facts(
-            t, self._keep_entries(t, files, record=False), f"file stats @v{end}"
+            t, end, self._keep_entries(t, files, record=False), f"file stats @v{end}"
         )
         schema = _arrow_schema(t)
         if was is not None:
@@ -786,7 +804,7 @@ class IcebergSource(_TableSource):
                 end,
                 inserts=inserts,
                 deletes=deletes,
-                facts=self._facts(t, changed, f"file stats @v{end} (changed files)"),
+                facts=self._facts(t, end, changed, f"file stats @v{end} (changed files)"),
                 snapshot_facts=snapshot_facts,
                 mode="snapshot_diff",
                 schema=schema,
@@ -812,7 +830,7 @@ class IcebergSource(_TableSource):
             since,
             end,
             inserts=self._filter(inserted.cast(schema)),
-            facts=self._facts(t, added, f"file stats @v{end} (new files)"),
+            facts=self._facts(t, end, added, f"file stats @v{end} (new files)"),
             snapshot_facts=snapshot_facts,
             assumes=f"Δ trusted as the files Iceberg appends v{since}→v{end} added",
             schema=schema,
