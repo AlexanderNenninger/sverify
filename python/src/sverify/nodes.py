@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     import pandas
     import polars
 
-    from sverify.contracts import ContractedTransform
+    from sverify.contracts import ContractedTransform, Provenance
     from sverify.io._common import SinkWrite
     from sverify.io._sink import Sink
     from sverify.report import Condition, Report
@@ -763,15 +763,20 @@ class _Derived(Node):
         self.transform = transform
 
 
-def _of_history(assumptions: dict[str, list[Condition]], sink: Sink) -> dict[str, list[Condition]]:
+def _of_history(prov: Provenance, sink: Sink) -> dict[str, list[Condition]]:
     """What a stage reading `sink` may assume of the tables its node read.
-    A sink that keeps the final buckets its node drops (`arrives_within`)
-    holds rows the sources may have expired since, so a precondition about
-    a whole source (`max_rows`, `unique`) need not hold of the rows it
-    keeps, and a stage reading it proves nothing from one (ruling 468, U6).
-    A row-wise precondition held of every row when it arrived."""
+    A sink that keeps the final buckets its node drops holds rows the
+    sources may have expired since, so a precondition about a whole table
+    (`max_rows`, `unique`) need not hold of the rows it keeps, and a stage
+    reading it proves nothing from one (ruling 468, U6). That is so of
+    every table the proof assumed something of, a contracted input's
+    placeholder too. A node can drop buckets only where a base table's
+    precondition is `arrives_within`, which `external` holds however deep
+    it is stated. A row-wise precondition held of every row when it
+    arrived."""
+    assumptions = prov.assumptions
     if not getattr(sink, "keeps_retired", False) or not any(
-        isinstance(c, ArrivesWithin) for cs in assumptions.values() for c in cs
+        isinstance(c, ArrivesWithin) for cs in prov.external.values() for c in cs
     ):
         return assumptions
     return {
@@ -797,7 +802,7 @@ class _Stored(Node):
                 expr.op(),
                 replace(
                     prov,
-                    assumptions=_of_history(prov.assumptions, sink),
+                    assumptions=_of_history(prov, sink),
                     external={},
                     checked=[],
                     policies={},

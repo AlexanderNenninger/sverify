@@ -580,6 +580,29 @@ def test_a_node_over_the_sink_proves_nothing_from_a_whole_source_bound(tmp_path)
     assert view(node).rows() == [(3,)]
 
 
+def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(tmp_path):
+    """Ruling 468 U6, composed: the rollup reads a contracted `pre`, so its
+    proof assumes `max_rows(2)` of `pre`'s placeholder, where no
+    `arrives_within` is stated. The sink still keeps hour 0 after the
+    source expires it, and a node reading the sink can't prove the bound."""
+
+    @sv.transform(requires={"samples": [LATE, *BOUNDS, sv.max_rows(2)]}, ensures=[sv.max_rows(2)])
+    def pre(samples):
+        return samples.filter(_.cpu >= 0)
+
+    @sv.transform(requires={"pre": [sv.max_rows(2)]}, ensures=[_.n >= 1])
+    def counted(pre):
+        return pre.group_by(pre.ts.truncate("h").name("bucket")).aggregate(n=pre.count())
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(pre).pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+
+
 def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
     """Ruling 468 amendment A, item 1: a metric with a scalar subquery over
     the whole source makes a bucket's row depend on later rows, with no
