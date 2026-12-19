@@ -499,7 +499,7 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
             raise Unsupported(
                 f"{_shown(col)} could name any of {names}, "
                 f"which differ only in case: SQLGlot does not tell them apart and {s.title} "
-                "does here",
+                "does here: write it qualified with the table that has it",
                 hint="qualify the column with the table that has it, in that table's case",
                 construct="NAME RESOLUTION",
             )
