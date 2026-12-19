@@ -557,6 +557,31 @@ class Contract:
     0.5 and reads as format 1; format 1 named the node `view`, and formats
     1 and 2 named the semantics `profile`."""
 
+    def _unrecorded(
+        self,
+        guarantees: Sequence[Condition],
+        proved_not_null: Sequence[str],
+        schema: ibis.Schema,
+    ) -> list[Condition]:
+        """The guarantees of a node whose promise (`_promised`) this record
+        lacks: a NOT NULL column it doesn't list, a CHECK whose text it
+        doesn't have, a unique set no key of it implies (a smaller key
+        implies a larger one). A method, so the view checking a resume
+        (`IncrementalView._check_resumed`) needs no import from `io`."""
+        texts, seen = set(self.checks.values()), set(self.not_null)
+        out: list[Condition] = []
+        for kind, value, c in _promised(guarantees, proved_not_null, schema):
+            if kind == "unique":
+                carried = any(set(u) <= set(value) for u in self.unique)
+            elif kind == "check":
+                carried = value in texts
+            else:
+                carried = value in seen
+                seen.add(value)
+            if not carried:
+                out.append(c)
+        return out
+
     def to_json(self) -> str:
         """The contract as JSON, as sinks store it.
 
@@ -699,30 +724,6 @@ def _promises(
         {f"sverify_{i}": sql for i, sql in enumerate(texts, 1)},
         [v for kind, v, _ in promised if kind == "unique"],
     )
-
-
-def unrecorded(
-    record: Contract,
-    guarantees: Sequence[Condition],
-    proved_not_null: Sequence[str],
-    schema: ibis.Schema,
-) -> list[Condition]:
-    """The guarantees of a node whose promise (`_promised`) `record` lacks:
-    a NOT NULL column it doesn't list, a CHECK whose text it doesn't have,
-    a unique set no key of it implies (a smaller key implies a larger one)."""
-    texts, seen = set(record.checks.values()), set(record.not_null)
-    out: list[Condition] = []
-    for kind, value, c in _promised(guarantees, proved_not_null, schema):
-        if kind == "unique":
-            carried = any(set(u) <= set(value) for u in record.unique)
-        elif kind == "check":
-            carried = value in texts
-        else:
-            carried = value in seen
-            seen.add(value)
-        if not carried:
-            out.append(c)
-    return out
 
 
 @dataclass

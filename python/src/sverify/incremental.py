@@ -1424,12 +1424,10 @@ class IncrementalView:
         guarantee is proved of the live source only. A row that breaks one
         refuses the resume; nothing is written. A guarantee the record
         carries runs no check."""
-        from sverify.io._common import unrecorded
-
         if stored.contract is None:
             return
         schema = self.table.schema()
-        for c in unrecorded(stored.contract, self.guarantees, self.not_null, schema):
+        for c in stored.contract._unrecorded(self.guarantees, self.not_null, schema):
             if not violations(self.table, c, self.pipeline.engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
