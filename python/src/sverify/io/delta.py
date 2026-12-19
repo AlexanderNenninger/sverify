@@ -55,9 +55,10 @@ except ImportError as e:
 
 from sverify import _quarantine
 from sverify._duration import Duration, duration
+from sverify._meta import fresh
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
-from sverify._weighted import WEIGHT, expanded, fresh, rows_of
+from sverify._weighted import WEIGHT, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
 from sverify.io._common import (
