@@ -297,7 +297,8 @@ def test_every_stateful_condition_is_proved_again_when_its_state_changes(which):
     pa = pytest.importorskip("pyarrow")
     at_least, conds = _stateful_conditions()
 
-    @sv.transform(requires={"t": [conds[which]]}, ensures=[_.x >= 0])
+    # -1, not 0: the approx relaxes `x >= 0` to `x >= -0.1`.
+    @sv.transform(requires={"t": [conds[which]]}, ensures=[_.x >= -1])
     def keep(t):
         return t.select("x")
 
@@ -307,8 +308,8 @@ def test_every_stateful_condition_is_proved_again_when_its_state_changes(which):
     try:
         keep(con.table("t"))
         at_least(-100)
-        con.put("t", pa.table({"x": [-1.0]}))
-        with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= 0\)"):
+        con.put("t", pa.table({"x": [-2.0]}))
+        with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= -1\)"):
             keep(con.table("t"))
     finally:
         at_least(0)

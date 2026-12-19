@@ -10,14 +10,12 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
-import functools
-import inspect
 import json
 import math
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -1477,11 +1475,13 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
-        if isinstance(cond, Deferred):
+        if isinstance(cond, Frozen):  # what the function stated when it was read
+            key: Hashable = ("frozen", cond.expr.op())
+        elif isinstance(cond, Deferred):
             # A resolver's literals compare by Python's equality, where 2**53
             # equals 2.0**53 and True equals 1; its text keeps their types, which
             # change what the condition states (`x > 2**53` on an integer `x`).
-            key: Hashable = ("deferred", cond._resolver, repr(cond))
+            key = ("deferred", cond._resolver, repr(cond))
         elif isinstance(cond, ir.Expr):
             key = ("expr", cond.op())
         else:
@@ -1581,11 +1581,14 @@ class Frozen:
 
 def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function (or a method, or a `functools.partial`), so a later check reads
-    what `verify` proved; any other condition as it is. A function that
-    raises over the schema stays as it is: verify reports it."""
-    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
-    if schema is None or not (plain or isinstance(cond, functools.partial)):
+    function of the user's (`_reads_state`), and an `sv.approx` of one with
+    the function frozen, so a later check reads what `verify` proved; any
+    other condition as it is. A function that raises over the schema stays as
+    it is: verify reports it."""
+    if isinstance(cond, Approx):
+        inner = freeze(cond.cond, schema, name)
+        return cond if inner is cond.cond else replace(cond, cond=inner)
+    if schema is None or not _reads_state(cond):
         return cond
     rel = ibis.table(schema, name=name)
     try:
@@ -1595,6 +1598,16 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _reads_state(cond: Any) -> bool:
+    """Whether `cond` is a function of the user's, which may read state that
+    changes: a function, a method, a `functools.partial` or an object of the
+    user's own class with `__call__`. A deferred, an Ibis value, a class and
+    sverify's own conditions state the same condition every time."""
+    if isinstance(cond, type | Deferred | ir.Expr):
+        return False
+    return callable(cond) and not type(cond).__module__.startswith("sverify.")
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:

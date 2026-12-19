@@ -99,7 +99,6 @@ from sverify._user_text import did_you_mean
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
-    Frozen,
     Inferred,
     TableCondition,
     TextFact,
@@ -3150,15 +3149,7 @@ def _stated(cond: Condition, schema: ibis.Schema | None) -> Hashable:
     """`condition_key`, with a function condition stated by its value over
     `schema` (`freeze`): a proof cached for it is reused only while the
     function states the same condition, whatever state it captured (#4325)."""
-    frozen = freeze(cond, schema, "t")
-    if not isinstance(frozen, Frozen):
-        return condition_key(cond)
-    key = ("frozen", frozen.expr.op())
-    try:
-        hash(key)
-    except TypeError:  # an unhashable value inside it
-        return condition_key(cond)
-    return key
+    return condition_key(freeze(cond, schema, "t"))
 
 
 def _paired(conds: Sequence[Condition], report: Report) -> list[tuple[Condition, _Postcondition]]:
@@ -3611,7 +3602,7 @@ class ContractedTransform:
             out.schema = _as_proved(value.schema(), report.output)
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
-        unproved = [c for c, e in _paired(needed, report) if not e.portable]
+        unproved = [c for c, e in _paired(needed, report) if not report._holds(e)]
         if not unproved:
             return out
         out.unproved_links += [f"{self.name}: {_label(c)} on {param}" for c in unproved]
@@ -3850,7 +3841,7 @@ class ContractedTransform:
             # Runtime errors cannot be checked on the data beforehand: in
             # "check" mode the engine raises them if they happen.
             if self.on_unproved == "check" and (node or is_bound(result)):
-                checked = [c for c, e in _paired(self.ensures, report) if not e.portable]
+                checked = [c for c, e in _paired(self.ensures, report) if not report._holds(e)]
                 report = self.report = _marked_checked(report)
                 for c in [] if node else checked:
                     if n := violations(result, c, self.check_engine):
@@ -3883,7 +3874,9 @@ class ContractedTransform:
                 # the result, so a later consumer assumes what was proved,
                 # whatever state the function captured (#4470).
                 guarantees=[
-                    freeze(c, schema, "t") for c, e in _paired(self.ensures, report) if e.portable
+                    freeze(c, schema, "t")
+                    for c, e in _paired(self.ensures, report)
+                    if report._holds(e)
                 ],
                 report=report,
                 external=external,
@@ -3898,7 +3891,7 @@ class ContractedTransform:
 def _marked_checked(report: Report) -> Report:
     """`report` (cached, so left as it is) with its unproved postconditions
     marked as checked on data."""
-    ensures = [c if c.portable else replace(c, checked=True) for c in report.ensures]
+    ensures = [c if report._holds(c) else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
 
 

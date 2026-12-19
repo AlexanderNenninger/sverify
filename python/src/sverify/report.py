@@ -2210,7 +2210,7 @@ class Report:
             PostconditionError: The result breaks one, or the report holds
                 no condition to check it with.
         """
-        todo = [p for p in self.ensures if p.checked and not p.portable]
+        todo = [p for p in self.ensures if p.checked and not self._holds(p)]
         if not todo:
             return
         name = f"__sverify_output_{uuid.uuid4().hex}"
@@ -2464,10 +2464,17 @@ class Report:
         m = self.meaning
         return m is not None and m._portable is not None and not m.proved
 
+    @staticmethod
+    def _holds(c: Postcondition) -> bool:
+        """Whether postcondition `c` is a guarantee: proved, and not resting
+        on what the observation ignores. Every reader of a postcondition's
+        proof asks here (#4471)."""
+        return c.portable
+
     @property
     def _proved(self) -> bool:
         """Either proved verdict: what a run, an export and a summary need."""
-        return all(c.portable for c in self.ensures) and self._otherwise_sound
+        return all(self._holds(c) for c in self.ensures) and self._otherwise_sound
 
     @property
     def _verified(self) -> bool:
@@ -2498,13 +2505,13 @@ class Report:
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
-        return [c for c in self.ensures if not (c.portable or c.checked)]
+        return [c for c in self.ensures if not (self._holds(c) or c.checked)]
 
     def _unproved_reasons(self) -> list[str]:
         """Why the report is not proved, one reason per field `_proved` reads:
         each postcondition not proved, each runtime error, the proof that does
         not carry over, each need and the doubles no engine meets."""
-        reasons = [f"not proved: {c.label}" for c in self.ensures if not c.portable]
+        reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
             reasons.append("the proof does not carry over to Substrait (see report.details())")
