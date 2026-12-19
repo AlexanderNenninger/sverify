@@ -346,6 +346,7 @@ PINNED_PARTS = {
         "run",
         "run_tables",
         "session",
+        "verified",
         "version",
     ),
     "Runtime methods": (
