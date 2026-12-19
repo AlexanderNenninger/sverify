@@ -95,12 +95,10 @@ def test_a_matching_that_moves_because_the_raise_went_is_error_side() -> None:
     ex = {"row": "[-9223372036854775808, -1]", "duckdb": "error Out of Range Error", "lean": "ok 0"}
     old = _doc(r={"matching": [], "candidates": {"NULL": {"differ": 1, "examples": [ex]}}})
     new = _doc(r={"matching": ["NULL"], "candidates": {"NULL": {"differ": 0, "examples": []}}})
-    (d,) = canary.drift(old, new)
-    assert d["class"] == "error-side"
+    assert {d["class"] for d in canary.drift(old, new)} == {"error-side"}
     other = {"row": "[0, 0]", "duckdb": "ok 1", "lean": "ok 0"}
     old = _doc(r={"matching": [], "candidates": {"NULL": {"differ": 1, "examples": [other]}}})
-    (d,) = canary.drift(old, new)
-    assert d["class"] == "value-side"
+    assert {d["class"] for d in canary.drift(old, new)} == {"value-side"}
 
 
 def test_a_spark_row_is_compared_per_setting() -> None:
@@ -189,7 +187,14 @@ def test_the_issue_says_value_side_drift_is_a_bug() -> None:
 
 def test_a_clean_run_names_the_one_line_change() -> None:
     text = canary.body(
-        "duckdb", "2.0.2", {"probed": ["2.0.0"], "suite": {"exit": 0}, "outside": {"exit": 0}}
+        "duckdb",
+        "2.0.2",
+        {
+            "probed": ["2.0.0"],
+            "probes": {"exit": 0},
+            "suite": {"exit": 0},
+            "outside": {"exit": 0},
+        },
     )
     assert "No value-side drift" in text and 'alsoProbed := [..., "2.0.2"]' in text
 
@@ -218,3 +223,36 @@ def test_a_failed_probe_step_is_in_the_issue() -> None:
     results = {"probed": ["2.0.0"], "probes": {"exit": 1}, "suite": {"exit": 0}}
     text = canary.body("duckdb", "2.1.0", results)
     assert "probe step failed" in text and "failing step(s): probes" in text
+
+
+def test_a_step_that_never_ran_is_no_clean_run() -> None:
+    """A failed install skips the steps after it: their exit codes are empty, and the issue
+    must not say the release is one line away (V20)."""
+    text = canary.body("duckdb", "2.0.2", {"probed": ["2.0.0"]})
+    assert "did not run: probes, suite, outside" in text
+    assert "No value-side drift" not in text
+
+
+def test_a_release_in_a_new_minor_is_outside_the_range() -> None:
+    """D70: a new minor is outside the package's range, and users get a refusal (V48)."""
+    new_minor = canary.body("duckdb", "2.1.0", {"probed": ["2.0.0"], "suite": {"exit": 1}})
+    assert "outside the package's range" in new_minor
+    patch = canary.body("duckdb", "2.0.2", {"probed": ["2.0.0"], "suite": {"exit": 1}})
+    assert "inside the package's range" in patch
+
+
+def test_a_changed_candidate_is_drift() -> None:
+    """A probe row whose `matching` is unchanged can still change in its candidates (V21)."""
+    cand = {"row": "[1, 2]", "duckdb": "ok 3", "lean": "ok 4"}
+    old = _doc(r={"matching": [], "candidates": {"NULL": {"differ": 2, "examples": [cand]}}})
+    new = _doc(r={"matching": [], "candidates": {"NULL": {"differ": 9, "examples": [cand]}}})
+    (d,) = canary.drift(old, new)
+    assert (d["field"], d["class"]) == ("candidates[NULL].differ", "value-side")
+    new = _doc(
+        r={
+            "matching": [],
+            "candidates": {"NULL": {"differ": 2, "examples": [{**cand, "duckdb": "ok 5"}]}},
+        }
+    )
+    (d,) = canary.drift(old, new)
+    assert (d["field"], d["class"]) == ("candidates[NULL].examples", "value-side")
