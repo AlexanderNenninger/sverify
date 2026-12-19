@@ -7078,9 +7078,8 @@ def _no_fields() -> str:
     )
 
 
-#: True while `to_sql` asks its dialect's `refuse_plan`: a dialect whose
-#: refusals are its writer's own (Snowflake's) returns at once, as the write
-#: that follows raises them.
+#: True while `to_sql` asks its dialect's `refuse_plan`: a `refuse_plan` that
+#: writes the plan itself (Snowflake's) is not asked again by that write.
 _WRITING: ContextVar[bool] = ContextVar("_WRITING", default=False)
 
 
