@@ -220,6 +220,11 @@ def export_plans(file: str, out: Path) -> list[str]:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    return run_check(args)[0]
+
+
+def run_check(args: argparse.Namespace) -> tuple[int, list[dict[str, Any]]]:
+    """The check's exit code and the document of each pipeline file."""
     docs, codes = [], []
     for file in pipeline_files():
         code, doc = sverify("check", file, *(["--require-proved"] if args.require_proved else []))
@@ -247,7 +252,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         Path(args.comment).write_text(text)
     summary(text)
     print(text)
-    return code
+    return code, docs
 
 
 # refresh
@@ -309,12 +314,23 @@ def alert(runs: list[dict[str, Any]]) -> str:
 def cmd_refresh(args: argparse.Namespace) -> int:
     if args.check:
         # The check first, in this process: the refresh reuses its proofs.
-        cmd_check(
+        check_code, check_docs = run_check(
             argparse.Namespace(
                 out=args.check, comment=None, plans=None, require_proved=False, annotate=True
             )
         )
     runs, codes = [], []
+    if args.check and check_code:
+        # A failed check fails the refresh and shows in the alert.
+        findings = [f for d in check_docs for f in d.get("findings", [])]
+        runs.append(
+            {
+                "target": "check",
+                "exit": check_code,
+                "result": {"status": "check failed", "findings": findings},
+            }
+        )
+        codes.append(check_code)
     for p in config().get("pipeline", []):
         for node in p.get("refresh", []):
             target = f"{p['file']}:{node}"

@@ -368,3 +368,20 @@ def test_eurostat_codes_stay_text(tmp_path, monkeypatch):
     from _eurostat import read
 
     assert read("d", "k", None, ["freq", "geo"])["geo"].to_pylist() == ["NA", "0010", "1e1", "10"]
+
+
+def test_a_failed_check_fails_the_refresh(monkeypatch, tmp_path):
+    """The preliminary check's exit code is the refresh's, and the alert names it."""
+    lake_py = lake_module()
+    finding = {"item": "gdp", "message": "not proved", "code": "NOT_PROVED"}
+    monkeypatch.setattr(lake_py, "run_check", lambda a: (1, [{"findings": [finding]}]))
+    monkeypatch.setattr(lake_py, "config", lambda: {})
+    args = argparse.Namespace(
+        check=str(tmp_path / "check.json"),
+        out=None,
+        alert=str(tmp_path / "alert.md"),
+    )
+    assert lake_py.cmd_refresh(args) == 1
+    alert = (tmp_path / "alert.md").read_text()
+    assert "### `check`: check failed" in alert
+    assert "gdp: not proved" in alert
