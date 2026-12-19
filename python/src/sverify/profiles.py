@@ -348,12 +348,12 @@ class Runtime[S](ABC):
     take a form it writes only for such a plan: an as-of join with a
     tolerance as the engine's own join and a condition on the matched pair
     (ruling 424, amendment G)."""
-    verified: ClassVar[bool] = False
-    """`run` takes the keyword `verified`: True on a run of a verified route
-    (not `unverified=True`). A runner that can read the engine's version only
-    on the connection it runs on (`version` is None before) checks it there
-    with `sverify.routes.check_version` before it loads a table or runs the
-    plan (D70)."""
+    run_version: ClassVar[Callable[[Any], str | None] | None] = None
+    """The engine's version on the connection a run uses: the caller's
+    session it is given, or with None this package's own, which it opens.
+    For an engine whose version only a connection tells (`version` is None
+    before): a verified run or refresh reads it before anything runs
+    (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None

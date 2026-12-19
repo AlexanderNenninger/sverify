@@ -174,47 +174,23 @@ class _Connection:
         return (self.version,)
 
 
-def test_a_verified_run_checks_the_servers_version_first(monkeypatch) -> None:
-    """The first run of a process reads the version on its connection, before
-    it loads a table (#4276); an unverified run doesn't ask."""
+def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
+    """`Runtime.run_version` (#4276): on a caller's connection each time; on
+    this package's, opened for the run and read once."""
     import sverify_snowflake
-    from sverify.routes import EngineVersionError
+    from sverify import routes
     from sverify_snowflake import engine
 
-    loaded = []
-    monkeypatch.setattr(engine, "run", lambda *a, **k: loaded.append(a))
-    run = sverify_snowflake.SnowflakeRuntime.run
-    assert run is not None and sverify_snowflake.SnowflakeRuntime.verified
-    old = _Connection("1.0.0")
-    with pytest.raises(EngineVersionError, match="snowflake 1.0.0 is outside the range"):
-        run(None, '{"relations": []}', old, keep=False, finite=True, tie_free=False, verified=True)
-    assert old.queries == ["SELECT CURRENT_VERSION()"] and not loaded
-    run(None, '{"relations": []}', old, keep=False, finite=True, tie_free=False)
-    assert len(loaded) == 1
-    current = _Connection(sverify_snowflake.VERSIONS[0])
-    run(None, '{"relations": []}', current, keep=False, finite=True, tie_free=False, verified=True)
-    assert len(loaded) == 2
-
-
-def test_an_unverified_run_opening_the_connection_does_not_skip_the_check(monkeypatch) -> None:
-    """This package's connection, opened first by an unverified run (a shared
-    margin fill), is still checked by the first verified run, and only by it
-    (#4276)."""
-    import sverify_snowflake
-    from sverify.routes import EngineVersionError
-    from sverify_snowflake import engine
-
-    monkeypatch.setattr(engine, "run", lambda *a, **k: None)
-    monkeypatch.setattr(sverify_snowflake, "_version_checked", None)
-    own = _Connection("1.0.0")
+    read = sverify_snowflake.SnowflakeRuntime.run_version
+    assert read is not None
+    caller = _Connection("1.0.0")
+    assert read(caller) == "1.0.0" and read(caller) == "1.0.0"
+    assert caller.queries == ["SELECT CURRENT_VERSION()"] * 2
+    own = _Connection(sverify_snowflake.VERSIONS[0])
     monkeypatch.setattr(engine, "connection", lambda: own)
-    run = sverify_snowflake.SnowflakeRuntime.run
-    assert run is not None
-    run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False)
-    assert own.queries == []
-    with pytest.raises(EngineVersionError):
-        run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False, verified=True)
-    own.version = sverify_snowflake.VERSIONS[0]
-    for _ in range(2):
-        run(None, '{"relations": []}', None, keep=False, finite=True, tie_free=False, verified=True)
-    assert own.queries == ["SELECT CURRENT_VERSION()"] * 2
+    monkeypatch.setattr(sverify_snowflake, "_own_version", None)
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert own.queries == ["SELECT CURRENT_VERSION()"]
+    with pytest.raises(routes.EngineVersionError, match="snowflake 1.0.0 is outside the range"):
+        routes.check_version("snowflake", read(caller))

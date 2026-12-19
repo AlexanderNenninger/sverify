@@ -2008,7 +2008,13 @@ class Report:
             )
         else:
             try:
-                chosen = routes.choose(self, target, route, reproducible=reproducible)
+                chosen = routes.choose(
+                    self,
+                    target,
+                    route,
+                    reproducible=reproducible,
+                    version=routes.run_version(target),
+                )
             except routes.EngineVersionError as err:
                 if not unverified:
                     raise
@@ -2098,13 +2104,7 @@ class Report:
                 # Every check kept: the theorems that let a run drop them speak
                 # of the plan as written over its checked tables.
                 return _run_plan(
-                    con,
-                    shared.plan,
-                    engine,
-                    finite=finite,
-                    tie_free=self._tie_free,
-                    rows=rows,
-                    verified=not unverified,
+                    con, shared.plan, engine, finite=finite, tie_free=self._tie_free, rows=rows
                 )
             # A plan the table lowers with a one-sided entry (Polars's decimal
             # multiply) keeps its guards (`Engine.PolarsSide`, ruling 282).
@@ -2126,7 +2126,6 @@ class Report:
                 # preconditions were checked on these tables: no check of the
                 # run can fire.
                 issue_free=checked and not self.issues and not self.assumed,
-                verified=not unverified,
             )
 
         try:

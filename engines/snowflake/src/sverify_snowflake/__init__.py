@@ -95,42 +95,36 @@ SETTINGS: tuple[Setting, ...] = (
 )
 
 
-_version_checked: Any = None
-"""This package's connection whose server version a verified run checked."""
-
-
 def _run(
-    con: Any,
-    plan_json: str,
-    session: Any,
-    *,
-    keep: bool,
-    finite: Any,
-    tie_free: bool,
-    verified: bool = False,
-    **_: Any,
+    con: Any, plan_json: str, session: Any, *, keep: bool, finite: Any, tie_free: bool, **_: Any
 ) -> Any:
     """`sverify.engines.run(con, plan, "snowflake")`: the plan's tables from the
     connection, run on `session` (a Snowflake connection) or this package's
     (`engine.connection`). A run is collected (`keep` keeps nothing on
-    Snowflake).
-
-    A verified run (`verified`) checks the server's version first where the
-    route could not (`Runtime.verified`): on a caller's connection, each
-    time, and on this package's until a verified run has checked it, whether
-    or not an unverified run opened it before (#4276)."""
-    global _version_checked
+    Snowflake)."""
     from sverify.engines.plan import read_tables
-    from sverify.routes import check_version
     from sverify_snowflake import engine
 
-    conn = session if session is not None else engine.connection()
-    if verified and (session is not None or conn is not _version_checked):
-        check_version("snowflake", _server_version(conn))
-        if session is None:
-            _version_checked = conn
     tables = {t: con._arrow[t] for t in read_tables(json.loads(plan_json))}
-    return engine.run(plan_json, tables, conn, deterministic=tie_free, finite=finite)
+    return engine.run(plan_json, tables, session, deterministic=tie_free, finite=finite)
+
+
+_own_version: tuple[Any, str | None] | None = None
+"""This package's connection and the server version read on it."""
+
+
+def _run_version(session: Any) -> str | None:
+    """The server's version on the connection a run uses: `session`, or this
+    package's, opened here so the run reuses it, and read once (#4276)."""
+    global _own_version
+    from sverify_snowflake import engine
+
+    if session is not None:
+        return _server_version(session)
+    conn = engine.connection()
+    if _own_version is None or _own_version[0] is not conn:
+        _own_version = (conn, _server_version(conn))
+    return _own_version[1]
 
 
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
@@ -186,7 +180,7 @@ class SnowflakeRuntime(Runtime[Any]):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
-    verified = True
+    run_version = staticmethod(_run_version)
     session = staticmethod(_is_session)
     modules = ("snowflake.connector",)
     read_settings = staticmethod(_read_settings)
