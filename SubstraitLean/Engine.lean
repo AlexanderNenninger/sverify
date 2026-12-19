@@ -59,7 +59,7 @@ theorem builtinEntries_honoursNulls :
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
 -- The engines whose runs under their own profiles take the re-check route (#3811, ruling 419):
--- Polars alone, with `Engine.polars_contract_runs`.
+-- Polars alone, with `ContractCheck.verified_polars_runs_exact`.
 #guard builtinEntries.map (fun e => (e.name, e.recheckRoute)) ==
   [("duckdb", false), ("polars", true), ("spark", false)]
 
