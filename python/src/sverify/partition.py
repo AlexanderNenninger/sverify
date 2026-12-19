@@ -61,6 +61,7 @@ import pyarrow.compute as pc
 from sverify._keys import canonical_key
 from sverify._plan_read import column_names, objects
 from sverify._run_schema import table_problems
+from sverify._scan import _is_binary, _is_text
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
 from sverify.engine import checker_failed, run_checker, sorts_stated, stated_plan
@@ -412,8 +413,9 @@ def tolerances(s: Split, partials: pa.Table, result: pa.Table) -> Sharded:
 def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list[pa.Array]]:
     """The key columns `names` of `table` as Lean's `keyOf` compares them: doubles
     canonical (`-0.0` is `0.0` and every NaN one NaN, `canonV`), then by their
-    bits, integers as one width, each with a tag of its kind so that kinds
-    never meet."""
+    bits, integers as one width, text, binary and decimals of one scale each
+    as one type (the types `widens` takes for one column, #4309), each with a
+    tag of its kind so that kinds never meet."""
     kinds: list[str] = []
     arrays: list[pa.Array] = []
     for n in names:
@@ -424,6 +426,15 @@ def _key_columns(table: pa.Table, names: Sequence[str]) -> tuple[list[str], list
         elif pa.types.is_signed_integer(col.type):
             kinds.append("i")
             col = col.cast(pa.int64())
+        elif _is_text(col.type):
+            kinds.append("s")
+            col = col.cast(pa.large_string())
+        elif _is_binary(col.type):
+            kinds.append("b")
+            col = col.cast(pa.large_binary())
+        elif pa.types.is_decimal(col.type):
+            kinds.append(f"d{col.type.scale}")
+            col = col.cast(pa.decimal256(76, col.type.scale))
         else:
             kinds.append(str(col.type))
         arrays.append(col)
@@ -482,17 +493,23 @@ def check_unique(
         pieces = [p for p in tables[t] if p.num_rows]
         if not pieces:
             continue
-        whole = pa.concat_tables(pieces)
         for names in sets:
-            _, arrays = _key_columns(whole, names)
-            codes = _codes([pa.chunked_array([a]) for a in arrays])
+            # Each piece on its own: pieces may hold a key column in two types
+            # that `widens` accepts, which `_key_columns` brings to one.
+            keyed = [_key_columns(p, names)[1] for p in pieces]
+            codes = _codes([pa.chunked_array([k[c] for k in keyed]) for c in range(len(names))])
             cols = [f"k{c}" for c in range(len(names))]
-            enc = pa.table([*codes, pa.array(range(whole.num_rows))], names=[*cols, "row"])
+            rows = pa.array(range(sum(p.num_rows for p in pieces)))
+            enc = pa.table([*codes, rows], names=[*cols, "row"])
             first = enc.group_by(cols).aggregate([("row", "min")]).column("row_min")
             repeats = enc.filter(_call("invert", _is_in(enc.column("row"), first)))
             if repeats.num_rows:
                 r = _call("min", repeats.column("row")).as_py()
-                key = tuple(whole.select(list(names)).slice(r, 1).to_pylist()[0].values())
+                for p in pieces:
+                    if r < p.num_rows:
+                        break
+                    r -= p.num_rows
+                key = tuple(p.select(list(names)).slice(r, 1).to_pylist()[0].values())
                 raise ValueError(f"{t} has two rows with {list(names)} = {key}")
 
 
