@@ -739,3 +739,16 @@ def test_real_snowflake_matches_lean():
         finally:
             if schema:
                 cur.execute(f'DROP SCHEMA IF EXISTS "{schema}"')
+
+
+@pytest.mark.parametrize("op", ["+", "-"])
+def test_a_timestamp_plus_an_interval_is_checked(op):
+    """`ts ± iv` raises past ±(2⁶³ − 2) µs (D82) on Snowflake as on DuckDB and
+    Spark (#4492, Y15): its interval is its count of microseconds."""
+    con = sv.connect()
+    con.create("t", ibis.schema({"ts": "timestamp"}), [])
+    big = "INTERVAL '9223372036854775807' MICROSECOND"
+    plan = json.loads(substrait_json(con, f"SELECT ts {op} {big} AS r FROM t"))
+    sql = to_sql(plan, SNOWFLAKE)
+    assert "a timestamp past ±(2⁶³ − 2) microseconds" in sql
+    sqlglot.parse_one(sql, read="snowflake")
