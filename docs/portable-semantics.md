@@ -338,7 +338,7 @@ A `SUM` overflow is an assumption, checked at run time. A group's integer
 sum may leave 64 bits, and a decimal sum its precision
 (`DECIMAL(min(38, p + 10), s)`). The portable semantics raises there, and so does
 DuckDB past 38 digits. A window's decimal `SUM` is checked at 64 bits of its
-unscaled value instead, a limit of sverify
+unscaled value, a limit of sverify
 ([#4441](https://github.com/AlexanderNenninger/sverify/issues/4441)).
 
 The overflow is ruled out where the plan bounds a group's rows and the

@@ -123,3 +123,10 @@ def test_a_windows_decimal_sum_names_its_64_bit_limit():
     assert "64 bits of its unscaled value" in str(report)
     aggregate = sv.verify(t.aggregate(s=t.d.sum()))
     assert all("unscaled" not in (i.hint or "") for i in aggregate.assumed)
+    # Both in one plan: the aggregate's SUM reads its column through the decimal
+    # marker (`DECIMAL_p_s($i)`), so it never takes the window's `$i` hint.
+    both = t.select(t.d, w=t.d.sum().over(ibis.window(order_by=t.b, rows=(None, 0))))
+    sums = [
+        i for i in sv.verify(both.aggregate(s=both.d.sum())).assumed if i.kind == "SUM overflow"
+    ]
+    assert sorted("unscaled" in (i.hint or "") for i in sums) == [False, True]
