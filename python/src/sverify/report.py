@@ -1654,10 +1654,12 @@ class Report:
                 + ", ".join(unchecked)
                 + " of this report: refused before the run (run(check_requires=False) skips them)"
             )
-        refuse_schema(json.loads(plan), con, engine)
+        read = json.loads(plan)
+        self._refuse_missing(read, con)
+        refuse_schema(read, con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                continue  # the context, which a run binds
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine):
                 if (n or error) and isinstance(c, _context.ClockRange):
@@ -1701,6 +1703,20 @@ class Report:
                     )
         if self.assumed:
             self._check_assumed(con, engine if engine is not None else con.engine)
+
+    def _refuse_missing(self, plan: object, con: Connection) -> None:
+        """Raise if `con` lacks a table the plan or a precondition reads (the
+        context aside, which a run binds): a check that skipped it would pass
+        data nobody looked at (#4475)."""
+        needed = {*declared_columns(plan), *self._conditions}
+        conds = [c for cs in self._conditions.values() for c in cs]
+        needed |= {c.table for c in conds if isinstance(c, References)}
+        missing = sorted(t for t in needed - {_context.CONTEXT} if not con.has(t))
+        if missing:
+            raise PreconditionError(
+                f"the connection has no table {', '.join(missing)}, which the plan or its "
+                "preconditions read: refused before the run"
+            )
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
         """Check the assumed issues on the data, on `engine` (#2018, ruling
@@ -3714,7 +3730,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             cols = list(cond.cols)
             counts = table.group_by(cols).aggregate(__sverify_n=table.count())
             dup = counts.filter(counts["__sverify_n"] > 1).select(cols)
-            return table.semi_join(dup, cols).limit(limit).to_pyarrow()
+            # NULLs are one key, so the rows match their keys NULL-safely (#4475).
+            same = [table[c].identical_to(dup[c]) for c in cols]
+            return table.semi_join(dup, same).limit(limit).to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):
