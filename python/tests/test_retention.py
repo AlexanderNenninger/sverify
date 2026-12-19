@@ -502,3 +502,58 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+# -- postconditions over the buckets the sink keeps (ruling 468) ---------------
+
+LATE = sv.arrives_within("ts", timedelta(hours=2))
+
+
+def _hourly_view(name, requires, ensures):
+    """A rollup per hour, counting rows."""
+
+    def body(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    body.__name__ = name
+    return sv.transform(requires={"samples": [LATE, *requires, *BOUNDS]}, ensures=ensures)(body)
+
+
+def test_a_row_bound_proved_from_the_source_keeps_every_bucket():
+    """#4305: `max_rows(2)` on the source proves `max_rows(2)` of the hourly
+    rollup. An expiry deletes hour 0 while a new hour arrives; a sink that
+    kept hour 0 would hold three rows."""
+    capped = _hourly_view("capped", [sv.max_rows(2)], [sv.max_rows(2)])
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    rec = Recorder("capped")
+    node = src.pipe(capped).write(rec)
+    (report,) = node.refresh()["capped"].retention
+    assert view(node).guarantees and view(node).retention is None
+    assert report.off is not None and "max_rows(2)" in report.off
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    assert len(rec.sorted()) == 2
+
+
+def test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention():
+    counted = _hourly_view("counted", [sv.max_rows(3)], [_.n >= 1])
+    rows = [("a", 0, 1), ("a", 240, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    rec = Recorder("counted")
+    node = src.pipe(counted).write(rec)
+    node.refresh()
+    assert view(node).retention is not None
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    counts = [n for _, n in rec.rows]
+    assert len(counts) == 3 and min(counts) >= 1
+
+
+def test_unique_buckets_over_a_keyed_source_keep_their_retention():
+    """T4: `unique` on the grouping key holds for every input."""
+    per_hour = _hourly_view("per_hour", [sv.unique("ts")], [sv.unique("bucket")])
+    node = StaticSource(samples([("a", 0, 1)]), name="samples").pipe(per_hour)
+    node.refresh()
+    assert view(node).guarantees and view(node).retention is not None

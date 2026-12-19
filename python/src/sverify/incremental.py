@@ -1116,6 +1116,17 @@ class IncrementalView:
         if it does."""
         self.retention_off: str | None = found if isinstance(found, str) else None
         """Why a view over a source with `arrives_within` keeps every bucket."""
+        if self.retention is not None and isinstance(query, ir.Table):
+            whole = _retention.history_unproved(
+                query, self.requires, self.guarantees, self.semantics
+            )
+            if whole is not None:
+                # The final buckets the sink keeps need not meet it (ruling 468).
+                self.retention = None
+                self.retention_off = (
+                    f"{label(whole)} rests on a precondition about the whole source, which "
+                    "the buckets the sink keeps need not meet together"
+                )
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
