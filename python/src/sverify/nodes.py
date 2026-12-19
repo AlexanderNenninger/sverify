@@ -823,6 +823,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
+def _keeps_every_bucket(view: IncrementalView, sink: Sink) -> bool:
+    """Whether `sink` holds no bucket that `view` dropped from its state, as
+    the view keeps every bucket or the sink keeps none it retires. Decides
+    for a record written before `Contract.retention`, which doesn't say."""
+    return view.retention is None or not sink.keeps_retired
+
+
 def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
@@ -833,8 +840,8 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     record = stored.retention
     if record is not None and record.get("final_through") is None:
         return  # no bucket was final
-    if record is None and (view.retention is None or not sink.keeps_retired):
-        return  # the record predates the field, and the view keeps every bucket
+    if record is None and _keeps_every_bucket(view, sink):
+        return  # the record predates the field
     if record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:
@@ -851,6 +858,16 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     )
 
 
+def _last_record(sink: Sink) -> Stored | None:
+    """The sink's last record where another writer changed its rows after
+    it (`Sink._foreign`, which `contract` sets), so the sink holds no state
+    to resume from (#4595). Its rows are no longer the record's, so none are
+    read. None otherwise."""
+    if (record := sink.contract()) is None or not sink._foreign():
+        return None
+    return Stored.of(sink.location, sink.location, record, pa.table({}))
+
+
 def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     """`view` was built at the versions `stored` records. Resumed, it carries
     on the record's count of expired rows. Computed again (`_mismatch`), it
@@ -864,7 +881,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         _floor_watermark(view, record)
         return
     if record is None:
-        if view.retention is None or not sink.keeps_retired:
+        if _keeps_every_bucket(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -916,12 +933,12 @@ def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
     spec = view.retention
     if spec is None or spec.column not in stored.table.column_names:
         return None
-    column = stored.table.column(spec.column)
-    latest = _call("max", column).as_py()
-    if latest is None:
+    # One pass over the column for both ends.
+    ends = _call("min_max", stored.table.column(spec.column)).as_py()
+    if ends["max"] is None:
         return None
-    final = latest - spec.lateness - spec.width
-    return final if _call("min", column).as_py() <= final else None
+    final = ends["max"] - spec.lateness - spec.width
+    return final if ends["min"] <= final else None
 
 
 class _Stage:
@@ -981,8 +998,11 @@ class _Stage:
                     sink._attach(stage.view, stored)
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
-        if found is not None and sink is not None:
-            _refuse_over_final(stage.view, sink, found, why or failed or "")
+        if sink is not None:
+            if found is None and (found := _last_record(sink)) is not None:
+                why = "another writer changed its rows after its last record"
+            if found is not None:
+                _refuse_over_final(stage.view, sink, found, why or failed or "")
         if failed is not None:
             stage.view.resumed = failed
         if sink is not None:

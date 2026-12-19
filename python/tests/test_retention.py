@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import pyarrow as pa
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
@@ -597,6 +597,27 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert _sink_state(out) == before
 
 
+def test_a_foreign_commit_to_the_sink_keeps_the_final_buckets(tmp_path):
+    """#4595: another writer changes rows of the sink after its last record,
+    so the job can't resume from it; the record still names final buckets,
+    and the restart refuses to rebuild over them."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+    node.refresh()
+    DeltaTable(out).update({"n": "n + 1"}, predicate="bucket = '2026-11-03 04:00:00'")
+    before = sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
+    later = [r for r in rows if r[1] >= 60] + [("a", 300, 1)]
+    again = StaticSource(samples(later), name="samples", version=src.version + 1)
+    with pytest.raises(ValueError, match="another writer changed its rows") as e:
+        _hourly_job(again, out).refresh()
+    assert "final buckets of bucket, through 2026-11-03T01:00:00" in str(e.value)
+    assert _sink_state(out)[0] == before
+
+
 def _changed_job(src, out):
     """`_hourly_job` with another plan: the same rows, one more filter."""
 
@@ -725,15 +746,18 @@ def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_pa
     from sverify.io import _common
 
     out = str(tmp_path / "rollup")
-    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
     with monkeypatch.context() as m:
         m.setattr(_common, "_retention", lambda view: None)  # an older sverify
         _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
     record = DeltaSource(out).contract()
     assert record is not None and record.retention is None
     again = StaticSource(samples(rows), name="samples", version=3)
-    with pytest.raises(ValueError, match="predates the field"):
+    with pytest.raises(ValueError, match="predates the field") as e:
         _hourly_job(again, out).refresh()
+    # The latest stored bucket starts at 4:00: with two hours' lateness, the
+    # one at 1:00 is final whatever the watermark.
+    assert "at least those starting at or before 2026-11-03 01:00:00" in str(e.value)
 
 
 def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
