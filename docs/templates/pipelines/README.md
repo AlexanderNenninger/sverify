@@ -104,7 +104,7 @@ datasets. Its limits:
 - GitHub refuses files over 100 MB and asks to keep a repository under a
   few GB ([GitHub's limits](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github));
 - each refresh adds a commit. The `data` branch is squashed into one commit
-  after 30 (`SVERIFY_SQUASH_AFTER`), and each table keeps 7 days of Delta
+  after 30 (`SVERIFY_SQUASH_AFTER`, at most 100), and each table keeps 7 days of Delta
   history (`SVERIFY_KEEP_DAYS`);
 - the tables are as public as the repository. A public repository's
   catalog reads the `data` branch's files; a private one's carries a copy.

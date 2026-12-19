@@ -256,3 +256,132 @@ def test_stored_keys_reach_only_the_store_that_needs_them():
     assert lines
     for line in lines:
         assert "vars.SVERIFY_STORE == 'r2'" in line or "vars.SVERIFY_STORE == 'minio'" in line, line
+
+
+def test_a_schedule_a_leap_day_away_has_a_next_run():
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    assert lake_module().next_run("0 0 29 2 *", now) == datetime(2028, 2, 29, tzinfo=UTC)
+
+
+def test_catalog_data_is_one_of_the_modes(monkeypatch):
+    lake_py = lake_module()
+    monkeypatch.setenv("SVERIFY_CATALOG_DATA", "snapshto")
+    with pytest.raises(SystemExit, match="snapshto"):
+        lake_py.data_mode("auto", "production")
+
+
+def test_the_chart_sorts_numbers_skips_null_axes_and_says_what_it_leaves_out():
+    import pyarrow as pa
+
+    lake_py = lake_module()
+    table = pa.table({"x": [10, 9, None, 2], "y": [1.0, 2.0, 3.0, 4.0]})
+    svg = lake_py.chart_svg(table, {"x": "x", "y": "y"})
+    assert re.findall(r"text-anchor=\"middle\">(\d+)<", svg) == ["2", "9", "10"]
+    many = pa.table({"x": [1] * 14, "s": [f"s{i:02}" for i in range(14)], "y": [1.0] * 14})
+    chart = lake_py.chart_svg(many, {"x": "x", "y": "y", "series": "s"})
+    assert chart.count("<polyline") == 12
+    assert "2 more series not drawn" in chart
+
+
+def test_the_document_is_the_last_json_printed(monkeypatch):
+    import sverify.cli as cli
+
+    lake_py = lake_module()
+
+    def main(argv):
+        print(json.dumps({"noise": 1}, indent=2))
+        print(json.dumps({"exit": 0, "nodes": []}, indent=2))
+        return 0
+
+    monkeypatch.setattr(cli, "main", main)
+    assert lake_py.sverify("refresh", "x") == (0, {"exit": 0, "nodes": []})
+    monkeypatch.setattr(cli, "main", lambda argv: print("no document") or 0)
+    code, doc = lake_py.sverify("refresh", "x")
+    assert code == doc["exit"] == lake_py.ExitCode.ERROR
+
+
+def test_the_alert_carries_what_a_hold_says_and_names_the_codes():
+    lake_py = lake_module()
+    held = {"exit": 7, "status": "held", "error": None, "alert": "### n\nHeld: 3 rows."}
+    text = lake_py.alert([{"target": "pipelines/gdp.py:n", "exit": 7, "result": held}])
+    assert "Held: 3 rows." in text
+    assert "`[error]`" not in text
+    assert "4 (refused)" in text
+
+
+def test_the_last_change_is_no_maintenance_commit(tmp_path):
+    import pyarrow as pa
+    from deltalake import DeltaTable, write_deltalake
+
+    uri = str(tmp_path / "t")
+    write_deltalake(uri, pa.table({"a": [1]}))
+    write_deltalake(uri, pa.table({"a": [2]}), mode="append")
+    wrote = DeltaTable(uri).history(1)[0]["timestamp"]
+    DeltaTable(uri).optimize.compact()
+    assert DeltaTable(uri).history(1)[0]["operation"] == "OPTIMIZE"
+    assert lake_module().last_change(DeltaTable(uri).history()) == wrote
+
+
+def test_a_remote_lake_lists_every_table(tmp_path, monkeypatch):
+    import pyarrow as pa
+    from deltalake import write_deltalake
+
+    write_deltalake(str(tmp_path / "unlisted"), pa.table({"a": [1]}))
+    assert lake_module().tables(tmp_path.as_uri()) == ["unlisted"]
+
+
+def test_status_pages_keep_to_their_node_and_hide_error_messages_without_data():
+    lake_py = lake_module()
+
+    def entry(name):
+        return {"name": name, "rows": 1, "contract": {"node": "n"}}
+
+    pipeline = {"file": "pipelines/gdp.py", "refresh": ["n"]}
+    error = {"code": "error", "type": "RuntimeError", "message": "customer 12345"}
+    refreshed = {
+        "at": "2026-12-19T00:00:00+00:00",
+        "runs": [
+            {
+                "target": "pipelines/gdp.py:n",
+                "exit": 8,
+                "result": {"error": error, "nodes": [{"node": "n", "write": None}]},
+            }
+        ],
+    }
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    page = lake_py.status_page
+    for data, shown in (("none", False), ("snapshot", True)):
+        args = argparse.Namespace(data=data, banner=None)
+        html = page(pipeline, [entry("a")], refreshed, [], now, args)
+        assert ("customer 12345" in html) is shown
+        assert 'href="a.html"' in html
+    # Two tables of one node name: neither is the node's.
+    html = page(pipeline, [entry("a"), entry("b")], refreshed, [], now, args)
+    assert "a.html" not in html
+
+
+def test_eurostat_codes_stay_text(tmp_path, monkeypatch):
+    csv_text = "freq,geo,OBS_VALUE,OBS_FLAG,TIME_PERIOD\nA,NA,1,,2020\nA,0010,2,p,2020\nA,1e1,3,,2020\nA,10,4,,2020\n"
+    (tmp_path / "d.csv").write_text(csv_text)
+    monkeypatch.setenv("EUROSTAT_FIXTURES", str(tmp_path))
+    monkeypatch.syspath_prepend(str(ROOT / "pipelines"))
+    from _eurostat import read
+
+    assert read("d", "k", None, ["freq", "geo"])["geo"].to_pylist() == ["NA", "0010", "1e1", "10"]
+
+
+def test_a_failed_check_fails_the_refresh(monkeypatch, tmp_path):
+    """The preliminary check's exit code is the refresh's, and the alert names it."""
+    lake_py = lake_module()
+    finding = {"item": "gdp", "message": "not proved", "code": "NOT_PROVED"}
+    monkeypatch.setattr(lake_py, "run_check", lambda a: (1, [{"findings": [finding]}]))
+    monkeypatch.setattr(lake_py, "config", lambda: {})
+    args = argparse.Namespace(
+        check=str(tmp_path / "check.json"),
+        out=None,
+        alert=str(tmp_path / "alert.md"),
+    )
+    assert lake_py.cmd_refresh(args) == 1
+    alert = (tmp_path / "alert.md").read_text()
+    assert "### `check`: check failed" in alert
+    assert "gdp: not proved" in alert
