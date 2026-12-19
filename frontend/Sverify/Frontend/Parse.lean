@@ -524,14 +524,19 @@ def parseInt? (s : String) : Option Int :=
     let n : Nat := ds.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
     some (if neg then -(n : Int) else n)
 
+/-- A double truncated toward zero; NaN, ±∞ and doubles outside 64 bits have none. -/
+def floatToInt? (f : Float) : Option Int :=
+  if f.isNaN || f < -9223372036854775808.0 || f ≥ 9223372036854775808.0 then none
+  else some f.toInt64.toInt
+
 /-- `CAST(c AS BIGINT)` of a constant, as the reference casts a column
 (`FloatCode.toInt?`), so a constant and a column holding it cast alike: doubles and decimals truncate toward zero, and NaN, ±∞
 and doubles outside 64 bits have no value. -/
 def Const.toInt? : Const → Option Int
   | .int i => some i
-  | .flt f =>
-    if f.isNaN || f < -9223372036854775808.0 || f ≥ 9223372036854775808.0 then none
-    else some f.toInt64.toInt
+  | .flt f => floatToInt? f
+  -- A folded negation of a double is its code (#4441, W44).
+  | .code c => floatToInt? (FloatCode.toFloat c)
   | .dec m _ s =>
     let q : Int := (m.natAbs / 10 ^ s : Nat)
     some (if m < 0 then -q else q)
@@ -1062,8 +1067,17 @@ partial def constOf? (fns : List (Nat × String)) (j : Json) : J (Option Const) 
     -- A cast to an instant keeps its kind: `parseExpr` reads it as the conversion.
     if typeKind (← field c "type") == .timeTz then return none
     let some x ← constOf? fns (← field c "input") | return none
-    if keepsDecimalText (← field c "type") x then return none
-    return some (← castConst (← field c "type") x)
+    let ty ← field c "type"
+    if keepsDecimalText ty x then return none
+    -- An integer outside the calendar (D32) is the cast's overflow, as of a
+    -- column: `parseExpr` reads it (#4441, W13).
+    if let (.time, .int us) := (typeKind ty, x) then
+      if us < Time.tsMin || Time.tsMax < us then return none
+    -- A `TRY_CAST` the fold has no value for is read as of a column, by
+    -- `parseExpr`: NULL, or its own refusal (W35).
+    if field? c "failureBehavior" == some (.str "FAILURE_BEHAVIOR_RETURN_NULL") then
+      return (castConst ty x).toOption
+    return some (← castConst ty x)
   if let some f := field? j "scalarFunction" then
     let anchor ← natD f "functionReference"
     let some name := fns.lookup anchor | return none
@@ -1074,10 +1088,15 @@ partial def constOf? (fns : List (Nat × String)) (j : Json) : J (Option Const) 
     let args ← (← arrD f "arguments").mapM fun a => do constOf? fns (← field a "value")
     let some cs := args.mapM id | return none
     -- `negate` of the least integer of its width does not fit it: the call
-    -- reads it, by its `overflow` (#241).
+    -- reads it, by its `overflow` (#241). The width is a literal's or a cast's;
+    -- of any other constant the call reads it too (#4441, W12).
     if let ("negate", [.int i], [aj]) := (baseName name, cs, ← (← arrD f "arguments").mapM (field · "value")) then
-      if let some l := field? aj "literal" then
-        if i == -(2 ^ (intBits l - 1) : Int) then return none
+      let width? := match field? aj "literal", field? aj "cast" with
+        | some l, _ => some (intBits l)
+        | none, some c => (field? c "type").map intBits
+        | none, none => none
+      let some w := width? | return none
+      if i == -(2 ^ (w - 1) : Int) then return none
     return fold cs
   return none
 
