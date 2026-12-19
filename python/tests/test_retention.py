@@ -607,7 +607,10 @@ def _xs(xs):
 def test_a_resume_checks_the_live_source_under_new_preconditions(tmp_path):
     """Ruling 474, N2: a live row `x = 500` stored under `x <= 1000` breaks
     the restarted job's `x <= 10`, so the resume raises before 60 rows of
-    `x = 10` could take the total past the `total <= 1000` it proves."""
+    `x = 10` could take the total past the `total <= 1000` it proves.
+    Guards the existing check (`Pipeline._check_new_requires` on every view
+    build): the whole live source is checked under the current
+    preconditions before a resume uses the stored state."""
     out = str(tmp_path / "totals")
     src = StaticSource(_xs([500]), name="t")
     src.pipe(_totals(1000, [], [])).write(DeltaSink(out)).refresh()
