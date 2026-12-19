@@ -21,6 +21,7 @@ from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
+CDF = {"delta.enableChangeDataFeed": "true"}
 BOUNDS = [_.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1), _.cpu.notnull()]
 
 
@@ -625,3 +626,53 @@ def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
     assert sink.sorted() == full(node, history)
     (report,) = out.retention
     assert report.off is not None and "other" in report.off
+
+
+def _stored(out):
+    return sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
+
+
+def test_a_foreign_delta_write_keeps_the_retired_buckets(tmp_path):
+    """#4302: a write by another writer forces the sink's replacement, from a
+    state that no longer holds the retired buckets; they stay in the sink."""
+    uri = str(tmp_path / "samples")
+    write_deltalake(uri, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+    out = str(tmp_path / "rollup")
+    node = DeltaSource(uri).pipe(rollup()).write(DeltaSink(out))
+    node.refresh()
+    write_deltalake(uri, samples([("a", m, 1) for m in range(300, 420, 10)]), mode="append")
+    (report,) = node.refresh()["rollup"].retention
+    assert report.retired > 0
+    before = _stored(out)
+    # Another writer touches an open bucket's row (#966: the sink is replaced).
+    from deltalake import DeltaTable
+
+    DeltaTable(out).update({"n": "n + 100"}, predicate=f"bucket = '{T0 + timedelta(hours=6)}'")
+    write_deltalake(uri, samples([("a", 420, 1)]), mode="append")
+    node.refresh()
+    after = _stored(out)
+    retired = [r for r in before if r[1] < T0 + timedelta(hours=4)]
+    assert retired and set(retired) <= set(after)
+    assert after == sorted(recomputed(node, DeltaSource(uri)))
+
+
+def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
+    """#4302: a view that reads the clock replaces its sink on every run;
+    it retires no bucket, so the sink keeps every bucket."""
+    import ibis
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def daily(samples):
+        return (
+            samples.group_by(["host", samples.ts.truncate("h").name("bucket")])
+            .aggregate(n=samples.count())
+            .mutate(today=ibis.today())
+        )
+
+    uri = str(tmp_path / "samples")
+    write_deltalake(uri, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+    out = str(tmp_path / "rollup")
+    node = DeltaSource(uri).pipe(daily).write(DeltaSink(out))
+    node.refresh()
+    node.refresh()
+    assert {r[1] for r in _stored(out)} == {T0 + timedelta(hours=h) for h in range(5)}
