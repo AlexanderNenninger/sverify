@@ -178,7 +178,8 @@ class Surface:
             input or an alias only in another case is refused (C2).
         where_aliases: Whether WHERE reads the SELECT's output aliases where
             no input column has the name (DuckDB's does). Spark's and T-SQL's
-            WHERE reads the inputs only, and raises on an alias.
+            WHERE reads the inputs only, and raises on an alias: False refuses
+            an alias in WHERE.
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
