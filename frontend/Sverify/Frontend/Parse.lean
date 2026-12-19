@@ -2918,9 +2918,15 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   -- (the next column), as `decimalAvgs` computes it.
   let avgs := uses.zipIdx.filterMap fun ((_, _, _, d), k) =>
     d.map fun (p, s, dbl) => (column k, p, s, dbl)
-  -- An `AVG` with a double result is a double in the expressions over it.
-  let wcols := avgs.foldl (init := cols ++ hoisted.map (·.kind cols) ++ (windowed.kinds []).drop n')
-    fun ks (c, _, _, dbl) => if dbl then ks.set c .float else ks
+  -- The kinds over the windows, from the input's (`cols`): `windowed.kinds`
+  -- has no table metadata here, so a `LAG` of a read column was `.other`
+  -- (#4439, W32). An `AVG` is the kind of its quotient in the expressions
+  -- over it, not its `SUM`'s: a double, or a decimal at four more places
+  -- (W8, as `withAvgs` computes it).
+  let wcols := groups.foldl (init := cols ++ hoisted.map (·.kind cols))
+    fun ks (_, _, fs) => ks ++ fs.map (WinFn.kind ks)
+  let wcols := avgs.foldl (init := wcols) fun ks (c, p, s, dbl) =>
+    ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))
   let wbits := bits ++ hoisted.map (·.colBits bits) ++ (windowed.bits []).drop n'
   let withAvgs (e : Expr) : Expr := avgs.foldl (init := e) fun e (c, p, s, dbl) =>
     let (total, count) := (Expr.field c, Expr.field (c + 1))
