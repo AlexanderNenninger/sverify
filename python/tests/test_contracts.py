@@ -219,6 +219,32 @@ def test_report_run_checks_the_postconditions_left_to_the_output():
         node.report.run(con)
 
 
+def test_a_function_condition_is_proved_again_when_its_state_changes():
+    """#4325: a transform's proof is cached per condition. A function
+    condition whose captured state changed since states another condition,
+    so it is proved again, not checked under the old proof."""
+    pa = pytest.importorskip("pyarrow")
+    low = {"a": 0}
+
+    def above(t):
+        return t.a > low["a"]
+
+    @sv.transform(requires={"t": [above]}, ensures=[_.a > 0])
+    def keep(t):
+        return t.select("a")
+
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"a": [5]}))
+    assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [5]
+    low["a"] = -100
+    con.put("t", pa.table({"a": [-1]}))
+    with pytest.raises(VerificationError, match=r"not proved: \(_\.a > 0\)"):
+        keep(con.table("t"))
+    low["a"] = 0  # the first state again: its proof is the cached one
+    con.put("t", pa.table({"a": [7]}))
+    assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [7]
+
+
 def test_checks_on_data_do_not_warn_through_pandas():
     # Ibis 12 converts `execute()`'s scalar through pandas, which warns under
     # pandas 3.1 (#479): the counts are fetched through Arrow.

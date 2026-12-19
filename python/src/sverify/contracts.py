@@ -75,7 +75,7 @@ import re
 import sys
 import warnings
 import weakref
-from collections.abc import Callable, Collection, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Hashable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -99,6 +99,7 @@ from sverify._user_text import did_you_mean
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
+    Frozen,
     Inferred,
     TableCondition,
     TextFact,
@@ -3131,6 +3132,21 @@ def _distinct(requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Con
     distinct_labels(ensures, "ensures")
 
 
+def _stated(cond: Condition, schema: ibis.Schema | None) -> Hashable:
+    """`condition_key`, with a function condition stated by its value over
+    `schema` (`freeze`): a proof cached for it is reused only while the
+    function states the same condition, whatever state it captured (#4325)."""
+    frozen = freeze(cond, schema, "t")
+    if not isinstance(frozen, Frozen):
+        return condition_key(cond)
+    key = ("frozen", frozen.expr.op())
+    try:
+        hash(key)
+    except TypeError:  # an unhashable value inside it
+        return condition_key(cond)
+    return key
+
+
 def _paired(conds: Sequence[Condition], report: Report) -> list[tuple[Condition, _Postcondition]]:
     """Each of `conds` with its postcondition in `report`, which keeps their
     order and leaves the observation out: by position, never by label, which
@@ -3446,6 +3462,7 @@ class ContractedTransform:
             )
         inputs = frozenset(inputs)
         budget = default_counterexamples() if counterexamples is None else counterexamples
+        schemas = {**leaf_tables(body), **(unread or {})}
         key = (
             tag,
             inputs,
@@ -3456,11 +3473,14 @@ class ContractedTransform:
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
                 sorted(
-                    ((t, tuple(condition_key(c) for c in cs)) for t, cs in assumptions.items()),
+                    (
+                        (t, tuple(_stated(c, schemas.get(t)) for c in cs))
+                        for t, cs in assumptions.items()
+                    ),
                     key=lambda tc: tc[0],
                 )
             ),
-            tuple(condition_key(c) for c in ensures),
+            tuple(_stated(c, body.schema()) for c in ensures),
             budget,
             tuple(sorted((n, str(s)) for n, s in (unread or {}).items())),
         )
