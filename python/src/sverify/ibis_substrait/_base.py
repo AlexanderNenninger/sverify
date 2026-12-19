@@ -372,6 +372,7 @@ def leaves(op: Any) -> dict[str, Any]:
                 f"the expression reads two tables named {t.name!r}",
                 "a plan names a table by its name alone, without its database or "
                 "schema; give each table its own name",
+                construct="FROM",
             )
     return out
 
