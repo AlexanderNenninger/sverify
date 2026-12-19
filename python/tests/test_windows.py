@@ -5,7 +5,9 @@ LAG/LEAD/ROW_NUMBER, and ties in the window order are refused. Ranks, NTILE
 aggregates over them agree with DuckDB too, on tables with ties and NULL keys
 where the result does not depend on the order of ties."""
 
+import decimal
 import json
+from collections.abc import Callable
 
 import ibis
 import pytest
@@ -641,3 +643,41 @@ def test_ordered_first_last_in_mutate_match_duckdb(pick, rows):
     assert canonical([tuple(r.values()) for r in got]) == canonical(
         [tuple(r.values()) for r in expected]
     )
+
+
+def _cast_over_window(window: Callable[[ibis.Table], ibis.Value], to: str) -> dict:
+    """One projection holding `CAST(window AS to)`, as other producers write it
+    (Ibis puts the window in a projection of its own)."""
+    t = ibis.table({"k": "int64", "d": "decimal(3,1)", "i": "int32"}, name="t")
+    plan = json.loads(json.dumps(to_substrait(t.select(x=window(t).cast(to)))))
+    root = plan["relations"][0]["root"]
+    outer = root["input"]["project"]
+    inner = outer["input"]["project"]
+    cast = outer["expressions"][0]["cast"]
+    cast["input"] = inner["expressions"][0]
+    root["input"] = {
+        "project": {
+            "common": {"emit": {"outputMapping": [3]}},
+            "input": inner["input"],
+            "expressions": [{"cast": cast}],
+        }
+    }
+    return plan
+
+
+@pytest.mark.parametrize(
+    ("window", "to", "expected"),
+    [
+        # W8: the cast read the AVG as its SUM's decimal(13, 1), and truncated
+        # the quotient at scale 5 by one place.
+        (lambda t: t.d.mean().over(), "int64", [(1,), (1,)]),
+        # W32: a LAG of a read column had no kind, and its cast was refused.
+        (lambda t: t.i.lag().over(order_by=t.k), "string", [(None,), ("7",)]),
+        (lambda t: t.i.lag().over(order_by=t.k), "int64", [(None,), (7,)]),
+    ],
+)
+def test_a_cast_over_a_window_reads_the_windows_result_kind(window, to, expected):
+    """#4439: the kinds an expression over windows reads are the windows' own."""
+    rows = [(1, decimal.Decimal("1.5"), 7), (2, decimal.Decimal("1.5"), 8)]
+    plan = inline_tables(_cast_over_window(window, to), {"t": rows})
+    assert sorted(lean_values(json.dumps(plan)), key=repr) == sorted(expected, key=repr)
