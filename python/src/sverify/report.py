@@ -53,6 +53,7 @@ from sverify.engine import (
     written_plan,
 )
 from sverify.observation import Lenses
+from sverify.plan_json import NATIVE_VERDICT
 from sverify.profiles import SQL_DIALECT
 from sverify.routes import RouteError
 
@@ -1634,6 +1635,13 @@ class Report:
             raise routes.RouteError(chosen)
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
+    @property
+    def _verified_under(self) -> str:
+        """The semantics `verify` read the plan and its conditions under: an
+        engine's own profile (`meaning`) where it was asked for, else the
+        report's."""
+        return self.meaning.semantics if self.meaning is not None else self.semantics
+
     def check_inputs(
         self,
         con: Connection,
@@ -1679,7 +1687,7 @@ class Report:
             if not con.has(t):
                 continue
             table = _in_order(con.table(t), self.inputs.get(t))
-            for c, n, error in violation_counts(table, conds, engine):
+            for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):
                     # The run's clock is outside the range verify proved under (ruling 448).
                     at = self._context_bound
@@ -3491,6 +3499,33 @@ def _needed_deferred(n: Needed) -> Deferred | None:
     return col.isnull() | cmp if n.sql.startswith(nulls) else cmp
 
 
+#: The semantics a plan is verified under besides the installed profiles:
+#: portable (the reference profile, `Profile.reference`), and those whose
+#: verdict a native run realizes (`NATIVE_VERDICT`, `_own_verdict`).
+_LIFTED = ("portable", *NATIVE_VERDICT)
+
+
+def _profile_requests() -> frozenset[str]:
+    """The profiles the checker is asked for by name (`"profile"` in a
+    `--contract` request): every installed engine's that has one
+    (`ProfilePlugin.profile`) but the ones read through a lift (`_LIFTED`)."""
+    from sverify import profiles
+
+    return frozenset(
+        e for e, p in profiles.plugins().items() if p.profile is not None and e not in _LIFTED
+    )
+
+
+def _read_under(query: object, semantics: str) -> str:
+    """The semantics `verify(semantics=...)` reads `query` under, a condition or
+    the transformation: its own, but a SQL text (an inferred bound, say) is
+    DuckDB's SQL, read under the portable semantics where the profile has no
+    lift of its own. A check of a condition on the data reads it the same
+    way (#4623)."""
+    own = not (isinstance(query, str) and semantics in _profile_requests())
+    return semantics if own else "portable"
+
+
 def condition_query(table: Transform, cond: Condition, semantics: str = "portable") -> Transform:
     """A query selecting one condition column from a table or transformation:
     SQL for a SQL condition on a SQL transformation, an Ibis expression
@@ -3538,9 +3573,12 @@ def _unparen(code: str) -> str:
 OnInferred = Literal["error", "warn", "ignore", "off"]
 
 
-def violations(table: ir.Table, cond: Condition, engine: Engine | None = None) -> int:
+def violations(
+    table: ir.Table, cond: Condition, engine: Engine | None = None, semantics: str = "portable"
+) -> int:
     """Rows of a bound table where `cond` is not TRUE (FALSE or NULL), or for
-    `unique`, rows beyond the first for each repeated key.
+    `unique`, rows beyond the first for each repeated key. The condition
+    means what `verify(semantics=semantics)` read it as (`_read_under`).
 
     The condition's plan, as the checker wrote it, runs on `engine`, or with
     none named on the engine of the connection `table` is bound to, over that
@@ -3552,11 +3590,11 @@ def violations(table: ir.Table, cond: Condition, engine: Engine | None = None) -
         con = connection_of(table)
         if con is None:
             raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
-        q = condition_query(table, cond)
+        q = condition_query(table, cond, _read_under(cond, semantics))
         assert isinstance(q, ir.Table)  # an Ibis table's condition query is Ibis
         broken = q.filter(~q.c.fill_null(False))
         broken = broken.aggregate(n=broken.count())
-        plan = written_plan(plan_json(con, broken))
+        plan = written_plan(plan_json(con, broken, semantics))
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
@@ -3644,10 +3682,15 @@ def _in_order(table: ir.Table, verified: ibis.Schema | None) -> ir.Table:
 
 
 def violation_counts(
-    table: ir.Table, conds: Sequence[Condition], engine: str | None = None
+    table: ir.Table,
+    conds: Sequence[Condition],
+    engine: str | None = None,
+    semantics: str = "portable",
 ) -> list[tuple[Condition, int, str | None]]:
     """Each condition of `conds` with the rows of `table` that break it (a
     result that is not TRUE) and the error that stopped its check, if one did.
+    The conditions mean what they mean under `semantics`, the one they were
+    proved under (#4623): `x % 2` under Polars's is not the portable one's.
 
     With an `engine`, the row-wise conditions that are SQL strings run there
     as one plan, and the Ibis ones as another (`conditions_query`): one plan
@@ -3689,7 +3732,7 @@ def violation_counts(
         if con is None:
             raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         try:
-            out = _run_conditions(con, table, [conds[i] for i in idxs], engine)
+            out = _run_conditions(con, table, [conds[i] for i in idxs], engine, semantics)
             for k, i in enumerate(idxs):
                 counts[i] = (_not_true(out.column(k)), None)
         except SverifyError:
@@ -3699,7 +3742,9 @@ def violation_counts(
             for i in idxs:
                 try:
                     counts[i] = (
-                        _not_true(_run_conditions(con, table, [conds[i]], engine).column(0)),
+                        _not_true(
+                            _run_conditions(con, table, [conds[i]], engine, semantics).column(0)
+                        ),
                         None,
                     )
                 except SverifyError:
@@ -3754,10 +3799,11 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
 
 
 def _run_conditions(
-    con: Connection, table: ir.Table, conds: Sequence[Condition], engine: str
+    con: Connection, table: ir.Table, conds: Sequence[Condition], engine: str, semantics: str
 ) -> pa.Table:
     """The columns of `conds` over `table`, from one checker-written plan run
-    on `engine`: SQL conditions as one `SELECT`, Ibis ones as one `select`."""
+    on `engine`: SQL conditions as one `SELECT`, Ibis ones as one `select`,
+    each read as `verify(semantics=semantics)` read it (`_read_under`)."""
     sqls = [c for c in conds if isinstance(c, str)]
     if len(sqls) == len(conds):
         # Only the columns the conditions name: the lift refuses a column of
@@ -3770,12 +3816,13 @@ def _run_conditions(
         query = f'SELECT {items} FROM "t" AS "t"'
         from sverify.ibis_substrait import SQLModel, sql_model_schema
 
-        schema = sql_model_schema(query, {"t": table.schema()}, "portable")
+        sql_under = _read_under(query, semantics)
+        schema = sql_model_schema(query, {"t": table.schema()}, sql_under)
         inputs: Any = (table.op(),)  # a table's op is the relation the model reads
-        q = SQLModel(query, inputs, ("t",), schema, SQL_DIALECT, "portable").to_expr()
+        q = SQLModel(query, inputs, ("t",), schema, SQL_DIALECT, sql_under).to_expr()
     else:
         q = table.select(**{f"c{i}": resolve(c, table) for i, c in enumerate(conds)})
-    return run_plan(con, written_plan(plan_json(con, q)), engine)
+    return run_plan(con, written_plan(plan_json(con, q, semantics)), engine)
 
 
 def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) -> pa.Table | None:
