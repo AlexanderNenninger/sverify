@@ -253,6 +253,16 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
             "use days or less",
             construct="WINDOW FRAME",
         )
+    if key.is_timestamp() and key.timezone is not None and micros >= day:
+        # DuckDB adds a day in the session's time zone, which a daylight
+        # saving change makes 23 or 25 hours (#4351, L23).
+        raise SqlUnsupported(
+            f"frame offset {_shown(value)} over a TIMESTAMPTZ: a day follows the session "
+            "time zone in DuckDB",
+            hint="order by the timestamp AT TIME ZONE 'UTC', or use an offset in hours",
+            issue=1725,
+            construct="WINDOW FRAME",
+        )
     if key.is_date():
         if micros % day:
             raise SqlUnsupported(
