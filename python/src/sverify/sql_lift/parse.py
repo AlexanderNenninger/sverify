@@ -590,10 +590,10 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
                     )
                 if clause != "where":
                     continue
-                if same and sel.args.get("joins"):
+                if same and _inputs_with(sel, name, schemas) > 1:
                     raise Unsupported(
-                        f"{name} in WHERE names an input column, which a join's inputs may "
-                        "share: the engine raises on the ambiguity",
+                        f"{name} in WHERE names an input column, which more than one of "
+                        "the join's inputs has: the engine raises on the ambiguity",
                         hint=f"qualify it, as {_shown(item)}",
                         construct="WHERE",
                     )
@@ -604,6 +604,21 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
                         hint="write the aliased expression in the WHERE",
                         construct="WHERE",
                     )
+
+
+def _inputs_with(sel: sge.Select, name: str, schemas: Mapping[str, Any]) -> int:
+    """How many of the inputs `sel` reads may have a column `name`: a table
+    by its schema, and any other input (a subquery, a CTE) as if it has."""
+    sources = [sel.args.get("from_"), *(sel.args.get("joins") or [])]
+    count = 0
+    for src in sources:
+        node = src.this if src is not None else None
+        if node is None:
+            continue
+        schema = schemas.get(node.name) if isinstance(node, sge.Table) else None
+        if schema is None or name in {_normalized(c) for c in schema.names}:
+            count += 1
+    return count
 
 
 def _unqualified(e: sge.Expression) -> bool:
