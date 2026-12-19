@@ -2,6 +2,8 @@
 adds two FLOAT columns as FLOAT, and `schema_mismatches` accepts a float32 column
 for a declared double (#4490)."""
 
+import json
+
 import ibis
 import pyarrow as pa
 
@@ -26,7 +28,7 @@ def _data() -> pa.Table:
 
 
 def test_widened_casts_float32_and_narrow_integers_to_the_declared_type() -> None:
-    declared = declared_columns(_plan())["t"][0]
+    declared = declared_columns(json.loads(_plan()))["t"][0]
     got = widened(_data(), declared)
     assert got.schema.types == [pa.float64(), pa.float64(), pa.int64()]
 
