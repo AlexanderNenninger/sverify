@@ -199,6 +199,26 @@ def test_runtime_fallback_checks_unproved_postconditions():
         passthrough(bound_orders([(1, "ada", 300)]))
 
 
+def test_report_run_checks_the_postconditions_left_to_the_output():
+    """#4267: `on_unproved="check"` lets a node's report run; the run checks
+    the unproved postcondition on its result and withholds a result that
+    breaks it."""
+    pa = pytest.importorskip("pyarrow")
+
+    @sv.transform(ensures=[sv.unique("id")], on_unproved="check")
+    def ids(t):
+        return t.select(t.id)
+
+    node = ids(sv.io.StaticSource(pa.table({"id": [1, 2]}), name="t"))
+    assert [c.checked for c in node.report.ensures] == [True]
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2]}))
+    assert node.report.run(con).column("id").to_pylist() == [1, 2]
+    con.put("t", pa.table({"id": [1, 1]}))
+    with pytest.raises(PostconditionError, match=r"1 output row\(s\) violate unique\(id\)"):
+        node.report.run(con)
+
+
 def test_checks_on_data_do_not_warn_through_pandas():
     # Ibis 12 converts `execute()`'s scalar through pandas, which warns under
     # pandas 3.1 (#479): the counts are fetched through Arrow.

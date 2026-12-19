@@ -106,6 +106,7 @@ from sverify.conditions import (
     condition_key,
     distinct_labels,
     expand_keys,
+    freeze,
     is_identity,
     q,
     resolve,
@@ -1055,7 +1056,11 @@ def infer_bounds(
     }
     conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
-    report._conditions = conditions
+    # A function is read once, over the verified schema: a later check states
+    # what was proved (#4325).
+    report._conditions = {
+        t: [freeze(c, report.inputs.get(t), t) for c in cs] for t, cs in conditions.items()
+    }
     out = _observed(report, observed or _observation.PLAN_BOUND, ensures)
     out._stated = observed is not None
     from sverify import routes as _routes
