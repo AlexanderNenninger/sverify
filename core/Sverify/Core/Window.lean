@@ -221,8 +221,10 @@ def WinFn.valueIn (pb : List Row) (x : Row) (pa : List Row) : WinFn → Value
   | .lag c k d => ((x :: pb.reverse)[k]?).elim d (·.getD c .null)
   | .lead c k d => ((x :: pa)[k]?).elim d (·.getD c .null)
   | .rank sort => .int ((pb.filter fun y => !peer sort x y).length + 1)
+  -- Distinct sort values as `peer` reads them: the two zeros are one (D31; #4441 W1).
   | .denseRank sort =>
-    .int ((dedup ((pb.filter fun y => !peer sort x y).map fun y => sort.map (y.getD ·.col .null))).length + 1)
+    .int ((dedup ((pb.filter fun y => !peer sort x y).map fun y =>
+      sort.map ((y.getD ·.col .null).canonV))).length + 1)
   | .percentRank sort =>
     let n := pb.length + 1 + pa.length
     if n ≤ 1 then floatRatio 0 1 else floatRatio (pb.filter fun y => !peer sort x y).length (n - 1)
