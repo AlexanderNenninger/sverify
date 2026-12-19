@@ -70,7 +70,10 @@ TOOLKIT_USE = {
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
     "sverify.engines.plan": 9,
-    "sverify.engines.parts": 6,
+    # Two of them since #4448: `free_name` and `part_glob`, published names
+    # the stores need to name helper columns and match parts' files as the
+    # core does (ruling 403 G-2(3)).
+    "sverify.engines.parts": 8,
 }
 
 #: The core's other names the engine packages import today, each used by one
