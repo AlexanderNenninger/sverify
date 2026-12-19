@@ -724,6 +724,8 @@ def running_index() -> pl.Expr:
 #: Block levels for a frame of unknown width: Polars counts rows in `UInt32`
 #: (`pl.len()`), so a frame holds fewer than 2³² rows.
 MAX_LEVELS = 32
+#: A ROWS offset past this reaches the whole partition (see `Windows.bound`).
+_ROWS_REACH = 2**62
 #: A RANGE frame's key for NULL: below (NULLs first) or above (NULLs last)
 #: every key plus any offset, which are `i64`s.
 _NULL_KEY = 2**100
@@ -821,6 +823,9 @@ class Windows:
             return self.ps if lower else self.pe
         d = k if side == "following" else -k
         if not rng:
+            # A partition holds fewer than 2³² rows, so an offset past 2⁶² reaches
+            # its end as 2⁶² does, and `g + d` cannot wrap past 2⁶³.
+            d = max(-_ROWS_REACH, min(_ROWS_REACH, d))
             return (
                 pl.max_horizontal(self.g + d, self.ps)
                 if lower
