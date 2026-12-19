@@ -95,6 +95,16 @@ ISSUE_1725 = "see #1725, https://github.com/AlexanderNenninger/sverify/issues/17
 SUBSTR_MAX = 2**32
 
 I64_MIN, I64_MAX = -(2**63), 2**63 - 1
+
+
+def _int_root(n: int, k: int) -> int:
+    """The greatest `r ≥ 0` with `r ** k ≤ n`."""
+    r = round(n ** (1 / k))
+    while r**k > n:
+        r -= 1
+    while (r + 1) ** k <= n:
+        r += 1
+    return r
 INT32_MAX = 2**31 - 1
 NAN = "CAST('NaN' AS FLOAT)"
 EPOCH = dt.datetime(1970, 1, 1)
@@ -239,6 +249,25 @@ class SnowflakeDialect(Dialect):
         if value is not None and I64_MIN <= value <= I64_MAX:
             return self.int_lit(value)
         return self.checked(r)
+
+    def int_pow(self, a: str, b: int) -> str:
+        # The base checked once, against the range whose powers fit; then the
+        # product is exact in NUMBER(38,0). A check per partial product writes
+        # `checked`'s three copies at each step, 3^(b-1) in all: 25.6 MB of
+        # SQL for `x ^ 12` (#4492, Y42).
+        if not 2 <= b <= 64 or _int_value(a) is not None:
+            return super().int_pow(a, b)
+        product = "(" + " * ".join([a] * b) + ")"
+        if not self.guards:
+            return product
+        hi = _int_root(I64_MAX, b)
+        # An odd power of -(hi + 1) is I64_MIN when b divides 63.
+        lo = -(hi + 1) if b % 2 and (hi + 1) ** b == 2**63 else -hi
+        fail = self.raise_("integer overflow", a, "int", "wraps")
+        return (
+            f"(CASE WHEN {a} IS NULL THEN {self.null('int')} "
+            f"WHEN {a} BETWEEN {lo} AND {hi} THEN {product} ELSE {fail} END)"
+        )
 
     def int_add(self, a: str, b: str) -> str:
         x, y = _int_value(a), _int_value(b)
