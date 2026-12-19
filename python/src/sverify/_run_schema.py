@@ -98,6 +98,29 @@ def _columns(base: dict) -> list[Declared]:
     return out
 
 
+def widened(table: pa.Table, declared: list[Declared]) -> pa.Table:
+    """`table` with each float32 column the plan declares fp64, and each integer
+    column the plan declares wider than it is, cast to the declared type: the
+    inputs `schema_mismatches` accepts by widening are read at the width the plan
+    was verified for, so no engine does the plan's arithmetic in the narrower
+    type (DuckDB adds two FLOAT columns as FLOAT)."""
+    out = table
+    for d in declared:
+        i = out.schema.get_field_index(d.name)
+        if i < 0:
+            continue
+        actual = out.schema.field(i).type
+        if d.kind and d.kind[0] == "float" and pa.types.is_float32(actual):
+            want = d.arrow(actual)
+        elif d.int_key and pa.types.is_integer(actual) and _BITS[d.int_key] > actual.bit_width:
+            want = getattr(pa, int_name(d.int_key))() if _fits(actual, d.int_key) else actual
+        else:
+            continue
+        if want != actual:
+            out = out.set_column(i, out.schema.field(i).with_type(want), out.column(i).cast(want))
+    return out
+
+
 def int_range(key: str) -> tuple[int, int]:
     """The values of the integer type `key` (`i8` to `i64`)."""
     n = _BITS[key]
