@@ -52,7 +52,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _engines, counterexample
+from sverify import _engines, counterexample, observation
 from sverify._engines import MODULES
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
@@ -270,7 +270,7 @@ def _target(subject: Any) -> _Target:
             tables,
             {t: list(prov.external.get(t, [])) for t in tables},
             written_plan(to_substrait_json(subject)),
-            list(prov.transform.ensures),
+            _conditions(prov.transform.ensures),
             # The transforms it is built from, each once, its own among them.
             [
                 (p.transform.name, p)
@@ -299,9 +299,16 @@ def _target(subject: Any) -> _Target:
         {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves},
         _requirements(node, leaves),
         node.internal_plan,
-        list(query.transform.ensures) if isinstance(query, _Derived) else [],
+        _conditions(query.transform.ensures) if isinstance(query, _Derived) else [],
         provs,
     )
+
+
+def _conditions(ensures: Sequence[Any]) -> list[Condition]:
+    """The row and table conditions among `ensures`, without the observation
+    (`sv.equivalent`), which says how the output is compared, not what each
+    row meets (#4272)."""
+    return observation.split(ensures)[1]
 
 
 def _requirements(node: Node, leaves: Sequence[Node]) -> dict[str, list[Condition]]:
@@ -432,22 +439,31 @@ def _diff(got: pa.Table, expected: Rows) -> list[str]:
             for r in expected
         ]
     )
+    for r in want:
+        if set(r) != set(names):
+            extra, lacks = sorted(set(r) - set(names)), sorted(set(names) - set(r))
+            what = [f"extra {', '.join(map(repr, extra))}"] if extra else []
+            what += [f"no {', '.join(map(repr, lacks))}"] if lacks else []
+            return [f"  columns {names}; the expected row {r} has {' and '.join(what)}"]
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
-        return _key(tuple(r.get(n) for n in names), approx=True)
+        return _key(tuple(r[n] for n in names), approx=True)
 
-    def minus(rows: list[dict], other: list[dict]) -> list[dict]:
-        left = Counter(map(key, other))
+    want_keys, have_keys = [key(r) for r in want], [key(r) for r in have]
+
+    def minus(rows: list[dict], keys: list[object], other: list[object]) -> list[dict]:
+        left = Counter(other)
         out = []
-        for r in rows:
-            if left[key(r)] > 0:
-                left[key(r)] -= 1
+        for r, k in zip(rows, keys, strict=True):
+            if left[k] > 0:
+                left[k] -= 1
             else:
                 out.append(r)
         return out
 
-    missing, unexpected = minus(want, have), minus(have, want)
+    missing = minus(want, want_keys, have_keys)
+    unexpected = minus(have, have_keys, want_keys)
     lines = []
     if missing:
         lines += [f"  missing ({len(missing)} expected row(s) not produced):", *_listed(missing)]
