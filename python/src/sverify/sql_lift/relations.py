@@ -581,19 +581,24 @@ def _group_all(tree: sge.Expr) -> sge.Expr:
     aggregate and read a column of the query; none left is one group for the
     whole input. A constant is no key (#4351, L16: `SELECT 1, count(*)` keeps
     its row on an empty input), and an item whose only columns are a
-    subquery's is refused, since a correlated one is a key. A select item
-    with a window function is refused: DuckDB's reading of it is not probed."""
+    subquery's is refused, since a correlated one is a key. Only the SELECT's
+    own aggregates count: a subquery's `max` leaves its item a key. With no
+    key and no aggregate the engines differ (DuckDB keeps every row, Spark
+    makes one group), so that is refused. A select item with a window
+    function is refused: DuckDB's reading of it is not probed."""
     for sel in list(tree.find_all(sge.Select)):
         group = sel.args.get("group")
         if group is None or not group.args.get("all"):
             continue
         keys: list[sge.Expr] = []
+        aggregated = False
         for item in sel.expressions:
-            if item.find(sge.Window):
+            if _own([item], sge.Window):
                 raise SqlUnsupported(
                     "GROUP BY ALL with a window function in the SELECT", construct="GROUP BY ALL"
                 )
-            if item.find(sge.AggFunc):
+            if any(isinstance(f, sge.AggFunc) for f in _own([item], sge.Expression)):
+                aggregated = True
                 continue
             if isinstance(item, sge.Star) or _own([item], sge.Column):
                 keys.append(item.unalias().copy())
@@ -603,6 +608,12 @@ def _group_all(tree: sge.Expr) -> sge.Expr:
                     hint="write the grouping keys in GROUP BY instead",
                     construct="GROUP BY ALL",
                 )
+        if not keys and not aggregated:
+            raise SqlUnsupported(
+                "GROUP BY ALL with neither a column nor an aggregate in the SELECT",
+                hint="drop GROUP BY ALL to keep every row, or add an aggregate such as count(*)",
+                construct="GROUP BY ALL",
+            )
         sel.set("group", sge.Group(expressions=keys) if keys else None)
     return tree
 

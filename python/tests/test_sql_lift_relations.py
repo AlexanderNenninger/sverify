@@ -346,6 +346,8 @@ def test_sorts_put_nulls_last_unless_told():
             "sverify_context is the name",
         ),
         ("SELECT (SELECT 5) AS c, count(*) AS n FROM orders GROUP BY ALL", "with a subquery"),
+        # DuckDB keeps every row, Spark makes one group (#4434, Codex).
+        ("SELECT 2 AS c FROM orders GROUP BY ALL", "neither a column nor an aggregate"),
         ("SELECT * FROM orders PIVOT (sum(amount) FOR customer IN ('ada'))", "with pivots"),
         (
             "SELECT orders.*, c.* FROM orders FULL JOIN customers AS c (customer, region)"
@@ -1002,3 +1004,12 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_a_subquerys_aggregate_leaves_its_item_a_group_by_all_key():
+    """A subquery's `max` is not the SELECT's aggregate: the item reads `id`,
+    so GROUP BY ALL groups by it, and the two equal rows are one (#4434,
+    Codex). Without the key the plan had no aggregate and kept both."""
+    q = "SELECT 42 AS c, id + (SELECT max(id) FROM orders) AS y FROM orders GROUP BY ALL"
+    plan = json.dumps(lift(q, SCHEMAS).plan)
+    assert '"aggregate"' in plan.split('"subquery"')[0]
