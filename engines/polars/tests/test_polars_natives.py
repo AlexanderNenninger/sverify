@@ -207,6 +207,6 @@ def test_repeat_of_the_empty_string_builds_no_copies() -> None:
     t = ibis.table({"s": "string"}, name="r")
     plan = to_substrait_json(t.select(o=t.s.repeat(3_000_000_000)))
     con = connect()
-    con.create("r", {"s": "string"}, [("",), (None,)])
+    con.create("r", ibis.schema({"s": "string"}), [("",), (None,)])
     out = run_plan(con, written_plan(plan), "polars")
     assert out.column("o").to_pylist() == ["", None]
