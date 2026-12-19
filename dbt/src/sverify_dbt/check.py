@@ -818,8 +818,20 @@ def _rewrite(
         alias = alias.copy() if alias else sg.exp.TableAlias()
         if not alias.this and (alias.columns or t.name != name):
             alias.set("this", sg.exp.to_identifier(t.name))
-        new: sg.exp.Expr = sg.exp.Table(this=sg.exp.to_identifier(name, quoted=True))
+        # Only the name and the alias are replaced: the table's other arguments
+        # (UNPIVOT, a historical read, a sample) stay, for the lift to read or
+        # refuse (#4520).
+        table = t.copy()
+        table.set("this", sg.exp.to_identifier(name, quoted=True))
+        for arg in ("db", "catalog", "alias"):
+            table.set(arg, None)
+        new: sg.exp.Expr = table
         if alias.columns:
+            if any(v for k, v in table.args.items() if k != "this"):
+                raise _Unreadable(
+                    f"it reads {name} with a column list and a modifier (UNPIVOT, a "
+                    "sample or a historical read); drop the column list"
+                )
             # sverify reads a column list on a table by the table's own column
             # names, and on a subquery by position as the engines do (#3773).
             new = sg.exp.select("*").from_(new).subquery()

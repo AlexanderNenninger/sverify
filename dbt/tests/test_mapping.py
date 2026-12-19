@@ -364,6 +364,27 @@ def test_rewrite_reads_inputs_by_name() -> None:
     assert "FROM x" in out
 
 
+@pytest.mark.parametrize(
+    ("sql", "kept"),
+    [
+        ('select id from "db"."main"."orders" unpivot (v for k in (a, b))', "UNPIVOT"),
+        ('select id from "db"."main"."orders" tablesample (10 percent)', "TABLESAMPLE"),
+    ],
+)
+def test_rewrite_keeps_the_modifiers_of_a_table(sql: str, kept: str) -> None:
+    """The rewritten table keeps its UNPIVOT or sample, as the lift refuses
+    or reads them, instead of reading the plain table (#4520)."""
+    out = _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
+    assert kept in out.upper()
+    assert "db" not in out
+
+
+def test_rewrite_refuses_a_column_list_with_a_modifier() -> None:
+    sql = 'select id from "db"."main"."orders" as o(x, y) unpivot (v for k in (x, y))'
+    with pytest.raises(_Unreadable, match="column list and a modifier"):
+        _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "raw_orders"}, dialect="duckdb")
+
+
 def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:
     """An unterminated string is a TokenError, not a ParseError: still a refusal."""
     with pytest.raises(_Unreadable, match="does not parse"):
