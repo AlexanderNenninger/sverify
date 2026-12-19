@@ -1653,6 +1653,9 @@ class Translator:
         cond = ex(j["filter"]) if "filter" in j else None
         if cond is not None and cond.dtype not in (pl.Boolean, pl.Null):
             raise Unsupported(f"aggregate filter of type {cond.dtype}")
+        if name in ("sum", "avg") and arg.dtype in (pl.Int8, pl.Int16, pl.Int32):
+            # A virtual table's narrow column sums as the 64-bit integers it widens to.
+            arg = Val(arg.expr.cast(pl.Int64), pl.Int64, arg.issues)
         t = arg.dtype
         # The types sorted as `Value.le` sorts them; doubles too, NaN last.
         sortable = t in (pl.Int64, pl.Float64, pl.String, pl.Boolean, US, NS, INSTANT, pl.Date)
