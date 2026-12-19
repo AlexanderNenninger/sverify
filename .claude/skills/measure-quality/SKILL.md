@@ -5,8 +5,7 @@ description: Measure whether sverify's quality is improving over time. Takes a d
 
 # Measure quality
 
-Quality shows in trends, not in one number. This skill takes a snapshot of
-six measures, compares it with the previous one, and posts both to the
+Quality shows in trends. This skill takes a snapshot of six measures, compares it with the previous one, and posts both to the
 tracking issue. Each measure names its source, so two snapshots taken the
 same way compare.
 
@@ -49,9 +48,10 @@ Record each as a number with its source, the main SHA, and the date.
 The most direct measure: the same reviewer reading the same code later
 should find fewer and milder problems.
 
-- Count the open and closed issues whose title starts with "Review (Codex)",
-  and the findings in the latest pass by severity: wrong result, unsound or
-  weakened proof, other bug, minor.
+- Count findings, not issues: each issue titled "Review (Codex): …" holds
+  one area's findings as a list. Count the findings in the latest pass by
+  severity (wrong result, unsound or weakened proof, other bug, minor) and
+  how many are fixed.
 - Divide by the thousands of lines the pass covered (`git ls-files <area> |
   xargs wc -l`), per area.
 - A re-review is due every two weeks, over the areas the last pass covered.
@@ -91,10 +91,13 @@ From the generated tables main keeps
 - the catalogue (`catalogue/status.json`): queries by checker verdict, and by
   contract proved, per engine;
 - the replay totals in `engines/<engine>/facts/README.md` for DuckDB, Polars
-  and Spark: proved, refused and wrong.
+  and Spark: agree, disagree, refused and skipped, with each disagreement's
+  `side` (`lean`, `engine` or `both`) from the ledgers.
 
-Wrong must stay at zero. Refusals falling while wrong stays at zero is the
-improvement; refusals falling with any wrong is a regression.
+A disagreement on the `engine` side is an engine's behaviour the ledger
+explains, often an upstream bug. A `lean` or `both` side, or one without
+an explanation, is a possible wrong result: that count must stay at zero.
+Refusals falling while it stays at zero is the improvement.
 
 ### 5. Code simplicity
 
@@ -107,7 +110,7 @@ gh pr list --state merged --search "merged:>=<last snapshot date>" --limit 300 -
 
 Report the count of PRs with the section, and the totals the lines state
 plainly (lines removed, shims, xfails, hypotheses, axioms, public names).
-Skip a line whose number isn't clear rather than guess it. Add the size of
+Skip a line whose number isn't clear. Add the size of
 `python/src` and `SubstraitLean/` in lines for context.
 
 ### 6. CI health
@@ -116,7 +119,7 @@ From GitHub's runs on main and the merge queue, since the last snapshot:
 
 - the median wall time of the CI workflow on main, and of the slowest job;
 - failed or cancelled jobs on main that passed on rerun (flakes);
-- merge queue pauses (issues mergeq filed, titled "mergeq paused").
+- merge queue pauses: issues mergeq filed with the `mergeq-paused` label.
 
 ## The snapshot comment
 
@@ -134,5 +137,6 @@ pointers and the areas, never the expected answer.
 
 ## When a measure gets worse
 
-Name it in the comment with its likely cause and tell the coordinator. A rise
-in escaped wrong results or a wrong replay row is a blocker, not a trend.
+Name it in the comment with its likely cause and tell the coordinator. A new
+escaped wrong result, or a replay disagreement on the `lean` side, is a
+blocker: report it at once.
