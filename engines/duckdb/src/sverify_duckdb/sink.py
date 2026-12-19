@@ -146,6 +146,14 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
     return int(row[0]) if row else 0
 
 
+def _fresh(names: list[str], stem: str) -> str:
+    """A column name `__sverify_<stem>` that is none of `names`."""
+    name = f"__sverify_{stem}"
+    while name in names:
+        name = f"_{name}"
+    return name
+
+
 def positions(scan: Scan, change: Resident) -> pa.Table | None:
     """Where the rows `change` deletes are in the files of `scan`: a table
     of `file` (the scan's local path) and `pos`, with as many positions per
@@ -154,22 +162,24 @@ def positions(scan: Scan, change: Resident) -> pa.Table | None:
     None if the files do not hold them all."""
     names = [c for c in change.schema.names if c != WEIGHT]
     w = _q(WEIGHT)
+    # The helper columns never share a name with a column of `change`.
+    n, rid = (_q(_fresh(names, h)) for h in ("n", "rid"))
     same = " AND ".join(f"s.{_q(c)} IS NOT DISTINCT FROM d.{_q(c)}" for c in names)
     view = f"__sverify_scan_{uuid.uuid4().hex}"
     with _cursor() as db:
         drop = attach_scan(scan, db, view, positions=True)
         try:
             deletes = (
-                f"SELECT {', '.join(_q(c) for c in names)}, -{w} AS n, "
-                f"row_number() OVER () AS rid FROM {change.ref} WHERE {w} < 0"
+                f"SELECT {', '.join(_q(c) for c in names)}, -{w} AS {n}, "
+                f"row_number() OVER () AS {rid} FROM {change.ref} WHERE {w} < 0"
             )
             found = (
-                f"SELECT s.{FILE} AS file, s.{POS} AS pos, d.n, row_number() OVER "
-                f"(PARTITION BY d.rid ORDER BY s.{FILE}, s.{POS}) AS k "
+                f"SELECT s.{FILE} AS file, s.{POS} AS pos, d.{n}, row_number() OVER "
+                f"(PARTITION BY d.{rid} ORDER BY s.{FILE}, s.{POS}) AS k "
                 f"FROM {_q(view)} s JOIN ({deletes}) d ON {same}"
             )
             out = db.sql(
-                f"SELECT file, pos FROM ({found}) WHERE k <= n ORDER BY file, pos"
+                f"SELECT file, pos FROM ({found}) WHERE k <= {n} ORDER BY file, pos"
             ).to_arrow_table()
             want = db.execute(f"SELECT coalesce(-sum({w}), 0) FROM {change.ref} WHERE {w} < 0")
             row = want.fetchall()[0]
