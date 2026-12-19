@@ -387,3 +387,27 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     discharge(t, "t", [_.a > -1], None, facts, "rows")
     # The unread fact is not tried again: one call per stage.
     assert len(calls) == 2
+
+
+def test_no_implied_predicate_on_a_source_whose_conditions_read_it_whole(tmp_path):
+    """#4296: `unique("id")` with quarantine decides on every row of orders; a
+    2025 order the implied predicate would skip still clashes with a 2026
+    order of the same id, so both are set aside."""
+    orders_path, customers_path, order = lake(tmp_path)
+    write_deltalake(orders_path, order([(3, 1, T0, 99)]), mode="append")
+
+    @sv.transform(
+        requires={
+            "customers": [_.since >= datetime(2026, 1, 1)],
+            "orders": [sv.unique("id")],
+        },
+        on_violation="quarantine",
+    )
+    def keyed(orders, customers):
+        joined = orders.join(customers, orders.cid == customers.cid)
+        return joined.filter(orders.ts >= customers.since).select(orders.id, orders.amount)
+
+    node = keyed(DeltaSource(str(orders_path)), DeltaSource(str(customers_path)))
+    node.refresh()
+    assert rows(node) == []
+    assert node._stage.pipe.sources["orders"].implied is None
