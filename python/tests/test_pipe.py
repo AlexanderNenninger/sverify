@@ -231,6 +231,24 @@ def test_sql_step_tables_skip_ctes_and_repeats():
     assert rows(node) == [(1,), (3,)]
 
 
+@pytest.mark.parametrize(
+    ("query", "tables"),
+    [
+        # A CTE's body reads the table of its own name (#4351, L49).
+        ("WITH orders AS (SELECT * FROM orders WHERE id > 1) SELECT id FROM orders", ["orders"]),
+        # DuckDB resolves a CTE without case (#4351, L51).
+        ("WITH Big AS (SELECT * FROM orders) SELECT id FROM big", ["orders"]),
+        # A CTE is not in scope before it, nor in its own body without RECURSIVE.
+        ("WITH a AS (SELECT * FROM b), b AS (SELECT * FROM o) SELECT * FROM a", ["b", "o"]),
+        ("WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT n FROM r", []),
+    ],
+)
+def test_sql_step_tables_follow_cte_scope(query, tables):
+    from sverify.sql_model import query_tables
+
+    assert query_tables(query) == tables
+
+
 def test_sql_step_called_directly_takes_tables_by_keyword():
     orders, customers, _r = sources()
     node = sv.sql(JOIN)(orders=orders, customers=customers)
