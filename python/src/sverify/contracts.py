@@ -1606,12 +1606,24 @@ def _mentioned_names(
     if own is None:
         return {EVERYTHING}
     conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    return {*own, *(w for c in conditions for w in _label_names(c))}
+    names = [_label_names(c) for c in conditions]
+    if any(n is None for n in names):
+        return {EVERYTHING}
+    return {*own, *(w for n in names for w in n or ())}
 
 
-def _label_names(c: Condition) -> list[str]:
-    """The names a condition's label mentions: a superset of the columns it reads."""
-    return re.findall(r"\w+", _label(c))
+#: A column read by its position, `_[2]`: which column that is depends on every
+#: column before it, so pruning one would move it (#4628).
+_POSITIONAL = re.compile(r"(?<!\w)_\[\s*-?\d+\s*\]")
+
+
+def _label_names(c: Condition) -> list[str] | None:
+    """The names a condition's label mentions, a superset of the columns it
+    reads, or None where it reads a column by position."""
+    label = _label(c)
+    if _POSITIONAL.search(label):
+        return None
+    return re.findall(r"\w+", label)
 
 
 def _verify_once(

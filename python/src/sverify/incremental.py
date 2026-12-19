@@ -2178,7 +2178,9 @@ class Pipeline:
                 return None
             keep.update(cols)
         for c in self.requires.get(t, []):
-            keep.update(w for w in _label_names(c) if w in names)
+            if (ws := _label_names(c)) is None:
+                return None
+            keep.update(w for w in ws if w in names)
         return frozenset(keep) if len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
