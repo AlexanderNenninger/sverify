@@ -4,6 +4,7 @@ gate's rule, the comparison with stored ledgers and the summary table."""
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,29 @@ def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
     )
     assert failed == ["m::a: agree -> refused (x)", "m::c: None -> unattributed (r) [untriaged]"]
     assert notes == ["m::b: refused -> agree ()"]
+
+
+def test_changes_fail_on_a_stored_agreement_the_replay_lost(tmp_path: Path) -> None:
+    stored = {"results": {"a": {"outcome": "agree"}, "b": {"outcome": "refused"}}}
+    (tmp_path / "m.json").write_text(json.dumps(stored))
+    failed, notes = rl.changes(
+        {"m": {"results": {}}},
+        tmp_path,
+        entries=lambda led: led["results"],
+        name=lambda m, t: f"{m}::{t}",
+    )
+    assert failed == ["m::a: agree -> gone"]
+    assert notes == ["m::b: refused -> gone"]
+
+
+def test_a_pytest_run_that_does_not_exit_0_or_1_ends_the_replay(tmp_path: Path) -> None:
+    out = tmp_path / "out.jsonl"
+    out.write_text('{"test": "t"}\n')
+    ok = [sys.executable, "-c", "raise SystemExit(1)"]
+    assert rl.run_pytest([(ok, None)], tmp_path, {}, out) == [{"test": "t"}]
+    crash = [sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"]
+    with pytest.raises(SystemExit, match="partial"):
+        rl.run_pytest([(crash, None)], tmp_path, {}, out)
 
 
 def test_a_test_takes_its_worst_case() -> None:
