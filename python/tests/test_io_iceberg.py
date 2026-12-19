@@ -839,3 +839,34 @@ def test_a_declared_schema_is_not_read_from_the_table_but_checked_against_it(cat
     wrong = IcebergSource(catalog, "db.orders", schema=declared)
     with pytest.raises(SchemaError, match="unexpected"):
         wrong.snapshot()
+
+
+def test_a_snapshot_of_an_earlier_write_carries_none_of_a_later_contract(catalog):
+    """#4308: one plan, written first with no requirement and then, after a
+    restart, with `x >= 0` required and ensured. The first snapshot holds
+    `x = -1`, so neither a read of it nor a rollback to it may claim `x >= 0`."""
+
+    def pick(src):
+        return src.select(src.id, src.x)
+
+    def source(xs, version):
+        rows = pa.table({"id": pa.array(range(len(xs)), pa.int64()), "x": pa.array(xs, pa.int64())})
+        return sv.incremental.StaticSource(rows, name="src", version=version)
+
+    source([-1], 1).pipe(sv.transform()(pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    strict = sv.transform(requires={"src": [_.x >= 0]}, ensures=[_.x >= 0])(pick)
+    source([2], 2).pipe(strict).write(IcebergSink(catalog, "db.out")).refresh()
+
+    def claims(snap):
+        return [f.condition for f in snap.facts if f.source == CONTRACT]
+
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" in claims(src.snapshot())
+    first = src.snapshot(1)
+    assert first.table.column("x").to_pylist() == [-1]
+    assert "x >= 0" not in claims(first)
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    rolled = src.snapshot()
+    assert rolled.table.column("x").to_pylist() == [-1]
+    assert "x >= 0" not in claims(rolled)
