@@ -7051,9 +7051,20 @@ def _class_run(lo: int, hi: int) -> str:
 
 def like_pattern(p: str) -> str:
     """`Text.tokens` as a pattern for `LIKE … ESCAPE '\\'`: a backslash escapes
-    the next character, and a trailing one stands for itself (where SQL
-    engines reject it), so it is escaped."""
-    return p + "\\" if (len(p) - len(p.rstrip("\\"))) % 2 else p
+    the next character, and a trailing one stands for itself. Written in the
+    form every engine reads: a backslash only before `%`, `_` or another
+    backslash, which Spark requires (#4492, Y48), and a trailing one escaped,
+    where SQL engines reject it."""
+    out: list[str] = []
+    rest = iter(p)
+    for c in rest:
+        if c != "\\":
+            out.append(c)
+        elif (n := next(rest, None)) is None:
+            out.append("\\\\")
+        else:
+            out.append("\\" + n if n in "%_\\" else n)
+    return "".join(out)
 
 
 def pow10(k: int) -> float:
