@@ -49,7 +49,7 @@ from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
-from sverify.conditions import Discharged, label
+from sverify.conditions import ArrivesWithin, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
@@ -63,10 +63,10 @@ if TYPE_CHECKING:
     import pandas
     import polars
 
-    from sverify.contracts import ContractedTransform
+    from sverify.contracts import ContractedTransform, Provenance
     from sverify.io._common import SinkWrite
     from sverify.io._sink import Sink
-    from sverify.report import Report
+    from sverify.report import Condition, Report
     from sverify.routes import Route, RouteKind
 
 #: One INFO line per node and per commit of a refresh, for a job's task log.
@@ -763,6 +763,28 @@ class _Derived(Node):
         self.transform = transform
 
 
+def _of_history(prov: Provenance, sink: Sink) -> dict[str, list[Condition]]:
+    """What a stage reading `sink` may assume of the tables its node read.
+    A sink that keeps the final buckets its node drops holds rows the
+    sources may have expired since, so a precondition about a whole table
+    (`max_rows`, `unique`) need not hold of the rows it keeps, and a stage
+    reading it proves nothing from one (ruling 468, U6). That is so of
+    every table the proof assumed something of, a contracted input's
+    placeholder too. A node can drop buckets only where a base table's
+    precondition is `arrives_within`, which `external` holds however deep
+    it is stated. A row-wise precondition held of every row when it
+    arrived."""
+    assumptions = prov.assumptions
+    if not getattr(sink, "keeps_retired", False) or not any(
+        isinstance(c, ArrivesWithin) for cs in prov.external.values() for c in cs
+    ):
+        return assumptions
+    return {
+        t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
+        for t, cs in assumptions.items()
+    }
+
+
 class _Stored(Node):
     """A node stored in a sink; downstream, a source whose contract is what
     the stored node's stage proved."""
@@ -776,7 +798,16 @@ class _Stored(Node):
             # Its sources' preconditions, and its runtime-checked
             # postconditions, are checked by its own stage, not by the
             # stages reading it.
-            _register(expr.op(), replace(prov, external={}, checked=[], policies={}))
+            _register(
+                expr.op(),
+                replace(
+                    prov,
+                    assumptions=_of_history(prov, sink),
+                    external={},
+                    checked=[],
+                    policies={},
+                ),
+            )
         super().__init__(sink.name, expr, [upstream])
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
@@ -953,7 +984,6 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     `Rel.need_eval`): the view's result is the same on the rows that pass
     it. Derived from the preconditions, which every refresh establishes,
     and the facts that hold at every version (`_STABLE_FACTS`)."""
-    from sverify.conditions import TableCondition
     from sverify.contracts import table_facts, verify
 
     requires: dict[str, list[Any]] = {}

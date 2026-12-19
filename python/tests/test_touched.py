@@ -291,6 +291,26 @@ def test_windows_with_different_partitions_are_recomputed():
     assert "do not share one PARTITION BY" in str(node.status())
 
 
+def test_a_metric_that_reads_the_whole_table_is_recomputed():
+    """Ruling 468 amendment A: a metric with a scalar subquery reads every
+    row, so recomputing only the touched groups gave them a total of their
+    own rows and left the other groups' stale."""
+
+    def shares(samples):
+        total = samples.aggregate(z=samples.count()).z.as_scalar()
+        return samples.group_by(["host", "minute"]).aggregate(n=samples.count(), of=total)
+
+    src = StaticSource(samples([("a", 1, 5), ("b", 2, 3)]), name="samples")
+    node = src.pipe(shares)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("c", 3, 1)])))
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "a metric reads rows outside its group" in str(node.status())
+    assert sorted(rows(node)) == sorted(recomputed(node, src))
+    assert {r[-1] for r in rows(node)} == {3}
+
+
 # -- #742 on deletes: LEFT JOIN, windows, AVG of integers, double SUM and AVG (#248)
 
 DOUBLES = pa.schema([("host", pa.string()), ("minute", pa.int64()), ("cpu", pa.float64())])

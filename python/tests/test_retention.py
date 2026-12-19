@@ -16,7 +16,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
 from sverify._state import arrow_of
-from sverify.errors import PreconditionError
+from sverify.errors import CompositionError, PreconditionError
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 
 T0 = datetime(2026, 11, 3)
@@ -503,6 +503,129 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+# -- postconditions over the buckets the sink keeps (ruling 468) ---------------
+
+LATE = sv.arrives_within("ts", timedelta(hours=2))
+
+
+def _hourly_view(name, requires, ensures):
+    """A rollup per hour, counting rows."""
+
+    def body(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    body.__name__ = name
+    return sv.transform(requires={"samples": [LATE, *requires, *BOUNDS]}, ensures=ensures)(body)
+
+
+def test_a_row_bound_proved_from_the_source_keeps_every_bucket():
+    """#4305: `max_rows(2)` on the source proves `max_rows(2)` of the hourly
+    rollup. An expiry deletes hour 0 while a new hour arrives; a sink that
+    kept hour 0 would hold three rows."""
+    capped = _hourly_view("capped", [sv.max_rows(2)], [sv.max_rows(2)])
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    rec = Recorder("capped")
+    node = src.pipe(capped).write(rec)
+    (report,) = node.refresh()["capped"].retention
+    assert view(node).guarantees and view(node).retention is None
+    assert report.off is not None and "max_rows(2)" in report.off
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    assert len(rec.sorted()) == 2
+
+
+def test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention():
+    counted = _hourly_view("counted", [sv.max_rows(3)], [_.n >= 1])
+    rows = [("a", 0, 1), ("a", 240, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    rec = Recorder("counted")
+    node = src.pipe(counted).write(rec)
+    node.refresh()
+    assert view(node).retention is not None
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    counts = [n for _, n in rec.rows]
+    assert len(counts) == 3 and min(counts) >= 1
+
+
+def test_unique_buckets_over_a_keyed_source_keep_their_retention():
+    """T4: `unique` on the grouping key holds for every input."""
+    per_hour = _hourly_view("per_hour", [sv.unique("ts")], [sv.unique("bucket")])
+    node = StaticSource(samples([("a", 0, 1)]), name="samples").pipe(per_hour)
+    node.refresh()
+    assert view(node).guarantees and view(node).retention is not None
+
+
+def test_a_node_over_the_sink_proves_nothing_from_a_whole_source_bound(tmp_path):
+    """Ruling 468 U6: `max_rows(2)` on the source bounds the live rollup, but
+    the sink keeps hour 0 after the source expires it, so it can hold three
+    rows. A node reading the sink can't prove `max_rows(2)` of it from the
+    source's bound; a row-wise guarantee of the rollup still composes."""
+    counted = _hourly_view("counted", [sv.max_rows(2)], [_.n >= 1])
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+    node = stored.pipe(sv.transform(requires={"counted": [_.n >= 1]})(hours))
+    sv.group(node).refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    sv.group(node).refresh()
+    assert view(node).rows() == [(3,)]
+
+
+def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(tmp_path):
+    """Ruling 468 U6, composed: the rollup reads a contracted `pre`, so its
+    proof assumes `max_rows(2)` of `pre`'s placeholder, where no
+    `arrives_within` is stated. The sink still keeps hour 0 after the
+    source expires it, and a node reading the sink can't prove the bound."""
+
+    @sv.transform(requires={"samples": [LATE, *BOUNDS, sv.max_rows(2)]}, ensures=[sv.max_rows(2)])
+    def pre(samples):
+        return samples.filter(_.cpu >= 0)
+
+    @sv.transform(requires={"pre": [sv.max_rows(2)]}, ensures=[_.n >= 1])
+    def counted(pre):
+        return pre.group_by(pre.ts.truncate("h").name("bucket")).aggregate(n=pre.count())
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(pre).pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+
+
+def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
+    """Ruling 468 amendment A, item 1: a metric with a scalar subquery over
+    the whole source makes a bucket's row depend on later rows, with no
+    expiry. Such a view keeps every bucket, and the sink stays the full
+    result."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def shares(samples):
+        total = samples.aggregate(z=samples.count()).z.as_scalar()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), of=total
+        )
+
+    sink = Recorder()
+    history = StaticSource(samples([("a", 0, 1), ("a", 300, 1)]), name="samples")
+    node = history.pipe(shares).write(sink)
+    node.refresh()
+    history.apply(Changes(inserts=samples([("a", 360, 1)])))
+    out = node.refresh()["rollup"]
+    assert sink.sorted() == full(node, history)
+    (report,) = out.retention
+    assert report.off is not None and "other" in report.off
 
 
 def _stored(out):
