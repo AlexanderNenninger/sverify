@@ -502,3 +502,39 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def test_a_recompute_keeps_the_state_per_group_bounded(monkeypatch):
+    """#4424: a source that serves a whole snapshot makes the view recompute,
+    which reads every group, the final ones too. The state per group keeps
+    only the open buckets, though the watermark doesn't move."""
+    from sverify.io._source import SourceBatch
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum()
+        )
+
+    src = StaticSource(samples([("a", m, 1) for m in range(0, 600, 10)]), name="samples")
+    sink = Recorder()
+    node = src.pipe(hourly).write(sink)
+    node.refresh()
+    v = view(node)
+    assert v.linear is not None and v.groups is not None
+    assert arrow_of(v.groups).num_rows == 3
+    src.apply(Changes(inserts=samples([("a", 590, 2)])))  # an open hour; the latest stays
+    with monkeypatch.context() as m:
+        m.setattr(
+            src,
+            "changes",
+            lambda since, until=None: SourceBatch.from_snapshot(
+                since, src.version, src.snapshot().table, why="a whole snapshot"
+            ),
+        )
+        node.refresh()
+    assert arrow_of(v.groups).num_rows == 3
+    assert sink.sorted() == full(node, src)
+    src.apply(Changes(inserts=samples([("a", 595, 1)])))
+    node.refresh()
+    assert sink.sorted() == full(node, src)
