@@ -703,3 +703,12 @@ def test_a_report_read_back_keeps_its_as_of_joins():
     assert back._asof_checks == report._asof_checks
     again = sv.Report.from_substrait(report.to_substrait())
     assert again.run(con, "polars").num_rows == 1000
+
+
+def test_the_join_keeps_a_column_named_as_its_own_helpers():
+    """#4271: a left column named `_asof_row` or `_asof_rank` stays in the
+    output; the join's own columns take names neither side has."""
+    left = ibis.table({"ts": "int64", "_asof_row": "string", "_asof_rank": "int64"}, name="l")
+    right = ibis.table({"ts": "int64", "_asof_row_": "string"}, name="r")
+    out = sv.asof_join(left, right, on="ts")
+    assert out.columns == ("ts", "_asof_row", "_asof_rank", "ts_right", "_asof_row_")
