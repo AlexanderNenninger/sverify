@@ -104,3 +104,31 @@ def test_the_lift_reads_the_context_as_not_null():
         for ty in schema["struct"]["types"]:
             (body,) = ty.values()
             assert body["nullability"] == "NULLABILITY_REQUIRED", schema
+
+
+def test_plans_with_other_column_names_are_refused():
+    """The proof reads a column by position, a writer by name: two plans that
+    name one table's columns differently are refused (#4475, X18)."""
+    transform, requires = _plans()
+    for node in _dicts(requires):
+        if "baseSchema" in node:
+            node["baseSchema"]["names"] = ["b"]
+    code, err = _check(transform, requires)
+    assert code == 1, err
+    assert "table i has different schemas in different plans" in err
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("keys", {"i": [["a"]]}), ("keys", {"i": ["a"]}), ("ensures_keys", [["a"]])],
+)
+def test_a_key_by_name_is_refused(field, value):
+    """A key lists column positions: a name in its place used to drop out,
+    leaving the empty key, which says the table has at most one row (#4475,
+    X17)."""
+    transform, requires = _plans()
+    contract = {"requires": [requires], "ensures": [], "transform": transform, "keys": {},
+                "ensures_keys": [], "references": {}, field: value}  # fmt: skip
+    code, _, err = run_checker(("--contract",), json.dumps(contract))
+    assert code == 1, err
+    assert "not a list of column positions" in err

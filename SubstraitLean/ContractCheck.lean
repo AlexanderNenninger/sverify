@@ -92,6 +92,19 @@ namespace Substrait.ContractCheck
 open Lean (Json)
 open Parse
 
+/-- A timestamp column's values with `p` digits of fractional seconds: the
+reference's calendar (D32, `Time.tsMin` … `Time.tsMax` in microseconds)
+counted in `10^-p` seconds, within 64 bits. -/
+def tsBounds (p : Nat) : Int × Int :=
+  if 6 ≤ p then
+    (max FloatCode.minI64 (Time.tsMin * 10 ^ (p - 6)),
+      min FloatCode.maxI64 ((Time.tsMax + 1) * 10 ^ (p - 6) - 1))
+  else (Time.tsMin / 10 ^ (6 - p), Time.tsMax / 10 ^ (6 - p))
+
+#guard tsBounds 6 == (Time.tsMin, Time.tsMax)
+#guard tsBounds 9 == (FloatCode.minI64, FloatCode.maxI64)
+#guard tsBounds 3 == (-62135596800000, 253402300799999)
+
 /-- What a column's declared type allows: a list's elements and a struct's
 fields by their types (#925), `depth` levels down. -/
 def typeEnv : Nat → Json → AVal
@@ -128,7 +141,12 @@ def typeEnv : Nat → Json → AVal
     else if let some w := width then
       { null := nullable, int := some ⟨some (-(2 ^ w : Int)), some (2 ^ w - 1)⟩, nk := nk }
     else if ["precisionTimestamp", "timestamp"].contains kind then
-      { null := nullable, int := some ⟨some Time.tsMin, some Time.tsMax⟩, nk := nk }
+      -- The calendar in the column's own unit (#4475, X25): its integers count
+      -- `10^-p` seconds, and a 64-bit count of nanoseconds reaches only
+      -- 1677 … 2262, inside the calendar.
+      let p := (body.getObjValAs? Nat "precision").toOption.getD 6
+      let (lo, hi) := tsBounds p
+      { null := nullable, int := some ⟨some lo, some hi⟩, nk := nk }
     else if kind == "date" then
       { null := nullable, int := some ⟨some Time.dayMin, some Time.dayMax⟩, nk := nk }
     else if ints.contains kind then { null := nullable, int := some Bound.top, nk := nk }
@@ -152,6 +170,11 @@ def typeEnv : Nat → Json → AVal
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_REQUIRED")])])).null
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestampTz",
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_NULLABLE")])])).null
+-- A count of nanoseconds is bounded by its 64 bits, not by the microseconds' calendar.
+#guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])).int ==
+  some ⟨some FloatCode.minI64, some FloatCode.maxI64⟩
+#guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
+  some ⟨some Time.tsMin, some Time.tsMax⟩
 
 def schemaEnv (schema : Json) : List AVal :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
@@ -166,12 +189,17 @@ partial def dropVariations : Json → Json
   | .arr vs => .arr (vs.map dropVariations)
   | j => j
 
-/-- A `baseSchema`'s column types, each with its nullability, without the
-column names: what two reads of one table must agree on (#3604). -/
+/-- A `baseSchema`'s column types, each with its nullability. -/
 def schemaTypes (schema : Json) : List Json :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
   | some tys => tys.toList.map dropVariations
   | none => []
+
+/-- A `baseSchema`'s column types, each with its nullability, and its column
+names: what two reads of one table must agree on (#3604). The names too
+(#4475, X18): the proof reads a column by position, and a writer by name. -/
+def schemaShape (schema : Json) : List Json × List Json :=
+  (schemaTypes schema, ((schema.getObjValAs? (Array Json) "names").toOption.getD #[]).toList)
 
 /-- Bounds near the 64-bit limits every `BIGINT` has go without saying
 (leaving them out only weakens what is shown). Not for double codes. -/
@@ -565,6 +593,17 @@ job runs (`Report.assumed` in Python, #575). -/
 def Report.allProved (r : Report) : Bool :=
   r.ensures.flatten.all (·.2.1) && r.keys.all (·.2) &&
     !r.issues.any fun (i, _) => i.isError && !i.assumed
+
+/-- Is every entry of `j` a list of column positions? `natLists` reads only
+such a list: a name in place of a position would drop out of it and leave a
+shorter key, the empty key at worst (#4475, X17), so `parse` refuses it. -/
+def natListsOk (j : Json) : Bool :=
+  ((j.getArr?).toOption.getD #[]).all fun k =>
+    ((k.getArr?).toOption.map (·.all ((·.getNat?.toOption.isSome)))).getD false
+
+#guard natListsOk (Json.arr #[Json.arr #[(0 : Nat), (2 : Nat)]])
+#guard !natListsOk (Json.arr #[Json.arr #["x"]])
+#guard !natListsOk (Json.arr #["x"])
 
 def natLists (j : Json) : List (List Nat) :=
   ((j.getArr?).toOption.getD #[]).toList.map fun k =>
@@ -1128,8 +1167,16 @@ def parse (input : Json) : Except String Request := do
   -- Every read of a table declares the same column types and nullability:
   -- the first read's schema is the table's environment for every analysis.
   for (t, n, s) in reads do
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaTypes s₀ != schemaTypes s then
+    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
       throw s!"table {t} has different schemas in different plans"
+  -- Keys name columns by position (`natListsOk`).
+  let keys := match (input.getObjVal? "keys").toOption with
+    | some (.obj kvs) => kvs.toList
+    | _ => []
+  for (t, k) in keys do
+    unless natListsOk k do throw s!"a key of table {t} is not a list of column positions"
+  unless natListsOk ((input.getObjVal? "ensures_keys").toOption.getD (.arr #[])) do
+    throw "a key in ensures_keys is not a list of column positions"
   let mut pre : List (String × List Expr) := []
   for p in requires do
     let some (t, cs) := p.root.colExprs (tablesCatalog tables)
