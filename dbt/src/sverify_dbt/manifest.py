@@ -12,7 +12,6 @@ import json
 import re
 import warnings
 from dataclasses import dataclass, field
-from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -76,14 +75,22 @@ class Relation:
         """The column types the project states: catalog.json's, else the
         YAML's `data_type`s (a seed's `column_types` among them), if every
         column has one; None otherwise. A seed's columns are its CSV's, so
-        types for some of them type no table (#3720)."""
-        if self.catalog:
+        types for some of them type no table (#3720). A catalog that names
+        other columns than the seed's CSV is a stale one (the CSV changed after
+        `dbt seed`), and types nothing (#4530)."""
+        if self.catalog and not self._stale_catalog():
             return dict(self.catalog)
         names = self._names()
         if not names or self.untyped():
             return None
         typed = {c.name.lower(): c.data_type for c in self.columns.values()}
         return {n: typed[n.lower()] for n in names}  # type: ignore[misc]
+
+    def _stale_catalog(self) -> bool:
+        """The catalog lists other columns than the seed's CSV header."""
+        if self.header is None or self.catalog is None:
+            return False
+        return {n.lower() for n in self.header} != {n.lower() for n in self.catalog}
 
     def untyped(self) -> list[str]:
         """The columns the project gives no type, without catalog.json."""
@@ -125,7 +132,10 @@ class Test:
     `macro.dbt.test_not_null`, or a project's or package's own
     `test_not_null` that overrides it, or the root project's
     `default__test_not_null` it dispatches to; `""` where the manifest names
-    none.
+    none. Where the root project overrides a macro that builds the SQL of
+    every test (`get_test_sql`, `get_where_subquery`, `get_limit_subquery_sql`
+    or the test materialization), that macro: the test checks what it
+    makes of the rows.
     None for a test built by hand, taken to run the macro its `kind` names."""
     fqn: list[str] = field(default_factory=list)
     """Its package, directories and name, as dbt's `fqn` selector reads them."""
@@ -223,6 +233,10 @@ class Project:
     """The non-empty hooks of every node, whatever its kind or package, but
     an `operation`: that is an `on-run-start` or `on-run-end` hook itself,
     and dbt runs no hook of its config."""
+    materializations: dict[str, str] = field(default_factory=dict)
+    """The materializations a project or an installed package overrides, each
+    with the unique id of its macro (`view`: `macro.proj.materialization_view_duckdb`):
+    dbt builds a model so with that macro, not its own."""
 
     @property
     def models(self) -> list[Relation]:
@@ -245,12 +259,13 @@ class Project:
 
     def tests_on(self, uid: str | None) -> list[Test]:
         """The tests on relation `uid`; with None, those on no single one."""
-        return list(self._tests_by_relation.get(uid, ()))
+        return [t for t in self.tests.values() if t.on == uid]
 
-    @cached_property
-    def _tests_by_relation(self) -> dict[str | None, list[Test]]:
-        """The tests by the relation they are on, built once: every model
-        asks for its own tests and its inputs'."""
+    def tests_by_relation(self) -> dict[str | None, list[Test]]:
+        """The tests by the relation they are on, as `tests` holds them now.
+        A check reads it once, since every model asks for its own tests and
+        its inputs'; a cached index would go stale when a caller edits
+        `tests` (#4530)."""
         out: dict[str | None, list[Test]] = {}
         for t in self.tests.values():
             out.setdefault(t.on, []).append(t)
@@ -300,9 +315,15 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             name: Column(name, c.get("data_type"), list(c.get("constraints") or []))
             for name, c in (n.get("columns") or {}).items()
         }
+        header = _header(root, n) if kind == "seed" else None
         if kind == "seed":
             for name, t in (config.get("column_types") or {}).items():
-                columns.setdefault(name, Column(name)).data_type = t
+                # dbt's seed macro matches `column_types` by exact name
+                # (`column_override.get(col_name)`): a key that differs from
+                # the CSV's column in case types nothing, and the column keeps
+                # the type dbt infers (#4530).
+                if header is None or name in header:
+                    columns.setdefault(name, Column(name)).data_type = t
         contract = (config.get("contract") or {}).get("enforced")
         relations[uid] = Relation(
             unique_id=uid,
@@ -329,16 +350,45 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
             version=n.get("version"),
-            header=_header(root, n) if kind == "seed" else None,
+            header=header,
         )
     # A generic test's macro dispatches to `<adapter>__test_<name>` or
     # `default__test_<name>`, which dbt looks for in the root project first.
     project = meta.get("project_name")
+    macros_ = [
+        (pkg, name, uid)
+        for uid in sorted(manifest.get("macros") or {})
+        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+    ]
     overrides = {
         name.split("__", 1)[1]: uid
-        for uid in manifest.get("macros") or {}
-        for pkg, _, name in [uid.removeprefix("macro.").partition(".")]
+        for pkg, name, uid in macros_
         if pkg == project and re.fullmatch(rf"(?:default|{adapter})__test_\w+", name)
+    }
+    # A root-project macro of dbt's that builds the SQL every test runs (the
+    # `where` filter, the failure count) changes what a test checks, and
+    # dbt's own macros are never in the root project (#4530).
+    runs_test = next(
+        (
+            uid
+            for pkg, name, uid in macros_
+            if pkg == project
+            and re.fullmatch(
+                rf"(?:(?:default|{adapter})__)?(?:get_test_sql|get_where_subquery"
+                rf"|get_limit_subquery_sql)|materialization_test_(?:default|{adapter})",
+                name,
+            )
+        ),
+        None,
+    )
+    # The materializations a project or package overrides: dbt takes an
+    # installed package's like the root's, before its own and the adapter's.
+    core = {"dbt", f"dbt_{adapter}"}
+    materializations = {
+        m[1]: uid
+        for pkg, name, uid in macros_
+        if pkg not in core
+        and (m := re.fullmatch(rf"materialization_(\w+?)_(?:default|{adapter})", name))
     }
     tests = {}
     for uid, n in manifest["nodes"].items():
@@ -369,7 +419,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
             dialect=adapter,
-            macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
+            macro=runs_test
+            or _dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
             if meta_
             else None,
         )
@@ -381,6 +432,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         unit_tests=sorted(manifest.get("unit_tests") or {}),
         adapter=adapter,
         dbt_version=meta.get("dbt_version") or "unknown",
+        materializations=materializations,
         hooks=[
             Hook(uid, when, sql)
             for uid, n in manifest["nodes"].items()

@@ -146,7 +146,7 @@ runs:
             dbt_flags+=(--profiles-dir "$target")
           fi
           dbt --no-use-colors deps "${dbt_flags[@]}"
-          dbt --no-use-colors compile "${dbt_flags[@]}"
+          dbt --no-use-colors compile --full-refresh "${dbt_flags[@]}"
           check=(--timeout "$TIMEOUT" --format sarif)
           [ "$SELECTORS" = "true" ] && check+=(--selectors) && selectors+=("$target/selectors.yml")
           # The project goes first: `--selectors` takes an optional file name.

@@ -69,6 +69,10 @@ def check(
 _BLAME_COLUMNS = 12
 _BLAME_CALLS = 24
 
+#: What `sv.verify` raises for a condition it cannot take: a refusal, a value it
+#: rejects, or types that do not compare (`check_types`' `TypeError`, #4530).
+_REJECTED = (UnsupportedError, ValueError, TypeError)
+
 
 #: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
 _HOOKED = (
@@ -80,7 +84,11 @@ _HOOKED = (
 class _Checker:
     def __init__(self, project: Project, counterexamples: int):
         self.p = project
+        self.tests_by = project.tests_by_relation()
+        """The tests by relation, as `project.tests` holds them at the start of
+        the check."""
         self.counterexamples = counterexamples
+        self._not_nulls: dict[str, set[str]] = {}
         self.names = _input_names(project.relations.values())
         self.by_input = {n: uid for uid, n in self.names.items()}
         """The relation of each input table name (`names` inverted)."""
@@ -122,7 +130,7 @@ class _Checker:
             project=self.p.name,
             root=str(self.p.root),
             models=shown,
-            project_tests=self._project_tests({r.unique_id for r in shown}),
+            project_tests=self._project_tests({r.unique_id for r in shown}, bool(select)),
             _tests=self.p.tests,
             unit_tests=self.p.unit_tests,
             _relations=self.p.relations,
@@ -132,12 +140,20 @@ class _Checker:
             _hooks=self.p.hooks,
         )
 
-    def _project_tests(self, shown: set[str]) -> list[TestResult]:
-        """The tests on no single relation that read a shown model: a
-        singular test reading several (a reconciliation), not checked (#3723)."""
+    def _project_tests(self, shown: set[str], selected: bool) -> list[TestResult]:
+        """The tests on no single model that read a shown model: a singular
+        test reading several (a reconciliation), not checked (#3723). A
+        whole-project check lists those that read no model too, sources only
+        or nothing (#4530)."""
         out = []
-        for t in self.p.tests_on(None):
-            if shown.intersection(t.depends_on):
+        for t in self.p.tests.values():
+            on = self.p.relations.get(t.on) if t.on else None
+            if on is not None and (on.is_model or t.kind is not None):
+                continue  # listed with the model it is on, or a source's own test
+            reads_model = any(
+                (r := self.p.relations.get(d)) is not None and r.is_model for d in t.depends_on
+            )
+            if shown.intersection(t.depends_on) or (not selected and not reads_model):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.name, kind="test")
                 tr.skip(
                     "a singular test: sverify-dbt reads generic tests only"
@@ -249,9 +265,16 @@ class _Checker:
         return why
 
     def _not_null(self, r: Relation) -> set[str]:
-        """The columns of `r` its tests or contract keep from being NULL."""
+        """The columns of `r` its tests or contract keep from being NULL. Its
+        readers come after it, when its own tests are settled, so each
+        relation's is worked out once and shared, never changed."""
+        if (got := self._not_nulls.get(r.unique_id)) is None:
+            got = self._not_nulls[r.unique_id] = self._read_not_null(r)
+        return got
+
+    def _read_not_null(self, r: Relation) -> set[str]:
         out = set()
-        for t in self.p.tests_on(r.unique_id):
+        for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
         if r.contract:
@@ -283,8 +306,8 @@ class _Checker:
             name = self.names[r.unique_id]
             conds: list = []
             nn = self._not_null(r)
-            held = [t for t in self.p.tests_on(r.unique_id) if self._holds(t)]
-            for t in self.p.tests_on(r.unique_id):
+            held = [t for t in self.tests_by.get(r.unique_id, []) if self._holds(t)]
+            for t in self.tests_by.get(r.unique_id, []):
                 if not self._holds(t):
                     sev = t.severity.lower()
                     why = (
@@ -326,10 +349,17 @@ class _Checker:
                 + (", ".join(readers) if readers else "no model")
                 + " and runs no test on it; it is checked there"
             )
-            for t in self.p.tests_on(m.unique_id):
+            for t in self.tests_by.get(m.unique_id, []):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
                 tr.skip("dbt runs no test on an ephemeral model")
                 res.tests.append(tr)
+            if m.contract:
+                # dbt builds no relation for it, so no contract holds of one;
+                # a gate on contracts must not read it as met (#4530).
+                res.refuse(
+                    "an ephemeral model: dbt builds no table for it, so its contract is not "
+                    "enforced and sverify does not check it"
+                )
             return res
         if m.language != "sql":
             return self._refuse(
@@ -349,7 +379,8 @@ class _Checker:
         except _Unreadable as e:
             return self._refuse(res, m, str(e))
         inputs = self._inputs(m)
-        inputs += self._read_by_name(tree, inputs)
+        unordered = self._read_by_name(tree, inputs)
+        inputs += unordered
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
@@ -384,15 +415,20 @@ class _Checker:
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
-        self._settle(m, res)
+        self._settle(m, res, unordered)
         return res
 
-    def _settle(self, m: Relation, res: ModelResult) -> None:
+    def _settle(self, m: Relation, res: ModelResult, unordered: list[Relation]) -> None:
         """Mark `m`'s tests not skippable where the table dbt builds is not
-        its SELECT, then record the tests proved of the built table: readers
+        its SELECT, or where they are proved from tests that dbt may not run
+        before it, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
-        why = self._not_the_select(m) or (_HOOKED if self.p.hooks else None)
+        why = (
+            self._not_the_select(m)
+            or (_HOOKED if self.p.hooks else None)
+            or (_unordered(unordered) if unordered else None)
+        )
         if why:
             for t in res.tests:
                 t.skippable = False
@@ -402,12 +438,18 @@ class _Checker:
             if t.status == "proved" and t.test:
                 (self.proved if t.skippable else self.select_only).add(t.test)
 
-    @staticmethod
-    def _not_the_select(m: Relation) -> str | None:
+    def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not
         give, so a test proved of the SELECT stays in `dbt build`; None for a
         table or view."""
         keeps = "so dbt build keeps running them"
+        kind = m.materialized or "view"  # dbt's default
+        if kind in self.p.materializations:
+            return (
+                f"its materialization `{kind}` is overridden by "
+                f"`{self.p.materializations[kind]}`, which may write rows its SELECT does not "
+                f"give: its tests hold for its SELECT, {keeps}"
+            )
         if m.materialized == "incremental":
             key = m.unique_key or []
             return (
@@ -428,7 +470,7 @@ class _Checker:
     def _refuse(self, res: ModelResult, m: Relation, why: str) -> ModelResult:
         """Refuse `m` before its tests are read: they are listed as not
         checked, so a refused model's tests count in the result."""
-        for t in self.p.tests_on(m.unique_id):
+        for t in self.tests_by.get(m.unique_id, []):
             res.tests.append(TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test"))
         return res.refuse(why)
 
@@ -527,13 +569,17 @@ class _Checker:
         """The conditions to prove, each with its test or constraint result."""
         cols = set(res.types)
         out: list[tuple[Any, list]] = []
-        for t in self.p.tests_on(m.unique_id):
+        for t in self.tests_by.get(m.unique_id, []):
             tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
             res.tests.append(tr)
             got = mapping.test_conditions(t, side="ensures", table_of=lambda _: None)
             missing = [c for c in got.columns if c not in cols]
             if got.schema:
-                bad = got.schema(list(res.types))
+                try:
+                    bad = got.schema(list(res.types))
+                except (ValueError, TypeError) as e:  # an argument that is no column index or count
+                    tr.skip(f"sverify cannot read it: {e}; dbt still runs it")
+                    continue
                 tr.status, tr.why = ("proved", None) if bad is None else ("not_proved", bad)
             elif missing:
                 tr.skip(f"the model has no column {', '.join(missing)}")
@@ -587,7 +633,7 @@ class _Checker:
                     return None
             except UnsupportedError as e:  # a refusal after planning: the model or a condition
                 return self._isolate(go, res, requires, ensures, e)
-            except ValueError as e:  # a condition sverify rejects as written (#3159)
+            except (ValueError, TypeError) as e:  # a condition sverify rejects as written (#3159)
                 return self._isolate(go, res, requires, ensures, e)
 
     @staticmethod
@@ -599,15 +645,15 @@ class _Checker:
         none = {t: [] for t in requires}
         try:
             go(none, [])
-        except (UnsupportedError, ValueError):
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
-        for t, cs in requires.items() if isinstance(first, ValueError) else ():
+        for t, cs in requires.items() if isinstance(first, (ValueError, TypeError)) else ():
             for c in list(cs):
                 try:
                     go({**none, t: [c]}, [])
-                except (UnsupportedError, ValueError) as e:
+                except _REJECTED as e:
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
                         f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
@@ -617,11 +663,11 @@ class _Checker:
                 continue
             try:
                 go(none, cs)
-            except (UnsupportedError, ValueError) as e:
+            except _REJECTED as e:
                 tr.skip(f"sverify cannot read its condition: {_first_line(e)}")
         try:
             return go(requires, _checked(ensures))
-        except (UnsupportedError, ValueError):
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
 
@@ -738,6 +784,19 @@ class _Unreadable(Exception):
     pass
 
 
+def _unordered(sources: list[Relation]) -> str:
+    """Why a model reading `sources` by their relation names keeps its proved
+    tests in `dbt build`: no edge of dbt's graph leads from a source's tests
+    to it, so `dbt build --select +model` leaves them out, and a full build
+    does not order them first (#4530)."""
+    refs = ", ".join(r.ref for r in sources)
+    return (
+        f"it reads {refs} by relation name, without source(): dbt's graph has no edge from the "
+        "tests on it, so a build of the model alone does not run them, and its proofs assume "
+        "them; dbt build keeps running its tests"
+    )
+
+
 def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
     seed's name, `<model>_v<version>` for a versioned model's versions, a
@@ -776,10 +835,16 @@ def _rewrite(
     calls it (its alias with its column names, else its table name). A CTE
     named like an input is renamed, so the input's bare name reads the input
     and not the CTE (#3697). Changes `tree`."""
-    wanted = {}
+    wanted: dict[tuple[str, ...], str] = {}
     for rel, name in inputs.items():
-        t = sg.exp.to_table(rel, dialect=dialect)
-        wanted[_parts(t)] = name
+        parts = _parts(sg.exp.to_table(rel, dialect=dialect))
+        if wanted.setdefault(parts, name) != name:
+            # Two relations that differ in case only (two files `A.csv` and
+            # `a.csv`) would read as one input and share its guarantees.
+            raise _Unreadable(
+                f"two of its inputs, {rel} and another, differ only in letter case: sverify "
+                "reads them as one relation, so it cannot tell them apart"
+            )
     ctes = _cte_reads(tree)
 
     def find(t: sg.exp.Table) -> str | None:
