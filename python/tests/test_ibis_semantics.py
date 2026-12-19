@@ -18,7 +18,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify._lean_eval import inline_tables, lean_values
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import connect, plan_json, put_table, run_checker
 from sverify.ibis_substrait import Unsupported, to_substrait_json
 from sverify.testing import duckdb_sql
@@ -161,6 +161,31 @@ def test_refusals_say_why(con, build, reason):
     """#58: each refused operation says why, and what to do instead."""
     with pytest.raises(Unsupported, match=reason):
         plan_json(con, build(con.table("t")))
+
+
+W = ibis.table({"f": "float64"}, name="w")
+
+
+def test_approximate_quantiles_of_several_fractions_are_refused():
+    """#4346: Ibis's `ApproxMultiQuantile` subclasses the exact form, which
+    is split into exact quantiles."""
+    with pytest.raises(Unsupported, match="own estimate"):
+        to_substrait_json(W.aggregate(q=W.f.approx_quantile([0.25, 0.75])))
+
+
+@pytest.mark.parametrize("to", ["int8", "int16", "int32"])
+def test_a_double_casts_to_a_narrow_integer_in_its_range(to):
+    """#4345: 128.0 is no TINYINT: TRY_CAST gives NULL and CAST raises, as
+    on DuckDB, also where the value fits a BIGINT."""
+    values = [128.0, -129.0, 127.0, 40000.0, 1e10]
+    plan = json.loads(to_substrait_json(W.select(r=W.f.try_cast(to))))
+    got = lean_values(json.dumps(inline_tables(plan, {"w": [{"f": v} for v in values]})))
+    t = ibis.dtype(to)
+    assert got == [(int(v) if t.bounds.lower <= v <= t.bounds.upper else None,) for v in values]
+    if to == "int8":
+        plan = json.loads(to_substrait_json(W.select(r=W.f.cast(to))))
+        with pytest.raises(LeanRaised):
+            lean_values(json.dumps(inline_tables(plan, {"w": [{"f": 128.0}]})))
 
 
 def test_typeof_folds_to_duckdbs_name(con):
