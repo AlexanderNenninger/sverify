@@ -397,12 +397,19 @@ def _count_distinct_rows(op: Any, x: Exprs) -> Json:
     n = len(op.parent.schema)
     cols = [field_ref(i) for i in range(n)]
     distinct = distinct_rel(project_rel(input, n, groups + cols), len(groups) + n)
+    # Of one column, Ibis writes COUNT(DISTINCT (x)), and DuckDB reads the
+    # one-tuple as x: a NULL is no value (#4337). Of more, the row tuple
+    # of NULLs is a value.
+    if n == 1:
+        counted = ops.Count(ops.Field(op.parent, op.parent.schema.names[0]), None)  # pyrefly: ignore
+    else:
+        counted = ops.CountStar(op.parent, None)  # pyrefly: ignore
     return {
         "aggregate": {
             "input": distinct,
             "groupingExpressions": [field_ref(i) for i in range(len(groups))],
             "groupings": ([{"expressionReferences": list(range(len(groups)))}] if groups else []),
-            "measures": [measure(x, ops.CountStar(op.parent, None))],  # pyrefly: ignore
+            "measures": [measure(Exprs({op.parent: len(groups)}), counted)],  # pyrefly: ignore
         }
     }
 
