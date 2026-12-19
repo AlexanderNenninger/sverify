@@ -1345,6 +1345,67 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def _with_package(make_project, tmp_path: Path) -> Path:
+    """A project with a local package `pkg`, installed by `dbt deps`."""
+    import textwrap
+
+    from conftest import PROFILE, dbt
+
+    pkg = tmp_path / "pkg"
+    files = {
+        "dbt_project.yml": "name: pkg\nversion: '1.0'\nconfig-version: 2\n",
+        "seeds/t.csv": "id,extra\n1,2\n",
+        "seeds/_s.yml": """\
+        version: 2
+        seeds:
+          - name: t
+            columns:
+              - {name: id, data_type: integer}
+        """,
+        "models/m.sql": "select 1 as id\n",
+    }
+    for path, text in files.items():
+        (pkg / path).parent.mkdir(parents=True, exist_ok=True)
+        (pkg / path).write_text(textwrap.dedent(text))
+    # `make_project` compiles, which needs the package installed: install first.
+    root = tmp_path / "tiny"
+    root.mkdir()
+    (root / "packages.yml").write_text(f"packages:\n  - local: {pkg}\n")
+    (root / "dbt_project.yml").write_text(
+        "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+    )
+    (root / "profiles.yml").write_text(PROFILE.format(path=root / "tiny.duckdb"))
+    dbt(root, "deps")
+    return make_project(
+        {
+            "seeds/t.csv": "x,y\n1,2\n",
+            "seeds/_s.yml": "version: 2\nseeds:\n  - {name: t, config: {alias: t_root}}\n",
+            "models/root.sql": "select * from {{ ref('pkg', 't') }}\n",
+        }
+    )
+
+
+def test_a_packaged_seed_is_read_from_its_own_package(make_project, tmp_path: Path) -> None:
+    """A dependency's seed is typed from its own CSV, not the root project's
+    file of the same path (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    seed = project.relations["seed.pkg.t"]
+    assert seed.header == ["id", "extra"]
+    assert seed.path == "dbt_packages/pkg/seeds/t.csv"
+    assert seed.declared_types() is None  # `extra` has no type
+
+
+def test_a_packaged_model_names_its_file_in_the_package(make_project, tmp_path: Path) -> None:
+    """A finding on a dependency's model names the file under the project root (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    m = project.relations["model.pkg.m"]
+    assert m.path == "dbt_packages/pkg/models/m.sql"
+
+
 def _selected(root: Path) -> set[str]:
     """The unique ids of the nodes `selector:sverify_proved` selects."""
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
