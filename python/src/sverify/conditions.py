@@ -321,6 +321,14 @@ def _decimal(text: str) -> Decimal:
         raise ValueError(f"threshold: {text!r} is not a number") from None
 
 
+def _double(text: str) -> float:
+    """`text`, a number `_COMPARISON` matched, as the double it rounds to."""
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
 def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
     """Whether `measure` meets `comparison` ("< 10", "between 0 and 5", "!= 0"),
     as SQL compares: a NULL measure meets none. The comparison's numbers are
@@ -331,13 +339,15 @@ def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
             f"threshold: cannot read the comparison {comparison!r}; write an operator and a "
             "number (`< 10`, `>= 0.95`) or `[not] between a and b`"
         )
+    num: Callable[[str], Any] = _decimal if exact else _double
+    # Read the operands first: a NULL measure meets none, but a comparison
+    # that cannot be read is refused all the same (#4502 Z81).
+    k, lo, hi = (num(m[g]) if m[g] else None for g in ("k", "lo", "hi"))
     if measure is None:
         return False
-    num: Callable[[str], Any] = _decimal if exact else float
     if exact:
         measure = Decimal(measure)  # type: ignore[assignment]
     if m["op"]:
-        k = num(m["k"])
         return {
             "==": measure == k,
             "=": measure == k,
@@ -348,7 +358,7 @@ def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
             ">": measure > k,
             ">=": measure >= k,
         }[m["op"]]
-    inside = num(m["lo"]) <= measure <= num(m["hi"])
+    inside = lo <= measure <= hi
     return inside != bool(m["neg"])
 
 

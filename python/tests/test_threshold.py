@@ -166,3 +166,11 @@ def test_odcs_reads_a_threshold_as_its_strict_condition():
     assert report.verdict == sv.Verdict.PROVED
     with pytest.raises(ValueError, match="no precondition"):
         sv.verify(t, requires={"t": c.conditions()}, ensures=[])
+
+
+@pytest.mark.parametrize("bad", ["< 1.2.3", "between 0 and 1e", "!= 1-2"])
+def test_a_comparison_that_cannot_be_read_is_refused_for_a_null_measure_too(bad: str) -> None:
+    """The operands are read before the NULL test, so `fails=[bad]` with a
+    NULL measure no longer passes unread (#4502 Z81)."""
+    with pytest.raises(ValueError, match="not a number"):
+        sv.threshold("x > 0", fails=[bad], none_failing=None, empty=None)
