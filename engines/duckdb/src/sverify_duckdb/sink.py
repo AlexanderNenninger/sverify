@@ -147,9 +147,11 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
 
 
 def _fresh(names: list[str], stem: str) -> str:
-    """A column name `__sverify_<stem>` that is none of `names`."""
+    """A column name `__sverify_<stem>` that is none of `names`, which DuckDB
+    compares without case."""
+    taken = {n.lower() for n in names}
     name = f"__sverify_{stem}"
-    while name in names:
+    while name.lower() in taken:
         name = f"_{name}"
     return name
 
