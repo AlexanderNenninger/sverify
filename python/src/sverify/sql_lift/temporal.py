@@ -127,9 +127,12 @@ def _temporal(e: E, t: Any, issue: int | None) -> E:
 _TRUNC_UNITS = ("second", "minute", "hour", "day", "week", "month", "quarter", "year")
 
 
-def _date_trunc(lf: _Lift, node: sge.TimestampTrunc, sub: Sub, scope: list[Column]) -> E:
+def _date_trunc(
+    lf: _Lift, node: sge.TimestampTrunc | sge.DateTrunc, sub: Sub, scope: list[Column]
+) -> E:
     # DuckDB returns a timestamp, of a date too (the timestamp at its
-    # midnight); weeks start on Monday.
+    # midnight); weeks start on Monday. SQLGlot reads `date_trunc` of a
+    # written DATE as `DateTrunc`, the same function (#4351, L56).
     unit = node.args.get("unit")
     name = unit.name.lower() if isinstance(unit, sge.Var | sge.Literal) else None
     if name not in _TRUNC_UNITS:
@@ -800,6 +803,7 @@ register(
     {
         sge.UnixToTime: _epoch_ms,
         sge.TimestampTrunc: _date_trunc,
+        sge.DateTrunc: _date_trunc,
         sge.AtTimeZone: _at_time_zone,
         sge.Interval: _interval,
         sge.Extract: _extract,

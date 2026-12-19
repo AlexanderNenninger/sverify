@@ -201,6 +201,22 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # FETCH FIRST takes its count, or one row (#4351, L52).
+    "SELECT id FROM orders ORDER BY id FETCH FIRST 2 ROWS ONLY",
+    "SELECT id FROM orders ORDER BY id DESC FETCH FIRST ROW ONLY",
+    # HAVING alone is one group of every row (#4351, L54).
+    "SELECT 1 AS x FROM orders HAVING 1 = 1",
+    "SELECT 7 AS x FROM orders HAVING max(amount) > 1000",
+    "SELECT 1 AS x FROM orders WHERE id < 0 HAVING 1 = 1",
+    # A query in parentheses, and TABLE alone (#4351, L65).
+    "TABLE customers",
+    "(SELECT id FROM orders)",
+    # A SELECT DISTINCT sorts by an expression of its outputs (#4351, L66).
+    "SELECT DISTINCT customer, amount FROM orders ORDER BY amount * -1, customer",
+    "SELECT DISTINCT amount AS a FROM orders ORDER BY -a LIMIT 2",
+    # ORDER BY ALL is every output column, in its direction (#4351, L67).
+    "SELECT customer, amount FROM orders ORDER BY ALL",
+    "SELECT DISTINCT customer, qty FROM orders ORDER BY ALL DESC NULLS FIRST",
 ]
 
 
