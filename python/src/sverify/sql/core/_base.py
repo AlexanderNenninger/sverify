@@ -1064,9 +1064,13 @@ class Dialect:
         NULL without one (`FIRST_VALUE(v IGNORE NULLS)`). New on DuckDB only (#271)."""
         raise self.to_duckdb(f"{fn} over a window is not supported on {self.name}")
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         """`AggFn.concat` over the frame `w` (#1915): the frame's non-NULL
-        strings ordered by `order` (the window's sort keys), joined by `sep`; NULL without values.
+        strings ordered by `order` (the node's order of its rows), joined by
+        `sep`; NULL without values. `in_order`: `w`'s own ORDER BY is
+        `order`, which a dialect that cannot order the inputs itself needs.
         New on DuckDB only (#271)."""
         raise self.to_duckdb(f"string_agg over a window is not supported on {self.name}")
 
@@ -6068,7 +6072,12 @@ class _Writer:
                     w = self.framed(f.frame, partition, keys, peers, sort, ks, col)
                 if f.fn == "agg":
                     assert f.measure is not None
-                    sql = self.window_measure(f.measure, col, ks, w, frame_moves(f.frame), keys)
+                    # A RANGE frame orders by the sort keys alone: the node's
+                    # arrangement only where nothing else fixes the ties.
+                    in_order = not (f.frame.range and (self.stable or fixed))
+                    sql = self.window_measure(
+                        f.measure, col, ks, w, frame_moves(f.frame), keys, in_order
+                    )
                 elif f.fn == "nth_value":
                     sql = f"NTH_VALUE({col(f.col)}, {f.offset}) {w}"
                 else:
@@ -6202,10 +6211,12 @@ class _Writer:
         w: str,
         moving: bool,
         keys: list[str],
+        in_order: bool = True,
     ) -> str:
         """`Measure.eval` over the frame `w` (the argument is a column or a
         constant, `Parse.issueFree`); `moving`: rows leave the frame
-        (`frame_moves`); `keys`: the window's sort keys."""
+        (`frame_moves`); `keys`: the node's order of its rows; `in_order`:
+        `w`'s own ORDER BY is `keys`."""
         d = self.d
         v = self.expr(m.arg, col, ks, None)
         # A window measure's only filter is `NOT arg IS NULL` (ruling 353): a no-op for the
@@ -6248,7 +6259,7 @@ class _Writer:
             case "first" | "last":
                 return d.window_pick(m.fn, v, w, ignore_nulls=skip)
             case "string_agg":
-                return d.window_string_agg(v, d.str_lit(m.sep), keys, w)
+                return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
             as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))

@@ -4,4 +4,4 @@ Under `rows="sequence"`, and under `rows="multiset"` beside a function that read
 - `LAST_VALUE` or `NTH_VALUE` over a RANGE frame whose keys can tie.
 - `FIRST_VALUE` that ignores NULLs, over such a frame.
 
-Engines picked among tied rows in their own order there ([#4492](https://github.com/AlexanderNenninger/sverify/issues/4492)).
+On Spark, `string_agg` over such a RANGE frame is refused there too, since Spark joins tied rows in its own order. Engines picked among tied rows in their own order there ([#4492](https://github.com/AlexanderNenninger/sverify/issues/4492)).
