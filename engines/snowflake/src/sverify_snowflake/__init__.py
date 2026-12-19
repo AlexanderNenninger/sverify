@@ -96,17 +96,34 @@ SETTINGS: tuple[Setting, ...] = (
 
 
 def _run(
-    con: Any, plan_json: str, session: Any, *, keep: bool, finite: Any, tie_free: bool, **_: Any
+    con: Any,
+    plan_json: str,
+    session: Any,
+    *,
+    keep: bool,
+    finite: Any,
+    tie_free: bool,
+    verified: bool = False,
+    **_: Any,
 ) -> Any:
     """`sverify.engines.run(con, plan, "snowflake")`: the plan's tables from the
     connection, run on `session` (a Snowflake connection) or this package's
     (`engine.connection`). A run is collected (`keep` keeps nothing on
-    Snowflake)."""
+    Snowflake).
+
+    A verified run (`verified`) checks the server's version first where the
+    route could not (`Runtime.verified`): on a caller's connection, or on
+    this package's when it opens for this run (#4276)."""
     from sverify.engines.plan import read_tables
+    from sverify.routes import check_version
     from sverify_snowflake import engine
 
+    unread = session is not None or engine.connection.cache_info().currsize == 0
+    conn = session if session is not None else engine.connection()
+    if verified and unread:
+        check_version("snowflake", _server_version(conn))
     tables = {t: con._arrow[t] for t in read_tables(json.loads(plan_json))}
-    return engine.run(plan_json, tables, session, deterministic=tie_free, finite=finite)
+    return engine.run(plan_json, tables, conn, deterministic=tie_free, finite=finite)
 
 
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
@@ -131,7 +148,12 @@ def _version() -> str | None:
 
     if engine.connection.cache_info().currsize == 0:
         return None
-    row = engine.connection().cursor().execute("SELECT CURRENT_VERSION()").fetchone()
+    return _server_version(engine.connection())
+
+
+def _server_version(conn: Any) -> str | None:
+    """`CURRENT_VERSION()` on `conn`."""
+    row = conn.cursor().execute("SELECT CURRENT_VERSION()").fetchone()
     return str(row[0]) if row else None
 
 
@@ -157,6 +179,7 @@ class SnowflakeRuntime(Runtime[Any]):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    verified = True
     session = staticmethod(_is_session)
     modules = ("snowflake.connector",)
     read_settings = staticmethod(_read_settings)

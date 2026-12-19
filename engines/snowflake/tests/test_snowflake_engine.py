@@ -155,3 +155,42 @@ def test_live_runs_agree_with_duckdb() -> None:
             differ.append(case.label)
     assert n > 100
     assert differ == []
+
+
+class _Connection:
+    """A Snowflake connection's cursor, as far as the version check reads it."""
+
+    def __init__(self, version: str) -> None:
+        self.version, self.queries = version, []
+
+    def cursor(self) -> _Connection:
+        return self
+
+    def execute(self, sql: str) -> _Connection:
+        self.queries.append(sql)
+        return self
+
+    def fetchone(self) -> tuple[str]:
+        return (self.version,)
+
+
+def test_a_verified_run_checks_the_servers_version_first(monkeypatch) -> None:
+    """The first run of a process reads the version on its connection, before
+    it loads a table (#4276); an unverified run doesn't ask."""
+    import sverify_snowflake
+    from sverify.routes import EngineVersionError
+    from sverify_snowflake import engine
+
+    loaded = []
+    monkeypatch.setattr(engine, "run", lambda *a, **k: loaded.append(a))
+    run = sverify_snowflake.SnowflakeRuntime.run
+    assert run is not None and sverify_snowflake.SnowflakeRuntime.verified
+    old = _Connection("1.0.0")
+    with pytest.raises(EngineVersionError, match="snowflake 1.0.0 is outside the range"):
+        run(None, '{"relations": []}', old, keep=False, finite=True, tie_free=False, verified=True)
+    assert old.queries == ["SELECT CURRENT_VERSION()"] and not loaded
+    run(None, '{"relations": []}', old, keep=False, finite=True, tie_free=False)
+    assert len(loaded) == 1
+    current = _Connection(sverify_snowflake.VERSIONS[0])
+    run(None, '{"relations": []}', current, keep=False, finite=True, tie_free=False, verified=True)
+    assert len(loaded) == 2
