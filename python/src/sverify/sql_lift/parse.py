@@ -168,7 +168,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if any(n.args.get("sample") for n in tree.walk()):
         raise SqlUnsupported(
             "SAMPLE is not supported yet",
-            hint="sample the input before sverify reads it",
+            hint="sample the input before sverify reads it, or write the step in Ibis",
             construct="SAMPLE",
         )
     present = {type(n) for n in tree.walk()}

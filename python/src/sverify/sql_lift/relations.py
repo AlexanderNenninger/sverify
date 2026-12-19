@@ -600,7 +600,7 @@ def _group_all(tree: sge.Expr) -> sge.Expr:
             elif item.find(sge.Subquery):
                 raise SqlUnsupported(
                     "GROUP BY ALL with a subquery in the SELECT",
-                    hint="list the grouping keys",
+                    hint="write the grouping keys in GROUP BY instead",
                     construct="GROUP BY ALL",
                 )
         sel.set("group", sge.Group(expressions=keys) if keys else None)
