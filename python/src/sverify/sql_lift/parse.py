@@ -499,12 +499,18 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
                 )
 
 
+#: The mark on a table `_resolve_tables` pointed at an input: no CTE of the
+#: same name captures it (#4329, `WITH t AS (…) SELECT … FROM main.t`).
+INPUT = "sverify_input"
+
+
 def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
     """Point each table the query reads at the input it names, as DuckDB
     resolves names (#706): `shop.main.orders`, `main.orders` and `orders` are
     one table where the inputs' keys say so, and the same table name in two
     schemas stays two inputs. The table keeps its name as its alias, so the
-    query's own column references still resolve."""
+    query's own column references still resolve, and carries the `INPUT`
+    mark."""
     by_full: dict[tuple[str, str, str], str] = {}
     for key in schemas:
         full = full_name(key)
@@ -526,7 +532,10 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
                 f"(for example '{node.sql(_current().read)}'), as {_current().title} resolves it",
                 construct="FROM",
             )
-        if key is None or (not qualified and key == node.name):
+        if key is None:
+            return
+        node.meta[INPUT] = True
+        if not qualified and key == node.name:
             return
         alias = node.args.get("alias") or sge.TableAlias(this=sge.to_identifier(node.name))
         node.set("catalog", None)
