@@ -143,18 +143,21 @@ in a list or struct by their own kinds (a decimal in a list with its scale,
 #628). A column of unknown kind falls back to `Value.render`. With `codes`, a
 double is its code, as `valueJson` writes it, so the text keeps every bit
 (`--rows-exact`). -/
-partial def renderCell (codes : Bool := false) : Kind → Value → String
+partial def renderCellWith (codes : Bool) : Kind → Value → String
   | _, .float c => if codes then toString c else s!"{FloatCode.toFloat c}d"
   | _, .dec s i => decimalString s i
   | _, .int i | _, .ts i | _, .date i => toString i
-  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCell codes k)) ++ "]"
+  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCellWith codes k)) ++ "]"
   | .struct ks, .struct vs =>
     "[" ++ ", ".intercalate
-      ((vs.zipIdx).map fun (v, i) => renderCell codes (ks.getD i .other) v) ++ "]"
+      ((vs.zipIdx).map fun (v, i) => renderCellWith codes (ks.getD i .other) v) ++ "]"
   | _, v => v.render
 
+/-- `renderCellWith` with doubles as doubles, the checker's default text. -/
+def renderCell : Kind → Value → String := renderCellWith false
+
 #guard renderCell (.list (.dec 4 1)) (.list [.dec 1 10, .null, .dec 1 25]) == "[1.0, NULL, 2.5]"
-#guard renderCell (codes := true) (.list .float) (.list [.float 7, .null]) == "[7, NULL]"
+#guard renderCellWith true (.list .float) (.list [.float 7, .null]) == "[7, NULL]"
 #guard renderCell (.struct [.str, .dec 9 3]) (.struct [.str "a", .dec 3 1500]) == "[\"a\", 1.500]"
 
 /-- A value as JSON, doubles as their codes (`core/Sverify/Core/Float.lean`). -/
@@ -339,7 +342,7 @@ def check (plan : Plan) (spec : Bool := false) (full : Bool := true) (codes : Bo
   -- where `Rel.kinds` calls it an integer (#96).
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let rows := (if spec then plan.root.eval cat else plan.root.evalFast cat).map fun row =>
-    let cells := row.zipIdx.map fun (v, i) => renderCell codes (kinds.getD i .other) v
+    let cells := row.zipIdx.map fun (v, i) => renderCellWith codes (kinds.getD i .other) v
     s!"({", ".intercalate cells})"
   IO.println s!"rows ({rows.length}):"
   for row in rows do
