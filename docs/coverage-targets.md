@@ -24,7 +24,7 @@ uv run python -m sverify_dev.coverage --targets
 
 prints the share of the in-for-1.0 constructs that sverify covers, by area,
 with the issue of each one left. On 2026-11-05 it was 27 of 60 (45 %);
-the tables below give 43 of 60 (72 %) on 2026-11-07.
+the tables below give 54 of 62 (87 %) on 2026-12-19.
 
 A construct is covered when its probe verifies: a DuckDB SQL query that the
 lift reads and the checker accepts, and, where the Ibis API has the same
@@ -105,7 +105,7 @@ is what the probe gives.
 
 ### Relations
 
-9 of 13 in for 1.0 covered.
+12 of 14 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
@@ -119,7 +119,7 @@ is what the probe gives.
 | correlated EXISTS and NOT EXISTS | in | covered | replay 1,340 (all correlated subqueries); dbt anti-joins for new rows; `tests/test_sql_lift_relations.py`, `tests/test_correlated_exists.py` | [#345](https://github.com/AlexanderNenninger/sverify/issues/345) |
 | DISTINCT ON | in | — | dedup pattern ([#749](https://github.com/AlexanderNenninger/sverify/issues/749), [#765](https://github.com/AlexanderNenninger/sverify/issues/765)); catalogue dedup_latest 3; replay 64 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
 | GROUP BY ALL and ORDER BY ALL | in | — | DuckDB style SQL; replay 124 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
-| range() and generate_series() with constant bounds | in | — | catalogue dbt-generate-date-spine; dbt_utils.date_spine; gap filling ([#749](https://github.com/AlexanderNenninger/sverify/issues/749)); replay 965 | [#321](https://github.com/AlexanderNenninger/sverify/issues/321) |
+| range() and generate_series() with constant bounds | in | covered | catalogue dbt-generate-date-spine; dbt_utils.date_spine; gap filling ([#749](https://github.com/AlexanderNenninger/sverify/issues/749)); replay 965 | [#321](https://github.com/AlexanderNenninger/sverify/issues/321) |
 | UNPIVOT | in | covered | catalogue dbt-unpivot-longer, unpivot 2; Eurostat's wide tables ([#771](https://github.com/AlexanderNenninger/sverify/issues/771)); dbt_utils.unpivot | [#804](https://github.com/AlexanderNenninger/sverify/issues/804) |
 | ASOF JOIN | in | covered | catalogue asof_join 2 (through sverify.asof_join); time-weighted pattern ([#765](https://github.com/AlexanderNenninger/sverify/issues/765)); replay 105 | [#805](https://github.com/AlexanderNenninger/sverify/issues/805) |
 | correlated scalar subqueries of an aggregate per key | in | covered | TPC-H q2, q17 and q20 as written; Ibis correlated scalar subquery; `tests/test_sql_lift_relations.py` | [#3119](https://github.com/AlexanderNenninger/sverify/issues/3119) |
@@ -132,7 +132,7 @@ is what the probe gives.
 
 ### Core
 
-4 of 6 in for 1.0 covered.
+5 of 6 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
@@ -149,14 +149,14 @@ is what the probe gives.
 
 ### Casts
 
-4 of 7 in for 1.0 covered.
+5 of 7 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
 | numeric casts: integer, double, decimal | in | covered | catalogue: cast_numeric 8 |  |
 | CAST(DOUBLE AS BIGINT), which DuckDB rounds half to even | in | covered | CAST(amount * 100 AS BIGINT) for cents; catalogue cast_numeric 8; replay 76 | [#322](https://github.com/AlexanderNenninger/sverify/issues/322) |
 | CAST(DOUBLE AS INTEGER) and the other narrower integers | in | — | catalogue cast_numeric 8; wait for their probe (#322) | [#322](https://github.com/AlexanderNenninger/sverify/issues/322) |
-| decimal to a smaller scale | in | — | CAST(x AS DECIMAL(10, 2)) after arithmetic; replay 25 | [#27](https://github.com/AlexanderNenninger/sverify/issues/27) |
+| decimal to a smaller scale | in | covered | CAST(x AS DECIMAL(10, 2)) after arithmetic; replay 25 | [#27](https://github.com/AlexanderNenninger/sverify/issues/27) |
 | casts to VARCHAR | in | — | dbt surrogate keys and hash diffs (md5 of casts), dbt_utils.unpivot, labels; replay 184 | [#346](https://github.com/AlexanderNenninger/sverify/issues/346) |
 | casts from VARCHAR, and TRY_CAST | in | covered | Eurostat values ([#771](https://github.com/AlexanderNenninger/sverify/issues/771)); CSV sources; Ibis try_cast string | [#806](https://github.com/AlexanderNenninger/sverify/issues/806) |
 | DATE as TIMESTAMP: the cast, date_trunc and DATE ± INTERVAL of a date column | in | covered | monthly rollups over DATE columns (catalogue date_trunc 11); dbt.dateadd | [#807](https://github.com/AlexanderNenninger/sverify/issues/807) |
@@ -179,17 +179,17 @@ is what the probe gives.
 
 ### Temporal
 
-6 of 10 in for 1.0 covered.
+7 of 10 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
 | date_trunc and date parts of a timestamp | in | covered | catalogue: date_trunc 11, date_part 4 |  |
 | constant intervals on timestamps, date literals | in | covered | catalogue: interval_day_time 17, date_literal 18, interval_month 8 |  |
 | date_diff in days, date - date | in | covered | catalogue date_diff 6; retention pattern |  |
-| DATE ± INTEGER | in | — | dbt.dateadd on DuckDB; replay 57 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
+| DATE ± INTEGER | in | covered | dbt.dateadd on DuckDB; replay 57 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
 | date_diff in hours, minutes, months; epoch | in | covered | sessionization, time-weighted averages, cohorts ([#749](https://github.com/AlexanderNenninger/sverify/issues/749), [#765](https://github.com/AlexanderNenninger/sverify/issues/765)); catalogue epoch 2 | [#809](https://github.com/AlexanderNenninger/sverify/issues/809) |
 | make_date, last_day, dayname, monthname | in | covered | Ibis date from columns; calendar dimensions | [#809](https://github.com/AlexanderNenninger/sverify/issues/809) |
-| timestamp - timestamp, and intervals from columns | in | covered | sessionization gaps (ts - lag(ts) > INTERVAL 30 MINUTE); Ibis timestamp delta, column intervals; replay 307 | [#342](https://github.com/AlexanderNenninger/sverify/issues/342) |
+| timestamp - timestamp, and intervals from columns | in | — | sessionization gaps (ts - lag(ts) > INTERVAL 30 MINUTE); Ibis timestamp delta, column intervals; replay 307 | [#342](https://github.com/AlexanderNenninger/sverify/issues/342) |
 | strptime, try_strptime, strftime | in | — | dates as text in raw data; Eurostat periods ([#771](https://github.com/AlexanderNenninger/sverify/issues/771)); Ibis string to timestamp; replay 243 | [#347](https://github.com/AlexanderNenninger/sverify/issues/347) |
 | time_bucket | in | covered | catalogue time_bucket 1; metrics rollups; replay 74 | [#347](https://github.com/AlexanderNenninger/sverify/issues/347) |
 | timestamps at s, ms and ns precision | in | — | Parquet and Arrow sources (the homelab cycling demo); replay 137 | [#323](https://github.com/AlexanderNenninger/sverify/issues/323) |
@@ -212,7 +212,7 @@ is what the probe gives.
 
 ### Aggregates
 
-8 of 9 in for 1.0 covered.
+9 of 9 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
@@ -223,7 +223,7 @@ is what the probe gives.
 | string_agg, listagg, list, array_agg | in | covered | catalogue string_agg 1; dbt.listagg; Ibis group_concat, collect verify | [#810](https://github.com/AlexanderNenninger/sverify/issues/810) |
 | bool_and, bool_or | in | covered | dbt.bool_or; Ibis any, all verify | [#810](https://github.com/AlexanderNenninger/sverify/issues/810) |
 | first and last with ORDER BY | in | covered | catalogue first_last_value 2; Ibis first, last ordered | [#810](https://github.com/AlexanderNenninger/sverify/issues/810) |
-| any_value | in | — | dbt.any_value; replay 56 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
+| any_value | in | covered | dbt.any_value; replay 56 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
 | approximate aggregates | after 1.0 | — | catalogue approx_distinct; Ibis approx_nunique, approx_median | [#469](https://github.com/AlexanderNenninger/sverify/issues/469) |
 | statistics as black boxes: mad, entropy, kurtosis, sem, product | in | covered | metrics rollups; replay ~100 |  |
 | histogram and other MAP results | after 1.0 | — | replay ~80 | [#326](https://github.com/AlexanderNenninger/sverify/issues/326) |
@@ -231,7 +231,7 @@ is what the probe gives.
 
 ### Windows
 
-8 of 9 in for 1.0 covered.
+9 of 9 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
@@ -241,7 +241,7 @@ is what the probe gives.
 | aggregates over windows and over aggregates | in | covered | catalogue: window_over_aggregate 8, window_partition_agg 4 |  |
 | first_value, last_value | in | covered | catalogue first_last_value 2 |  |
 | QUALIFY | in | covered | catalogue qualify 7 (written as subqueries); dedup pattern; replay 62 |  |
-| named WINDOW | in | — | replay 71 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
+| named WINDOW | in | covered | replay 71 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
 | RANGE frames with an INTERVAL offset | in | covered | rolling 7 days (catalogue range_frame 1); Ibis rolling sum (interval) verifies | [#811](https://github.com/AlexanderNenninger/sverify/issues/811) |
 | IGNORE NULLS | in | covered | gap filling, last observation carried forward ([#749](https://github.com/AlexanderNenninger/sverify/issues/749), [#765](https://github.com/AlexanderNenninger/sverify/issues/765)) | [#811](https://github.com/AlexanderNenninger/sverify/issues/811) |
 
