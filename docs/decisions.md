@@ -2395,6 +2395,11 @@ the run returns. Row 20 keeps IB-4's recorded handling, on which two catalogue q
 (amendment A). `tests/test_ibis_d74_rows.py` asserts rows 14 to 19 on both sides, and
 `tests/test_windows.py` row 20.
 
+A note, not a row: Ibis's SQL drops `include_null=False` from `first` and `last` over a
+window, so both Ibis on DuckDB and the frontend keep the NULLs there
+([IB-24](upstream/bugs/IB-24.json)). Outside a window both skip them.
+`tests/test_ibis_d74_rows.py` asserts both sides, so a fixed Ibis fails the test.
+
 DuckDB is the anchor because it is sverify's default oracle, and Ibis promises no equality
 across its own backends. On Polars and Spark sverify runs the verified plan through its own
 writers, so the expression means the same on every engine sverify runs.

@@ -364,3 +364,30 @@ def test_row_19_microseconds_as_a_timestamp():
     with pytest.raises(Exception, match="'us' unit is not supported"):
         ibis_on_duckdb(e, build)
     assert frontend(e, build) == [{"x": dt.datetime(2023, 11, 14, 22, 13, 20, 123456)}]
+
+
+def test_first_and_last_over_a_window_keep_nulls():
+    """IB-24: Ibis's SQL drops `include_null=False` from `first` and `last` over a
+    window, and the frontend reads them as that SQL does. Outside a window both
+    skip NULLs. A fixed Ibis fails this test: then the frontend follows it."""
+    t = pa.table({"i": [1, 2, 3, 4], "x": pa.array([10, None, 40, None], pa.int64())})
+
+    def last(t):
+        w = ibis.cumulative_window(order_by=t.i)
+        return t.select(t.i, v=t.x.last(include_null=False).over(w)).order_by("i")
+
+    def first(t):
+        w = ibis.window(order_by=ibis.desc(t.i), rows=(None, 0))
+        return t.select(t.i, v=t.x.first(include_null=False).over(w)).order_by("i")
+
+    def last_of_all(t):
+        return t.aggregate(v=t.x.last(include_null=False, order_by=t.i))
+
+    def values(rows: list[dict]) -> list:
+        return [None if v is None or v != v else int(v) for v in (r["v"] for r in rows)]
+
+    # Skipping NULLs would give [10, 10, 40, 40] and [40, 40, 40, None].
+    for build, keeps_nulls in ((last, [10, None, 40, None]), (first, [None] * 4)):
+        assert values(ibis_on_duckdb(t, build)) == keeps_nulls, build.__name__
+        assert values(frontend(t, build)) == keeps_nulls, build.__name__
+    assert values(ibis_on_duckdb(t, last_of_all)) == values(frontend(t, last_of_all)) == [40]
