@@ -198,8 +198,11 @@ class DuckDBDialect(Dialect):
         return f"isnan({x})"
 
     def raise_(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
+        # NULL where `dep` is, as `Dialect.raise_` promises (#4511): `concat`
+        # reads a NULL as '', so `error` alone raised there.
         text = f"concat({self.str_lit(f'sverify: {message}: ')}, CAST({dep} AS VARCHAR))"
-        return self.cast(f"error({text})", kind)
+        fail = self.cast(f"error({text})", kind)
+        return f"(CASE WHEN {dep} IS NULL THEN {self.null(kind)} ELSE {fail} END)"
 
     def trunc_div(self, a: str, b: str) -> str:
         # The dividend minus the remainder divides exactly, however `//` rounds. `MIN % -1`
@@ -249,7 +252,7 @@ class DuckDBDialect(Dialect):
         sql = render(
             fn,
             args,
-            lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
+            lambda message, dep: self.raise_always(message, dep, kind, raised_issue(message)),
             self.float_lit,
             self.int_lit,
             self.guards,
