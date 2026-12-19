@@ -22,9 +22,42 @@ def run(code: str) -> str:
     return done.stdout.strip()
 
 
+#: Whether an `ImportError` is a failure: the module that was missing is sverify's own,
+#: DuckDB, or unnamed. A re-raise (`raise ImportError(...) from e`) is judged by its cause.
+MISSING = """
+        def is_bad(e):
+            if e.name is None and isinstance(e.__cause__, ImportError):
+                e = e.__cause__
+            name = e.name
+            return name is None or name.split(".")[0] in ("sverify", "sverify_duckdb", "duckdb")
+"""
+
+
+def test_a_reraised_import_error_is_judged_by_its_cause() -> None:
+    out = run(
+        MISSING
+        + """
+        def reraise(cause):
+            try:
+                raise cause
+            except ImportError as e:
+                try:
+                    raise ImportError("needs the extra") from e
+                except ImportError as outer:
+                    return is_bad(outer)
+        print(reraise(ModuleNotFoundError("x", name="deltalake")),
+              reraise(ModuleNotFoundError("x", name="duckdb")),
+              reraise(ModuleNotFoundError("x", name="sverify.io")),
+              is_bad(ImportError("no name")))
+        """
+    )
+    assert out == "False True True True"
+
+
 def test_every_module_imports_without_duckdb() -> None:
     out = run(
-        """
+        MISSING
+        + """
         import importlib, pkgutil, sverify, sverify_duckdb
         bad = []
         for pkg in (sverify, sverify_duckdb):
@@ -38,8 +71,7 @@ def test_every_module_imports_without_duckdb() -> None:
                 except ImportError as e:
                     # Only a package of another extra may be missing: sverify's own
                     # modules, DuckDB and an error without a module name may not.
-                    own = ("sverify", "sverify_duckdb", "duckdb")
-                    if e.name is None or e.name.split(".")[0] in own:
+                    if is_bad(e):
                         bad.append(f"{m.name}: {e}")
         print(bad)
         """
