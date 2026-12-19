@@ -74,3 +74,18 @@ def test_fetch_with_a_column_named_rowid(col: str) -> None:
     t = pa.table({col: [2, 1], "x": ["first", "second"]})
     with pytest.raises(UnsupportedError, match="column named rowid"):
         run(PLAN, {"t": t})
+
+
+def test_a_rowid_column_is_an_ordinary_one_where_no_row_order_is_read() -> None:
+    """The refusal is for a plan that numbers the rows, not for any plan that
+    names the column (DuckDB's own `test_row_id.test` queries)."""
+    import json
+
+    import ibis
+
+    from sverify.ibis_substrait import to_substrait
+
+    t = ibis.table({"rowid": "int64", "x": "string"}, name="t")
+    plan = json.dumps(to_substrait(t.select("rowid")))
+    data = pa.table({"rowid": [2, 1], "x": ["first", "second"]})
+    assert run(plan, {"t": data}).column("rowid").to_pylist() == [2, 1]

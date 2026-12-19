@@ -24,6 +24,7 @@ from sverify.engines import Native
 from sverify.errors import UnsupportedError
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
+from sverify.sql.core._base import ORD
 from sverify_duckdb.dialect import DUCKDB
 from sverify_duckdb.scan import _q, attach
 
@@ -153,7 +154,8 @@ def run(
         )
     )
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
-    ordered = DUCKDB.row_ordinal() in sql
+    # The ordinal is selected as `rowid AS "o"`; a column named `rowid` is quoted.
+    ordered = f"{DUCKDB.row_ordinal()} AS {DUCKDB.quote(ORD)}" in sql
     if ordered:
         for name, table in tables.items():
             # A column named `rowid` shadows the pseudo-column, so the rows
