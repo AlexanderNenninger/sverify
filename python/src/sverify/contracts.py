@@ -140,6 +140,7 @@ from sverify.proposers import (
     INFER,
     SEARCH,
     Obligation,
+    _not_null_condition,
     _text_condition,
 )
 from sverify.report import (
@@ -1341,7 +1342,8 @@ def _null_preconditions(
         for t, base in _input_columns(root, _reads(cond, report.output) or []):
             if inputs is not None and t not in inputs:
                 continue
-            new = getattr(ibis._, base).notnull()
+            new = _not_null_condition(base)
+            new.column = base
             if _label(new) in {_label(x) for x in [*requires.get(t, []), *found.get(t, [])]}:
                 continue
             found.setdefault(t, []).append(new)
