@@ -363,3 +363,63 @@ def test_a_report_read_back_from_json_checks_no_inputs():
     report = sv.verify("SELECT x FROM t", tables={"t": {"x": "BIGINT"}}, requires=["x > 0"])
     with pytest.raises(ValueError, match="no plan to check its inputs against"):
         sv.Report.from_json(report.to_json()).check_inputs(_con([-1]))
+
+
+def test_a_table_the_plan_reads_must_be_on_the_connection() -> None:
+    """#4475 X29: a check that skipped a missing table passed data nobody
+    looked at."""
+    c = ibis.table({"id": "int64"}, name="c")
+    o = ibis.table({"cid": "int64"}, name="o")
+    r = sv.verify(
+        o.select("cid"), requires={"o": [sv.references("cid", to=c.id)]}, tables={"c": c.schema()}
+    )
+    con = sv.connect()
+    con.put("c", pa.table({"id": [1]}))
+    with pytest.raises(PreconditionError, match="the connection has no table o"):
+        r.check_inputs(con)
+    con = sv.connect()
+    con.put("o", pa.table({"cid": [1]}))
+    with pytest.raises(PreconditionError, match="the connection has no table c"):
+        r.check_inputs(con)
+
+
+def test_non_overlapping_is_checked_on_the_data() -> None:
+    """#4475 X27: the check counts without a window, which the producer
+    lacks."""
+    t = ibis.table({"lo": "int64", "hi": "int64"}, name="t")
+    r = sv.verify(t.select("lo", "hi"), requires={"t": [sv.non_overlapping("lo", "hi")]})
+    con = sv.connect()
+    con.put("t", pa.table({"lo": [1, 5], "hi": [5, 8]}))
+    r.check_inputs(con)
+    con.put("t", pa.table({"lo": [1, 4], "hi": [5, 8]}))
+    with pytest.raises(PreconditionError, match=r"2 row\(s\) of t violate non_overlapping"):
+        r.check_inputs(con)
+
+
+def test_a_repeated_null_key_shows_its_rows() -> None:
+    """#4475 X44: NULL keys are one key, and their rows are the sample."""
+    t = ibis.table({"k": "int64"}, name="t")
+    r = sv.verify(t.select("k"), requires={"t": [sv.unique("k")]})
+    con = sv.connect()
+    con.put("t", pa.table({"k": pa.array([None, None, 1], pa.int64())}))
+    with pytest.raises(PreconditionError) as e:
+        r.check_inputs(con)
+    assert e.value.rows is not None and e.value.rows.num_rows == 2
+
+
+def test_a_reference_between_values_of_two_kinds_is_refused() -> None:
+    """#4475 X26: a reference is value equality in the model; SQL's `=`
+    would coerce a decimal to a double."""
+    a = ibis.table({"x": "decimal(10, 2)"}, name="a")
+    b = ibis.table({"y": "float64"}, name="b")
+    with pytest.raises(TypeError, match="values of one kind"):
+        sv.verify(
+            a.select("x"), requires={"a": [sv.references("x", to=b.y)]}, tables={"b": b.schema()}
+        )
+    wide = ibis.table({"y": "int32"}, name="b")
+    narrow = ibis.table({"x": "int64"}, name="a")
+    sv.verify(
+        narrow.select("x"),
+        requires={"a": [sv.references("x", to=wide.y)]},
+        tables={"b": wide.schema()},
+    )
