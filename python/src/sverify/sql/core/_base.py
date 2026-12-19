@@ -6194,18 +6194,10 @@ class _Writer:
                 # The engine's own `SUM` (D25): within the plan's bound of
                 # `floatSumCR` for the input's row cap, each frame being some
                 # of its rows (`Epsilon.winSrcs`, #1032).
+                # The grouped checks over the frame (`float_total`): both
+                # infinities in a frame are a domain error there too (#4492, Y6).
                 total = d.window_float_sum(v, w, moving)
-                if m.fn == "avg":
-                    total = d.float_div(total, d.int_to_float(f"COUNT({v}) {w}"))
-                total = d.case_when(f"COUNT({v}) {w} = {d.int_lit(0)}", d.null("float"), total)
-                # A sum its inputs do not explain (#575, ruling 417), kept
-                # without guards.
-                top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)}) {w}"
-                infs = (
-                    d.float_eq(top, d.float_lit(math.inf)),
-                    d.float_eq(f"MIN({v}) {w}", d.float_lit(-math.inf)),
-                )
-                return self.agg_finite(total, infs, nan_free=self.no_nan(v, w))
+                return self.float_total(m.fn, total, f"COUNT({v}) {w}", self.sum_checks(v, w))
             case "first" | "last":
                 return d.window_pick(m.fn, v, w, ignore_nulls=skip)
             case "string_agg":
@@ -6837,13 +6829,14 @@ class _Writer:
         flag = d.case_when(d.is_nan(v), d.int_lit(1), d.int_lit(0))
         return f"MAX({flag}){' ' + over if over else ''} = {d.int_lit(0)}"
 
-    def sum_checks(self, v: str) -> tuple[str, str, str]:
+    def sum_checks(self, v: str, over: str = "") -> tuple[str, str, str]:
         """The aggregates a double `SUM` or `AVG` of `v` checks its value
-        with (`float_total`): the largest value that is not NaN, the
-        smallest value, and that no value is NaN."""
+        with (`float_total`), in the frame `over` for a window: the largest
+        value that is not NaN, the smallest value, and that no value is NaN."""
         d = self.d
-        top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)})"
-        return top, f"MIN({v})", self.no_nan(v)
+        w = f" {over}" if over else ""
+        top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)}){w}"
+        return top, f"MIN({v}){w}", self.no_nan(v, over)
 
     def float_total(self, fn: str, total: str, count: str, checks: Sequence[str]) -> str:
         """A double `SUM` (`fn` `fsum`) or `AVG` from its engine sum `total`
