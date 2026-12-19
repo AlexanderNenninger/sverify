@@ -1345,6 +1345,40 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def test_a_model_that_unpivots_a_source_is_not_unique(make_project) -> None:
+    """`select id from t unpivot (...)` repeats `id` per unpivoted column: the
+    rewrite of the source keeps the UNPIVOT, so `unique` is not proved
+    (#4520)."""
+    root = make_project(
+        {
+            "models/_sources.yml": """\
+            version: 2
+            sources:
+              - name: raw
+                schema: main
+                tables:
+                  - name: t
+                    columns:
+                      - {name: id, data_type: integer, data_tests: [unique, not_null]}
+                      - {name: a, data_type: integer}
+                      - {name: b, data_type: integer}
+            """,
+            "models/m.sql": (
+                "select id from {{ source('raw', 't') }} unpivot (v for k in (a, b))\n"
+            ),
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: id, data_tests: [unique]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert not res.skippable, str(res)
+
+
 def _selected(root: Path) -> set[str]:
     """The unique ids of the nodes `selector:sverify_proved` selects."""
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
