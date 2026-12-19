@@ -488,6 +488,31 @@ def test_all_set_operations_are_determined_by_keys():
     assert sv.verify(sql, tables=tables, requires=keyed).deterministic
 
 
+@pytest.mark.parametrize(
+    "shape",
+    [
+        # A CTE read twice: each read takes its own order of the tied rows.
+        "WITH c AS (SELECT x FROM a ORDER BY s{tail} LIMIT 1) "
+        "SELECT c1.x AS p, c2.x AS q FROM c c1, c c2",
+        # A ROLLUP: each grouping set reads the input separately.
+        "WITH c AS (SELECT x, s FROM a ORDER BY s{tail} LIMIT 2) "
+        "SELECT s, count(x) AS n FROM c GROUP BY ROLLUP (s)",
+    ],
+)
+def test_reads_of_an_input_with_ties_choose_separately(shape):
+    """Ruling 472 (#4351 L35, L36): the lift writes a shared input once per
+    read, and each read may pick its own tied rows. That over-approximates an
+    engine that computes the input once, so it stays sound, and the report
+    says not determined. A total order closes the choice. One choice per
+    shared input is #4029."""
+    tables = {"a": ibis.schema({"x": "int64", "s": "int64"})}
+    keyed = {"a": [sv.unique("x")]}
+    tied = sv.verify(shape.format(tail=""), tables=tables, requires=keyed)
+    assert not tied.deterministic
+    total = sv.verify(shape.format(tail=", x"), tables=tables, requires=keyed)
+    assert total.deterministic
+
+
 QUALIFIED = {
     "shop.main.orders": ibis.schema({"x": "int64"}),
     "main.customers": ibis.schema({"x": "int64", "name": "string"}),
