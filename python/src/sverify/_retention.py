@@ -387,7 +387,8 @@ class RetentionReport:
     watermark: Any
     """The largest time seen minus the lateness; None before the first row."""
     rows: int = 0
-    """Rows in the state after the refresh."""
+    """Rows the view holds after the refresh: its state, and its state per
+    group where it keeps one (a sum or count by bucket)."""
     waiting: str | None = None
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None

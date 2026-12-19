@@ -118,8 +118,9 @@ def test_the_report_counts_open_and_retired_buckets():
     node = src.pipe(rollup())
     entry = node.refresh()["hourly"]
     (report,) = entry.retention
-    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final.
-    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 3)
+    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final. Rows: the
+    # three open buckets, in the state and in the state per group.
+    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 6)
     assert report.watermark == T0 + timedelta(hours=2, minutes=30)
     assert "3 bucket(s) open (bound 3), 2 retired" in str(entry)
     assert [
@@ -532,8 +533,9 @@ def test_a_recompute_keeps_the_state_per_group_bounded(monkeypatch):
                 since, src.version, src.snapshot().table, why="a whole snapshot"
             ),
         )
-        node.refresh()
+        (report,) = node.refresh()["rollup"].retention
     assert arrow_of(v.groups).num_rows == 3
+    assert report.rows == 3 + 3  # the state, and the state per group
     assert sink.sorted() == full(node, src)
     src.apply(Changes(inserts=samples([("a", 595, 1)])))
     node.refresh()

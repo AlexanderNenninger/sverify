@@ -2525,6 +2525,8 @@ class Pipeline:
             state = arrow_of(v.state)
             report.open = _retention.buckets(state, spec.column)
             report.rows = state.num_rows
+            if v.groups is not None:
+                report.rows += arrow_of(v.groups).num_rows
         return out
 
     def _check_batch(
