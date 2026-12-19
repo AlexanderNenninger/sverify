@@ -11,6 +11,7 @@ Python in time (a long native call). The memory budget is DuckDB's
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import signal
@@ -47,28 +48,37 @@ def timeout_from(arg: float | None, default: float = DEFAULT_TIMEOUT) -> float:
     env = os.environ.get("SVERIFY_TIMEOUT", "").strip()
     if env:
         try:
-            return float(env)
-        except ValueError as e:
-            raise ValueError(f"SVERIFY_TIMEOUT={env!r} is not a number of seconds") from e
+            seconds = float(env)
+        except ValueError:
+            seconds = math.nan
+        if math.isnan(seconds):
+            raise ValueError(f"SVERIFY_TIMEOUT={env!r} is not a number of seconds")
+        return seconds
     return default
 
 
-_SIZE = re.compile(r"\s*\d+(\.\d+)?\s*(B|KB|KIB|MB|MIB|GB|GIB|TB|TIB)?\s*", re.IGNORECASE)
+def seconds(text: str) -> float:
+    """`--timeout`'s argument: a number of seconds, which `inf` leaves
+    unbounded."""
+    value = float(text)
+    if math.isnan(value):
+        raise ValueError(text)
+    return value
+
+
+#: A whole number and a unit: what DuckDB's `memory_limit` and Spark's driver
+#: memory (`sverify_spark.driver_memory`) both read.
+_SIZE = re.compile(r"\s*\d+\s*(KB|KIB|MB|MIB|GB|GIB|TB|TIB)\s*", re.IGNORECASE)
 
 
 def memory_limit_from(arg: str | None) -> str | None:
-    """The memory budget, as DuckDB reads it (`"2GB"`): `--memory-limit`,
-    else `SVERIFY_MEMORY_LIMIT`; None if neither is set. It is put in
-    `SVERIFY_MEMORY_LIMIT`, which the process's DuckDB database reads when
-    it opens."""
+    """The memory budget, a whole number and a unit (`"2GB"`):
+    `--memory-limit`, else `SVERIFY_MEMORY_LIMIT`; None if neither is set."""
     limit = arg if arg is not None else os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip() or None
     if limit is None:
         return None
     if not _SIZE.fullmatch(limit):
-        raise UsageError(f"memory limit {limit!r}: give a size such as 512MB or 2GB")
-    from sverify._hooks import set_memory_limit
-
-    set_memory_limit(limit)
+        raise UsageError(f"memory limit {limit!r}: give a whole number and a unit, as 512MB or 2GB")
     return limit
 
 
@@ -83,6 +93,7 @@ class Budget:
         self._watchdog: threading.Timer | None = None
         self._timer: threading.Timer | None = None
         self._fired = False
+        self._armed = False
         self.exceeded = False
 
     @property
@@ -92,8 +103,15 @@ class Budget:
     @contextmanager
     def armed(self) -> Iterator[None]:
         """Within the block, the budget runs: past it, `BudgetExceeded` is
-        raised in the main thread."""
-        if self.seconds <= 0 or threading.current_thread() is not threading.main_thread():
+        raised in the main thread. A budget entered again within its own
+        block, or no finite number of seconds, runs nothing more; a budget
+        within another's gives the outer one back its timer, and its signal
+        handler, at the end."""
+        if (
+            not 0 < self.seconds < math.inf
+            or self._armed
+            or threading.current_thread() is not threading.main_thread()
+        ):
             yield
             return
         left = self.seconds - self.elapsed
@@ -103,21 +121,28 @@ class Budget:
         # a simulated SIGINT runs its handler at the next bytecode.
         sig = signal.SIGALRM if hasattr(signal, "SIGALRM") else signal.SIGINT
         self._previous = signal.signal(sig, self._alarm)
+        outer = 0.0  # what an enclosing budget has left
         if sig == signal.SIGINT:
             self._fired = False
             self._timer = threading.Timer(left, self._interrupt)
             self._timer.daemon = True
             self._timer.start()
         else:
-            signal.setitimer(signal.ITIMER_REAL, left)
+            outer = signal.getitimer(signal.ITIMER_REAL)[0]
+            signal.setitimer(signal.ITIMER_REAL, min(left, outer) if outer > 0 else left)
         self._watchdog = threading.Timer(left + GRACE, self._hard_stop)
         self._watchdog.daemon = True
         self._watchdog.start()
+        self._armed, entered = True, time.monotonic()
         try:
             yield
         finally:
+            self._armed = False
             self.disarm()
             signal.signal(sig, self._previous)
+            if outer > 0:
+                left_outside = outer - (time.monotonic() - entered)
+                signal.setitimer(signal.ITIMER_REAL, max(left_outside, 1e-3))
 
     def disarm(self) -> None:
         """Stop the budget: what runs after it is not bounded."""

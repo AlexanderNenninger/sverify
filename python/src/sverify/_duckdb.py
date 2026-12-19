@@ -169,11 +169,15 @@ def cursor() -> duckdb.DuckDBPyConnection:
 
 def apply_limits() -> None:
     """Set `limits` on the process's database if it is open already (a
-    new one reads them when it opens)."""
+    new one reads them when it opens); with none, back to DuckDB's own."""
     with _LOCK:
-        if _DB is not None:
-            for name, value in limits().items():
-                _DB.execute(f"SET {name} = '{value}'")
+        if _DB is None:
+            return
+        if not (now := limits()):
+            for name in ("memory_limit", "temp_directory"):
+                _DB.execute(f"RESET {name}")
+        for name, value in now.items():
+            _DB.execute(f"SET {name} = '{value}'")
 
 
 @contextmanager
