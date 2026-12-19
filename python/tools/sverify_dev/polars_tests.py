@@ -1142,8 +1142,11 @@ def _module(test: str) -> str:
 
 def unused_triage(records: Iterable[dict[str, Any]], triaged: Mapping[str, Any]) -> list[str]:
     """The triage keys of a test that ran whose collects have no such plan:
-    stale, since the test or its plan changed."""
-    ran = [r for r in records if r["passed"] and not r.get("skip")]
+    stale, since the test or its plan changed. A test with `MAX_COLLECTS`
+    collects may have more than the replay kept, so its keys are not judged."""
+    ran = [
+        r for r in records if r["passed"] and not r.get("skip") and len(r["replays"]) < MAX_COLLECTS
+    ]
     tests = {r["test"] for r in ran}
     used = {f"{r['test']}@{c['plan']}" for r in ran for c in r["replays"] if "plan" in c}
     return sorted(k for k in triaged if k.rsplit("@", 1)[0] in tests and k not in used)

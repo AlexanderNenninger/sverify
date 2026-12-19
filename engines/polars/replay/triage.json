@@ -40,6 +40,21 @@
       "as": "fact",
       "fact": "polars-sum-int",
       "reason": "Polars's sum of a group whose values are all NULL is 0; semantics=\"polars\" gives the reference's NULL"
+    },
+    "tests/unit/operations/test_window.py::test_window_5868@7ba66d89d22efd53": {
+      "as": "fact",
+      "fact": "polars-sum-int",
+      "reason": "Polars's sum over a partition of NULLs is 0; semantics=\"polars\" gives the reference's NULL (the same query on a column set_sorted flagged)"
+    },
+    "tests/unit/operations/test_sort.py::test_sort_scalar_in_group_30325[expr0-in-memory]@2bb7edf4278f0bec": {
+      "as": "fact",
+      "fact": "polars-sum-int",
+      "reason": "Polars's sum over a partition (`over(\"g\")`) whose values are all NULL is 0; semantics=\"polars\" gives the reference's NULL"
+    },
+    "tests/unit/operations/test_sort.py::test_sort_scalar_in_group_30325[expr0-streaming]@2bb7edf4278f0bec": {
+      "as": "fact",
+      "fact": "polars-sum-int",
+      "reason": "Polars's sum over a partition (`over(\"g\")`) whose values are all NULL is 0; semantics=\"polars\" gives the reference's NULL"
     }
   }
 }

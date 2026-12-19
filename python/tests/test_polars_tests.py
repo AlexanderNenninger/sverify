@@ -197,6 +197,8 @@ def test_a_triage_key_no_collect_has_is_stale() -> None:
     other = {"test": "tests/unit/y.py::t", "passed": True, "replays": []}
     triaged = dict.fromkeys(("tests/unit/x.py::t@p1", "tests/unit/x.py::t@p2", "z::t@p"), {})
     assert replay.unused_triage([rec, other], triaged) == ["tests/unit/x.py::t@p2"]
+    many = {**rec, "replays": [{"plan": f"q{i}"} for i in range(replay.MAX_COLLECTS)]}
+    assert replay.unused_triage([many], triaged) == []  # more collects than were kept
 
 
 @needs_repo
