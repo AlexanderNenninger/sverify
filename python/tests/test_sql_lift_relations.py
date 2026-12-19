@@ -600,6 +600,9 @@ def test_series_with_constant_bounds_are_inputs(query):
         "SELECT * FROM range(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM generate_series(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM range(DATE '2024-01-01', DATE '2025-01-01', INTERVAL 1 MONTH)",
+        # DuckDB rejects the separator; the bound is read as a cast's (#4599).
+        "SELECT * FROM generate_series(TIMESTAMP '2024-01-01x10:00:00',"
+        " TIMESTAMP '2024-01-01 12:00:00', INTERVAL 1 HOUR)",
     ],
 )
 def test_series_outside_the_subset_are_refused(query):
