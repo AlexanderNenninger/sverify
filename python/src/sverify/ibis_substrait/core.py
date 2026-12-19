@@ -248,13 +248,15 @@ def _searched_case(x: Exprs, op: Any) -> Json:
 
 
 def _simple_case(x: Exprs, op: Any) -> Json:
-    args = [op.base, *op.cases]
-    t = _common_exact(args, _common(*(exact(a) for a in args)))
+    # DuckDB reads `CASE b WHEN c` as `b = c`, one comparison for each case:
+    # an integer against `9007199254740992.0` compares exactly (M16).
     r_t = exact(op)
-    ifs = [
-        (call("equal", [x(op.base, t), x(c, t)]), x(r, r_t))
-        for c, r in zip(op.cases, op.results, strict=True)
-    ]
+
+    def equal(c: Any) -> Json:
+        t = _common_exact([op.base, c], _common(exact(op.base), exact(c)), compared=True)
+        return call("equal", [x(op.base, t), x(c, t)])
+
+    ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))
 
 

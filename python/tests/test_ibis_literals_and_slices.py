@@ -43,11 +43,12 @@ def test_an_integer_compared_with_a_fixed_point_float_is_exact():
         big = 9007199254740992.0
         return t.select(
             eq=t.i == big, ge=t.i >= big, between=t.i.between(big, big), isin=t.i.isin([big]),
-            exp=t.i == 1e16, small=t.i < 5.5,
+            exp=t.i == 1e16, small=t.i < 5.5, case=t.i.cases((big, 1), else_=0),
         )  # fmt: skip
 
     assert both(build, t=i)[0] == {
         "eq": False, "ge": True, "between": False, "isin": False, "exp": False, "small": False,
+        "case": 0,
     }  # fmt: skip
 
 
@@ -61,6 +62,12 @@ def test_a_decimal_compared_with_an_exponent_float_compares_doubles():
         return t.select(gt=t.d > 1e-5, ne=t.d != 1e-5, isin=t.d.isin([1e-5]))
 
     assert both(build, t=d) == [{"gt": False, "ne": False, "isin": True}]
+
+
+def test_a_decimal_times_an_exponent_float_is_reported_as_a_double():
+    """M17: `d * 1e-5` is computed as a double, and the report's output says so."""
+    t = ibis.table({"d": "decimal(5,2)"}, name="t")
+    assert sv.verify(t.select(x=t.d * 1e-5)).output["x"].is_float64()
 
 
 def test_a_start_below_the_string_counts_from_the_end_again():
