@@ -1875,6 +1875,16 @@ class IncrementalView:
         new = self._kept(result.cast(self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
 
+    def _trimmed(self, groups: State, cutoff: Any) -> State:
+        """The state per group without the final buckets through `cutoff`,
+        where a linear view keeps a group per bucket."""
+        lin, spec = self.linear, self.retention
+        if lin is None or spec is None or spec.column not in lin.columns:
+            return groups
+        held = _Held(groups)
+        self.store.retire(held, lin.keys[lin.columns.index(spec.column)], cutoff)
+        return held.state
+
     def _retires(self) -> bool:
         """The view drops its final buckets: it has retention and every sink
         keeps what the state drops."""
@@ -2536,17 +2546,15 @@ class Pipeline:
                 report.waiting = f"sink {behind[0]} writes them"
             elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
                 report.retired = v.store.retire(v, spec.column, cutoff)
-                lin = v.linear
-                if lin is not None and v.groups is not None and spec.column in lin.columns:
-                    key = lin.keys[lin.columns.index(spec.column)]
-                    held = _Held(v.groups)
-                    v.store.retire(held, key, cutoff)
-                    v.groups = held.state
+                if v.groups is not None:
+                    v.groups = v._trimmed(v.groups, cutoff)
                 v.retired_through = cutoff
                 v._publish()
             state = arrow_of(v.state)
             report.open = _retention.buckets(state, spec.column)
             report.rows = state.num_rows
+            if v.groups is not None:
+                report.rows += arrow_of(v.groups).num_rows
         return out
 
     def _check_batch(
@@ -3120,6 +3128,14 @@ class Pipeline:
                 result, g = v._recomputed(new_tables)
                 delta = v._diff(result)
                 if g is not None:
+                    # A recompute reads every group, final ones too: keep
+                    # what `_diff` keeps, as `retire` trims only when the
+                    # watermark moves (#4424).
+                    spec = v.retention
+                    if spec is not None and v._retires():
+                        seen = self.latest.get((spec.table, spec.ts))
+                        if (cutoff := spec.cutoff(seen)) is not None:
+                            g = v._trimmed(g, cutoff)
                     groups[v.name] = g
             elif v.linear is not None:
                 delta, g = v._linear_change(deltas, new_tables)

@@ -119,8 +119,9 @@ def test_the_report_counts_open_and_retired_buckets():
     node = src.pipe(rollup())
     entry = node.refresh()["hourly"]
     (report,) = entry.retention
-    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final.
-    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 3)
+    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final. Rows: the
+    # three open buckets, in the state and in the state per group.
+    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 6)
     assert report.watermark == T0 + timedelta(hours=2, minutes=30)
     assert "3 bucket(s) open (bound 3), 2 retired" in str(entry)
     assert [
@@ -503,6 +504,83 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def test_a_recompute_keeps_the_state_per_group_bounded(monkeypatch):
+    """#4424: a source that serves a whole snapshot makes the view recompute,
+    which reads every group, the final ones too. The state per group keeps
+    only the open buckets, though the watermark doesn't move."""
+    from sverify.io._source import SourceBatch
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum()
+        )
+
+    src = StaticSource(samples([("a", m, 1) for m in range(0, 600, 10)]), name="samples")
+    sink = Recorder()
+    node = src.pipe(hourly).write(sink)
+    node.refresh()
+    v = view(node)
+    assert v.linear is not None and v.groups is not None
+    assert arrow_of(v.groups).num_rows == 3
+    src.apply(Changes(inserts=samples([("a", 590, 2)])))  # an open hour; the latest stays
+    with monkeypatch.context() as m:
+        m.setattr(
+            src,
+            "changes",
+            lambda since, until=None: SourceBatch.from_snapshot(
+                since, src.version, src.snapshot().table, why="a whole snapshot"
+            ),
+        )
+        (report,) = node.refresh()["rollup"].retention
+    assert arrow_of(v.groups).num_rows == 3
+    assert report.rows == 3 + 3  # the state, and the state per group
+    assert sink.sorted() == full(node, src)
+    src.apply(Changes(inserts=samples([("a", 595, 1)])))
+    node.refresh()
+    assert sink.sorted() == full(node, src)
+
+
+def test_each_node_decides_its_own_expiry():
+    """#4422: at watermark 02:30, deleting the 02:05 row is an expiry for a
+    15-minute view and a delete in an open bucket for an hourly one. Each
+    node decides for its own view: the 15-minute node applies the batch and
+    keeps its final bucket, the hourly node rejects it."""
+    lateness = timedelta(minutes=30)
+    rows = [("a", m, 1) for m in range(0, 185, 5)]
+    src = StaticSource(samples(rows), name="samples")
+    quarter, hour = Recorder(), Recorder()
+    by_quarter = src.pipe(rollup(lateness, lambda ts: ts.bucket(minutes=15))).write(quarter)
+    hourly = src.pipe(rollup(lateness)).write(hour)
+    both = sv.group(by_quarter, hourly)
+    both.refresh()
+    before = quarter.sorted(), hour.sorted()
+    src.apply(Changes(deletes=samples([("a", 125, 1)])))
+    with pytest.raises(PreconditionError, match="not final yet"):
+        both.refresh()
+    assert (quarter.sorted(), hour.sorted()) == before
+    assert view(by_quarter).versions == {"samples": src.version}
+    assert view(hourly).versions == {"samples": src.version - 1}
+
+
+def test_a_batch_counts_each_copy_of_a_row():
+    """#4423: two identical rows arrive as one entry of weight 2 (or -2);
+    the expired, late and NULL counts are of rows, not entries."""
+    from sverify._retention import check_batch
+    from sverify._weighted import weighted
+
+    cond = sv.arrives_within("ts", timedelta(hours=1))
+    latest = T0 + timedelta(hours=5)
+
+    def batch(rows, weight):
+        return weighted(samples(rows), weight)
+
+    _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
+    assert expired == 2
+    found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
+    assert found is not None and found.late == 3
 
 
 def _stored(out):
