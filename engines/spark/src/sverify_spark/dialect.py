@@ -931,7 +931,10 @@ class SparkDialect(Dialect):
         )
 
     def regex_search(self, s: str, pattern: str) -> str:
-        return f"({s} RLIKE {self.str_lit(pattern)})"
+        # The portable pattern in Java's syntax, as for extract and replace:
+        # Java's `$` also matches before a final `\n`, its `.` stops at `\r`
+        # (spark-regex, #4491).
+        return f"({s} RLIKE {self.str_lit(java_regex(pattern))})"
 
     def regex_extract(self, s: str, pattern: str, group: int) -> str:
         # `''` without a match or for a group that took no part, as the
