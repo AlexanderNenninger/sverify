@@ -569,3 +569,24 @@ def test_the_plugins_load_whichever_module_is_imported_first(first):
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     assert "duckdb" in p.stdout
+
+
+def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
+    """`Runtime.run` and `run_tables` get keywords beyond the three every
+    runner takes; each is in the contract, so a plugin written from it
+    accepts them (#4279)."""
+    import inspect
+    import re
+
+    from sverify import engine
+    from sverify.profiles import Runtime
+
+    source = inspect.getsource(engine._run_plan) + inspect.getsource(engine.run_guard_free)
+    passed = set(re.findall(r'extra\["(\w+)"\]', source)) | set(
+        re.findall(r'\{"(\w+)": \w+\} if', source)
+    )
+    assert passed >= {"rows", "unchecked", "issue_free", "credentials"}
+    # The class's text: its docstring and its attributes' (`issue_free`'s).
+    doc = inspect.getsource(Runtime)
+    assert {k for k in passed if f"`{k}`" not in doc} == set()
+    assert "put(name, table, calendar)" in doc
