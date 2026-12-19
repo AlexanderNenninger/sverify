@@ -145,6 +145,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT price * INTERVAL 1 DAY + day AS a FROM orders", "multiplied by an integer"),
         ("SELECT to_timestamp(id) FROM orders", "TO_TIMESTAMP"),
         ("SELECT date_diff('decade', day, day) FROM orders", "datediff in decade"),
+        # A unit built from a string and a column was read as its first part (#4598).
+        (
+            "SELECT date_diff('m' || customer, day, day) FROM orders",
+            "date_diff in the unit 'm' \\|\\| orders.customer",
+        ),
         ("SELECT dayname(customer) FROM orders", "not a date or a timestamp"),
         ("SELECT day + qty FROM orders", "not a constant"),
         ("SELECT 1 - day FROM orders", "not supported yet"),
