@@ -2146,7 +2146,10 @@ class Pipeline:
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
         by the names its label mentions, as `contracts._mentioned_names` reads
         them. None where some view reads every column (a plan outside the
-        incremental fragment), or nothing is left out."""
+        incremental fragment), nothing is left out, or `t` sets rows aside:
+        quarantine tells rows apart by every column (#4297)."""
+        if self._quarantining(t):
+            return None
         keep: set[str] = set()
         for v in self._views:
             if t not in v.tables:
