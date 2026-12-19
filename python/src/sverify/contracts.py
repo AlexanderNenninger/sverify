@@ -150,6 +150,7 @@ from sverify.report import (
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
     TRUNC_HINT,
+    WINDOW_DECIMAL_SUM,
     Condition,
     OnInferred,
     Semantics,
@@ -2047,6 +2048,7 @@ def _prove_once(
             dialect=dialect,
             finite=lambda e: _finite_bounds(e, schemas, assumable, dialect),
             partial=_partial_sums_of(transform),
+            window_sum=lambda e: _window_decimal_sum(transform, e),
         )
         + (
             _own_raises(out, semantics, dialect == "sql", transform_plan)
@@ -2275,6 +2277,7 @@ def _issues(
     dialect: str = "ibis",
     finite: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
     partial: PartialSums | None = None,
+    window_sum: Callable[[str], str | None] = lambda e: None,
 ) -> list[Issue]:
     """The checker's issues, one per expression the user wrote and kind
     (#687): the sub-expressions of an expression that may overflow, and the
@@ -2300,6 +2303,8 @@ def _issues(
         bound = _merged_bound([i["bound"] for i in members])
         if constant:
             text = CONSTANT_HINT
+        elif kind == SUM_OVERFLOW and (limit := window_sum(expr)):
+            text = limit
         elif kind == SOURCE_THRESHOLD:
             text = SOURCE_THRESHOLD_HINT
         elif any(i["error"] for i in members):
@@ -2718,6 +2723,39 @@ def _sum_column(transform: ir.Table | str, expr: str) -> str | None:
         origin = _value_origin(arg)
         names.add(origin[1] if origin else arg.name)
     return names.pop() if len(names) == 1 else None
+
+
+#: A window's decimal `SUM` is checked at `WINDOW_DECIMAL_SUM`, not at its
+#: type's `DECIMAL(min(38, p + 10), s)` as an aggregate's (#4441 W9).
+WINDOW_DECIMAL_SUM_HINT = (
+    "a window's SUM of `{column}` is checked at "
+    + WINDOW_DECIMAL_SUM
+    + ": at scale {scale} a running total past about {limit} is refused"
+)
+
+
+def _window_decimal_sum(transform: ir.Table | str, expr: str) -> str | None:
+    """`WINDOW_DECIMAL_SUM_HINT` for the window `SUM` of a decimal column that
+    Lean names `expr` (`$i`, its input's i-th column), if exactly one matches."""
+    if isinstance(transform, str) or not re.fullmatch(r"\$\d+", expr):
+        return None
+    found = set()
+    for w in transform.op().find(ops.WindowFunction):
+        f = w.func  # type: ignore[attr-defined]
+        if not isinstance(f, ops.Sum):
+            continue
+        arg = f.arg  # type: ignore[attr-defined]
+        rels = list(arg.relations)
+        if not arg.dtype.is_decimal() or len(rels) != 1 or not isinstance(arg, ops.Field):
+            continue
+        cols = rels[0].schema.names
+        if arg.name in cols and f"${cols.index(arg.name)}" == expr:
+            found.add((arg.name, arg.dtype.scale or 0))
+    if len(found) != 1:
+        return None
+    ((name, scale),) = found
+    limit = f"{(2**63 - 1) / 10**scale:.1e}".replace("e+0", "e").replace("e+", "e")
+    return WINDOW_DECIMAL_SUM_HINT.format(column=name, scale=scale, limit=limit)
 
 
 def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | None:

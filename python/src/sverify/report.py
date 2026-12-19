@@ -365,6 +365,11 @@ SUM_ASSUMED = (
 )
 
 
+#: The type a window's decimal `SUM` is checked at: 64 bits of its unscaled value,
+#: not the aggregate's `DECIMAL(min(38, p + 10), s)` (#4441 W9).
+WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
+
+
 #: A decimal `SUM`'s argument in Lean's notation: `DECIMAL_p_s(…)`.
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
@@ -449,6 +454,8 @@ def _sum_assumed(issue: Issue) -> str:
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+    if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
+        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
     return SUM_ASSUMED.format("64 bits")
 
 
