@@ -41,10 +41,7 @@ from sverify_dev.generated import write_or_check
 #: The benchmark queries' stages (`lift.STAGES`) when last written.
 BENCHMARKS = slt.REPLAY_DIR / "benchmarks.json"
 
-#: An agreement whose engine round trip was refused: Lean's rows agree with the
-#: file's, DuckDB was never asked. Its own state, so a query that used to run on
-#: DuckDB and is now refused there is a lost agreement.
-ENGINE_REFUSED = "agree (engine refused)"
+ENGINE_REFUSED = replay_ledger.ENGINE_REFUSED
 
 #: The classes of a replayed query that the eval check decided.
 DECIDED = ("agree", ENGINE_REFUSED, "disagree")

@@ -56,13 +56,24 @@ def normalize(text: str, limit: int = 160) -> str:
 
 #: What a stored case is now when the replay no longer gives it.
 GONE = "gone"
+#: An agreement whose engine round trip was refused (the DuckDB replay): the
+#: model's rows agree, the engine was never asked. Its own state, so one that
+#: used to run on the engine and is now refused is a lost agreement.
+ENGINE_REFUSED = "agree (engine refused)"
+#: The states of an agreement, best first.
+AGREEMENTS = ("agree", ENGINE_REFUSED)
 
 
 def fails(was: str | None, now: str) -> bool:
-    """The gate's rule: a new disagreement, or a case that agreed and no longer
-    does (also one the replay no longer gives, `GONE`). Any other change only
-    drifted, and the ledgers take it when next written."""
-    return now == "disagree" or was == "agree"
+    """The gate's rule: a new disagreement, or an agreement that is lost: gone
+    (`GONE`), no longer an agreement, or one step down (`agree` to
+    `ENGINE_REFUSED`). Any other change only drifted, and the ledgers take it
+    when next written."""
+    if now == "disagree":
+        return True
+    return was in AGREEMENTS and (
+        now not in AGREEMENTS or AGREEMENTS.index(now) > AGREEMENTS.index(was)
+    )
 
 
 def changes[K: Hashable](

@@ -37,6 +37,27 @@ def test_the_gate_fails_on_a_new_disagreement_or_a_lost_agreement(
     assert rl.fails(was, now) is fails
 
 
+@pytest.mark.parametrize(
+    ("was", "now", "fails"),
+    [
+        (rl.ENGINE_REFUSED, "refused", True),
+        (rl.ENGINE_REFUSED, "skipped", True),
+        (rl.ENGINE_REFUSED, rl.GONE, True),
+        (rl.ENGINE_REFUSED, "disagree", True),
+        (rl.ENGINE_REFUSED, rl.ENGINE_REFUSED, False),
+        (rl.ENGINE_REFUSED, "agree", False),
+        ("agree", rl.ENGINE_REFUSED, True),
+        ("agree", rl.GONE, True),
+        ("refused", rl.GONE, False),
+        (None, rl.ENGINE_REFUSED, False),
+    ],
+)
+def test_an_engine_refused_agreement_is_an_agreement_for_the_gate(
+    was: str | None, now: str, fails: bool
+) -> None:
+    assert rl.fails(was, now) is fails
+
+
 def test_a_reason_drops_object_addresses() -> None:
     """A Python object's repr names its address, which differs on every run, so
     a recorded reason would churn at each re-record (#3974)."""
