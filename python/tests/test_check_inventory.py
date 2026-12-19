@@ -1,4 +1,4 @@
-"""`scripts/release/check_inventory.py`: a publisher refuses a release with a file missing (#4257)."""
+"""`scripts/release/check_inventory.py`: a publisher refuses a release missing a file (#4257)."""
 
 from __future__ import annotations
 
