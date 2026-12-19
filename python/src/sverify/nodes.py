@@ -264,14 +264,8 @@ class Node:
         dialect = dialect_of(dialect)
         if report is None:
             return to_sql(writer_plan(self.internal_plan, dialect), dialect)
-        d = report._sql_route(dialect)[0]
-        plan = writer_plan(self.internal_plan, d)
-        return to_sql(
-            plan,
-            d,
-            deterministic=report._tie_free,
-            rows=report._rows,
-        )
+        # As the report writes its own plan (#4501).
+        return report._written(self.internal_plan, dialect, stated=False)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is

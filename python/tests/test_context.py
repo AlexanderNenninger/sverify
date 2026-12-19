@@ -752,3 +752,40 @@ def test_a_restarted_job_binds_the_context_again(tmp_path) -> None:
     (second,) = DeltaSource(out).snapshot().table.column("at").to_pylist()
     assert second > first
     assert entry.started is not None and "context" in entry.started
+
+
+def test_a_node_over_a_clock_reading_sql_step_writes_sql_that_binds_the_context():
+    """#4501 (Z28): the node's SQL reads `sverify_context`, which the report
+    binds to the engine's own `CURRENT_DATE`; it runs on the source alone."""
+    import duckdb
+
+    from sverify.io import StaticSource
+
+    t = pa.table({"x": [1.5, 2.0]})
+    node = StaticSource(t, name="t").pipe(sv.sql("SELECT CURRENT_DATE AS d FROM t"))
+    con = duckdb.connect()
+    con.register("t", t)
+    got = con.sql(node.to_sql("duckdb")).fetchall()
+    today = con.sql("SELECT CURRENT_DATE").fetchall()[0][0]
+    assert got == [(today,), (today,)]
+
+
+def test_a_node_writes_its_report_s_sql():
+    """#4501 (Z29): under semantics="duckdb" a double overflows to DuckDB's
+    infinity, as the report's SQL gives it, not to a refusal."""
+    import duckdb
+
+    from sverify.io import StaticSource
+
+    @sv.transform(semantics="duckdb")
+    def big(t):
+        return t.mutate(y=t.x * 1e308)
+
+    t = pa.table({"x": [2.0, 4.0]})
+    node = StaticSource(t, name="t").pipe(big)
+    assert node.report is not None
+    sql = node.to_sql("duckdb")
+    assert sql == node.report.to_sql("duckdb")
+    con = duckdb.connect()
+    con.register("t", t)
+    assert [y for _, y in con.sql(sql).fetchall()] == [float("inf")] * 2
