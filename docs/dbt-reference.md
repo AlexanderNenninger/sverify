@@ -38,9 +38,10 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | Test | Condition on each row |
 |---|---|
 | `not_null`, `dbt_expectations.expect_column_values_to_not_be_null` | `c IS NOT NULL` |
-| `accepted_values`, `dbt_expectations.expect_column_values_to_be_in_set` | `c IS NULL OR c IN (...)` |
+| `accepted_values` | `c IS NULL OR c IN (...)` |
+| `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''` |
 | `dbt_expectations.expect_column_values_to_[not_]match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any or all) |
@@ -55,7 +56,7 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_constraints.unique_key` | a key over the columns |
 | `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
 
-NULLs pass each test, as they do in dbt. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+NULLs pass each test, as they do in dbt, except in dbt-expectations' set test. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
