@@ -1109,13 +1109,14 @@ def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
     it by its type (`ContractCheck.typeEnv`), so the read checks it, once per
-    column, naming the column, the count and one value."""
-    for f in table.schema:
-        r = _calendar_range(f.type)
+    column, naming the column, the count and one value. A list's elements and
+    a struct's fields are read so too (`typeEnv`'s nested types, #4475)."""
+    for name, column in _leaves(table):
+        r = _calendar_range(column.type)
         if r is None:
             continue
         phys, lo, hi, what = r
-        x = table.column(f.name).cast(phys)
+        x = column.cast(phys)
         mm = pc.call_function("min_max", [x]).as_py()
         if mm["min"] is None or (lo <= mm["min"] and mm["max"] <= hi):
             continue
@@ -1123,8 +1124,35 @@ def _check_calendar(table: pa.Table) -> None:
             "or", [pc.call_function("less", [x, lo]), pc.call_function("greater", [x, hi])]
         )
         count = pc.call_function("sum", [bad]).as_py()
-        example = table.column(f.name).filter(bad).cast(pa.string())[0].as_py()
-        raise _calendar_error(f.name, what, count, example)
+        example = column.filter(bad).cast(pa.string())[0].as_py()
+        raise _calendar_error(name, what, count, example)
+
+
+def _field(i: int) -> Any:
+    """`struct_field`'s options for field `i`."""
+    return pc.StructFieldOptions([i])  # type: ignore[attr-defined]
+
+
+def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
+    """Each column of `table`, and inside it each list's elements and each
+    struct's fields, by their path (`tags[]`, `period.start`), as flat arrays
+    whose NULLs stand for absent values. A map is a leaf: the checker assumes
+    nothing of its values (`typeEnv`)."""
+    todo = [(f.name, table.column(f.name)) for f in table.schema]
+    while todo:
+        name, x = todo.pop(0)  # in column order: an error names the first
+        t = x.type
+        if pa.types.is_map(t):
+            yield name, x
+        elif pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+            todo.append((f"{name}[]", pc.call_function("list_flatten", [x])))
+        elif pa.types.is_struct(t):
+            todo += [
+                (f"{name}.{t.field(i).name}", pc.call_function("struct_field", [x], _field(i)))
+                for i in range(t.num_fields)
+            ]
+        else:
+            yield name, x
 
 
 def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:

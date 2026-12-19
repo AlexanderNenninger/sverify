@@ -47,7 +47,10 @@ print(doubled_paid.report)
 
 If the upstream contract doesn't imply the downstream precondition, the call
 fails at once with a `CompositionError` (in `sverify.errors`) that names the
-broken link.
+broken link. A downstream contract reads each DATE and TIMESTAMP column as
+lying in the portable profile's calendar, 0001–9999, so the upstream contract
+proves that of a column it computes, or `on_unproved="check"` checks it on the
+data ([#4475](https://github.com/AlexanderNenninger/sverify/issues/4475)).
 
 ## Nodes: composing, storing, refreshing
 

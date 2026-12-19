@@ -75,7 +75,7 @@ import re
 import sys
 import warnings
 import weakref
-from collections.abc import Callable, Collection, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -2851,6 +2851,64 @@ def register_facts(con: Connection, name: str, facts: Sequence[Fact] | None) -> 
         _facts[key] = (weakref.ref(con._source), list(facts))
 
 
+#: The range every DATE and TIMESTAMP read has, by one name in every message.
+CALENDAR = "the portable profile's calendar, 0001–9999, the range every DATE and TIMESTAMP read has"
+
+
+def _calendar_typed(t: dt.DataType) -> bool:
+    """Whether the checker takes a value of type `t` to lie in the calendar
+    (`typeEnv`): a date, or a timestamp without a time zone. A timestamp with
+    one gets no range from its type."""
+    return t.is_date() or (isinstance(t, dt.Timestamp) and t.timezone is None)
+
+
+def _nested_calendar(t: dt.DataType) -> bool:
+    """Whether a list or struct type holds a date or a timestamp without a
+    time zone, at any depth."""
+    if isinstance(t, dt.Array):
+        kids: Iterable[dt.DataType] = [t.value_type]
+    elif isinstance(t, dt.Struct):
+        kids = t.fields.values()
+    else:
+        return False
+    return any(_calendar_typed(k) or _nested_calendar(k) for k in kids)
+
+
+def _passes_through(table: ir.Table, col: str) -> bool:
+    """Whether `col` of `table` is a column read as it is, through projections
+    and operations that only keep, drop or order rows; False where unsure."""
+    op = table.op()
+    while True:
+        if isinstance(op, (ops.UnboundTable, ops.DatabaseTable, ops.InMemoryTable)):
+            return True
+        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct)):
+            op = op.parent
+        elif isinstance(op, ops.Project) and isinstance(v := op.values.get(col), ops.Field):
+            col, op = v.name, v.rel
+        else:
+            return False
+
+
+def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
+    """That each date and timestamp column of `schema` (one without a time
+    zone, which the checker gives no range) lies in the portable
+    profile's calendar, 0001-01-01 to 9999-12-31 (D32), as SQL conditions by column.
+    The checker takes a column read to lie there by its type (`typeEnv`), a
+    composed input's placeholder too, while a computed one need not: so a
+    link asks its producer to prove it (#4475)."""
+    out = {}
+    for c, t in schema.items():
+        q = '"' + c.replace('"', '""') + '"'
+        if not _calendar_typed(t):
+            continue
+        if t.is_date():
+            lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
+        else:
+            lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
+        out[c] = f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}"
+    return out
+
+
 def table_facts(table: ir.Table) -> list[Fact] | None:
     """Metadata facts of a base table, if it was read from a table format."""
     op = table.op()
@@ -3556,6 +3614,27 @@ class ContractedTransform:
             inner, known = _abstract(value), []
         have = {condition_key(k) for k in known}
         needed = [c for c in conds if condition_key(c) not in have]
+        # The placeholder's dates and timestamps are taken to lie in the
+        # calendar, which a computed column need not: the producer proves it.
+        calendar = _in_calendar(value.schema())
+        needed += [c for c in calendar.values() if condition_key(c) not in have]
+        if nested := [
+            c
+            for c, t in value.schema().items()
+            if _nested_calendar(t) and not _passes_through(inner.body, c)
+        ]:
+            # The checker grants a list's elements and a struct's fields the
+            # calendar too, and no condition states it of them yet (ruling 477).
+            report = self._verify(inner.body, inner.assumptions, [], f"link {param}")
+            producer = prov.transform.name if prov is not None else "its expression"
+            error = CompositionError(report, self.name, param, producer, [])
+            error.args = (
+                f"{self.name} reads {', '.join(nested)} of {param!r}, computed dates or "
+                "timestamps inside a list or a struct, and takes them to lie in "
+                f"{CALENDAR}; sverify cannot yet state that of nested values. Pass "
+                "the base column through, or make the producer's result a stored node",
+            )
+            raise error
         out = _Abstraction(
             value, {param: known + needed}, inner.external, inner.unproved_links, inner.policies
         )
@@ -3591,6 +3670,11 @@ class ContractedTransform:
         error = CompositionError(
             report, self.name, param, prov.transform.name, [_label(c) for c in known]
         )
+        if cols := [c for c, cond in calendar.items() if cond in unproved]:
+            error.args = (
+                f"{error}. For {', '.join(cols)}: that is {CALENDAR}, "
+                "which a computed one may leave",
+            )
         if self.on_unproved == "warn":
             warnings.warn(UnprovedWarning(_warning_text(error), report), stacklevel=4)
         elif self.on_unproved == "check" and self._check_on_data(value, param, unproved, found):
