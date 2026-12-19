@@ -27,7 +27,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
-from sverify._lean_eval import inline_tables, lean_values
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.engines import ENGINES
@@ -1066,12 +1066,15 @@ def test_quantiles_mode_and_arg_min_agree_with_duckdb(rows):
 
 def test_quantile_cont_between_infinities_raises():
     """DuckDB's `lo·(1−d) + hi·d` is NaN between -inf and +inf, a NaN created
-    from numbers: the reference raises there (#561, D21). `Rel.eval` keeps its
-    clamped `+inf`, a value no verified plan sees, and the written SQL
-    raises."""
+    from numbers: the reference raises there (#561, D21), as `--raises` says
+    (#4441 W26). `Rel.eval` keeps its clamped `+inf`, a value no verified plan
+    sees, and the written SQL raises."""
     rows = [(1, 1, -math.inf, "a"), (1, 2, math.inf, "b")]
     plan = to_substrait_json(Q.group_by("k").aggregate(q=Q.x.quantile(0.5)))
-    lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"t": rows})))
+    data = json.dumps(inline_tables(json.loads(plan), {"t": rows}))
+    with pytest.raises(LeanRaised, match="domain"):
+        lean_values(data)
+    lean = lean_values(data, rows_only=True)
     assert [decode_double(v) if isinstance(v, int) else v for _, v in lean] == [math.inf]
     con = connect()
     con.create("t", Q.schema(), rows)

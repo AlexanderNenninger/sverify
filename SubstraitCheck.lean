@@ -194,7 +194,9 @@ def measureError (p : Profile) (m : Measure) (rows : Relation) : Option String :
   firstError p rows m.filter.toList <|> firstError p (m.kept rows) [m.arg]
 
 /-- The domain error of a double aggregate that IEEE makes NaN from the numbers
-of one group or frame `grp` (`AggFn.makesNan`; D37, #4441 W26). -/
+of one group `grp` (`AggFn.makesNan`; D37, #4441 W26). A window's frame is not
+checked: `Rel.HasIssue` has no clause for a window's aggregates yet (#4441
+W11). -/
 def nanError (m : Measure) (grp : Relation) : Option String :=
   if m.fn.makesNan (m.inputs grp) then some (toString (repr Issue.domain)) else none
 
@@ -214,7 +216,7 @@ def windowRaisedIn (p : Profile) (part : List Nat) (fns : List WinFn)
     (fns.findSome? fun
       | .agg m sort fr =>
         let frame := fr.rows sort pb x pa
-        measureError p m frame <|> nanError m frame
+        measureError p m frame
       | _ => none) <|> windowRaisedIn p part fns idx (seen.insert k (i + 1)) after
 
 /-- `windowRaisedIn` over `rows`, sorted. -/
