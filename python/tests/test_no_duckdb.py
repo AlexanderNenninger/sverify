@@ -36,8 +36,10 @@ def test_every_module_imports_without_duckdb() -> None:
                 try:
                     importlib.import_module(m.name)
                 except ImportError as e:
-                    # An optional package of another extra is not this test's concern.
-                    if "duckdb" in str(e):
+                    # Only a package of another extra may be missing: sverify's own
+                    # modules, DuckDB and an error without a module name may not.
+                    own = ("sverify", "sverify_duckdb", "duckdb")
+                    if e.name is None or e.name.split(".")[0] in own:
                         bad.append(f"{m.name}: {e}")
         print(bad)
         """
@@ -87,11 +89,14 @@ def test_an_engine_that_is_installed_is_not_told_to_install_it() -> None:
         import sverify as sv
         try:
             sv.connect("spark")
+            print("connected")
         except Exception as e:
             print(type(e).__name__, e)
         """
     )
+    # A Spark startup failure (no JVM) may happen; a missing module may not.
     assert "sverify[spark]" not in out
+    assert not out.startswith(("EngineMissingError", "ImportError", "ModuleNotFoundError")), out
 
 
 def test_a_polars_connection_needs_no_duckdb() -> None:

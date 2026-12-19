@@ -702,9 +702,18 @@ def test_polars_fails_only_where_reported(i, rows):
     except Exception:  # noqa: BLE001 - DuckDB raises on more rows (`Rel.loose`)
         return
 
+    doubles = [t.is_floating() for t in expr.schema().types]
+
     def numbers(rows: list[tuple]) -> list[tuple]:
-        # Ibis types `qty ** n` as a double; an engine may give an integer.
-        return [tuple(float(v) if type(v) is int else v for v in r) for r in rows]
+        # Ibis types `qty ** n` as a double; an engine may give an integer there.
+        # Integer columns stay exact: a float would merge 2**63-1 and 2**63-2.
+        return [
+            tuple(
+                float(v) if is_double and type(v) is int else v
+                for v, is_double in zip(r, doubles, strict=True)
+            )
+            for r in rows
+        ]
 
     assert same_bag(numbers(duck), numbers(polars))
 

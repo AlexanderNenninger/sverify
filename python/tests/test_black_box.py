@@ -460,13 +460,17 @@ def test_signbit_keeps_its_laws_on_random_data(vs):
         assert r["b"] == (None if v is None else math.copysign(1.0, v) < 0)
 
 
+#: The formats each function runs on an integer, so its test checks the laws on them.
+RUNS = {"printf": {"%d", "%s", "a"}, "format": {"{}", "a"}}
+
+
 @settings(max_examples=40, deadline=None)
 @given(
     fmt=st.one_of(st.none(), st.sampled_from(["%d", "%s", "%5.2f", "<%x>", "{}", "{:>3}", "a"])),
     vs=st.lists(st.one_of(st.none(), st.integers(-(2**63), 2**63 - 1)), max_size=6),
 )
 def test_printf_keeps_its_laws_on_random_data(fmt, vs):
-    # Strict, and a string where it does not raise.
+    # Strict, and a string where it does not raise. The formats of `RUNS` do not raise.
     t = pa.table({"x": pa.array(vs, pa.int64())})
     for fn in ("printf", "format"):
         q = f"SELECT x, {fn}(?, x) AS p FROM t"
@@ -474,7 +478,9 @@ def test_printf_keeps_its_laws_on_random_data(fmt, vs):
         con.register("t", t)
         try:
             rows = con.execute(q, [fmt]).fetchall()
-        except Exception:  # noqa: BLE001, S112 - it may raise: `raises` says so
+        except duckdb.Error:
+            # Other formats may raise (`%5.2f` of an integer, `{}` for printf).
+            assert fmt not in RUNS[fn], (fn, fmt)
             continue
         for x, p in rows:
             assert (p is None) == (x is None or fmt is None)

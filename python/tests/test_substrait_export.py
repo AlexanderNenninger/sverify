@@ -8,7 +8,9 @@ from __future__ import annotations
 import functools
 import json
 import math
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Literal
 
@@ -347,9 +349,12 @@ def test_extension_table_is_fresh() -> None:
     from sverify_dev import substrait_cases, substrait_extensions
     from sverify_dev.generated import write_or_check
 
-    ext = substrait_cases.CACHE / "extensions"
-    if not ext.is_dir():
-        pytest.skip("the Substrait YAMLs are not fetched (python -m sverify_dev.substrait_cases)")
+    try:
+        ext = substrait_cases.fetch() / "extensions"
+    except (subprocess.CalledProcessError, OSError) as e:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip(f"no checkout of the Substrait YAMLs: {e}")
     table = substrait_extensions.build(ext)
     assert (
         write_or_check(substrait_extensions.TABLE, table, check=True, indent=1, sort_keys=True) == 0

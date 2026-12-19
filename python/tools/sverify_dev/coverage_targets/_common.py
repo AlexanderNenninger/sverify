@@ -72,12 +72,13 @@ def probe_sql(query: str) -> str | None:
     import ibis
 
     from sverify.engine import run_checker
+    from sverify.errors import UnsupportedError
     from sverify_duckdb.sql import lift_duckdb as lift
 
     schemas = {n: ibis.schema(s) for n, s in SCHEMAS.items()}
     try:
         lifted = lift(query, schemas, "duckdb")
-    except Exception as e:  # noqa: BLE001 - a refusal, or a bug: reported
+    except UnsupportedError as e:  # any other exception is a bug and fails the test
         return f"lift: {str(e).splitlines()[0]}"
     code, out, err = run_checker((), json.dumps(lifted.plan))
     if code == 0:
