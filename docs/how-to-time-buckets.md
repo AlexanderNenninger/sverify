@@ -71,7 +71,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   holds of the sink. One about the output as a whole, such as `max_rows` or
   `unique`, holds only where its proof needs no precondition about the whole
   source: `unique` on the bucket always does. Where one needs it, the node
-  keeps every bucket, and the report says why.
+  keeps every bucket, and the report says why. A node that reads the sink
+  likewise proves nothing about it from a precondition about the whole
+  source.
 - After the sink has written a refresh, the node drops the final buckets
   from its state. At most `⌈lateness / width⌉ + 1` buckets stay open, so the
   state holds that many rows per group. The refresh report gives the open

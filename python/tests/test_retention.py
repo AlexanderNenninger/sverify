@@ -16,7 +16,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
 from sverify._state import arrow_of
-from sverify.errors import PreconditionError
+from sverify.errors import CompositionError, PreconditionError
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 
 T0 = datetime(2026, 11, 3)
@@ -557,3 +557,24 @@ def test_unique_buckets_over_a_keyed_source_keep_their_retention():
     node = StaticSource(samples([("a", 0, 1)]), name="samples").pipe(per_hour)
     node.refresh()
     assert view(node).guarantees and view(node).retention is not None
+
+
+def test_a_node_over_the_sink_proves_nothing_from_a_whole_source_bound(tmp_path):
+    """Ruling 468 U6: `max_rows(2)` on the source bounds the live rollup, but
+    the sink keeps hour 0 after the source expires it, so it can hold three
+    rows. A node reading the sink can't prove `max_rows(2)` of it from the
+    source's bound; a row-wise guarantee of the rollup still composes."""
+    counted = _hourly_view("counted", [sv.max_rows(2)], [_.n >= 1])
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+    node = stored.pipe(sv.transform(requires={"counted": [_.n >= 1]})(hours))
+    sv.group(node).refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    sv.group(node).refresh()
+    assert view(node).rows() == [(3,)]
