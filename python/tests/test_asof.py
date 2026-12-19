@@ -164,6 +164,25 @@ def _bound(rows_left: int, rows_right: int, groups: int):
     return con, con.table("l"), con.table("r")
 
 
+def test_a_tolerance_under_a_quantile_is_not_written_natively():
+    """`Rel.tolerateSites_refines` covers a plan whose measures an order of the rows
+    decides (`Rel.closedB`): above a quantile the site says so (`closed`), and
+    Polars's writer refuses its own as-of join with the tolerance (#4265)."""
+    from sverify.errors import UnsupportedError
+
+    con, left, right = _bound(50, 50, 2)
+    joined = sv.asof_join(left, right, on="ts", by="device", tolerance=5)
+    report = sv.verify(
+        joined.aggregate(q=joined.ts_right.quantile(0.5)), requires={"l": [_.ts >= 0]}
+    )
+    (site,) = report._asof_checks
+    assert site["ranked"] and site["tolerance_kinded"] and not site["closed"]
+    with pytest.raises(UnsupportedError, match=r"quantile is not \(#4265\)"):
+        report.run(con, "polars")
+    plain = sv.verify(joined, requires={"l": [_.ts >= 0]})
+    assert [c["closed"] for c in plain._asof_checks] == [True]
+
+
 @pytest.mark.parametrize(
     ("engine", "tolerance"), [("duckdb", None), ("polars", None), ("duckdb", 5)]
 )
