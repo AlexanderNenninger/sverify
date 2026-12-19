@@ -460,8 +460,27 @@ def _implied_sql(raw: Sequence[dict], schemas: Mapping[str, Any]) -> dict[str, s
 
 
 def _squeeze(code: str) -> str:
-    """Ibis code without spaces or one pair of outer parentheses."""
-    code = "".join(code.split())
+    """Ibis code without the spaces between tokens or one pair of outer
+    parentheses. A string literal keeps its spaces: in a regular expression
+    they are characters."""
+    out: list[str] = []
+    quote = ""
+    escaped = False
+    for ch in code:
+        if quote:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            out.append(ch)
+        elif not ch.isspace():
+            out.append(ch)
+    code = "".join(out)
     return code[1:-1] if code.startswith("(") and code.endswith(")") else code
 
 
