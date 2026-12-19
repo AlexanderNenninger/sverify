@@ -1297,6 +1297,9 @@ class IncrementalView:
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
         holds its inputs at, or None if it is."""
+        if self.context is not None:
+            # Its rows hold the last run's binding; this run binds anew (D80, #4300).
+            return "it reads the context, which every run binds anew"
         if stored.plan != plan_digest(self.plan, semantics=self.semantics):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
