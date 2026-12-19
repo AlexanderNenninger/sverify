@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt_
 import re
 from collections.abc import Callable
@@ -94,6 +95,10 @@ def _temporal(e: E, t: Any, issue: int | None) -> E:
                 f"DuckDB cannot read {text!r} as a {t}", issue=issue, construct="CAST"
             )
         text = text.lstrip()
+        # Python reads more forms than DuckDB: any separator before the time
+        # (`2024-01-01x10:00`), weeks and digits without dashes (#4351, L45).
+        if not re.match(r"\d{4}-\d{2}-\d{2}(?:[ T]|$)", text):
+            raise Unsupported(f"cannot read {text!r} as a {t}", issue=issue, construct="CAST")
     try:
         if t.is_date():
             v: Any = dt_.date.fromisoformat(text)
@@ -213,10 +218,20 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
         # `INTERVAL (n) DAY`, dbt's `dateadd` on DuckDB: n of the unit.
         one = _interval(lf, sge.Interval(this=sge.Literal.string("1"), unit=unit), sub, scope)
         return _count_times(lf, sub(value.unnest()), one)
+    parts = (0, 0)
+    for n, u in interval_terms(node):
+        months, micros = _INTERVAL_UNITS[u]
+        parts = (parts[0] + n * months, parts[1] + n * micros)
+    return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
+
+
+def interval_terms(node: sge.Interval) -> list[tuple[int, str]]:
+    """A constant interval's terms, each an integer and a unit of
+    `_INTERVAL_UNITS`: `INTERVAL '1 month 2 days'` is `[(1, "month"), (2, "day")]`."""
+    unit, value = node.args.get("unit"), node.this
     text = value.this if isinstance(value, sge.Literal) else None
     if isinstance(unit, sge.Var) and text is not None:
         text = f"{text} {unit.name}"
-    # `INTERVAL '1 month 2 days'`: integers, each with a unit.
     pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
     rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
     units = [u.removesuffix("s") for _, u in pairs]
@@ -226,11 +241,7 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
             f"unit ({', '.join(_INTERVAL_UNITS)})",
             construct="INTERVAL",
         )
-    parts = (0, 0)
-    for (n, _), u in zip(pairs, units, strict=True):
-        months, micros = _INTERVAL_UNITS[u]
-        parts = (parts[0] + int(n) * months, parts[1] + int(n) * micros)
-    return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
+    return [(int(n), u) for (n, _), u in zip(pairs, units, strict=True)]
 
 
 _DAY = 86_400_000_000
@@ -273,8 +284,7 @@ def _add_months(d: dt_.date, months: int) -> dt_.date:
     """`d` plus `months`, clamped to the month's last day, as DuckDB adds
     (`DATE '2024-01-31' + INTERVAL 1 MONTH` is February 29)."""
     y, m = divmod(d.year * 12 + d.month - 1 + months, 12)
-    last = (dt_.date(y + (m + 1) // 12, (m + 1) % 12 + 1, 1) - dt_.timedelta(days=1)).day
-    return dt_.date(y, m + 1, min(d.day, last))
+    return dt_.date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
 
 
 def _microseconds(*xs: E) -> None:
@@ -350,11 +360,17 @@ def _temporal_plus(name: str, a: E, b: E) -> E:
         if a.constant:
             if a.value is None:
                 return E(literal(None, ts), ts, None)
-            d = _add_months(a.value, months)
-            if micros % _DAY == 0:
-                d += dt_.timedelta(days=micros // _DAY)
-                return E(literal(d, dt.date), dt.date, d, midnight=True)
-            v = dt_.datetime.combine(d, dt_.time()) + dt_.timedelta(microseconds=micros)
+            try:
+                d = _add_months(a.value, months)
+                if micros % _DAY == 0:
+                    d += dt_.timedelta(days=micros // _DAY)
+                    return E(literal(d, dt.date), dt.date, d, midnight=True)
+                v = dt_.datetime.combine(d, dt_.time()) + dt_.timedelta(microseconds=micros)
+            except (ValueError, OverflowError) as e:  # #4351, L68
+                raise SqlUnsupported(
+                    "a date outside the years 1 to 9999 is not supported",
+                    construct="INTERVAL",
+                ) from e
             return E(literal(v, ts), ts, v)
         if micros % _DAY != 0:
             # A TIMESTAMP: the date's midnight plus the interval (#807).
@@ -711,12 +727,14 @@ def _time_bucket(lf: _Lift, node: sge.DateBin, sub: Sub, scope: list[Column]) ->
     o = None
     if (o_node := node.args.get("unit")) is not None:
         o = sub(o_node)
-        if not (
-            o.constant and (_origin_micros(o) is not None or o.type.is_interval() and not months)
-        ):
+        # An offset of months shifts by a calendar, not a width's multiple:
+        # DuckDB buckets `ts - offset` and adds it back (#4351, L28).
+        fixed_offset = o.constant and o.type.is_interval() and not months and not o.value[0]
+        if not (o.constant and (_origin_micros(o) is not None or fixed_offset)):
             raise SqlUnsupported(
                 f"{_shown(node)}: time_bucket needs a constant origin",
-                hint="give a constant timestamp or date as the origin, or leave it out",
+                hint="give a constant timestamp or date as the origin, or an offset of days "
+                "or less, or leave it out",
                 construct="function time_bucket",
             )
     if months:

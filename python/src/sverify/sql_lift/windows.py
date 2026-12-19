@@ -58,6 +58,12 @@ def _named_windows(tree: sge.Expr) -> sge.Expr:
                     f"WINDOW {d.this.name} is defined from another named window; write it out",
                     construct="WINDOW",
                 )
+            if _normalized(d.this) in named:  # DuckDB refuses it (#4351, L40)
+                raise SqlUnsupported(
+                    f"the window {d.this.name} is defined twice",
+                    hint="give each window its own name",
+                    construct="WINDOW",
+                )
             named[_normalized(d.this)] = d
         sel.set("windows", None)
         for w in list(sel.find_all(sge.Window)):
@@ -197,8 +203,18 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
     if kind not in ("ROWS", "RANGE"):
         raise SqlUnsupported(f"{kind} frames are not supported", construct="WINDOW FRAME")
 
-    def bound(value: Any, side: str | None) -> Json:
+    def bound(value: Any, side: str | None, start: bool) -> Json:
         if isinstance(value, str) and value.upper() == "UNBOUNDED":
+            # Only the start PRECEDING and the end FOLLOWING; DuckDB refuses
+            # the others (#4351, L39).
+            if (side or "").upper() != ("PRECEDING" if start else "FOLLOWING"):
+                raise SqlUnsupported(
+                    f"a frame {'start' if start else 'end'} of UNBOUNDED {side or ''}".rstrip()
+                    + " is not valid SQL",
+                    hint="write UNBOUNDED PRECEDING as the start, or UNBOUNDED FOLLOWING as "
+                    "the end, instead",
+                    construct="WINDOW FRAME",
+                )
             return {"unbounded": {}}
         if value is None or (isinstance(value, str) and value.upper() == "CURRENT ROW"):
             return {"currentRow": {}}
@@ -216,8 +232,8 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
         return {(side or "preceding").lower(): {"offset": str(n)}}
 
     return {
-        "lowerBound": bound(spec.args.get("start"), spec.args.get("start_side")),
-        "upperBound": bound(spec.args.get("end"), spec.args.get("end_side")),
+        "lowerBound": bound(spec.args.get("start"), spec.args.get("start_side"), start=True),
+        "upperBound": bound(spec.args.get("end"), spec.args.get("end_side"), start=False),
         "boundsType": f"BOUNDS_TYPE_{kind}",
     }
 
@@ -236,6 +252,20 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
         raise Unsupported(
             f"frame offset {_shown(value)}: months and years have no fixed length; "
             "use days or less",
+            construct="WINDOW FRAME",
+        )
+    from sverify.sql_lift.temporal import interval_terms  # temporal imports _base
+
+    days = any(n and u in ("day", "week") for n, u in interval_terms(value))
+    if key.is_timestamp() and key.timezone is not None and days:
+        # DuckDB adds a day in the session's time zone, which a daylight
+        # saving change makes 23 or 25 hours; hours and smaller units are
+        # exact (#4351, L23).
+        raise SqlUnsupported(
+            f"frame offset {_shown(value)} over a TIMESTAMPTZ: a day follows the session "
+            "time zone in DuckDB",
+            hint="order by the timestamp AT TIME ZONE 'UTC', or use an offset in hours",
+            issue=1725,
             construct="WINDOW FRAME",
         )
     if key.is_date():

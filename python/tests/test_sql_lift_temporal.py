@@ -114,6 +114,8 @@ QUERIES = [
     " AND TIMESTAMP '2024-03-01' - placed >= INTERVAL 1 DAY",
     "SELECT id, placed + (placed - TIMESTAMP '2024-01-01') AS twice,"
     " placed - (placed - TIMESTAMP '2024-01-01 12:00:00') AS noon FROM orders",
+    # The last month of year 9999 (#4351, L68).
+    "SELECT DATE '9999-12-20' + INTERVAL 5 DAY AS v",
 ]
 
 
@@ -169,6 +171,14 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # DuckDB reads only a space or T before the time (#4351, L45).
+        ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read"),
+        ("SELECT DATE '9999-12-20' + INTERVAL 20 DAY AS v", "years 1 to 9999"),
+        # A month offset of a fixed width (#4351, L28).
+        (
+            "SELECT time_bucket(INTERVAL 2 DAY, placed, INTERVAL '1 month') FROM orders",
+            "constant origin",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):

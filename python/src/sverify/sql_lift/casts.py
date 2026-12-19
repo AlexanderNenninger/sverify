@@ -195,7 +195,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         return E(fn("not_equal", [a.json, zero], dt.boolean), dt.boolean)
     if a.constant and a.type.is_string() and (t.is_date() or t.is_timestamp() or t.is_time()):
         return _temporal(a, t, lf.surface.issue)
-    if a.constant and a.type.is_string() and t.is_decimal():
+    if a.constant and a.value is not None and a.type.is_string() and t.is_decimal():
         text = a.value.strip()
         try:
             v = Decimal(text)
