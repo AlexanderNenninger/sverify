@@ -1161,9 +1161,10 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
             lift_spark(query, schemas)
     # A star names no column: both stars would give two outputs k, which
     # the lift refuses; one table's star keeps its columns, in its case.
-    for query in ("SELECT * FROM l JOIN r ON l.k = r.K", "SELECT l.*, r.* FROM l JOIN r ON l.k = r.K"):
+    for stars in ("*", "l.*, r.*"):
+        query = f"SELECT {stars} FROM l JOIN r ON l.k = r.K"
         with pytest.raises(Unsupported, match="two output columns named k"):
             lift_spark(query, schemas)
     star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
-    assert list(star.schema.names) == ["K", "y", "x"]
+    assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
