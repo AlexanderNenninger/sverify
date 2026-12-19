@@ -367,14 +367,19 @@ Sverify's words claim no more than these theorems give
     window over ties), an engine's run of the check and its run of the plan
     choose apart, so a passing check rules nothing out for the rows the run
     keeps. The run's guard against ±∞ stops an overflow in a value it reads,
-    and not one in a value nothing reads. Below a `LIMIT` or a pick, a run on
-    an engine whose rows are open refuses such a check, as it does the margin
-    check, unless the rows are pinned, the order is total, or the report warns
-    (`on_inferred="warn"`; [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261)).
-    A window over ties leaves the rows a site evaluates the same under every
-    tie order, so there the run warns: the limit is a value nothing reads that
-    overflows under one tie order alone (ruling 463, amendment A). An order key
-    declared unique, `reproducible=` or another engine closes it.
+    and not one in a value nothing reads. Below a `LIMIT`, a pick, or a window
+    over ties whose value a filter, a join's condition, a group key or a
+    `DISTINCT` reads (`WHERE ROW_NUMBER() OVER (...) = 1`), a run on an engine
+    whose rows are open refuses such a check, as it does the margin check,
+    unless the order is total or the report warns (`on_inferred="warn"`;
+    [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261),
+    [#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). On an
+    engine that numbers the rows to keep the reference's order, the run keeps
+    the numbering there, so the check and the run take the same rows. A window
+    over ties whose value is only a value leaves the rows a site evaluates the
+    same under every tie order, so there the run warns: the limit is a value
+    nothing reads that overflows under one tie order alone (ruling 463,
+    amendment A). An order key declared unique or another engine closes it.
   - The `SUM` sites sum in 38 digits at the argument's scale
     (`Measure.wide`). For integers, 38 digits hold every partial sum within
     the size hypothesis's 2⁶³ rows. A `DECIMAL(p, s)` widens only for

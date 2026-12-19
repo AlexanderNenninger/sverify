@@ -1387,6 +1387,9 @@ class Report:
           says why for the route's warnings. Where the check and the run read
           that input from one table (`shared`, `_share_margins`), they read one
           choice, and the numbering goes.
+        - The check of the assumed preconditions is one too: where its plan
+          holds a row choice (`_assumed_row_choices`), the numbering stays, so
+          the check and the run take the same rows (ruling 480 C1).
 
         Returns:
             `"multiset"` to leave the numbering out, None for the runner's own
@@ -1401,6 +1404,12 @@ class Report:
                 f"the rows keep Lean's order: the margin check evaluates {choices} "
                 "in a statement of its own, which reads the run's choices only so"
             )
+        if choices := self._assumed_row_choices():
+            return None, (
+                "the rows keep Lean's order: the check of the assumed preconditions "
+                f"evaluates {choices} in a statement of its own, which reads the run's "
+                "choices only so"
+            )
         return "multiset", None
 
     def _margin_choices(self, target: str, shared: Shared | None = None) -> str:
@@ -1408,11 +1417,15 @@ class Report:
         below the sums of the margin checks that run on `target`, in words, or
         `""`; not those of a check that reads its input from the run's table
         (`shared`). A deterministic report has none: its choices give one result."""
+        from sverify.sql.core import ROW_WINDOW_CHOICE
+
+        # Every window is a choice here already (ruling 480 B4).
         found = {
             c
             for chk, choices in self._open_margin_checks(target)
             if shared is None or shared.check(chk) is None
             for c in choices
+            if c != ROW_WINDOW_CHOICE
         }
         return " and ".join(sorted(found))
 
@@ -1744,12 +1757,13 @@ class Report:
             )
         # The check speaks of the reference's choices (`assumedCheck_sound`):
         # where the rows below a site are open, it and the run choose their own.
-        # A LIMIT or a pick changes the rows a site evaluates, so the check is
-        # refused as the margin check is. A window over ties leaves them the same
-        # under every tie order, and only values on tied rows differ; the run's
-        # own guard backs every value the run reads, so the gap is an unread value
-        # that overflows under one tie order alone: a stated limit, which warns
-        # (ruling 463, amendment A).
+        # A LIMIT, a pick or a window whose value a filter, join, group key or
+        # DISTINCT reads changes the rows a site evaluates, so the check is
+        # refused as the margin check is (ruling 480). A window whose value is
+        # only a value leaves those rows the same under every tie order, and only
+        # values on tied rows differ; the run's own guard backs every value the
+        # run reads, so the gap is an unread value that overflows under one tie
+        # order alone: a stated limit, which warns (ruling 463, amendment A).
         from sverify.sql.core import WINDOW_CHOICE as _WINDOW
 
         if _rows_open(engine) and (choices := self._assumed_choices()):
@@ -1768,7 +1782,7 @@ class Report:
                     _WINDOW,
                     "the check may pass on a tie order the run does not take, where a "
                     "value the run does not read overflows; declare an order key unique, "
-                    "pin the rows with `reproducible=`, or run on another engine",
+                    "or run on another engine",
                     refuse=False,
                 )
         plan, issues = self._assumed_check
@@ -2350,9 +2364,9 @@ class Report:
         if refuse and self._on_inferred != "warn":
             raise PreconditionError(
                 f"the {check} and the run each evaluate {what} on {target}, whose rows are "
-                f"open (ties, or the rows of a LIMIT): {miss}; pin the rows with "
-                "`reproducible=`, order by a key that makes the order total, or run with "
-                '`on_inferred="warn"`'
+                f"open (ties, or the rows of a LIMIT): {miss}; declare an order key "
+                "unique or order by a key that makes the order total, run on another "
+                'engine, or run with `on_inferred="warn"`'
             )
         warnings.warn(
             InferredWarning(
@@ -2374,6 +2388,14 @@ class Report:
             return []
         root = parse_plan(self._assumed_check[0]).root
         return sorted(set(open_choices(root)))
+
+    def _assumed_row_choices(self) -> str:
+        """The row choices of the assumed check's plan (`_assumed_choices`), in
+        words, or `""`: a LIMIT, a pick or a window that chooses rows, not a
+        window whose value is only a value (ruling 480 C1, C2)."""
+        from sverify.sql.core import WINDOW_CHOICE
+
+        return " and ".join(c for c in self._assumed_choices() if c != WINDOW_CHOICE)
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation

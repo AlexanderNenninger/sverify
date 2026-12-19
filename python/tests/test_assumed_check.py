@@ -239,7 +239,9 @@ def test_the_assumed_check_over_open_rows_is_refused_where_the_runner_leaves_the
     assert r.assumed and r._assumed_check is not None and not r.deterministic
     assert r._assumed_choices() == ["a LIMIT"]
     con = connect()
-    with pytest.raises(PreconditionError, match=r"each evaluate a LIMIT on spark.*reproducible="):
+    with pytest.raises(
+        PreconditionError, match=r"each evaluate a LIMIT on spark.*declare an order key unique"
+    ):
         r._check_assumed(con, "spark")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     r._on_inferred = "warn"
@@ -305,3 +307,111 @@ def test_a_pick_is_an_open_choice():
     assert r.internal_plan is not None
     root = parse_plan(json.loads(written_plan(r.internal_plan))).root
     assert open_choices(root) == ["a pick (ANY_VALUE, FIRST or LAST)"]
+
+
+def _over_row_numbers(keep=lambda t: t.filter(t.rn == 0), **kw) -> sv.Report:
+    """`x * 2.0` above a filter `keep` over `ROW_NUMBER() OVER (ORDER BY k)`, and
+    only `y` read (#4629): over `(0, 1e308, 7)` and `(0, 1.0, 5)` the tie order
+    decides which row reaches `x * 2.0`, as a `LIMIT 1` would."""
+    t = ibis.table({"k": "int64", "x": "float64", "y": "int64"}, name="t")
+    numbered = t.mutate(rn=ibis.row_number().over(order_by=t.k))
+    kept = keep(numbered)
+    return sv.verify(kept.select(z=kept.x * 2.0, y=kept.y).select("y"), **kw)
+
+
+def _choices(report: sv.Report) -> list[str]:
+    from sverify.sql.core import ROW_WINDOW_CHOICE
+
+    return [c for c in report._assumed_choices() if c == ROW_WINDOW_CHOICE]
+
+
+def test_a_filter_on_a_row_number_over_ties_is_refused_where_the_runner_leaves_them_open(
+    monkeypatch,
+):
+    """A window over ties whose value a filter reads decides which rows reach a
+    site, as a `LIMIT` does: on a runner whose rows are open the check is
+    refused, it warns under `on_inferred="warn"`, and with the order key
+    declared unique it runs (ruling 480 B1, D1)."""
+    from sverify import profiles
+    from sverify.errors import InferredWarning
+
+    if profiles.find("spark") is None:
+        pytest.skip("Spark is not installed")
+    monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+    con = connect()
+    r = _over_row_numbers()
+    assert r.assumed and not r.deterministic
+    assert _choices(r)
+    with pytest.raises(PreconditionError, match="a window that chooses rows on spark"):
+        r._check_assumed(con, "spark")
+    r._on_inferred = "warn"
+    with pytest.warns(InferredWarning, match="the check may pass on rows the run does not keep"):
+        r._check_assumed(con, "spark")
+    unique = _over_row_numbers(requires={"t": [sv.unique("k")]})
+    assert unique.assumed and unique._assumed_choices() == []
+    unique._check_assumed(con, "spark")
+
+
+@pytest.mark.parametrize(
+    ("keep", "chooses"),
+    [
+        pytest.param(lambda t: t.filter(t.rn == 0), True, id="row-number"),
+        pytest.param(
+            lambda t: (p := t.mutate(r1=t.rn + 1)).filter(p.r1 == 1),
+            True,
+            id="through-a-projection",
+        ),
+        pytest.param(lambda t: t.filter(t.y > 0), False, id="another-column"),
+    ],
+)
+def test_a_row_choice_is_a_filter_reading_a_tie_dependent_column(keep, chooses):
+    """The walk follows a row number through a projection to the filter that
+    reads it; a filter on a column the window does not compute leaves the
+    window a value only, which warns (ruling 480 B2, D1)."""
+    r = _over_row_numbers(keep)
+    assert r.assumed
+    assert bool(_choices(r)) is chooses
+    # A window the plan keeps is still an open choice, which warns.
+    assert not chooses or "a window" in r._assumed_choices()
+
+
+def test_a_filter_on_a_rank_is_no_choice():
+    """`RANK()` gives tied rows one value, so a filter on it keeps the same rows
+    under every tie order (ruling 480 D1)."""
+    t = ibis.table({"k": "int64", "x": "float64", "y": "int64"}, name="t")
+    ranked = t.mutate(rk=ibis.rank().over(order_by=t.k))
+    kept = ranked.filter(ranked.rk == 0)
+    r = sv.verify(kept.select(z=kept.x * 2.0, y=kept.y).select("y"))
+    assert r.assumed
+    assert r._assumed_choices() == []
+
+
+def _limit_over_groups(**kw) -> sv.Report:
+    """`MAX(x)` by `y`, then `LIMIT 1` without an order, an unused `x * 2.0`, and
+    `y` returned (#4629, F34)."""
+    t = ibis.table({"x": "float64", "y": "int64"}, name="t")
+    g = t.group_by("y").aggregate(x=t.x.max()).limit(1)
+    return sv.verify(g.select(z=g.x * 2.0, y=g.y).select("y"), **kw)
+
+
+def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_row_choice():
+    """On a runner that numbers the rows (DuckDB), the run keeps the numbering
+    where the assumed check's plan holds a row choice, so the check and the run
+    take one row, and the route says why (ruling 480 C1); a value-only window
+    does not keep it (C2)."""
+    r = _limit_over_groups(on_inferred="warn")
+    assert r.assumed and "a LIMIT" in r._assumed_choices()
+    rows, why = r._run_rows("duckdb", checked=True, reproducible=None)
+    assert rows is None and why is not None and "assumed preconditions" in why
+    assert _over_a_window()._run_rows("duckdb", checked=True, reproducible=None) == (
+        "multiset",
+        None,
+    )
+    con = connect()
+    for x, y in (([1.0, 1e308], [5, 7]), ([1e308, 1.0], [7, 5])):
+        con.put("t", pa.table({"x": x, "y": y}))
+        try:
+            got = r.run(con, "duckdb").column("y").to_pylist()
+        except PreconditionError:
+            continue
+        assert got == [5]

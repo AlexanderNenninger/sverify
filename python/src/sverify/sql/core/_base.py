@@ -4896,15 +4896,96 @@ def _same_bag(r: Rel) -> bool:
 WINDOW_CHOICE = "a window"
 """`open_choices`'s word for a window that reads the order of tied rows."""
 
+ROW_WINDOW_CHOICE = "a window that chooses rows"
+"""`open_choices`'s word for a window over ties whose value decides which rows
+exist above it: a filter, a join's condition, a group key or a `DISTINCT` reads
+it, as `WHERE ROW_NUMBER() OVER (...) = 1` does (ruling 480 B1)."""
 
-def open_choices(r: Rel) -> list[str]:
+
+def _tied(r: Rel, memo: dict[int, frozenset[int]]) -> frozenset[int]:
+    """The columns of `r` whose values depend on how a window orders tied rows
+    (ruling 480 B2): the output of a `peer_dependent` window function, and
+    whatever a projection, `Emit`, measure, window or pass-through computes from
+    one. A node the walk does not know passes every column on as such (B3)."""
+    if (got := memo.get(id(r))) is not None:
+        return got
+    ins = [_tied(x, memo) for x in inputs(r)]
+    out: set[int]
+    match r:
+        case Read() | Values():
+            out = set()
+        case Filter() | Fetch() | OrderBy() | Distinct() | Semi() | Unnest():
+            out = set(ins[0])
+        case Project(input=i, exprs=es):
+            m = arity(i)
+            out = set(ins[0]) | {m + k for k, e in enumerate(es) if expr_refs(e) & ins[0]}
+        case Emit(mapping=mapping):
+            out = {k for k, j in enumerate(mapping) if j in ins[0]}
+        case Cross(left=a) | Join(left=a):
+            out = set(ins[0]) | {arity(a) + j for j in ins[1]}
+        case UnionAll():
+            out = set().union(*ins)
+        case Window(input=i, part=part, sort=sort, fns=fns):
+            m, t = arity(i), ins[0]
+            keyed = bool((set(part) | {k.col for k in sort}) & t)
+
+            def reads(f: WinFn) -> set[int]:
+                return ({f.col} if f.reads else set()) | (
+                    _measure_refs(f.measure) if f.measure is not None else set()
+                )
+
+            out = set(t) | {
+                m + k for k, f in enumerate(fns) if peer_dependent(f) or keyed or reads(f) & t
+            }
+        case Aggregate(groups=gs, measures=ms):
+            t = ins[0]
+            out = {k for k, g in enumerate(gs) if expr_refs(g) & t} | {
+                len(gs) + k for k, ms_ in enumerate(ms) if _measure_refs(ms_) & t
+            }
+        case _:
+            out = set(range(arity(r))) if any(ins) else set()
+    memo[id(r)] = frozenset(out)
+    return memo[id(r)]
+
+
+def _chooses_by_ties(r: Rel, memo: dict[int, frozenset[int]]) -> bool:
+    """Does `r` decide which rows exist, or how many copies, from a column
+    `_tied` marks (ruling 480 B2): a filter's condition, a join's or a semi
+    join's condition, a group key, a `DISTINCT` over it, or the list an `UNNEST`
+    expands. A node the walk does not know chooses by any such column (B3)."""
+    ins = [_tied(x, memo) for x in inputs(r)]
+    match r:
+        case Filter(cond=c):
+            return bool(expr_refs(c) & ins[0])
+        case Join(left=a, on=on) | Semi(left=a, on=on):
+            both = ins[0] | {arity(a) + j for j in ins[1]}
+            return bool(expr_refs(on) & both)
+        case Aggregate(groups=gs):
+            return any(expr_refs(g) & ins[0] for g in gs)
+        case Distinct():
+            return bool(ins[0])
+        case Unnest(col=c):
+            return c in ins[0]
+        case (
+            Read() | Values() | Project() | Emit() | Cross() | Fetch() | OrderBy() | UnionAll()
+            | Window()
+        ):  # fmt: skip
+            return False
+        case _:
+            return any(ins)
+
+
+def open_choices(r: Rel, _memo: dict[int, frozenset[int]] | None = None) -> list[str]:
     """The nodes of `r` whose rows `Rel.Allowed` leaves open: a `FETCH` takes
     the first rows of an order that may have ties, a window with a function
     that reads the order of tied rows (`peer_dependent`) orders them as the
     engine does, and a `first` or `last` (`ANY_VALUE` among them) picks a value
     from tied rows (`AggFn.pick`, ruling 463). A window of ranks or
-    whole-partition measures has one result. A second statement over `r` sees
-    its own choices (#1608)."""
+    whole-partition measures has one result. Where a filter, join, group key or
+    `DISTINCT` reads such a window's value, the window chooses rows as a `LIMIT`
+    does (`ROW_WINDOW_CHOICE`, ruling 480). A second statement over `r` sees its
+    own choices (#1608)."""
+    memo = {} if _memo is None else _memo
     found: list[str] = []
     if isinstance(r, Fetch):
         found.append("a LIMIT")
@@ -4912,7 +4993,9 @@ def open_choices(r: Rel) -> list[str]:
         found.append(WINDOW_CHOICE)
     elif isinstance(r, Aggregate) and any(m.fn in ("first", "last") for m in r.measures):
         found.append("a pick (ANY_VALUE, FIRST or LAST)")
-    return found + [n for k in inputs(r) for n in open_choices(k)]
+    if _chooses_by_ties(r, memo):
+        found.append(ROW_WINDOW_CHOICE)
+    return found + [n for k in inputs(r) for n in open_choices(k, memo)]
 
 
 def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
