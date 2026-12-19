@@ -50,7 +50,7 @@ class Declared:
 
     def arrow(self, actual: pa.DataType) -> pa.DataType:
         """The Arrow type the plan reads. An integer, or a type that is not
-        compared (an interval, a struct, an opaque column), is `actual`
+        compared (a struct, an opaque column), is `actual`
         (ranges are `int_range`'s)."""
         if self.kind is None:
             return actual
@@ -77,6 +77,10 @@ class Declared:
             # A UTC-zoned timestamp, under any spelling of UTC the column has.
             zone = actual.tz if pa.types.is_timestamp(actual) and actual.tz in _UTC else "UTC"
             return pa.timestamp("ns" if payload == 9 else "us", zone)
+        if kind == "interval":
+            # Arrow has two types of a span of time; any other is not an interval.
+            span = pa.types.is_interval(actual) or pa.types.is_duration(actual)
+            return actual if span else pa.month_day_nano_interval()
         if kind == "list":
             # The element's type, read the same way, of a list column.
             if not _is_list(actual):

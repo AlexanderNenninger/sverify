@@ -10,6 +10,7 @@ from sverify._run_schema import Declared, problems
 TIME6 = {"precisionTime": {"precision": 6}}
 TIME9 = {"precisionTime": {"precision": 9}}
 INSTANT6 = {"precisionTimestampTz": {"precision": 6}}
+INTERVAL = {"intervalDayToSecond": {}}
 LIST_I64 = {"list": {"type": {"i64": {}}}}
 
 
@@ -27,6 +28,8 @@ def _problems(declared: dict, actual: pa.DataType) -> list[str]:
         (INSTANT6, pa.timestamp("us", "+00:00")),
         (LIST_I64, pa.list_(pa.int64())),
         (LIST_I64, pa.large_list(pa.int32())),
+        (INTERVAL, pa.month_day_nano_interval()),
+        (INTERVAL, pa.duration("us")),
     ],
 )
 def test_a_column_of_the_declared_type_passes(declared: dict, actual: pa.DataType) -> None:
@@ -44,6 +47,8 @@ def test_a_column_of_the_declared_type_passes(declared: dict, actual: pa.DataTyp
         (INSTANT6, pa.timestamp("us", "Europe/Berlin")),
         (LIST_I64, pa.list_(pa.string())),
         (LIST_I64, pa.string()),
+        (INTERVAL, pa.string()),
+        (INTERVAL, pa.int64()),
     ],
 )
 def test_a_column_of_another_type_fails(declared: dict, actual: pa.DataType) -> None:
