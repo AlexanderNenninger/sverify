@@ -57,7 +57,7 @@ DeltaTable(lake / "transactions").alter.add_constraint({"non_negative": "amount_
 @sv.transform(
     requires={"transactions": [sv.unique("txn_id"), _.amount_cents >= 0,
                                _.ts < dt.datetime(2100, 1, 1)]},
-    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn < _.duplicate_txn,
+    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn != _.duplicate_txn,
              _.merchant.notnull(), _.amount_cents >= 0],
 )
 def duplicate_payments(transactions):
@@ -65,7 +65,7 @@ def duplicate_payments(transactions):
     return a.join(
         b,
         (a.card_id == b.card_id) & (a.merchant == b.merchant)
-        & (a.amount_cents == b.amount_cents) & (a.txn_id < b.txn_id)
+        & (a.amount_cents == b.amount_cents) & (a.txn_id != b.txn_id)
         & (b.ts >= a.ts) & (b.ts <= a.ts + ibis.interval(minutes=5)),
     ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant,
              amount_cents=a.amount_cents)

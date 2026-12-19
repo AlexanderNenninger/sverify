@@ -252,9 +252,10 @@ def _(SPARK, con, ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Some refusals name a rewrite as their exit. Spark and Snowflake take
-    their `ln` from Java's `StrictMath` and an undocumented libm. Lean's
-    model uses C's. The writer refuses the step and says so:
+    Some refusals name a rewrite as their exit. Snowflake takes its `ln`
+    from an undocumented libm, and Lean's model uses C's, so the writer
+    refuses the step and says so. Spark's `ln` is Java's `StrictMath`, which
+    the Spark profile bounds, so the loop below prints nothing for it:
     """)
     return
 

@@ -23,8 +23,8 @@ end passes to `lift` (DuckDB's is `sverify_duckdb.sql.DUCKDB_SQL`; #866): the
 lift reads every dialect fact from it and from its profiles, never a dialect's
 name. DuckDB's text reads the
 same in both modes (`engines/duckdb/facts/`, F1–F3): `/` divides as doubles,
-`//` divides integers, NULLs sort last, an integer literal has the narrowest
-type that holds it, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
+`//` divides integers, NULLs sort last, an integer literal is an `INTEGER`, or a
+`BIGINT` where it does not fit, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
 what the functions then do where DuckDB and the portable semantics (#185, #209) differ:
 
 * `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the portable semantics gives a

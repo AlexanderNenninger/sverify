@@ -70,7 +70,7 @@ q = a.join(
     (a.card_id == b.card_id)
     & (a.merchant == b.merchant)
     & (a.amount == b.amount)
-    & (a.txn_id < b.txn_id)
+    & (a.txn_id != b.txn_id)
     & (b.ts >= a.ts)
     & (b.ts <= a.ts + ibis.interval(minutes=5)),
 ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant, amount=a.amount)

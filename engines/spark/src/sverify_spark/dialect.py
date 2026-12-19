@@ -19,7 +19,8 @@ result is the Lean value, checked on a local Spark session by
   `CAST(x AS BIGINT)` truncates, raises on NaN and ±inf, but saturates at
   2⁶³: the range is checked first. `FLOOR` and `CEIL` return `BIGINT`, so
   they keep NaN, ±inf and large values as they are. `POWER` is Java's
-  `Math.pow`, which is only within 1 ulp, so double powers are refused.
+  `StrictMath.pow`, and `power(±1, ±inf)` is NaN there where C's `pow`
+  gives 1 (`pow_one_inf`), so double powers are refused.
 * **Zero and NaN**: `=` and `<` are the model's: NaN equals itself and is
   largest, and -0.0 equals 0.0. `GROUP BY`, `DISTINCT` and window
   partitions treat them the same way (`NormalizeFloatingNumbers`).
@@ -649,8 +650,8 @@ class SparkDialect(Dialect):
 
     def float_pow(self, a: str, b: str) -> str:
         raise self.to_duckdb(
-            "Spark's POWER is Java's Math.pow, within 1 ulp of the C pow the Lean model uses "
-            "(spark-elem-rounding)"
+            "Spark's POWER calls StrictMath.pow, and power(±1, ±inf) is NaN there where the "
+            "Lean model's C pow gives 1 (pow_one_inf, spark-float-power-atan2)"
         )
 
     def float_to_int(self, x: str) -> str:
