@@ -860,3 +860,33 @@ def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_pat
     w = job().refresh().writes[0]
     assert w.mode == "overwrite"
     assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0
+
+
+@pytest.mark.parametrize("kind", ["append", "snapshot"])
+def test_a_batch_that_is_not_changes_refuses_deletes(kind):
+    """#4271: only a batch of kind "changes" applies deletes; another kind
+    refuses them rather than drop them while the cursor moves past."""
+    with pytest.raises(ValueError, match=f'kind "{kind}" carries no deletes'):
+        Batch(table=pa.table({"id": [2]}), deletes=pa.table({"id": [1]}), cursor=2, kind=kind)
+    with pytest.raises(ValueError, match="unknown batch kind 'upsert'"):
+        Batch(table=pa.table({"id": [2]}), kind="upsert")  # type: ignore[arg-type]
+
+
+def test_a_sink_with_the_old_committed_hook_is_refused():
+    """#4271: nothing calls `committed()` since it became `contract()`; a sink
+    that still defines it would write each state again after a restart."""
+    with pytest.raises(TypeError, match=r"defines committed\(\).*override contract"):
+
+        class Old(Sink):
+            def committed(self):
+                return None
+
+            def write(self, change):
+                pass
+
+    class Both(Sink):  # one that overrides contract too is fine
+        def committed(self):
+            return None
+
+        def contract(self, version=None):
+            return None
