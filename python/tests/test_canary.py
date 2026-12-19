@@ -2,6 +2,7 @@
 release, how a probe's drift is classed, and the issue it files."""
 
 import json
+import sys
 
 import pytest
 
@@ -256,3 +257,17 @@ def test_a_changed_candidate_is_drift() -> None:
     )
     (d,) = canary.drift(old, new)
     assert (d["field"], d["class"]) == ("candidates[NULL].examples", "value-side")
+
+
+def test_the_range_rule_is_the_routes_rule_without_sverify(monkeypatch) -> None:
+    """The issue is filed where sverify is not installed (V20, V48), and the rule is routes'."""
+    from sverify import routes
+
+    probed = ["2.0.1", "2.1.0"]
+    for v in ("2.0.0", "2.0.1", "2.0.7", "2.1.4", "2.2.0", "3.0.0"):
+        assert canary.in_range(v, probed) == routes._in_range(v, probed), v
+    monkeypatch.setitem(sys.modules, "sverify", None)
+    monkeypatch.setitem(sys.modules, "sverify.routes", None)
+    assert "outside the package's range" in canary.body(
+        "duckdb", "2.1.0", {"probed": ["2.0.0"], "suite": {"exit": 1}}
+    )

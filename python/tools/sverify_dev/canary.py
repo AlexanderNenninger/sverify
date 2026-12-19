@@ -104,6 +104,17 @@ def is_release(version: str) -> bool:
     return re.fullmatch(r"\d+(\.\d+)*", version) is not None
 
 
+def in_range(version: str, versions: list[str]) -> bool:
+    """Whether `version` is in the range of a profile probed at `versions` (D70): a minor that
+    holds a probed version, at or above that minor's lowest probed patch. The rule of
+    `sverify.routes._in_range`, which the canary's jobs cannot import (no sverify installed);
+    `test_canary.py` holds the two equal."""
+    found = [_key(v)[:3] for v in versions]
+    mine = _key(version)[:3]
+    floors = [p for p in found if p[:2] == mine[:2]]
+    return bool(floors) and mine >= min(floors)
+
+
 def pypi_latest(package: str) -> str:
     """The latest final release of `package` on PyPI."""
     url = f"https://pypi.org/pypi/{package}/json"
@@ -349,12 +360,10 @@ def body(engine: str, version: str, results: Json) -> str:
     missing = [s for s, e in exits.items() if e is None]
     lines += ["", "## Verdict", ""]
     if value or failed or missing:
-        from sverify.routes import _in_range  # noqa: PLC0415 - the poll job has no sverify
-
         where = (
             "inside the package's range (D70), so users run on it today with a warning: this "
             "is a bug (K3)"
-            if _in_range(version, have)
+            if in_range(version, have)
             else "outside the package's range (D70), so users get a refusal until a new minor "
             "is probed"
         )
