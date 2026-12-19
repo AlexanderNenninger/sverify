@@ -5,12 +5,15 @@ value too, on Lean and on DuckDB running the written plan.
 A seeded, small differential: a plan the checker refuses, or one the reference raises on
 (D74 lets Ibis give a value there), is skipped. The expressions leave out D74 rows 1 and 2:
 no cast of a double or decimal to an integer (R9, D54), and `//` only of
-operands below 2⁵³ in magnitude (ruling 294). Row 3, a decimal `+`, `-` or `*` where Ibis
-on DuckDB raises (ruling 297), is the one skip of a case where the reference gives a value;
-any other raise of Ibis on DuckDB alone fails. Row 4, a cast to `timestamp(0)` or
-`timestamp(3)` (D61, ruling 421), is never generated: the expressions cast to no timestamp.
-Tests of their own cover `//` and the decimals at the edge, and `test_timestamp_precisions.py`
-row 4. The expressions build none of rows 5 to 10 (`test_ibis_d74_rows.py`)."""
+operands below 2⁵³ in magnitude (ruling 294). Two skips are of a case where the reference
+gives a value, each by its cause: row 3, a decimal `+`, `-` or `*` where Ibis on DuckDB
+raises (ruling 297), and row 11, an integer `+`, `-` or `*` that Ibis on DuckDB computes at
+its operands' width, below the type Ibis infers (ruling 465). Any other raise of Ibis on
+DuckDB alone fails. Row 4, a cast to `timestamp(0)` or `timestamp(3)` (D61, ruling 421), is
+never generated: the expressions cast to no timestamp. Tests of their own cover `//`, the
+decimals and the narrow integers at the edge, and `test_timestamp_precisions.py` row 4. The
+expressions build none of rows 5 to 10, 12 and 13 (`test_ibis_d74_rows.py`): no
+`epoch_seconds` and no `mean`."""
 
 import datetime as dt
 import json
@@ -72,6 +75,7 @@ def _table(rng: random.Random) -> pa.Table:
                 pa.date32(),
             ),
             "b": pa.array(pick([True, False], lambda: rng.random() < 0.5)),
+            "n": pa.array(pick([127, -128, 0, 1], lambda: rng.randint(-128, 127)), pa.int8()),
         }
     )
 
@@ -80,8 +84,8 @@ T = ibis.table(ibis.Schema.from_pyarrow(_table(random.Random(0)).schema), name="
 
 
 def _expr(rng: random.Random, ty: str, depth: int) -> Any:
-    col = {"int": T.i, "dbl": T.x, "dec": T.d, "str": T.s, "date": T.t, "bool": T.b}
-    if depth == 0 or rng.random() < 0.3:
+    col = {"int": T.i, "dbl": T.x, "dec": T.d, "str": T.s, "date": T.t, "bool": T.b, "i8": T.n}
+    if depth == 0 or ty == "i8" or rng.random() < 0.3:
         return col[ty]
 
     def a(t: str = ty) -> Any:
@@ -92,6 +96,9 @@ def _expr(rng: random.Random, ty: str, depth: int) -> Any:
             lambda: a() + a(),
             lambda: a() - a(),
             lambda: a() * 2,
+            lambda: a("i8") + a("i8"),
+            lambda: a("i8") - 100,
+            lambda: a("i8") * 2,
             lambda: (a() % 1000) // (a() % 7),
             lambda: a() % 3,
             lambda: -a(),
@@ -184,6 +191,22 @@ def _ruling_297(expr: Any, err: Exception) -> bool:
     return any(n.dtype.is_decimal() for n in arith) and any(m in str(err) for m in RULING_297)
 
 
+#: What DuckDB raises on an integer `+`, `-` or `*` computed at its operands' width
+#: (duckdb-coerce-int-literal-width).
+NARROW = re.compile(r"Overflow in (addition|subtraction|multiplication) of INT(8|16|32) ")
+
+
+def _ruling_465(expr: Any, err: Exception) -> bool:
+    """Whether `err` is D74 row 11's, raised by an expression with an integer `+`, `-` or
+    `*` whose operand is narrower than the type Ibis infers for it."""
+    arith = expr.op().find((ops.Add, ops.Subtract, ops.Multiply))
+    wider = any(
+        n.dtype.is_integer() and any(x.dtype.nbytes < n.dtype.nbytes for x in (n.left, n.right))
+        for n in arith
+    )
+    return wider and NARROW.search(str(err)) is not None
+
+
 def _rows(t: pa.Table) -> list[tuple]:
     return [tuple(r.values()) for r in t.to_pylist()]
 
@@ -235,6 +258,8 @@ def test_the_ibis_frontend_gives_ibis_on_duckdbs_values(seed):
     except (duckdb.Error, OverflowError, pa.ArrowInvalid) as err:
         if _ruling_297(expr, err):
             pytest.skip("Ibis on DuckDB raises on a decimal + - * (D74, ruling 297)")
+        if _ruling_465(expr, err):
+            pytest.skip("Ibis on DuckDB raises below its integer result type (D74, ruling 465)")
         pytest.fail(f"Ibis on DuckDB raises where the reference gives {lean}: {err}")
     assert _bag(lean) == _bag(want), ibis.to_sql(expr, dialect="duckdb")
     ran = _rows(duckdb_engine.run(written_plan(plan), {"t": data}))
