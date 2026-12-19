@@ -114,6 +114,20 @@ def test_a_contract_cannot_name_the_context(bad: dict[str, Any]) -> None:
         sv.verify("select id, now() as loaded_at from orders", **args)
 
 
+def test_an_ibis_input_cannot_take_the_contexts_name() -> None:
+    """#4352, M1: the report would leave out what the proof assumes of it."""
+    t = ibis.table({"a": "int64", "b": "int64"}, name="sverify_context")
+    with pytest.raises(ValueError, match="sverify_context is the name of the context"):
+        sv.verify(t.select(x=t.a // t.b))
+
+    @sv.transform()
+    def ratio(t):
+        return t.select(x=t.a // t.b)
+
+    with pytest.raises(ValueError, match="sverify_context is the name of the context"):
+        ratio(t)
+
+
 def test_a_run_binds_the_context_once_and_shows_it() -> None:
     """K5."""
     con = sv.connect()
