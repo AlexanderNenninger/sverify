@@ -519,13 +519,14 @@ class Sink:
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
         other = done is not None and bool(other_tables(done, contract, _snapshot_sources(view)))
+        foreign = self._foreign()
         if done is not None and done.plan == contract.plan and not other:
-            contract = _align(view, done, contract)
+            contract = _align(view, done, contract, kept=not foreign)
         if done is not None and (
             done.plan != contract.plan
             or done.conditions != contract.conditions
             or other
-            or self._foreign()
+            or foreign
             or view.context is not None
         ):
             # Another plan's rows, rows kept by other conditions (#3688),
@@ -906,7 +907,7 @@ def _same_contents(view: IncrementalView, done: Contract, contract: Contract) ->
     )
 
 
-def _align(view: IncrementalView, done: Contract, contract: Contract) -> Contract:
+def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: bool) -> Contract:
     """Number a source that cannot restore above the version `done`
     records, where `done` records other contents at a version not below
     this process's: two processes number their reads independently, so an
@@ -915,7 +916,9 @@ def _align(view: IncrementalView, done: Contract, contract: Contract) -> Contrac
     contract to write is then above `done`'s. Where `done` records the same
     contents at a higher version, the process takes that version, as
     `RefreshSnap.next`'s skip does (ruling 470, #4322); a lower one it keeps,
-    since the source's change log is numbered for every reader."""
+    since the source's change log is numbered for every reader. Where
+    another writer changed the rows since the record (not `kept`), there is
+    no skip: the process replaces them at its own version, as `next` does."""
     moved = False
     versions = view.pipeline.versions
     for t, src in _snapshot_sources(view).items():
@@ -924,7 +927,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract) -> Contrac
             continue
         digest = contract.digests.get(t)
         same = digest is not None and digest == done.digests.get(t)
-        if same and theirs == ours:
+        if same and (theirs == ours or not kept):
             continue
         st = src._state
         if st is None or st.version != ours or versions.get(t) != ours:
