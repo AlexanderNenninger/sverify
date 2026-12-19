@@ -47,7 +47,7 @@ def test_yaml_one_one_booleans_are_names_in_a_schema(tmp_path) -> None:
     path.write_text("off:\n  on: BIGINT\n  yes: VARCHAR\n  no: BIGINT\n  n: BIGINT\n")
     schema = read_schemas(path, "duckdb")
     assert list(schema) == ["off"]
-    assert list(schema["off"].names) == ["on", "yes", "no", "n"]
+    assert list(schema["off"]) == ["on", "yes", "no", "n"]
 
 
 def test_json_schema_file_and_the_json_document(tmp_path, capsys) -> None:
