@@ -630,21 +630,25 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         )
     for e in entries:
         (out / f"{e['name']}.html").write_text(table_page(e, names, args))
+        # The words of the check, less what it proves: the code's, not the rows'.
+        words = {k: v for k, v in (e["words"] or {}).items() if k != "guarantees"} or None
         (out / f"{e['name']}.json").write_text(
             json.dumps(
                 {
-                    k: e[k]
-                    for k in (
-                        "name",
-                        "title",
-                        "rows",
-                        "version",
-                        "updated",
-                        "schema",
-                        "contract",
-                        "words",
-                        "files",
-                    )
+                    **{
+                        k: e[k]
+                        for k in (
+                            "name",
+                            "title",
+                            "rows",
+                            "version",
+                            "updated",
+                            "schema",
+                            "contract",
+                            "files",
+                        )
+                    },
+                    "words": words,
                 },
                 indent=2,
             )
@@ -660,13 +664,11 @@ def cmd_catalog(args: argparse.Namespace) -> int:
 
 def table_page(e: dict[str, Any], names: list[str], args: argparse.Namespace) -> str:
     c = e["contract"] or {}
-    facts: list[str] = []
-    if e["words"]:
-        facts += [html.escape(g) for g in e["words"].get("guarantees", [])]
-    else:
-        facts += [f"no two rows share ({html.escape(', '.join(u))})" for u in c.get("unique", [])]
-        facts += [f"{html.escape(n)} is never NULL" for n in c.get("not_null", [])]
-        facts += [html.escape(s) for s in c.get("checks", {}).values()]
+    # What the stored rows meet is what their commit recorded. The check's
+    # words describe the code, which a refresh that failed never committed (#4317).
+    facts = [f"no two rows share ({html.escape(', '.join(u))})" for u in c.get("unique", [])]
+    facts += [f"{html.escape(n)} is never NULL" for n in c.get("not_null", [])]
+    facts += [html.escape(s) for s in c.get("checks", {}).values()]
     checks = [html.escape(x) for x in (e["words"] or {}).get("checks", [])]
     lineage = []
     for src, v in (c.get("sources") or {}).items():
