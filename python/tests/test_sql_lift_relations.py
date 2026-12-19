@@ -201,6 +201,8 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # The step past 9999-12-31 ends the series (#4351, L69).
+    "SELECT * FROM generate_series(DATE '9999-12-30', DATE '9999-12-31', INTERVAL 1 DAY)",
 ]
 
 
@@ -425,6 +427,8 @@ def test_sorts_put_nulls_last_unless_told():
             "SELECT customer, sum(amount) OVER () AS s FROM orders GROUP BY ALL",
             "GROUP BY ALL with a window function",
         ),
+        # Not an ordinal: DuckDB refuses it (#4351, L38).
+        ("SELECT id FROM orders ORDER BY 'abc'", "sorts by nothing"),
     ],
 )
 def test_refusals_say_what(query, message):

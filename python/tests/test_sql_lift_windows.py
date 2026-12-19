@@ -128,6 +128,21 @@ def test_the_reference_lift_is_checked_too(query):
                 "",
             )
         ),
+        # DuckDB refuses these (#4351, L39, L40).
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED FOLLOWING AND CURRENT ROW)"
+            " AS s FROM orders",
+            "start of UNBOUNDED FOLLOWING",
+        ),
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND UNBOUNDED PRECEDING)"
+            " AS s FROM orders",
+            "end of UNBOUNDED PRECEDING",
+        ),
+        (
+            "SELECT sum(id) OVER w AS s FROM orders WINDOW w AS (ORDER BY id), w AS (ORDER BY qty)",
+            "defined twice",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):
