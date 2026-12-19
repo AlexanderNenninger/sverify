@@ -158,6 +158,14 @@ def _common(*types: Any) -> Any:
             'convert one with .cast("timestamp(\'UTC\', 6)") or .cast("timestamp") ' + INSTANT_NOTE,
             construct="TIMESTAMP WITH TIME ZONE",
         )
+    # Ibis's precedence of a date and a timestamp, or of a decimal and a
+    # double, follows the operands' order; DuckDB, which runs Ibis's SQL,
+    # compares at the timestamp, or the floating type (#4340, #4341).
+    if stamps and any(t.is_date() for t in types):
+        return dt.highest_precedence(stamps)
+    floats = [t for t in types if t.is_floating()]
+    if floats and any(t.is_decimal() for t in types):
+        return dt.highest_precedence(floats)
     return dt.highest_precedence([t for t in types if not t.is_null()] or [dt.null])
 
 
@@ -267,7 +275,18 @@ def _branches(op: Any) -> list[Any]:
 @functools.cache
 def _exact(op: Any) -> Any:
     t = op.dtype
-    _common(*(b.dtype for b in _branches(op)))  # refuses an instant mixed with a timestamp
+    branches = _branches(op)
+    _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
+    mixed = any(b.dtype.is_timestamp() for b in branches)
+    if t.is_date() and mixed and not isinstance(op, ops.NullIf):
+        # Ibis types `ifelse(c, ts, d)` a date, and its SQL gives the
+        # timestamp, time of day and all (#4340).
+        raise Unsupported(
+            f"{op_label(type(op).__name__)} of a date and a timestamp is a date to Ibis "
+            'and a timestamp to its SQL; cast the timestamp with .cast("date"), or the '
+            'date with .cast("timestamp")',
+            construct=op_construct(op),
+        )
     if not t.is_decimal():
         return t
     match op:
