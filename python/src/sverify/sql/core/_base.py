@@ -4694,6 +4694,14 @@ def numbers_copies(w: Window) -> bool:
 _ORDER_FREE_FNS = frozenset({"count", "sum", "fsum", "avg", "iavg", "min", "max"})
 
 
+def picks_a_row(f: WinFn) -> bool:
+    """Does `f` return one row's value of its frame (`FIRST_VALUE`,
+    `LAST_VALUE`, `NTH_VALUE`, a window `first` or `last`)?"""
+    if f.fn == "agg":
+        return f.measure is not None and f.measure.fn in ("first", "last")
+    return f.fn in ("first_value", "last_value", "nth_value")
+
+
 def peer_dependent(f: WinFn) -> bool:
     """Does `f` read how a window orders its tied rows? Ranks, `CUME_DIST` and
     the order-free measures over the whole partition or a RANGE frame do not."""
@@ -6052,6 +6060,10 @@ class _Writer:
                 if f.frame == WHOLE and f.fn == "agg" and exact:
                     # The whole partition, in any order.
                     w = whole()
+                elif (self.stable or fixed) and f.frame.range and picks_a_row(f):
+                    # The node's arrangement is the ordinal's or the inner
+                    # number's, which a RANGE frame's keys alone don't follow.
+                    w = self.range_pick(f, partition, keys)
                 else:
                     w = self.framed(f.frame, partition, keys, peers, sort, ks, col)
                 if f.fn == "agg":
@@ -6114,6 +6126,33 @@ class _Writer:
             col = it.rpartition(" AS ")[2]
             top.append(outer.get(j, f"{b}.{col} AS {col}"))
         return self.select(top, d.subquery(self.select(inner, src), b))
+
+    def range_pick(self, f: WinFn, partition: list[str], keys: list[str]) -> str:
+        """`OVER (…)` of a function that returns one row's value over a RANGE
+        frame, in a node whose ties are arranged by `keys`, the ordinal's or
+        the inner number's (ruling 476). The RANGE frame orders by the sort
+        keys alone, so which tied row it picks would be the engine's, where
+        `ROW_NUMBER` beside it numbers by `keys`.
+        Its one exact form is written: FIRST_VALUE, NULLs kept, from UNBOUNDED
+        PRECEDING to CURRENT ROW or later, whose frame starts at the
+        partition's first row and is never empty, so ROWS from there to the
+        row itself, ordered with the ordinal, is the same. The rest is refused."""
+        fr = f.frame
+        first = f.fn == "first_value" or (
+            f.fn == "agg" and f.measure is not None and f.measure.fn == "first"
+            and f.measure.filter is None
+        )  # fmt: skip
+        reaches_row = fr.hi[0] in ("unbounded", "following") or fr.hi[1] == 0
+        if first and fr.lo[0] == "unbounded" and reaches_row:
+            spec = "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+            return self.d.over_frame(partition, keys, spec)
+        name = f.measure.fn if f.fn == "agg" and f.measure is not None else f.fn
+        raise WriterUnsupported(
+            f"{name} over a RANGE frame whose sort keys can tie, beside a function that "
+            'reads the order of the ties or under rows="sequence": the frame orders by '
+            "the keys alone, so the row it picks among ties is the engine's",
+            hint="use a ROWS frame, or sort by keys that are unique together",
+        )
 
     def framed(
         self,

@@ -510,3 +510,21 @@ def test_a_wide_union_all_is_a_balanced_tree_of_narrow_ones():
     flat = re.split(r"[()]", sql)
     assert max(part.count("UNION ALL") for part in flat) < SparkDialect.union_width
     assert d.union_all(*branches[:3]) == " UNION ALL ".join(branches[:3])
+
+
+@pytest.mark.parametrize("desc", [False, True], ids=["asc", "desc"])
+def test_a_running_first_value_over_tied_keys_is_the_reference(spark, desc):
+    """Spark too gives Lean's rows for FIRST_VALUE over a running RANGE frame
+    written over ROWS with the ordinal (#4492 Y19, ruling 476), over rows
+    whose order the plan holds (VALUES)."""
+    import copy
+
+    from sverify.ibis_substrait import to_substrait_json
+    from test_sql import RANGE_TIES, range_first
+
+    plan = inline_tables(
+        json.loads(to_substrait_json(range_first(desc))),
+        {"t": [list(r) for r in RANGE_TIES]},
+    )
+    got = sorted(tuple(r) for r in spark.sql(to_sql(plan, SPARK, rows="sequence")).collect())
+    assert got == sorted(tuple(r) for r in lean_values(json.dumps(copy.deepcopy(plan))))
