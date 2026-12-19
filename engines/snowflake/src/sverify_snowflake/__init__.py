@@ -170,9 +170,15 @@ def _dialect() -> Any:
 
 #: Snowflake's error for `raise_`'s guard, a failed cast that quotes the
 #: string (`sverify_snowflake.dialect`), within the first line of its text:
-#: the guard writes `sverify: <message>: <value>`. The value is data, so only
-#: the message is kept.
-_FIRED = re.compile(r"\A[^\n]{0,120}?\bvalue 'sverify: (?P<message>[^:\n']+): ")
+#: the guard writes `sverify: <message>: <value>`. Only the cast's own error
+#: counts, named by the type the guard casts to (NUMBER and FLOAT read as
+#: numeric), with no quote before it: another error that quotes the same text,
+#: such as one about a value or one quoting the SQL, is not a guard (#4605).
+#: The value is data, so only the message is kept.
+_FIRED = re.compile(
+    r"\A[^\n']{0,120}?\b(?:Numeric value|Boolean value|Date|Time|Timestamp) "
+    r"'sverify: (?P<message>[^:\n']+): "
+)
 
 
 def _fired_check(error: BaseException) -> str | None:
