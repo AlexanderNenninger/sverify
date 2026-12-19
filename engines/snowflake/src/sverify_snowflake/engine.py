@@ -83,7 +83,15 @@ def session_parameters(conn: Any, names: Any) -> dict[str, Any]:
     return out
 
 
+def _no_nanoseconds(t: pa.DataType) -> None:
+    """Refuse a naive nanosecond timestamp: the column and its literals hold
+    microseconds, so distinct values would collapse."""
+    if pa.types.is_timestamp(t) and t.unit == "ns":
+        raise TypeError(f"no Snowflake column type for {t} here: it holds microseconds")
+
+
 def sql_type(t: pa.DataType) -> str:
+    _no_nanoseconds(t)
     if pa.types.is_boolean(t):
         return "BOOLEAN"
     if pa.types.is_integer(t):
@@ -101,6 +109,7 @@ def sql_type(t: pa.DataType) -> str:
     if pa.types.is_time(t):
         return "TIME(9)"
     if pa.types.is_list(t) or pa.types.is_large_list(t):
+        _no_nanoseconds(t.value_type)
         return "ARRAY"
     raise TypeError(f"no Snowflake column type for {t} here")
 
@@ -121,6 +130,7 @@ def literal(v: Any, t: pa.DataType) -> str:
     if pa.types.is_string(t) or pa.types.is_large_string(t):
         return d.str_lit(v)
     if pa.types.is_timestamp(t):
+        _no_nanoseconds(t)
         return f"CAST('{v:%Y-%m-%d %H:%M:%S.%f}' AS TIMESTAMP_NTZ(6))"
     if pa.types.is_date(t):
         return f"CAST('{v:%Y-%m-%d}' AS DATE)"

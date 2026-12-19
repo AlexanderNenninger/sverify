@@ -155,3 +155,18 @@ def test_live_runs_agree_with_duckdb() -> None:
             differ.append(case.label)
     assert n > 100
     assert differ == []
+
+
+@pytest.mark.parametrize("t", [pa.timestamp("ns"), pa.list_(pa.timestamp("ns"))])
+def test_nanosecond_timestamps_are_refused_not_truncated(t: pa.DataType) -> None:
+    from sverify_snowflake.engine import sql_type
+
+    with pytest.raises(TypeError, match="microseconds"):
+        sql_type(t)
+
+
+def test_a_nanosecond_literal_is_refused() -> None:
+    from sverify_snowflake.engine import literal
+
+    with pytest.raises(TypeError, match="microseconds"):
+        literal(dt.datetime(2000, 1, 1), pa.timestamp("ns"))
