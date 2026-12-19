@@ -1033,6 +1033,11 @@ class BatchRefresh:
 #: The exit of an `AuditError` that only a bug explains: where to report it.
 _REPORT = "report it at https://github.com/AlexanderNenninger/sverify/issues/new"
 
+_DELTA = "$delta"
+"""The suffix of the table a refresh loads each input `t`'s change into,
+`t$delta`, as the checker's delta plans read it (`delta_plans`, `deltaName`
+in `frontend/Sverify/Frontend/Write.lean`). No table of a view may end in it."""
+
 
 class IncrementalView:
     """A query result kept up to date from table changes instead of recomputed.
@@ -1213,6 +1218,12 @@ class IncrementalView:
         # Publishing the view would replace the table it is computed from.
         if self.name in self.tables:
             raise ValueError(f"view name {self.name!r} is a table the view reads")
+        # A refresh would load another table's change over it (#4647).
+        if taken := [t for t in (*self.tables, self.name) if t.endswith(_DELTA)]:
+            raise ValueError(
+                f"table {taken[0]!r} ends in {_DELTA!r}, which sverify reserves for the "
+                "change of a table during a refresh: rename it"
+            )
         self.fallback: str | None = None
         """Why the view has no delta plans and is recomputed, if it is."""
         self.touched: _touched.Touched | None = None
@@ -1552,7 +1563,7 @@ class IncrementalView:
             return [_run(con, plan, self.engine, rows=self.lens_rows) for plan in plans]
         finally:
             for t in self.tables:
-                con.drop(t + "$delta")
+                con.drop(t + _DELTA)
 
     def _touched_change(
         self, deltas: Mapping[str, pa.Table], new_tables: Mapping[str, pa.Table | Native]
@@ -2004,7 +2015,7 @@ def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
     schema = pa.schema([*base, pa.field(WEIGHT, pa.int64())])
     if change is None:
         change = schema.empty_table()
-    put_table(con, t + "$delta", change.rename_columns(schema.names).cast(schema))
+    put_table(con, t + _DELTA, change.rename_columns(schema.names).cast(schema))
 
 
 class Pipeline:
