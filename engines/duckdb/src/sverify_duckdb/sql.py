@@ -124,6 +124,9 @@ DUCKDB_SQL = Surface(
     "DuckDB",
     DUCKDB,
     null_ordering="nulls_are_last",
+    # An offset past the key's type widens the bound to the offset's
+    # type (duckdb-range-offset-widens).
+    range_offset_widens=True,
     types=DuckDBType,
     catalog="memory",
     db="main",
