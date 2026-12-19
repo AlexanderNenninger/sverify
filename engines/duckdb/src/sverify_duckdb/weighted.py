@@ -13,14 +13,13 @@ table itself, so no value round-trips through DuckDB's types.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
-from sverify._weighted import fresh
 from sverify.engines import Native
 from sverify.profiles import WEIGHT
 from sverify_duckdb.scan import _q, attach
@@ -31,6 +30,16 @@ if TYPE_CHECKING:
 _ONE = "__sverify_one"
 _ROW = "__sverify_row"
 
+
+
+def fresh(base: str, taken: Iterable[str]) -> str:
+    """`base`, or `base` with a number added: a name for a temporary column that
+    none of `taken`, the user's columns beside it, has (#4322)."""
+    names = set(taken)
+    name, i = base, 1
+    while name in names:
+        name, i = f"{base}_{i}", i + 1
+    return name
 
 def _call(name: str, *args: object) -> Any:
     # `pyarrow.compute`'s functions are generated at import; `call_function` is typed.

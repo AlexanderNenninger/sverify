@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -49,16 +49,6 @@ def _is_in(values: Any, value_set: Any) -> Any:
 def _indices(n: int) -> pa.Array:
     ones = pa.repeat(pa.scalar(1, pa.int64()), n)
     return _call("subtract", _call("cumulative_sum", ones), 1)
-
-
-def fresh(base: str, taken: Iterable[str]) -> str:
-    """`base`, or `base` with a number added: a name for a temporary column that
-    none of `taken`, the user's columns beside it, has (#4322)."""
-    names = set(taken)
-    name, i = base, 1
-    while name in names:
-        name, i = f"{base}_{i}", i + 1
-    return name
 
 
 def weighted(rows: pa.Table, weight: int) -> pa.Table:
