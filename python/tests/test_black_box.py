@@ -461,7 +461,8 @@ def test_signbit_keeps_its_laws_on_random_data(vs):
 
 
 #: The formats each function runs on an integer, so its test checks the laws on them.
-RUNS = {"printf": {"%d", "%s", "a"}, "format": {"{}", "a"}}
+#: `printf("%s", x)` of an integer raises in DuckDB ("Invalid type specifier"), so it is no entry.
+RUNS = {"printf": {"%d", "a"}, "format": {"{}", "a"}}
 
 
 @settings(max_examples=40, deadline=None)
