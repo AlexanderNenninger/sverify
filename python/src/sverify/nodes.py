@@ -922,7 +922,11 @@ class _Stage:
         view = pipe.view(view_name, bound, resume=resume, engine=engine)
         report = node.report
         view.tie_free = report is not None and report._proved and report._tie_free
-        prunable = {t for t, src in pipe.sources.items() if isinstance(src, _TableSource)}
+        prunable = {
+            t
+            for t, src in pipe.sources.items()
+            if isinstance(src, _TableSource) and not _reads_whole(pipe, t)
+        }
         if implied is None and prunable:
             found = {t: p for t, p in _implied(pipe, bound).items() if t in prunable}
             if found:
@@ -946,6 +950,17 @@ class _Stage:
 # change with each version, so a predicate implied from them could be wrong
 # at the next refresh.
 _STABLE_FACTS = ("Delta constraint", "source filter")
+
+
+def _reads_whole(pipe: Pipeline, t: str) -> bool:
+    """Whether a precondition on `t` is decided on all its rows: a condition
+    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
+    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    from sverify.conditions import TableCondition
+
+    return pipe._quarantining(t) or any(
+        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
+    )
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
