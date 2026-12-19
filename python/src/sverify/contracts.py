@@ -2459,6 +2459,10 @@ def _checker_type(ty: Any, k: dict) -> Any:
             return dt.Timestamp(scale=6, nullable=ty.nullable)
         case "instant" if ty.is_timestamp():
             return dt.Timestamp(timezone="UTC", scale=6, nullable=ty.nullable)
+        case "float" if ty.is_decimal():
+            # A decimal with a double is a double, which Ibis declares as the
+            # decimal (ruling 467, M34). A float32 column keeps its type.
+            return dt.Float64(nullable=ty.nullable)
     return ty
 
 
@@ -2466,9 +2470,10 @@ def _checker_decimals(dtypes: dict[str, Any], kinds: Sequence[dict] | None) -> d
     """`dtypes` as the run returns them (`outputKinds`, from `Write.relKinds`
     and `Rel.outBits`): a decimal `AVG` or `SUM` and an integer's width differ
     from Ibis's (a computed integer is 64 bits, a passed-through column keeps its
-    declared width, a cast has the width it names), and a timestamp has
-    microseconds. A checker without the field, or with another number of
-    columns, leaves Ibis's types as they are."""
+    declared width, a cast has the width it names), a timestamp has
+    microseconds, and a decimal combined with a double is a double. A checker
+    without the field, or with another number of columns, leaves Ibis's types
+    as they are."""
     if kinds is None or len(kinds) != len(dtypes):
         return dtypes
     return {name: _checker_type(ty, k) for (name, ty), k in zip(dtypes.items(), kinds, strict=True)}
