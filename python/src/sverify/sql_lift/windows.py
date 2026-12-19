@@ -211,7 +211,7 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
                 raise SqlUnsupported(
                     f"a frame {'start' if start else 'end'} of UNBOUNDED {side or ''}".rstrip()
                     + " is not valid SQL",
-                    hint="start at UNBOUNDED PRECEDING, or end at UNBOUNDED FOLLOWING",
+                    hint="write UNBOUNDED PRECEDING as the start, or UNBOUNDED FOLLOWING as the end, instead",
                     construct="WINDOW FRAME",
                 )
             return {"unbounded": {}}
