@@ -1192,6 +1192,24 @@ def _observed(report: Report, observed: Lenses, ensures: Sequence[Condition]) ->
     return replace(report, ensures=checked, lenses=observed)
 
 
+def _spelled(name: str, cols: Collection[str]) -> str | None:
+    """The output column `name` resolves to, as DuckDB resolves a SQL name:
+    the column of that spelling, else the one column that differs only in
+    case; None where there is none or several (#4473)."""
+    if name in cols:
+        return name
+    folded = [c for c in cols if c.lower() == name.lower()]
+    return folded[0] if len(folded) == 1 else None
+
+
+def _read_positions(names: list[str], cols: list[str]) -> list[int] | None:
+    """The positions of the columns `names` reads among `cols`; None where a
+    name resolves to none, so the checker takes every column as read: a
+    dropped name freed a route from its restrictions on that column (#4473)."""
+    spelled = [_spelled(n, cols) for n in names]
+    return None if None in spelled else [cols.index(c) for c in spelled if c is not None]
+
+
 def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
     """The output columns `cond` reads; None where that is not known."""
     if isinstance(cond, _Unique | _RowsPer):
@@ -1214,7 +1232,11 @@ def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
             parsed = sqlglot.parse_one(cond, read=SQL_DIALECT)
         except sqlglot.errors.ParseError:
             return None
-        return [c.name for c in parsed.find_all(exp.Column)]
+        names = [c.name for c in parsed.find_all(exp.Column)]
+        if not columns:
+            return names
+        spelled = [_spelled(n, columns) for n in names]
+        return None if None in spelled else [c for c in spelled if c is not None]
     if not columns:
         return None
     try:
@@ -1834,15 +1856,13 @@ def _prove_once(
                 "approx": isinstance(c, _Approx),
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                else _read_positions(r, out_cols),
             }
             for c in ensures
         ],
         "table_reads": [
             {
-                "reads": None
-                if (r := _reads(c, {})) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                "reads": None if (r := _reads(c, {})) is None else _read_positions(r, out_cols),
                 "tolerant": isinstance(c, _observation.Tolerant),
             }
             for c in ensures
