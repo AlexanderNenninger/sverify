@@ -17,6 +17,7 @@ runs where it does not.
 
 import json
 import math
+import warnings
 
 import ibis
 import pyarrow as pa
@@ -211,3 +212,96 @@ def test_the_check_of_a_thousand_sites_is_a_balanced_tree():
     con = connect()
     put_table(con, "t", pa.table({"x": [1.0, -2.5]}))
     assert report.run(con, "duckdb").num_rows == 2
+
+
+def _over_a_limit(**kw) -> sv.Report:
+    """`x * 2.0` above a `LIMIT 1` without an order, and only `y` read (ruling 463
+    Q3, whose `x * x` also has a domain error): over `(1e308, 7)` and `(1.0, 5)`
+    the reference allows `[5]` only, while a check and a run that pick their rows
+    apart may pass on `1.0` and return 7."""
+    t = ibis.table({"x": "float64", "y": "int64"}, name="t")
+    inner = t.limit(1)
+    return sv.verify(inner.select(z=inner.x * 2.0, y=inner.y).select("y"), **kw)
+
+
+def test_the_assumed_check_over_open_rows_is_refused_where_the_runner_leaves_them_open(
+    monkeypatch,
+):
+    """The check speaks of the reference's choices (`assumedCheck_sound`): on a runner
+    whose rows are open (Spark's `rows="multiset"`), a check over a `LIMIT` is refused
+    with the margin check's rule, and warns under `on_inferred="warn"` (#4261)."""
+    from sverify import profiles
+    from sverify.errors import InferredWarning
+
+    if profiles.find("spark") is None:
+        pytest.skip("Spark is not installed")
+    r = _over_a_limit()
+    assert r.assumed and r._assumed_check is not None and not r.deterministic
+    assert r._assumed_choices() == ["a LIMIT"]
+    con = connect()
+    with pytest.raises(PreconditionError, match=r"each evaluate a LIMIT on spark.*reproducible="):
+        r._check_assumed(con, "spark")
+    monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+    r._on_inferred = "warn"
+    with pytest.warns(InferredWarning, match="the check may pass on rows the run does not keep"):
+        r._check_assumed(con, "spark")
+
+
+def _over_a_window(**kw) -> sv.Report:
+    """`LAG(x) * y` over an order by `k`, which may tie: the rows the site
+    evaluates are the same under every tie order, and only `LAG(x)` on tied rows
+    differs (ruling 463, amendment A)."""
+    t = ibis.table({"k": "int64", "x": "float64", "y": "float64"}, name="t")
+    w = t.x.lag().over(order_by="k")
+    return sv.verify(t.select("k", z=w * t.y), **kw)
+
+
+def test_the_assumed_check_over_a_window_warns_where_the_runner_leaves_ties_open(
+    monkeypatch,
+):
+    """A window over ties below a site is a stated limit, not a refusal: on a
+    runner with open rows the check runs and warns, naming the ways out; with
+    the order key declared unique the report is deterministic and nothing warns
+    (ruling 463, amendment A)."""
+    from sverify import profiles
+    from sverify.errors import InferredWarning
+
+    if profiles.find("spark") is None:
+        pytest.skip("Spark is not installed")
+    monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+    con = connect()
+    r = _over_a_window()
+    assert r.assumed and not r.deterministic
+    assert r._assumed_choices() == ["a window"]
+    with pytest.warns(InferredWarning, match="declare an order key unique"):
+        r._check_assumed(con, "spark")
+    unique = _over_a_window(requires={"t": [sv.unique("k")]})
+    assert unique.assumed and unique._assumed_choices() == []
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", InferredWarning)
+        unique._check_assumed(con, "spark")
+
+
+def test_the_assumed_check_over_a_limit_runs_where_the_runner_keeps_leans_order():
+    """DuckDB numbers the rows for both statements (`rows="sequence"`), so the check
+    and the run keep one row: the check refuses the batch whose kept row overflows."""
+    r = _over_a_limit(on_inferred="warn")
+    con = connect()
+    con.put("t", pa.table({"x": [1e308, 1.0], "y": [7, 5]}))
+    with pytest.raises(PreconditionError, match="breaks an assumed precondition"):
+        r.run(con, "duckdb")
+    con.put("t", pa.table({"x": [1.0, 1e308], "y": [5, 7]}))
+    assert r.run(con, "duckdb").to_pylist() == [{"y": 5}]
+
+
+def test_a_pick_is_an_open_choice():
+    """`ANY_VALUE`, `FIRST` and `LAST` pick from tied rows (`AggFn.pick`): the margin
+    and the assumed check read it as an open choice (ruling 463 X3)."""
+    from sverify.sql import parse_plan
+    from sverify.sql.core import open_choices
+
+    t = ibis.table({"g": "int64", "x": "float64"}, name="t")
+    r = sv.verify(t.group_by("g").aggregate(v=t.x.first()))
+    assert r.internal_plan is not None
+    root = parse_plan(json.loads(written_plan(r.internal_plan))).root
+    assert open_choices(root) == ["a pick (ANY_VALUE, FIRST or LAST)"]
