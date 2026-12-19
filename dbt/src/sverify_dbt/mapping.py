@@ -184,13 +184,38 @@ def _filtered(cond: str, where: str | None) -> str:
     return f"NOT coalesce(({where}), FALSE) OR ({cond})" if where else cond
 
 
-def _range(col: str, lo: Any, hi: Any, strict_lo: bool, strict_hi: bool) -> str | None:
+def _is_literal(v: Any) -> bool:
+    """`v`, a bound, is a number or a quoted string, which no row can make NULL."""
+    if isinstance(v, int | float):
+        return True
+    try:
+        tree = sg.parse_one(str(v), read=CONDITIONS)
+    except sg.errors.SqlglotError:
+        return False
+    return isinstance(tree.this if isinstance(tree, sg.exp.Neg) else tree, sg.exp.Literal)
+
+
+def _range(
+    col: str, lo: Any, hi: Any, strict_lo: bool, strict_hi: bool, *, together: bool = False
+) -> str | None:
+    """`col` within the bounds, as dbt's range tests pass it. They keep the
+    rows where no comparison is FALSE, so a NULL bound (a column of the row,
+    say) passes: each comparison reads `coalesce(…, TRUE)`, unless the bound
+    is a literal and only `col IS NULL` makes it UNKNOWN. With `together`,
+    dbt-expectations' range: one AND of the comparisons is tested, so a NULL
+    bound lets the row pass only when the other comparison is not FALSE."""
     parts = []
     if lo is not None:
         parts.append(f"{ident(col)} {'>' if strict_lo else '>='} {lo}")
     if hi is not None:
         parts.append(f"{ident(col)} {'<' if strict_hi else '<='} {hi}")
-    return _null_passes(col, " AND ".join(parts)) if parts else None
+    if not parts:
+        return None
+    if all(_is_literal(b) for b in (lo, hi) if b is not None):
+        return _null_passes(col, " AND ".join(parts))
+    if together:
+        return f"coalesce(({' AND '.join(parts)}), TRUE)"
+    return " AND ".join(f"coalesce(({p}), TRUE)" for p in parts)
 
 
 def test_conditions(
@@ -283,33 +308,67 @@ def _as_run(test: Test) -> tuple[Test, str | None]:
     return (test if kind == test.kind else dataclasses.replace(test, kind=kind)), None
 
 
+#: What dbt renders in a test's arguments besides Jinja's delimiters: a string
+#: that is one bare call of these functions (`values: ['var("ok")']`), and a
+#: comment (`add_rendered_test_kwargs`, dbt-core 1.12, #4525).
+_BARE_CALL = re.compile(r"\s*(env_var|ref|var|source|doc)\s*\(.+\)\s*")
+
+
+def _is_jinja(name: str, x: Any) -> bool:
+    """`x`, the value of argument `name`, is rendered by dbt. `relationships`
+    names its model as a bare `ref(...)` in `to`, which a mapping reads."""
+    return isinstance(x, str) and (
+        "{{" in x
+        or "{%" in x
+        or "{#" in x
+        or (name != "to" and _BARE_CALL.fullmatch(x) is not None)
+    )
+
+
 def _jinja_argument(test: Test) -> str | None:
     """The first argument of `test` written as Jinja: dbt keeps it unrendered
     in the manifest (`values: "{{ var('statuses') }}"`), so its text is not
     the value the test reads (#3699). `model` is always Jinja, and no
     mapping reads it."""
     for name, v in test.kwargs.items():
-        if name != "model" and any(
-            isinstance(x, str) and ("{{" in x or "{%" in x) for x in _as_list(v)
-        ):
+        if name != "model" and any(_is_jinja(name, x) for x in _as_list(v)):
             return f"{name} ({v!r})" if len(repr(v)) <= 40 else name
     return None
 
 
-def _in_values(col: str, kw: dict[str, Any], negate: bool) -> str | Mapped | None:
+def _in_values(
+    col: str, kw: dict[str, Any], negate: bool, nulls_pass: bool = True
+) -> str | Mapped | None:
     """`col` is (`negate`: is not) one of the values of an `accepted_values`
     test (`values`, or dbt-expectations' `value_set`); None with no values.
     A list that is no list is refused: dbt iterates a string character by
-    character (#3699)."""
+    character (#3699). With `nulls_pass` a NULL `col` passes, as in dbt's
+    `accepted_values`; dbt-expectations' `expect_column_values_to_be_in_set`
+    joins the column to the set, so a NULL fails it (#4523).
+
+    A NULL in an unquoted list (`quote: false`, value `NULL`) matches nothing.
+    `accepted_values` then never finds a row outside the list, since `x NOT
+    IN (…, NULL)` is not TRUE (#4524); a join and `not_accepted_values` just
+    drop it."""
     values = kw.get("values", kw.get("value_set"))
     if values is None:
         return None
     if not isinstance(values, list | tuple):
         return Mapped([], "its values are no list")
     quote = kw.get("quote", kw.get("quote_values", True))
-    items = ", ".join(literal(v, quote) for v in values)
+    items = [literal(v, quote) for v in values]
+    plain = [i for i in items if i.strip().upper() != "NULL"]
+    # With `accepted_values`, a NULL in the list is what lets every row pass.
+    keep = len(plain) < len(items) and not negate and nulls_pass
+    if not keep:
+        items = plain
+    if not items:
+        return None
     op = "NOT IN" if negate else "IN"
-    return _null_passes(col, f"{ident(col)} {op} ({items})") if values else None
+    cond = f"{ident(col)} {op} ({', '.join(items)})"
+    if keep:
+        return f"coalesce(({cond}), TRUE)"
+    return _null_passes(col, cond) if nulls_pass else cond
 
 
 def _test_conditions(
@@ -350,7 +409,7 @@ def _test_conditions(
         nulls_ignored = ns == "dbt_expectations" and ignore != "never"
         return _unique(test, tuple(cols), side, not_null, row_filter, nulls_ignored)
     elif base in ("accepted_values", "expect_column_values_to_be_in_set") and col:
-        made = _in_values(col, kw, negate=False)
+        made = _in_values(col, kw, negate=False, nulls_pass=base == "accepted_values")
         if isinstance(made, Mapped):
             return made
         cond = made
@@ -359,7 +418,7 @@ def _test_conditions(
         cond = _range(col, kw.get("min_value"), kw.get("max_value"), strict, strict)
     elif base == "expect_column_values_to_be_between" and col:
         strict = bool(kw.get("strictly", False))
-        cond = _range(col, kw.get("min_value"), kw.get("max_value"), strict, strict)
+        cond = _range(col, kw.get("min_value"), kw.get("max_value"), strict, strict, together=True)
     elif base == "expression_is_true":
         if ns == "dbt_expectations" and (
             _norm(str(kw.get("test_condition", "= true"))) != "=true" or kw.get("group_by_columns")

@@ -38,7 +38,7 @@ def conds(test: Test, side: str = "ensures", **kw) -> list:
         ),
         (
             t("dbt_expectations.expect_column_values_to_be_in_set", value_set=["x"]),
-            "c IS NULL OR (c IN ('x'))",
+            "c IN ('x')",
         ),
         (
             t("dbt_expectations.expect_column_values_to_not_be_in_set", value_set=["x"]),
@@ -427,6 +427,12 @@ def test_rewrite_keeps_an_inputs_column_aliases() -> None:
         (t("accepted_values", values="{{ var('statuses') }}"), "argument values"),
         (t("dbt_utils.not_accepted_values", values=["{{ var('x') }}"]), "argument values"),
         (t("dbt_utils.expression_is_true", None, expression="c > {{ var('lo') }}"), "Jinja"),
+        # dbt also renders a bare call of var, env_var, ref, source or doc,
+        # and comments (#4525).
+        (t("accepted_values", values=['var("ok")']), "argument values"),
+        (t("accepted_values", values=[" env_var('X') "]), "argument values"),
+        (t("dbt_utils.accepted_range", min_value="var('lo')"), "argument min_value"),
+        (t("accepted_values", values=["a{# b #}"]), "argument values"),
         # dbt iterates a string character by character.
         (t("accepted_values", values="paid"), "its values are no list"),
         (t("dbt_utils.not_accepted_values", values="paid"), "its values are no list"),
@@ -688,3 +694,79 @@ def test_dbts_default_thresholds_are_strict() -> None:
     assert _thresholds().strict and conds(_thresholds()) == ["c IS NOT NULL"]
     # Under severity warn, error_if is never compared.
     assert _thresholds(severity="warn", error_if="< 5").strict
+
+
+@pytest.mark.parametrize(
+    ("test", "expected"),
+    [
+        # The join of dbt-expectations' set test fails a NULL (#4523).
+        (t("dbt_expectations.expect_column_values_to_be_in_set", value_set=["x"]), "c IN ('x')"),
+        # A NULL in an unquoted list makes `NOT IN` never TRUE, so
+        # accepted_values passes every row (#4524); a join, and the
+        # negative tests, drop it.
+        (
+            t("accepted_values", values=["a", "NULL"], quote=False),
+            "coalesce((c IN (a, NULL)), TRUE)",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_in_set",
+                value_set=["a", "NULL"],
+                quote_values=False,
+            ),
+            "c IN (a)",
+        ),
+        (
+            t("dbt_utils.not_accepted_values", values=["a", "NULL"], quote=False),
+            "c IS NULL OR (c NOT IN (a))",
+        ),
+        # A bound that a row can make NULL: dbt keeps the rows where no
+        # comparison is FALSE (#4524).
+        (
+            t("dbt_utils.accepted_range", min_value="floor_amt", max_value="cap"),
+            "coalesce((c >= floor_amt), TRUE) AND coalesce((c <= cap), TRUE)",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_between",
+                min_value="floor_amt",
+                max_value=9,
+            ),
+            "coalesce((c >= floor_amt AND c <= 9), TRUE)",
+        ),
+        (t("dbt_utils.accepted_range", min_value="'a'"), "c IS NULL OR (c >= 'a')"),
+    ],
+)
+def test_a_condition_passes_what_dbts_failure_query_does_not_find(
+    test: Test, expected: str
+) -> None:
+    assert conds(test) == [expected]
+
+
+def test_the_conditions_agree_with_the_failure_queries_on_nulls() -> None:
+    """Each condition is TRUE or NULL exactly where the macro's query finds
+    no failing row, over every NULL pattern of the column and its bounds."""
+    duckdb = pytest.importorskip("duckdb")
+    con = duckdb.connect()
+    con.execute(
+        "create table r as select * from (values (1, 0, 5), (1, NULL, 5), (1, 0, NULL), "
+        "(1, NULL, NULL), (NULL, 0, 5), (9, 0, 5), (9, NULL, 5), (-1, NULL, 5)) v(c, lo, hi)"
+    )
+    cases = [
+        (
+            t("dbt_utils.accepted_range", min_value="lo", max_value="hi"),
+            "not c >= lo or not c <= hi",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_between",
+                min_value="lo",
+                max_value="hi",
+            ),
+            "not (1=1 and c >= lo and c <= hi)",
+        ),
+    ]
+    for test, failing in cases:
+        (cond,) = conds(test)
+        rows = lambda q: con.execute(f"select c, lo, hi from r where {q} order by all").fetchall()  # noqa: E731
+        assert rows(f"not coalesce({failing}, FALSE)") == rows(f"coalesce(({cond}), FALSE)")

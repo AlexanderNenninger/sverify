@@ -1585,3 +1585,29 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert not res.skippable
     assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
     assert "    2 nodes, such as model.tiny." in str(res)
+
+
+def test_a_bare_function_call_in_a_test_argument_is_rendered_by_dbt(make_project) -> None:
+    """dbt renders `var("ok")` in a test's arguments without braces, so the
+    test reads `paid`, not the text (#4525): it is not proved as written."""
+    root = make_project(
+        {
+            "dbt_project.yml": (
+                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\nvars: {ok: paid}\n"
+            ),
+            "models/m.sql": "select 'var(\"ok\")' as c\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - name: c
+                    data_tests:
+                      - accepted_values:
+                          arguments: {values: ['var("ok")']}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    (found,) = res.tests
+    assert found.status == "not_checked" and "is Jinja" in (found.why or "")
