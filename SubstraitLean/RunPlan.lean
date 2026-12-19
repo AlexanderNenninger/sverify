@@ -386,6 +386,9 @@ open Parse
 /-- Why the plan as written runs (`run_gate`). -/
 inductive RunGate where
   | profile | noRewrite | rows | issues | guardFree | near | closed | reads | functions
+  /-- The rewrite does not read back as itself from the writer's JSON
+  (`Write.writeReadBack`, #4260). -/
+  | written
   deriving DecidableEq, Repr
 
 def RunGate.name : RunGate → String
@@ -398,6 +401,7 @@ def RunGate.name : RunGate → String
   | .closed => "closed"
   | .reads => "reads"
   | .functions => "functions"
+  | .written => "written"
 
 namespace Request
 
@@ -552,8 +556,14 @@ def runPlanJson : Except String (List (String × Json)) :=
     let F := K.facts
     let W := K.windows R.cat
     -- Every sort key states its placement (`Rel.writeSorts`): the rows are `s`'s
-    -- (`Rel.eval_writeSorts`).
-    .ok [("run_plan", Write.writePlan (Write.planSchemas p) R.cat s.writeSorts p.names),
+    -- (`Rel.eval_writeSorts`). The engine runs the JSON, so it must read back as
+    -- the plan proved (#4260).
+    match Write.writeReadBack (Write.planSchemas p) R.cat s.writeSorts p.names with
+    | none => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
+        ("run_gate", RunGate.written.name), ("run_unchecked", .null),
+        ("run_exact_lowering", .null)]
+    | some j =>
+    .ok [("run_plan", j),
       ("run_rules", Lean.toJson (log.map (·.name))),
       ("run_gate", .null),
       ("run_unchecked", if s.looseSub then s.marksJson (s.marks R.cat A F W R.caps false) else .null),
@@ -605,24 +615,23 @@ def withoutEntries (ds : List PreEntry) : Request :=
     -- `pre` lists the precondition plans last first.
     pre := (R.pre.zipIdx.filter fun (_, k) => !gone (n - 1 - k)).map (·.1) }
 
-/-- The plan to run as the report writes it (`runPlanJson`'s `run_plan`), or
-none where a gate keeps the plan as written. -/
-def writtenRunPlan : Option Json :=
-  match R.transform, R.runPlanLogIn (memoKnowledge R.knowsTable R.know) with
-  | some p, .ok (s, _) => some (Write.writePlan (Write.planSchemas p) R.cat s.writeSorts p.names)
-  | _, _ => none
+/-- The plan to run (`Request.runPlanLogIn`'s), or none where a gate keeps the plan as
+written. -/
+def runPlan? : Option Rel :=
+  (R.runPlanLogIn (memoKnowledge R.knowsTable R.know)).toOption.map (·.1)
 
 /-- **The preconditions the plan to run reads** (#3603, ruling 322), as the
 positions in `ds` of the entries it keeps. Each entry is dropped in turn, in
-`ds`'s order, and one without which the plan to run is written the same stays
-dropped, so the rest suffice for the rewrite. An entry `ds` misnames (none)
-stays. The request is parsed once for every entry. -/
+`ds`'s order, and one without which the plan to run is the same stays dropped,
+so the rest suffice for the rewrite. An entry `ds` misnames (none) stays. The
+request is parsed once for every entry; the plans are compared as relations,
+none of them written (`runPlanJson` writes the one the report gives). -/
 def rewriteReads (ds : List (Option PreEntry)) : List Nat :=
-  let target := R.writtenRunPlan
+  let target := R.runPlan?
   let step := fun (acc : List PreEntry × List Nat) (x : Option PreEntry × Nat) =>
     match x.1 with
     | some e =>
-      if (R.withoutEntries (e :: acc.1)).writtenRunPlan == target then (e :: acc.1, acc.2)
+      if (R.withoutEntries (e :: acc.1)).runPlan? == target then (e :: acc.1, acc.2)
       else (acc.1, acc.2 ++ [x.2])
     | none => (acc.1, acc.2 ++ [x.2])
   (ds.zipIdx.foldl step ([], [])).2

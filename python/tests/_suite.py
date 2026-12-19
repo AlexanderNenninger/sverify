@@ -45,6 +45,7 @@ others go by a hash of the node id.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -324,11 +325,19 @@ def endpoint():
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
+            if server.poll() is not None:
+                pytest.fail(f"moto's server exited with {server.returncode}")
+            # Moto's own page, so that another listener on the port does not pass.
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
             try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
-                break
+                conn.request("GET", "/moto-api/")
+                if conn.getresponse().status == 200:
+                    break
             except OSError:
-                time.sleep(0.1)
+                pass
+            finally:
+                conn.close()
+            time.sleep(0.1)
         else:
             pytest.fail("moto's server did not start")
         yield url

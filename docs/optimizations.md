@@ -620,7 +620,9 @@ every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
   bound;
 - `closed`: the rewrite decomposes no measure the plan keeps whole;
 - `reads` and `functions`: the rewrite reads no option and calls no
-  function that the plan does not.
+  function that the plan does not;
+- `written`: the rewrite reads back as itself from the JSON an engine runs
+  (#4260).
 
 `Same` equates the portable profile's results and says nothing of where a plan
 raises. So a rule that drops a part of the plan that may raise keeps the
