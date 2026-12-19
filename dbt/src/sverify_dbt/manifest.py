@@ -79,6 +79,8 @@ class Relation:
         types for some of them type no table (#3720)."""
         if self.catalog:
             return dict(self.catalog)
+        if self.resource_type == "seed" and self.header is None:
+            return None  # the YAML may name some columns of the CSV only
         names = self._names()
         if not names or self.untyped():
             return None
@@ -313,7 +315,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             catalog=catalog.get(uid),
             source_name=n.get("source_name"),
             external=kind == "source" and bool((n.get("meta") or {}).get("external_location")),
-            path=n.get("original_file_path"),
+            path=_file(n, root, meta.get("project_name")),
             compiled_code=n.get("compiled_code"),
             language=n.get("language") or "sql",
             materialized=config.get("materialized"),
@@ -329,7 +331,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             contract=bool(contract),
             constraints=list(n.get("constraints") or []),
             version=n.get("version"),
-            header=_header(root, n) if kind == "seed" else None,
+            header=_header(root, n, meta.get("project_name")) if kind == "seed" else None,
         )
     # A generic test's macro dispatches to `<adapter>__test_<name>` or
     # `default__test_<name>`, which dbt looks for in the root project first.
@@ -426,9 +428,32 @@ def _tested(
     return depends[0] if len(depends) == 1 else None
 
 
-def _header(root: Path, n: dict[str, Any]) -> list[str] | None:
+def _file(n: dict[str, Any], root: Path, project: str | None) -> str | None:
+    """A node's file, relative to the project root. dbt gives the path
+    relative to the node's package, which lives in `dbt_packages/<package>/`
+    (or the project's `packages-install-path`) unless it is the project's
+    own (#4528)."""
+    path = n.get("original_file_path")
+    package = n.get("package_name")
+    if not path or not package or package == project:
+        return path
+    return (Path(_install_path(root)) / package / path).as_posix()
+
+
+def _install_path(root: Path) -> str:
+    import yaml
+
+    try:
+        data = yaml.safe_load((root / "dbt_project.yml").read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return "dbt_packages"
+    value = data.get("packages-install-path") if isinstance(data, dict) else None
+    return value if isinstance(value, str) else "dbt_packages"
+
+
+def _header(root: Path, n: dict[str, Any], project: str | None) -> list[str] | None:
     """A seed's columns, as its CSV's first line names them."""
-    path = root / (n.get("original_file_path") or "")
+    path = root / (_file(n, root, project) or "")
     if not path.is_file():
         return None
     delimiter = (n.get("config") or {}).get("delimiter") or ","
