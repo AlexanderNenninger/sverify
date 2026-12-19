@@ -925,8 +925,9 @@ def runtime(engine: Any) -> dict[str, str | None]:
     that package as `name==version`. A field is None where it is unknown.
 
     The engine version is the one the routes read (a session's, then
-    `Runtime.version`), and the distribution of a module it runs on only where
-    neither tells."""
+    `Runtime.version`), and the distribution of a module it runs on only for a
+    runtime with no `version`. One that cannot tell yet (Snowflake before its
+    first connection) leaves it unknown."""
     from sverify import _meta, routes
 
     plugin = find(engine)
@@ -939,7 +940,7 @@ def runtime(engine: Any) -> dict[str, str | None]:
     out["engine_version"] = routes.session_version(engine) or routes.installed_version(
         plugin.engine
     )
-    if out["engine_version"] is not None:
+    if out["engine_version"] is not None or (plugin.runtime and plugin.runtime.version):
         return out
     modules = plugin.runtime.modules if plugin.runtime is not None else ()
     for module in modules or (plugin.engine,):
