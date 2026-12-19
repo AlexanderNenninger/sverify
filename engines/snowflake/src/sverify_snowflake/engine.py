@@ -42,8 +42,13 @@ SESSION: Mapping[str, str] = {
 }
 
 
-#: A bare `undefined` between JSON tokens.
-_UNDEFINED = re.compile(r"(?<=[\[,:\s])undefined(?=\s*[,\]}])")
+#: A JSON string, or a bare `undefined` outside any string.
+_JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\bundefined\b')
+
+
+def _json_loads(text: str) -> Any:
+    """`json.loads` of Snowflake's text, whose `undefined` values are NULL."""
+    return json.loads(_JSON_TOKEN.sub(lambda m: "null" if m[0] == "undefined" else m[0], text))
 
 
 @functools.cache
@@ -176,7 +181,7 @@ def _arrow(cur: Any) -> pa.Table:
             t = pa.time64("us")
         elif kind in ("ARRAY", "VARIANT", "OBJECT"):
             # Snowflake differs here: the text is made JSON before parsing.
-            values = [None if v is None else json.loads(_UNDEFINED.sub("null", v)) for v in values]
+            values = [None if v is None else _json_loads(v) for v in values]
             t = pa.array(values).type if any(v is not None for v in values) else pa.null()
         else:
             raise TypeError(
