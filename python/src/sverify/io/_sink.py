@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, expanded, split, weighted
+from sverify._weighted import ChangeLog, after, expanded, split, weighted
 from sverify.incremental import Snapshot, SourceBatch, Stored, VersionedSource, first_line
 from sverify.io._common import (
     ConcurrentWriteError,
@@ -557,6 +557,8 @@ class Sink:
             # of a crashed one). Replace the rows (#963).
             self._written = None
         since = None if self._written is None else view.changes_since(self._written)
+        if since is None and view.retired_through is not None:
+            since = self._onto_retired(view)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -589,6 +591,23 @@ class Sink:
         self._synced = _state_key(contract)
         self._keep(view, contract, change)
         return out
+
+    def _onto_retired(self, view: IncrementalView) -> pa.Table:
+        """The change from the sink's rows in the open buckets to the state,
+        where the sink's rows must be replaced but the view retired buckets:
+        the state no longer holds them, and the sink keeps them (#4302)."""
+        spec, cutoff = view.retention, view.retired_through
+        assert spec is not None
+        source = self.source()
+        if source is None:
+            raise ValueError(
+                f"{self.location}: the sink must be rewritten, and {view.name} retired the "
+                f"buckets through {cutoff}, which only the sink holds and it cannot be read"
+            )
+        rows = source.snapshot(source.latest()).table
+        stored = after(rows.select(view.schema.names).cast(view.schema), spec.column, cutoff)
+        state = expanded(arrow_of(view.state)).cast(view.schema)
+        return arrow_of(view._merge(weighted(state, 1), weighted(stored, -1)))
 
     def _keep(self, view: IncrementalView, contract: Contract, change: SinkChange | None) -> None:
         """Hand the written state to the nodes reading the stored node, when
