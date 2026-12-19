@@ -552,7 +552,8 @@ def _arrivals_at(
     batch = pa.table(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
     )
-    return Pipeline._arrivals(pipe, {"t": batch})
+    # A stand-in with the attributes `_arrivals` reads, not a `Pipeline`.
+    return Pipeline._arrivals(pipe, {"t": batch})  # pyrefly: ignore[bad-argument-type]
 
 
 def test_a_batch_near_the_calendars_first_day_is_checked_without_raising():
