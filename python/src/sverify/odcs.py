@@ -673,10 +673,26 @@ _COUNT_SHAPE = "sverify reads SELECT COUNT(*) FROM {object} WHERE <rows that bre
 """The shape of the SQL rules `_Reader.sql` reads, for its unread reasons."""
 
 
+_STRING = re.compile(r"'(?:[^']|'')*'")
+"""A SQL string literal, its quotes doubled inside."""
+
+
+def _outside_strings(query: str, f: Callable[[str], str]) -> str:
+    """`query` with `f` applied to its text outside string literals: a
+    placeholder or the object's name inside a quoted value stays as written,
+    since it is data (#4354)."""
+    out, at = [], 0
+    for m in _STRING.finditer(query):
+        out += [f(query[at : m.start()]), m.group()]
+        at = m.end()
+    return "".join([*out, f(query[at:])])
+
+
 def _parse(query: str) -> sg.exp.Expr | None:
     """A SQL rule's query, `{object}` as a table; None where it does not parse."""
     try:
-        return sg.parse_one(query.replace("{object}", "__object__"), read=SQL_DIALECT)
+        text = _outside_strings(query, lambda t: t.replace("{object}", "__object__"))
+        return sg.parse_one(text, read=SQL_DIALECT)
     except sg.errors.ParseError:
         return None
 
@@ -828,20 +844,24 @@ class _Reader:
         return col is not None and bool(self.cols.get(col, {}).get("required"))
 
     def sql(self, column: str | None, rule: Mapping[str, Any]) -> None:
-        query = str(rule.get("query", ""))
-        if column is not None:
-            query = query.replace("{property}", _quote(column))
-        # The object by its own name, as ODCS's examples write it (#864).
-        # A quoted name matches with its case, a bare one without (DuckDB's).
-        query = re.sub(
-            rf"(\b(?i:FROM)\s+){re.escape(_quote(self.table))}(?=\s|;|$)", r"\1{object}", query
-        )
-        query = re.sub(
-            rf"(\bFROM\s+){re.escape(self.table)}(?=\s|;|$)",
-            r"\1{object}",
-            query,
-            flags=re.IGNORECASE,
-        )
+        def code(text: str) -> str:
+            if column is not None:
+                text = text.replace("{property}", _quote(column))
+            # The object by its own name, as ODCS's examples write it (#864).
+            # A quoted name matches with its case, a bare one without (DuckDB's).
+            text = re.sub(
+                rf"(\b(?i:FROM)\s+){re.escape(_quote(self.table))}(?=\s|;|$)",
+                r"\1{object}",
+                text,
+            )
+            return re.sub(
+                rf"(\bFROM\s+){re.escape(self.table)}(?=\s|;|$)",
+                r"\1{object}",
+                text,
+                flags=re.IGNORECASE,
+            )
+
+        query = _outside_strings(str(rule.get("query", "")), code)
         parsed = _parse(query)
         if (agg := _aggregate(parsed)) is not None:
             if agg.upper().startswith(("MAX(", "MIN(")):
@@ -1129,8 +1149,10 @@ def read(
         An `ODCSContract`.
 
     Raises:
-        ValueError: The document is no ODCS 3.x contract, or with `strict`,
-            some rule is unread.
+        ValueError: The document is no ODCS 3.x contract; it names a schema
+            object, or an object's property, twice; a `required`, `unique` or
+            `primaryKey` is not true or false; or, with `strict`, some rule is
+            unread.
     """
     doc = _load(source)
     if not isinstance(doc, dict) or doc.get("kind", "DataContract") != "DataContract":
@@ -1146,7 +1168,9 @@ def read(
     resolve = _resolver(doc)
     for obj in doc.get("schema") or []:
         name = obj.get("name")
-        props = {p["name"]: p for p in obj.get("properties") or [] if "name" in p}
+        if name in out.tables:
+            raise ValueError(f"the contract names two schema objects {name!r}")
+        props = _properties(name, obj)
         r = _Reader(name, props, resolve)
         pk = sorted(
             (p for p in props.values() if p.get("primaryKey")),
@@ -1172,6 +1196,29 @@ def read(
             stacklevel=2,
         )
     return out
+
+
+_FLAGS = ("required", "unique", "primaryKey")
+"""The properties' flags that make a condition, Booleans in ODCS's schema."""
+
+
+def _properties(table: str, obj: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Schema object `table`'s properties by name. Two properties of one name,
+    or a flag that is not a Boolean (`required: "false"`), raise: either
+    would make conditions the contract does not state (#4354)."""
+    props: dict[str, dict[str, Any]] = {}
+    for p in obj.get("properties") or []:
+        if "name" not in p:
+            continue
+        if p["name"] in props:
+            raise ValueError(f"schema object {table!r} names two properties {p['name']!r}")
+        for f in _FLAGS:
+            if f in p and not isinstance(p[f], bool):
+                raise ValueError(
+                    f"{table}.{p['name']}: {f} is {p[f]!r}; ODCS gives it as true or false"
+                )
+        props[p["name"]] = p
+    return props
 
 
 def _dedupe(conds: Sequence[Any]) -> list[Any]:

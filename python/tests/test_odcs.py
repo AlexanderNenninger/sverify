@@ -1085,3 +1085,51 @@ def test_export_writes_an_empty_unique_as_at_most_one_row():
     doc = valid(odcs.export(orders().pipe(total)))
     back = odcs.read(doc, strict=True).conditions()
     assert [x.n for x in back if isinstance(x, MaxRows)] == [1]
+
+
+def _object_doc(*objects: dict) -> dict:
+    return {
+        "apiVersion": "v3.0.2",
+        "kind": "DataContract",
+        "id": "x",
+        "version": "1",
+        "status": "active",
+        "schema": list(objects),
+    }
+
+
+def _int(name: str, **flags: object) -> dict:
+    return {"name": name, "logicalType": "integer", "physicalType": "BIGINT", **flags}
+
+
+@pytest.mark.parametrize(
+    ("objects", "match"),
+    [
+        (
+            [{"name": "t", "properties": [_int("a")]}, {"name": "t", "properties": [_int("b")]}],
+            "two schema objects 't'",
+        ),
+        ([{"name": "t", "properties": [_int("a", required=True), _int("a")]}], "two properties"),
+        ([{"name": "t", "properties": [_int("a", required="false")]}], "required is 'false'"),
+        ([{"name": "t", "properties": [_int("a", unique="false")]}], "unique is 'false'"),
+    ],
+)
+def test_names_given_twice_and_quoted_flags_raise(objects, match):
+    """The first object's schema with the last one's conditions, a property's
+    conditions dropped by its namesake, or `"false"` read as true would state
+    conditions the contract does not (#4354)."""
+    with pytest.raises(ValueError, match=match):
+        odcs.read(_object_doc(*objects))
+
+
+def test_a_placeholder_inside_a_string_value_stays_as_written():
+    """`{object}` and `{property}` stand for names in the query's code, not in
+    a quoted value (#4354)."""
+    rule = {
+        "type": "sql",
+        "query": "SELECT COUNT(*) FROM {object} WHERE {property} = 'x{object}{property}'",
+        "mustBe": 0,
+    }
+    prop = {"name": "s", "logicalType": "string", "physicalType": "VARCHAR", "quality": [rule]}
+    c = odcs.read(_object_doc({"name": "t", "properties": [prop]}), strict=True)
+    assert c.conditions() == ["""NOT COALESCE(("s" = 'x{object}{property}'), FALSE)"""]
