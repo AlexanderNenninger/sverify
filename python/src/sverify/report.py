@@ -2379,8 +2379,21 @@ class Report:
 
     def _assumed_choices(self) -> list[str]:
         """The open choices (`open_choices`) of the assumed check's plan, in
-        words and sorted; none for a deterministic report: its choices give one
-        result."""
+        words and sorted; none for a deterministic report.
+
+        A deterministic report has one result at the class level it observes:
+        every choice on which no assumed issue occurs gives it, so a check that
+        passes on one such choice backs the run's result, whichever choice the
+        run takes (ruling 480, amendment B). (`_exact` would not do better: an
+        exactly determined result still leaves open which rows reach a site, as
+        `ORDER BY k LIMIT 1` does.) That needs one choice free of issues at
+        every site. On a runner whose rows are open, each site of the check
+        reads its own copy of the rows below it (`crossTree` of
+        `Site.verdict`) and may choose for itself, so at two or more such sites
+        a pass may rest on choices no single run takes. That case is a stated
+        limit here: `open_choices` reads a `LIMIT` as open even over a unique
+        key, so it cannot tell which sites are open, and the checker decides it
+        (#4641, slice 5)."""
         from sverify.sql import parse_plan
         from sverify.sql.core import open_choices
 

@@ -415,3 +415,23 @@ def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_row_choice(
         except PreconditionError:
             continue
         assert got == [5]
+
+
+def test_a_determined_report_over_a_limit_keeps_no_choice(monkeypatch):
+    """`ORDER BY y LIMIT 1` over a unique `y`, an unused `x * 2.0`, and `y`
+    returned: the report is determined, so its one result is what every choice
+    free of the issue gives. No refusal on an open-rows runner and no numbering
+    kept (ruling 480, amendment B, E1)."""
+    from sverify import profiles
+
+    t = ibis.table({"x": "float64", "y": "int64"}, name="t")
+    inner = t.order_by("y").limit(1)
+    r = sv.verify(
+        inner.select(z=inner.x * 2.0, y=inner.y).select("y"), requires={"t": [sv.unique("y")]}
+    )
+    assert r.assumed and r.deterministic
+    assert r._assumed_choices() == []
+    assert r._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
+    if profiles.find("spark") is not None:
+        monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+        r._check_assumed(connect(), "spark")

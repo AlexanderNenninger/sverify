@@ -375,7 +375,15 @@ Sverify's words claim no more than these theorems give
     [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261),
     [#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). On an
     engine that numbers the rows to keep the reference's order, the run keeps
-    the numbering there, so the check and the run take the same rows. A window
+    the numbering there, so the check and the run take the same rows. A plan
+    whose result is determined is exempt: every choice free of the issue gives
+    its one result. That holds where at most one site of the check reads open
+    rows. At two or more such sites on an engine whose rows are open, each
+    site's rows may be chosen apart, so a passing check need not rest on one
+    choice free of issues. No report sverify counts as determined has been
+    found that shows this, and the limit stands until the checker decides it
+    (ruling 480, amendments B and C;
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
     over ties whose value is only a value leaves the rows a site evaluates the
     same under every tie order, so there the run warns: the limit is a value
     nothing reads that overflows under one tie order alone (ruling 463,
