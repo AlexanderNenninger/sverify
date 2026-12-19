@@ -77,13 +77,36 @@ def _logical(name: str, kind: type) -> Callable[[Exprs, Any], Json]:
     return go
 
 
+def _int_width(left: Any, right: Any) -> Any:
+    """The type DuckDB computes integer arithmetic in: the operands' common
+    type, where an integer literal takes the other operand's type if its
+    value fits and is an INTEGER or a BIGINT otherwise
+    (`duckdb-coerce-int-literal-width`). Ibis types `int8 + int8` an
+    `int16`, while its SQL raises past 127 (#4342)."""
+
+    def own(op: Any, other: Any) -> Any:
+        if not isinstance(op, ops.Literal) or isinstance(other, ops.Literal):
+            return exact(op)
+        to = exact(other)
+        if to.is_integer() and to.bounds.lower <= op.value <= to.bounds.upper:
+            return to
+        return dt.int32 if dt.int32.bounds.lower <= op.value <= dt.int32.bounds.upper else dt.int64
+
+    return _common(own(left, right), own(right, left))
+
+
 def _arith(name: str) -> Callable[[Exprs, Any], Json]:
     """Ibis computes in the operation's type: cast the operands to it. The
-    model computes decimals at their exact scales itself."""
+    model computes decimals at their exact scales itself, and integers at
+    DuckDB's width (`_int_width`), cast to the operation's type after."""
 
     def rule(x: Exprs, op: Any) -> Json:
         if exact(op).is_decimal():
             return call(name, [x.operand(op.left), x.operand(op.right)])
+        if exact(op).is_integer() and exact(op.left).is_integer() and exact(op.right).is_integer():
+            w = _int_width(op.left, op.right)
+            e = call(name, [x(op.left, w), x(op.right, w)])
+            return e if same_type(w, exact(op)) else cast_json(e, exact(op))
         return call(name, [x(op.left, exact(op)), x(op.right, exact(op))])
 
     return rule
@@ -191,6 +214,15 @@ def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _clip(x: Exprs, op: Any) -> Json:
+    for bound in (op.lower, op.upper):
+        if bound is not None and not same_type(_common(exact(op.arg), exact(bound)), exact(op.arg)):
+            # Ibis types the result as the column, and its SQL computes
+            # `LEAST(1.9, i)` in the wider type (#4344).
+            raise Unsupported(
+                f"clip() of a {exact(op.arg)} column to a {exact(bound)} bound is not "
+                "supported; cast the column to the bound's type, or the bound to the column's",
+                construct="function clip",
+            )
     arg = x(op.arg, op.dtype)
     if op.upper is not None:
         arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, op.dtype), arg]))
@@ -199,6 +231,15 @@ def _clip(x: Exprs, op: Any) -> Json:
             [(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, op.dtype), arg])
         )
     return arg
+
+
+def _nullif(x: Exprs, op: Any) -> Json:
+    """DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`: it
+    compares at the common type and returns `a` itself (#4343)."""
+    if same_type(exact(op.arg), exact(op.null_if_expr)):
+        return call("nullif", [x(op.arg), x(op.null_if_expr)])
+    same = x(ops.Equals(op.arg, op.null_if_expr))
+    return if_then([(same, literal(None, exact(op)))], x(op.arg))
 
 
 def _between(x: Exprs, op: Any) -> Json:
@@ -358,9 +399,7 @@ register(
         ops.Coalesce: _variadic("coalesce"),
         ops.Greatest: _variadic("greatest"),
         ops.Least: _variadic("least"),
-        ops.NullIf: lambda x, op: call(
-            "nullif", [x(op.arg, exact(op)), x(op.null_if_expr, exact(op))]
-        ),
+        ops.NullIf: _nullif,
         ops.Clip: _clip,
         ops.IsNan: _is_nan,
         # Elementary functions of doubles (an integer argument is converted) and
