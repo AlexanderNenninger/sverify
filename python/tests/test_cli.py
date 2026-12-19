@@ -430,8 +430,57 @@ def test_refresh_runs_a_node(tmp_path, capsys):
     [node] = doc["nodes"]
     assert node["node"] == "paid"
     assert node["write"]["inserts"] == 2
+    assert node["credentials"] == []  # #4323 K53: listed, here none
     code, out = run(capsys, "refresh", f"{path}:stored", "--timeout", "0.000001")
     assert code == 5 and "budget exceeded" in out
+
+
+def test_a_failed_refresh_reports_the_nodes_it_wrote_first(tmp_path, capsys):
+    """#4323 K45: an upstream node's write stays, so the error's JSON lists it."""
+    first, second = tmp_path / "lake" / "paid", tmp_path / "lake" / "joined"
+    body = (
+        PROVED
+        + f"""
+stored = p.write(DeltaSink({str(first)!r}))
+bad = StaticSource(pa.table({{"id": [1, 1]}}), name="bad")
+
+
+@sv.transform(requires={{"bad": [sv.unique("id")]}})
+def joined(paid, bad):
+    return paid.semi_join(bad, "id")
+
+
+out = stored.pipe(joined, bad=bad).write(DeltaSink({str(second)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:out")
+    assert code != 0 and doc["error"] is not None, doc
+    assert [n["node"] for n in doc["nodes"]] == ["paid"]
+    assert doc["nodes"][0]["write"]["inserts"] == 2
+
+
+def test_a_source_errors_message_stays_out_of_the_refresh_json(tmp_path, capsys):
+    """#4323 K48: without --examples, a source's own exception shows its
+    type alone, since its message may quote the data."""
+    body = """
+class Leaky(Exception):
+    pass
+
+
+class Broken(StaticSource):
+    def snapshot(self, version=None):
+        raise Leaky("customer alice@example.com owes 42")
+
+
+broken = Broken(pa.table({"id": [1]}), name="broken")
+p = broken.pipe(sv.transform()(lambda broken: broken))
+"""
+    path = write(tmp_path, body)
+    code, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert code != 0 and doc["error"]["type"] == "Leaky"
+    assert "alice" not in json.dumps(doc)
+    code, doc = run_json(capsys, "refresh", f"{path}:p", "--examples")
+    assert "alice@example.com" in doc["error"]["message"]
 
 
 def test_refresh_refuses_an_unproved_node(tmp_path, capsys):
