@@ -470,10 +470,8 @@ class DuckDBDialect(Dialect):
         # `⌈n·q'⌉ - 1` is `m` for `n <= 10^14` (the decimal is read exactly,
         # `duckdb-quantile-cont-interpolation`). Past that count it raises.
         # Between -inf and +inf the interpolation is NaN, which no operation
-        # creates (#561): raise where it is NaN and no value is (NaN sorts
-        # above every number, so `MAX` is NaN exactly then). In the band the
-        # same cases are the neighbours `s[k] = -inf`, `s[k + 1] = +inf` at a
-        # fractional position, counted below.
+        # creates (#561): raise where it is NaN and no value is, or where
+        # those are the position's neighbours.
         if not cont:
             return f"quantile_disc({v}, {q})"
         qc = f"quantile_cont({v}, {q})"
@@ -486,9 +484,21 @@ class DuckDBDialect(Dialect):
             first = f"({n1} * {num} < {den})"
             value = self.case_when(first, f"LEAST({value}, ({self.second_smallest(v)}))", value)
         fail = self.raise_("domain error", f"MIN({v})", "float", "domain")
+        rest = f"({n1} * {num} % {den})"
+        # The neighbours of the position, `s[k] = -inf` and `s[k + 1] = +inf`
+        # at a fractional position (`quantileOpposite`), counted: a NaN
+        # elsewhere in the group does not explain the NaN between them
+        # (#4492, Y13).
+        k = f"({n1} * {num} // {den})"
+        inf = "CAST('inf' AS DOUBLE)"
+        opposite = (
+            f"({rest} <> 0 AND COUNT(*) FILTER (WHERE {v} = -{inf}) = {k} + 1"
+            f" AND COUNT(*) FILTER (WHERE {v} < {inf}) = {k} + 1"
+            f" AND COUNT(*) FILTER (WHERE {v} = {inf}) > 0)"
+        )
         if self.guards:
             made = f"({self.is_nan(qc)} AND NOT {self.is_nan(f'MAX({v})')})"
-            value = self.case_when(made, fail, value)
+            value = self.case_when(f"({made} OR {opposite})", fail, value)
         if dyadic:
             return value
         scale = next(s for s in range(1000) if (frac * 10**s).denominator == 1)
@@ -500,15 +510,7 @@ class DuckDBDialect(Dialect):
         shifted = frac + (Fraction(1, 10**15) if 2 * num < den else -Fraction(1, 10**15))
         digits = max(scale, 15)
         disc = f"quantile_disc({v}, 0.{int(shifted * 10**digits):0{digits}d})"
-        rest = f"({n1} * {num} % {den})"
         if self.guards:
-            k = f"({n1} * {num} // {den})"
-            inf = "CAST('inf' AS DOUBLE)"
-            opposite = (
-                f"({rest} <> 0 AND COUNT(*) FILTER (WHERE {v} = -{inf}) = {k} + 1"
-                f" AND COUNT(*) FILTER (WHERE {v} < {inf}) = {k} + 1"
-                f" AND COUNT(*) FILTER (WHERE {v} = {inf}) > 0)"
-            )
             disc = self.case_when(opposite, fail, disc)
         band = f"(LEAST({rest}, {den} - {rest}) <= {n1} * {den} // {2**51})"
         value = self.case_when(band, disc, value)
