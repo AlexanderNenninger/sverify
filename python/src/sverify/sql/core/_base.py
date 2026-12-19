@@ -3650,7 +3650,8 @@ class _Parser:
         it matched (`NativeAsof.bound`), the form `AsofSite.tolerated` states
         and `Rel.tolerateSites_refines` proves (#3833). It does so where the
         checker reads the site as the builder's ranking with the bound and the
-        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), and
+        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), in a
+        plan whose every measure an order allows (`closed`, #4265), and
         only for a plan in which the checker finds no runtime error
         (`Dialect.issue_free`, or a run without checks, `Dialect.guards` off),
         so that nothing in that form can raise (ruling 424, amendments E, G
@@ -3684,6 +3685,14 @@ class _Parser:
                     d,
                     "its tolerance is written natively only for `sverify.asof_join`'s ranking "
                     "with the bound and the `on` column numbers of one kind",
+                )
+            if not site.get("closed"):
+                raise WriterUnsupported(
+                    f"asof_join is not written for {d.name}: its tolerance is written natively "
+                    "only in a plan whose every aggregate an order of its rows decides, which a "
+                    "quantile is not (#4265)",
+                    hint="run the plan on DuckDB, or compute the quantile from the joined rows "
+                    "in a separate plan",
                 )
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
             key = k < len(shape.keys)

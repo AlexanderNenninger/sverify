@@ -575,7 +575,16 @@ def _rule_ids(names: Sequence[str]) -> list[str]:
 #: of `Request.runPlanIn` that failed, by `RunGate.name` in
 #: `SubstraitLean/RunPlan.lean`. `tests/test_run_plan.py` checks the two agree.
 RewriteGate = Literal[
-    "profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions"
+    "profile",
+    "no_rewrite",
+    "rows",
+    "issues",
+    "guard_free",
+    "near",
+    "closed",
+    "reads",
+    "functions",
+    "written",
 ]
 
 #: Why a run took the plan as written where the checker gave a rewrite
@@ -604,7 +613,8 @@ class Rewrites:
     gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
-    `"closed"`, `"reads"` or `"functions"`), or None where it gave one."""
+    `"closed"`, `"reads"`, `"functions"` or `"written"`), or None where it gave
+    one."""
     runs: Mapping[str, RewriteRunReason]
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
