@@ -1576,6 +1576,10 @@ def _table_condition_json(c: Any) -> Json:
             if isinstance(v, timedelta)
             else list(v)
             if isinstance(v, tuple)
+            # A Struct holds a number as a double: a count past 2**53 goes as
+            # its digits, which `_table_condition` reads back exactly (#4354).
+            else str(v)
+            if isinstance(v, int) and abs(v) > 2**53
             else v
         )
     return {"class": type(c).__name__, "fields": fields}
@@ -1595,8 +1599,18 @@ def _table_condition(j: Mapping[str, Any]) -> Any:
         if k in fields:
             fields[k] = tuple(fields[k])
     if "n" in fields:
-        fields["n"] = int(fields["n"])
+        fields["n"] = _count(fields["n"])
     return getattr(conditions, cls)(**fields)
+
+
+def _count(v: Any) -> int:
+    """A table condition's count as the manifest holds it: a whole double, or
+    the digits of one past 2**53."""
+    if isinstance(v, str) and v.lstrip("-").isdigit():
+        return int(v)
+    if isinstance(v, int | float) and not isinstance(v, bool) and float(v).is_integer():
+        return int(v)
+    raise ValueError(f"a table condition's count is {v!r}, not a whole number")
 
 
 def _condition(plan: Json, name: str | None = None) -> Json:
@@ -1814,10 +1828,13 @@ def _manifest(m: Mapping[str, Any]) -> Json:
         ValueError: The manifest's format is newer than this version reads.
     """
     fmt = m.get("format", 1)
-    if not isinstance(fmt, int | float) or fmt > FORMAT:
+    # A Struct holds the number as a double; a format is a whole number ≥ 1.
+    if isinstance(fmt, bool) or not isinstance(fmt, int | float) or not float(fmt).is_integer():
+        raise ValueError(f"the plan's sverify contract has format {fmt!r}, not a format number")
+    if fmt < 1 or fmt > FORMAT:
         raise ValueError(
             f"the plan's sverify contract has format {fmt!r}, and this version of sverify "
-            f"reads format {FORMAT} or older: upgrade sverify"
+            f"reads formats 1 to {FORMAT}" + (": upgrade sverify" if fmt > FORMAT else "")
         )
     out = dict(m)
     if fmt < FORMAT:
@@ -1890,8 +1907,9 @@ def _floats_component(components: Mapping[str, Any]) -> Any:
     try:
         fields = ast.literal_eval(v)
         return Within(fields.get("abs"), fields.get("rel"), fields.get("ulps"))
-    except (ValueError, SyntaxError, AttributeError, TypeError):
-        return "plan"
+    except (ValueError, SyntaxError, AttributeError, TypeError) as e:
+        # Never the plan's own bound in its place, which may be looser (#4354).
+        raise ValueError(f"the manifest's float tolerance {v!r} is malformed: {e}") from e
 
 
 def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:

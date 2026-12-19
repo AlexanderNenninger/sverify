@@ -1193,3 +1193,41 @@ def test_an_open_measure_stays_open_on_the_import(
         ]
         assert again.facts == {}
         assert again._no_facts is not None and again._no_facts.startswith("no column facts")
+
+
+def test_a_count_past_2_53_survives_the_manifest() -> None:
+    """A Struct holds numbers as doubles; `max_rows(2**53 + 1)` reads back as
+    itself, not 2**53 (#4354)."""
+    from google.protobuf import struct_pb2
+
+    from sverify.conditions import MaxRows
+    from sverify.substrait_export import _table_condition, _table_condition_json
+
+    n = 2**53 + 1
+    s = struct_pb2.Struct()
+    s.update(_table_condition_json(MaxRows(n)))
+    from google.protobuf import json_format
+
+    assert _table_condition(json_format.MessageToDict(s)) == MaxRows(n)
+    assert _table_condition({"class": "MaxRows", "fields": {"n": 5.0}}) == MaxRows(5)
+    with pytest.raises(ValueError, match="whole number"):
+        _table_condition({"class": "MaxRows", "fields": {"n": 5.5}})
+
+
+@pytest.mark.parametrize("fmt", [True, 0, -1.0, 1.5, "1"])
+def test_a_manifest_of_no_format_number_raises(fmt: object) -> None:
+    from sverify.substrait_export import _manifest
+
+    with pytest.raises(ValueError, match="format"):
+        _manifest({"format": fmt})
+
+
+def test_a_malformed_float_tolerance_raises() -> None:
+    """Never the plan's own bound in its place (#4354)."""
+    from sverify.observation import Within
+    from sverify.substrait_export import _floats_component
+
+    assert _floats_component({"floats": "{'abs': 0.5}"}) == Within(0.5)
+    for bad in ("{'abs': -1}", "not python", "[1, 2]", "{'ulps': 1.5}"):
+        with pytest.raises(ValueError, match="float tolerance"):
+            _floats_component({"floats": bad})

@@ -579,12 +579,15 @@ class Contract:
             The contract.
 
         Raises:
-            ValueError: The record's `format` is newer than this version
-                reads. A record of an earlier format reads as this one.
+            ValueError: The record's `format` is no whole number ≥ 1, or is
+                newer than this version reads. A record of an earlier format
+                reads as this one.
         """
         data = json.loads(text)
         fmt = data.get("format", 1)
-        if not isinstance(fmt, int) or fmt > CONTRACT_FORMAT:
+        if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt < 1:
+            raise ValueError(f"the sink's contract record has format {fmt!r}, not a format number")
+        if fmt > CONTRACT_FORMAT:
             raise ValueError(
                 f"the sink's contract record has format {fmt!r}, and this version of "
                 f"sverify reads format {CONTRACT_FORMAT} or older: upgrade sverify"

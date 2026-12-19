@@ -721,3 +721,11 @@ def test_the_lineage_facet_keeps_its_keys(tmp_path: Path) -> None:
     assert "kind" in old["route"] and now["route"]["taken"] == old["route"]["kind"]
     renamed = {("route", "taken") if p == ("route", "kind") else p for p in _paths(old)}
     assert renamed <= _paths(now)
+
+
+@pytest.mark.parametrize("fmt", [True, 0, -1, "2"])
+def test_a_sink_contract_of_no_format_number_raises(fmt: object) -> None:
+    """`true`, a format ≤ 0 and a string are no format this or any version
+    wrote (#4354)."""
+    with pytest.raises(ValueError, match="not a format number"):
+        Contract.from_json(json.dumps({"format": fmt}))

@@ -413,3 +413,16 @@ def test_the_ascii_level_hides_every_case_mapping_difference() -> None:
             if len({string_key("ascii", v) for v in values}) > 1:
                 odd.add(f"{c:04X}")
         assert odd == _ASCII_KEY_EXCEPTIONS[d], (d, sorted(odd))
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [{"abs": True}, {"rel": False}, {"ulps": True}, {"ulps": 1.5}, {"ulps": 2.0}],
+)
+def test_a_tolerance_takes_numbers_and_whole_ulps(bounds: dict[str, Any]) -> None:
+    """A Boolean is no bound, and a count of units in the last place is
+    whole (#4354)."""
+    from sverify.observation import Within
+
+    with pytest.raises(ValueError, match="within's"):
+        Within(**bounds)

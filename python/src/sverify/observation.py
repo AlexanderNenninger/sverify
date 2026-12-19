@@ -88,8 +88,14 @@ class Within:
             raise ValueError("within needs at least one of abs, rel and ulps")
         for name in ("abs", "rel", "ulps"):
             v = getattr(self, name)
-            if v is not None and (not math.isfinite(v) or v < 0):
-                raise ValueError(f"within's {name} must be a finite number ≥ 0, not {v!r}")
+            if v is None:
+                continue
+            # A Boolean is no bound, and a count of units in the last place
+            # is whole (#4354).
+            kind = int if name == "ulps" else int | float
+            if isinstance(v, bool) or not isinstance(v, kind) or not math.isfinite(v) or v < 0:
+                what = "a whole number" if name == "ulps" else "a finite number"
+                raise ValueError(f"within's {name} must be {what} ≥ 0, not {v!r}")
 
     def refines(self, other: Within) -> bool:
         """Every pair this tolerance accepts, `other` accepts: each bound
