@@ -41,7 +41,7 @@ rollup = DeltaSource("lake/samples").pipe(hourly).write(DeltaSink("lake/hourly")
 print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are final
 # hourly:
 # ...
-#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 6 state row(s); watermark 2026-11-03 02:50:00
+#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 12 state row(s); watermark 2026-11-03 02:50:00
 ```
 
 - `arrives_within("ts", "PT2H")` says every row a batch inserts has `ts` at
