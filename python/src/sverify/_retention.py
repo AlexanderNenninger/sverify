@@ -98,8 +98,10 @@ class Retention:
     @property
     def bound(self) -> int:
         """At most this many buckets are open: `⌈lateness / width⌉ + 1`."""
-        # `timedelta // timedelta` is exact; `/` rounds through a float (#4322).
-        return -(-self.lateness // self.width) + 1
+        # `divmod` of two timedeltas is exact, where `/` rounds through a float, and
+        # it negates nothing, so `timedelta.max` stays in range (#4322).
+        q, r = divmod(self.lateness, self.width)
+        return q + (r > timedelta(0)) + 1
 
     def watermark(self, latest: Any) -> Any:
         """The watermark when the largest `ts` seen is `latest` (None: no row
@@ -124,9 +126,18 @@ class Retention:
 
     def final_before(self, latest: Any) -> Any:
         """Every time before this one is in a final bucket: the end of the
-        last final bucket (None: no row yet)."""
+        last final bucket (None: no row yet). Where that falls before the
+        calendar's first day no bucket is final, and it is the first day."""
+        if latest is None:
+            return None
+        first = datetime.min if latest.tzinfo is None else datetime.min.replace(tzinfo=UTC)
         cutoff = self._cutoff(latest)
-        return None if cutoff is None else self.start(cutoff) + self.width
+        if cutoff is None:
+            return first
+        try:
+            return self.start(cutoff) + self.width
+        except OverflowError:
+            return first
 
     def __str__(self) -> str:
         origin = f" from +{show_duration(self.origin)}" if self.origin else ""

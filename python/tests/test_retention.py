@@ -532,6 +532,61 @@ def test_a_watermark_before_the_calendar_is_none():
     assert r.cutoff(T0) == T0 - timedelta(hours=2)
 
 
+def _arrivals_at(
+    latest, change_ts, weights, views=1, width=timedelta(hours=1), origin=timedelta(0)
+):
+    """`Pipeline._arrivals` for one batch of source `t` whose largest `ts` so far is
+    `latest`, with `views` views retiring hourly buckets of it."""
+    from types import SimpleNamespace
+
+    from sverify._retention import Retention
+    from sverify.incremental import Pipeline
+
+    cond = sv.arrives_within("ts", timedelta(hours=1))
+    spec = Retention("t", "ts", cond.lateness, "b", width, origin)
+    pipe = SimpleNamespace(
+        requires={"t": [cond]},
+        latest={("t", "ts"): latest},
+        _views=[SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)],
+    )
+    batch = pa.table(
+        {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
+    )
+    return Pipeline._arrivals(pipe, {"t": batch})
+
+
+def test_a_batch_near_the_calendars_first_day_is_checked_without_raising():
+    """The watermark and the cutoff before 0001-01-01 are none: an on-time insert
+    passes, with one view or two, and the report says there is no watermark (#4322)."""
+    early = datetime(1, 1, 1, 0, 30)
+    for views in (1, 2):
+        (found,), _ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
+        assert "no watermark yet" in found.source
+
+
+def test_an_old_delete_in_an_open_bucket_is_rejected_near_the_calendars_first_day():
+    """At 01:30 with an hour's lateness the watermark is 00:30 and no hourly bucket
+    is final: a delete at 00:10 is in an open bucket, not an expiry (#4322)."""
+    with pytest.raises(PreconditionError, match="not final yet"):
+        _arrivals_at(datetime(1, 1, 1, 1, 30), [datetime(1, 1, 1, 0, 10)], [-1])
+
+
+def test_an_offset_bucket_before_the_calendars_first_day_is_not_final():
+    from sverify._retention import Retention
+
+    r = Retention("t", "ts", timedelta(0), "b", timedelta(minutes=15), timedelta(minutes=5))
+    assert r.final_before(datetime(1, 1, 1, 0, 16)) == datetime.min
+
+
+def test_the_bound_of_the_largest_lateness():
+    """`arrives_within` takes `timedelta.max`; its bucket bound is computed without
+    leaving timedelta's range (#4322)."""
+    from sverify._retention import Retention
+
+    lateness = sv.arrives_within("ts", timedelta.max).lateness
+    assert Retention("t", "ts", lateness, "b", timedelta(hours=1)).bound == 24000000001
+
+
 def _stored(out):
     return sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
 

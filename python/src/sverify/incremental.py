@@ -2502,10 +2502,11 @@ class Pipeline:
                         condition=c,
                         rows=_rows(_retention.late_rows, ch, c.col, bad.watermark, ROWS_SHOWN),
                     )
+                mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
-                    if before is None
-                    else (f"watermark {_retention.show_time(before - c.lateness)}")
+                    if mark is None
+                    else f"watermark {_retention.show_time(mark)}"
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
