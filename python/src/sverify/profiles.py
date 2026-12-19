@@ -638,6 +638,25 @@ class ProfilePluginWarning(SverifyWarning):
     """An entry point of `sverify.profiles` did not load."""
 
 
+#: The names no plugin registers: the portable semantics, and its name
+#: before 1.0, which `verify` reads without any plugin (#4277).
+RESERVED = frozenset({"portable", "reference"})
+
+
+def _reserved(name: str) -> bool:
+    """Whether `name` is the portable semantics' own, warning that a record
+    of it is skipped."""
+    if name.lower() not in RESERVED:
+        return False
+    warnings.warn(
+        f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
+        "registers: skipped",
+        ProfilePluginWarning,
+        stacklevel=3,
+    )
+    return True
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -723,6 +742,8 @@ def plugins() -> dict[str, ProfilePlugin]:
             continue  # one module:attribute, as an editable install beside a wheel
         if value is not None:
             seen.add(value)
+        if _reserved(ep.name):
+            continue  # not loaded either: a failed load would block the name
         try:
             plugin = ep.load()
         except Exception as err:  # a broken plugin must not break sverify
@@ -739,6 +760,8 @@ def plugins() -> dict[str, ProfilePlugin]:
             )
             continue
         e = plugin.engine
+        if _reserved(e):
+            continue
         if e in found and not _builtin(source[e]):
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
