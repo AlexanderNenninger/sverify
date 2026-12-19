@@ -269,6 +269,76 @@ def test_a_consumer_assumes_what_its_producer_proved_not_what_its_function_says_
         consumer(out)
 
 
+class _AtLeast:
+    """A condition object of the user's own class, reading class state."""
+
+    limit = 0
+
+    def __call__(self, u):
+        return u.x >= self.limit
+
+
+def _stateful_conditions():
+    """`x >= limit` as a callable object and as an `sv.approx` of a closure,
+    with a function that sets `limit`."""
+    low = {"x": 0}
+
+    def at_least(limit):
+        _AtLeast.limit = low["x"] = limit
+
+    return at_least, [_AtLeast(), sv.approx(lambda u: u.x >= low["x"], abs=0.1)]
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["callable object", "approx of a closure"])
+def test_every_stateful_condition_is_proved_again_when_its_state_changes(which):
+    """#4325 for each other kind of function condition: a callable object and
+    an `sv.approx` of a closure state another condition once their state
+    changes, so the cached proof isn't reused."""
+    pa = pytest.importorskip("pyarrow")
+    at_least, conds = _stateful_conditions()
+
+    @sv.transform(requires={"t": [conds[which]]}, ensures=[_.x >= 0])
+    def keep(t):
+        return t.select("x")
+
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"x": [5.0]}))
+    at_least(0)
+    try:
+        keep(con.table("t"))
+        at_least(-100)
+        con.put("t", pa.table({"x": [-1.0]}))
+        with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= 0\)"):
+            keep(con.table("t"))
+    finally:
+        at_least(0)
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["callable object", "approx of a closure"])
+def test_a_consumer_assumes_every_stateful_condition_as_proved(which):
+    """#4470 for each other kind of function condition: the producer's
+    guarantee is the condition as proved, before `limit` became 10."""
+    t = ibis.table({"x": "float64"}, name="t")
+    at_least, conds = _stateful_conditions()
+
+    @sv.transform(ensures=[conds[which]])
+    def producer(u):
+        return u.filter(u.x >= 0)
+
+    @sv.transform(ensures=[_.x >= 9])
+    def consumer(u):
+        return u.select("x")
+
+    at_least(0)
+    try:
+        out = producer(t)
+        at_least(10)
+        with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= 9\)"):
+            consumer(out)
+    finally:
+        at_least(0)
+
+
 def test_a_transform_proves_again_under_its_sql_steps_semantics():
     """#4472: under DuckDB's semantics the average's sum order is open, so the
     bound is not proved; a portable proof of the same SQL isn't reused."""
