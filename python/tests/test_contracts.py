@@ -245,6 +245,72 @@ def test_a_function_condition_is_proved_again_when_its_state_changes():
     assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [7]
 
 
+def test_a_consumer_assumes_what_its_producer_proved_not_what_its_function_says_now():
+    """#4470: the producer proved `x >= 0`, with `limit` 0. Its guarantee is
+    that condition as proved, so a consumer composed after `limit` became 10
+    doesn't assume `x >= 10`."""
+    t = ibis.table({"x": "int64"}, name="t")
+    limit = 0
+
+    def positive(u):
+        return u.x >= limit
+
+    @sv.transform(ensures=[positive])
+    def producer(u):
+        return u.filter(u.x >= 0)
+
+    @sv.transform(ensures=[_.x >= 10])
+    def consumer(u):
+        return u.select("x")
+
+    out = producer(t)
+    limit = 10
+    with pytest.raises(VerificationError, match=r"not proved: \(_\.x >= 10\)"):
+        consumer(out)
+
+
+def test_a_transform_proves_again_under_its_sql_steps_semantics():
+    """#4472: under DuckDB's semantics the average's sum order is open, so the
+    bound is not proved; a portable proof of the same SQL isn't reused."""
+    t = ibis.table({"g": "int64", "x": "float64"}, name="t")
+
+    @sv.transform(
+        requires={"t": ["x >= 0", "x <= 0.1", "x IS NOT NULL", "g IS NOT NULL"]},
+        ensures=["a <= 0.1"],
+    )
+    def agg(t, semantics):
+        return sv.sql(
+            "SELECT g, AVG(x) AS a FROM t GROUP BY g", tables={"t": t}, semantics=semantics
+        )
+
+    agg(t, "portable")
+    with pytest.raises(VerificationError):
+        agg(t, "duckdb")
+
+
+def test_a_postcondition_resting_on_ignored_floats_is_checked_not_guaranteed():
+    """#4471: `a <= 0.1` is proved up to the floats the observation ignores,
+    not portably, so "check" checks it on the data, where DuckDB's mean of
+    three 0.1s is 0.10000000000000002."""
+    pa = pytest.importorskip("pyarrow")
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), _.a <= 0.1],
+        on_unproved="check",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [0.1, 0.1, 0.1]}))
+    with pytest.raises(PostconditionError, match=r"violate \(_\.a <= 0\.1\)"):
+        means(con.table("t"))
+    assert means.report is not None
+    (a,) = means.report.ensures
+    assert a.proved and not a.portable
+
+
 def test_checks_on_data_do_not_warn_through_pandas():
     # Ibis 12 converts `execute()`'s scalar through pandas, which warns under
     # pandas 3.1 (#479): the counts are fetched through Arrow.

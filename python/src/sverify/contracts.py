@@ -3460,15 +3460,25 @@ class ContractedTransform:
                 "sv.verify(expr, params={param: value}), or write the values as "
                 "ibis.literal(...)"
             )
+        from sverify.ibis_substrait.relations import SQLModel
+
         inputs = frozenset(inputs)
         budget = default_counterexamples() if counterexamples is None else counterexamples
         schemas = {**leaf_tables(body), **(unread or {})}
+        semantics = _expr_semantics(body) if self.semantics is None else self.semantics
         key = (
             tag,
             inputs,
             infer,
             self.on_inferred,
-            self.semantics,
+            # The semantics the proof is under, and how each `sv.sql` step was
+            # read, which the SQL below leaves out (#4472).
+            semantics,
+            tuple(
+                (m.semantics, m.dialect)
+                for m in body.op().find(SQLModel)
+                if isinstance(m, SQLModel)
+            ),
             ibis.to_sql(body, dialect=SQL_DIALECT),
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
@@ -3494,7 +3504,7 @@ class ContractedTransform:
                 params=[],
                 infer=infer,
                 inputs=inputs,
-                semantics=_expr_semantics(body) if self.semantics is None else self.semantics,
+                semantics=semantics,
                 # Only the postconditions' proof needs the user's bounds; the
                 # links' and conditions' proofs infer as before.
                 on_inferred=self.on_inferred if tag == "ensures" else "ignore",
@@ -3553,7 +3563,9 @@ class ContractedTransform:
             f"link {param}",
             counterexamples=counterexamples,
         )
-        unproved = [c for c, e in _paired(needed, report) if not e.proved]
+        # `portable`, as the report's verdict: a proof that rests on what the
+        # observation ignores is no guarantee (#4471).
+        unproved = [c for c, e in _paired(needed, report) if not e.portable]
         if not unproved:
             return out
         out.unproved_links += [f"{self.name}: {_label(c)} on {param}" for c in unproved]
@@ -3722,7 +3734,9 @@ class ContractedTransform:
             conds = list(self.requires.get(param, ()))
             op = value.op()
             if _is_base(op) and _lookup(op) is None:
-                # Data from outside: checked when bound to a backend.
+                # Data from outside: checked when bound to a backend, and
+                # assumed downstream as stated now (#4470).
+                conds = [freeze(c, value.schema(), op.name) for c in conds]  # type: ignore[attr-defined]
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
                 if self.check_requires:
@@ -3787,7 +3801,7 @@ class ContractedTransform:
             # Runtime errors cannot be checked on the data beforehand: in
             # "check" mode the engine raises them if they happen.
             if self.on_unproved == "check" and (node or is_bound(result)):
-                checked = [c for c, e in _paired(self.ensures, report) if not e.proved]
+                checked = [c for c, e in _paired(self.ensures, report) if not e.portable]
                 report = self.report = _marked_checked(report)
                 for c in [] if node else checked:
                     if n := violations(result, c, self.check_engine):
@@ -3809,17 +3823,23 @@ class ContractedTransform:
             policies,
             {t: {_label(c): {self.on_violation} for c in cs} for t, cs in base.items()},
         )
+        schema = result.schema()
         _register(
             result.op(),
             Provenance(
                 transform=self,
                 body=abstraction.body,
                 assumptions=assumptions,
-                guarantees=[c for c, e in _paired(self.ensures, report) if e.proved],
+                # As proved: a function condition stated by its value over
+                # the result, so a later consumer assumes what was proved,
+                # whatever state the function captured (#4470).
+                guarantees=[
+                    freeze(c, schema, "t") for c, e in _paired(self.ensures, report) if e.portable
+                ],
                 report=report,
                 external=external,
                 unproved_links=unproved_links + abstraction.unproved_links,
-                checked=checked,
+                checked=[freeze(c, schema, "t") for c in checked],
                 policies=policies,
             ),
         )
@@ -3829,7 +3849,7 @@ class ContractedTransform:
 def _marked_checked(report: Report) -> Report:
     """`report` (cached, so left as it is) with its unproved postconditions
     marked as checked on data."""
-    ensures = [c if c.proved else replace(c, checked=True) for c in report.ensures]
+    ensures = [c if c.portable else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
 
 
