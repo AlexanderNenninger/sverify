@@ -3,6 +3,7 @@ collect the proof of every contracted transform it applies (#744)."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import sys
 from dataclasses import dataclass, field
@@ -14,6 +15,8 @@ from sverify._hooks import Collected, collecting
 from sverify.cli._common import UsageError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sverify import ContractedTransform, Node, Report
 
 Status = Literal["proved", "checked", "not_proved", "unfinished"]
@@ -158,7 +161,6 @@ def load(path: str | Path, out: Discovery | None = None) -> Discovery:
     folder = str(path.resolve().parent)
     sys.path.insert(0, folder)
     sys.modules[name] = module
-    before = dict(sys.modules)
     try:
         with collecting() as collected:
             out._collected = collected
@@ -175,8 +177,25 @@ def load(path: str | Path, out: Discovery | None = None) -> Discovery:
     finally:
         if sys.path and sys.path[0] == folder:
             sys.path.pop(0)
-        _forget_neighbours(before, Path(folder))
     return out
+
+
+@contextlib.contextmanager
+def neighbours(path: str | Path) -> Iterator[None]:
+    """One target's check with its folder first on `sys.path`: the modules it
+    imports from there, also lazily inside a condition or a sink while the
+    check runs, are its own. At the end they leave `sys.modules` again, and
+    any they displaced come back, so the next target imports its own
+    neighbours of the same name (#4274)."""
+    folder = str(Path(path).resolve().parent)
+    before = dict(sys.modules)
+    sys.path.insert(0, folder)
+    try:
+        yield
+    finally:
+        if folder in sys.path:
+            sys.path.remove(folder)
+        _forget_neighbours(before, Path(folder))
 
 
 def _exited(path: Path, error: BaseException) -> BaseException:
@@ -188,10 +207,9 @@ def _exited(path: Path, error: BaseException) -> BaseException:
 
 
 def _forget_neighbours(before: dict[str, ModuleType], folder: Path) -> None:
-    """Take the modules a file imported from its own folder out of
-    `sys.modules` again, and put back any they displaced, so the next target
-    imports its own neighbours of the same name (#4274). The transforms keep
-    the modules they use."""
+    """Take the modules imported from `folder` since `before` out of
+    `sys.modules`, and put back any they displaced. The transforms keep the
+    modules they use."""
     for mod, module in list(sys.modules.items()):
         if before.get(mod) is not module and _found_in(mod, module, folder):
             if mod in before:

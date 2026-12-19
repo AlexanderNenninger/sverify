@@ -934,3 +934,20 @@ def test_each_target_imports_its_own_neighbours(tmp_path, capsys):
     assert [json.loads(line)["status"] for line in out.splitlines()] == ["proved", "not_proved"]
     assert code == 1
     assert "local_contract" not in sys.modules
+
+
+def test_a_neighbour_imported_lazily_resolves_until_its_target_is_checked(tmp_path):
+    """User code that runs after the import, while its target is checked (a
+    function condition, a sink under --against-sink or --fix), may import a
+    module from the target's folder; once the target is done it is gone
+    (#4274)."""
+    from sverify.cli import _discover
+
+    (tmp_path / "limits_helper.py").write_text("LIMIT = 10\n")
+    p = tmp_path / "p.py"
+    p.write_text("def limit():\n    from limits_helper import LIMIT\n    return LIMIT\n")
+    with _discover.neighbours(p):
+        d = _discover.load(p)
+        assert d.module is not None and d.module.limit() == 10
+    assert "limits_helper" not in sys.modules
+    assert str(tmp_path) not in sys.path

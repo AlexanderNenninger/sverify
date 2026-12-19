@@ -22,7 +22,7 @@ from sverify.cli._common import (  # noqa: F401  (re-exported)
     UsageError,
     split_target,
 )
-from sverify.cli._discover import Checked, Discovery, load
+from sverify.cli._discover import Checked, Discovery, load, neighbours
 from sverify.cli._limits import (
     Budget,
     BudgetExceeded,
@@ -530,6 +530,11 @@ def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
     path, target = split_target(args.target)
     if path.is_dir() or path.name == "dbt_project.yml":
         return _dbt(args, path)
+    with neighbours(path):
+        return _check_path(args, path, target, skip_empty)
+
+
+def _check_path(args: argparse.Namespace, path: Path, target: str | None, skip_empty: bool) -> int:
     if path.suffix == ".sql" and (args.fix or args.diff or args.against_sink):
         raise UsageError("--fix, --diff and --against-sink read a Python file; this is a .sql file")
     d, check = _check_file(args, path, target)
