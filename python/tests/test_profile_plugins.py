@@ -586,6 +586,7 @@ def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
         re.findall(r'\{"(\w+)": \w+\} if', source)
     )
     assert passed >= {"rows", "unchecked", "issue_free", "credentials"}
-    doc = Runtime.__doc__ or ""
+    # The class's text: its docstring and its attributes' (`issue_free`'s).
+    doc = inspect.getsource(Runtime)
     assert {k for k in passed if f"`{k}`" not in doc} == set()
-    assert "put(name, table, calendar)" in doc + (Runtime.ibis.__doc__ or "")
+    assert "put(name, table, calendar)" in doc
