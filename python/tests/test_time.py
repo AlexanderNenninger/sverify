@@ -491,6 +491,23 @@ def test_the_need_on_a_count_of_seconds_is_as_before_d82(minus, lo, hi):
     assert sv.verify(expr, requires=r.suggested_requires).verdict == sv.Verdict.PROVED
 
 
+@pytest.mark.parametrize(("unit", "days"), [("D", 2), ("W", 14)])
+def test_a_date_plus_a_day_count_runs_on_a_date_in_the_calendar(unit, days):
+    """A date the preconditions leave anywhere in the calendar is no bound to
+    split `d + n` by: it left `n` only `[0, 0]`, and the run refused `n = 2`
+    (#4383). The suggested bound now admits it, and proves the plan."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval(unit))
+    r = sv.verify(expr, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(2024, 1, 1)], "n": [2]}))
+    # The run checks the suggested bound on the data: `n = 2` meets it.
+    got = report.run(con, "duckdb").column("x").to_pylist()
+    assert got == [date(2024, 1, 1) + timedelta(days=days)]
+
+
 @pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
 def test_an_integer_cast_to_an_interval_is_its_count(unit):
     """An integer cast to an interval is the integer's count of the unit (#1926,
