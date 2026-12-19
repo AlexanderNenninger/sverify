@@ -170,6 +170,8 @@ class Outcome:
     duckdb: str
     agree: bool
     issues: list[str]
+    raises: frozenset[str] = frozenset()
+    """The kinds of `Issue` a raise of either side stands for."""
 
 
 def _rows(rows: list[tuple]) -> str:
@@ -206,11 +208,13 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
     s = fuzz.Session(tables)
     plan = s.plan(query.sql)
     lean_rows: list[tuple] | None = None
+    raises: frozenset[str] = frozenset()
     try:
         lean_rows = s.lean(plan)
         lean = _rows(lean_rows)
     except LeanRaised as e:
         lean = "error: " + str(e)
+        raises = fuzz.lean_kind(e)
     except subprocess.CalledProcessError as e:
         lean = "error: " + slt._clip(((e.stderr or "") + (e.output or "")).strip()[-200:], 200)
     db = connect()
@@ -241,9 +245,10 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
         # `x // x`), so the input is an expected refusal, as in
         # `sverify_dev.slt` (#619, #638). An issue of another kind (a `SUM`
         # that may overflow, beside a division) explains nothing.
-        kinds = fuzz.duckdb_kinds(duck_error)
-        agree = any(i.split(":", 1)[0] in kinds for i in issues)
-    return Outcome(query.sql, s.tables, lean, duck, agree, issues)
+        agree = any(i.split(":", 1)[0] in fuzz.duckdb_kinds(duck_error) for i in issues)
+    if duck_error is not None:
+        raises |= fuzz.duckdb_kinds(duck_error)
+    return Outcome(query.sql, s.tables, lean, duck, agree, issues, raises)
 
 
 MEMORY: list[dict[str, Any]] = []
@@ -327,6 +332,7 @@ def write(target: str, version: str, found: list[Outcome], checked: int, out: Pa
             "engine": "",
             "cls": "disagree",
             "side": "lean",
+            "raises": sorted(o.raises) or None,
             "reason": "verify: " + "; ".join(o.issues) if o.issues else None,
         }
         for i, o in enumerate(sorted(found, key=lambda o: (len(o.sql), o.sql)))

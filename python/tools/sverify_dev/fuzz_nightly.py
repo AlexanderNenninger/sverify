@@ -365,15 +365,16 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
 
 def covered_by_verify(r: dict[str, Any]) -> bool:
     """A `duckdb_fuzz` disagreement on a query `verify` flags (its `reason`
-    lists the issues) where one side raises: the reference raises or is open
-    there, and `verify` says so, as the checker's own `--raises` does for the
-    `runtime` oracle (#2101). The query's issues alone cover nothing: a
-    disagreement on rows is one even when the query may divide by zero."""
+    lists the issues) where one side raises an error of a kind the issues
+    list (`raises`, the kinds the raise stands for): the reference raises or
+    is open there, and `verify` says so, as the checker's own `--raises` does
+    for the `runtime` oracle (#2101). The query's issues alone cover nothing,
+    and nor does a raise of another kind."""
     reason = r.get("reason") or ""
-    raised = str(r.get("lean", "")).startswith("error:") or str(r.get("duckdb", "")).startswith(
-        "error:"
-    )
-    return reason.startswith("verify:") and raised
+    if not reason.startswith("verify:"):
+        return False
+    listed = {i.split(":", 1)[0].strip() for i in reason.removeprefix("verify:").split("; ")}
+    return bool(listed & set(r.get("raises") or ()))
 
 
 def load_rules(path: Path = EXPLAINED) -> list[dict[str, Any]]:

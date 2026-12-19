@@ -212,6 +212,7 @@ def test_a_duckdb_fuzz_disagreement_that_verify_flags_is_no_finding(tmp_path):
         "lean": "error: Substrait.Issue.divByZero",
         "duckdb": "[[0]]",
         "reason": "verify: division by zero: i / i",
+        "raises": ["division by zero"],
     }
     silent = {**flagged, "reason": None, "sql": "SELECT i % -1 FROM t"}
     duck = json.dumps({"results": [flagged, silent]})
@@ -379,3 +380,16 @@ def test_the_report_names_what_makes_the_night_incomplete(tmp_path):
     assert "incomplete: 0\n" in nightly.report(night, ledger["last_batches"])
     text = nightly.report(night, ledger["last_batches"], caveats=["the fuzz jobs ended failure"])
     assert "incomplete: 1\n" in text and "- the fuzz jobs ended failure" in text
+
+
+def test_a_raise_of_another_kind_than_the_flagged_issue_is_a_finding(tmp_path):
+    other = {
+        "cls": "disagree",
+        "sql": "SELECT SUM(i), i // 1 FROM t",
+        "lean": "[[1, 1]]",
+        "duckdb": "error: Out of Range Error: Overflow in addition",
+        "reason": "verify: division by zero: i / 1",
+        "raises": ["overflow", "SUM overflow", "cast out of range"],
+    }
+    assert not nightly.covered_by_verify(other)
+    assert nightly.covered_by_verify({**other, "raises": ["division by zero"]})
