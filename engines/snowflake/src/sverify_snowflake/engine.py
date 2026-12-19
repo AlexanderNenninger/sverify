@@ -89,7 +89,7 @@ def session_parameters(conn: Any, names: Any) -> dict[str, Any]:
 
 
 def _no_nanoseconds(t: pa.DataType) -> None:
-    """Refuse a naive nanosecond timestamp: the column and its literals hold
+    """Refuse a nanosecond timestamp: the column and its literals hold
     microseconds, so distinct values would collapse."""
     if pa.types.is_timestamp(t) and t.unit == "ns":
         raise TypeError(f"no Snowflake column type for {t} here: it holds microseconds")
