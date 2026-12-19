@@ -148,9 +148,16 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
 
 def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation) -> ops.Relation:
     """`op` with `node` replaced by `rows`, whose last column `__weight` the
-    filters, sorts and projections between them pass on to the end."""
+    filters, sorts and projections between them pass on to the end. The
+    join's own output (left columns, possibly reordered, renamed or fewer) is
+    taken from `rows` by name, not by position (#4299)."""
     if op == node:
-        return rows
+        values: dict[str, ops.Value] = {
+            n: ops.Field(rows, v.name)  # type: ignore[attr-defined]
+            for n, v in node.values.items()  # type: ignore[attr-defined]
+        }
+        values[WEIGHT_IN] = ops.Field(rows, WEIGHT_IN)
+        return ops.Project(rows, values)
     parent: Any = op.parent  # type: ignore[attr-defined]
     new = _carry(parent, node, rows)
     sub = {parent: new}
