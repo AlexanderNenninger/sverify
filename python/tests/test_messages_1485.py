@@ -83,6 +83,14 @@ def test_double_literals_that_round_to_one_value_are_no_contradiction():
     assert contradictions({"t": ["f > 1", "f < 0"]}, schema) != []
 
 
+def test_a_literal_past_the_float_range_gets_no_hint():
+    """A literal a DOUBLE or a float32 can't hold rounds to an infinity,
+    which the hint doesn't compare: no hint, and no error."""
+    schema = {"t": ibis.schema({"p": "float64", "f": "float32"})}
+    assert contradictions({"t": ["p > 1e400"]}, schema) == []
+    assert contradictions({"t": ["f < 1e39"]}, schema) == []
+
+
 def test_a_condition_the_check_cannot_read_is_not_flagged():
     assert contradictions({"orders": [_.amount + 1 > 5, "amount % 2 = 0"]}, SCHEMA) == []
 

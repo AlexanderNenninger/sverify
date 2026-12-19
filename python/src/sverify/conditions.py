@@ -977,6 +977,9 @@ class Approx(_observation.Tolerant):
             table = ibis.table(schema, name="t")
             exact = _relax(resolve(self.cond, table), lambda k: 0.0)
             return not self(table).equals(exact)
+        # Resolving fails on a column the schema lacks or a type Ibis refuses
+        # (an `IbisError`, `KeyError` or `TypeError`, by Ibis's version); exact is
+        # the stricter request, so that costs a proof at most, never gains one.
         except Exception:  # noqa: BLE001 - not read: held as exact
             return False
 

@@ -108,12 +108,17 @@ def _empty(
     """Whether no value meets every comparison: an integer column's values
     are integers, and with `rounded` each number is the float it rounds to, as
     a float column compares with it, so `x >= 0.10000000000000001` and
-    `x <= 0.1` meet at 0.1 for a double (#4475 X43)."""
+    `x <= 0.1` meet at 0.1 for a double (#4475 X43). A literal past the
+    float's range rounds to an infinity, which a `Fraction` can't hold: such a
+    column gets no hint."""
     lo: tuple[Fraction, bool] | None = None
     hi: tuple[Fraction, bool] | None = None
     for _, cmp, n in atoms_:
         if rounded is not None:
-            n = rounded(n)
+            try:
+                n = rounded(n)
+            except OverflowError:
+                return False
         if cmp in (">", ">="):
             lo = max(lo, (n, cmp == ">"), key=lambda b: (b[0], b[1])) if lo else (n, cmp == ">")
         if cmp in ("<", "<="):

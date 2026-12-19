@@ -1818,13 +1818,16 @@ def _prove_once(
     # reads, and whether it allows for a tolerance.
     obs = observed or _observation.PLAN_BOUND
     result_schema = _result_schema(transform, schemas, semantics)
+    moving = [_moves(c, result_schema) for c in ensures]
     contract["observation"] = {
         "coarsens": [c for c in obs.ignored()],
         # The rows level by name: the plan to run may refine the plan
         # as written up to the order of rows only under `multiset` (#1787).
         "rows": obs.rows,
         "floats_plan": obs.floats == "plan",
-        "approx": [_moves(c, result_schema) for c in ensures if not isinstance(c, TableCondition)],
+        "approx": [
+            m for c, m in zip(ensures, moving, strict=True) if not isinstance(c, TableCondition)
+        ],
         "sql": isinstance(transform, str),
         # The observation the checker meets each engine's rows against, and what each
         # postcondition reads (`Realize.lean`, #1071). A tolerance goes as the exact
@@ -1837,12 +1840,12 @@ def _prove_once(
                 else "other"
                 if isinstance(c, TableCondition)
                 else "expr",
-                "approx": _moves(c, result_schema),
+                "approx": m,
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
                 else [out_cols.index(n) for n in r if n in out_cols],
             }
-            for c in ensures
+            for c, m in zip(ensures, moving, strict=True)
         ],
         "table_reads": [
             {

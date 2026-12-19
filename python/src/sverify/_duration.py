@@ -46,7 +46,9 @@ def duration(value: Duration, what: str = "a duration") -> timedelta:
             f"{what} {value!r} is not an ISO 8601 duration of weeks, days, hours, minutes "
             'and seconds, such as "PT15M" or "P1DT12H" (years and months have no fixed length)'
         )
-    micros = sum(Decimal(v) * _MICROS[k] for k, v in m.groupdict().items() if v is not None)
+    micros = sum(
+        (Decimal(v) * _MICROS[k] for k, v in m.groupdict().items() if v is not None), Decimal(0)
+    )
     if micros != micros.to_integral_value():
         raise ValueError(
             f"{what} {value!r} is not a whole number of microseconds, the finest "
