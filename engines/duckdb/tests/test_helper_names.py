@@ -24,7 +24,7 @@ def test_sink_delete_with_a_column_named_n(tmp_path) -> None:
         db.register("__chg", change)
         db.execute(f'CREATE TABLE main."{name}" AS SELECT * FROM __chg')
         db.unregister("__chg")
-    got = positions(Scan([path], schema), Resident(name, change.schema))
+    got = positions(Scan((path,), schema), Resident(name, change.schema))
     assert got is not None
     assert got.column("pos").to_pylist() == [0, 1]
 
