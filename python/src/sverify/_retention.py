@@ -107,6 +107,16 @@ class Retention:
         epoch = datetime(1970, 1, 1, tzinfo=None if t.tzinfo is None else UTC) + self.origin
         return epoch + (t - epoch) // self.width * self.width
 
+    def floor(self, final_through: str) -> datetime:
+        """The least largest `ts` under which the bucket starting at
+        `final_through` (a record's, ISO) is final. A restart resumes no
+        lower, so a bucket the sink holds as final stays final where the
+        source's latest rows were deleted (ruling 468, amendment A)."""
+        start = datetime.fromisoformat(final_through)
+        if self.bucket_naive:
+            start = start.replace(tzinfo=UTC)
+        return start + self.width + self.lateness
+
     def final_before(self, latest: Any) -> Any:
         """Every time before this one is in a final bucket: the end of the
         last final bucket (None: no row yet)."""

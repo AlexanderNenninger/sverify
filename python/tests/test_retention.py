@@ -15,12 +15,14 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
+from sverify import incremental
 from sverify._state import arrow_of
 from sverify.errors import PreconditionError
 from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
+CDF = {"delta.enableChangeDataFeed": "true"}
 BOUNDS = [_.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1), _.cpu.notnull()]
 
 
@@ -502,3 +504,210 @@ def test_a_flight_log_that_expires_batches():
             node.refresh()
     finally:
         log.shutdown()
+
+
+def _hourly_job(src, out):
+    return src.pipe(rollup()).write(DeltaSink(out))
+
+
+def _sink_state(out):
+    rows = sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
+    return rows, DeltaSource(out).contract()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
+    """#4303, ruling 464: the source no longer serves the version the sink
+    recorded, and the sink holds final buckets the source expired; the
+    restart refuses to rebuild, and the sink and its record stay."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh(engine=engine)
+    # An expiry: hour 0 is final, and the source drops it.
+    src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+    node.refresh(engine=engine)
+    before = _sink_state(out)
+    assert T0 in {r[1] for r in before[0]}
+    # The record names the final buckets (ruling 464, amendment A).
+    record = before[1]
+    assert record is not None
+    assert record.retention == {
+        "column": "bucket",
+        "final_through": "2026-11-03T01:00:00",
+        "expired": 6,
+    }
+    # A crash; the source moves on and serves only its new version.
+    later = [r for r in rows if r[1] >= 60] + [("a", 300, 1)]
+    again = StaticSource(samples(later), name="samples", version=src.version + 1)
+    with pytest.raises(ValueError, match="final buckets") as e:
+        _hourly_job(again, out).refresh(engine=engine)
+    assert "rollup" in str(e.value) and "bucket" in str(e.value)
+    assert _sink_state(out) == before
+
+
+def _changed_job(src, out):
+    """`_hourly_job` with another plan: the same rows, one more filter."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def hourly(samples):
+        kept = samples.filter(samples.cpu >= 0)
+        return kept.group_by(["host", kept.ts.truncate("h").name("bucket")]).aggregate(
+            n=kept.count(), cpu=kept.cpu.sum(), peak=kept.cpu.max()
+        )
+
+    return src.pipe(hourly).write(DeltaSink(out))
+
+
+def _expired_sink(out, expire=True):
+    """A sink with final buckets, whose source expired hour 0 when `expire`;
+    and the source's rows and version as the record has them."""
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    if expire:
+        src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+        rows = [r for r in rows if r[1] >= 60]
+    else:
+        src.apply(Changes(inserts=samples([("a", 300, 1)])))
+        rows = [*rows, ("a", 300, 1)]
+    node.refresh()
+    return samples(rows), src.version
+
+
+def test_a_changed_plan_after_an_expiry_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 amendment B: the recorded versions load, but the source no
+    longer holds the rows of hour 0, so computing the new plan would drop it."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)
+    with pytest.raises(ValueError, match="expired 6 of their rows") as e:
+        _changed_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert "the plan changed" in str(e.value) and "earlier version" not in str(e.value)
+    assert _sink_state(out) == before
+
+
+def test_a_changed_plan_without_an_expiry_computes_again(tmp_path):
+    """Ruling 464 B4: the source kept every row, so the recompute is complete."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out, expire=False)
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["expired"] == 0 and record.retention["final_through"] is not None
+    entry = _changed_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert entry["rollup"].started is not None and "the plan changed" in entry["rollup"].started
+    fresh = str(tmp_path / "fresh")
+    _changed_job(StaticSource(rows, name="samples", version=version), fresh).refresh()
+    assert _sink_state(out)[0] == _sink_state(fresh)[0]
+
+
+def test_a_meaning_change_after_an_expiry_keeps_the_final_buckets(tmp_path, monkeypatch):
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)
+    monkeypatch.setattr(incremental, "MEANING_CHANGES", (*incremental.MEANING_CHANGES, "D999"))
+    with pytest.raises(ValueError, match="expired 6 of their rows") as e:
+        _hourly_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert "sverify changed what this plan computes (D999)" in str(e.value)
+    assert "stay on the earlier version" in str(e.value)
+    assert _sink_state(out) == before
+
+
+def test_a_restart_without_a_final_bucket_computes_again(tmp_path):
+    """Ruling 464 R2: with no final bucket in the sink, a restart that cannot
+    resume computes the view again and says why, as before (#3750)."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 70, 1)])))
+    node.refresh()
+    again = StaticSource(samples([*rows, ("a", 70, 1), ("a", 80, 1)]), name="samples", version=5)
+    entry = _hourly_job(again, out).refresh()["rollup"]
+    assert entry.started is not None and "could not resume" in entry.started
+
+
+def test_a_restart_behind_the_sink_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R2: a source at a version below the one the sink recorded."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    node.refresh()
+    before = _sink_state(out)
+    with pytest.raises(ValueError, match=r"samples@v1, and samples is at v0"):
+        _hourly_job(StaticSource(samples(rows[6:]), name="samples"), out).refresh()
+    assert _sink_state(out) == before
+    # K6: with the recorded version back, the job resumes and still holds
+    # the arrival boundary.
+    back = _hourly_job(src, out)
+    assert back.refresh()["rollup"].started.startswith("resumed from")
+    src.apply(Changes(inserts=samples([("a", 5, 1)])))
+    with pytest.raises(PreconditionError, match="violate arrives_within"):
+        back.refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R3: the source table was dropped and created again."""
+    import shutil
+
+    uri, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    write_deltalake(uri, samples(rows), configuration=CDF)
+    _hourly_job(DeltaSource(uri), out).refresh()
+    before = _sink_state(out)
+    shutil.rmtree(uri)
+    write_deltalake(uri, samples(rows[6:]), configuration=CDF)
+    with pytest.raises(ValueError, match="dropped and created again"):
+        _hourly_job(DeltaSource(uri), out).refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
+    """Ruling 464 D3: a record without `retention` cannot show the sink holds
+    no final bucket, so a view that drops final buckets is refused."""
+    from sverify.io import _common
+
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    with monkeypatch.context() as m:
+        m.setattr(_common, "_retention", lambda view: None)  # an older sverify
+        _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
+    record = DeltaSource(out).contract()
+    assert record is not None and record.retention is None
+    again = StaticSource(samples(rows), name="samples", version=3)
+    with pytest.raises(ValueError, match="predates the field"):
+        _hourly_job(again, out).refresh()
+
+
+def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
+    """Ruling 468 amendment A, item 2: the source's latest rows are deleted
+    and hour 0 expires, so its largest `ts` falls back. A restart resumes the
+    watermark from the record's final buckets: a row in a final hour stays
+    late."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    gone = [r for r in rows if r[1] < 60 or r[1] >= 180]
+    src.apply(Changes(deletes=samples(gone)))
+    node.refresh()
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["final_through"] == "2026-11-03T01:00:00"
+    left = [r for r in rows if r not in gone]
+    again = StaticSource(samples(left), name="samples", version=src.version)
+    restarted = _hourly_job(again, out)
+    restarted.refresh()
+    before = _sink_state(out)
+    again.apply(Changes(inserts=samples([("a", 90, 5)])))  # 01:30, in a final hour
+    with pytest.raises(PreconditionError, match="late"):
+        restarted.refresh()
+    assert _sink_state(out) == before

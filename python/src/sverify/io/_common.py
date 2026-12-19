@@ -25,7 +25,9 @@ import sqlglot as sg
 from sverify import profiles
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
 from sverify._pipe import Pipeable
+from sverify._state import arrow_of
 from sverify._unsupported import MemoryLimitError, SverifyError
+from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
@@ -549,6 +551,16 @@ class Contract:
     package: str | None = None
     """For an engine that comes from another package than sverify, that package
     as `name==version`: its facts ship with it."""
+    retention: dict[str, Any] | None = None
+    """For a node that drops its final time buckets (`arrives_within`), its
+    bucket `column`; `final_through`, the start of the last bucket final at
+    this commit (ISO 8601; None while none is); and `expired`, how many rows
+    of final buckets the sources expired over the sink's history (None where
+    that is not known). The sink may be the only copy of those buckets, so a
+    restart that cannot resume from this record refuses to compute the node
+    again over them, and one that recomputes from the recorded versions
+    refuses where `expired` is not 0 (ruling 464). None for any other node,
+    and in records written before this field."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
@@ -776,7 +788,27 @@ def view_contract_record(view: IncrementalView) -> Contract:
         engine_version=rt["engine_version"],
         sverify=rt["sverify"],
         package=rt["package"],
+        retention=_retention(view),
     )
+
+
+def _retention(view: IncrementalView) -> dict[str, Any] | None:
+    """`Contract.retention` for `view`: its bucket column and the start of the
+    last bucket final at the watermark, where it drops final buckets."""
+    spec = view.retention
+    if spec is None or not view._retires():
+        return None
+    cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
+    # Nothing retired yet: the state holds every bucket, and one is final only
+    # if it starts at or before the cutoff.
+    if (
+        cutoff is not None
+        and not view.retired_rows
+        and not through(arrow_of(view.state), spec.column, cutoff).num_rows
+    ):
+        cutoff = None
+    last = None if cutoff is None else spec.start(cutoff).isoformat()
+    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:
