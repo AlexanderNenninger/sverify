@@ -1,0 +1,3 @@
+### Observation lenses read nested values and match tolerant rows
+
+`Lenses.equal` now applies `strings=` and `elements="multiset"` inside lists and structs, including `large_list`, and no longer raises on struct elements. `decimals="exact"` compares the scales of nested decimals. A multiset of rows with list or struct columns sorts by those columns too, so reordered rows compare equal. Under a float tolerance, rows pair by matching, so a perturbed double no longer swaps a valid pairing into a difference. Two `floats="plan"` lenses that both carry a bound refine by their bounds ([#4502](https://github.com/AlexanderNenninger/sverify/issues/4502), [#4537](https://github.com/AlexanderNenninger/sverify/issues/4537)).

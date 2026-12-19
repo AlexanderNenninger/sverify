@@ -437,3 +437,89 @@ def test_the_ascii_level_hides_every_case_mapping_difference() -> None:
             if len({string_key("ascii", v) for v in values}) > 1:
                 odd.add(f"{c:04X}")
         assert odd == _ASCII_KEY_EXCEPTIONS[d], (d, sorted(odd))
+
+
+# -- nested values and the ordering of rows (#4502) ----------------------------
+
+
+def _col(values: list, typ: pa.DataType) -> pa.Table:
+    return pa.table({"c": pa.array(values, type=typ)})
+
+
+def test_multiset_elements_of_large_lists_and_structs_sort() -> None:
+    """R24: `elements="multiset"` reads a `large_list`, and structs among its
+    elements order without a crash."""
+    q = sv.equivalent(elements="multiset")
+    big = pa.large_list(pa.int64())
+    assert q.equal(_col([[2, 1]], big), _col([[1, 2]], big))
+    st_ = pa.list_(pa.struct([("a", pa.int64()), ("b", pa.string())]))
+    one = _col([[{"a": 2, "b": "x"}, {"a": 1, "b": "y"}]], st_)
+    two = _col([[{"a": 1, "b": "y"}, {"a": 2, "b": "x"}]], st_)
+    assert q.equal(one, two)
+    assert not q.equal(one, _col([[{"a": 1, "b": "y"}, {"a": 3, "b": "x"}]], st_))
+
+
+@pytest.mark.parametrize("level", ["nfc", "casefold"])
+def test_strings_level_reads_strings_in_lists_and_structs(level: str) -> None:
+    """R23, Z43: the strings level reaches into nested values."""
+    q = sv.equivalent(strings=level)
+    lst = pa.list_(pa.string())
+    assert q.equal(_col([["é"]], lst), _col([["é"]], lst))
+    stt = pa.struct([("s", pa.string())])
+    assert q.equal(_col([{"s": "é"}], stt), _col([{"s": "é"}], stt))
+    if level == "casefold":
+        assert q.equal(_col([["ABC"]], lst), _col([["abc"]], lst))
+    assert not q.equal(_col([["a"]], lst), _col([["b"]], lst))
+
+
+def test_exact_decimals_compare_nested_scales() -> None:
+    """R25: `list<decimal(5,2)>` and `list<decimal(5,1)>` differ in scale."""
+    from decimal import Decimal
+
+    a = _col([[Decimal("1.50")]], pa.list_(pa.decimal128(5, 2)))
+    b = _col([[Decimal("1.5")]], pa.list_(pa.decimal128(5, 1)))
+    assert not sv.equivalent().equal(a, b)
+    assert sv.equivalent(decimals="value").equal(a, b)
+
+
+def test_multiset_rows_of_only_nested_columns_sort() -> None:
+    """Z41: reordered rows of list or struct columns are equal as a multiset."""
+    lst = pa.list_(pa.int64())
+    assert sv.equivalent().equal(_col([[1], [2]], lst), _col([[2], [1]], lst))
+    assert not sv.equivalent().equal(_col([[1], [2]], lst), _col([[2], [3]], lst))
+
+
+def test_multiset_rows_tied_on_scalar_keys_sort_by_nested_columns() -> None:
+    """R21: rows with equal scalar keys order by their nested columns."""
+    t = pa.struct([("v", pa.int64())])
+    a = pa.table({"k": [1, 1], "n": pa.array([{"v": 1}, {"v": 2}], type=t)})
+    b = pa.table({"k": [1, 1], "n": pa.array([{"v": 2}, {"v": 1}], type=t)})
+    assert sv.equivalent().equal(a, b)
+
+
+def test_tolerant_multiset_pairs_rows_by_matching() -> None:
+    """Z42, R22: a perturbed float key does not make a valid pairing unequal."""
+    q = sv.equivalent(floats=sv.within(abs=0.05))
+    a = pa.table({"x": [1.00, 1.01], "y": [0.0, 9.0]})
+    b = pa.table({"x": [1.03, 1.02], "y": [0.0, 9.0]})
+    assert q.equal(a, b)
+    c = pa.table({"x": [1.00, 1.01], "y": [0.0, 9.0]})
+    d = pa.table({"x": [1.02, 1.03], "y": [9.0, 0.0]})
+    assert q.equal(c, d)
+    assert not q.equal(c, pa.table({"x": [1.02, 1.03], "y": [9.0, 0.5]}))
+
+
+def test_plan_lenses_with_bounds_refine_by_their_bounds() -> None:
+    """R26: lenses of different plans are ordered by their bounds."""
+    tight = Lenses(floats="plan", bound=sv.within(abs=1e-9))
+    loose = Lenses(floats="plan", bound=sv.within(abs=1e-6))
+    assert tight.refines(loose) and not loose.refines(tight)
+    assert loose.coarser_than(tight) == ["floats"]
+    same = Lenses(floats="plan", bound=sv.within(abs=1e-9))
+    assert tight.refines(same) and same.refines(tight)
+
+
+def test_a_plan_lens_without_a_bound_is_the_level_of_one_with() -> None:
+    bare = Lenses(floats="plan")
+    bounded = Lenses(floats="plan", bound=sv.within(abs=1e-9))
+    assert bare.refines(bounded) and bounded.refines(bare)
