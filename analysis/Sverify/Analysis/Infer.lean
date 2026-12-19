@@ -102,6 +102,14 @@ def usableIn (l₀ h₀ : Int) (a : AVal) : Option (Int × Int) :=
 /-- `usableIn` for 64 bits. -/
 def usable : AVal → Option (Int × Int) := usableIn (-2 ^ 62) (2 ^ 62)
 
+/-- A forward bound the preconditions give, if it is finite and at most `w` wide,
+wherever it lies: a date fixed near the calendar's end is as good a bound as one
+in its middle, and a date left anywhere in it is none. -/
+def usableWithin (w : Int) (a : AVal) : Option (Int × Int) :=
+  match a.int with
+  | some ⟨some l, some h⟩ => if h - l ≤ w then some (l, h) else none
+  | _ => none
+
 /-- The largest `|x|` with `x · x ≤ m`. -/
 def isqrt (m : Nat) : Nat := Id.run do
   -- Newton's method from above.
@@ -169,10 +177,11 @@ partial def need (env : List AVal) (fs : List Fact) (lo hi : Int) : Expr → Exc
   | e@(.bin .add a b) | e@(.bin .dateAdd a b) =>
     -- A date's own calendar is no more use to divide by than 64 bits are: a date
     -- the preconditions leave anywhere in it would leave its day count `[0, 0]` (#4383).
+    -- A date they bound to at most half the calendar is used, wherever it lies.
     let (ua, ub) : (AVal → Option (Int × Int)) × (AVal → Option (Int × Int)) :=
       if e matches .bin .dateAdd _ _ then
         let h := floorDiv (Time.dayMax - Time.dayMin) 4
-        (usableIn (ceilDiv Time.dayMin 2) (floorDiv Time.dayMax 2), usableIn (-h) h)
+        (usableWithin (2 * h), usableIn (-h) h)
       else (usable, usable)
     match a, b with
     | _, .lit (.int c) => need env fs (lo - c) (hi - c) a

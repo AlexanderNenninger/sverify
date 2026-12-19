@@ -508,6 +508,21 @@ def test_a_date_plus_a_day_count_runs_on_a_date_in_the_calendar(unit, days):
     assert got == [date(2024, 1, 1) + timedelta(days=days)]
 
 
+def test_a_date_fixed_near_the_calendars_end_bounds_the_day_count():
+    """A date the preconditions fix is used to bound `n` in `d + n` wherever it
+    lies: 9000-01-01 is outside the calendar's middle half, and the run of
+    `(9000-01-01, 2)` goes ahead under the suggested bound (#4388 review)."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval("D"))
+    fixed = {"t": [_.d == date(9000, 1, 1)]}
+    r = sv.verify(expr, requires=fixed, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(9000, 1, 1)], "n": [2]}))
+    assert report.run(con, "duckdb").column("x").to_pylist() == [date(9000, 1, 3)]
+
+
 @pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
 def test_an_integer_cast_to_an_interval_is_its_count(unit):
     """An integer cast to an interval is the integer's count of the unit (#1926,
