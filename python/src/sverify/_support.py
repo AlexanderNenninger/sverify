@@ -21,6 +21,7 @@ from sverify._unsupported import (  # noqa: F401  (re-exported)
     DUCKDB_ONLY,
     MIN_MOD_GUARD,
     OPEN_COVERAGE,
+    RANGE_GUARD,
     not_yet,
 )
 
@@ -82,28 +83,38 @@ def _runs(name: str, engine: str, field: str) -> bool:
     return name in standard_names() and name not in EXTRAS
 
 
-def _guard_engines(call: dict) -> frozenset[str] | None:
-    """The engines that run the guard `call` (`sverify_raise`), by its
-    message (`ProfilePlugin.guards`), or None for one no engine lists."""
+def _guard_message(call: dict) -> str | None:
+    """The message of the guard `call` (`sverify_raise`), None where it has
+    no literal one."""
     for arg in call.get("arguments", [])[1:]:
         msg = (arg.get("value") or {}).get("literal", {}).get("string")
         if isinstance(msg, str):
-            found = frozenset(
-                e for e, p in _engines().items() if any(msg.startswith(g) for g in p.guards)
-            )
-            if found:
-                return found
+            return msg
     return None
 
 
-def _guard_text(call: dict) -> str:
-    """What a refusal calls the guard `call`: the integer `%` under
-    `semantics="duckdb"` (`MIN_MOD_GUARD`), else a RANGE frame."""
-    for arg in call.get("arguments", [])[1:]:
-        msg = (arg.get("value") or {}).get("literal", {}).get("string")
-        if isinstance(msg, str) and msg.startswith(MIN_MOD_GUARD):
-            return 'an integer % under semantics="duckdb" (it raises at MIN % -1)'
-    return "a RANGE frame with offsets over an integer"
+def _guard_runs(msg: str | None, engine: str, ok: Any) -> bool:
+    """Whether `engine` runs the guard with message `msg`: it lists the guard
+    (`ProfilePlugin.guards`) or runs every guard (`sverify_raise` as a
+    function). What other engines list changes nothing for it."""
+    p = _engines().get(engine.lower())
+    return p is not None and (_lists(p, msg) or ok("sverify_raise", engine))
+
+
+def _lists(plugin: Any, msg: str | None) -> bool:
+    """Whether `plugin` lists the guard with message `msg`."""
+    return msg is not None and msg.startswith(plugin.guards)
+
+
+def _guard_text(msg: str | None) -> str:
+    """What a refusal calls the guard with message `msg`: the integer `%` under
+    `semantics="duckdb"` (`MIN_MOD_GUARD`), a RANGE frame, or another guard
+    by its message."""
+    if msg is not None and msg.startswith(MIN_MOD_GUARD):
+        return 'an integer % under semantics="duckdb" (it raises at MIN % -1)'
+    if msg is not None and msg.startswith(RANGE_GUARD):
+        return "a RANGE frame with offsets over an integer"
+    return f"the guard {msg!r}" if msg is not None else _LABELS["sverify_raise"]
 
 
 #: What a refusal calls a function: the Ibis and SQL names users write,
@@ -207,13 +218,21 @@ def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
                 window = key == "windowFunction"
                 ok = window_supported if window else supported
                 base = _plan_read.base_name(name) if name is not None else None
-                guard = _guard_engines(call) if base == "sverify_raise" else None
-                if guard is not None:
-                    if engine.lower() not in guard:
-                        runs = _listed(sorted(guard))
-                        raise err(
-                            f"{_guard_text(call)} runs on {runs} only: {engine} has "
-                            f"no way to raise its guard ({not_yet(engine)})"
-                        )
-                elif name is not None and not ok(name, engine):
+                if base == "sverify_raise":
+                    msg = _guard_message(call)
+                    listed = [e for e, p in _engines().items() if _lists(p, msg)]
+                    if engine.lower() in _engines():
+                        runs = _guard_runs(msg, engine, ok)
+                    else:  # an engine not installed: any guard no engine lists
+                        runs = not listed
+                    if runs:
+                        continue
+                    if not listed:
+                        raise err(refusal(base, engine, window))
+                    able = [e for e in _engines() if _guard_runs(msg, e, ok)]
+                    raise err(
+                        f"{_guard_text(msg)} runs on {_listed(sorted(able))} only: "
+                        f"{engine} has no way to raise its guard ({not_yet(engine)})"
+                    )
+                if name is not None and not ok(name, engine):
                     raise err(refusal(_plan_read.base_name(name), engine, window))

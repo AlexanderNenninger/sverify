@@ -922,14 +922,24 @@ RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
 def runtime(engine: Any) -> dict[str, str | None]:
     """The engine's name and library version, the version of sverify, and, for an
     engine that comes from another package than sverify (its facts ship with it),
-    that package as `name==version`. A field is None where it is unknown."""
-    from sverify import _meta
+    that package as `name==version`. A field is None where it is unknown.
+
+    The engine version is the one the routes read (a session's, then
+    `Runtime.version`), and the distribution of a module it runs on only where
+    neither tells."""
+    from sverify import _meta, routes
 
     plugin = find(engine)
     out: dict[str, str | None] = dict.fromkeys(RUNTIME_FIELDS)
     out["sverify"] = _meta.VERSION
     out["engine"] = plugin.engine if plugin else (engine if isinstance(engine, str) else None)
     if plugin is None:
+        return out
+    out["package"] = _registry().packages.get(plugin.engine)
+    out["engine_version"] = routes.session_version(engine) or routes.installed_version(
+        plugin.engine
+    )
+    if out["engine_version"] is not None:
         return out
     modules = plugin.runtime.modules if plugin.runtime is not None else ()
     for module in modules or (plugin.engine,):
@@ -938,7 +948,6 @@ def runtime(engine: Any) -> dict[str, str | None]:
             break
         except PackageNotFoundError:
             continue
-    out["package"] = _registry().packages.get(plugin.engine)
     return out
 
 
