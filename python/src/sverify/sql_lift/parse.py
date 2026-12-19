@@ -593,7 +593,8 @@ def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
                 if same and _inputs_with(sel, name, schemas) > 1:
                     raise Unsupported(
                         f"{name} in WHERE names an input column, which more than one of "
-                        "the join's inputs has: the engine raises on the ambiguity",
+                        "the join's inputs has: the engine raises on the ambiguity; write it "
+                        "qualified",
                         hint=f"qualify it, as {_shown(item)}",
                         construct="WHERE",
                     )
