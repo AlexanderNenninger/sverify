@@ -37,7 +37,9 @@ def closest(name: object, known: Collection[str]) -> str | None:
 def free_name(name: str, taken: set[str]) -> str:
     """`name`, or `name_2`, `name_3`, ..., the first not in `taken`, which it
     joins: a name sverify gives a placeholder, a view or a helper column,
-    apart from the user's (#4321)."""
+    apart from the user's (#4321). Names compare as written: the stores'
+    sessions resolve columns case-sensitively (Spark's `SPARK_CONF` pins
+    `spark.sql.caseSensitive`)."""
     out, n = name, 1
     while out in taken:
         n += 1

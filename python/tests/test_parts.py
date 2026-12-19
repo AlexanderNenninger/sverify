@@ -147,6 +147,16 @@ def test_helper_columns_take_names_apart_from_the_users(store):
     assert kept.to_arrow().select(["__copy", "__k0"]).to_pylist() == [{"__copy": 8, "__k0": 2}]
 
 
+def test_a_helper_column_is_told_apart_from_a_user_column_in_another_case(store):
+    """#4321: a user's `__COPY` survives the helper `__copy`. On Spark this
+    rests on the store's session resolving columns case-sensitively."""
+    rows = pa.table({"__COPY": pa.array([7, 8], pa.int64()), WEIGHT: pa.array([3, 1], pa.int64())})
+    state = store.kept(rows)
+    expanded = rows_of(store.expanded(state))
+    assert expanded.column_names == ["__COPY"]
+    assert sorted(expanded["__COPY"].to_pylist()) == [7, 7, 7, 8]
+
+
 def test_a_state_location_named_with_glob_characters_keeps_its_rows(store, tmp_path, monkeypatch):
     """#4321 (I23): the run directory's own `[`, `*` and `?` are not a
     pattern; its parts are measured, merged and read with their rows."""
