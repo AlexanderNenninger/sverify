@@ -925,10 +925,25 @@ class SparkDialect(Dialect):
         odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\$')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
-    def substring(self, s: str, start: str, length: str | None) -> str:
+    @staticmethod
+    def _int(x: str, low: int = -2147483648) -> str:
+        """`x`, a BIGINT, as the INT Spark's `substring` and `repeat` take: past the
+        INT range it is cut to it, which no string reaches (spark-substring-range,
+        spark-repeat-count), where a cast would raise. NULL stays NULL (`GREATEST`
+        and `LEAST` would skip it)."""
         return (
-            f"substring({s}, {start})" if length is None else f"substring({s}, {start}, {length})"
+            f"(CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE CAST(LEAST(GREATEST({x}, {low}), 2147483647) AS INT) END)"
         )
+
+    def substring(self, s: str, start: str, length: str | None) -> str:
+        start = self._int(start)
+        if length is None:
+            return f"substring({s}, {start})"
+        return f"substring({s}, {start}, {self._int(length)})"
+
+    def repeat(self, s: str, n: str) -> str:
+        return f"repeat({s}, {self._int(n, low=0)})"
 
     def regex_search(self, s: str, pattern: str) -> str:
         return f"({s} RLIKE {self.str_lit(pattern)})"
