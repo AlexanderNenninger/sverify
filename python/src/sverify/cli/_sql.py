@@ -34,7 +34,10 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
                     f"{path}: reading YAML needs pyyaml (pip install 'sverify[odcs]'); "
                     "a .json schema file needs nothing"
                 ) from None
-            raw = yaml.safe_load(text)
+            try:
+                raw = yaml.safe_load(text)
+            except yaml.YAMLError as e:  # not a ValueError
+                raise ValueError(e) from e
     except (ValueError, OSError) as e:
         raise UsageError(f"{path}: cannot read the schemas: {e}") from e
     ok = isinstance(raw, dict) and all(
