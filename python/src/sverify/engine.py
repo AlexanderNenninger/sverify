@@ -1155,11 +1155,15 @@ def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
             yield name, x
 
 
-def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
+def _parquet_in_calendar(
+    files: tuple[str, ...], columns: list[str], nested: list[str] | None = None
+) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns` in the portable profile's calendar. Python's dates and datetimes span
-    exactly 0001 to 9999, so a statistic that reads as one is in range; one
-    that is missing, or does not read as one, sends the read to the rows."""
+    `columns`, and of the date and timestamp leaves inside each of the
+    `nested` columns, in the portable profile's calendar. Python's dates and
+    datetimes span exactly 0001 to 9999, so a statistic that reads as one is
+    in range; one that is missing, or does not read as one, sends the read to
+    the rows."""
     import datetime as dt
 
     import pyarrow.parquet as pq
@@ -1167,13 +1171,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     try:
         for path in files:
             meta = pq.ParquetFile(path).metadata
-            names = [meta.schema.column(i).name for i in range(meta.num_columns)]
+            schema = meta.schema
+            paths = [schema.column(i).path for i in range(meta.num_columns)]
+            leaves = [[paths.index(c)] if c in paths else [] for c in columns] + [
+                [
+                    i
+                    for i, p in enumerate(paths)
+                    if p.startswith(f"{c}.")
+                    and schema.column(i).logical_type.type in ("DATE", "TIMESTAMP")
+                ]
+                for c in nested or ()
+            ]
+            if not all(leaves):
+                return False
             for g in range(meta.num_row_groups):
                 group = meta.row_group(g)
-                for c in columns:
-                    if c not in names:
-                        return False
-                    stats = group.column(names.index(c)).statistics
+                for i in (i for found in leaves for i in found):
+                    stats = group.column(i).statistics
                     if stats is None or not stats.has_min_max:
                         return False
                     if not all(isinstance(v, dt.date) for v in (stats.min, stats.max)):
@@ -1181,6 +1195,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     except Exception:  # noqa: BLE001 - statistics that do not read: check the rows
         return False
     return True
+
+
+def _holds_calendar(t: pa.DataType) -> bool:
+    """Whether a list's elements or a struct's fields in `t` are dates or
+    timestamps without a time zone, at any depth: the values `typeEnv` takes
+    to lie in the calendar (a map is a leaf, a time-zoned timestamp gets no
+    range)."""
+
+    def calendar(x: pa.DataType) -> bool:
+        tz = pa.types.is_timestamp(x) and x.tz is not None  # type: ignore[attr-defined]
+        return (_calendar_range(x) is not None and not tz) or _holds_calendar(x)
+
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return calendar(t.value_type)  # type: ignore[attr-defined]
+    if pa.types.is_struct(t):
+        return any(calendar(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
+    return False
 
 
 def _calendar_columns(
@@ -1195,6 +1226,14 @@ def _calendar_columns(
     table has none: `_check_calendar` read its rows."""
     if not isinstance(table, Native):
         return []
+    nested = [f.name for f in table.schema if _holds_calendar(f.type)]
+    if nested and not (isinstance(table, Scan) and _parquet_in_calendar(table.files, [], nested)):
+        raise UnsupportedError(
+            f"table {name!r} has dates or timestamps inside {', '.join(nested)} that the files' "
+            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32), and no "
+            "engine checks nested values where it reads them: put the table as an Arrow "
+            "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
+        )
     columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
     if not columns:
         return []

@@ -272,6 +272,37 @@ def test_a_scan_outside_the_range_fails_the_read(tmp_path):
     assert "bad" not in con._tables
 
 
+def test_a_scan_with_a_nested_date_outside_the_range_is_refused(tmp_path):
+    """A list's or struct's dates in a table read where it lies: the checker
+    takes them in range by their type (`typeEnv`), and no engine checks
+    nested values at its read, so the Parquet statistics must show the range
+    (#4475). Before, `t.l[0].year()` proved `<= 9999` and the run gave 10000."""
+    import pyarrow.parquet as pq
+
+    from sverify._scan import Scan
+
+    def nested(days: list[int]) -> pa.Table:
+        d = pa.array(days, pa.int32()).cast(pa.date32())
+        return pa.table(
+            {
+                "l": pa.array([[x] for x in days], pa.list_(pa.int32())).cast(
+                    pa.list_(pa.date32())
+                ),
+                "s": pa.StructArray.from_arrays([d], ["at"]),
+            }
+        )
+
+    ok, bad = tmp_path / "ok.parquet", tmp_path / "bad.parquet"
+    pq.write_table(nested([0, DAY_MAX]), ok)
+    pq.write_table(nested([0, DAY_MAX + 1]), bad)
+    con = connect()
+    con.put("ok", Scan(files=(str(ok),), schema=nested([0]).schema))
+    assert con.rows("ok")[1][0] == [date(9999, 12, 31)]
+    with pytest.raises(UnsupportedError, match=r"dates or timestamps inside l, s"):
+        con.put("bad", Scan(files=(str(bad),), schema=nested([0]).schema))
+    assert "bad" not in con._tables
+
+
 def test_calendar_truncation_of_a_computed_timestamp_outside_the_range_fails():
     """`Issue.overflow`: a computed timestamp past 9999-12-31 raises when it
     is truncated (D32); a column read is in range by its type."""
