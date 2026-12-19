@@ -570,6 +570,17 @@
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
                   "type": "boolean"
                 },
+                "robust": {
+                  "description": "Proved on every value an engine's doubles may take within the plan's bound (Postcondition.robust). Absent: false.",
+                  "type": "boolean"
+                },
+                "robust_on": {
+                  "description": "With robust: the engines where it is a theorem (Postcondition.robust_on).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "ignores": {
                   "type": "array",
                   "items": {
@@ -954,6 +965,30 @@
         }
       }
     },
+    "within": {
+      "description": "A tolerance on doubles (sv.within): two values are equal within any one of the bounds given.",
+      "type": "object",
+      "properties": {
+        "abs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rel": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ulps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
     "lenses": {
       "description": "What the result's consumer can tell apart (sv.equivalent): its text and its components; a tolerance on doubles is {abs, rel, ulps}.",
       "type": "object",
@@ -965,6 +1000,10 @@
         "text": {
           "type": "string"
         },
+        "bound": {
+          "description": "Under floats=plan, the plan's bound as a tolerance (Lenses.bound), which equal() reads; no component, since equal lenses may differ in it. Absent where the report knows none.",
+          "$ref": "#/$defs/within"
+        },
         "components": {
           "type": "object",
           "properties": {
@@ -974,27 +1013,7 @@
                   "type": "string"
                 },
                 {
-                  "type": "object",
-                  "properties": {
-                    "abs": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "rel": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "ulps": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/$defs/within"
                 }
               ]
             }

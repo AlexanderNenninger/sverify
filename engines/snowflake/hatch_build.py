@@ -73,6 +73,13 @@ class LakeBuildHook(BuildHookInterface):
 
     def _lake_build(self) -> Path:
         repo = Path(self.root)
+        if not (repo / "lakefile.lean").is_file():
+            # An sdist holds the package, not the Lean project it builds against.
+            raise RuntimeError(
+                "sverify-snowflake's checker builds from a sverify checkout "
+                "(engines/snowflake), not from an sdist; install a wheel, or set "
+                f"{PREBUILT}"
+            )
         lake = shutil.which("lake") or str(Path.home() / ".elan" / "bin" / "lake")
         if not Path(lake).exists():
             raise RuntimeError(
