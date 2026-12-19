@@ -117,7 +117,11 @@ class Within:
         return self.ulps is not None and _ulp_distance(x, y) <= self.ulps
 
     def __str__(self) -> str:
-        parts = [f"{n}={getattr(self, n)!r}" for n in ("abs", "rel", "ulps") if getattr(self, n)]
+        parts = [
+            f"{n}={getattr(self, n)!r}"
+            for n in ("abs", "rel", "ulps")
+            if getattr(self, n) is not None
+        ]
         return f"within({', '.join(parts)})"
 
 
