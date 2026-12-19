@@ -108,3 +108,44 @@ def test_output_decimals_equal_the_run_on_a_sweep_of_decimal_aggregates(name, pq
         want = report.output[f.name]
         if want.is_decimal():
             assert want == ibis_type(f.type), f.name
+
+
+def mixed():
+    return ibis.table({"d": "decimal(10, 2)", "f": "float64", "g": "float32"}, name="t")
+
+
+_MIXED = {
+    "add": lambda t: t.d + t.f,
+    "add, double first": lambda t: t.f + t.d,
+    "subtract": lambda t: t.d - t.f,
+    "subtract, double first": lambda t: t.f - t.d,
+    "multiply": lambda t: t.d * t.f,
+    "multiply, double first": lambda t: t.f * t.d,
+    "divide": lambda t: t.d / t.f,
+    "divide, double first": lambda t: t.f / t.d,
+    "coalesce": lambda t: ibis.coalesce(t.d, t.f),
+    "sum": lambda t: (t.d * t.f).sum(),
+    "a float32 column": lambda t: t.g,
+}
+
+
+@pytest.mark.parametrize("name", list(_MIXED))
+def test_a_decimal_with_a_double_is_reported_as_the_double_that_runs(name):
+    """Ibis declares `d + f` as the decimal, and the plan computes the double
+    Ibis's DuckDB SQL computes: the report states the run's type (ruling 467,
+    M34). A float32 column keeps its own."""
+    t = mixed()
+    e = _MIXED[name](t)
+    expr = t.aggregate(x=e) if name == "sum" else t.select(x=e)
+    report = sv.verify(expr, on_inferred="ignore")
+    tbl = pa.table(
+        {
+            "d": pa.array([decimal.Decimal("1.25")], pa.decimal128(10, 2)),
+            "f": [0.5],
+            "g": pa.array([1.5], pa.float32()),
+        }
+    )
+    assert (
+        report.output["x"].copy(nullable=True)
+        == run_types(report, tbl, "duckdb", unverified=True)["x"]
+    )
