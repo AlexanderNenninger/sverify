@@ -145,19 +145,18 @@ jobs:
         env:
           PR: ${{ inputs.pr }}
         run: |
-          main=$(git rev-parse origin/main)
           {
             echo "This run tests refs/pull/$PR/merge, $(git rev-parse HEAD):"
             echo "- first parent (main): $(git rev-parse HEAD^1)"
             echo "- second parent (the pull request): $(git rev-parse HEAD^2)"
-            echo "- main's tip at checkout: $main"
+            echo "- main's tip at checkout: $(git rev-parse origin/main)"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$(git rev-parse HEAD^2)" != "$GITHUB_SHA" ]; then
             echo "::error::The pull request's head moved since this run was started (the merge's second parent is not $GITHUB_SHA): a result would land on a commit that was not tested. Start the run again."
             exit 1
           fi
-          if [ "$(git rev-parse HEAD^1)" != "$main" ]; then
-            echo "::warning::The merge's first parent is not main's tip: this run may test an older base."
+          if [ -z "$(git for-each-ref --points-at HEAD^1 refs/remotes/origin/main 'refs/remotes/origin/release/*')" ]; then
+            echo "::warning::The merge's first parent is not the tip of main or a release branch: this run may test an older base."
           fi
       - id: diff
         env:
@@ -178,7 +177,7 @@ jobs:
             git rev-parse -q --verify HEAD^2 >/dev/null || return 1
             git merge-base --is-ancestor HEAD^1 HEAD^2 || return 1
             [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD^2^{tree}')" ] || return 1
-            if changes --cache-inputs <<< "$(git diff --name-only HEAD^1 HEAD)"; then
+            if changes --cache-inputs <<< "$(git diff --name-only --no-renames HEAD^1 HEAD)"; then
               return 1
             fi
             # Only a merge batch's run counts: another pull request's run skips
@@ -667,7 +666,7 @@ jobs:
   # of; a query that no longer agrees, or newly disagrees, fails the job.
   duckdb-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.replay == 'true'
+    if: needs.changes.outputs.replay == 'true'
     name: duckdb-replay (${{ matrix.shard }})
     strategy:
       fail-fast: false
@@ -701,7 +700,7 @@ jobs:
   # 16 GB).
   polars-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.polarsreplay == 'true'
+    if: needs.changes.outputs.polarsreplay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

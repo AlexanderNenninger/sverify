@@ -63,13 +63,14 @@ AREAS: dict[str, str] = {
         r"^(docs/upstream/|engines/((areas|case-differences|fact\.schema)\.json|README\.md)$"
         r"|engines/[^/]+/(facts|probes|replay)/)"
     ),
-    # Under a ledger folder, but read by the replays as their baseline.
-    "replay-inputs": r"^engines/(duckdb|polars)/replay/[^/]+\.json$",
+    # Under a ledger folder, but read by `duckdb-replay` as its baseline.
+    "replay-inputs": r"^engines/duckdb/replay/benchmarks\.json$",
     # What each replay tests, the lift or the Polars translation, and what it
     # runs from: its tools and ledgers.
     "duckdb-replay": (
         rf"^({_SRC}/sql_lift/|engines/duckdb/replay/"
         r"|python/tools/sverify_dev/(slt|duckdb_replay|replay_ledger|lift|_git|generated)\.py$"
+        r"|engines/duckdb/src/sverify_duckdb/declared\.py$"
         r"|python/tools/sverify_dev/duckdb_replay_shards\.json$)"
     ),
     "polars-replay": (

@@ -115,8 +115,9 @@ SINGLE = [
         "code polars proofs spark",
     ),
     ("engines/polars/replay/README.md", "ledger polarsreplay"),
-    ("engines/polars/replay/expr__test_exprs.json", "code polars polarsreplay spark"),
-    ("engines/duckdb/replay/aggregate.json", "code polars replay spark"),
+    ("engines/polars/replay/expr__test_exprs.json", "ledger polarsreplay"),
+    ("engines/duckdb/replay/aggregate.json", "ledger replay"),
+    ("engines/duckdb/src/sverify_duckdb/declared.py", "code noduckdb polars python replay spark"),
     ("engines/polars/pyproject.toml", "code noduckdb polars python spark"),
     (
         "engines/polars/src/sverify_polars/__init__.py",
