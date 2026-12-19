@@ -2682,7 +2682,6 @@ class Pipeline:
                 if new is None:
                     new = src.snapshot(batch.end).table
                     new = _conform(new, schema) if evolved else new
-                recompute.add(t)
                 # The diff's inserts are rows of the new snapshot.
                 facts[t] = batch.snapshot_facts
                 mode = "recomputed"
@@ -2699,6 +2698,11 @@ class Pipeline:
                     if native is not None:
                         whole[t] = native.scan
                     detail = f"{batch.fallback}; Δ = snapshot v{batch.end} − state"
+                if gone or ch.num_rows:
+                    # Vacuumed files leave no state to diff against, so even
+                    # an empty snapshot recomputes the views (#4294); an
+                    # empty diff changes nothing.
+                    recompute.add(t)
             else:
                 ch = self.runtime.consolidated(change_table(batch.changes, schema))
                 facts[t] = batch.facts
@@ -3075,8 +3079,11 @@ class Pipeline:
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
+        forced = set(stale)
         for v in self._views:
-            if v.context is None and not any(t in deltas and deltas[t].num_rows for t in v.tables):
+            if v.context is None and not any(
+                t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
+            ):
                 continue
             rerun = v.recomputed or any(t in stale for t in v.tables)
             if rerun:
