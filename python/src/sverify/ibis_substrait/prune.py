@@ -70,7 +70,13 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
     root: Any = expr.op()
     if not all(isinstance(r, _NAMED) for r in root.find(ops.Relation)):
         return None
-    return frozenset(f.name for f in root.find(ops.Field)) | frozenset(root.schema.names)
+    # A table's nunique() reads every column of its input (#4336).
+    rows = root.find(ops.CountDistinctStar)
+    return (
+        frozenset(f.name for f in root.find(ops.Field))
+        | frozenset(root.schema.names)
+        | frozenset(c for cd in rows for c in cd.arg.schema.names)
+    )
 
 
 def sql_mentions(sql: str) -> frozenset[str] | None:
