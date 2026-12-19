@@ -1438,6 +1438,10 @@ class Translator:
             if "selection" not in sel and "literal" not in sel:
                 raise Unsupported("window aggregates of expressions are not supported")
             if "literal" in sel:
+                # COUNT of a constant is the frame's width; any other aggregate
+                # of one, or a count of NULL, needs the value itself.
+                if name != "count" or literal(sel["literal"])[0] is None:
+                    raise Unsupported(f"{name} of a literal over a window is not supported")
                 return WindowSpec("agg", pl.Int64, agg="count", col=None, frame=frame)
             idx = ex.field(sel["selection"])
             t = dtypes[idx]
