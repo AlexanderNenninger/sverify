@@ -78,9 +78,11 @@ l_rows = st.lists(st.tuples(small, st.one_of(st.none(), st.lists(small, max_size
 
 
 def normalize(rows: list[tuple], schema: ibis.Schema, lean: bool) -> list[tuple]:
-    """Values as Python values of the expression's Ibis types, doubles rounded
-    (Lean prints six decimals). Lean writes small doubles, timestamps and
-    dates as integer codes; an engine may return other types than Ibis
+    """Values as Python values of the expression's Ibis types, doubles exact
+    but for the one zero and the one NaN the reference makes at an output
+    (`lean_values(exact=True)` gives Lean's doubles as codes). Lean writes
+    doubles, timestamps and dates as integer codes; an engine may return
+    other types than Ibis
     declares (an integer `POW`, a timestamp for `ts.date()`, decimals)."""
 
     def value(v: object, t: idt.DataType) -> object:
@@ -93,7 +95,7 @@ def normalize(rows: list[tuple], schema: ibis.Schema, lean: bool) -> list[tuple]
             v = int(v)
         if t.is_floating():
             x = decode_double(v) if lean and isinstance(v, int) else float(cast(float, v))
-            return "nan" if math.isnan(x) else round(x, 4) + 0.0
+            return "nan" if math.isnan(x) else x + 0.0
         if t.is_timestamp() and isinstance(v, int):
             return EPOCH + dt.timedelta(microseconds=v)
         if t.is_time() and isinstance(v, int):
@@ -147,9 +149,8 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
 
         got, expected = bags(got), bags(expected)
     if case.label in APPROXIMATE:
-        # Each engine's own algorithm (#54), and doubles rounded to four
-        # decimals above: a last-bit difference may round either way, so
-        # doubles agree within 1e-4 (rows matched by their other values).
+        # Each engine's own algorithm (#54): doubles agree within 1e-4
+        # (rows matched by their other values).
         def key(r: tuple) -> str:
             rounded = (round(v) if isinstance(v, float) and math.isfinite(v) else v for v in r)
             return repr(tuple(rounded))
@@ -275,7 +276,7 @@ def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
     rows = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
     expected = normalize(rows, schema, lean=False)
     try:
-        got = normalize(lean_values(json.dumps(plan)), schema, lean=True)
+        got = normalize(lean_values(json.dumps(plan), exact=True), schema, lean=True)
     except LeanRaised as lean:
         non_finite = any(isinstance(v, float) and not math.isfinite(v) for r in rows for v in r)
         if str(lean).endswith("divByZero") and non_finite:
