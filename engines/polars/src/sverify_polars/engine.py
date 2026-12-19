@@ -1884,7 +1884,8 @@ class Translator:
         plan free of them), so nothing in it can raise (ruling 424, amendment
         E). It is the form `AsofSite.tolerated` states, for a site the checker
         reads as the builder's ranking with the bound and the `on` column
-        numbers of one kind (`ranked`, `tolerance_kinded`), and
+        numbers of one kind (`ranked`, `tolerance_kinded`), in a plan whose
+        every measure an order allows (`closed`, #4265), and
         `Rel.tolerateSites_refines` proves that it refines the plan (#3833).
 
         Raises:
@@ -1993,6 +1994,15 @@ class Translator:
                     "asof_join is not run on Polars: its tolerance is run natively only for "
                     "`sverify.asof_join`'s ranking with the bound and the `on` column numbers "
                     f"of one kind; {ASOF_EXITS}"
+                )
+            if not site.get("closed"):
+                # `Rel.tolerateSites_refines` needs every measure an order allows
+                # (`Rel.closedB`), which a quantile's is not (#4265).
+                raise Unsupported(
+                    "asof_join is not run on Polars: its tolerance is run natively only in "
+                    "a plan whose every aggregate an order of its rows decides, which a "
+                    "quantile is not (#4265); run the plan on DuckDB, or compute the "
+                    "quantile from the joined rows in a separate plan"
                 )
             on = conds[0].expr
             for c in conds[1:]:
