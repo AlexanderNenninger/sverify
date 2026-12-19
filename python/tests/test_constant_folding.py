@@ -4,8 +4,10 @@ wraps, a `TRY_CAST` without a value is NULL, a folded negative double casts to
 an integer, and an integer outside the calendar overflows as a timestamp."""
 
 import json
+from typing import cast
 
 import ibis
+import ibis.expr.types as ir
 import pytest
 
 from sverify._lean_eval import inline_tables, lean_values
@@ -13,6 +15,11 @@ from sverify.ibis_substrait import to_substrait
 from sverify.testing import LeanRaised
 
 T = ibis.table({"z": "int64"}, name="t")
+
+
+def num(value: ibis.Value) -> ir.NumericValue:
+    """`value`, typed as the number it is."""
+    return cast(ir.NumericValue, value)
 
 
 def values(expr) -> list[tuple]:
@@ -23,7 +30,10 @@ def values(expr) -> list[tuple]:
 def test_negating_the_least_integer_of_a_casts_width_wraps():
     """W12: `-CAST(-128 AS TINYINT)` folded to 128 in a TINYINT column, and the
     plan was proved. The bare literal's form already raised."""
-    for e in (-ibis.literal(-128, "int8"), -(ibis.literal(-128, "int32").cast("int8"))):
+    for e in (
+        -num(ibis.literal(-128, "int8")),
+        -num(ibis.literal(-128, "int32").cast("int8")),
+    ):
         with pytest.raises(LeanRaised):
             values(e)
 
@@ -35,7 +45,7 @@ def test_a_try_cast_without_a_value_is_null():
 
 def test_a_folded_negative_double_casts_to_an_integer():
     """W44: `CAST(-(2.5) AS BIGINT)` was refused, where `CAST(-2.5 AS BIGINT)` is -2."""
-    assert values((-ibis.literal(2.5)).cast("int64")) == [(-2,)]
+    assert values((-num(ibis.literal(2.5))).cast("int64")) == [(-2,)]
 
 
 def test_an_integer_outside_the_calendar_overflows_as_a_timestamp():
