@@ -1463,8 +1463,10 @@ class _Same:
 
 def condition_key(cond: Condition) -> Hashable:
     """What a condition states, to match conditions and key memos by: its
-    text where the text is the condition (SQL, an inferred bound, a table
-    condition, a plan), an Ibis expression or deferred by its structure, and
+    text where the text is the condition (SQL, an inferred bound, a plan), a
+    table condition by its fields (`unique("a, b")` of one column is not
+    `unique("a", "b")`, though both are labelled `unique(a, b)`), an Ibis
+    expression or deferred by its structure, and
     any other condition by its identity. Never by `label` alone: every lambda
     is labelled `<lambda>`, and the closures of one factory share a name
     (#3087)."""
@@ -1473,7 +1475,7 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, PlannedCondition):
         return ("plan", cond.plan)
     if isinstance(cond, TableCondition | Lenses):
-        return ("table", type(cond).__name__, label(cond))
+        return ("table", repr(cond))
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:

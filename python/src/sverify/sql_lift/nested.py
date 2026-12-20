@@ -12,7 +12,7 @@ from sverify._dialect import difference
 from sverify.plan_json import SqlUnsupported, Unsupported, literal
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import _KNOWN, _category, _shown
+from sverify.sql_lift.surface import _KNOWN, _category, _shown, transform_up
 from sverify.sql_lift.toolkit import PARSE_REWRITES, Column, E, Sub, fn, register
 
 
@@ -228,7 +228,7 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
             return n
         name = n.name.lower()
         if name in ("list_extract", "list_element", "array_extract") and len(n.expressions) == 2:
-            lst, k = (e.transform(node, copy=False) for e in n.expressions)
+            lst, k = n.expressions
             return sge.Bracket(this=lst, expressions=[_index(k)])
         if name in ("list_position", "list_indexof", "array_indexof"):
             if len(n.expressions) != 2:
@@ -237,11 +237,11 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
                     hint="call it with a list and a value",
                     construct=f"function {name}",
                 )
-            lst, x = (e.transform(node, copy=False) for e in n.expressions)
+            lst, x = n.expressions
             return sge.ArrayPosition(this=lst, expression=x)
         if name in ("list_first", "list_last") and len(n.expressions) == 1:
             # `l[1]` and `l[-1]`: NULL for an empty or NULL list.
-            lst = n.expressions[0].transform(node, copy=False)
+            lst = n.expressions[0]
             k = (
                 sge.Literal.number(1)
                 if name == "list_first"
@@ -249,10 +249,7 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
             )
             return sge.Bracket(this=lst, expressions=[_index(k)])
         if name == "array_value":
-            if any(
-                isinstance(e, sge.Anonymous) and e.name.lower() == "array_value"
-                for e in n.expressions
-            ):
+            if any(e.meta.get("array_value") for e in n.expressions):
                 # Fixed-size arrays, which raise where their sizes differ; the
                 # model's lists do not.
                 raise Unsupported(
@@ -261,10 +258,12 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
                     issue=327,
                     construct="function array_value",
                 )
-            return sge.Array(expressions=[e.transform(node, copy=False) for e in n.expressions])
+            out = sge.Array(expressions=list(n.expressions))
+            out.meta["array_value"] = True  # a fixed-size array, for the check above
+            return out
         return n
 
-    return tree.transform(node, copy=False)
+    return transform_up(tree, node)
 
 
 _KNOWN.update(
