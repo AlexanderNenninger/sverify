@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 849 agree, 0 disagree, 9191 refused, 6250 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 40; refused by what each waits on: #3499 7635, design 1094, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 806 of the 848 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 852 agree, 0 disagree, 9188 refused, 6250 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 40; refused by what each waits on: #3499 7646, design 1091, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 808 of the 850 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -152,7 +152,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 849 agree, 0 disagre
 | [postgreSQL__numeric](../replay/postgreSQL__numeric.json) | 4 | 0 | 58 | 23 | #3499 53, design 4, #27 1 |
 | [postgreSQL__select](../replay/postgreSQL__select.json) | 6 | 0 | 5 | 20 | #3499 5 |
 | [postgreSQL__select_distinct](../replay/postgreSQL__select_distinct.json) | 12 | 0 | 0 | 5 |  |
-| [postgreSQL__select_having](../replay/postgreSQL__select_having.json) | 2 | 0 | 8 | 0 | design 5, #3499 3 |
+| [postgreSQL__select_having](../replay/postgreSQL__select_having.json) | 5 | 0 | 5 | 0 | #3499 3, design 2 |
 | [postgreSQL__select_implicit](../replay/postgreSQL__select_implicit.json) | 2 | 0 | 13 | 11 | design 7, #3499 6 |
 | [postgreSQL__strings](../replay/postgreSQL__strings.json) | 1 | 0 | 112 | 5 | #3499 112 |
 | [postgreSQL__text](../replay/postgreSQL__text.json) | 1 | 0 | 32 | 5 | #3499 31, design 1 |
