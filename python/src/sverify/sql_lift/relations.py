@@ -639,6 +639,7 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                     "QUALIFY in a query that names a column `_w…` or `_sverify_qualify…`",
                     construct="QUALIFY",
                 )
+            _check_qualify_names(tree, sel)
             own = len(sel.expressions)
             new = eliminate_qualify(sel)  # a new outer SELECT around `sel`
             if new is not sel:
@@ -657,6 +658,50 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
             elif new is not sel:
                 sel.replace(new)
     return tree
+
+
+def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
+    """Refuse a name in `sel`'s QUALIFY that is an output alias and may be an
+    input column too, unless both are the same column. DuckDB reads such a name
+    as the input column, and the output alias only when no input column has the
+    name; `eliminate_qualify` reads it as the alias (#4351, L11). A qualified
+    name is an input column."""
+    outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
+    inputs: set[str] | None = None
+    for col in sel.args["qualify"].find_all(sge.Column):
+        name = col.name.lower()
+        out = outputs.get(name)
+        if out is None or (
+            isinstance(out, sge.Column)
+            and out.name.lower() == name
+            and (not col.table or not out.table or col.table.lower() == out.table.lower())
+        ):
+            continue
+        if not col.table:
+            if inputs is None:
+                inputs = _input_names(tree, sel)
+            if inputs is not None and name not in inputs:
+                continue  # only the output column has the name
+        raise SqlUnsupported(
+            f"QUALIFY reads {_shown(col)}, the name of an input column and of an output"
+            " column with another value",
+            hint="give the output column another alias",
+            construct="QUALIFY",
+        )
+
+
+def _input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
+    """The column names of `sel`'s sources, lowercased, or None where a
+    source's names can't be read (`_declared_names`)."""
+    src = sel.args.get("from_")
+    sources = [src.this] if isinstance(src, sge.From) else []
+    names: set[str] = set()
+    for s in [*sources, *(j.this for j in sel.args.get("joins") or ())]:
+        declared = _declared_names(tree, s)
+        if declared is None:
+            return None
+        names |= {n.lower() for n, _ in declared}
+    return names
 
 
 def _after_qualify(outer: sge.Expr, inner: sge.Select) -> list[str]:
