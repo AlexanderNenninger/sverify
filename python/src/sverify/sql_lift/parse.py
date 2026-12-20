@@ -205,7 +205,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _check_using(tree, schemas)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
-    _check_rejected(tree)
+    _check_rejected(s, tree, schemas)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
         for name, schema in schemas.items()
@@ -766,11 +766,16 @@ def _unread_call(s: Surface, f: sge.Anonymous) -> SqlUnsupported | None:
     return None
 
 
-def _check_rejected(tree: Any) -> None:
-    """Refuse text DuckDB and Spark both reject, which `qualify` would read
-    (#4667): a WITH that defines a name twice (DuplicateCTE,
-    DUPLICATED_CTE_NAMES), and an integer ORDER BY key that names no output
-    column, such as `ORDER BY 0` (ORDER_BY_POS_OUT_OF_RANGE)."""
+def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
+    """Refuse text that `qualify` would read and that the engines reject, or
+    read otherwise than each other (#4667):
+
+    - a WITH that defines a name twice (DuckDB's Duplicate CTE name, Spark's
+      DUPLICATED_CTE_NAMES);
+    - an integer ORDER BY key that names no output column, such as `ORDER BY
+      0` (DuckDB's ORDER term out of range, Spark's ORDER_BY_POS_OUT_OF_RANGE);
+    - a table alias's column list that names fewer columns than the table
+      has, where the dialect needs all (`Surface.alias_names_every_column`)."""
     for with_ in tree.find_all(sge.With):
         names = [_normalized(c.alias) for c in with_.expressions]
         twice = next((n for n in names if names.count(n) > 1), None)
@@ -782,22 +787,33 @@ def _check_rejected(tree: Any) -> None:
             )
     for order in tree.find_all(sge.Order):
         query = order.parent
-        if not isinstance(query, sge.Select) or query.is_star:
+        if not isinstance(query, sge.Select):
             continue
         n = len(query.expressions)
         for o in order.expressions:
             key = o.this
-            neg = isinstance(key, sge.Neg)
-            lit = key.this if neg else key
-            if isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit():
-                pos = -int(lit.this) if neg else int(lit.this)
-                if not 1 <= pos <= n:
-                    raise SqlUnsupported(
-                        f"ORDER BY {pos} names no output column, which the engines reject: "
-                        f"a position is from 1 to {n}",
-                        hint="order by a column, or by its position in the select list",
-                        construct="ORDER BY",
-                    )
+            lit = key.this if isinstance(key, sge.Neg) else key
+            if not (isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit()):
+                continue
+            pos = -int(lit.this) if isinstance(key, sge.Neg) else int(lit.this)
+            if pos < 1 or (pos > n and not query.is_star):
+                raise SqlUnsupported(
+                    f"ORDER BY {pos} names no output column, which the engines reject",
+                    hint="order by a column, or by its position in the select list",
+                    construct="ORDER BY",
+                )
+    if s.alias_names_every_column:
+        for t in tree.find_all(sge.Table):
+            alias = t.args.get("alias")
+            given = alias.columns if alias is not None else []
+            schema = schemas.get(t.name) if t.meta.get(INPUT) else None
+            if given and schema is not None and len(given) != len(schema.names):
+                raise SqlUnsupported(
+                    f"FROM {_shown(t)} names {len(given)} of the table's "
+                    f"{len(schema.names)} columns, which {s.title} rejects",
+                    hint="name every column, or none",
+                    construct="FROM",
+                )
 
 
 def _check_export_state(tree: Any) -> None:

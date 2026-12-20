@@ -107,6 +107,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("does not fit; write a value", "a constant its type does not hold"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
+    ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 

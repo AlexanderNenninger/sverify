@@ -192,6 +192,10 @@ class Surface:
             BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
             offset is refused: Spark raises casting it to the key's type
             (spark-range-offset-cast).
+        alias_names_every_column: Whether a table alias's column list
+            must name every column of the table, as Spark's does
+            (ASSIGNMENT_ARITY_MISMATCH, #4667). DuckDB's renames the first
+            columns and keeps the others' names (#3773).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -250,6 +254,7 @@ class Surface:
     case_sensitive: bool = False
     where_aliases: bool = True
     range_offset_widens: bool = False
+    alias_names_every_column: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None
