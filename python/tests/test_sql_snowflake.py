@@ -739,3 +739,22 @@ def test_real_snowflake_matches_lean():
         finally:
             if schema:
                 cur.execute(f'DROP SCHEMA IF EXISTS "{schema}"')
+
+
+@pytest.mark.parametrize("k", [2, 3, 12, 63, 64])
+def test_an_integer_power_is_written_in_linear_size(k):
+    """`x ^ k` checks the base once against the range whose powers fit, where
+    a check per partial product grew as 3^(k-1) (#4492, Y42: 25.6 MB for
+    k = 12). The range is the reference's: `-(r + 1)` stays where its odd
+    power is the least BIGINT."""
+    from sverify_snowflake.dialect import _int_root
+
+    t = ibis.table({"x": "int64"}, name="t")
+    plan = json.loads(to_substrait_json(t.mutate(y=t.x**k)))
+    sql = to_sql(plan, SNOWFLAKE)
+    assert len(sql) < 2_000 + 30 * k, len(sql)
+    hi = _int_root(2**63 - 1, k)
+    assert hi**k <= 2**63 - 1 < (hi + 1) ** k
+    lo = -(hi + 1) if k in (3, 63) else -hi
+    assert f"BETWEEN {lo} AND {hi}" in sql
+    sqlglot.parse_one(sql, read="snowflake")

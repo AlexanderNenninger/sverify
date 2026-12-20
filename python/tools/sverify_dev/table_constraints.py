@@ -781,7 +781,6 @@ WAITS_ON: tuple[tuple[str, str], ...] = (
         "reading DataFusion's arrow_cast(), which delta-rs writes for a cast or a "
         "timestamp literal in a stored constraint",
     ),
-    ("operator ~", "reading the regular expression operator ~, delta-rs's regexp_like()"),
 )
 
 

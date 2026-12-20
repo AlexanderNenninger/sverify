@@ -13,7 +13,9 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A dispatch for a pull request (`-f pr=N`) cancels only an older dispatch for
+  # the same pull request, not a run of `main` or of another pull request.
+  group: ci-${{ inputs.pr && format('pr-{0}', inputs.pr) || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -89,8 +91,8 @@ permissions:
 # translation code, the lift, the SQL writer, Lean, the dependencies, CI) runs
 # the whole `test` matrix.
 #
-# A push to main skips everything but `static` when a pull request's run
-# already tested the same tree: the push is the merge commit of a pull request
+# A push to main skips everything but `static` when a merge batch's run
+# already tested the same tree: the push is the merge commit of a batch
 # whose head contains the old main (so the merge changes nothing), its CI run
 # on that head passed, and the merge changes no Lean input (whose lake cache
 # `lean` saves on main for the pull requests after it). The batch merger's
@@ -182,24 +184,29 @@ jobs:
             git rev-parse -q --verify HEAD^2 >/dev/null || return 1
             git merge-base --is-ancestor HEAD^1 HEAD^2 || return 1
             [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD^2^{tree}')" ] || return 1
-            if changes --cache-inputs <<< "$(git diff --name-only HEAD^1 HEAD)"; then
+            if changes --cache-inputs <<< "$(git diff --name-only --no-renames HEAD^1 HEAD)"; then
               return 1
             fi
+            # Only a merge batch's run counts: another pull request's run skips
+            # the jobs that gate in the batch.
             head=$(git rev-parse HEAD^2)
             n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" \
-                --jq .total_count) || return 1
+                --jq '[.workflow_runs[] | select(.head_branch | startswith("batch/"))] | length') || return 1
             [ "${n:-0}" -gt 0 ] || return 1
-            echo "Tree already tested by a passing pull request run on $head: static only."
+            echo "Tree already tested by a passing merge batch run on $head: static only."
           }
           files=
           args=(--event "$EVENT" --base-ref "$BASE_REF" --head-ref "$HEAD_REF")
           if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only "$BASE"...HEAD)
+            files=$(git diff --name-only --no-renames "$BASE"...HEAD)
             printf '%s\n' "$files"
           elif tested; then
             args+=(--tested)
           fi
-          changes "${args[@]}" <<< "$files" | tee -a "$GITHUB_OUTPUT"
+          # Not a pipe into tee: a failed script would leave empty outputs.
+          changes "${args[@]}" <<< "$files" > "$RUNNER_TEMP/changes.out"
+          cat "$RUNNER_TEMP/changes.out" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/changes.out"
 
   # substrait-check, once per run, for every job that runs sverify. Its lake
   # build skips the generated proofs (`lean` checks them), so it restores the
@@ -355,7 +362,7 @@ jobs:
     name: test (${{ matrix.backends }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     strategy:
       fail-fast: false
-      # `core` is split into three shards and `spark` into two (`SVERIFY_SHARD`,
+      # `core` and `spark` are each split into three shards (`SVERIFY_SHARD`,
       # tests/_suite.py) so that no job runs much longer than the others.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ubuntu-latest
@@ -381,7 +388,11 @@ jobs:
           # adds up the backends a shard runs one after another.
           PYTEST_ADDOPTS: --durations=25${{ (github.event_name != 'pull_request' || needs.changes.outputs.batch == 'true') && ' --cov --cov-append --cov-report=' || '' }}
           COVERAGE_FILE: ${{ github.workspace }}/cov/.coverage.${{ strategy.job-index }}
+          # Each test phase's seconds, uploaded with the coverage data:
+          # `sverify_dev.shard_durations` balances the shards by them.
+          SVERIFY_TEST_TIMINGS: ${{ github.workspace }}/cov/timings.${{ strategy.job-index }}.jsonl
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/cov"
           status=0
           for b in $BACKENDS; do
             uv run --locked --project python poe "test-$b" || status=1
@@ -390,15 +401,15 @@ jobs:
       # The live side of the Spark replay (#2615): Spark still gives the
       # golden output `control.json` records, on a sample of the files. It
       # warns and never fails.
-      - if: matrix.backends == 'spark' && matrix.shard == '1/2'
+      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
         id: sparkcontrol
         run: echo "key=$(sed -n 's/^TAG = "\(.*\)"$/\1/p' python/tools/sverify_dev/spark_tests.py)" >> "$GITHUB_OUTPUT"
-      - if: matrix.backends == 'spark' && matrix.shard == '1/2'
+      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/sverify/spark-tests
           key: spark-tests-${{ steps.sparkcontrol.outputs.key }}-${{ runner.environment }}
-      - if: matrix.backends == 'spark' && matrix.shard == '1/2'
+      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
         name: Spark's golden files, live (#2615)
         working-directory: python
         run: |
@@ -410,7 +421,7 @@ jobs:
       # each plan on DuckDB: Spark runs the lowered plan of every agreement on
       # rows, over every file, and the step fails on an agreement Spark no
       # longer gives or a new disagreement (`engine.json`).
-      - if: matrix.backends == 'spark' && matrix.shard == '1/2'
+      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
         name: Spark's golden files, the lowered plans on Spark (#2615)
         working-directory: python
         run: |
@@ -422,7 +433,7 @@ jobs:
           head -1 "$RUNNER_TEMP/engine.txt"
       # The share of the 1.0 coverage targets covered (#743,
       # docs/coverage-targets.md), in the job summary; a gate from M6.
-      - if: matrix.shard == '1/3'
+      - if: matrix.backends == 'core' && matrix.shard == '1/3'
         run: uv run --locked --project python python -m sverify_dev.coverage --targets >> "$GITHUB_STEP_SUMMARY"
       - if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.batch == 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -676,7 +687,7 @@ jobs:
   # of; a query that no longer agrees, or newly disagrees, fails the job.
   duckdb-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.replay == 'true'
+    if: needs.changes.outputs.replay == 'true'
     name: duckdb-replay (${{ matrix.shard }})
     strategy:
       fail-fast: false
@@ -711,7 +722,7 @@ jobs:
   # 16 GB).
   polars-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.polarsreplay == 'true'
+    if: needs.changes.outputs.polarsreplay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -730,10 +741,10 @@ jobs:
         working-directory: python
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
+          BATCH: ${{ needs.changes.outputs.batch }}
         run: |
           modules=""
-          if [ "$EVENT" = pull_request ] && [[ "$HEAD_REF" != batch/* ]]; then
+          if [ "$EVENT" = pull_request ] && [ "$BATCH" != true ]; then
             modules="operations/test_filter.py operations/test_group_by.py operations/test_join.py operations/test_sort.py operations/test_window.py operations/test_over.py"
           fi
           set +e
@@ -818,7 +829,7 @@ jobs:
   # Spark's golden files (#2615): `sverify_dev.spark_replay` judges every one
   # through the Spark SQL lift against the ledgers, with no JVM (under a
   # minute), and fails on a lost agreement or a new disagreement, as
-  # `duckdb-replay` does. The `test (spark 1/2)` job checks a slice of
+  # `duckdb-replay` does. The `test (spark 3/3)` job checks a slice of
   # `control.json` on Spark.
   #
   # substrait-validator (#862): no release reads the Substrait sverify
