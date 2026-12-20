@@ -387,6 +387,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.stack_sound
 #print axioms Substrait.Rel.chain_sound
 #print axioms Substrait.ZSet.diff_correct
+#print axioms Substrait.RowsSat.project_iff
 #print axioms Substrait.Rel.zeval_weight_congr
 #print axioms Substrait.ChangeFeed.of_diff
 #print axioms Substrait.Rel.cdf_sound
