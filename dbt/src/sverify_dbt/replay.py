@@ -21,7 +21,10 @@ and records every test of the project:
 beside `dbt`, the test's status in dbt's own run (`pass`, `fail`, `error`,
 `skipped`, `warn`). A test sverify-dbt proves that fails in dbt's run is
 `unsound`: a soundness bug, fixed first. An enforced contract's constraints
-are recorded too (`kind: constraint`), beside dbt's build of the model.
+are recorded too (`kind: constraint`), beside dbt's build of the model. A record
+whose dbt status is `error` carries dbt's message as `dbt_error`. A failed build ends in
+`error` whether or not it broke a contract, so a proved constraint on one is `unsound`
+until the message is read (ruling 486).
 
 `--write` rewrites the ledgers `dbt/replay/<source>.json`, keeping each
 entry's `issue`; `--check` exits 1 on an outcome that changed or an entry
@@ -277,11 +280,13 @@ def _replay(project: Path, source: Source | None = None, quiet: bool = False) ->
     out = _dbt(project, "build", source=source, quiet=quiet)
     if not (project / "target" / "manifest.json").exists():
         raise DbtRefused(f"dbt refuses the project: {dbt_error(out, project)}")
-    statuses = _statuses(project / "target" / "run_results.json")
+    run_results = project / "target" / "run_results.json"
+    statuses = _statuses(run_results)
+    errors = _errors(run_results)
     _dbt(project, "docs", "generate", "--no-compile", source=source, quiet=quiet)
     proj = load(project)
     result = check(proj, counterexamples=0)
-    return _records(proj, result, statuses)
+    return _records(proj, result, statuses, errors)
 
 
 def _run_suite(source: Source, pool: Executor) -> dict[str, Any]:
@@ -367,7 +372,29 @@ def _statuses(path: Path) -> dict[str, str]:
     }
 
 
-def _records(proj: Any, result: Any, statuses: dict[str, str]) -> dict[str, Any]:
+def _errors(path: Path) -> dict[str, str]:
+    """What dbt said of each node it ended in `error`, as `normalize` words a reason."""
+    if not path.exists():
+        return {}
+    return {
+        r["unique_id"]: _said(r.get("message") or "")
+        for r in json.loads(path.read_text(encoding="utf-8"))["results"]
+        if r["status"] == "error"
+    }
+
+
+def _said(message: str) -> str:
+    """dbt's message as one normalized line: its heading and the cause under it."""
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    return normalize(": ".join(lines[:2]), 240)
+
+
+def _records(
+    proj: Any, result: Any, statuses: dict[str, str], errors: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """The ledger's records. `errors` is dbt's message for each node it ended in
+    `error` (`_errors`): a record with that status carries it as `dbt_error`."""
+    errors = errors or {}
     checked = {t.test: (t, m) for m in result.models for t in m.tests if t.test}
     refused = {m.unique_id: m.refused for m in result.models if m.refused}
     out = {}
@@ -397,6 +424,8 @@ def _records(proj: Any, result: Any, statuses: dict[str, str]) -> dict[str, Any]
         else:
             rec.update(outcome="not checked", why="not on a model sverify-dbt reports")
         rec["dbt"] = statuses.get(uid, "not run")
+        if rec["dbt"] == "error":
+            rec["dbt_error"] = errors.get(uid, "")
         if rec["outcome"] == "proved" and rec["dbt"] in ("fail", "warn"):
             rec["unsound"] = True
         out[uid.split(".", 2)[-1]] = rec
@@ -414,12 +443,22 @@ def _records(proj: Any, result: Any, statuses: dict[str, str]) -> dict[str, Any]
                 if c.why:
                     rec["why"] = normalize(c.why)
             rec["dbt"] = statuses.get(m.unique_id, "not run")
+            if rec["dbt"] == "error":
+                rec["dbt_error"] = errors.get(m.unique_id, "")
             if rec["outcome"] == "proved" and rec["dbt"] in ("error", "fail"):
-                # dbt's build of a model enforces its contract: a build that
-                # fails is a contract its data breaks, which the proof says
-                # cannot happen.
+                # dbt's build of a model enforces its contract, and a failed
+                # build ends in `error` however it failed: a broken contract or
+                # not, the status does not tell. The replay stops, and the
+                # message (`dbt_error`) is read (ruling 486).
                 rec["unsound"] = True
-            out[f"{m.unique_id.split('.', 2)[-1]}::{c.label}"] = rec
+            key = f"{m.unique_id.split('.', 2)[-1]}::{c.label}"
+            # Two constraints of one label on a model (two checks on a column) each keep
+            # their record (Q65).
+            n = 2
+            while key in out:
+                key = f"{m.unique_id.split('.', 2)[-1]}::{c.label}#{n}"
+                n += 1
+            out[key] = rec
     return out
 
 
@@ -466,13 +505,27 @@ def ledger(source: Source, run: dict[str, Any]) -> dict[str, Any]:
         "license": source.license,
         "summary": {k: counts.get(k, 0) for k in OUTCOMES},
         "unsound": sum(1 for r in results.values() if r.get("unsound")),
+        # What dbt made of the proofs: any figure quoted from the replay is the
+        # confirmed count (ruling 486).
+        "proved_confirmed_by_dbt": sum(
+            r["outcome"] == "proved" and r["dbt"] in ("pass", "success") for r in results.values()
+        ),
+        "proved_dbt_could_not_run": sum(
+            r["outcome"] == "proved" and r["dbt"] == "error" for r in results.values()
+        ),
         "results": results,
         **({"unextracted": run["unextracted"]} if run.get("unextracted") else {}),
     }
 
 
+def _unsound(key: str, record: dict[str, Any]) -> str:
+    """The line for an unsound entry: dbt's message when its run ended in `error`."""
+    said = f" (dbt said: {record['dbt_error']})" if record.get("dbt_error") else ""
+    return f"{key}: {record['test']}{said}"
+
+
 def changes(fresh: dict[str, Any], stored: dict[str, Any]) -> list[str]:
-    out = [f"unsound: {k}: {r['test']}" for k, r in fresh["results"].items() if r.get("unsound")]
+    out = [f"unsound: {_unsound(k, r)}" for k, r in fresh["results"].items() if r.get("unsound")]
     if fresh["packages"] != stored.get("packages"):
         # Another release of a dependency: the outcomes below are of other code.
         out.append(f"packages: {stored.get('packages')} -> {fresh['packages']}")
@@ -560,7 +613,7 @@ def main(argv: list[str] | None = None) -> int:
         stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         found += [f"{name}: {c}" for c in changes(fresh, stored)]
         unsound += [
-            f"{name}: {k}: {r['test']}" for k, r in fresh["results"].items() if r.get("unsound")
+            f"{name}: {_unsound(k, r)}" for k, r in fresh["results"].items() if r.get("unsound")
         ]
         if args.write:
             LEDGERS.mkdir(parents=True, exist_ok=True)

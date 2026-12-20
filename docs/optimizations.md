@@ -556,7 +556,10 @@ the rewrite only where the gate below lets it
   shows the condition certainly TRUE on the input's abstract rows
   (`AVal.certainlyTrue`, as for a postcondition), `filter r c` is `r`. If it
   shows the condition never TRUE (`tt = false`), the filter is an empty
-  `VALUES`. This composes: a downstream re-check of an upstream guarantee
+  `VALUES`. Either rewrite applies only where evaluating the condition raises
+  on no row (`Rel.condSafe`,
+  [#4469](https://github.com/AlexanderNenninger/sverify/issues/4469)):
+  `a + 1 > 1` stays where `a + 1` may overflow. This composes: a downstream re-check of an upstream guarantee
   disappears (`test_composed_pipeline_drops_the_downstream_check`).
 - GROUP BY simplification through functional dependencies.
   `Rel.fds` derives dependencies: input keys and aggregate groups determine
@@ -617,7 +620,9 @@ every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
   bound;
 - `closed`: the rewrite decomposes no measure the plan keeps whole;
 - `reads` and `functions`: the rewrite reads no option and calls no
-  function that the plan does not.
+  function that the plan does not;
+- `written`: the rewrite reads back as itself from the JSON an engine runs
+  (#4260).
 
 `Same` equates the portable profile's results and says nothing of where a plan
 raises. So a rule that drops a part of the plan that may raise keeps the

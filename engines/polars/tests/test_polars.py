@@ -702,9 +702,18 @@ def test_polars_fails_only_where_reported(i, rows):
     except Exception:  # noqa: BLE001 - DuckDB raises on more rows (`Rel.loose`)
         return
 
+    doubles = [t.is_floating() for t in expr.schema().values()]
+
     def numbers(rows: list[tuple]) -> list[tuple]:
-        # Ibis types `qty ** n` as a double; an engine may give an integer.
-        return [tuple(float(v) if type(v) is int else v for v in r) for r in rows]
+        # Ibis types `qty ** n` as a double; an engine may give an integer there.
+        # Integer columns stay exact: a float would merge 2**63-1 and 2**63-2.
+        return [
+            tuple(
+                float(v) if is_double and type(v) is int else v
+                for v, is_double in zip(r, doubles, strict=True)
+            )
+            for r in rows
+        ]
 
     assert same_bag(numbers(duck), numbers(polars))
 
@@ -748,12 +757,11 @@ def test_greatest_and_least_of_many_columns_run_in_one_pick():
     assert key == want
 
 
-def test_a_window_sum_of_both_infinities_is_nan_as_in_the_reference():
+def test_a_window_sum_of_both_infinities_raises_as_a_groups_does():
     """A window `SUM` or `AVG` whose frame holds `+inf` and `-inf` is NaN in
-    `Rel.eval`, as DuckDB gives it; Polars's translation gave a domain error
-    (#1062). The checker reports the domain issue for such a window, as for
-    a grouped aggregate (`Rel.HasIssue`'s window arm, D37), so the run here
-    passes `unverified=True`."""
+    `Rel.eval`, a domain issue (D37) that the checker reports for a window
+    as for a grouped aggregate (`Rel.HasIssue`'s window arm). An unverified
+    run raises it on both engines, as a group's (#4492 Y6)."""
     import math
 
     import ibis
@@ -769,9 +777,10 @@ def test_a_window_sum_of_both_infinities_is_nan_as_in_the_reference():
     report = sv.verify(
         t.mutate(s=t.x.mean().over(w)).order_by("i"), requires={"t": [_.i.notnull()]}
     )
-    for engine in ("duckdb", "polars"):
-        got = report.run(con, engine, unverified=True).column("s").to_pylist()
-        assert got[:2] == [1.0, math.inf] and math.isnan(got[2]), engine
+    with pytest.raises(Exception, match="domain error"):
+        report.run(con, "duckdb", unverified=True)
+    with pytest.raises(polars_engine.DomainError, match=r"\+inf and -inf would make a NaN"):
+        report.run(con, "polars", unverified=True)
 
 
 def test_aggregates_group_by_computed_keys():

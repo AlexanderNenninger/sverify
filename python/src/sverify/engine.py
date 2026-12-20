@@ -650,6 +650,27 @@ def _shims_open(engine: str) -> bool:
     return at(engine) != at("reference")
 
 
+#: The relations whose functions the aggregate shims rewrite.
+_SHIMMED_KEYS = frozenset({"aggregate", "windowFunction"})
+
+
+def _holds_key(plan_json: str, keys: frozenset[str]) -> bool:
+    """Does the JSON text hold an object key of `keys`? Read from the text,
+    unless a `\\u` escape could spell a key otherwise (#4492, Y4): then from
+    the parsed JSON."""
+    if any(f'"{k}"' in plan_json for k in keys):
+        return True
+    if "\\u" not in plan_json:
+        return False
+
+    def walk(x: object) -> bool:
+        if isinstance(x, dict):
+            return any(k in keys or walk(v) for k, v in x.items())
+        return isinstance(x, list) and any(walk(v) for v in x)
+
+    return walk(json.loads(plan_json))
+
+
 @functools.lru_cache(maxsize=256)
 def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
@@ -669,9 +690,7 @@ def engine_plan(plan_json: str, engine: str) -> str:
         UnsupportedError: The checker cannot read the plan, or knows no
             engine `engine`.
     """
-    if ('"aggregate"' not in plan_json and '"windowFunction"' not in plan_json) or not _shims_open(
-        engine
-    ):
+    if not _shims_open(engine) or not _holds_key(plan_json, _SHIMMED_KEYS):
         return stated_plan(plan_json)
     request = json.dumps({"engine": engine, "plan": json.loads(plan_json)})
     code, out, err = run_checker(("--write-engine",), request)
@@ -681,19 +700,22 @@ def engine_plan(plan_json: str, engine: str) -> str:
 
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
-    """The plan a SQL writer for `dialect` (a `Dialect`, or an engine's name)
-    takes (#2902): the checker's engine plan (`engine_plan`) where the dialect
-    sets `Dialect.engine_plan` (DuckDB's, Spark's), so the shims its proofs
-    cover reach the SQL; else the plan as stated (`stated_plan`). Each entry
-    point to a writer (`run_plan`, `run_guard_free`,
-    `sverify.engines.plan.to_sql`, `Node.to_sql`, `Report.to_sql`) goes
-    through this.
+    """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
+    name, or None for an engine without SQL) takes, the one boundary every
+    path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
+    `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
+    `Report.to_sql`, the data checks through `run_plan`. It is the checker's
+    engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
+    (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
+    else the plan as stated (`stated_plan`); then the dialect's own refusals
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
 
     Raises:
-        UnsupportedError: The checker cannot read the plan.
+        UnsupportedError: The checker cannot read the plan, or the dialect
+            refuses it.
         ValueError: `dialect` names no dialect.
     """
     if isinstance(dialect, str):
@@ -701,8 +723,51 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
 
         dialect = dialect_of(dialect)
     if getattr(dialect, "engine_plan", False) and _shims_open(dialect.name):
-        return engine_plan(plan_json, dialect.name)
-    return plan_json if stated else stated_plan(plan_json)
+        out = engine_plan(plan_json, dialect.name)
+    else:
+        out = plan_json if stated else stated_plan(plan_json)
+    if dialect is not None:
+        _refuse(dialect, out)
+    return out
+
+
+#: Each dialect's answer for a plan it was asked about, keyed by its
+#: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
+#: same plan again asks no parse. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+
+
+def _refuse(dialect: Any, plan_json: str) -> None:
+    """`dialect`'s refusal of the plan it is to write, as the writer's."""
+    from sverify.sql.core._base import Dialect, WriterUnsupported
+
+    refuse = type(dialect).refuse_plan
+    if refuse is Dialect.refuse_plan:
+        return  # refuses nothing: no parse
+    key = (refuse, dialect.name, plan_json)
+    if key not in _REFUSALS:
+        if len(_REFUSALS) >= 256:
+            _REFUSALS.clear()
+        try:
+            dialect.refuse_plan(json.loads(plan_json))
+            _REFUSALS[key] = None
+        except ValueError as e:
+            _REFUSALS[key] = str(e) or f"{dialect.name} refuses the plan"
+    if (reason := _REFUSALS[key]) is not None:
+        raise WriterUnsupported(
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
+
+
+def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:
+    """The SQL `dialect` writes for a plan, past the boundary (`writer_plan`):
+    the one way from a plan to SQL text. `options` are the writer's
+    (`sverify.sql.core.to_sql`)."""
+    from sverify.sql import dialect_of
+    from sverify.sql.core import to_sql
+
+    d = dialect_of(dialect)
+    return to_sql(writer_plan(plan_json, d, stated=stated), d, **options)
 
 
 def written_plan(plan_json: str) -> str:

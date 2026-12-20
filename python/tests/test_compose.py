@@ -174,6 +174,40 @@ def test_an_incremental_view_over_an_unproved_link_names_its_exit():
         view_contract(lenient(not_null(bound_orders([(1, "ada", 5)]))))
 
 
+def test_a_key_of_one_column_named_with_a_comma_is_not_a_key_of_two():
+    """#4352, M11: `unique("a, b")` and `unique("a", "b")` share a label, and
+    only the second is the key `down` needs, so the link is proved, and fails."""
+
+    @sv.transform(requires={"t": [sv.unique("a, b")]}, ensures=[sv.unique("a, b")])
+    def up(t):
+        return t.select("a, b", "a", "b")
+
+    @sv.transform(requires={"v": [sv.unique("a", "b")]})
+    def down(v):
+        return v.select("a", "b")
+
+    t = ibis.table({"a, b": "int64", "a": "int64", "b": "int64"}, name="t")
+    with pytest.raises(CompositionError, match=r"down needs unique\(a, b\)"):
+        down(up(t))
+
+
+def test_a_transform_proves_each_timestamp_precision_on_its_own():
+    """#4352, M6: Ibis's SQL is `TO_TIMESTAMP(x)` for a cast to every
+    precision; the second call proves its own plan, which floors to seconds."""
+
+    @sv.transform(requires={"t": [_.x.notnull() & (_.x >= -1_000_000) & (_.x <= 1_000_000)]})
+    def stamp(t, ty):
+        return t.select(y=t.x.cast(ty))
+
+    t = ibis.table({"x": "float64"}, name="t")
+    plans = []
+    for ty in ("timestamp(6)", "timestamp(0)"):
+        stamp(t, ty)
+        assert stamp.report is not None
+        plans.append(str(stamp.report.internal_plan))
+    assert ["date_trunc" in p for p in plans] == [False, True]
+
+
 def test_a_plain_input_is_non_null_where_its_plan_proves_it():
     """#4326: Ibis types `lag()` of a non-NULL column as non-NULL, and the
     placeholder of a plain input takes its nullability from the proof."""
@@ -211,3 +245,57 @@ def test_two_tables_of_one_name_are_refused():
     west = ibis.table({"id": "int64"}, name="orders", database="west")
     with pytest.raises(sv.errors.UnsupportedError, match="two tables named 'orders'"):
         sv.verify(east.union(west))
+
+
+# -- a choice left open upstream (#4474) ---------------------------------------
+
+
+@sv.transform(on_unproved="warn")
+def _top(t):
+    return t.order_by(_.amount.desc()).limit(1)
+
+
+@sv.transform(on_unproved="warn")
+def _large(t):
+    return t.filter(_.amount > 10)
+
+
+@sv.transform()
+def _ids(u):
+    return u.select("id")
+
+
+def _amounts():
+    import pyarrow as pa
+
+    from sverify.io import StaticSource
+
+    return StaticSource(pa.table({"id": [1, 2], "amount": [30, 30]}), name="t")
+
+
+def test_a_projection_over_an_open_limit_is_not_determined():
+    """#4474: `_ids` is proved over a placeholder for `_top`, one fixed
+    table, but `_top`'s LIMIT picks between two rows that tie. The node's
+    report says so, and its view keeps the row ordinal for the choice."""
+    node = _amounts().pipe(_top).pipe(_ids)
+    node.refresh()
+    assert node.report is not None and not node.report.deterministic
+    stage = node._stage
+    assert stage is not None
+    assert not stage.view.deterministic
+    assert stage.view.lens_rows == "sequence"
+
+
+def test_a_projection_over_a_determined_input_stays_determined():
+    node = _amounts().pipe(_large).pipe(_ids)
+    assert node.report is not None and node.report.deterministic
+
+
+def test_a_projection_over_a_stored_choice_stays_determined(tmp_path):
+    """The stored node's rows are data: the choice was made when they were
+    written."""
+    from sverify.io import DeltaSink
+
+    stored = _amounts().pipe(_top).write(DeltaSink(str(tmp_path / "top")))
+    node = stored.pipe(_ids)
+    assert node.report is not None and node.report.deterministic

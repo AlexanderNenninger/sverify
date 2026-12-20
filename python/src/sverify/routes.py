@@ -359,21 +359,16 @@ def installed_version(engine: str) -> str | None:
     or is not installed."""
     from sverify import profiles as plugged
 
-    p = plugged.find(engine)
-    if p is None or p.runtime is None or p.runtime.version is None:
-        return None
-    try:
-        return p.runtime.version()
-    except ImportError:
-        return None
+    return plugged._installed_version(engine)
 
 
 def session_version(engine: Any) -> str | None:
     """The engine version of a session of the caller's (a Spark session's
     `version`), None for an engine given by name: that one is installed
     (`installed_version`)."""
-    v = None if isinstance(engine, str) else getattr(engine, "version", None)
-    return v if isinstance(v, str) else None
+    from sverify import profiles as plugged
+
+    return plugged._session_version(engine)
 
 
 def probed_version(engine: str) -> str | None:
