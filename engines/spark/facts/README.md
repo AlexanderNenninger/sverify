@@ -255,7 +255,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 132 facts, 92 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -351,6 +351,7 @@ Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [raise-set](spark-raise-set.json) | open | fuzz | 13 cases | 25384 of 25384 |
 | [range-offset-cast](spark-range-offset-cast.json) | no-finding | probe | none | — |
 | [rank](spark-rank.json) | no-finding | probe | 7 cases | — |
+| [rank-row-counter](spark-rank-row-counter.json) | decided | source | none | — |
 | [regex](spark-regex.json) | open | fuzz | 6 cases | 3600 of 3600 |
 | [repeat-count](spark-repeat-count.json) | open | probe | none | — |
 | [repeat-nonpositive](spark-repeat-nonpositive.json) | no-finding | probe | none | — |
@@ -386,6 +387,7 @@ Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [var-stddev](spark-var-stddev.json) | decided | fuzz | 6 cases | 1440 of 1440 |
 | [week-parts](spark-week-parts.json) | no-finding | probe | 10 cases | — |
 | [window-agg](spark-window-agg.json) | no-finding | probe | none | — |
+| [window-analysis](spark-window-analysis.json) | decided | probe | none | — |
 | [window-values](spark-window-values.json) | no-finding | probe | 7 cases | — |
 | [zero-order](spark-zero-order.json) | decided | fuzz | none | 5784 of 5784 |
 | [zero-sign](spark-zero-sign.json) | decided | fuzz | 2 cases | 7042 of 7042 |
