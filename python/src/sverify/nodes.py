@@ -58,6 +58,7 @@ from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
     Pipeline,
+    ResumeRefused,
     Stored,
     VersionedSource,
     _checked_text,
@@ -854,7 +855,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except Held:
+            except (Held, ResumeRefused):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
