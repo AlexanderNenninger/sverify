@@ -368,13 +368,15 @@
    "line": 1418,
    "query": "d4d5b8c6b725eedf",
    "cls": "refused",
-   "construct": "WINDOW"
+   "construct": "WINDOW",
+   "issue": 3499
   },
   {
    "line": 1437,
    "query": "89494c9bbc37b55d",
    "cls": "refused",
-   "construct": "WINDOW"
+   "construct": "WINDOW",
+   "issue": 3499
   },
   {
    "line": 1464,
