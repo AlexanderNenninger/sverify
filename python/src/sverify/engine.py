@@ -650,6 +650,27 @@ def _shims_open(engine: str) -> bool:
     return at(engine) != at("reference")
 
 
+#: The relations whose functions the aggregate shims rewrite.
+_SHIMMED_KEYS = frozenset({"aggregate", "windowFunction"})
+
+
+def _holds_key(plan_json: str, keys: frozenset[str]) -> bool:
+    """Does the JSON text hold an object key of `keys`? Read from the text,
+    unless a `\\u` escape could spell a key otherwise (#4492, Y4): then from
+    the parsed JSON."""
+    if any(f'"{k}"' in plan_json for k in keys):
+        return True
+    if "\\u" not in plan_json:
+        return False
+
+    def walk(x: object) -> bool:
+        if isinstance(x, dict):
+            return any(k in keys or walk(v) for k, v in x.items())
+        return isinstance(x, list) and any(walk(v) for v in x)
+
+    return walk(json.loads(plan_json))
+
+
 @functools.lru_cache(maxsize=256)
 def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
@@ -669,9 +690,7 @@ def engine_plan(plan_json: str, engine: str) -> str:
         UnsupportedError: The checker cannot read the plan, or knows no
             engine `engine`.
     """
-    if ('"aggregate"' not in plan_json and '"windowFunction"' not in plan_json) or not _shims_open(
-        engine
-    ):
+    if not _shims_open(engine) or not _holds_key(plan_json, _SHIMMED_KEYS):
         return stated_plan(plan_json)
     request = json.dumps({"engine": engine, "plan": json.loads(plan_json)})
     code, out, err = run_checker(("--write-engine",), request)

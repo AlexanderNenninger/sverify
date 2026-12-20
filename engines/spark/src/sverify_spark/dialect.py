@@ -922,7 +922,13 @@ class SparkDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def like_pattern(self, p: str) -> str:
-        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\$')})"
+        # `core.like_pattern`'s form (#4492): Spark rejects an escape before any
+        # character but `%`, `_` and itself (Y48), so those keep theirs and the
+        # rest lose it; a newline too (DOTALL). `\z`, since Java's `$` also
+        # matches before a final line break (Y49).
+        kept = self.str_lit(r"(?s)(\\[%_\\])|\\(.)")
+        p = f"regexp_replace({p}, {kept}, '$1$2')"
+        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
     @staticmethod
