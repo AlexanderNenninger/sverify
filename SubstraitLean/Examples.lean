@@ -467,7 +467,12 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.RefinesBag.semi
 #print axioms Substrait.Rel.Refines.fetch
 -- A plan inlined at the reads of its output (#4641, T3).
-#print_axioms_of_module Sverify.Analysis.Inline
+#print axioms Substrait.Rel.arity_substRead_bind
+#print axioms Substrait.Rel.eval_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead_once
+#print axioms Substrait.Rel.inline_materialized
+#print axioms Substrait.inline_two_reads_counterexample
 #print axioms Substrait.Engine.Sound.of_refines
 #print axioms Substrait.Engine.contract_sound_rewrite
 #print axioms Substrait.Engine.contract_sound_runs_rewrite
