@@ -129,3 +129,11 @@ def test_a_function_condition_keeps_every_column():
 
     report = sv.verify(t.select(y=t.a // t.c), requires={"t": [b_nonzero]}, on_inferred="ignore")
     assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
+
+
+def test_a_positional_deferred_condition_keeps_every_column():
+    """#4628: `_[2]` is `b` only while the struct before it stays, so no
+    column is left out of the plans, and `a // c` still needs `c != 0`."""
+    t = ibis.table({"a": "int64", "s": "struct<x: int64>", "b": "int64", "c": "int64"}, name="t")
+    report = sv.verify(t.select(y=t.a // t.c), requires={"t": [_[2] != 0]}, on_inferred="ignore")
+    assert "(_['c'] != 0)" in str(report.suggested_requires["t"])

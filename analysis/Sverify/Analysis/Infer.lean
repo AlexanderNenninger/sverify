@@ -91,12 +91,23 @@ def Found.within (f : Found) (env : List AVal) : Found :=
 def ceilDiv (a b : Int) : Int := -((-a) / b)
 def floorDiv (a b : Int) : Int := a / b
 
-/-- A forward bound the preconditions give, if it is finite and well inside
-64 bits (a type's own limits are no use to divide by). -/
-def usable (a : AVal) : Option (Int × Int) :=
+/-- A forward bound the preconditions give, if it is finite and inside
+`[l₀, h₀]`, the middle half of its type's range (a type's own limits are no use
+to divide by). -/
+def usableIn (l₀ h₀ : Int) (a : AVal) : Option (Int × Int) :=
   match a.int with
-  | some ⟨some l, some h⟩ =>
-    if -2 ^ 62 ≤ l ∧ h ≤ 2 ^ 62 then some (l, h) else none
+  | some ⟨some l, some h⟩ => if l₀ ≤ l ∧ h ≤ h₀ then some (l, h) else none
+  | _ => none
+
+/-- `usableIn` for 64 bits. -/
+def usable : AVal → Option (Int × Int) := usableIn (-2 ^ 62) (2 ^ 62)
+
+/-- A forward bound the preconditions give, if it is finite and at most `w` wide,
+wherever it lies: a date fixed near the calendar's end is as good a bound as one
+in its middle, and a date left anywhere in it is none. -/
+def usableWithin (w : Int) (a : AVal) : Option (Int × Int) :=
+  match a.int with
+  | some ⟨some l, some h⟩ => if h - l ≤ w then some (l, h) else none
   | _ => none
 
 /-- The largest `|x|` with `x · x ≤ m`. -/
@@ -163,12 +174,20 @@ partial def need (env : List AVal) (fs : List Fact) (lo hi : Int) : Expr → Exc
   | .un (.addMonths m time) a =>
     let d := (if time then Time.usPerDay else 1) * 31 * m.natAbs
     need env fs (lo + d) (hi - d) a
-  | .bin .add a b | .bin .dateAdd a b =>
+  | e@(.bin .add a b) | e@(.bin .dateAdd a b) =>
+    -- A date's own calendar is no more use to divide by than 64 bits are: a date
+    -- the preconditions leave anywhere in it would leave its day count `[0, 0]` (#4383).
+    -- A date they bound to at most half the calendar is used, wherever it lies.
+    let (ua, ub) : (AVal → Option (Int × Int)) × (AVal → Option (Int × Int)) :=
+      if e matches .bin .dateAdd _ _ then
+        let h := floorDiv (Time.dayMax - Time.dayMin) 4
+        (usableWithin (2 * h), usableIn (-h) h)
+      else (usable, usable)
     match a, b with
     | _, .lit (.int c) => need env fs (lo - c) (hi - c) a
     | .lit (.int c), _ => need env fs (lo - c) (hi - c) b
     | _, _ =>
-      match usable (b.absD env fs), usable (a.absD env fs) with
+      match ub (b.absD env fs), ua (a.absD env fs) with
       | some (bl, bh), _ => need env fs (lo - bl) (hi - bh) a
       | none, some (al, ah) => need env fs (lo - al) (hi - ah) b
       | none, none => do

@@ -100,6 +100,7 @@ LEDGER = frozenset(
         "python/tests/test_bugs.py",  # the upstream records' checker
         "python/tests/test_functions.py",  # the facts Lean's tables cite
         "python/tests/test_probe.py",  # the probes' `probes.json`
+        "python/tests/test_canary.py",  # the canary's `probes.json` identities
         "engines/polars/tests/test_probe_polars.py",
         "engines/polars/tests/test_polars_shims.py",  # its shims' facts, `areas.json`
         "python/tests/test_substrait_cases.py",  # Substrait's test cases, their ST entries

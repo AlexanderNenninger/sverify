@@ -27,6 +27,11 @@ _KNOWN = {"date_part", "datepart", "prefix", "suffix"}
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case with CASE WHEN"
 
+#: The suffix of the construct an aggregate read over a window is offered to
+#: `Surface.values` as: its class name and this (`Sum OVER`), where a GROUP BY
+#: offers the class name alone (ruling 481 N1).
+OVER = " OVER"
+
 
 #: The (group, option) of Lean's option table each `Profile` field reads.
 _OPTIONS = {
@@ -165,7 +170,8 @@ class Surface:
             beside `rules`.
         values: Whether the dialect's lift reads a construct, a SQLGlot node
             class, at a signature: the Ibis types of the operands it reads and
-            of its result. None reads every one.
+            of its result. An aggregate over a window comes as its class name
+            followed by `OVER`. None reads every one.
         coerces: Whether the dialect converts a value of the first Ibis type
             to the second where the text does not say so (C4: each such
             coercion rests on a fact); None converts as the lift's rules do.
@@ -176,6 +182,16 @@ class Surface:
             case (Spark's profile sets `spark.sql.caseSensitive`). SQLGlot
             resolves them case-insensitively, so a name that matches an
             input or an alias only in another case is refused (C2).
+        where_aliases: Whether WHERE reads the SELECT's output aliases where
+            no input column has the name (DuckDB's does). Spark's and T-SQL's
+            WHERE reads the inputs only, and raises on an alias: False refuses
+            an alias in WHERE.
+        range_offset_widens: Whether a RANGE frame's integer offset that the
+            ORDER BY key's type cannot hold widens the bound's arithmetic to
+            the offset's own type, as DuckDB types the literal: INTEGER,
+            BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
+            offset is refused: Spark raises casting it to the key's type
+            (spark-range-offset-cast).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -232,6 +248,8 @@ class Surface:
     coerces: Callable[[Any, Any], bool] | None = None
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
+    where_aliases: bool = True
+    range_offset_widens: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None

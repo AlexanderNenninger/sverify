@@ -114,6 +114,9 @@ QUERIES = [
     " AND TIMESTAMP '2024-03-01' - placed >= INTERVAL 1 DAY",
     "SELECT id, placed + (placed - TIMESTAMP '2024-01-01') AS twice,"
     " placed - (placed - TIMESTAMP '2024-01-01 12:00:00') AS noon FROM orders",
+    # `date_trunc` of a written DATE, which SQLGlot reads as `DateTrunc` (#4351, L56).
+    "SELECT date_trunc('month', DATE '2024-03-05') AS m, date_trunc('year', CAST(day AS DATE))"
+    " AS y FROM orders",
 ]
 
 
@@ -145,6 +148,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT price * INTERVAL 1 DAY + day AS a FROM orders", "multiplied by an integer"),
         ("SELECT to_timestamp(id) FROM orders", "TO_TIMESTAMP"),
         ("SELECT date_diff('decade', day, day) FROM orders", "datediff in decade"),
+        # A unit built from a string and a column was read as its first part (#4598).
+        (
+            "SELECT date_diff('m' || customer, day, day) FROM orders",
+            "date_diff in the unit 'm' \\|\\| orders.customer",
+        ),
         ("SELECT dayname(customer) FROM orders", "not a date or a timestamp"),
         ("SELECT day + qty FROM orders", "not a constant"),
         ("SELECT 1 - day FROM orders", "not supported yet"),
@@ -169,6 +177,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # Text Python's fromisoformat reads and DuckDB rejects (#4599).
+        ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read '2024-01-01x10:00:00'"),
+        ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
+        ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
+        ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
     ],
 )
 def test_refusals_say_what(query, message):

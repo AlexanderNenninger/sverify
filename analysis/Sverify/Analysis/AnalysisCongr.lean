@@ -3,6 +3,7 @@ import Sverify.Analysis.Partition
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Rows
 import Sverify.Analysis.Semantic
+import Sverify.Analysis.ApproxIssues
 
 /-!
 # The analyses read only the catalog's arities (#1088)
@@ -13,7 +14,8 @@ it analyses a catalog with each table's arity and no rows
 theorems to the data's catalog. These lemmas carry the analysis over: on two
 catalogs with the same arities, `Rel.facts`, `Rel.aeval` (with
 `Rel.ratioPart`), `Rel.keys` and the window keys derived from them
-(`Rel.keyedWindows`) agree, and so does `Rel.detPlan`, as `Rel.arity_congr` and `Rel.wf_congr` show for
+(`Rel.keyedWindows`) agree, with the exact descriptions and with an engine's approximate
+ones (`approx := true`, `Rel.mayIssuesA`), and so does `Rel.detPlan`, as `Rel.arity_congr` and `Rel.wf_congr` show for
 the arity and well-formedness.
 -/
 
@@ -47,31 +49,38 @@ theorem Rel.maxRowsK_congr (h : ∀ t, (c t).arity = (cat t).arity) (T : WindowK
 
 variable [Boxes.Ambient]
 /-- The analysis reads only the tables' arities, whatever their lower bounds
-on rows. -/
-theorem Rel.aeval_congrL (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (sz : Bool) (L : String → Nat) :
-    ∀ r : Rel, r.aeval c A F T sz false L = r.aeval cat A F T sz false L ∧
-      r.ratioPart c A F T sz false L = r.ratioPart cat A F T sz false L
+on rows, with the exact descriptions and with an engine's approximate ones (`ap`). -/
+theorem Rel.aeval_congrA (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (sz ap : Bool) (L : String → Nat) :
+    ∀ r : Rel, r.aeval c A F T sz ap L = r.aeval cat A F T sz ap L ∧
+      r.ratioPart c A F T sz ap L = r.ratioPart cat A F T sz ap L
   | .read t => by simp only [aeval, ratioPart, h t, and_self]
   | .values _ _ => by simp only [aeval, ratioPart, and_self]
   | .filter r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
   | .unnest r _ | .semi r _ _ _ => by
-      simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, facts_congr h F T r, and_self]
+      simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L r).1, facts_congr h F T r, and_self]
   | .window r _ _ _ => by
-      simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, facts_congr h F T r,
-        arity_congr h r, and_self]
+      simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L r).1, facts_congr h F T r,
+        arity_congr h r, maxRowsK_congr h T r, and_self]
   | .project r _ => by
-      simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, (aeval_congrL h A F T sz L r).2,
-        facts_congr h F T r, and_self]
+      simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L r).1,
+        (aeval_congrA h A F T sz ap L r).2, facts_congr h F T r, and_self]
   | .aggregate r _ _ => by
-      simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, facts_congr h F T r,
+      simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L r).1, facts_congr h F T r,
         maxRowsK_congr h T r, and_self]
   | .cross a b | .unionAll a b => by
-      simp only [aeval, ratioPart, (aeval_congrL h A F T sz L a).1, (aeval_congrL h A F T sz L b).1,
-        and_self]
+      simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L a).1,
+        (aeval_congrA h A F T sz ap L b).1, and_self]
   | .join a b ty _ => by
-      cases ty <;> simp only [aeval, ratioPart, (aeval_congrL h A F T sz L a).1,
-        (aeval_congrL h A F T sz L b).1, and_self]
+      cases ty <;> simp only [aeval, ratioPart, (aeval_congrA h A F T sz ap L a).1,
+        (aeval_congrA h A F T sz ap L b).1, and_self]
+
+/-- `Rel.aeval_congrA` with the exact descriptions. -/
+theorem Rel.aeval_congrL (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (sz : Bool) (L : String → Nat) (r : Rel) :
+    r.aeval c A F T sz false L = r.aeval cat A F T sz false L ∧
+      r.ratioPart c A F T sz false L = r.ratioPart cat A F T sz false L :=
+  aeval_congrA h A F T sz false L r
 
 theorem Rel.aeval_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (sz : Bool) (r : Rel) :
@@ -299,6 +308,53 @@ theorem Rel.mayIssues_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String
       cases u <;> simp only [mayIssues, mayIssues_congr h A F T _ r, (aeval_congr h A F T true _).1,
         facts_congr h F T, viewIssues_congr h A F T, Bool.false_eq_true, ↓reduceIte]
 
+theorem Rel.viewEnvA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (ap : Bool) :
+    ∀ (cols : List Nat) (r : Rel), r.viewEnvA c A F T ap cols = r.viewEnvA cat A F T ap cols
+  | cols, .cross a b | cols, .join a b _ _ => by
+      simp only [viewEnvA, arity_congr h, viewEnvA_congr h A F T ap _ a,
+        viewEnvA_congr h A F T ap _ b]
+  | _, .read _ | _, .values _ _ | _, .filter _ _ | _, .project _ _ | _, .emit _ _
+  | _, .fetch _ _ _ | _, .unionAll _ _ | _, .window _ _ _ _ | _, .semi _ _ _ _
+  | _, .orderBy _ _ | _, .distinct _ | _, .aggregate _ _ _ | _, .unnest _ _ => by
+      simp only [viewEnvA, (aeval_congrA h A F T true ap _ _).1]
+
+theorem Rel.viewIssuesA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (ap : Bool) (r : Rel) :
+    r.viewIssuesA c A F T ap = r.viewIssuesA cat A F T ap := by
+  funext e; simp only [viewIssuesA, viewEnvA_congr h A F T ap, viewFacts_congr h F T]
+
+/-- **The approximate issue analysis reads only the catalog's arities**, as
+`Rel.mayIssues_congr`: `Engine.branchB`, decided on the request's catalog, holds on the
+data's. -/
+theorem Rel.mayIssuesA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (ap : Bool) :
+    ∀ (u : Bool) (r : Rel), r.mayIssuesA c A F T ap u = r.mayIssuesA cat A F T ap u
+  | _, .read _ | _, .values _ _ => rfl
+  | _, .filter r _ => by
+      simp only [mayIssuesA, mayIssuesA_congr h A F T ap true r,
+        (aeval_congrA h A F T true ap _ r.loose).1, facts_congr h F T r.loose,
+        viewIssuesA_congr h A F T ap]
+  | u, .project r _ => by
+      cases u <;> simp only [mayIssuesA, mayIssuesA_congr h A F T ap _ r,
+        (aeval_congrA h A F T true ap _ _).1, facts_congr h F T, viewIssuesA_congr h A F T ap,
+        Bool.false_eq_true, ↓reduceIte]
+  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ => by
+      simp only [mayIssuesA, mayIssuesA_congr h A F T ap u r]
+  | u, .window r _ _ _ => by
+      simp only [mayIssuesA, mayIssuesA_congr h A F T ap u r, (aeval_congrA h A F T true ap _ r).1,
+        facts_congr h F T r]
+  | u, .cross a b | u, .unionAll a b => by
+      simp only [mayIssuesA, mayIssuesA_congr h A F T ap u a, mayIssuesA_congr h A F T ap u b]
+  | _, .join a b _ _ | _, .semi a b _ _ => by
+      simp only [mayIssuesA, mayIssuesA_congr h A F T ap true a, mayIssuesA_congr h A F T ap true b,
+        (aeval_congrA h A F T true ap _ (Rel.cross a.loose b.loose)).1, facts_congr h F T,
+        viewIssuesA_congr h A F T ap]
+  | u, .aggregate r _ _ => by
+      cases u <;> simp only [mayIssuesA, mayIssuesA_congr h A F T ap _ r,
+        (aeval_congrA h A F T true ap _ _).1, facts_congr h F T, viewIssuesA_congr h A F T ap,
+        Bool.false_eq_true, ↓reduceIte]
+
 theorem Rel.issuesCapped_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (K : TableCond)
     (caps : String → Option Nat) (P : String → List (List Nat × Nat)) (r : Rel) :
@@ -361,6 +417,11 @@ theorem Rel.condVal_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String �
     r.condVal c A F K e = r.condVal cat A F K e := by
   simp only [condVal, keyedWindows_congr h, (aeval_congr h A F _ false r).1, facts_congr h F]
 
+theorem Rel.condSafe_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (K : TableCond) (r : Rel) (e : Expr) :
+    r.condSafe c A F K e = r.condSafe cat A F K e := by
+  simp only [condSafe, keyedWindows_congr h, (aeval_congr h A F _ false r).1, facts_congr h F]
+
 theorem Rel.fdAgg_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) (r : Rel) (gs : List Expr)
     (ms : List Measure) : Rel.fdAgg c A F K r gs ms = Rel.fdAgg cat A F K r gs ms := by
@@ -385,7 +446,7 @@ theorem Rel.aeval_congr₁ (h : ∀ t, (c t).arity = (cat t).arity) (A : String 
 theorem Rel.rule_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) (R : ForeignKeys) (r : Rel) :
     r.rule c A F K R = r.rule cat A F K R := by
-  cases r <;> simp only [rule, condVal_congr h A F K, arity_congr h, keyedWindows_congr h,
+  cases r <;> simp only [rule, condVal_congr h A F K, condSafe_congr h A F K, arity_congr h, keyedWindows_congr h,
     aeval_congr₁ h, keys_congr h A F K, joinElim_congr h A F K R, fdAgg_congr h A F K,
     eagerAgg_congr h A F K, fkMatch_congr h A F K R]
 

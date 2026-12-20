@@ -17,9 +17,9 @@ Every session posts as the same GitHub account, and GitHub won't let an account 
 | `queued` | mergeq | In the queue, the running batch or a bisection. |
 | `mergeq-dropped` | mergeq, with a comment | A bisection found it failing on the base, or its push was refused. Out of the queue until it's fixed and labelled `reviewed` again. |
 | `queue-first` | the coordinator | Ahead of every other queued PR. |
-| `queue-alone` | the coordinator | Tested and merged in a batch of its own. |
+| `queue-alone` | the coordinator | For a PR that changes a verdict, a refusal or an expectation. It may share a batch with PRs whose changed files don't overlap its own (homelab#240); if that batch fails, it is tested on its own. |
 | `do-not-merge` | anyone | Held: never admitted, and a queued PR that gets it leaves the next batch. Use it to hold a PR. |
-| `do-not-batch` | anyone | The same as `do-not-merge` today: mergeq reads both as one hold. |
+| `do-not-batch` | anyone | Tested and merged in a batch of its own, never beside another PR. Use it for a PR that must stay alone, such as one that re-records a shared table. |
 | `mergeq-paused` | mergeq, on an issue | The queue is paused after a repo-wide failure: nothing is batched or merged while the issue is open (below). |
 
 `on-hold` is not read by mergeq, so it holds nothing: a PR with `on-hold` and `reviewed` is admitted. Hold a PR with `do-not-merge`.
@@ -41,7 +41,7 @@ A push to a queued PR sends it back to `reviewed` until the new head is green, t
 1. Once enough PRs are queued, or the oldest has waited long enough, mergeq merges their heads onto main in a branch `batch/<stamp>-<members>` and opens a batch PR. It comments on each member and cancels the members' own runs, since the batch tests them. The batch's run is the first to run every gate: a PR's own run leaves the slower jobs (the replays, `notebooks`, `bench`, `template`, `dbt`, `outside-repo`, `evidence`) to the batch unless it changes their files (the header of `ci.yml`), so a failure in one of them first shows here.
 2. A member that conflicts at build time stays `queued`, with a comment, and is left out.
 3. Green, and main hasn't moved: mergeq merges the batch with a merge commit, which marks every member merged. If main moved, or a member was pushed to while the batch ran, it closes the batch and builds it again on the new base.
-4. Red: one PR alone is dropped. Several are bisected serially: the first half is tested on the current base. A green half merges, and its sibling is then the suspect; a red half is split again. One culprit in eight costs three runs. A PR dropped after a half merged may only clash with that half (two PRs re-recording `route_pins.json` or the census, say); the drop comment names the pair.
+4. Red: one PR alone is dropped. Several are bisected serially: the first half is tested on the current base. A green half merges, and its sibling is then the suspect; a red half is split again. One culprit in eight costs three runs. A `queue-alone` member of a red batch is tested on its own rather than in a half. A PR dropped after a half merged may only clash with that half (two PRs re-recording `route_pins.json` or the census, say); the drop comment names the pair.
 5. Repo-wide failure: if every failed job also fails on main, or in at least two other PRs' own runs within 3 hours, bisecting would only drop innocent PRs. mergeq then closes the batch, drops nothing, keeps the PRs queued and pauses itself. The pause is an open issue labelled `mergeq-paused`. Fix the failure first; the operator (the maintainer) resumes the queue, and closing the issue by hand also resumes it.
 
 ## Reading the queue
@@ -67,7 +67,7 @@ Read it before acting on a PR that hasn't merged. A batch running for more than 
 | `its branch is based on main as of N h ago, more than the 6.0 h ...` | Merge main into the branch and push once. The label stays, and the new head's green `qa` admits it. |
 | `conflicts with main` | Merge main and resolve, then run the tests of every file you resolved, since a resolution can drop the other side's code. Push once. |
 | mergeability unknown | GitHub hasn't computed it yet. Wait a tick. |
-| (not listed at all) | The PR is a draft, carries `do-not-merge` or `do-not-batch`, or lacks `reviewed`. |
+| (not listed at all) | The PR is a draft, carries `do-not-merge`, or lacks `reviewed`. |
 
 ## Things not to do
 
