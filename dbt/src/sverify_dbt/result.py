@@ -201,10 +201,13 @@ class CheckResult:
         )
 
     def __getitem__(self, name: str) -> ModelResult:
-        for m in self.models:
-            if m.name == name:
-                return m
-        raise KeyError(name)
+        found = [m for m in self.models if name in (m.name, m.unique_id)]
+        if len(found) > 1:
+            ids = ", ".join(m.unique_id for m in found)
+            raise KeyError(f"{name} names several models; use a unique id: {ids}")
+        if not found:
+            raise KeyError(name)
+        return found[0]
 
     @property
     def proved_tests(self) -> list[TestResult]:

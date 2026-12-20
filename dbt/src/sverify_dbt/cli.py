@@ -174,6 +174,13 @@ def main(argv: list[str] | None = None) -> int:
             return _fail(BUDGET, "memory_limit", e, args, msg)
         return _fail(ERROR, "error", e, args, f"error: {type(e).__name__}: {e}")
     code = _exit_code(result, args.fail_on)
+    # Written before anything is printed, so a failed write is the one outcome (Q58).
+    path = None
+    if args.selectors:
+        try:
+            path = result.write_selectors(Path(args.project) / args.selectors)
+        except Exception as e:
+            return _fail(ERROR, "error", e, args, f"could not write the selectors: {e}")
     print(_render(result, args.format, code))
     if args.fail_on != "never":
         for m in result.refused_contracts:
@@ -182,8 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"the model was refused ({m.refused})",
                 file=sys.stderr,
             )
-    if args.selectors:
-        path = result.write_selectors(Path(args.project) / args.selectors)
+    if path:
         n = len({t.name for t in result.skippable})
         print(
             f"\nwrote the selector sverify_proved ({n} test(s)) to {path}; run "
