@@ -10,6 +10,7 @@ import contextvars
 import dataclasses
 import functools
 import re
+import types
 from collections.abc import Callable, Iterator, Mapping, MutableSet, Sequence
 from typing import Any
 
@@ -293,6 +294,13 @@ _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
 PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
     "sverify_sql_parse_schemas", default=None
 )
+
+
+def parse_schemas() -> Mapping[str, Any]:
+    """The schemas `parse` was given (Ibis schemas by table name), read only,
+    or `{}` outside a parse. A dialect's `Surface.rewrites` read them to tell
+    an input table or column from a name the query defines (#4667)."""
+    return types.MappingProxyType(dict(PARSE_SCHEMAS.get() or {}))
 
 
 def _current() -> Surface:

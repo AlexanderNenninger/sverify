@@ -67,11 +67,11 @@ from sverify.sql_lift import (
     generated_elementary,
     lift,
     literal,
+    parse_schemas,
     read_once,
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify.sql_lift.surface import PARSE_SCHEMAS
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -586,7 +586,7 @@ def _check_spark_rejects(tree: Any) -> Any:
     - a GROUP BY key, or `GROUP BY ALL`, over an output alias whose expression
       reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY). A name
       an input table has as a column is that column: Spark resolves it first."""
-    schemas = PARSE_SCHEMAS.get() or {}
+    schemas = parse_schemas()
     tables = {name.lower() for name in schemas}
     for node in tree.find_all(sge.In):
         if not (node.expressions or node.args.get("query") or node.args.get("unnest")):
