@@ -266,6 +266,9 @@ SPARK_CONF: dict[str, str] = {
     "spark.sql.caseSensitive": "true",
     # Backslash escapes in string literals, as `str_lit` writes them.
     "spark.sql.parser.escapedStringLiterals": "false",
+    # No `${name}` substitution in the SQL text: on by default, it rewrites a
+    # string literal or a name that holds one (#4492, Y17).
+    "spark.sql.variable.substitute": "false",
     # A time of day: off by default at 4.3, Spark refuses a cast to TIME and
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
@@ -922,7 +925,13 @@ class SparkDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def like_pattern(self, p: str) -> str:
-        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\$')})"
+        # `core.like_pattern`'s form (#4492): Spark rejects an escape before any
+        # character but `%`, `_` and itself (Y48), so those keep theirs and the
+        # rest lose it; a newline too (DOTALL). `\z`, since Java's `$` also
+        # matches before a final line break (Y49).
+        kept = self.str_lit(r"(?s)(\\[%_\\])|\\(.)")
+        p = f"regexp_replace({p}, {kept}, '$1$2')"
+        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
     def substring(self, s: str, start: str, length: str | None) -> str:
@@ -931,7 +940,10 @@ class SparkDialect(Dialect):
         )
 
     def regex_search(self, s: str, pattern: str) -> str:
-        return f"({s} RLIKE {self.str_lit(pattern)})"
+        # The portable pattern in Java's syntax, as for extract and replace:
+        # Java's `$` also matches before a final `\n`, its `.` stops at `\r`
+        # (spark-regex, #4491).
+        return f"({s} RLIKE {self.str_lit(java_regex(pattern))})"
 
     def regex_extract(self, s: str, pattern: str, group: int) -> str:
         # `''` without a match or for a group that took no part, as the
@@ -972,6 +984,13 @@ class SparkDialect(Dialect):
         if not order:
             raise self.to_duckdb("Spark window functions need an ORDER BY")
         return super().over(partition, order)
+
+    def range_key(self, x: str, kind: Kind) -> str | None:
+        # Spark casts a RANGE offset to the key's type and computes the bound
+        # there: an offset past a narrow key's range raises on every input
+        # (spark-range-offset-cast). As a BIGINT the key keeps its order and
+        # takes any offset a plan holds, with DuckDB's raises at the edge rows.
+        return f"CAST({x} AS BIGINT)" if kind == "int" else None
 
     def over_frame(self, partition: Sequence[str], order: Sequence[str], frame: str) -> str:
         # An aggregate over the whole partition needs no ORDER BY: Spark

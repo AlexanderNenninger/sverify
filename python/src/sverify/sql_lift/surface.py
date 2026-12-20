@@ -180,6 +180,12 @@ class Surface:
             no input column has the name (DuckDB's does). Spark's and T-SQL's
             WHERE reads the inputs only, and raises on an alias: False refuses
             an alias in WHERE.
+        range_offset_widens: Whether a RANGE frame's integer offset that the
+            ORDER BY key's type cannot hold widens the bound's arithmetic to
+            the offset's own type, as DuckDB types the literal: INTEGER,
+            BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
+            offset is refused: Spark raises casting it to the key's type
+            (spark-range-offset-cast).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -237,6 +243,7 @@ class Surface:
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
     where_aliases: bool = True
+    range_offset_widens: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None
