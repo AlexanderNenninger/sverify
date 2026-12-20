@@ -38,7 +38,7 @@ every snapshot it reaches (the SQL snapshots, the pipeline corpus's ledger).
 Any other value, or none, compares.
 
 `SVERIFY_SHARD=2/3` keeps the second of three shards of the selected tests
-(CI splits `core` three ways and `spark` two); the shards together are the
+(CI splits `core` and `spark` three ways each); the shards together are the
 whole run. `shards.json` (`core`) and `spark_shards.json` assign the tests CI
 has timed, balanced by their durations (`sverify_dev.shard_durations`); the
 others go by a hash of the node id.
@@ -100,6 +100,7 @@ LEDGER = frozenset(
         "python/tests/test_bugs.py",  # the upstream records' checker
         "python/tests/test_functions.py",  # the facts Lean's tables cite
         "python/tests/test_probe.py",  # the probes' `probes.json`
+        "python/tests/test_canary.py",  # the canary's `probes.json` identities
         "engines/polars/tests/test_probe_polars.py",
         "engines/polars/tests/test_polars_shims.py",  # its shims' facts, `areas.json`
         "python/tests/test_substrait_cases.py",  # Substrait's test cases, their ST entries
@@ -139,7 +140,7 @@ _FOLDERS = {
 }
 
 
-#: The shard tables, one per split: `core` three ways, `spark` two.
+#: The shard tables, one per split: `core` and `spark` three ways each.
 SHARDS = [Path(__file__).with_name(name) for name in ("shards.json", "spark_shards.json")]
 
 

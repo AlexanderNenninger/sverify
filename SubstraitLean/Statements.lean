@@ -2,6 +2,7 @@ import SubstraitLean.ProvedOn
 import SubstraitLean.RunPlan
 import Sverify.Engines.Rewrite
 import SubstraitLean.IssuesAll
+import SubstraitLean.EngineBranch
 
 /-!
 # The top-level statements, named (#1484, A7)
@@ -25,6 +26,15 @@ docstring names the sharper theorem.
   (`rows_per`) and the size hypothesis on every order (`Rel.SmallAll`,
   which gives `Rel.Small`: `DataAssumed.small`).
 * `Post.HoldsOn p out`: every column `p` keeps is TRUE on every row of `out`.
+* `DataKinds R data`: each value of the data has its column's declared kind.
+
+## A native run (#3811, ruling 478)
+
+A native run on an engine rests on the verdict of the plan as the reference reads it, for a
+plan the engine's table changes nothing for: `Request.exactRoute` decides that, and
+`polars_runs_exact_allowed` shows Polars's run is then a result the reference allows. The
+verdict under the engine's own profile (the report's `meaning`) is reported beside it and
+licenses no run.
 
 ## The evaluators
 
@@ -90,6 +100,51 @@ theorem DataAssumed.small {R : Request} {data : Catalog} {T : Plan} (hD : DataAs
     T.root.Small data :=
   hD.smallAll.small
 
+/-- **The data has the kinds its request declares** (ruling 478 amendment A, R3): each value
+is of its column's kind (`Catalog.HasKinds`). A property of the data, as `DataMeets`'s fields
+are, and not one `DataMeets` gives: the abstract schema of a type with no description of its
+own (`AVal.top`) admits a value of another kind. A reader that loads typed data meets it. -/
+def DataKinds (R : Request) (data : Catalog) : Prop := data.HasKinds R.tableKinds
+
+/-- **An engine's run on the exact route is a result the reference allows** (#3811, ruling 478
+amendments A to C). Where the checker decides the exact route for an engine `E` with lowering
+`L` (`Request.exactRoute`: branch (i) with no window keys, and `E`'s approximate table within
+the reference's choices at every option the plan reads), every result `E` runs for the plan
+(`Engine.RunsWritten`) is one the reference allows, on data that meets the request, has its
+declared kinds and the size hypothesis over `E`'s approximate table (`Rel.SmallAllI`). Of
+`E` the theorem reads its table and `hS`, D77's claim about its run on branch (i)
+(`Engine.SoundRuns`, which `Engine.polars_soundRuns` states for Polars).
+
+The chain: `Engine.loweredSide_of_branchB` (the branch decision moved from the request's
+catalog to the data's by `Engine.branchB_congr`), `hS`, `Rel.transfer_of_transferB`,
+`Rel.allowedP_reference`. So the run rests on the verdict of the plan as the reference reads
+it, for a plan the engine's table changes nothing for. The verdict under the engine's own
+profile (the report's `meaning`) is reported beside it and licenses no run. -/
+theorem runs_exact_allowed {E : Engine} {p : Profile} {L : Lowering p} {Fl : L.LeanFlags}
+    (hS : E.SoundRuns (Engine.LoweredSide E L Fl)) {input : Json} {R : Request} {rep : Report}
+    {T : Plan} (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI E.table.approx data)
+    (hex : R.exactRoute E L Fl = true) {out : Relation} (hrun : E.RunsWritten data T.root out) :
+    T.root.Allowed data out := by
+  simp only [Request.exactRoute, hC.transform, Engine.exactRouteB, Bool.and_eq_true] at hex
+  obtain ⟨⟨hb, htr⟩, -⟩ := hex
+  have hK : R.kenv.Sound data :=
+    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  rw [← Engine.branchB_congr hD.arity] at hb
+  exact Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr ⟨Impl.lean, Impl.lean_within _,
+    hS (Engine.loweredSide_of_branchB hD.wf hK.cols hK.facts (WindowKeys.none_soundAllI _ _) hkd
+      hsm hb) hrun⟩)
+
+/-- **Polars's run on the exact route is a result the reference allows**: `runs_exact_allowed`
+for Polars, whose run on branch (i) D77 trusts (`Engine.polars_soundRuns`). -/
+theorem polars_runs_exact_allowed {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI Engine.polars.table.approx data)
+    (hex : R.exactRoute Engine.polars Lowering.polars Lowering.polarsFlags = true)
+    {out : Relation} (hrun : Engine.polars.RunsWritten data T.root out) :
+    T.root.Allowed data out :=
+  runs_exact_allowed Engine.polars_soundRuns hC hD hkd hsm hex hrun
+
 /-- Every column `p` keeps is TRUE on every row of `out`, the rows of the
 transformation `p` selects from. -/
 def Post.HoldsOn (p : Post) (out : Relation) : Prop :=
@@ -102,6 +157,35 @@ theorem verified_holds {input : Json} {R : Request} {rep : Report} {T : Plan} {k
     ∀ out, T.root.OrderAllowed data out → p.HoldsOn out :=
   fun _ ho => check_proved_sound h.parsed h.checked hD h.transform h.post h.proved
     ⟨_, ⟨_, ho, rfl⟩, rfl⟩
+
+/-- **A verified postcondition holds on every result the reference allows**,
+whether or not the report is closed (`check_proved_allowed`), on any data
+that meets the request (#4641, T1). This is how a proof hands a row fact on
+to the request that reads the output; `verified_holds` speaks of the
+results of an order only. -/
+theorem verified_holds_allowed {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat}
+    {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data) :
+    ∀ out, T.root.Allowed data out → p.HoldsOn out :=
+  fun _ ho => check_proved_allowed h.parsed h.checked hD h.transform h.post h.proved ho.postRows
+
+/-- **A selected expression of a verified postcondition is TRUE on every
+row** of every result the reference allows (#4641, T1). An expression the
+mapping does not select is no guarantee, and an empty mapping makes
+`Post.HoldsOn` trivial, so a link to another request names its expression
+this way. -/
+theorem verified_selected_allowed {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data)
+    {i : Nat} {e : Expr} (he : p.exprs[i]? = some e) (hsel : T.root.arity data + i ∈ p.mapping) :
+    ∀ out, T.root.Allowed data out → ∀ row ∈ out, e.eval row = .bool true := by
+  intro out ho row hrow
+  have hlen := Rel.allowed_arity hD.wf (check_transform_wf h.parsed h.checked hD h.transform) ho
+    row hrow
+  have hv := verified_holds_allowed h hD out ho
+    (p.mapping.map ((row ++ p.exprs.map (·.eval row)).getD · .null))
+    (by unfold postRows; exact List.mem_map_of_mem (List.mem_map_of_mem hrow))
+    _ (List.mem_map_of_mem hsel)
+  rw [← hlen] at hv
+  simpa [List.getD_eq_getElem?_getD, List.getElem?_append_right, he] using hv
 
 /-- Every column of every postcondition is proved: the report's half of
 `Verdict.PROVED` (`python/src/sverify/report.py`). -/
@@ -264,6 +348,29 @@ theorem checked_issues {input : Json} {R : Request} {rep : Report} {T : Plan}
     ∀ p, T.root.HasIssue data false p →
       p ∈ rep.issues ∨ (p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs) :=
   fun p hp => checked_issues_all h hD p (Rel.hasIssueAll_of_hasIssue hp)
+
+/-- **A verified postcondition holds on Polars's run, on the exact route** (#3811, ruling 478):
+`polars_runs_exact_allowed`, then `check_proved_allowed`. It rests on the verdict of the plan
+as the reference reads it; the verdict under Polars's own profile licenses no run. -/
+theorem verified_polars_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (hV : Verified input R rep T k p) {data : Catalog}
+    (hD : DataMeets R data) (hkd : DataKinds R data)
+    (hsm : T.root.SmallAllI Engine.polars.table.approx data)
+    (hex : R.exactRoute Engine.polars Lowering.polars Lowering.polarsFlags = true)
+    {out : Relation} (hrun : Engine.polars.RunsWritten data T.root out) : p.HoldsOn out :=
+  check_proved_allowed hV.parsed hV.checked hD hV.transform hV.post hV.proved
+    (Rel.Allowed.postRows (polars_runs_exact_allowed hV.toChecked hD hkd hsm hex hrun))
+
+/-- **A reported key holds on Polars's run, on the exact route** (#3811, ruling 478):
+`polars_runs_exact_allowed`, then `check_keys_sound_allowed`. -/
+theorem keys_polars_runs_exact {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (hC : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hkd : DataKinds R data) (hsm : T.root.SmallAllI Engine.polars.table.approx data)
+    (hex : R.exactRoute Engine.polars Lowering.polars Lowering.polarsFlags = true)
+    {k : List Nat} (hk : (k, true) ∈ rep.keys) {out : Relation}
+    (hrun : Engine.polars.RunsWritten data T.root out) : KeyOn k out :=
+  check_keys_sound_allowed hC.parsed hC.checked hD hC.transform hk
+    (polars_runs_exact_allowed hC hD hkd hsm hex hrun)
 
 end Substrait.ContractCheck
 
