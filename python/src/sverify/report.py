@@ -369,6 +369,11 @@ SUM_ASSUMED = (
 )
 
 
+#: The type a window's decimal `SUM` is checked at: 64 bits of its unscaled value,
+#: not the aggregate's `DECIMAL(min(38, p + 10), s)` (#4441 W9).
+WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
+
+
 #: A decimal `SUM`'s argument in Lean's notation: `DECIMAL_p_s(…)`.
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
@@ -421,6 +426,19 @@ def _sum(issue: Issue) -> bool:
     return issue.kind == SUM_OVERFLOW
 
 
+#: The ways out of a check over open rows (`Report._refuse_open_rows`).
+_OPEN_ROWS_EXITS = (
+    "declare an order key unique or order by a key that makes the order total, run on "
+    'another engine, or run with `on_inferred="warn"`'
+)
+#: The ways out where the plan holds an as-of join, whose match a unique key on
+#: its right side alone does not close (ruling 480, amendments E and F).
+_ASOF_EXITS = (
+    "declare `(by, on)` unique on both sides, run on another engine, or run with "
+    '`on_inferred="warn"`'
+)
+
+
 def _rows_open(target: str) -> bool:
     """Whether the runner `target` leaves ties and a LIMIT's rows open
     (`Dialect.rows`: `"multiset"`), so that a check run as a statement of its
@@ -463,6 +481,8 @@ def _sum_assumed(issue: Issue) -> str:
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+    if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
+        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
     return SUM_ASSUMED.format("64 bits")
 
 
@@ -1249,12 +1269,12 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        from sverify.engine import write_sql
 
         d, finite = self._sql_route(dialect)
-        written = writer_plan(plan, d, stated=stated)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        sql = write_sql(
+            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
@@ -1400,6 +1420,9 @@ class Report:
           says why for the route's warnings. Where the check and the run read
           that input from one table (`shared`, `_share_margins`), they read one
           choice, and the numbering goes.
+        - The check of the assumed preconditions is one too: where its plan
+          holds a row choice (`_assumed_row_choices`), the numbering stays, so
+          the check and the run take the same rows (ruling 480 C1).
 
         Returns:
             `"multiset"` to leave the numbering out, None for the runner's own
@@ -1414,6 +1437,12 @@ class Report:
                 f"the rows keep Lean's order: the margin check evaluates {choices} "
                 "in a statement of its own, which reads the run's choices only so"
             )
+        if choices := self._assumed_row_choices():
+            return None, (
+                "the rows keep Lean's order: the check of the assumed preconditions "
+                f"evaluates {choices} in a statement of its own, which reads the run's "
+                "choices only so"
+            )
         return "multiset", None
 
     def _margin_choices(self, target: str, shared: Shared | None = None) -> str:
@@ -1421,11 +1450,15 @@ class Report:
         below the sums of the margin checks that run on `target`, in words, or
         `""`; not those of a check that reads its input from the run's table
         (`shared`). A deterministic report has none: its choices give one result."""
+        from sverify.sql.core import ROW_WINDOW_CHOICE
+
+        # Every window is a choice here already (ruling 480 B4).
         found = {
             c
             for chk, choices in self._open_margin_checks(target)
             if shared is None or shared.check(chk) is None
             for c in choices
+            if c != ROW_WINDOW_CHOICE
         }
         return " and ".join(sorted(found))
 
@@ -1631,6 +1664,13 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif self.internal_plan:
+                # The writer's own refusals, which a route checks where there is
+                # one (`routes.choose`, #4277).
+                try:
+                    d.refuse_plan(json.loads(self.internal_plan))
+                except ValueError as e:
+                    reason = str(e) or f"{d.name} refuses the plan"
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",
@@ -1645,6 +1685,18 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
     @property
@@ -1697,7 +1749,16 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                if not conds:
+                    continue  # nothing to check on it
+                # Nothing to count on: passing would vouch for data no one read (#4646).
+                raise PreconditionError(
+                    f"no table {t} in the connection to check "
+                    + ", ".join(label(c) for c in conds)
+                    + " on: refused before the run",
+                    source=t,
+                    condition=conds[0],
+                )
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):
@@ -1783,22 +1844,27 @@ class Report:
             )
         # The check speaks of the reference's choices (`assumedCheck_sound`):
         # where the rows below a site are open, it and the run choose their own.
-        # A LIMIT or a pick changes the rows a site evaluates, so the check is
-        # refused as the margin check is. A window over ties leaves them the same
-        # under every tie order, and only values on tied rows differ; the run's
-        # own guard backs every value the run reads, so the gap is an unread value
-        # that overflows under one tie order alone: a stated limit, which warns
-        # (ruling 463, amendment A).
+        # A LIMIT, a pick or a window whose value a filter, join, group key or
+        # DISTINCT reads changes the rows a site evaluates, so the check is
+        # refused as the margin check is (ruling 480). A window whose value is
+        # only a value leaves those rows the same under every tie order, and only
+        # values on tied rows differ; the run's own guard backs every value the
+        # run reads, so the gap is an unread value that overflows under one tie
+        # order alone: a stated limit, which warns (ruling 463, amendment A).
         from sverify.sql.core import WINDOW_CHOICE as _WINDOW
 
         if _rows_open(engine) and (choices := self._assumed_choices()):
             check = "check of the assumed preconditions"
+            # An as-of join's match is such a window, and a unique order key on
+            # its right side does not close it (ruling 480, amendment E): the
+            # exits name only what works for the plan.
             self._refuse_open_rows(
                 engine,
                 check,
                 " and ".join(c for c in choices if c != _WINDOW),
                 "the check may pass on rows the run does not keep, where an overflow "
                 "the run's guard does not see changes the rows it returns",
+                exits=_ASOF_EXITS if self._asof_checks else _OPEN_ROWS_EXITS,
             )
             if _WINDOW in choices:
                 self._refuse_open_rows(
@@ -1807,7 +1873,7 @@ class Report:
                     _WINDOW,
                     "the check may pass on a tie order the run does not take, where a "
                     "value the run does not read overflows; declare an order key unique, "
-                    "pin the rows with `reproducible=`, or run on another engine",
+                    "or run on another engine",
                     refuse=False,
                 )
         plan, issues = self._assumed_check
@@ -2253,7 +2319,7 @@ class Report:
             PostconditionError: The result breaks one, or the report holds
                 no condition to check it with.
         """
-        todo = [p for p in self.ensures if p.checked and not p.portable]
+        todo = [p for p in self.ensures if p.checked and not self._holds(p)]
         if not todo:
             return
         name = f"__sverify_output_{uuid.uuid4().hex}"
@@ -2374,15 +2440,23 @@ class Report:
         return total
 
     def _refuse_open_rows(
-        self, target: str, check: str, what: str, miss: str, *, refuse: bool = True
+        self,
+        target: str,
+        check: str,
+        what: str,
+        miss: str,
+        *,
+        refuse: bool = True,
+        exits: str = _OPEN_ROWS_EXITS,
     ) -> None:
         """Refuse a check that runs as a statement of its own over open choices
         (`open_choices`, in words `what`) on `target`, a runner whose rows are
         open (`_rows_open`, which the caller checks first, since finding the
         choices costs a parse): the check and the run each pick their own rows,
         so the check says nothing of the run's (ruling 463). One rule for the
-        margin and the assumed check. `miss` says what the check may miss; nothing
-        happens where `what` is empty, and `refuse=False` only warns.
+        margin and the assumed check. `miss` says what the check may miss and
+        `exits` the ways out; nothing happens where `what` is empty, and
+        `refuse=False` only warns.
 
         Raises:
             PreconditionError: The report was not verified with
@@ -2393,9 +2467,7 @@ class Report:
         if refuse and self._on_inferred != "warn":
             raise PreconditionError(
                 f"the {check} and the run each evaluate {what} on {target}, whose rows are "
-                f"open (ties, or the rows of a LIMIT): {miss}; pin the rows with "
-                "`reproducible=`, order by a key that makes the order total, or run with "
-                '`on_inferred="warn"`'
+                f"open (ties, or the rows of a LIMIT): {miss}; {exits}"
             )
         warnings.warn(
             InferredWarning(
@@ -2408,8 +2480,21 @@ class Report:
 
     def _assumed_choices(self) -> list[str]:
         """The open choices (`open_choices`) of the assumed check's plan, in
-        words and sorted; none for a deterministic report: its choices give one
-        result."""
+        words and sorted; none for a deterministic report.
+
+        A deterministic report has one result at the class level it observes:
+        every choice on which no assumed issue occurs gives it, so a check that
+        passes on one such choice backs the run's result, whichever choice the
+        run takes (ruling 480, amendment B). (`_exact` would not do better: an
+        exactly determined result still leaves open which rows reach a site, as
+        `ORDER BY k LIMIT 1` does.) That needs one choice free of issues at
+        every site. On a runner whose rows are open, each site of the check
+        reads its own copy of the rows below it (`crossTree` of
+        `Site.verdict`) and may choose for itself, so at two or more such sites
+        a pass may rest on choices no single run takes. That case is a stated
+        limit here: `open_choices` reads a `LIMIT` as open even over a unique
+        key, so it cannot tell which sites are open, and the checker decides it
+        (#4641, slice 5)."""
         from sverify.sql import parse_plan
         from sverify.sql.core import open_choices
 
@@ -2417,6 +2502,14 @@ class Report:
             return []
         root = parse_plan(self._assumed_check[0]).root
         return sorted(set(open_choices(root)))
+
+    def _assumed_row_choices(self) -> str:
+        """The row choices of the assumed check's plan (`_assumed_choices`), in
+        words, or `""`: a LIMIT, a pick or a window that chooses rows, not a
+        window whose value is only a value (ruling 480 C1, C2)."""
+        from sverify.sql.core import WINDOW_CHOICE
+
+        return " and ".join(c for c in self._assumed_choices() if c != WINDOW_CHOICE)
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation
@@ -2507,10 +2600,17 @@ class Report:
         m = self.meaning
         return m is not None and m._portable is not None and not m.proved
 
+    @staticmethod
+    def _holds(c: Postcondition) -> bool:
+        """Whether postcondition `c` is a guarantee: proved, and not resting
+        on what the observation ignores. Every reader of a postcondition's
+        proof asks here (#4471)."""
+        return c.portable
+
     @property
     def _proved(self) -> bool:
         """Either proved verdict: what a run, an export and a summary need."""
-        return all(c.portable for c in self.ensures) and self._otherwise_sound
+        return all(self._holds(c) for c in self.ensures) and self._otherwise_sound
 
     @property
     def _verified(self) -> bool:
@@ -2541,13 +2641,13 @@ class Report:
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
-        return [c for c in self.ensures if not (c.portable or c.checked)]
+        return [c for c in self.ensures if not (self._holds(c) or c.checked)]
 
     def _unproved_reasons(self) -> list[str]:
         """Why the report is not proved, one reason per field `_proved` reads:
         each postcondition not proved, each runtime error, the proof that does
         not carry over, each need and the doubles no engine meets."""
-        reasons = [f"not proved: {c.label}" for c in self.ensures if not c.portable]
+        reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
             reasons.append("the proof does not carry over to Substrait (see report.details())")

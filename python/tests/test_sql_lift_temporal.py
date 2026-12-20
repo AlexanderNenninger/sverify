@@ -114,6 +114,9 @@ QUERIES = [
     " AND TIMESTAMP '2024-03-01' - placed >= INTERVAL 1 DAY",
     "SELECT id, placed + (placed - TIMESTAMP '2024-01-01') AS twice,"
     " placed - (placed - TIMESTAMP '2024-01-01 12:00:00') AS noon FROM orders",
+    # `date_trunc` of a written DATE, which SQLGlot reads as `DateTrunc` (#4351, L56).
+    "SELECT date_trunc('month', DATE '2024-03-05') AS m, date_trunc('year', CAST(day AS DATE))"
+    " AS y FROM orders",
 ]
 
 

@@ -328,6 +328,11 @@ class SnowflakeDialect(Dialect):
 
     # Temporal
 
+    def interval_micros(self, iv: str) -> str:
+        # An interval is its NUMBER of microseconds already, so the D82 check
+        # of `ts ± iv` is written (#4492, Y15).
+        return iv
+
     def time_add_interval(self, ts: str, iv: str) -> str:
         return f"DATEADD(MICROSECOND, {iv}, {ts})"
 

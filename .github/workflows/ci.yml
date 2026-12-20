@@ -91,8 +91,8 @@ permissions:
 # translation code, the lift, the SQL writer, Lean, the dependencies, CI) runs
 # the whole `test` matrix.
 #
-# A push to main skips everything but `static` when a pull request's run
-# already tested the same tree: the push is the merge commit of a pull request
+# A push to main skips everything but `static` when a merge batch's run
+# already tested the same tree: the push is the merge commit of a batch
 # whose head contains the old main (so the merge changes nothing), its CI run
 # on that head passed, and the merge changes no Lean input (whose lake cache
 # `lean` saves on main for the pull requests after it). The batch merger's
@@ -184,24 +184,29 @@ jobs:
             git rev-parse -q --verify HEAD^2 >/dev/null || return 1
             git merge-base --is-ancestor HEAD^1 HEAD^2 || return 1
             [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD^2^{tree}')" ] || return 1
-            if changes --cache-inputs <<< "$(git diff --name-only HEAD^1 HEAD)"; then
+            if changes --cache-inputs <<< "$(git diff --name-only --no-renames HEAD^1 HEAD)"; then
               return 1
             fi
+            # Only a merge batch's run counts: another pull request's run skips
+            # the jobs that gate in the batch.
             head=$(git rev-parse HEAD^2)
             n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" \
-                --jq .total_count) || return 1
+                --jq '[.workflow_runs[] | select(.head_branch | startswith("batch/"))] | length') || return 1
             [ "${n:-0}" -gt 0 ] || return 1
-            echo "Tree already tested by a passing pull request run on $head: static only."
+            echo "Tree already tested by a passing merge batch run on $head: static only."
           }
           files=
           args=(--event "$EVENT" --base-ref "$BASE_REF" --head-ref "$HEAD_REF")
           if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only "$BASE"...HEAD)
+            files=$(git diff --name-only --no-renames "$BASE"...HEAD)
             printf '%s\n' "$files"
           elif tested; then
             args+=(--tested)
           fi
-          changes "${args[@]}" <<< "$files" | tee -a "$GITHUB_OUTPUT"
+          # Not a pipe into tee: a failed script would leave empty outputs.
+          changes "${args[@]}" <<< "$files" > "$RUNNER_TEMP/changes.out"
+          cat "$RUNNER_TEMP/changes.out" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/changes.out"
 
   # substrait-check, once per run, for every job that runs sverify. Its lake
   # build skips the generated proofs (`lean` checks them), so it restores the
@@ -682,7 +687,7 @@ jobs:
   # of; a query that no longer agrees, or newly disagrees, fails the job.
   duckdb-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.replay == 'true'
+    if: needs.changes.outputs.replay == 'true'
     name: duckdb-replay (${{ matrix.shard }})
     strategy:
       fail-fast: false
@@ -717,7 +722,7 @@ jobs:
   # 16 GB).
   polars-replay:
     needs: [changes, checker]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.polarsreplay == 'true'
+    if: needs.changes.outputs.polarsreplay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -736,10 +741,10 @@ jobs:
         working-directory: python
         env:
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
+          BATCH: ${{ needs.changes.outputs.batch }}
         run: |
           modules=""
-          if [ "$EVENT" = pull_request ] && [[ "$HEAD_REF" != batch/* ]]; then
+          if [ "$EVENT" = pull_request ] && [ "$BATCH" != true ]; then
             modules="operations/test_filter.py operations/test_group_by.py operations/test_join.py operations/test_sort.py operations/test_window.py operations/test_over.py"
           fi
           set +e

@@ -125,3 +125,20 @@ mo.md("[guide]({script.REPO}/blob/main/docs/tasks.md), [tour]({script.REPO}/tree
         f'mo.md("[guide]({script.REPO}/blob/v0.7.0/docs/tasks.md),'
         f' [tour]({script.REPO}/tree/v0.7.0/notebooks)")\n'
     )
+
+
+def test_wheels_of_one_distribution_at_two_versions_are_both_seen(script, tmp_path):
+    """Two wheel folders holding one distribution at different versions are a
+    conflict, not a last-one-wins."""
+    spec = importlib.util.spec_from_file_location(
+        "notebooks_from_wheels", SCRIPT.with_name("notebooks_from_wheels.py")
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (a / "sverify-1.0.0-py3-none-any.whl").touch()
+    (b / "sverify-1.0.1-py3-none-any.whl").touch()
+    assert module.wheels([a, b]) == {"sverify": {"1.0.0", "1.0.1"}}

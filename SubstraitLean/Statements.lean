@@ -158,6 +158,35 @@ theorem verified_holds {input : Json} {R : Request} {rep : Report} {T : Plan} {k
   fun _ ho => check_proved_sound h.parsed h.checked hD h.transform h.post h.proved
     ⟨_, ⟨_, ho, rfl⟩, rfl⟩
 
+/-- **A verified postcondition holds on every result the reference allows**,
+whether or not the report is closed (`check_proved_allowed`), on any data
+that meets the request (#4641, T1). This is how a proof hands a row fact on
+to the request that reads the output; `verified_holds` speaks of the
+results of an order only. -/
+theorem verified_holds_allowed {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat}
+    {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data) :
+    ∀ out, T.root.Allowed data out → p.HoldsOn out :=
+  fun _ ho => check_proved_allowed h.parsed h.checked hD h.transform h.post h.proved ho.postRows
+
+/-- **A selected expression of a verified postcondition is TRUE on every
+row** of every result the reference allows (#4641, T1). An expression the
+mapping does not select is no guarantee, and an empty mapping makes
+`Post.HoldsOn` trivial, so a link to another request names its expression
+this way. -/
+theorem verified_selected_allowed {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data)
+    {i : Nat} {e : Expr} (he : p.exprs[i]? = some e) (hsel : T.root.arity data + i ∈ p.mapping) :
+    ∀ out, T.root.Allowed data out → ∀ row ∈ out, e.eval row = .bool true := by
+  intro out ho row hrow
+  have hlen := Rel.allowed_arity hD.wf (check_transform_wf h.parsed h.checked hD h.transform) ho
+    row hrow
+  have hv := verified_holds_allowed h hD out ho
+    (p.mapping.map ((row ++ p.exprs.map (·.eval row)).getD · .null))
+    (by unfold postRows; exact List.mem_map_of_mem (List.mem_map_of_mem hrow))
+    _ (List.mem_map_of_mem hsel)
+  rw [← hlen] at hv
+  simpa [List.getD_eq_getElem?_getD, List.getElem?_append_right, he] using hv
+
 /-- Every column of every postcondition is proved: the report's half of
 `Verdict.PROVED` (`python/src/sverify/report.py`). -/
 def Report.AllProved (rep : Report) : Prop := ∀ k, ∀ e ∈ rep.ensures.getD k [], e.2.1 = true

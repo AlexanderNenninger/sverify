@@ -154,7 +154,7 @@ def test_engines_agree(con, case, data):
     expr = case.build()
     plan = written_plan(to_substrait_json(expr))
     refused = REFUSED.get(case.label, {})
-    results, failed = {}, set()
+    results, failed, unicode = {}, set(), set()
     for engine in ("polars", "duckdb"):
         if engine in refused:
             error = polars_engine.Unsupported if engine == "polars" else Unsupported
@@ -166,18 +166,24 @@ def test_engines_agree(con, case, data):
         except duckdb.Error as e:
             if "differs between engines" in str(e) or "engines map differently" in str(e):
                 # UPPER, LOWER, regex classes: the reference raises where the
-                # engines' Unicode tables could differ (#70, D51); both raise.
+                # engines' Unicode tables could differ (#70, D51).
+                unicode.add(engine)
                 continue
             failed.add(engine)
         except (polars_engine.NonAscii, polars_engine.CaseDiffers):
             # The same raise on Polars (#2857).
-            continue
+            unicode.add(engine)
         except polars_engine.RuntimeIssue:
             # A runtime error of `analysis/Sverify/Analysis/Safety.lean` (the data has
             # NaN and ±inf to cast): both engines raise it.
             failed.add(engine)
+    both = {"polars", "duckdb"}
+    if unicode:
+        # Both engines raise it on this data, or the other one's raise is the case's refusal.
+        assert unicode | (set(refused) & both) == both, (case.label, unicode)
+        return
     if failed:
-        assert failed | (set(refused) & {"polars", "duckdb"}) == {"polars", "duckdb"}
+        assert failed | (set(refused) & both) == both
         return
     if not results:
         return
@@ -292,13 +298,18 @@ TIES_OPEN = {
     "group_concat over a window",
 }
 
-#: The cases that join strings in an order with ties (or none): the order of the
-#: parts is the engine's, so their strings agree as bags of characters.
-JOINED_OPEN = {"group_concat", "group_concat ordered", "group_concat over a window"}
+#: The cases that join strings in an order with ties (or none), with their
+#: separator: the order of the parts is the engine's, so their strings agree as
+#: bags of parts. No name of `names` holds a separator.
+JOINED_OPEN = {
+    "group_concat": ", ",
+    "group_concat ordered": ", ",
+    "group_concat over a window": "|",
+}
 
 
-def characters(rows: list[tuple]) -> list[tuple]:
-    return [tuple("".join(sorted(v)) if isinstance(v, str) else v for v in r) for r in rows]
+def parts(rows: list[tuple], sep: str) -> list[tuple]:
+    return [tuple(sorted(v.split(sep)) if isinstance(v, str) else v for v in r) for r in rows]
 
 
 def engine_sql(case, engine: str, dialect, read: str) -> str | None:
@@ -367,7 +378,7 @@ def test_spark_agrees_with_duckdb(con, data):
         if case.label in coverage.APPROXIMATE | coverage.APPROXIMATE_SPARK:
             got, duck = approximately(got), approximately(duck)
         if case.label in JOINED_OPEN:
-            got, duck = characters(got), characters(duck)
+            got, duck = parts(got, JOINED_OPEN[case.label]), parts(duck, JOINED_OPEN[case.label])
         root = parse_plan(json.loads(plan)).root
         ordered = order_matters(root) and case.label not in TIES_OPEN
         assert same(got, duck) if ordered else canonical(got) == canonical(duck), case.label

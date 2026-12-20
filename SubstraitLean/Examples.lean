@@ -40,10 +40,12 @@ import Sverify.Core.Robust
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
+import Sverify.Analysis.Inline
 import Sverify.Engines.Rewrite
 import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
 import SubstraitLean.Statements
+import SubstraitLean.Compose
 import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
@@ -238,6 +240,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 -- that `docs/trusted-base.md` does not list.
 -- The statements a reviewer reads (`docs/review-guide.md`), every one of them.
 #print_axioms_of_module SubstraitLean.Statements
+-- Two checked requests, one reading the other's output (#4641, T2).
+#print_axioms_of_module SubstraitLean.Compose
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts
@@ -373,7 +377,6 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.ratioSharpen_sound
 #print axioms Substrait.aggregateEval_key
 #print axioms Substrait.Triple.compose
-#print axioms Substrait.Triple.compose_spec
 #print axioms Substrait.Triple.of_contract
 #print axioms Substrait.Triple.of_keys
 #print axioms Substrait.Triple.of_aeval
@@ -470,6 +473,13 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.RefinesBag.join
 #print axioms Substrait.Rel.RefinesBag.semi
 #print axioms Substrait.Rel.Refines.fetch
+-- A plan inlined at the reads of its output (#4641, T3).
+#print axioms Substrait.Rel.arity_substRead_bind
+#print axioms Substrait.Rel.eval_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead_once
+#print axioms Substrait.Rel.inline_materialized
+#print axioms Substrait.inline_two_reads_counterexample
 #print axioms Substrait.Engine.Sound.of_refines
 #print axioms Substrait.Engine.contract_sound_rewrite
 #print axioms Substrait.Engine.contract_sound_runs_rewrite
