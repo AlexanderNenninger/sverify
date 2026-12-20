@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 148 entries ([README](README.md)). 33 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 155 entries ([README](README.md)). 33 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -60,6 +60,7 @@ An open upstream issue covers these; the case is worth a comment there.
 | [IB-8](bugs/IB-8.json) | Ibis | [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) |
 | [IB-9](bugs/IB-9.json) | Ibis | [ibis-project/ibis#12240](https://github.com/ibis-project/ibis/pull/12240) |
 | [IB-13](bugs/IB-13.json) | Ibis | [ibis-project/ibis#11311](https://github.com/ibis-project/ibis/pull/11311) |
+| [IB-24](bugs/IB-24.json) | Ibis | [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) |
 | [DL-2](bugs/DL-2.json) | delta-rs | [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) |
 | [DL-4](bugs/DL-4.json) | delta-rs | [delta-io/delta-rs#4991](https://github.com/delta-io/delta-rs/issues/4991) |
 | [GD-1](bugs/GD-1.json) | Great Docs | [posit-dev/great-docs#774](https://github.com/posit-dev/great-docs/issues/774) |
@@ -127,13 +128,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
 | Spark | 8 | 2 | 0 | 0 | 0 | 0 | 1 | 11 |
 | SQLGlot | 3 | 5 | 9 | 0 | 1 | 0 | 0 | 18 |
-| Ibis | 10 | 0 | 0 | 5 | 0 | 0 | 2 | 17 |
+| Ibis | 10 | 0 | 0 | 6 | 0 | 0 | 8 | 24 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 33 | 21 | 30 | 20 | 12 | 15 | 17 | 148 |
+| total | 33 | 21 | 30 | 21 | 12 | 15 | 23 | 155 |
 
 The classes:
 

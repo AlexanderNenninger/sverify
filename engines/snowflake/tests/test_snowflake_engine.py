@@ -50,17 +50,22 @@ def test_snowflake_keeps_no_pipeline_state() -> None:
     ("t", "name"),
     [
         (pa.int64(), "NUMBER(38,0)"),
+        (pa.int8(), "NUMBER(38,0)"),
         (pa.float64(), "FLOAT"),
         (pa.string(), "VARCHAR"),
         (pa.bool_(), "BOOLEAN"),
         (pa.date32(), "DATE"),
-        (pa.timestamp("us"), "TIMESTAMP_NTZ"),
+        (pa.timestamp("us"), "TIMESTAMP_NTZ(6)"),
+        (pa.decimal128(10, 2), "NUMBER(10,2)"),
+        (pa.decimal128(38, 0), "NUMBER(38,0)"),
+        (pa.time64("ns"), "TIME(9)"),
+        (pa.list_(pa.int64()), "ARRAY"),
     ],
 )
 def test_column_types(t: pa.DataType, name: str) -> None:
     from sverify_snowflake.engine import sql_type
 
-    assert sql_type(t).startswith(name.split("(")[0])
+    assert sql_type(t) == name
 
 
 # The value pools of python/tests/test_backends.py, so the data meets the same edges.
@@ -135,25 +140,29 @@ def test_live_runs_agree_with_duckdb() -> None:
     con = connect()
     for name, table in _edges().items():
         put_table(con, name, table)
-    differ, n = [], 0
+    import duckdb
+    from snowflake.connector.errors import ProgrammingError
+
+    differ, unsupported, n = [], [], 0
     for case in coverage.CASES:
         if case.expected != "verified":
             continue
         plan = written_plan(to_substrait_json(case.build()))
         try:
             duck: Any = _canon(run_plan(con, plan, "duckdb").to_pylist())
-        except Exception:
+        except duckdb.Error:
             duck = "raise"
         try:
             got: Any = _canon(run_plan(con, plan, "snowflake").to_pylist())
         except (Unsupported, UnsupportedError):
+            unsupported.append(case.label)
             continue
-        except Exception:
+        except ProgrammingError:  # the account's SQL error; a connection error fails the test
             got = "raise"
         n += 1
         if got != duck:
             differ.append(case.label)
-    assert n > 100
+    assert n > 100, unsupported
     assert differ == []
 
 

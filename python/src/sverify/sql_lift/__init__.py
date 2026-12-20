@@ -61,6 +61,7 @@ from sverify.sql_lift.parse import expand_table_shorthand, parse  # noqa: F401
 from sverify.sql_lift.surface import (  # noqa: F401
     DUCKDB,
     IS_PREDICATES,
+    OVER,
     PORTABLE,
     Profile,
     Surface,
@@ -79,6 +80,7 @@ from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_o
 __all__ = [
     "DUCKDB",
     "IS_PREDICATES",
+    "OVER",
     "PORTABLE",
     "RULES",
     "E",
