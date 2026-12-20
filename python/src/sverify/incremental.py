@@ -1567,12 +1567,12 @@ class IncrementalView:
             if reads is None or {renamed.get(t, t) for t in reads} - set(self.tables):
                 assumed = [i for i in report.assumed if (i.kind, i.expr) in issues]
                 labels = ", ".join(dict.fromkeys(_assumption(i) for i in assumed))
+                # Ruling 483, C1-C5: refuse where the view is built.
                 raise Unsupported(
                     f"cannot maintain {self.name!r}: {p.transform.name} assumes {labels}, "
                     "on an input the node computes itself, which no refresh can check; "
                     f"make the step that produces the input of {p.transform.name} a node "
-                    "of its own (`.write(...)`), so its result is a stored table "
-                    "(ruling 483)"
+                    "of its own (`.write(...)`), so its result is a stored table"
                 )
             out.append(_Assumed(report, issues, renamed))
         return out
