@@ -4006,21 +4006,47 @@ def checked_counts(
     engine: str | None = None,
     semantics: str = "portable",
 ) -> list[tuple[Condition, int, str | None, bool]]:
-    """`violation_counts` of `conds` on `table`, read in the connection as
-    `name`, where each condition the checked request `contract` holds a
-    `requires` plan of is counted by that plan (`requires_broken`): the one
-    the checker read, not one built again from the condition (ruling 482,
-    G7). A table on no connection of sverify's, such as one of a user's own
-    Ibis backend, is counted there by Ibis, a premise the report names
-    (amendment F). The last item says whether the checked plan counted it."""
+    """What `violation_counts` gives for `conds` on `table`, read in the
+    connection as `name`: each row precondition of the checked request
+    `contract` counted by its `requires` plan, the one the checker read, not
+    one built again from the condition (`requires_broken`; ruling 482, G7).
+    The last item says whether that plan counted it.
+
+    `violation_counts` counts the rest, a closed list, each a premise the
+    report names (amendment F, amendment G H8 and H9): a table condition; an
+    input on a backend sverify does not run, such as a user's own Ibis
+    backend; a link's check, which has no request of its own until slice 7
+    (`contract` None); and an inferred text fact, which the request declares
+    rather than plans (awaiting a ruling).
+
+    Raises:
+        PreconditionError: A row precondition of `contract` on an input
+            sverify runs has no plan in it to check it by.
+    """
     con = connection_of(table)
+    checked = con is not None and contract is not None
     labels = ((contract or {}).get("labels") or {}).get("requires") or []
     at = {lab: i for i, lab in enumerate(labels)}
-    checks = {
-        id(c): (at[f"{name}: {label(c)}"], name, 1)
-        for c in conds
-        if con is not None and contract is not None and f"{name}: {label(c)}" in at
-    }
+
+    def premise(c: Condition) -> bool:
+        return (
+            not checked
+            or isinstance(c, TableCondition)
+            or (isinstance(c, Inferred) and c.fact is not None)
+        )
+
+    checks: dict[int, InputCheck] = {}
+    for c in conds:
+        if premise(c):
+            continue
+        if (key := f"{name}: {label(c)}") not in at:
+            raise PreconditionError(
+                f"no checked plan for the precondition {label(c)} of {name}: refused "
+                "before the run",
+                source=name,
+                condition=c,
+            )
+        checks[id(c)] = (at[key], name, 1)
     found = (
         requires_broken(con, contract, list(checks.values()), engine or con.engine)
         if checks and con is not None and contract is not None

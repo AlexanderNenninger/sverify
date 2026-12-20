@@ -60,3 +60,33 @@ def test_check_inputs_and_discharge_give_one_answer_on_a_reordered_table(rows):
         lambda: discharge(con.table("s"), "s", report._conditions["s"], None, None, "row(s) of s")
     )
     assert by_report == by_discharge
+
+
+def test_data_that_breaks_a_precondition_is_the_error_when_the_proof_is_unproved():
+    """The bound inputs are checked after the proof, by the plans it read, and
+    before an unproved proof raises: the data's error comes first, as before
+    (ruling 482, amendment G, H2)."""
+
+    @sv.transform(requires={"t": [_.x > 0]}, ensures=[_.x > 5])
+    def f(t):
+        return t.select("x")
+
+    con = sv.connect()
+    con.put("t", pa.table({"x": pa.array([-1, 2], pa.int64())}))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        f(con.table("t"))
+
+
+def test_a_reordered_table_on_a_plain_ibis_backend_is_checked_by_name():
+    """A table of a backend sverify does not run keeps that backend's check,
+    a named premise (ruling 482, amendment F), and reads a positional
+    condition in its bound form, by name (F1): `_[0]`, bound over `s(a, b)`,
+    is `a` on a table stored as `s(b, a)`."""
+    from sverify.conditions import freeze
+
+    pytest.importorskip("duckdb")
+    backend = ibis.duckdb.connect()
+    backend.raw_sql("CREATE TABLE s AS SELECT * FROM (VALUES (5, -1), (6, 2)) AS v(b, a)")
+    cond = freeze(_[0] >= 0, S.schema(), "s")
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of s violate"):
+        discharge(backend.table("s"), "s", [cond], None, None, "row(s) of s")
