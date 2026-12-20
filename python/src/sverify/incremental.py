@@ -121,7 +121,6 @@ from sverify.conditions import (
 )
 from sverify.contracts import (
     Fact,
-    _label_names,
     _mentioned_names,
     audited,
     discharge,
@@ -129,6 +128,9 @@ from sverify.contracts import (
     register_view,
     table_facts,
     view_contract,
+)
+from sverify.contracts import (
+    _reads as _condition_reads,
 )
 from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: re-exported)
     Connection,
@@ -2459,11 +2461,11 @@ class Pipeline:
         """The columns of source `t` its views and conditions read, where that
         is fewer than all (#1329, reduction 2): each view's by the checker
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
-        by the names its label mentions, as `contracts._mentioned_names` reads
-        them. None where some view reads every column (a plan outside the
-        incremental fragment), a condition is a function, nothing is left out,
-        or `t` sets rows aside: quarantine tells rows apart by every column
-        (#4297)."""
+        by the columns it reads bound over the table's schema, as
+        `contracts._mentioned_names` reads them (#4641, F1). None where some
+        view reads every column (a plan outside the incremental fragment), a
+        condition's columns can't be read, nothing is left out, or `t` sets
+        rows aside: quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
         keep: set[str] = set()
@@ -2473,10 +2475,11 @@ class Pipeline:
             if (cols := _reads(v, t, names)) is None:
                 return None
             keep.update(cols)
+        schema = dict(self.con.schema(t).items())
         for c in self.requires.get(t, []):
-            if (ws := _label_names(c)) is None:
+            if (ws := _condition_reads(c, schema)) is None:
                 return None
-            keep.update(w for w in ws if w in names)
+            keep.update(ws)
         return frozenset(keep) if len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:

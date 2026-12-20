@@ -11,6 +11,7 @@ from ibis import _
 
 import sverify as sv
 from sverify.engine import connect, plan_json, put_table, run_plan, written_plan
+from sverify.errors import PreconditionError
 from sverify.incremental import arrow_rows
 from sverify.io import DeltaSource
 
@@ -118,10 +119,10 @@ def test_a_binary_constant_is_refused_by_design(build):
         sv.verify(build(t))
 
 
-def test_a_function_condition_keeps_every_column():
-    """#4352, M10: a function's label names no column, and it may read one
-    by position, so no column is left out of the plans: `u[2]` is `b`, and
-    `a // c` still needs `c != 0`."""
+def test_a_function_condition_reads_the_column_at_its_position():
+    """#4352, M10: a function reads the table it is given, also by position.
+    It is bound once over the full schema, so `u[2]` is `b` though the struct
+    before it is left out of the plans, and `a // c` still needs `c != 0`."""
     t = ibis.table({"a": "int64", "s": "struct<x: int64>", "b": "int64", "c": "int64"}, name="t")
 
     def b_nonzero(u):
@@ -131,9 +132,33 @@ def test_a_function_condition_keeps_every_column():
     assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
 
 
-def test_a_positional_deferred_condition_keeps_every_column():
-    """#4628: `_[2]` is `b` only while the struct before it stays, so no
-    column is left out of the plans, and `a // c` still needs `c != 0`."""
+def test_a_positional_condition_reads_the_column_at_its_position():
+    """#4628, #4641 F1: `_[2]` is bound to `b` over the full schema, before
+    the struct before it is left out of the plans, so it never reads `c`: `a
+    // c` still needs `c != 0`."""
     t = ibis.table({"a": "int64", "s": "struct<x: int64>", "b": "int64", "c": "int64"}, name="t")
     report = sv.verify(t.select(y=t.a // t.c), requires={"t": [_[2] != 0]}, on_inferred="ignore")
     assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
+
+
+def test_a_positional_condition_is_checked_on_the_column_at_its_position():
+    """#4641, slice 1: the transformation reads `a` only, and `_[2] > 0` is
+    about `b`. `b = -1` violates it, though `c`, at position 2 once the struct
+    is left out, is 1: the data check refuses."""
+    t = ibis.table({"s": "struct<x: int64>", "a": "int64", "b": "int64", "c": "int64"}, name="t")
+    con = connect()
+    con.create("t", t.schema(), [({"x": 1}, 1, -1, 1)])
+    report = sv.verify(t.select(y=t.a), requires={"t": [_[2] > 0]}, on_inferred="ignore")
+    with pytest.raises(PreconditionError, match=r"violate \(_\[2\] > 0\)"):
+        report.check_inputs(con)
+
+
+def test_a_condition_on_a_column_named_with_a_space_keeps_that_column():
+    """#4641 F1: the columns a condition reads are those it reads over the
+    schema, not the words of its label: `my s` is one column, and the struct
+    the condition reads stays in the plans."""
+    t = ibis.table({"my s": "struct<x: int64>", "a": "int64", "c": "int64"}, name="t")
+    report = sv.verify(
+        t.select(y=t.a // t.c), requires={"t": [_["my s"].x > 0, _.c != 0]}, on_inferred="ignore"
+    )
+    assert report.verdict == sv.Verdict.PROVED
