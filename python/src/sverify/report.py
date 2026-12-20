@@ -1780,11 +1780,23 @@ class Report:
                     source=t,
                     condition=conds[0],
                 )
+        broken = self._requires_broken(con, engine if engine is not None else con.engine)
         for t, conds in self._conditions.items():
             if not conds:
                 continue  # nothing to check on it, there or not
             table = _in_order(con.table(t), self.inputs.get(t))
-            for c, n, error in violation_counts(table, conds, engine, self._verified_under):
+            rest = [c for c in conds if (t, label(c)) not in broken]
+            counted = dict(
+                zip(
+                    map(id, rest),
+                    violation_counts(table, rest, engine, self._verified_under),
+                    strict=True,
+                )
+            )
+            for c, n, error in (
+                (c, *broken[t, label(c)]) if (t, label(c)) in broken else counted[id(c)]
+                for c in conds
+            ):
                 if (n or error) and isinstance(c, _context.ClockRange):
                     # The run's clock is outside the range verify proved under (ruling 448).
                     at = self._context_bound
@@ -1826,6 +1838,18 @@ class Report:
                     )
         if self.assumed:
             self._check_assumed(con, engine if engine is not None else con.engine)
+
+    def _requires_broken(
+        self, con: Connection, engine: str
+    ) -> dict[tuple[str, str], tuple[int, str | None]]:
+        """By table and condition label, what `requires_broken` finds for each
+        precondition the checker read a plan of: the rows its plan, as checked,
+        does not give TRUE on."""
+        contract = self._contract or {}
+        labels = (contract.get("labels") or {}).get("requires") or []
+        checks = requires_checks(contract)
+        found = requires_broken(con, contract, checks, engine)
+        return {(t, labels[i].removeprefix(f"{t}: ")): found[i] for i, t, _ in checks}
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
         """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
@@ -3949,6 +3973,51 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
             return []
         found |= {by_name[n] for n in names}
     return [c for c in columns if c in found]
+
+
+#: A `requires` plan of a checked request to run on the data (D4, #4641): its
+#: position in the request's `requires`, the table it reads, and the columns
+#: its result has. Every value of every column TRUE on a table's rows is the
+#: row precondition the plan was parsed from holding there (T8).
+InputCheck = tuple[int, str, int]
+
+
+def requires_checks(contract: Mapping[str, Any]) -> list[InputCheck]:
+    """The checks of `contract`'s `requires` plans, one per plan, each read
+    from the table its plan reads, with one column (`condition_query`)."""
+    from sverify.engines.plan import read_tables
+
+    return [(i, read_tables(p)[0], 1) for i, p in enumerate(contract.get("requires") or ())]
+
+
+def requires_broken(
+    con: Connection, contract: Mapping[str, Any], checks: Sequence[InputCheck], engine: str
+) -> dict[int, tuple[int, str | None]]:
+    """By each check's index, the rows of its table on which its `requires`
+    plan, as the checker read it, gives a value that is not TRUE, and the
+    error that stopped the plan, if one did. A result of another number of
+    columns than the check states is no answer: it raises.
+
+    Raises:
+        SverifyError: The engine's writer refuses a plan.
+        ValueError: A plan's result does not have the columns its check states.
+    """
+    out: dict[int, tuple[int, str | None]] = {}
+    for i, t, columns in checks:
+        try:
+            result = run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
+        except SverifyError:
+            raise
+        except Exception as e:
+            out[i] = (0, str(e) or type(e).__name__)
+            continue
+        if result.num_columns != columns:
+            raise ValueError(
+                f"the check of {t}'s precondition {i} gave {result.num_columns} column(s), "
+                f"not {columns}: no answer"
+            )
+        out[i] = (sum(_not_true(result.column(k)) for k in range(columns)), None)
+    return out
 
 
 def _run_conditions(
