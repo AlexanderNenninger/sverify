@@ -460,6 +460,9 @@ def test_negative_ibis_offsets_count_the_other_way():
     rows = [(0, t, t * 2) for t in range(6)] + [(1, 0, 5), (1, 1, None)]
     con = connect()
     con.create("r", SCHEMA, rows)
+    # D74 row 20 (ruling 467, amendment A): Ibis on DuckDB raises on it.
+    with pytest.raises(Exception, match="FOLLOWING expression cannot be negative"):
+        duckdb_ibis(con, expr)
     sql = (
         "SELECT s, t, SUM(v) OVER (PARTITION BY s ORDER BY t "
         "ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING) AS a FROM r"
