@@ -55,6 +55,7 @@ from sverify.sql_lift import (
     literal,
     modulus,
     read_once,
+    transform_up,
 )
 from sverify.sql_lift import (
     RULES as SHARED,
@@ -264,7 +265,8 @@ def _searched(tree: Any) -> Any:
         ]
         return sge.Case(ifs=ifs, default=node.args.get("default"))
 
-    return tree.transform(searched)
+    # Children first, so a nested simple CASE is searched too (#4351, L59).
+    return transform_up(tree, searched)
 
 
 def _shapes_read(tree: Any) -> Any:
@@ -286,6 +288,10 @@ def _shapes_read(tree: Any) -> Any:
       declared length;
     * `ISNULL`, which SQLGlot reads as `COALESCE`: it takes its first
       argument's type (F371 I1 and I2), which no public fact states yet;
+    * a number above 2147483647 under a minus: T-SQL reads the number as a
+      `decimal` before negating it, so `-2147483648` is no `int` (#4351, L21);
+    * an output alias in WHERE, GROUP BY or HAVING, which T-SQL does not
+      bind there, where SQLGlot's `qualify` would (#4351, L43);
     * a condition where T-SQL takes a value, and a value where it takes a
       condition. T-SQL has no boolean type (fabric-bit), and F370 B1 to B3
       read a `bit` as a boolean only beside 0, 1 or another `bit`, so the
@@ -293,6 +299,36 @@ def _shapes_read(tree: Any) -> Any:
       `bit`.
     """
     for node in tree.walk():
+        if (
+            isinstance(node, sge.Neg)
+            and isinstance(node.this, sge.Literal)
+            and node.this.this.isdigit()
+            and int(node.this.this) > 2**31 - 1
+        ):
+            raise _refused(
+                f"{node.sql('tsql')} is a decimal in T-SQL, which reads {node.this.this} as "
+                "one before the minus",
+                "NUMERIC LITERAL",
+                "write the int as -2147483647 - 1, or CAST the decimal",
+            )
+        if isinstance(node, sge.Select):
+            aliases = {
+                e.alias.lower()
+                for e in node.expressions
+                if isinstance(e, sge.Alias)
+                and not (isinstance(e.this, sge.Column) and e.this.name == e.alias)
+            }
+            for clause in ("where", "group", "having"):
+                part = node.args.get(clause)
+                used = part.find_all(sge.Column) if part is not None else ()
+                bad = next((c for c in used if not c.table and c.name.lower() in aliases), None)
+                if bad is not None:
+                    raise _refused(
+                        f"{bad.name} in {clause.upper()} is an output alias, which T-SQL "
+                        "does not bind there",
+                        clause.upper(),
+                        "repeat the expression, or select it in a subquery",
+                    )
         if isinstance(node, sge.Table) and node.args.get("catalog"):
             raise _refused(
                 f"{node.sql('tsql')} names another database, which is not read: name the "

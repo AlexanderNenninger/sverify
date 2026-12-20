@@ -123,6 +123,11 @@ QUERIES = {
     "Case": "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'none' ELSE b END AS r FROM t",
     "If": "SELECT if(p, a, c) AS r FROM t",
     "Coalesce": "SELECT coalesce(a, c, 0) AS r FROM t",
+    # `END` ends an operand: the `+` is binary (#4351, L61).
+    "Case plus": "SELECT CASE WHEN a > 1 THEN 1 ELSE 2 END + 1 AS r FROM t",
+    # A DECIMAL(38, 38) each, by their unscaled digits, not two doubles (#4351, L20).
+    "Literal of 38 digits": "SELECT 0.12345678901234567890123456789012345678"
+    " = 0.12345678901234567890123456789012345679 AS r FROM t",
     "Add": "SELECT a + c AS r, c + 1 AS s FROM t WHERE a < 1000",
     "Sub": "SELECT a - c AS r FROM t WHERE a < 1000",
     "Mul": "SELECT c * c AS r FROM t",
@@ -181,6 +186,8 @@ GENERATED = {
 ARMS = {
     "Neg": "SELECT a, -d AS r, -f AS s, -(-d) AS u FROM t",
     "Case": "SELECT a, CASE WHEN p THEN d ELSE e END AS r, CASE WHEN a > 1 THEN -d END AS s FROM t",
+    # A nested COALESCE is lazy too: `e` is never NULL (#4351, L60).
+    "Coalesce nested": "SELECT a, coalesce(coalesce(e, d / 0e0), 0e0) AS r FROM t",
     "Case widened": "SELECT a, CASE WHEN p THEN c ELSE d END AS r FROM t",
     "Case untaken": "SELECT a, CASE WHEN a < -100 THEN d / 0e0 ELSE -d END AS r FROM t",
     "If": "SELECT a, if(p, d, -e) AS r, if(p, c, f) AS s FROM t",
@@ -424,6 +431,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
         # Spark's WHERE reads no output alias: UNRESOLVED_COLUMN (#4599).
         "SELECT a AS z FROM t WHERE z > 0",
+        # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
+        "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
     ],
 )
 def test_refused(query: str) -> None:

@@ -41,6 +41,7 @@ import functools
 import itertools
 import re
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 import ibis.expr.datatypes as dt
@@ -66,6 +67,7 @@ from sverify.sql_lift import (
     lift,
     literal,
     read_once,
+    transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
 
@@ -261,7 +263,8 @@ def _lazy_coalesce(tree: Any) -> Any:
         ]
         return sge.Case(ifs=ifs, default=last)
 
-    return tree.transform(lazy)
+    # Children first, so a nested COALESCE is lazy too (#4351, L60).
+    return transform_up(tree, lazy)
 
 
 def _literal_sort_names(tree: Any) -> Any:
@@ -313,6 +316,7 @@ def _comparison_chain(tree: Any) -> Any:
 #: Tokens that end an operand: a `+` after any other is a unary plus.
 _OPERAND_ENDS = frozenset(
     {"NUMBER", "STRING", "VAR", "IDENTIFIER", "R_PAREN", "R_BRACKET", "NULL", "TRUE", "FALSE"}
+    | {"END"}  # `CASE … END + 1` (#4351, L61)
 )
 
 
@@ -557,12 +561,18 @@ def _spark_number(text: str, negative: bool = False) -> E:
     decimal at the digits of its unscaled value, at least its scale
     (`Literal(BigDecimal)`): `0.5` is a `DECIMAL(1, 1)`, `1.50` a
     `DECIMAL(3, 2)`, where DuckDB counts the written digits."""
-    e = _number(text, negative)
-    if not e.type.is_decimal():
-        return e
-    digits, exp = e.value.as_tuple()[1:]
-    t = _decimal(max(len(digits), -exp), -exp)
-    return E(literal(e.value, t), t, e.value)
+    if re.fullmatch(r"\d*\.\d*", text) and text != ".":
+        # By its unscaled digits, not the written ones: `0.` and 38 digits
+        # is a DECIMAL(38, 38), where `_number` counts 39 and reads a DOUBLE
+        # (#4351, L20).
+        v = Decimal(("-" if negative else "") + text)
+        _, digits, exp = v.as_tuple()
+        scale = -int(exp)  # a finite literal's exponent is an int
+        p = max(len(digits), scale)
+        if p <= 38:
+            t = _decimal(p, scale)
+            return E(literal(v, t), t, v)
+    return _number(text, negative)
 
 
 def _literal(lf: Any, node: sge.Literal, sub: Any, scope: Any) -> E:
