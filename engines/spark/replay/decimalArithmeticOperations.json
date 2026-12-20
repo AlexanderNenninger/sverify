@@ -28,7 +28,7 @@
    "line": 54,
    "query": "5577c7cd293a0b20",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function pmod",
    "issue": 3499
   },
   {
@@ -165,7 +165,7 @@
    "line": 367,
    "query": "ef4d0e7aaa2471a7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function pmod",
    "issue": 3499
   },
   {
