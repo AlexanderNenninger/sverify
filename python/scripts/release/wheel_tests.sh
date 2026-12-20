@@ -55,6 +55,14 @@ while [ $# -gt 0 ]; do
 done
 [ ${#install[@]} -gt 1 ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
 
+# The editable Snowflake package links a checker it finds in `.lake/build/bin`,
+# and the tests then run against that one, with a profile the wheel's lacks
+# (#4687). Build its wheel after this script, not before.
+if [ -n "$wheel" ] && compgen -G "$here/../engines/snowflake/.lake/build/bin/*" > /dev/null; then
+  echo "wheel_tests.sh: engines/snowflake/.lake/build/bin holds a checker, which the editable install would use instead of the wheel's (#4687); remove it or build Snowflake's wheel after the tests" >&2
+  exit 2
+fi
+
 # A built wheel's checker checked the generated proofs (`substrait-check
 # --build`, #3550): a build hook or lakefile that dropped
 # `-Kcheck_generated=true` would ship them as `sorry`. An editable install

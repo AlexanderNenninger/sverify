@@ -64,7 +64,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import _is_binary, _is_text
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
-from sverify.engine import checker_failed, run_checker, sorts_stated, stated_plan
+from sverify.engine import checker_failed, run_checker, sorts_stated, writer_plan
 from sverify.observation import Lenses, Within
 
 #: The table the combining plan reads the shards' results from.
@@ -645,9 +645,10 @@ def run_sharded(
         check_unique(pieces, unique)
 
     # The checker writes both plans with their sorts stated (`Rel.writeSorts`);
-    # the entry the writers stand behind checks it (`stated_plan`, ruling 289 O1).
+    # the boundary every run crosses checks it (`writer_plan`, ruling 289 O1).
+    dialect = plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     partial, combine = (
-        p if sorts_stated(p) else json.loads(stated_plan(json.dumps(p)))
+        json.loads(writer_plan(json.dumps(p), dialect, stated=sorts_stated(p)))
         for p in (s.partial, s.combine)
     )
 
