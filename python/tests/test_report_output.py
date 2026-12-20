@@ -110,6 +110,28 @@ def test_output_decimals_equal_the_run_on_a_sweep_of_decimal_aggregates(name, pq
             assert want == ibis_type(f.type), f.name
 
 
+def test_a_windows_decimal_sum_names_its_64_bit_limit():
+    """A window's decimal `SUM` is checked at 64 bits of its unscaled value, not
+    at its type's digits as an aggregate's: the report says so, with the
+    running total that is refused at the column's scale (#4441 W9)."""
+    t = ibis.table({"b": "int64", "d": "decimal(18,10)"}, name="t")
+    report = sv.verify(t.select(t.b, s=t.d.sum().over(ibis.window(order_by=t.b, rows=(None, 0)))))
+    (issue,) = [i for i in report.assumed if i.kind == "SUM overflow"]
+    assert issue.hint is not None
+    assert "64 bits of its unscaled value" in issue.hint and "#4441" in issue.hint
+    assert "past about 9.2e8" in issue.hint
+    assert "64 bits of its unscaled value" in str(report)
+    aggregate = sv.verify(t.aggregate(s=t.d.sum()))
+    assert all("unscaled" not in (i.hint or "") for i in aggregate.assumed)
+    # Both in one plan: the aggregate's SUM reads its column through the decimal
+    # marker (`DECIMAL_p_s($i)`), so it never takes the window's `$i` hint.
+    both = t.select(t.d, w=t.d.sum().over(ibis.window(order_by=t.b, rows=(None, 0))))
+    sums = [
+        i for i in sv.verify(both.aggregate(s=both.d.sum())).assumed if i.kind == "SUM overflow"
+    ]
+    assert sorted("unscaled" in (i.hint or "") for i in sums) == [False, True]
+
+
 def mixed():
     return ibis.table({"d": "decimal(10, 2)", "f": "float64", "g": "float32"}, name="t")
 
