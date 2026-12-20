@@ -489,6 +489,34 @@ def test_a_postcondition_resting_on_ignored_floats_is_no_guarantee():
     assert prov is not None and prov.guarantees == []
 
 
+def test_a_link_does_not_prove_what_the_producers_observation_ignores():
+    """#4623: `means` guarantees its output only within 1e-3, so `a <= 0.1`
+    on it is not proved by the link, and `use` checks it on the data. DuckDB
+    gives a mean of three 0.1s as 0.10000000000000002."""
+    import pyarrow as pa
+
+    from sverify.contracts import UnprovedWarning
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), _.a <= 0.1],
+        on_unproved="warn",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    @sv.transform(requires={"m": [_.a <= 0.1]}, on_unproved="check")
+    def use(m):
+        return m.select("a")
+
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [0.1, 0.1, 0.1]}))
+    with pytest.warns(UnprovedWarning):
+        m = means(con.table("t"))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of m violate"):
+        use(m)
+
+
 def test_checks_on_data_do_not_warn_through_pandas():
     # Ibis 12 converts `execute()`'s scalar through pandas, which warns under
     # pandas 3.1 (#479): the counts are fetched through Arrow.
