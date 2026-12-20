@@ -87,7 +87,7 @@
    "line": 148,
    "query": "de92ccfe2866a9a3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_time",
    "issue": 3499
   },
   {

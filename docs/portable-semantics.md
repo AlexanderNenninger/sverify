@@ -856,7 +856,19 @@ reads is backed by a Spark fact (`RULES` in
   `DISTINCT`, CTEs and the set operations;
 - logic, `IN` lists, arithmetic, `abs`, `CAST`, the elementary functions,
   `power`, `sign` and `||`;
-- `count`, `sum`, `avg`, `min` and `max`.
+- `count`, `sum`, `avg`, `min` and `max`;
+- windows: `PARTITION BY`, `ORDER BY`, `ROWS` frames with integer bounds,
+  `RANGE` frames bounded by `UNBOUNDED` or `CURRENT ROW`, and `WINDOW w AS
+  (…)`. The functions are `percent_rank`, `cume_dist`, `lag`, `lead`,
+  `first_value`, `last_value` (also `IGNORE NULLS`), `nth_value`, and `count`,
+  `min`, `max`, and `sum` and `avg` of doubles over a frame
+  ([spark-window-values](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json),
+  [spark-rank](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json)).
+  `row_number`, `rank`, `dense_rank` and `ntile` are refused until the
+  checker bounds a rank by the table's rows
+  ([#4676](https://github.com/AlexanderNenninger/sverify/issues/4676)). A
+  window query Spark rejects is refused, saying so
+  ([spark-window-analysis](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-analysis.json)).
 
 The Spark frontend refuses the rest, naming
 [#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
