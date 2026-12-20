@@ -964,3 +964,36 @@ def test_an_overflowing_predicate_discharges_no_precondition():
         False,
         True,
     )
+
+
+def test_concurrent_verify_calls_return_their_own_reports(monkeypatch) -> None:
+    """#4502 Z7: two `verify` calls on one transform, run at once, each return
+    the report of their own inputs. Each call waits for the other just before
+    it returns, after both have proved."""
+    import contextlib
+    import threading
+
+    @sv.transform(ensures=[_.a.notnull()])
+    def keep(t):
+        return t
+
+    meet = threading.Barrier(2)
+    real = contracts._register
+
+    def waits(*args, **kwargs):
+        real(*args, **kwargs)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            meet.wait(timeout=2)
+
+    monkeypatch.setattr(contracts, "_register", waits)
+    got: dict[str, object] = {}
+
+    def verify(dtype: str) -> None:
+        got[dtype] = keep.verify({"a": dtype}).inputs["t"]["a"]
+
+    threads = [threading.Thread(target=verify, args=(d,)) for d in ("int64", "float64")]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert {d: str(t) for d, t in got.items()} == {"int64": "int64", "float64": "float64"}
