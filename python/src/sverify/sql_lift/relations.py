@@ -492,6 +492,14 @@ def _series(tree: sge.Expr) -> sge.Expr:
         else:
             return n
         name = "range" if series.args.get("is_end_exclusive") else "generate_series"
+        if n.args.get("joins"):
+            # FROM-first joins hang on the first table (as `source` refuses for
+            # a table); the VALUES below would drop them (#4598).
+            raise SqlUnsupported(
+                f"FROM {name}(…) with joins is not supported yet",
+                hint="write SELECT … FROM first, or join the series in a subquery",
+                construct="FROM",
+            )
         start, end = _constant(series.args["start"]), _constant(series.args["end"])
         step_node = series.args.get("step")
         if start is None or end is None:
