@@ -507,7 +507,11 @@ Sverify's words claim no more than these theorems give
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
     is a 64-bit integer (`Rel.sumRows`).
 
-  No machine's memory holds more. `Rel.SmallAll` asks the same of every
+  No machine's memory holds more. Spark's ranking functions are tighter: they
+  keep 32-bit counters (Spark v4.3.0, read from its source) and raise
+  `ARITHMETIC_OVERFLOW` under ANSI past 2³¹ − 1 rows in a partition, where the
+  reference's ranks are 64-bit. Spark stops there and gives no wrong value, so
+  the limit is stated here and no guard checks it (#4677). `Rel.SmallAll` asks the same of every
   order of the ties the portable semantics allows, for `Rel.mayIssues_sound_all` and
   `check_issues_sound_all`. The engine's input is one of those orders.
   `DataAssumed` in `Statements.lean` takes `Rel.SmallAll`, which gives

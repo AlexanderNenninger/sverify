@@ -181,7 +181,15 @@ satisfies the preconditions, a plan whose constants are doubles and whose
 expressions Spark's table lowers exactly (no IEEE division) gives `Rel.eval`'s
 rows lowered (`Lowering.spark.lowerRel?`, every template guard kept). The
 lowered plan raises only where the reference does
-(`Lowering.lowerRel?_raises_dbl`), and the reference does not raise here. -/
+(`Lowering.lowerRel?_raises_dbl`), and the reference does not raise here.
+
+The size hypothesis `hsmall` (`Rel.Small`, fewer than 2^62 rows a window
+reads) is the reference's. Spark's ranking functions hold their counters in
+32-bit integers (Spark v4.3.0, read from its source: spark-rank) and raise
+`ARITHMETIC_OVERFLOW` under ANSI past 2^31 − 1 rows in a partition, where the
+reference's ranks are 64-bit and have a value. Spark stops there and gives no
+wrong value, so the limit is a size hypothesis of Spark's, stated and not
+guarded (#4677). -/
 theorem Rel.spark_sound {cat : Catalog} (hcat : cat.WF) (hdbl : cat.Dbl) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
