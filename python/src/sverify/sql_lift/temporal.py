@@ -93,9 +93,9 @@ def _time(e: E, issue: int | None) -> E:
 #: rest, `fromisoformat` reads some that DuckDB rejects (`2024-01-01x10:00`,
 #: `20240101`, an hour alone, a week date) (#4599).
 _DATE = r"\d{4}-\d{2}-\d{2}"
-_TIMESTAMP = (
-    _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?" + r"(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?"
-)
+#: An offset only after a time: DuckDB raises on `2024-01-01+05`, which
+#: `fromisoformat` reads as 05:00.
+_TIMESTAMP = _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?)?"
 
 
 def read_temporal(text: Any, t: Any, issue: int | None) -> Any:

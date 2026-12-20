@@ -181,6 +181,9 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
         ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
         ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
+        # An offset after a bare date, which `fromisoformat` reads as an hour.
+        ("SELECT TIMESTAMP '2024-01-01+05' AS t", r"cannot read '2024-01-01\+05'"),
+        ("SELECT CAST('2024-01-01Z' AS TIMESTAMP) AS t", "cannot read '2024-01-01Z'"),
         ("SELECT DATE '9999-12-20' + INTERVAL 20 DAY AS v", "years 1 to 9999"),
         # A month offset of a fixed width (#4351, L28).
         (
