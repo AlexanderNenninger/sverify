@@ -611,7 +611,7 @@ class SparkDialect(Dialect):
         return render(
             fn,
             args,
-            lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
+            lambda message, dep: self.raise_always(message, dep, kind, raised_issue(message)),
             self.float_lit,
             self.int_lit,
             self.guards,
