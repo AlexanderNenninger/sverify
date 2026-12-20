@@ -498,6 +498,7 @@ def tsql() -> Surface:
         coerces=coerces,
         orders=orders,
         case_sensitive=True,
+        where_aliases=False,
         loose=IS_PREDICATES,
         rewrites=(_searched, _shapes_read),
         translations=TRANSLATIONS,

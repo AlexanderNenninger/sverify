@@ -641,3 +641,20 @@ def test_ordered_first_last_in_mutate_match_duckdb(pick, rows):
     assert canonical([tuple(r.values()) for r in got]) == canonical(
         [tuple(r.values()) for r in expected]
     )
+
+
+def test_a_ranking_function_is_at_most_the_rows_of_its_input():
+    # #4676: a declared row bound bounds ROW_NUMBER, so its cast to INT is
+    # proved under `max_rows` below 2^31 and not without one.
+    t = ibis.table({"k": "!int64"}, name="t")
+    rn = ibis.row_number().over(order_by="k")
+    keyed = [sv.unique("k")]
+    capped = [*keyed, sv.max_rows(1000)]
+    cast = t.mutate(rn=rn.cast("int32"))
+    assert sv.verify(cast, requires={"t": capped}).verdict == sv.Verdict.PROVED
+    assert sv.verify(cast, requires={"t": keyed}).verdict != sv.Verdict.PROVED
+    # Ibis's ROW_NUMBER counts from 0.
+    report = sv.verify(t.mutate(rn=rn), requires={"t": capped}, ensures=[_.rn <= 999])
+    assert [c.proved for c in report.ensures] == [True]
+    report = sv.verify(t.mutate(rn=rn), requires={"t": capped}, ensures=[_.rn <= 998])
+    assert [c.proved for c in report.ensures] == [False]
