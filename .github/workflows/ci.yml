@@ -13,7 +13,9 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A dispatch for a pull request (`-f pr=N`) cancels only an older dispatch for
+  # the same pull request, not a run of `main` or of another pull request.
+  group: ci-${{ inputs.pr && format('pr-{0}', inputs.pr) || github.ref }}
   cancel-in-progress: true
 
 permissions:
