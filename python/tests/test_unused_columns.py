@@ -141,6 +141,15 @@ def test_a_positional_condition_reads_the_column_at_its_position():
     assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
 
 
+def test_a_positional_condition_in_the_middle_reads_the_column_at_its_position():
+    """#4641 F1: `_[1]` of three columns is `b` over the schema and over its
+    reversal alike; bound before the struct is left out, it never reads `c`."""
+    t = ibis.table({"s": "struct<x: int64>", "b": "int64", "c": "int64"}, name="t")
+    y = ibis.literal(100) // t.c
+    report = sv.verify(t.select(y=y), requires={"t": [_[1] != 0]}, on_inferred="ignore")
+    assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
+
+
 def test_a_positional_condition_is_checked_on_the_column_at_its_position():
     """#4641, slice 1: the transformation reads `a` only, and `_[2] > 0` is
     about `b`. `b = -1` violates it, though `c`, at position 2 once the struct

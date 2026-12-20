@@ -1621,7 +1621,9 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
 
 def _by_position(cond: Any, schema: ibis.Schema) -> bool:
     """Whether the deferred `cond` reads a column by its position (`_[2]`):
-    over `schema` with its columns reversed it reads other columns, or none."""
+    over `schema` with its columns rotated by one it reads other columns, or
+    none. A rotation moves every position, so no positional condition reads
+    the same columns over both; a named one does."""
     if not isinstance(cond, Deferred) or len(schema) < 2:
         return False
 
@@ -1631,10 +1633,10 @@ def _by_position(cond: Any, schema: ibis.Schema) -> bool:
             expr = resolve(cond, rel)
         except Exception:  # noqa: BLE001 - verify reports the condition's own error
             return None
-        return sorted(f.name for f in expr.op().find(ops.Field) if isinstance(f, ops.Field))
+        return [f.name for f in expr.op().find(ops.Field) if isinstance(f, ops.Field)]
 
     names = list(schema)
-    return fields(names) != fields(names[::-1])
+    return fields(names) != fields(names[1:] + names[:1])
 
 
 def _reads_state(cond: Any) -> bool:
