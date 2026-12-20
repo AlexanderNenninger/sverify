@@ -3,7 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import ibis
@@ -23,6 +23,7 @@ from sverify.plan_json import (
 )
 from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
+from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
     JOIN_METHODS,
     PARSE_REWRITES,
@@ -280,6 +281,12 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
     return tree.transform(node, copy=False)
 
 
+def _bare_item(x: sge.Expression) -> bool:
+    """Is `x` a select item by itself, aliased or not?"""
+    up = x.parent.parent if isinstance(x.parent, sge.Alias) else x.parent
+    return isinstance(up, sge.Select) and x.arg_key in ("this", "expressions")
+
+
 def _unnest_columns(tree: sge.Expr) -> sge.Expr:
     """`SELECT id, unnest(['a', 'b']) AS k, unnest([a, b]) AS v FROM t`
     (#804, dbt's and Ibis's unpivot): `UNNEST`s of lists written out, of one
@@ -328,7 +335,14 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
         for i in range(size):
             b = n.copy()
             for x in _own(b.expressions, sge.Explode):
-                x.replace(x.this.expressions[i].copy())
+                e = x.this.expressions[i].copy()
+                if not _bare_item(x):
+                    # Read inside an expression, the element has the list's
+                    # type, to which DuckDB casts every element: in
+                    # `[a, 0::DOUBLE]`, `a` is a DOUBLE (#4598). A bare item
+                    # gets it from the UNION. A bracket's index is less 1 (SG-16).
+                    e = sge.Bracket(this=x.this.copy(), expressions=[sge.Literal.number(i)])
+                x.replace(e)
             branches.append(b)
         out: sge.Expression = branches[0]
         for b in branches[1:]:
@@ -446,15 +460,11 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
-        try:
-            if kind == sge.DataType.Type.DATE:
-                return datetime.combine(
-                    date.fromisoformat(node.this.name.strip()), datetime.min.time()
-                )
-            if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
-                return datetime.fromisoformat(node.this.name.strip())
-        except ValueError:
-            return None
+        if kind == sge.DataType.Type.DATE:
+            v = read_temporal(node.this.name, dt.date, None)
+            return datetime.combine(v, datetime.min.time())
+        if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
+            return read_temporal(node.this.name, dt.timestamp, None)
     return None
 
 

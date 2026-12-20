@@ -172,6 +172,11 @@ def test_the_reference_lift_is_checked_too(query):
         # A unit read from a column (#4351, L29, L30).
         ("SELECT date_diff(o.customer, day, day + 1) AS n FROM orders o", "must be a string"),
         ("SELECT date_trunc(customer, day) AS n FROM orders", "must be a string"),
+        # Text Python's fromisoformat reads and DuckDB rejects (#4599).
+        ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read '2024-01-01x10:00:00'"),
+        ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
+        ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
+        ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
     ],
 )
 def test_refusals_say_what(query, message):

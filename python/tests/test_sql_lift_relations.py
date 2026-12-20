@@ -621,6 +621,9 @@ def test_series_with_constant_bounds_are_inputs(query):
         "SELECT * FROM range(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM generate_series(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM range(DATE '2024-01-01', DATE '2025-01-01', INTERVAL 1 MONTH)",
+        # DuckDB rejects the separator; the bound is read as a cast's (#4599).
+        "SELECT * FROM generate_series(TIMESTAMP '2024-01-01x10:00:00',"
+        " TIMESTAMP '2024-01-01 12:00:00', INTERVAL 1 HOUR)",
     ],
 )
 def test_series_outside_the_subset_are_refused(query):
@@ -1013,3 +1016,13 @@ def test_a_subquerys_aggregate_leaves_its_item_a_group_by_all_key():
     q = "SELECT 42 AS c, id + (SELECT max(id) FROM orders) AS y FROM orders GROUP BY ALL"
     plan = json.dumps(lift(q, SCHEMAS).plan)
     assert '"aggregate"' in plan.split('"subquery"')[0]
+
+
+def test_an_unnest_element_read_in_an_expression_has_the_lists_type():
+    """`[a, 0::DOUBLE]` is a list of DOUBLEs: DuckDB rounds 2**53 + 1 to
+    2**53 before comparing. The UNION ALL branch read `a` as a BIGINT and
+    compared integers (#4598)."""
+    t = arrow_table(pa.schema([("a", pa.int64())]), [(2**53 + 1,), (1,)])
+    q = "SELECT unnest([a, 0::DOUBLE]) = 9007199254740992 AS p, a FROM t"
+    got = check(q, {"t": t})
+    assert got.ok, got
