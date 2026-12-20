@@ -5348,7 +5348,16 @@ class _Writer:
                     if keep is None or i in keep
                 ]
                 if ordered:
-                    items.append(f"{d.row_ordinal()} AS {d.quote(ORD)}")
+                    ordinal = d.row_ordinal()
+                    if any(c.lower() == ordinal.lower() for c in columns):
+                        # The engine reads the table's own column where the
+                        # name is ambiguous, so the rows would be numbered by
+                        # the user's values.
+                        raise WriterUnsupported(
+                            f"table {'.'.join(name)} has a column named {ordinal}, which "
+                            f"{d.name} numbers its rows with; rename the column"
+                        )
+                    items.append(f"{ordinal} AS {d.quote(ORD)}")
                 return self.select(items, ".".join(d.quote(p) for p in name))
             case Values(rows=rows, kinds=ks):
                 for row in rows:
