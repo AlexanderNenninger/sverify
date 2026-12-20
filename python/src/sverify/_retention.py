@@ -39,11 +39,12 @@ import pyarrow as pa
 from ibis.common.graph import Node
 
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
+    WEIGHT,
     _call,
     _scalar,
     after,
     buckets,
-    negative,
+    negated,
     positive,
     rows_of,
     through,
@@ -338,12 +339,19 @@ class Late:
     watermark: Any
 
 
-def _before(rows: pa.Table, col: str, t: Any) -> int:
-    """How many rows have `col` before `t`."""
-    c = rows.column(col)
-    if not len(c):
+def _copies(z: pa.Table, where: pa.ChunkedArray) -> int:
+    """How many rows of `z` (a weighted table of positive weights) `where`
+    selects: each entry counts its weight, the copies of one row consolidation
+    merged into it (#4423)."""
+    if not z.num_rows:
         return 0
-    return _call("sum", _call("less", c, _scalar(t, c.type))).as_py() or 0
+    return _call("sum", z.filter(where).column(WEIGHT)).as_py() or 0
+
+
+def _before(z: pa.Table, col: str, t: Any) -> int:
+    """How many rows of `z` have `col` before `t`."""
+    c = z.column(col)
+    return _copies(z, _call("less", c, _scalar(t, c.type)))
 
 
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
@@ -365,8 +373,8 @@ def check_batch(
     every view that retires buckets of the column holds it in a final
     bucket. Returns the rows that break the condition, if any; how many
     rows expired; and the largest `ts` seen after the batch."""
-    inserted, deleted = rows_of(positive(change)), rows_of(negative(change))
-    nulls = inserted.column(cond.col).null_count + deleted.column(cond.col).null_count
+    inserted, deleted = positive(change), positive(negated(change))
+    nulls = sum(_copies(z, _call("is_null", z.column(cond.col))) for z in (inserted, deleted))
     watermark = _back(latest, cond.lateness)
     late = open_ = expired = 0
     if watermark is not None:
@@ -405,7 +413,8 @@ class RetentionReport:
     watermark: Any
     """The largest time seen minus the lateness; None before the first row."""
     rows: int = 0
-    """Rows in the state after the refresh."""
+    """Rows the view holds after the refresh: its state, and its state per
+    group where it keeps one (a sum or count by bucket)."""
     waiting: str | None = None
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None

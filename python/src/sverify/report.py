@@ -1262,12 +1262,12 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        from sverify.engine import write_sql
 
         d, finite = self._sql_route(dialect)
-        written = writer_plan(plan, d, stated=stated)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        sql = write_sql(
+            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
@@ -1657,6 +1657,13 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif self.internal_plan:
+                # The writer's own refusals, which a route checks where there is
+                # one (`routes.choose`, #4277).
+                try:
+                    d.refuse_plan(json.loads(self.internal_plan))
+                except ValueError as e:
+                    reason = str(e) or f"{d.name} refuses the plan"
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",
@@ -1671,6 +1678,18 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
     @property
@@ -1723,7 +1742,16 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                if not conds:
+                    continue  # nothing to check on it
+                # Nothing to count on: passing would vouch for data no one read (#4646).
+                raise PreconditionError(
+                    f"no table {t} in the connection to check "
+                    + ", ".join(label(c) for c in conds)
+                    + " on: refused before the run",
+                    source=t,
+                    condition=conds[0],
+                )
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):
@@ -2284,7 +2312,7 @@ class Report:
             PostconditionError: The result breaks one, or the report holds
                 no condition to check it with.
         """
-        todo = [p for p in self.ensures if p.checked and not p.portable]
+        todo = [p for p in self.ensures if p.checked and not self._holds(p)]
         if not todo:
             return
         name = f"__sverify_output_{uuid.uuid4().hex}"
@@ -2565,10 +2593,17 @@ class Report:
         m = self.meaning
         return m is not None and m._portable is not None and not m.proved
 
+    @staticmethod
+    def _holds(c: Postcondition) -> bool:
+        """Whether postcondition `c` is a guarantee: proved, and not resting
+        on what the observation ignores. Every reader of a postcondition's
+        proof asks here (#4471)."""
+        return c.portable
+
     @property
     def _proved(self) -> bool:
         """Either proved verdict: what a run, an export and a summary need."""
-        return all(c.portable for c in self.ensures) and self._otherwise_sound
+        return all(self._holds(c) for c in self.ensures) and self._otherwise_sound
 
     @property
     def _verified(self) -> bool:
@@ -2599,13 +2634,13 @@ class Report:
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
-        return [c for c in self.ensures if not (c.portable or c.checked)]
+        return [c for c in self.ensures if not (self._holds(c) or c.checked)]
 
     def _unproved_reasons(self) -> list[str]:
         """Why the report is not proved, one reason per field `_proved` reads:
         each postcondition not proved, each runtime error, the proof that does
         not carry over, each need and the doubles no engine meets."""
-        reasons = [f"not proved: {c.label}" for c in self.ensures if not c.portable]
+        reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
             reasons.append("the proof does not carry over to Substrait (see report.details())")
