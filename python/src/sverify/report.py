@@ -1911,9 +1911,16 @@ class Report:
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
-        row = strict_row(out, len(issues), "the check of the assumed preconditions")
-        if any(row):
-            found = {issues[j] for j, v in enumerate(row) if v}
+        what = "the check of the assumed preconditions"
+        row = strict_row(out, len(issues), what)
+        # A site's verdict is 1, 0, or NULL where it has no rows (`Site.verdict`);
+        # any other value is no answer (ruling 482, amendment J, L2 and L3).
+        if odd := [v for v in row if v not in (0, 1, None) or isinstance(v, float)]:
+            raise PreconditionError(
+                f"{what} gave {odd[0]!r}, not 1, 0 or NULL: no answer, refused before the run"
+            )
+        if 1 in row:
+            found = {issues[j] for j, v in enumerate(row) if v == 1}
             # An issue the report shows folded with others names them all.
             if among is not None and not (found := found & set(among)):
                 return []

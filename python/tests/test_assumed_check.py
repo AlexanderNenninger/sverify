@@ -111,6 +111,43 @@ def test_an_assumed_issue_the_output_does_not_need_refuses_the_run(engine, shape
         report.run(_con(BAD), engine, optimize=False)
 
 
+def _flags(n: int, col: pa.Array) -> pa.Table:
+    return pa.table({f"c{i}": col for i in range(n)})
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        pytest.param(lambda n: pa.table({}), id="no-columns"),
+        pytest.param(lambda n: _flags(n, pa.array([], pa.int64())), id="no-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0, 0] for i in range(n)}), id="two-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0] for i in range(n + 1)}), id="extra-column"),
+        pytest.param(lambda n: pa.table({f"c{i}": [2] for i in range(n)}), id="value-two"),
+    ],
+)
+def test_an_assumed_check_that_gives_no_answer_refuses_before_the_run(monkeypatch, result):
+    """The assumed check is read strictly (ruling 482, F5, amendment J): one
+    row, one column per issue, each 1, 0 or NULL. Anything else is no answer,
+    never a pass, and never a broken assumption."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: result(n))
+    with pytest.raises(PreconditionError, match="no answer, refused before the run"):
+        report._assumed_broken(_con(GOOD), "duckdb")
+
+
+def test_a_null_flag_is_no_issue(monkeypatch):
+    """NULL is a site with no rows (`Site.verdict`): no issue (amendment J, L2)."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: _flags(n, pa.array([None], pa.int64())))
+    assert report._assumed_broken(_con(GOOD), "duckdb") == []
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_assumed_issue_in_a_branch_no_row_takes_runs(engine):
     # The product is in the branch for a > 0, and only row 2 (a = -1) would
