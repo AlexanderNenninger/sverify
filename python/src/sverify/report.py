@@ -1730,9 +1730,10 @@ class Report:
         Raises:
             PreconditionError: An assumed issue occurs on the data.
         """
-        if (broken := self._assumed_broken(con, engine)) is not None:
+        if broken := self._assumed_broken(con, engine):
+            labels = ", ".join(dict.fromkeys(_assumption(i) for i in broken))
             raise PreconditionError(
-                f"the batch breaks an assumed precondition, {broken}: refused before the run"
+                f"the batch breaks an assumed precondition, {labels}: refused before the run"
             )
 
     def _assumed_broken(
@@ -1741,8 +1742,8 @@ class Report:
         engine: str,
         renamed: Mapping[str, str] = MappingProxyType({}),
         among: Collection[tuple[str, str]] | None = None,
-    ) -> str | None:
-        """The assumed preconditions the data breaks, as a report names them, or None,
+    ) -> list[Issue]:
+        """The assumed issues the data breaks, none if it breaks none,
         where `con` holds each table the plan reads under its name in `renamed`, else
         its own (#2018, ruling 195): the checker's plan (`_assumed_check`) returns one
         row, one column per place in the plan as written where an issue may occur, `1`
@@ -1805,10 +1806,9 @@ class Report:
             found = {issues[j] for j, v in enumerate(row) if v}
             # An issue the report shows folded with others names them all.
             if among is not None and not (found := found & set(among)):
-                return None
-            broken = [i for i in self.assumed if (i.kind, i.expr) in found] or self.assumed
-            return ", ".join(dict.fromkeys(_assumption(i) for i in broken))
-        return None
+                return []
+            return [i for i in self.assumed if (i.kind, i.expr) in found] or list(self.assumed)
+        return []
 
     def _plan(self, to: str) -> str:
         """The plan (`internal_plan`), or a refusal for a report that holds

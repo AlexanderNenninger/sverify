@@ -14,8 +14,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import make_orders, paid
 from sverify import _exact_sum
-from sverify.errors import UnsupportedError
-from sverify.incremental import IncrementalView, _raising
+from sverify.incremental import _raising
 from sverify.io import DeltaSink, from_frame
 
 
@@ -35,8 +34,7 @@ def test_a_node_whose_batch_overflows_writes_nothing(tmp_path) -> None:
     held = {s.node: s.held for s in r.nodes}
     assert r.outcome == "held"
     # The check of the assumed precondition fires before the run (#4647).
-    fired = "a run-time check fired: the batch breaks an assumed precondition, amount * 1e+306"
-    assert fired in str(held[down.name])
+    assert str(held[down.name]).startswith("a run-time check fired: overflow to infinity;")
     assert DeltaTable(str(tmp_path / "up")).to_pyarrow_table().num_rows == 1
     with pytest.raises(Exception):  # noqa: B017 - nothing was written
         DeltaTable(str(tmp_path / "down"))
@@ -170,9 +168,7 @@ def test_an_unread_value_that_overflows_holds_the_refresh():
     source["t"] = _frame([(1, 1.0), (2, 2.0), (3, 3.0), (4, 1.7e308)])
     r = refresh()
     assert r.outcome == "held"
-    assert "a run-time check fired: the batch breaks an assumed precondition" in str(
-        r.nodes[0].held
-    )
+    assert str(r.nodes[0].held).startswith("a run-time check fired: overflow to infinity;")
     assert view.rows() == before and view.versions == versions
     # The first build checks it too.
     first, refresh_first = _job(squares_unread, {"t": _frame([(1, 1.7e308)])})
@@ -200,7 +196,7 @@ def test_an_upstream_transform_s_unread_value_is_checked():
     r = sv.group(node).refresh()
     assert r.outcome == "held"
     held = str(r.nodes[0].held)
-    assert "a run-time check fired: the batch breaks an assumed precondition, x * x" in held
+    assert held.startswith("a run-time check fired: overflow to infinity;")
 
 
 @sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0, _.x <= 2**62 + 1]})
@@ -272,15 +268,20 @@ def bounded(samples):
     return samples.select("g", "x")
 
 
-def test_a_view_over_an_input_it_computes_itself_refuses():
-    """C2, C4, C5: `squares_unread` assumes `x * x` stays finite and reads its
-    input, `bounded`'s result computed in the same view, as a table of its own,
-    which no refresh holds: the view refuses where it is built. The way out is a
-    node of its own for `bounded`, whose result is then a stored table."""
-    con = sv.connect()
-    con.put("samples", _frame([(1, 1.0)]))
-    expr = squares_unread(bounded(con.table("samples")))
-    with pytest.raises(
-        UnsupportedError, match="squares_unread assumes x \\* x stays finite.*a node of its own"
-    ):
-        IncrementalView(con, expr, "v")
+def test_a_view_over_an_input_it_computes_itself_checks_its_fused_report():
+    """C2, C4, F (G2, G4): `squares_unread` assumes `x * x` stays finite and
+    reads its input, `bounded`'s result computed in the same view, which no
+    refresh holds. The view checks the report of its fused query over the
+    stored `samples` instead: it builds, and a batch that breaks the
+    assumption holds the refresh."""
+    source = {"t": _frame([(1, 1.0)])}
+    node = squares_unread(bounded(from_frame(lambda: source["t"], name="samples")))
+    assert node.refresh().outcome != "held"
+    view = node._stage.view
+    assert [a.report.assumed for a in view.assumed]
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _frame([(1, 1.0), (2, 1.7e308)])
+    r = node.refresh()
+    assert r.outcome == "held"
+    assert str(r.nodes[0].held).startswith("a run-time check fired: overflow to infinity;")
+    assert view.rows() == before and view.versions == versions

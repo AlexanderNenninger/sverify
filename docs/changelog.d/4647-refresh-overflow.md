@@ -14,9 +14,8 @@ A view whose reports assume a value stays finite where its maintained plan
 may not compute that value, such as an `x * x` it drops, checks the
 assumption on every row of its inputs on each refresh, and the refresh
 summary says so. This covers the report of every transform the view is made
-of. Where such a transform reads an input the same view computes, no refresh
-can check it, and the view is refused where it is built: make the step that
-produces that input a node of its own, so its result is a stored table.
+of. Where such a transform reads an input the same view computes, the view
+checks the report of its whole query over the stored tables it reads.
 
 sverify reserves `$` in table names for the tables a refresh makes (such as
 `orders$delta`): a table whose name holds a `$` is refused when it is

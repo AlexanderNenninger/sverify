@@ -61,7 +61,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Protocol, overload
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
 
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
@@ -163,7 +163,7 @@ from sverify.sql import parse_plan
 from sverify.sql.core import Unsupported, open_choices
 
 if TYPE_CHECKING:
-    from sverify.contracts import Provenance
+    from sverify.contracts import Provenance, Semantics
     from sverify.io._common import Contract
 
 Row = tuple
@@ -1565,6 +1565,12 @@ class IncrementalView:
             renamed = dict(p.inputs)
             reads = read_tables(report._assumed_check[0]) if report._assumed_check else None
             if reads is None or {renamed.get(t, t) for t in reads} - set(self.tables):
+                # Ruling 483, F: the fused query's own report covers every site.
+                if (fused := self._fused_report()) is not None:
+                    issues = frozenset(
+                        (i.kind, i.expr) for i in fused.assumed if not self._decides(i)
+                    )
+                    return [_Assumed(fused, issues, {})] if issues else []
                 assumed = [i for i in report.assumed if (i.kind, i.expr) in issues]
                 labels = ", ".join(dict.fromkeys(_assumption(i) for i in assumed))
                 # Ruling 483, C1-C5: refuse where the view is built.
@@ -1576,6 +1582,29 @@ class IncrementalView:
                 )
             out.append(_Assumed(report, issues, renamed))
         return out
+
+    def _fused_report(self) -> Report | None:
+        """The report of the view's query over its base tables, from the
+        preconditions it states on them and no postcondition, where its check
+        reads only tables the view reads; else None (ruling 483, G2, G3)."""
+        if isinstance(self.query, str):
+            return None
+        from sverify.contracts import infer_bounds
+
+        report = infer_bounds(
+            self.query,
+            requires=self.requires,
+            ensures=(),
+            tables=None,
+            counterexamples=0,
+            params=[],
+            semantics=cast("Semantics", self.semantics),
+            on_inferred="ignore",
+        )
+        check = report._assumed_check
+        if check is None or set(read_tables(check[0])) - set(self.tables):
+            return None
+        return report
 
     def _decides(self, issue: Issue) -> bool:
         """Whether the view's state decides `issue` itself, from its spec
@@ -1629,9 +1658,10 @@ class IncrementalView:
             return
         with _at_new(self.con, new_tables, self.tables):
             for a in self.assumed:
-                broken = a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues)
-                if broken is not None:
-                    raise CheckFired(f"the batch breaks an assumed precondition, {broken}")
+                if broken := a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues):
+                    # Named as the plan's own guards name a check: the issue,
+                    # never the data (ruling 258).
+                    raise CheckFired(", ".join(dict.fromkeys(i.kind for i in broken)))
 
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`
