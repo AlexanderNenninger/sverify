@@ -174,6 +174,40 @@ def test_an_incremental_view_over_an_unproved_link_names_its_exit():
         view_contract(lenient(not_null(bound_orders([(1, "ada", 5)]))))
 
 
+def test_a_key_of_one_column_named_with_a_comma_is_not_a_key_of_two():
+    """#4352, M11: `unique("a, b")` and `unique("a", "b")` share a label, and
+    only the second is the key `down` needs, so the link is proved, and fails."""
+
+    @sv.transform(requires={"t": [sv.unique("a, b")]}, ensures=[sv.unique("a, b")])
+    def up(t):
+        return t.select("a, b", "a", "b")
+
+    @sv.transform(requires={"v": [sv.unique("a", "b")]})
+    def down(v):
+        return v.select("a", "b")
+
+    t = ibis.table({"a, b": "int64", "a": "int64", "b": "int64"}, name="t")
+    with pytest.raises(CompositionError, match=r"down needs unique\(a, b\)"):
+        down(up(t))
+
+
+def test_a_transform_proves_each_timestamp_precision_on_its_own():
+    """#4352, M6: Ibis's SQL is `TO_TIMESTAMP(x)` for a cast to every
+    precision; the second call proves its own plan, which floors to seconds."""
+
+    @sv.transform(requires={"t": [_.x.notnull() & (_.x >= -1_000_000) & (_.x <= 1_000_000)]})
+    def stamp(t, ty):
+        return t.select(y=t.x.cast(ty))
+
+    t = ibis.table({"x": "float64"}, name="t")
+    plans = []
+    for ty in ("timestamp(6)", "timestamp(0)"):
+        stamp(t, ty)
+        assert stamp.report is not None
+        plans.append(str(stamp.report.internal_plan))
+    assert ["date_trunc" in p for p in plans] == [False, True]
+
+
 def test_a_plain_input_is_non_null_where_its_plan_proves_it():
     """#4326: Ibis types `lag()` of a non-NULL column as non-NULL, and the
     placeholder of a plain input takes its nullability from the proof."""

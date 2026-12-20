@@ -304,15 +304,19 @@ def characters(rows: list[tuple]) -> list[tuple]:
 def engine_sql(case, engine: str, dialect, read: str) -> str | None:
     """The SQL of a case in the dialect's own `rows`: the query, or None where
     the dialect refuses it. It parses as `read` SQL (sqlglot). The plan is the
-    one the engine's writer takes (`writer_plan`: the checker's shims, #2902)."""
-    plan = json.loads(
-        writer_plan(written_plan(to_substrait_json(case.build())), dialect, stated=True)
-    )
+    one the engine's writer takes (`writer_plan`: the checker's shims, #2902),
+    which also asks the dialect's refusals (#4606), so a refusal may come from
+    either step."""
+
+    def write() -> str:
+        built = written_plan(to_substrait_json(case.build()))
+        return plan_sql(json.loads(writer_plan(built, dialect, stated=True)), dialect)
+
     if engine in REFUSED.get(case.label, {}):
         with pytest.raises(Unsupported, match=REFUSED[case.label][engine]):
-            plan_sql(plan, dialect)
+            write()
         return None
-    sql = plan_sql(plan, dialect)
+    sql = write()
     sqlglot.parse_one(sql, read=read)
     return sql
 
