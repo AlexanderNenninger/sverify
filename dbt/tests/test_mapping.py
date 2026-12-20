@@ -818,3 +818,14 @@ def test_dbts_default_thresholds_are_strict() -> None:
     assert _thresholds().strict and conds(_thresholds()) == ["c IS NOT NULL"]
     # Under severity warn, error_if is never compared.
     assert _thresholds(severity="warn", error_if="< 5").strict
+
+
+def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
+    """Q73: `on`, `1e3`, `a: b` and `#x` are not plain YAML strings; `orders` stays plain."""
+    import yaml
+
+    from sverify_dbt.result import _scalar
+
+    for name in ("orders", "on", "yes", "1e3", "a: b", "#x", "- x", "it's", 'say "hi"'):
+        assert yaml.safe_load(f"- name: {_scalar(name)}")[0]["name"] == name, name
+    assert _scalar("orders") == "orders"
