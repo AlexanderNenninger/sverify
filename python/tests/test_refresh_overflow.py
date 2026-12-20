@@ -15,6 +15,7 @@ from _engines import PROFILED
 from _pipelines import make_orders, paid
 from sverify import _exact_sum
 from sverify.incremental import _raising
+from sverify.conditions import PreconditionError
 from sverify.io import DeltaSink, from_frame
 
 
@@ -422,3 +423,19 @@ def test_a_stored_integer_sum_state_resumes_under_the_wide_plans(engine, tmp_pat
     assert r.outcome != "held", str(r)
     view = node._stage.view
     assert view.rows() == view.recompute() == [(1, 3, 2**62)]
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0, _.x <= 2**62]}, on_inferred="warn")
+def narrow_cast_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.cast("int32").sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_users_cast_guard_is_checked_before_the_first_build(engine):
+    """Ruling 485 B2: the user's own guards in `init` and `regroup` are the
+    report's preconditions, checked on the same input before the plan runs,
+    so a check that fires inside it is a sum the state keeps (`_decides`
+    takes only those). A cast out of range stops at its own precondition."""
+    node = narrow_cast_sums(from_frame(lambda: _ints([2**40]), name="samples"))
+    with pytest.raises(PreconditionError, match=r"_\.x < 2\*\*31"):
+        node.refresh(engine=engine)
