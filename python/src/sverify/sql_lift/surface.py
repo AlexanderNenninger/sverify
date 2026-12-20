@@ -176,6 +176,10 @@ class Surface:
             case (Spark's profile sets `spark.sql.caseSensitive`). SQLGlot
             resolves them case-insensitively, so a name that matches an
             input or an alias only in another case is refused (C2).
+        where_aliases: Whether WHERE reads the SELECT's output aliases where
+            no input column has the name (DuckDB's does). Spark's and T-SQL's
+            WHERE reads the inputs only, and raises on an alias: False refuses
+            an alias in WHERE.
         range_offset_widens: Whether a RANGE frame's integer offset that the
             ORDER BY key's type cannot hold widens the bound's arithmetic to
             the offset's own type, as DuckDB types the literal: INTEGER,
@@ -238,6 +242,7 @@ class Surface:
     coerces: Callable[[Any, Any], bool] | None = None
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
+    where_aliases: bool = True
     range_offset_widens: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
