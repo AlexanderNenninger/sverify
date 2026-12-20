@@ -41,9 +41,10 @@ class Target:
     covered: bool
     """What the probes give today; `tests/test_coverage_targets.py` pins it,
     so coverage changes by a deliberate edit here."""
-    sql: str | None = None
-    """A DuckDB SQL probe over `SCHEMAS`: covered when the lift reads it and
-    the checker accepts the plan."""
+    sql: str | tuple[str, ...] | None = None
+    """DuckDB SQL probes over `SCHEMAS`: covered when the lift reads each and
+    the checker accepts the plans. A target that names several constructs
+    gives one probe for each."""
     ibis: str | None = None
     """The label of a case of `sverify_dev.coverage_cases`: covered when it
     verifies."""
@@ -59,7 +60,7 @@ def target(
     uses: str,
     covered: bool,
     *,
-    sql: str | None = None,
+    sql: str | tuple[str, ...] | None = None,
     ibis: str | None = None,
     issue: int | None = None,
     why: str = "",
@@ -97,8 +98,8 @@ def probe_ibis(label: str) -> str | None:
 def probe(t: Target) -> list[str]:
     """The refusals of `t`'s probes: empty when every probe verifies."""
     out = []
-    if t.sql is not None and (why := probe_sql(t.sql)) is not None:
-        out.append(why)
+    queries = (t.sql,) if isinstance(t.sql, str) else t.sql or ()
+    out += [why for q in queries if (why := probe_sql(q)) is not None]
     if t.ibis is not None and (why := probe_ibis(t.ibis)) is not None:
         out.append(why)
     return out

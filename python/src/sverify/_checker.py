@@ -135,7 +135,8 @@ def checker_record() -> dict[str, Any]:
     if source not in ("env", "bundled"):  # an engine's name: its package names it
         from sverify import profiles
 
-        source = profiles.runtime(source)["package"] or source
+        # Its package alone: the engine's version would ask the engine (#4278).
+        source = profiles._package(source) or source
     try:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
