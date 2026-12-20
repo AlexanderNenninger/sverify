@@ -165,12 +165,12 @@ from sverify.report import (
     _read_under,
     _sum,
     _truncates,
+    checked_counts,
     column_facts,
     condition_query,
     proved_not_null,
     render_fact,
     violating_rows,
-    violation_counts,
     violations,
 )
 from sverify.report import InferredWarning as _InferredWarning
@@ -3022,9 +3022,12 @@ def discharge(
     facts: Sequence[Fact] | None,
     what: str,
     semantics: str = "portable",
+    contract: Mapping[str, Any] | None = None,
 ) -> list[Discharged]:
     """Establish row conditions on a bound table, reported under `name`, each
     meaning what it meant under `semantics`, the one it was proved under.
+    A condition the checked request `contract` holds a plan of is checked on
+    the data by that plan (`checked_counts`, #4641).
 
     With metadata `facts`, each condition is proved from the schema alone if
     possible, else from the schema and the facts of the first sources (in
@@ -3098,7 +3101,14 @@ def discharge(
     # One plan counts them all (`violation_counts`); a condition whose check
     # raised runs alone, so the engine's own error is the one raised.
     checks = todo + again
-    for c, n, error in violation_counts(table, checks, engine, semantics) if checks else []:
+    read_as = op.name if isinstance(op := table.op(), ops.DatabaseTable) else name
+    counts = checked_counts(table, read_as, checks, contract, engine, semantics) if checks else []
+    for c, n, error, planned in counts:
+        if error is not None and planned:
+            # The checked plan raised: no other plan answers for it (ruling 482, G3).
+            raise _PreconditionError(
+                f"{_label(c)} raised on {name}: {error}", source=name, condition=c
+            )
         if error is not None:
             n = violations(table, c, engine, semantics)
         if n and id(c) in audited:

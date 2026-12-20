@@ -1780,22 +1780,12 @@ class Report:
                     source=t,
                     condition=conds[0],
                 )
-        broken = self._requires_broken(con, engine if engine is not None else con.engine)
         for t, conds in self._conditions.items():
             if not conds:
                 continue  # nothing to check on it, there or not
             table = _in_order(con.table(t), self.inputs.get(t))
-            rest = [c for c in conds if (t, label(c)) not in broken]
-            counted = dict(
-                zip(
-                    map(id, rest),
-                    violation_counts(table, rest, engine, self._verified_under),
-                    strict=True,
-                )
-            )
-            for c, n, error in (
-                (c, *broken[t, label(c)]) if (t, label(c)) in broken else counted[id(c)]
-                for c in conds
+            for c, n, error, _ in checked_counts(
+                table, t, conds, self._contract, engine, self._verified_under
             ):
                 if (n or error) and isinstance(c, _context.ClockRange):
                     # The run's clock is outside the range verify proved under (ruling 448).
@@ -1838,18 +1828,6 @@ class Report:
                     )
         if self.assumed:
             self._check_assumed(con, engine if engine is not None else con.engine)
-
-    def _requires_broken(
-        self, con: Connection, engine: str
-    ) -> dict[tuple[str, str], tuple[int, str | None]]:
-        """By table and condition label, what `requires_broken` finds for each
-        precondition the checker read a plan of: the rows its plan, as checked,
-        does not give TRUE on."""
-        contract = self._contract or {}
-        labels = (contract.get("labels") or {}).get("requires") or []
-        checks = requires_checks(contract)
-        found = requires_broken(con, contract, checks, engine)
-        return {(t, labels[i].removeprefix(f"{t}: ")): found[i] for i, t, _ in checks}
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
         """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
@@ -4018,6 +3996,42 @@ def requires_broken(
             )
         out[i] = (sum(_not_true(result.column(k)) for k in range(columns)), None)
     return out
+
+
+def checked_counts(
+    table: ir.Table,
+    name: str,
+    conds: Sequence[Condition],
+    contract: Mapping[str, Any] | None,
+    engine: str | None = None,
+    semantics: str = "portable",
+) -> list[tuple[Condition, int, str | None, bool]]:
+    """`violation_counts` of `conds` on `table`, read in the connection as
+    `name`, where each condition the checked request `contract` holds a
+    `requires` plan of is counted by that plan (`requires_broken`): the one
+    the checker read, not one built again from the condition (ruling 482,
+    G7). A table on no connection of sverify's, such as one of a user's own
+    Ibis backend, is counted there by Ibis, a premise the report names
+    (amendment F). The last item says whether the checked plan counted it."""
+    con = connection_of(table)
+    labels = ((contract or {}).get("labels") or {}).get("requires") or []
+    at = {lab: i for i, lab in enumerate(labels)}
+    checks = {
+        id(c): (at[f"{name}: {label(c)}"], name, 1)
+        for c in conds
+        if con is not None and contract is not None and f"{name}: {label(c)}" in at
+    }
+    found = (
+        requires_broken(con, contract, list(checks.values()), engine or con.engine)
+        if checks and con is not None and contract is not None
+        else {}
+    )
+    rest = [c for c in conds if id(c) not in checks]
+    counted = {id(c): (n, e) for c, n, e in violation_counts(table, rest, engine, semantics)}
+    return [
+        (c, *found[checks[id(c)][0]], True) if id(c) in checks else (c, *counted[id(c)], False)
+        for c in conds
+    ]
 
 
 def _run_conditions(
