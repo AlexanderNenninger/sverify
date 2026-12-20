@@ -2,12 +2,12 @@
   "id": "U-2026-12-20-broker-epic-user-and-gateway",
   "date": "2026-12-20",
   "decided_by": "user",
-  "scope": "api",
+  "scope": "release",
   "status": "in-force",
-  "summary": "Epic #4542, a message broker's guarantees as contracts over tables: its user configures Kafka through DDL and SQL, and the verifying Arrow Flight SQL gateway is dropped from the epic.",
+  "summary": "Epic #4542, a message broker's guarantees as contracts over tables: all the Kafka work is after 1.0, its user configures Kafka through DDL and SQL, and the verifying Arrow Flight SQL gateway is dropped from the epic.",
   "issues": [
     4542
   ],
-  "source": "The maintainer's answers of 2026-12-20 to the epic's open questions, relayed by the coordinator to the theory advisor (the revision section of fable-epic-draft-message-broker.md).",
-  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own messages. The answers as relayed: \"I want to configure Kafka through DDL and SQL.\" and, on the gateway, \"let's drop that. I think you misunderstood.\" What was misunderstood is not recorded yet. The epic is After 1.0 and no item of it is taken up. The theory advisor's reading, which the maintainer has not ruled on: a topic is declared to an engine as a table in DDL and read and transformed in SQL, and whether DDL also manages the broker itself waits for the epic's design note. The epic's third question, the store read as a consumer as an earlier review pass, is undecided."
+  "source": "The maintainer's answers of 2026-12-20 to the epic's open questions, relayed by the coordinator to the theory advisor (the two revision sections of fable-epic-draft-message-broker.md).",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own messages. The three rulings as relayed: \"All the Kafka work is post 1.0.\", \"I want to configure Kafka through DDL and SQL.\" and, on the gateway, \"let's drop that. I think you misunderstood.\" What was misunderstood is not recorded. By the coordinator's reading the scope covers every item of the epic, the store's consumer theorems included; #4422 and #4424 stay 1.0 store bugs of their own. Directions the maintainer gave the same day, which shape the epic's items and are no rulings yet: the store's guarantees as a consumer of its sources may become theorems under stated settings or preconditions (\"We can maybe have theorems for 3, if we set the appropriate settings or preconditions.\"); a topic as a source of the incremental store would be interesting; what configuring covers is checked against what SQLGlot supports; and a topic may be read through a table it is streamed into. The coordinator's answer to the maintainer's question why an SQL route to Kafka is needed: none is, since declaring a topic and reading it are separate."
 }
