@@ -201,10 +201,13 @@ class CheckResult:
         )
 
     def __getitem__(self, name: str) -> ModelResult:
-        for m in self.models:
-            if m.name == name:
-                return m
-        raise KeyError(name)
+        found = [m for m in self.models if name in (m.name, m.unique_id)]
+        if len(found) > 1:
+            ids = ", ".join(m.unique_id for m in found)
+            raise KeyError(f"{name} names several models; use a unique id: {ids}")
+        if not found:
+            raise KeyError(name)
+        return found[0]
 
     @property
     def proved_tests(self) -> list[TestResult]:
@@ -500,7 +503,7 @@ def suggestions_yaml(suggestions: list[Suggestion]) -> str:
             for g in gs:
                 by_source.setdefault(g["rel"].source_name, []).append(g)
             for name, tables in by_source.items():
-                lines += [f"  - name: {name}", "    tables:"]
+                lines += [f"  - name: {_scalar(name)}", "    tables:"]
                 for g in tables:
                     lines += _relation_lines(g, "      ")
         else:
@@ -509,8 +512,16 @@ def suggestions_yaml(suggestions: list[Suggestion]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _scalar(text: str) -> str:
+    """A name as one YAML scalar: plain when it reads back as the same string
+    (`orders`), quoted when it would not (`on`, `1e3`, `a: b`, `#x`) (Q73)."""
+    import yaml
+
+    return yaml.safe_dump(text, width=10**9).split("\n...")[0].strip()
+
+
 def _relation_lines(g: dict[str, Any], pad: str) -> list[str]:
-    lines = [f"{pad}- name: {g['rel'].name}"]
+    lines = [f"{pad}- name: {_scalar(g['rel'].name)}"]
     table = g["cols"].pop(None, [])
     if table:
         lines.append(f"{pad}  data_tests:")
@@ -518,7 +529,7 @@ def _relation_lines(g: dict[str, Any], pad: str) -> list[str]:
     if g["cols"]:
         lines.append(f"{pad}  columns:")
         for col, tests in g["cols"].items():
-            lines += [f"{pad}    - name: {col}", f"{pad}      data_tests:"]
+            lines += [f"{pad}    - name: {_scalar(col)}", f"{pad}      data_tests:"]
             lines += _test_lines(tests, pad + "        ")
     return lines
 
