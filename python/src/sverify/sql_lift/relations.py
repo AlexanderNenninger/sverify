@@ -562,7 +562,10 @@ def _series(tree: sge.Expr) -> sge.Expr:
             not series.args.get("is_end_exclusive") and at == end
         ):
             values.append(at)
-            at += step
+            try:
+                at += step
+            except OverflowError:  # past year 9999, so past `end` too (#4351, L69)
+                break
             if len(values) > _SERIES_ROWS:
                 raise SqlUnsupported(
                     f"{name} lists more than {_SERIES_ROWS} rows, which is not supported",
@@ -575,19 +578,17 @@ def _series(tree: sge.Expr) -> sge.Expr:
                 issue=321,
                 construct=f"function {name}",
             )
-        if temporal:
-            cells = [
-                sge.Cast(
-                    this=sge.Literal.string(v.isoformat(sep=" ")),
-                    to=sge.DataType.build("TIMESTAMP"),
-                )
-                for v in values
-            ]
-        else:
-            cells = [
-                sge.Cast(this=sge.Literal.number(v), to=sge.DataType.build("BIGINT"))
-                for v in values
-            ]
+        # The type built once: building it per cell was a third of the lift.
+        to = sge.DataType.build("TIMESTAMP" if temporal else "BIGINT")
+        cells = [
+            sge.Cast(
+                this=sge.Literal.string(v.isoformat(sep=" "))
+                if temporal
+                else sge.Literal.number(v),
+                to=to.copy(),
+            )
+            for v in values
+        ]
         alias = n.args.get("alias") or sge.TableAlias(this=sge.to_identifier(name))
         if not alias.columns:
             alias.set("columns", [sge.to_identifier(name)])
