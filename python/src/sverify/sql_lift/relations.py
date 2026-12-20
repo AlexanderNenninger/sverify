@@ -682,22 +682,28 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
                 inputs = _input_names(tree, sel)
             if inputs is not None and name not in inputs:
                 continue  # only the output column has the name
+        why = (
+            "the name of an input column and of an output column with another value"
+            if col.table or inputs is not None
+            else "an output column's name, which an input column may have too"
+        )
         raise SqlUnsupported(
-            f"QUALIFY reads {_shown(col)}, the name of an input column and of an output"
-            " column with another value",
+            f"QUALIFY reads {_shown(col)}, {why}",
             hint="give the output column another alias",
             construct="QUALIFY",
         )
 
 
 def _input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
-    """The column names of `sel`'s sources, lowercased, or None where a
-    source's names can't be read (`_declared_names`)."""
+    """The column names of `sel`'s sources, lowercased: those an alias lists
+    (`range(3) t(i)`), else `_declared_names`, or None where a source's names
+    can't be read."""
     src = sel.args.get("from_")
     sources = [src.this] if isinstance(src, sge.From) else []
     names: set[str] = set()
     for s in [*sources, *(j.this for j in sel.args.get("joins") or ())]:
-        declared = _declared_names(tree, s)
+        listed = s.alias_column_names
+        declared = [(n, True) for n in listed] if listed else _declared_names(tree, s)
         if declared is None:
             return None
         names |= {n.lower() for n, _ in declared}
