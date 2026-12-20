@@ -59,7 +59,7 @@ theorem Rel.aeval_congrL (h : âˆ€ t, (c t).arity = (cat t).arity) (A : String â†
       simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, facts_congr h F T r, and_self]
   | .window r _ _ _ => by
       simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, facts_congr h F T r,
-        arity_congr h r, and_self]
+        arity_congr h r, maxRowsK_congr h T r, and_self]
   | .project r _ => by
       simp only [aeval, ratioPart, (aeval_congrL h A F T sz L r).1, (aeval_congrL h A F T sz L r).2,
         facts_congr h F T r, and_self]
