@@ -1475,7 +1475,9 @@ class IncrementalView:
         """What a record that names other engines or releases than this run's
         means for resuming from it: `(reason, note)`, a reason to recompute the
         view instead, or a note on the resumed one, or neither. A record without
-        the fields (written before them) says nothing.
+        the fields (written before them) says nothing. A field this run cannot
+        tell yet (Snowflake's version before its first query) is no change, except
+        for a view the change would recompute: there it could be one.
 
         A view that is recomputed and diffed resumes, as the diff is sound for any
         state. A view maintained from the state resumes where its plan is
@@ -1486,24 +1488,26 @@ class IncrementalView:
         self.record_changes = {
             f: (was, now[f])
             for f in profiles.RUNTIME_FIELDS
+            if (was := getattr(stored, f)) is not None and now[f] is not None and was != now[f]
+        }
+        moved = {
+            f: (was, now[f] or "unknown")
+            for f in ("engine", "engine_version")
             if (was := getattr(stored, f)) is not None and was != now[f]
         }
-        moved = [f for f in ("engine", "engine_version") if f in self.record_changes]
         if not moved:
             return None, None
-        text = ", ".join(
-            f"{f.replace('_', ' ')} {self.record_changes[f][0]} → {self.record_changes[f][1]}"
-            for f in moved
-        )
+        text = ", ".join(f"{f.replace('_', ' ')} {a} → {b}" for f, (a, b) in moved.items())
         diffed = (
             self.fallback is not None
             and self.touched is None
             and self.linear is None
             and self.semi is None
         )
+        changed = "changed" if moved.keys() & self.record_changes.keys() else "may have changed"
         if diffed or self.deterministic:
-            return None, f"the engine changed: {text}"
-        return f"the engine changed ({text}) and the plan leaves a value open", None
+            return None, f"the engine changed: {text}" if changed == "changed" else None
+        return f"the engine {changed} ({text}) and the plan leaves a value open", None
 
     @property
     def contracted(self) -> bool:

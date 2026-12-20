@@ -417,6 +417,11 @@ theorem Rel.condVal_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String �
     r.condVal c A F K e = r.condVal cat A F K e := by
   simp only [condVal, keyedWindows_congr h, (aeval_congr h A F _ false r).1, facts_congr h F]
 
+theorem Rel.condSafe_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (K : TableCond) (r : Rel) (e : Expr) :
+    r.condSafe c A F K e = r.condSafe cat A F K e := by
+  simp only [condSafe, keyedWindows_congr h, (aeval_congr h A F _ false r).1, facts_congr h F]
+
 theorem Rel.fdAgg_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) (r : Rel) (gs : List Expr)
     (ms : List Measure) : Rel.fdAgg c A F K r gs ms = Rel.fdAgg cat A F K r gs ms := by
@@ -441,7 +446,7 @@ theorem Rel.aeval_congr₁ (h : ∀ t, (c t).arity = (cat t).arity) (A : String 
 theorem Rel.rule_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) (R : ForeignKeys) (r : Rel) :
     r.rule c A F K R = r.rule cat A F K R := by
-  cases r <;> simp only [rule, condVal_congr h A F K, arity_congr h, keyedWindows_congr h,
+  cases r <;> simp only [rule, condVal_congr h A F K, condSafe_congr h A F K, arity_congr h, keyedWindows_congr h,
     aeval_congr₁ h, keys_congr h A F K, joinElim_congr h A F K R, fdAgg_congr h A F K,
     eagerAgg_congr h A F K, fkMatch_congr h A F K R]
 
