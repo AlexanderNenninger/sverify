@@ -61,6 +61,10 @@ QUERIES = [
     "SELECT customer FROM orders INTERSECT SELECT name FROM customers",
     "SELECT customer FROM orders INTERSECT ALL SELECT name FROM customers",
     "SELECT qty FROM orders UNION SELECT amount FROM orders ORDER BY qty IS NULL, qty LIMIT 4",
+    # An ordinal over duplicate names is the column at that position (#4598).
+    "SELECT v FROM (SELECT 2 AS k, 0 AS k, 20 AS v UNION ALL SELECT 1, 0, 10 ORDER BY 1 LIMIT 1) q",
+    "SELECT v FROM (SELECT 2 AS k, 0 AS k, 20 AS v UNION ALL SELECT 1, 0, 10"
+    " ORDER BY 1 DESC LIMIT 1) q",
     "SELECT c FROM (SELECT customer AS c FROM orders INTERSECT SELECT name FROM customers)",
     "WITH c AS (SELECT name FROM customers UNION ALL SELECT name FROM customers)"
     " SELECT name, count(*) AS n FROM c GROUP BY name",
