@@ -2,7 +2,7 @@
 `BIGINT` (#4665, ruling 485).
 
 The writer's `decimal_to_wide` gives `dtrunc` of a `DECIMAL(p, s)` as
-`CAST(CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))`, and
+`CAST(CASE WHEN floor(x) < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))`, and
 `narrow` tests the 64-bit range on that value before the cast to `BIGINT`,
 which then cannot fail. Is that expression the exact truncation at every
 precision and scale, and of which type are `floor` and `ceil`? And does a cast
@@ -54,7 +54,13 @@ def trunc(x: Decimal) -> Decimal:
         return x.to_integral_value(rounding="ROUND_DOWN")
 
 
-WIDE = "CAST(CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))"
+#: The truncation the writer gives. It tests the sign on `floor(x)`, an integer
+#: at scale 0, which compares with 0 exactly: `x < 0` compares at the common
+#: type of `DECIMAL(p, s)` and 0's `DECIMAL(10, 0)`, which past 38 digits rounds
+#: `x` (spark-decimal-compare-scale), so -1E-38 of `DECIMAL(38,38)` is not
+#: below 0 there, and `floor` gives -1 (`COMPARED`, printed as `steps`).
+WIDE = "CAST(CASE WHEN floor(x) < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))"
+COMPARED = "CAST(CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))"
 
 BASE = {
     "spark.ui.enabled": "false",
@@ -133,9 +139,8 @@ def main() -> None:
                 parts = {
                     "ceil(x)": "ceil(x)",
                     "x < 0": "x < 0",
-                    "case": "CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END",
-                    "typeof(case)": "typeof(CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END)",
-                    "cast(ceil)": "CAST(ceil(x) AS DECIMAL(38,0))",
+                    "floor(x) < 0": "floor(x) < 0",
+                    "compared": COMPARED,
                     "wide": WIDE,
                 }
                 cols = ", ".join(parts.values())
