@@ -6746,7 +6746,10 @@ class _Writer:
         lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
         cond = f"{total} NOT BETWEEN {lo} AND {hi}"
         if sub:
-            cond = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)} OR {cond}"
+            # Only of a timestamp (`Issue`'s `.time`): NULL minus the least
+            # count is NULL (#4492, Y36).
+            least = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)}"
+            cond = f"({ts} IS NOT NULL AND {least}) OR {cond}"
         fail = d.raise_("a timestamp past ±(2⁶³ − 2) microseconds", ts, "time", "wraps")
         return d.case_when(f"({cond})", fail, r)
 
