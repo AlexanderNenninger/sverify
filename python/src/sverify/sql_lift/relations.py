@@ -21,7 +21,7 @@ from sverify.plan_json import (
     literal,
     values_rel,
 )
-from sverify.sql_lift._base import _Lift
+from sverify.sql_lift._base import _is_all, _Lift
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -627,7 +627,9 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
     """`QUALIFY` (#319) as the filter of a subquery over the window columns
     (SQLGlot's `eliminate_qualify`, the form its dialects without QUALIFY
     print). The columns it adds (`_w`, `_w_2`, …) are renamed so no table's
-    column collides, and a star of the outer select leaves them out."""
+    column collides, and a star of the outer select leaves them out. DISTINCT,
+    ORDER BY, LIMIT and OFFSET move to the outer select, since they come
+    after QUALIFY (#4330)."""
     for sel in list(tree.find_all(sge.Select)):
         if sel.args.get("qualify") is not None:
             if any(
@@ -646,14 +648,56 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                 for i in new.find_all(sge.Identifier):
                     if i.name in renamed:
                         i.set("this", renamed[i.name])
+                hidden = _after_qualify(new, inner)
                 for star in new.args["expressions"]:
                     if isinstance(star, sge.Star):
-                        star.set("except_", [sge.column(n) for n in renamed.values()])
+                        star.set("except_", [sge.column(n) for n in [*renamed.values(), *hidden]])
             if sel is tree:
                 tree = new
             elif new is not sel:
                 sel.replace(new)
     return tree
+
+
+def _after_qualify(outer: sge.Expr, inner: sge.Select) -> list[str]:
+    """Move `inner`'s DISTINCT, ORDER BY, LIMIT and OFFSET to `outer`, the
+    select `eliminate_qualify` put around it: QUALIFY filters before them, so
+    left inside they would drop rows QUALIFY keeps or keep its window
+    columns among DISTINCT's keys. An ORDER BY key that is an ordinal, `ALL`
+    or names an output column orders the outer select directly; another column is
+    carried out of `inner` as a column of its own, whose names this returns."""
+    if inner.args.get("distinct") is not None:
+        if inner.args["distinct"].args.get("on") is not None:
+            raise SqlUnsupported(
+                "DISTINCT ON with QUALIFY is not supported yet", construct="QUALIFY"
+            )
+        outer.set("distinct", inner.args["distinct"].pop())
+    for key in ("limit", "offset"):
+        if inner.args.get(key) is not None:
+            outer.set(key, inner.args[key].pop())
+    order = inner.args.get("order")
+    if order is None:
+        return []
+    names = [e.alias_or_name for e in outer.expressions if not isinstance(e, sge.Star)]
+    hidden: list[str] = []
+    for ordered in order.expressions:
+        key = ordered.this
+        if (isinstance(key, sge.Literal) and not key.is_string) or _is_all(key):
+            continue  # an ordinal or ALL: the outer select's columns are the query's
+        if isinstance(key, sge.Column) and not key.table and names.count(key.name) == 1:
+            key.replace(sge.column(key.name, quoted=key.this.args.get("quoted")))
+            continue
+        if not isinstance(key, sge.Column) or outer.args.get("distinct") is not None:
+            raise SqlUnsupported(
+                f"ORDER BY {_shown(key)} with QUALIFY: order by an output column",
+                construct="QUALIFY",
+            )
+        name = f"{_QUALIFY_COLUMN}_o{len(hidden)}"
+        inner.select(sge.alias_(key.copy(), name), copy=False)
+        key.replace(sge.column(name))
+        hidden.append(name)
+    outer.set("order", order.pop())
+    return hidden
 
 
 PARSE_REWRITES.extend(

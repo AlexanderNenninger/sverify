@@ -89,6 +89,13 @@ QUERIES = [
     " day + INTERVAL 1 HOUR AS h, day - INTERVAL '1 day 90 minutes' AS q FROM orders",
     "SELECT id FROM orders WHERE day < placed OR day >= TIMESTAMP '2024-02-01 12:00'",
     "SELECT max(date_trunc('month', day)) AS m, min(day + INTERVAL 1 DAY) AS n FROM orders",
+    # An operand at midnight is the TIMESTAMP DuckDB types it (#4334, #4335): its time
+    # parts are NULL where it is, and functions of it keep its type.
+    "SELECT id, extract(hour FROM day + INTERVAL 1 DAY) AS h, minute(date_trunc('month', day))"
+    " AS mi, second(day - INTERVAL 1 DAY) AS s FROM orders",
+    "SELECT id, greatest(day + INTERVAL 1 DAY, day + INTERVAL 2 DAY) AS g,"
+    " coalesce(day + INTERVAL 1 DAY, day) AS c, nullif(day + INTERVAL 1 DAY, day) AS n,"
+    " lag(day + INTERVAL 1 DAY) OVER (ORDER BY id) AS l FROM orders",
     # date_diff in every unit (#809): the boundaries crossed, weeks from Monday.
     "SELECT id, date_diff('microsecond', placed, TIMESTAMP '2024-01-01') AS us,"
     " date_diff('millisecond', placed, TIMESTAMP '2024-01-01 00:00:00.0005') AS ms,"
@@ -377,6 +384,11 @@ def test_date_part_of_a_date_cast_to_a_timestamp(part):
         f"SELECT id, date_part('{part}', CAST(day AS TIMESTAMP)) AS r FROM orders", TABLES
     )
     assert result.ok, f"{result.stage}: {result.detail}"
+
+
+def test_a_whole_day_timestamp_minus_a_date_names_its_issue():
+    with pytest.raises(Refused, match="TIMESTAMP minus a DATE"):
+        lift("SELECT (day + INTERVAL 1 DAY) - day AS d FROM orders", SCHEMAS)
 
 
 @pytest.mark.parametrize(
