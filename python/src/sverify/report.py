@@ -1911,7 +1911,7 @@ class Report:
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
-        row = list(out.to_pylist()[0].values()) if out.num_rows else []
+        row = strict_row(out, len(issues), "the check of the assumed preconditions")
         if any(row):
             found = {issues[j] for j, v in enumerate(row) if v}
             # An issue the report shows folded with others names them all.
@@ -3966,6 +3966,23 @@ def requires_checks(contract: Mapping[str, Any]) -> list[InputCheck]:
     from sverify.engines.plan import read_tables
 
     return [(i, read_tables(p)[0], 1) for i, p in enumerate(contract.get("requires") or ())]
+
+
+def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
+    """The one row of a check's `result`, read strictly (ruling 482, F5): one
+    row of `columns` columns. An empty result or another shape is no answer,
+    never a pass. A NULL is the plan's own value (the assumed check's flag
+    over no rows) and is returned as it is.
+
+    Raises:
+        PreconditionError: The result is not one row of `columns` values.
+    """
+    if result.num_rows != 1 or result.num_columns != columns:
+        raise PreconditionError(
+            f"{what} gave {result.num_rows} row(s) of {result.num_columns} column(s), not one "
+            f"row of {columns}: no answer, refused before the run"
+        )
+    return list(result.to_pylist()[0].values())
 
 
 def requires_broken(
