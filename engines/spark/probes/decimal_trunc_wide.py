@@ -76,6 +76,9 @@ def query(p: int, s: int, xs: list[Decimal]) -> str:
     )
 
 
+#: The `(p, s)` whose values between -1 and 1 the edge sweep probes.
+EDGES = ((38, 38), (37, 37), (38, 37), (36, 36), (38, 30), (30, 30), (20, 20), (19, 19), (18, 18))
+
 #: The casts to `BIGINT`: in range at the bounds, and one past each.
 BOUNDS = (2**63 - 1, -(2**63), 2**63, -(2**63) - 1)
 
@@ -105,10 +108,26 @@ def main() -> None:
                         print(f"ansi={ansi} {path} MISMATCH ({p},{s}) x={x}: {wide} != {want}")
                     types.add((p, s, tf, tc, tw))
             for p, s, tf, tc, tw in sorted(types):
-                want = f"decimal({min(38, p - s + 1)},0)"
+                # Scale 0 keeps its type; else one more integer digit, at most 38.
+                want = f"decimal({p if s == 0 else min(38, p - s + 1)},0)"
                 if (tf, tc, tw) != (want, want, "decimal(38,0)"):
                     print(f"ansi={ansi} {path} TYPE ({p},{s}): floor {tf}, ceil {tc}, wide {tw}")
             print(f"ansi={ansi} {path} trunc: {checked} rows, {bad} mismatched, {len(types)} types")
+            # Values above -1 and below +1, at many digits, where `ceil` and
+            # `floor` must give 0: every m · 10^-k of the scales near 38.
+            edge = []
+            for p, s in EDGES:
+                for k in range(1, s + 1):
+                    for m in (1, 2, 5, 9):
+                        sql = (
+                            f"SELECT ceil(CAST('-{m}E-{k}' AS DECIMAL({p},{s}))), "
+                            f"floor(CAST('{m}E-{k}' AS DECIMAL({p},{s}))), {WIDE} "
+                            f"FROM VALUES (CAST('-{m}E-{k}' AS DECIMAL({p},{s}))) AS t(x)"
+                        )
+                        c, f, w = spark.sql(sql).collect()[0]
+                        if (c, f, w) != (0, 0, 0):
+                            edge.append(f"({p},{s}) -{m}E-{k}: ceil {c}, floor of + {f}, wide {w}")
+            print(f"ansi={ansi} {path} edges: {len(edge)} off", *edge[:12], sep="\n  ")
             for b in BOUNDS:
                 sql = f"SELECT CAST(x AS BIGINT) FROM VALUES (CAST('{b}' AS DECIMAL(38,0))) AS t(x)"
                 try:
