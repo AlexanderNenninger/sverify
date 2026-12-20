@@ -128,6 +128,21 @@ def main() -> None:
                         if (c, f, w) != (0, 0, 0):
                             edge.append(f"({p},{s}) -{m}E-{k}: ceil {c}, floor of + {f}, wide {w}")
             print(f"ansi={ansi} {path} edges: {len(edge)} off", *edge[:12], sep="\n  ")
+            # The steps of the wide truncation, one by one, where it is off.
+            for v in ("-1E-38", "-2E-38", "-5E-38"):
+                parts = {
+                    "ceil(x)": "ceil(x)",
+                    "x < 0": "x < 0",
+                    "case": "CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END",
+                    "typeof(case)": "typeof(CASE WHEN x < 0 THEN ceil(x) ELSE floor(x) END)",
+                    "cast(ceil)": "CAST(ceil(x) AS DECIMAL(38,0))",
+                    "wide": WIDE,
+                }
+                cols = ", ".join(parts.values())
+                sql = f"SELECT {cols} FROM VALUES (CAST('{v}' AS DECIMAL(38,38))) AS t(x)"
+                got = spark.sql(sql).collect()[0]
+                shown = ", ".join(f"{k} {g}" for k, g in zip(parts, got, strict=True))
+                print(f"ansi={ansi} {path} steps {v}: {shown}")
             for b in BOUNDS:
                 sql = f"SELECT CAST(x AS BIGINT) FROM VALUES (CAST('{b}' AS DECIMAL(38,0))) AS t(x)"
                 try:
