@@ -201,7 +201,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if s.case_sensitive:
         _check_case(s, tree, schemas)
     _resolve_tables(tree, schemas)
-    _check_aliases(tree, schemas)
+    _check_aliases(s, tree, schemas)
     _check_using(tree, schemas)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
@@ -600,13 +600,16 @@ def tables_read(
     yield from walk(tree, frozenset())
 
 
-def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
-    """Refuse a name in WHERE, GROUP BY or HAVING that is both an output
-    alias and an input column: DuckDB reads it as the column there, and
-    SQLGlot's `qualify` as the alias (`select a + 1 as a … having a = 42`).
-    The columns are those of the SELECT's own FROM, so a column of another
+def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
+    """Refuse a name in WHERE, GROUP BY or HAVING that the engine and
+    SQLGlot's `qualify` read differently. `qualify` reads an output alias
+    there; the engines read an input column first (`select a + 1 as a …
+    having a = 42`), and in WHERE a name some input of a join has is that
+    input's even where an alias renames it (`l.a AS a … WHERE a`: ambiguous).
+    A WHERE that reads no alias (`Surface.where_aliases`) raises on one. The
+    input columns are those of the SELECT's own FROM, so a column of another
     input, or of the context sverify supplies, is no clash (#4351, L58)."""
-    every = {_normalized(c) for s in schemas.values() for c in s.names}
+    every = {_normalized(c) for t in schemas.values() for c in t.names}
     inputs = {id(t) for t in tables_read(tree)}
     ctes: dict[str, list[sge.CTE]] = {}
     for cte in tree.find_all(sge.CTE):
@@ -641,13 +644,13 @@ def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
         return out
 
     for sel in tree.find_all(sge.Select):
-        aliases = {
-            _normalized(e.alias)
+        bare = {_normalized(e.name) for e in sel.expressions if _unqualified(e)}
+        renamed = {
+            _normalized(e.alias): e.this
             for e in sel.expressions
-            if isinstance(e, sge.Alias)
-            and not (isinstance(e.this, sge.Column) and e.this.name == e.alias)
+            if isinstance(e, sge.Alias) and _normalized(e.alias) not in bare
         }
-        if not aliases:
+        if not renamed:
             continue
         columns = visible(sel)
         for clause in ("where", "group", "having"):
@@ -656,12 +659,58 @@ def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
                 continue
             for col in node.find_all(sge.Column):
                 name = _normalized(col.name)
-                if not col.table and name in aliases and name in columns:
+                if col.table or name not in renamed:
+                    continue
+                item = renamed[name]
+                same = isinstance(item, sge.Column) and _normalized(item.name) == name
+                if name in columns and not same:
                     raise Unsupported(
                         f"{name} in {clause.upper()} is both an input column and an output "
                         "alias, which SQLGlot and DuckDB resolve differently; rename the alias",
                         construct=clause.upper(),
                     )
+                if clause != "where":
+                    continue
+                if same and _inputs_with(sel, name, schemas) > 1:
+                    raise Unsupported(
+                        f"{name} in WHERE names an input column, which more than one of "
+                        "the join's inputs has: the engine raises on the ambiguity; write it "
+                        "qualified",
+                        hint=f"qualify it, as {_shown(item)}",
+                        construct="WHERE",
+                    )
+                if not same and not s.where_aliases:
+                    raise Unsupported(
+                        f"{name} in WHERE is an output alias, which {s.title} SQL does not "
+                        "read in WHERE",
+                        hint="write the aliased expression in the WHERE",
+                        construct="WHERE",
+                    )
+
+
+def _inputs_with(sel: sge.Select, name: str, schemas: Mapping[str, Any]) -> int:
+    """How many of the inputs `sel` reads may have a column `name`: a table
+    by its schema, and any other input (a subquery, a CTE) as if it has."""
+    sources = [sel.args.get("from_"), *(sel.args.get("joins") or [])]
+    count = 0
+    for src in sources:
+        node = src.this if src is not None else None
+        if node is None:
+            continue
+        schema = schemas.get(node.name) if isinstance(node, sge.Table) else None
+        if schema is None or name in {_normalized(c) for c in schema.names}:
+            count += 1
+    return count
+
+
+def _unqualified(e: sge.Expression) -> bool:
+    """Is the select item `e` a bare column, `a` or `a AS a`?"""
+    col = e.this if isinstance(e, sge.Alias) else e
+    return (
+        isinstance(col, sge.Column)
+        and not col.table
+        and _normalized(col.name) == _normalized(e.alias_or_name)
+    )
 
 
 #: The constructs (`_function`) of the functions whose value differs between
