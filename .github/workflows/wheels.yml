@@ -172,21 +172,6 @@ jobs:
           uv build engines/spark --out-dir dist-spark
           uv build engines/duckdb --out-dir dist-duckdb
 
-      # Snowflake's package carries a checker built with lake against this
-      # checkout's Lean project, so it goes out as a wheel per platform and has
-      # no sdist (an sdist lacks that project, #4256). Its raw wheel is in the
-      # runner's temp directory, out of the `dist-*` find-links.
-      - name: Build Snowflake's package
-        run: |
-          raw="$RUNNER_TEMP/snowflake-raw"
-          uv build engines/snowflake --wheel --out-dir "$raw"
-          if [ "$RUNNER_OS" = Linux ]; then
-            uvx --with patchelf auditwheel repair "$raw"/*.whl --wheel-dir dist-snowflake \
-              --plat "manylinux_2_17_$(uname -m)"
-          else
-            mkdir dist-snowflake && cp "$raw"/*.whl dist-snowflake/
-          fi
-
       - name: Tag manylinux
         if: runner.os == 'Linux'
         run: |
@@ -232,6 +217,24 @@ jobs:
           for d in "$PWD"/dist-*/; do links+=(--find-links "$d"); done
           cd "$RUNNER_TEMP"
           uv run --isolated --no-project "${links[@]}" --with "$wheel" python "$script" --import-budget 5
+
+      # After the tests: the lake build leaves the checker in `engines/snowflake/.lake`,
+      # where the editable install `wheel_tests.sh` makes would take it for sverify's
+      # (a second profile in the checker, which the tests do not expect).
+      # Snowflake's package carries a checker built with lake against this
+      # checkout's Lean project, so it goes out as a wheel per platform and has
+      # no sdist (an sdist lacks that project, #4256). Its raw wheel is in the
+      # runner's temp directory, out of the `dist-*` find-links.
+      - name: Build Snowflake's package
+        run: |
+          raw="$RUNNER_TEMP/snowflake-raw"
+          uv build engines/snowflake --wheel --out-dir "$raw"
+          if [ "$RUNNER_OS" = Linux ]; then
+            uvx --with patchelf auditwheel repair "$raw"/*.whl --wheel-dir dist-snowflake \
+              --plat "manylinux_2_17_$(uname -m)"
+          else
+            mkdir dist-snowflake && cp "$raw"/*.whl dist-snowflake/
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
