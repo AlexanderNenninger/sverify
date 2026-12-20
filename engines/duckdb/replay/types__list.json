@@ -7,7 +7,6 @@
   "agree_eval_only": 22,
   "disagree_sides": {},
   "skipped_files": {},
-  "refreshed": {"types/list/list_concat_null.test": "2.0.1"},
   "results": [
     {"file": "types/list/list_case.test", "line": 5, "sql": "SELECT case when 1=1 then [1] else [2] end", "expected": "[\"[1]\"]", "duckdb": "[[\"[1]\"]]", "lean": "[[\"[1]\"]]", "engine": "[[\"[1]\"]]", "cls": "agree"},
     {"file": "types/list/list_case.test", "line": 10, "sql": "SELECT case when 1=0 then [1] else [2] end", "expected": "[\"[2]\"]", "duckdb": "[[\"[2]\"]]", "lean": "[[\"[2]\"]]", "engine": "[[\"[2]\"]]", "cls": "agree"},

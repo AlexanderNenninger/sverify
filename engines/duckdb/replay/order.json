@@ -7,7 +7,6 @@
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {"order/order_merge_buffer_fallback.test": "require notwindows", "order/top_n_issue_21623.test": "require json", "order/top_n_nulls.test": "require parquet"},
-  "refreshed": {"order/limit_full_outer_join.test": "2.0.1", "order/negative_offset.test": "2.0.1", "order/test_limit.test": "2.0.1", "order/test_limit_nested_types.test": "2.0.1", "order/test_limit_parameter.test": "2.0.1"},
   "results": [
     {"file": "order/hugeint_order_by_extremes.test", "line": 11, "sql": "SELECT * FROM test order by a;", "cls": "skipped", "reason": "DuckDB's own result differs from the expected one"},
     {"file": "order/hugeint_order_by_extremes.test", "line": 21, "sql": "SELECT * FROM test order by a DESC;", "cls": "skipped", "reason": "DuckDB's own result differs from the expected one"},
@@ -235,7 +234,7 @@
     {"file": "order/test_order_unnest.test", "line": 31, "sql": "SELECT UNNEST(s1), s1.a AS id FROM tbl_structs ORDER BY 1;", "cls": "refused", "reason": "lift: SqlUnsupported: UNNEST of a struct<a: decimal(2, 1), b: string, c: array<int32>> is not supported; write this ste…"},
     {"file": "order/test_order_unnest.test", "line": 37, "sql": "SELECT UNNEST(s1), UNNEST(s2), i FROM tbl_structs ORDER BY i;", "cls": "refused", "reason": "lift: SqlUnsupported: more than one UNNEST in a SELECT is not supported yet; write this step in Ibis"},
     {"file": "order/test_order_unnest.test", "line": 43, "sql": "SELECT UNNEST(s1), UNNEST(s2), i FROM tbl_structs ORDER BY 2 DESC;", "cls": "refused", "reason": "lift: SqlUnsupported: more than one UNNEST in a SELECT is not supported yet; write this step in Ibis"},
-    {"file": "order/test_order_unnest.test", "line": 49, "sql": "SELECT i, UNNEST(s1), UNNEST(s2) FROM tbl_structs ORDER BY 5 DESC;", "cls": "refused", "reason": "lift: SqlUnsupported: cannot resolve the SQL's names: Unknown output column: 5; check the table and column names agains…"},
+    {"file": "order/test_order_unnest.test", "line": 49, "sql": "SELECT i, UNNEST(s1), UNNEST(s2) FROM tbl_structs ORDER BY 5 DESC;", "cls": "refused", "reason": "lift: SqlUnsupported: ORDER BY 5 names no output column, which the engines reject; order by a column, or by its positio…"},
     {"file": "order/top_n_limit_zero.test", "line": 23, "sql": "SELECT c2 FROM src ORDER BY vp_rowid LIMIT 0", "expected": "[]", "duckdb": "[]", "lean": "[]", "engine": "[]", "cls": "agree"},
     {"file": "order/top_n_limit_zero.test", "line": 27, "sql": "SELECT c2 FROM src ORDER BY vp_rowid LIMIT 0 OFFSET 1", "expected": "[]", "duckdb": "[]", "lean": "[]", "engine": "[]", "cls": "agree"},
     {"file": "order/top_n_limit_zero.test", "line": 35, "sql": "SELECT sub.c2 FROM (     SELECT l.vp_rowid, r.c0, r.c1, l.c2     FROM l     JOIN r ON l.vp_rowid = r.vp_rowid     WHERE…", "expected": "[]", "duckdb": "[]", "lean": "[]", "engine": "[]", "cls": "agree"},
