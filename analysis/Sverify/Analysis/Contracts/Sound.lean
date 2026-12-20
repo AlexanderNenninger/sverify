@@ -818,7 +818,7 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
       have h1 := List.length_filter_le (samePart part x) b
       have h2 := List.length_filter_le (fun y => !peer sort x y) (b.filter (samePart part x))
       have h3 := dedup_length_le (((b.filter (samePart part x)).filter fun y => !peer sort x y).map
-        fun y => sort.map (y.getD ·.col .null))
+        fun y => sort.map fun k => (y.getD k.col .null).canonV)
       simp only [List.length_map] at h3
       simp only [Bound.Mem, Text.rowCap, Option.some.injEq]
       exact ⟨fun l hl => by subst hl; omega, fun u hu => by
