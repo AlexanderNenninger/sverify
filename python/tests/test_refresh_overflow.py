@@ -285,3 +285,55 @@ def test_a_view_over_an_input_it_computes_itself_checks_its_fused_report():
     assert r.outcome == "held"
     assert str(r.nodes[0].held).startswith("a run-time check fired: overflow to infinity;")
     assert view.rows() == before and view.versions == versions
+
+
+@sv.transform(requires={"samples": BOUNDED})
+def small_unstated(samples):
+    return samples.filter(samples.x.between(0, 10)).select("g", "x")
+
+
+def test_a_fused_report_that_assumes_nothing_builds_with_no_check():
+    """Ruling 483, G (H2): `small_unstated` bounds `x` without stating it, so
+    `squares_unread`'s own report, which knows its input by the stated
+    guarantees alone, assumes `x * x` stays finite. The fused query's report
+    sees the bound and assumes nothing: the view is built, with nothing to
+    check."""
+    source = {"t": _frame([(1, 1.0), (2, 1.7e308)])}
+    node = squares_unread(small_unstated(from_frame(lambda: source["t"], name="samples")))
+    assert node.refresh().outcome != "held"
+    assert node._stage.view.assumed == []
+
+
+def _int_frame(rows):
+    return pa.table({"g": [g for g, _ in rows], "x": pa.array([x for _, x in rows], pa.int64())})
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0]})
+def ints(samples):
+    return samples.select("g", "x")
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0]})
+def int_totals(samples):
+    return sv.sql(
+        "SELECT g, coalesce(sum(x), 1) AS total FROM samples GROUP BY g",
+        tables={"samples": samples},
+    )
+
+
+def test_a_fused_touched_groups_sum_past_64_bits_holds():
+    """Ruling 483, G (H3): the SQL-model views' shape with the bound free. A
+    fused SQL view that recomputes touched groups over `ints`, computed in the
+    same view, checks its fused report: a batch whose integer SUM leaves 64
+    bits holds and commits nothing."""
+    source = {"t": _int_frame([(1, 2**62)])}
+    node = int_totals(ints(from_frame(lambda: source["t"], name="samples")))
+    assert node.refresh().outcome != "held"
+    view = node._stage.view
+    assert view.linear is None and view.assumed
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _int_frame([(1, 2**62), (1, 2**62), (1, 2**62)])
+    r = node.refresh()
+    assert r.outcome == "held"
+    assert "overflow" in str(r.nodes[0].held)
+    assert view.rows() == before and view.versions == versions

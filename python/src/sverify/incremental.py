@@ -1565,12 +1565,16 @@ class IncrementalView:
             renamed = dict(p.inputs)
             reads = read_tables(report._assumed_check[0]) if report._assumed_check else None
             if reads is None or {renamed.get(t, t) for t in reads} - set(self.tables):
-                # Ruling 483, F: the fused query's own report covers every site.
+                # Ruling 483, F, G: the fused query's own report covers every
+                # site; where it assumes nothing undecided, nothing is checked.
                 if (fused := self._fused_report()) is not None:
                     issues = frozenset(
                         (i.kind, i.expr) for i in fused.assumed if not self._decides(i)
                     )
                     return [_Assumed(fused, issues, {})] if issues else []
+                # A guard (G, H1): reached only by a query given as SQL text, or
+                # a fused report that assumes an undecided issue with no site
+                # in its plan (`assumedCheck`'s none), which no test reaches.
                 assumed = [i for i in report.assumed if (i.kind, i.expr) in issues]
                 labels = ", ".join(dict.fromkeys(_assumption(i) for i in assumed))
                 # Ruling 483, C1-C5: refuse where the view is built.
@@ -1586,7 +1590,8 @@ class IncrementalView:
     def _fused_report(self) -> Report | None:
         """The report of the view's query over its base tables, from the
         preconditions it states on them and no postcondition, where its check
-        reads only tables the view reads; else None (ruling 483, G2, G3)."""
+        reads only tables the view reads, or that assumes nothing the view does
+        not decide; else None (ruling 483, F, G)."""
         if isinstance(self.query, str):
             return None
         from sverify.contracts import infer_bounds
@@ -1601,6 +1606,8 @@ class IncrementalView:
             semantics=cast("Semantics", self.semantics),
             on_inferred="ignore",
         )
+        if all(self._decides(i) for i in report.assumed):
+            return report
         check = report._assumed_check
         if check is None or set(read_tables(check[0])) - set(self.tables):
             return None
