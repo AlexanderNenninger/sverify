@@ -120,17 +120,18 @@ def test_plans_with_other_column_names_are_refused():
 
 
 def test_a_table_named_like_the_parsers_own_is_refused():
-    """`$` starts the parser's own table entries (`$values`), whose reads skip
-    the schema check, so a plan's table named `$x` is refused: two reads of it
-    with other schemas would otherwise pass unchecked (#4475)."""
+    """`$values ` starts one of the parser's own table entries, whose reads skip
+    the schema check, so a plan's table named so is refused: two reads of it
+    with other schemas would otherwise pass unchecked (#4475). sverify's own
+    `$merge_a` stays a plain name."""
     transform, requires = _plans()
     for plan in (transform, requires):
         for node in _dicts(plan):
             if "namedTable" in node:
-                node["namedTable"]["names"] = ["$x"]
+                node["namedTable"]["names"] = ["$values 1 1:x"]
     code, err = _check(transform, requires)
     assert code == 1, err
-    assert "a name starting with `$` is reserved" in err
+    assert "is reserved for the parser's own tables" in err
 
 
 @pytest.mark.parametrize(

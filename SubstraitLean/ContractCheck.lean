@@ -1166,7 +1166,7 @@ def parse (input : Json) : Except String Request := do
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
   -- Every read of a table declares the same column types and nullability:
   -- the first read's schema is the table's environment for every analysis.
-  -- The parser's own entries (`$values`, `$project`; it refuses a plan's table
+  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
   -- named so) are keyed by their contents, and it merges their schemas where
   -- reads differ.
   for (t, n, s) in reads do

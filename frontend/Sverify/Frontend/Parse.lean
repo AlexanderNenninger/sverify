@@ -60,8 +60,8 @@ def valueKey : Value → String
 where
   intKey (i : Int) : String := s!"{if i < 0 then "-" else ""}{natKey i.natAbs};"
 
-/-- The entry of a virtual table in `Tables`; no table name starts with `$`
-in a plan the parser reads. -/
+/-- The entry of a virtual table in `Tables`; the parser refuses a plan's
+table named so (`isInternalKey`). -/
 def valuesKey (n : Nat) (rows : Relation) : String :=
   s!"$values {n} {rows.length}:" ++
     String.join (rows.map fun row => s!"{row.length}:" ++ String.join (row.map valueKey))
@@ -88,9 +88,12 @@ where
     | .hof f l b => "h" ++ fnKey (reprStr f) ++ exprKey l ++ exprKey b
   fnKey (s : String) : String := s!"{s.length}:{s}"
 
-/-- An entry of `Tables` that is not a named table: the parser refuses a
-plan's table whose name starts with `$`. -/
-def isInternalKey (t : String) : Bool := t.startsWith "$"
+/-- An entry of `Tables` that is not a named table: the keys `valuesKey`,
+`projectKey` and `projectBitsKey` write, each a word after `$` and then a
+space. The parser refuses a plan's table named so; sverify's own plans name
+tables `$merge_a` and the like, which stay plain names. -/
+def isInternalKey (t : String) : Bool :=
+  ["$values ", "$project ", "$projectBits "].any fun (p : String) => t.startsWith p
 
 abbrev P := StateT Tables J
 
@@ -3061,10 +3064,11 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
     | ("namedTable", t) =>
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
-      -- `$` starts the parser's own entries (`isInternalKey`), so a plan's
-      -- table may not: its reads would be merged without the schema check.
+      -- The parser's own entries (`isInternalKey`) are no plan's table: its
+      -- reads would be merged without the schema check.
       if isInternalKey name then
-        throw s!"table {name}: a name starting with `$` is reserved for sverify's own tables"
+        throw s!"table {name}: a name starting with `$values `, `$project ` or \
+          `$projectBits ` is reserved for the parser's own tables"
       modify ((name, arity, ← field r "baseSchema") :: ·)
       pure (Rel.read name)
     | (_, v) =>
