@@ -375,7 +375,9 @@ Sverify's words claim no more than these theorems give
     [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261),
     [#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). On an
     engine that numbers the rows to keep the reference's order, the run keeps
-    the numbering there, so the check and the run take the same rows. A plan
+    the numbering wherever the check reads open rows or a window over ties, so
+    the check and the run take the same rows and the same tie order
+    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A plan
     whose result is determined is exempt: every choice free of the issue gives
     its one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
@@ -385,7 +387,8 @@ Sverify's words claim no more than these theorems give
     (ruling 480, amendments B and C;
     [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
     over ties whose value is only a value leaves the rows a site evaluates the
-    same under every tie order, so there the run warns: the limit is a value
+    same under every tie order, so on an engine whose rows are open the run
+    warns there: the limit is a value
     nothing reads that overflows under one tie order alone (ruling 463,
     amendment A). An order key declared unique or another engine closes it.
   - The `SUM` sites sum in 38 digits at the argument's scale
