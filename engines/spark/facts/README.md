@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 849 agree, 0 disagree, 9207 refused, 6234 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 53, error 25; refused by what each waits on: #3499 7636, design 1109, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 805 of the 847 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 852 agree, 0 disagree, 9204 refused, 6234 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 53, error 25; refused by what each waits on: #3499 7636, design 1106, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 808 of the 850 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -118,9 +118,9 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 849 agree, 0 disagre
 | [conditional-functions](../replay/conditional-functions.json) | 6 | 0 | 4 | 6 | #3499 4 |
 | [cte](../replay/cte.json) | 4 | 0 | 27 | 16 | #3499 17, design 10 |
 | [cte-command](../replay/cte-command.json) | 2 | 0 | 0 | 4 |  |
-| [cte-legacy](../replay/cte-legacy.json) | 1 | 0 | 12 | 11 | #3499 11, design 1 |
-| [cte-nested](../replay/cte-nested.json) | 4 | 0 | 18 | 2 | #3499 17, design 1 |
-| [cte-nonlegacy](../replay/cte-nonlegacy.json) | 2 | 0 | 14 | 8 | #3499 13, design 1 |
+| [cte-legacy](../replay/cte-legacy.json) | 2 | 0 | 11 | 11 | #3499 11 |
+| [cte-nested](../replay/cte-nested.json) | 5 | 0 | 17 | 2 | #3499 17 |
+| [cte-nonlegacy](../replay/cte-nonlegacy.json) | 3 | 0 | 13 | 8 | #3499 13 |
 | [decimalArithmeticOperations](../replay/decimalArithmeticOperations.json) | 10 | 0 | 33 | 7 | #3499 19, #27 12, SG-12 2 |
 | [double-quoted-identifiers](../replay/double-quoted-identifiers.json) | 2 | 0 | 6 | 8 | #3499 5, design 1 |
 | [double-quoted-identifiers-enabled](../replay/double-quoted-identifiers-enabled.json) | 1 | 0 | 3 | 12 | #3499 3 |

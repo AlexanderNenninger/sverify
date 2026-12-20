@@ -55,16 +55,19 @@
   "26": "agree"
  },
  "results/cte-legacy.sql.out": {
-  "2": "agree"
+  "2": "agree",
+  "232": "agree"
  },
  "results/cte-nested.sql.out": {
   "119": "agree",
   "2": "agree",
+  "232": "agree",
   "272": "agree",
   "87": "agree"
  },
  "results/cte-nonlegacy.sql.out": {
   "2": "agree",
+  "286": "agree",
   "344": "agree"
  },
  "results/cte.sql.out": {
