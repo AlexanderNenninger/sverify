@@ -924,6 +924,7 @@ _WHY = {
     "always_false": "every row fails it",
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
+    "may_raise": "its own arithmetic may raise on a row the tests upstream allow",
     "not_proved_kind": "sverify checks this kind of condition on data only",
 }
 
