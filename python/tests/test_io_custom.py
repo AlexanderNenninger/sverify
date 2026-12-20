@@ -781,3 +781,33 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
         assert content_digest(a) != content_digest(b)
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
+
+
+@pytest.mark.parametrize("kind", ["append", "snapshot"])
+def test_a_batch_that_is_not_changes_refuses_deletes(kind):
+    """#4271: only a batch of kind "changes" applies deletes; another kind
+    refuses them rather than drop them while the cursor moves past."""
+    with pytest.raises(ValueError, match=f'kind "{kind}" carries no deletes'):
+        Batch(table=pa.table({"id": [2]}), deletes=pa.table({"id": [1]}), cursor=2, kind=kind)
+    with pytest.raises(ValueError, match="unknown batch kind 'upsert'"):
+        Batch(table=pa.table({"id": [2]}), kind="upsert")  # type: ignore[arg-type]
+
+
+def test_a_sink_with_the_old_committed_hook_is_refused():
+    """#4271: nothing calls `committed()` since it became `contract()`; a sink
+    that still defines it would write each state again after a restart."""
+    with pytest.raises(TypeError, match=r"defines committed\(\).*override contract"):
+
+        class Old(Sink):
+            def committed(self):
+                return None
+
+            def write(self, change):
+                pass
+
+    class Both(Sink):  # one that overrides contract too is fine
+        def committed(self):
+            return None
+
+        def contract(self, version=None):
+            return None
