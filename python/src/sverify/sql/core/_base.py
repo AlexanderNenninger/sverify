@@ -6545,10 +6545,12 @@ class _Writer:
                 return self.domain(y, bad, d.fn("atan2", y, x))
             case Bin(op="flogb", left=a, right=b):
                 x, base = self.float_operand(a, ref, cols), self.float_operand(b, ref, cols)
-                zero = d.float_lit(0.0)
+                zero, inf = d.float_lit(0.0), d.float_lit(math.inf)
+                # `∞ / ∞` is NaN: both `+∞` raises too (#4441 W3).
                 bad = (
                     f"(NOT {d.float_lt(zero, x)} OR NOT {d.float_lt(zero, base)} "
-                    f"OR {d.float_eq(base, d.float_lit(1.0))})"
+                    f"OR {d.float_eq(base, d.float_lit(1.0))} "
+                    f"OR ({d.float_eq(x, inf)} AND {d.float_eq(base, inf)}))"
                 )
                 # `Expr.issues` reads a call with both arguments present: a NULL in either
                 # makes the result NULL before the domain is looked at (#1990).
