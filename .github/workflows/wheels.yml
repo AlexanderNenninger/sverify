@@ -26,6 +26,10 @@ on:
       - engines/*/src/**
       - python/src/sverify/profiles.py
       - python/scripts/release/check_packages.py
+      - python/scripts/release/check_plain_wheel.py
+      - python/scripts/release/set_version.py
+      - python/scripts/release/wheel_tests.sh
+      - uv.lock
       - python/scripts/release/notebooks_from_wheels.py
       - python/scripts/release/publish_notebooks.py
       - lean-toolchain
@@ -218,6 +222,24 @@ jobs:
           cd "$RUNNER_TEMP"
           uv run --isolated --no-project "${links[@]}" --with "$wheel" python "$script" --import-budget 5
 
+      # After the tests: the lake build leaves the checker in `engines/snowflake/.lake`,
+      # where the editable install `wheel_tests.sh` makes would take it for sverify's
+      # (a second profile in the checker, which the tests do not expect).
+      # Snowflake's package carries a checker built with lake against this
+      # checkout's Lean project, so it goes out as a wheel per platform and has
+      # no sdist (an sdist lacks that project, #4256). Its raw wheel is in the
+      # runner's temp directory, out of the `dist-*` find-links.
+      - name: Build Snowflake's package
+        run: |
+          raw="$RUNNER_TEMP/snowflake-raw"
+          uv build engines/snowflake --wheel --out-dir "$raw"
+          if [ "$RUNNER_OS" = Linux ]; then
+            uvx --with patchelf auditwheel repair "$raw"/*.whl --wheel-dir dist-snowflake \
+              --plat "manylinux_2_17_$(uname -m)"
+          else
+            mkdir dist-snowflake && cp "$raw"/*.whl dist-snowflake/
+          fi
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.os }}
@@ -246,6 +268,11 @@ jobs:
         with:
           name: engine-duckdb
           path: dist-duckdb/*
+      # Snowflake's wheel holds a binary: one per platform.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-snowflake-${{ matrix.os }}
+          path: dist-snowflake/*
 
   # sverify-dbt (`dbt/`, #732): pure Python, released with sverify at its
   # version, so one runner builds its sdist and wheel. The wheel is checked
@@ -308,7 +335,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        combination: [base, duckdb, polars, spark, spark-light, dbt]
+        combination: [base, duckdb, polars, spark, spark-light, snowflake, dbt]
     runs-on: ubuntu-latest
     steps:
       - *checkout
@@ -329,6 +356,7 @@ jobs:
             duckdb) spec=("sverify[duckdb] @ file://$wheel") ;;
             polars) spec=("sverify[polars] @ file://$wheel") ;;
             spark) spec=("sverify[spark] @ file://$wheel") ;;
+            snowflake) spec=("sverify[snowflake] @ file://$wheel") ;;
             spark-light) spec=("sverify[duckdb] @ file://$wheel" "$(ls "$PWD"/dist-engines/sverify_spark-*.whl)") ;;
             dbt) spec=("sverify @ file://$wheel" "$(ls "$PWD"/dist-dbt/sverify_dbt-*.whl)" dbt-core dbt-duckdb) ;;
           esac
@@ -765,8 +793,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry per engine package with an `engine-<engine>` artifact.
-        engine: [polars, spark, duckdb]
+        # One entry per engine package with `engine-<engine>` artifacts
+        # (Snowflake's has one per platform).
+        engine: [polars, spark, duckdb, snowflake]
     runs-on: ubuntu-latest
     environment: pypi-${{ matrix.engine }}
     permissions:
@@ -788,8 +817,9 @@ jobs:
           python3 python/scripts/release/set_version.py --check "${GITHUB_REF_NAME#v}"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: engine-${{ matrix.engine }}
+          pattern: engine-${{ matrix.engine }}*
           path: dist
+          merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   # sverify and sverify-dbt, once every engine package is up.

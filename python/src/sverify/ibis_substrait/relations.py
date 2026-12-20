@@ -25,7 +25,6 @@ from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
 from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
 from sverify.ibis_substrait.windows import (
-    _row_number_from_zero,
     _window_functions,
     window,
     window_inputs,
@@ -368,7 +367,7 @@ def _project(op: Any) -> Json:
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
     y = Exprs({op.parent: 0}, cols)
-    exprs = [_row_number_from_zero(y, v) for v in values]
+    exprs = [y(v) for v in values]
     return project_rel(windowed, width + len(wins), exprs)
 
 
@@ -708,7 +707,8 @@ def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
 
     Raises:
         ProducerUnsupported: The tables are bound to two backends, the
-            backend's engine has no installed SQL front-end, or the plan's
+            backend's engine has no installed SQL front-end or two that run on
+            its module, or the plan's
             semantics is another engine's.
     """
     from sverify import _engines, profiles
@@ -726,11 +726,23 @@ def _backend_sql(backends: Iterable[Any]) -> tuple[str, str]:
     else:
         (name,) = names
         where = f"on the Ibis backend {name}"
-        found = [
-            p
-            for e, p in profiles.plugins().items()
-            if p.sql is not None and name in (e, *_engines.MODULES.get(e, ()))
-        ]
+        reads = {e: p for e, p in profiles.plugins().items() if p.sql is not None}
+        # The engine of that name, whose SQL is its own even where it has no
+        # front-end; else the engines that run on a module of it.
+        found = (
+            [reads[name]]
+            if name in reads
+            else []
+            if name in profiles.plugins()
+            else [p for e, p in reads.items() if name in _engines.MODULES.get(e, ())]
+        )
+        if len(found) > 1:
+            raise ProducerUnsupported(
+                f"SQL {where} is ambiguous: the engines "
+                f"{', '.join(sorted(p.engine for p in found))} all run on {name}",
+                "write the step with Ibis expressions",
+                construct="function sql",
+            )
         if not found:
             reads = ", ".join(sorted(profiles.sql_front_ends())) or "none"
             raise ProducerUnsupported(

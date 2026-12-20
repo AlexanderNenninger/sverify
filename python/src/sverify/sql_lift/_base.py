@@ -420,6 +420,11 @@ class _Lift:
             keys = []
             for o in order.expressions:
                 i = self.output_index(o.this, names, [sge.column(nm) for nm in names])
+                if i is None and 1 <= (p := _ordinal(o.this) or 0) <= n:
+                    # An ordinal `qualify` left unresolved, as over duplicate
+                    # names: the column at that position (#4598). SQLGlot
+                    # refuses one out of range.
+                    i = p - 1
                 if i is None:
                     extra.append(self.expr(o.this, cols, Bound()))
                     i = n + len(extra) - 1
@@ -1808,6 +1813,13 @@ class _Lift:
 
 # --------------------------------------------------------------------------
 # Entry point
+
+
+def _ordinal(key: sge.Expression) -> int | None:
+    """The position an integer literal sort key names, or None."""
+    if isinstance(key, sge.Literal) and not key.is_string and key.this.isdigit():
+        return int(key.this)
+    return None
 
 
 def lift(

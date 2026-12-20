@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import sqlglot as sg
@@ -469,17 +469,41 @@ def _check_rules(s: Surface, tree: sge.Expr) -> None:
 
 
 def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
-    """Refuse inputs whose names differ only in case, and a name that matches
+    """Refuse inputs and CTEs whose names differ only in case, and a name that matches
     an input's table or column, a CTE or an alias only in another case: the
     engine resolves names by their exact case (`Surface.case_sensitive`),
     SQLGlot without it."""
+    # Within one table, or among the tables and CTEs, names that differ only
+    # in case are refused: of a CTE `T` beside a table `t`, the engine reads
+    # `t` as the table and the lift as the CTE (#4351, L34). Across tables,
+    # columns are read where the reference says which table's: qualified, by
+    # the exact name that table has.
+    relations = [*schemas, *(c.alias for c in tree.find_all(sge.CTE))]
+    for names in (relations, *(list(schema) for schema in schemas.values())):
+        seen: dict[str, str] = {}
+        for name in sorted(set(names)):
+            if (other := seen.setdefault(name.lower(), name)) != name:
+                raise Unsupported(
+                    f"the names {other} and {name} differ only in case, which SQLGlot "
+                    f"does not tell apart and {s.title} does here: rename one",
+                    construct="NAME RESOLUTION",
+                )
     inputs = set(schemas) | {c for schema in schemas.values() for c in schema}
-    seen: dict[str, str] = {}
-    for name in sorted(inputs):
-        if (other := seen.setdefault(name.lower(), name)) != name:
+    spellings: dict[str, set[str]] = {}
+    for c in inputs - set(schemas):
+        spellings.setdefault(c.lower(), set()).add(c)
+    tables = {t.alias_or_name: schemas.get(t.name) for t in tree.find_all(sge.Table)}
+    for col in tree.find_all(sge.Column):
+        if len(spellings.get(col.name.lower(), ())) < 2:
+            continue
+        schema = tables.get(col.table) if col.table else None
+        if schema is None or col.name not in schema:
+            names = ", ".join(sorted(spellings[col.name.lower()]))
             raise Unsupported(
-                f"the inputs' names {other} and {name} differ only in case, which SQLGlot "
-                f"does not tell apart and {s.title} does here: rename one",
+                f"{_shown(col)} could name any of {names}, "
+                f"which differ only in case: SQLGlot does not tell them apart and {s.title} "
+                "does here: write it qualified with the table that has it",
+                hint="qualify the column with the table that has it, in that table's case",
                 construct="NAME RESOLUTION",
             )
     defined = inputs | {a.alias for a in tree.find_all(sge.Alias) if a.alias}
@@ -543,34 +567,82 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
         node.set("this", sge.to_identifier(key, quoted=True))
         node.set("alias", alias)
 
-    def walk(node: sge.Expression, scope: frozenset[str]) -> None:
-        # A CTE's body sees the CTEs before it, as `_Lift.query` scopes them (#2166).
+    for node in list(tables_read(tree)):
+        table(node)
+
+
+def tables_read(
+    tree: sge.Expr, normalized: Callable[[str], str] = _normalized
+) -> Iterator[sge.Table]:
+    """The tables `tree` reads, each time it names one, in the order of the
+    text: not a name of a CTE in scope. A CTE's body sees the CTEs before it,
+    as `_Lift.query` scopes them (#2166), and under `WITH RECURSIVE` itself;
+    a CTE's name read in its own body otherwise is the table (#4351, L49).
+    `normalized` folds a name as the dialect resolves it."""
+
+    def walk(node: sge.Expr, scope: frozenset[str]) -> Iterator[sge.Table]:
         with_ = node.args.get("with_")
         if with_ is not None:
             inner = scope
             for cte in with_.expressions:
-                walk(cte.this, inner)
-                inner = inner | {_normalized(cte.alias)}
+                name = normalized(cte.alias)
+                yield from walk(cte.this, inner | {name} if with_.args.get("recursive") else inner)
+                inner = inner | {name}
             scope = inner
         if isinstance(node, sge.Table) and isinstance(node.this, sge.Identifier):
             qualified = node.args.get("db") or node.args.get("catalog")
-            if qualified or _normalized(node.name) not in scope:
-                table(node)
+            if qualified or normalized(node.name) not in scope:
+                yield node
         for key, value in list(node.args.items()):
             if key == "with_":
                 continue
             for child in value if isinstance(value, list) else [value]:
-                if isinstance(child, sge.Expression):
-                    walk(child, scope)
+                if isinstance(child, sge.Expr):
+                    yield from walk(child, scope)
 
-    walk(tree, frozenset())
+    yield from walk(tree, frozenset())
 
 
 def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
     """Refuse a name in WHERE, GROUP BY or HAVING that is both an output
     alias and an input column: DuckDB reads it as the column there, and
-    SQLGlot's `qualify` as the alias (`select a + 1 as a … having a = 42`)."""
-    columns = {_normalized(c) for s in schemas.values() for c in s.names}
+    SQLGlot's `qualify` as the alias (`select a + 1 as a … having a = 42`).
+    The columns are those of the SELECT's own FROM, so a column of another
+    input, or of the context sverify supplies, is no clash (#4351, L58)."""
+    every = {_normalized(c) for s in schemas.values() for c in s.names}
+    inputs = {id(t) for t in tables_read(tree)}
+    ctes: dict[str, list[sge.CTE]] = {}
+    for cte in tree.find_all(sge.CTE):
+        ctes.setdefault(_normalized(cte.alias), []).append(cte)
+
+    def named(query: sge.Expr) -> set[str] | None:
+        names = query.named_selects if isinstance(query, sge.Query) else ["*"]
+        return None if "*" in names else {_normalized(n) for n in names}
+
+    def source(node: sge.Expr) -> set[str] | None:
+        """A source's columns, or None where they are not known here."""
+        if isinstance(node, sge.Table) and isinstance(node.this, sge.Identifier):
+            if id(node) in inputs:
+                schema = schemas.get(node.name)
+                return None if schema is None else {_normalized(c) for c in schema.names}
+            found = ctes.get(_normalized(node.name), [])
+            return named(found[0].this) if len(found) == 1 else None
+        if isinstance(node, sge.Subquery):
+            return named(node.this)
+        return None
+
+    def visible(sel: sge.Select) -> set[str]:
+        from_ = sel.args.get("from_")
+        nodes = [from_.this] if from_ is not None else []
+        nodes += [j.this for j in sel.args.get("joins") or []]
+        out: set[str] = set()
+        for node in nodes:
+            names = source(node)
+            if names is None:
+                return every
+            out |= names
+        return out
+
     for sel in tree.find_all(sge.Select):
         aliases = {
             _normalized(e.alias)
@@ -578,6 +650,9 @@ def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
             if isinstance(e, sge.Alias)
             and not (isinstance(e.this, sge.Column) and e.this.name == e.alias)
         }
+        if not aliases:
+            continue
+        columns = visible(sel)
         for clause in ("where", "group", "having"):
             node = sel.args.get(clause)
             if node is None:

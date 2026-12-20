@@ -152,6 +152,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT price * INTERVAL 1 DAY + day AS a FROM orders", "multiplied by an integer"),
         ("SELECT to_timestamp(id) FROM orders", "TO_TIMESTAMP"),
         ("SELECT date_diff('decade', day, day) FROM orders", "datediff in decade"),
+        # A unit built from a string and a column was read as its first part (#4598).
+        (
+            "SELECT date_diff('m' || customer, day, day) FROM orders",
+            "date_diff in the unit 'm' \\|\\| orders.customer",
+        ),
         ("SELECT dayname(customer) FROM orders", "not a date or a timestamp"),
         ("SELECT day + qty FROM orders", "not a constant"),
         ("SELECT 1 - day FROM orders", "not supported yet"),
@@ -176,6 +181,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # Text Python's fromisoformat reads and DuckDB rejects (#4599).
+        ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read '2024-01-01x10:00:00'"),
+        ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
+        ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
+        ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
     ],
 )
 def test_refusals_say_what(query, message):
@@ -397,3 +407,28 @@ def test_an_interval_from_columns_needs_microsecond_timestamps(query):
     }
     with pytest.raises(Refused, match="only microsecond timestamps"):
         lift(query, schemas)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_the_time_guards_overflow_only_where_the_reference_does(engine, request):
+    """#4492: a bucket whose width is near 2^63 µs adds the width to a
+    negative remainder only (Y35); a NULL timestamp minus the least interval
+    is NULL (Y36)."""
+    import datetime as dt
+
+    from sverify.engine import connect, run_plan, substrait_json, written_plan
+
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    one = dt.datetime(1970, 1, 1, 0, 0, 0, 1)
+    con.create("u", ibis.schema({"i": "int64", "ts": "timestamp"}), [(0, one), (1, None)])
+
+    def rows(sql):
+        plan = written_plan(substrait_json(con, sql))
+        return sorted(tuple(r.values()) for r in run_plan(con, plan, target).to_pylist())
+
+    width = "INTERVAL '9223372036854775807' MICROSECOND"
+    bucket = f"SELECT i, time_bucket({width}, ts, TIMESTAMP '1970-01-01') AS b FROM u"
+    assert rows(bucket) == [(0, dt.datetime(1970, 1, 1)), (1, None)]
+    least = "SELECT i, ts - INTERVAL '-9223372036854775808' MICROSECOND AS m FROM u WHERE i = 1"
+    assert rows(least) == [(1, None)]

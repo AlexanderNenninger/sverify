@@ -61,16 +61,29 @@ def test_each_dialect_writes_the_guard_text_the_classifier_reads(engine):
     assert "sverify: overflow to infinity: " in sql
 
 
+class ProgrammingError(Exception):
+    """Stands in for the Snowflake connector's error, by its module."""
+
+
+ProgrammingError.__module__ = "snowflake.connector.errors"
+
+
 @pytest.mark.parametrize(
-    "text",
+    ("error", "text"),
     [
-        "Invalid Input Error: sverify: overflow to infinity: inf",  # DuckDB
-        "[USER_RAISED_EXCEPTION] sverify: overflow to infinity: inf SQLSTATE: P0001",  # Spark
-        "Numeric value 'sverify: overflow to infinity: inf' is not recognized",  # Snowflake
+        (RuntimeError, "Invalid Input Error: sverify: overflow to infinity: inf"),  # DuckDB
+        (
+            RuntimeError,
+            "[USER_RAISED_EXCEPTION] sverify: overflow to infinity: inf SQLSTATE: P0001",
+        ),
+        (
+            ProgrammingError,
+            "100038 (22018): Numeric value 'sverify: overflow to infinity: inf' is not recognized",
+        ),
     ],
 )
-def test_an_engines_raise_of_the_guard_is_recognised(text):
-    assert fired_check(RuntimeError(text)) == "overflow to infinity"
+def test_an_engines_raise_of_the_guard_is_recognised(error, text):
+    assert fired_check(error(text)) == "overflow to infinity"
 
 
 def test_a_guard_quoted_in_another_errors_sql_is_not_a_fired_check():
@@ -187,3 +200,15 @@ def test_an_insert_only_batch_refreshes_a_sink_with_a_nullable_or_nonnegative_en
     src.apply(Changes(inserts=_table([(2, 2.0)])))
     assert node.refresh().outcome == "ok"
     assert _rows(tmp_path / "out") == [(1, 2.0), (2, 4.0)]
+
+
+def test_another_engines_error_quoting_a_guard_is_not_snowflakes(monkeypatch):
+    """Snowflake recognises its connector's errors only (#4278): any other
+    error that quotes a guard's text is a crash, whatever engines are installed."""
+    snowflake = plugins().get("snowflake")
+    if snowflake is None or snowflake.fired_check is None:
+        pytest.skip("snowflake is not installed")
+    quoted = "bad input value 'sverify: customer123: rest'"
+    assert snowflake.fired_check(ValueError(quoted)) is None
+    assert fired_check(ValueError(quoted)) is None
+    assert snowflake.fired_check(ProgrammingError(quoted)) == "customer123"

@@ -1,6 +1,7 @@
 """Composing contracted transformations: a downstream precondition on an
 upstream result is proved from the upstream contract, never checked on data."""
 
+import ibis
 import pytest
 from ibis import _
 
@@ -171,3 +172,76 @@ def test_an_incremental_view_over_an_unproved_link_names_its_exit():
 
     with pytest.raises(ValueError, match=r"not proved.*state them in the `ensures` of the"):
         view_contract(lenient(not_null(bound_orders([(1, "ada", 5)]))))
+
+
+def test_a_key_of_one_column_named_with_a_comma_is_not_a_key_of_two():
+    """#4352, M11: `unique("a, b")` and `unique("a", "b")` share a label, and
+    only the second is the key `down` needs, so the link is proved, and fails."""
+
+    @sv.transform(requires={"t": [sv.unique("a, b")]}, ensures=[sv.unique("a, b")])
+    def up(t):
+        return t.select("a, b", "a", "b")
+
+    @sv.transform(requires={"v": [sv.unique("a", "b")]})
+    def down(v):
+        return v.select("a", "b")
+
+    t = ibis.table({"a, b": "int64", "a": "int64", "b": "int64"}, name="t")
+    with pytest.raises(CompositionError, match=r"down needs unique\(a, b\)"):
+        down(up(t))
+
+
+def test_a_transform_proves_each_timestamp_precision_on_its_own():
+    """#4352, M6: Ibis's SQL is `TO_TIMESTAMP(x)` for a cast to every
+    precision; the second call proves its own plan, which floors to seconds."""
+
+    @sv.transform(requires={"t": [_.x.notnull() & (_.x >= -1_000_000) & (_.x <= 1_000_000)]})
+    def stamp(t, ty):
+        return t.select(y=t.x.cast(ty))
+
+    t = ibis.table({"x": "float64"}, name="t")
+    plans = []
+    for ty in ("timestamp(6)", "timestamp(0)"):
+        stamp(t, ty)
+        assert stamp.report is not None
+        plans.append(str(stamp.report.internal_plan))
+    assert ["date_trunc" in p for p in plans] == [False, True]
+
+
+def test_a_plain_input_is_non_null_where_its_plan_proves_it():
+    """#4326: Ibis types `lag()` of a non-NULL column as non-NULL, and the
+    placeholder of a plain input takes its nullability from the proof."""
+    t = ibis.table({"x": "!int64"}, name="t")
+
+    @sv.transform(ensures=[_.prev.notnull()])
+    def lagged(w):
+        return w
+
+    @sv.transform(ensures=[_.x.notnull()])
+    def kept(w):
+        return w
+
+    with pytest.raises(sv.errors.VerificationError):
+        lagged(t.select(prev=t.x.lag().over(order_by=t.x)))
+    kept(t.filter(t.x > 0))  # proved: the filter keeps x non-NULL
+
+
+def test_tables_must_give_the_expressions_own_schema():
+    """#4324: the plan reads `t` as (a, b); conditions on (b, a) would name
+    the wrong columns."""
+    t = ibis.table({"a": "int64", "b": "int64"}, name="t")
+    with pytest.raises(ValueError, match=r"tables\['t'\] is \(b int64, a int64\)"):
+        sv.verify(
+            t,
+            tables={"t": ibis.schema({"b": "int64", "a": "int64"})},
+            requires={"t": [sv.unique("b")]},
+            ensures=[sv.unique("a")],
+        )
+
+
+def test_two_tables_of_one_name_are_refused():
+    """#4328: a plan names a table without its database."""
+    east = ibis.table({"id": "int64"}, name="orders", database="east")
+    west = ibis.table({"id": "int64"}, name="orders", database="west")
+    with pytest.raises(sv.errors.UnsupportedError, match="two tables named 'orders'"):
+        sv.verify(east.union(west))

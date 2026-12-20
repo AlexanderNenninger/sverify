@@ -125,6 +125,11 @@ QUERIES = {
     "Case": "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'none' ELSE b END AS r FROM t",
     "If": "SELECT if(p, a, c) AS r FROM t",
     "Coalesce": "SELECT coalesce(a, c, 0) AS r FROM t",
+    # `END` ends an operand: the `+` is binary (#4351, L61).
+    "Case plus": "SELECT CASE WHEN a > 1 THEN 1 ELSE 2 END + 1 AS r FROM t",
+    # A DECIMAL(38, 38) each, by their unscaled digits, not two doubles (#4351, L20).
+    "Literal of 38 digits": "SELECT 0.12345678901234567890123456789012345678"
+    " = 0.12345678901234567890123456789012345679 AS r FROM t",
     "Add": "SELECT a + c AS r, c + 1 AS s FROM t WHERE a < 1000",
     "Sub": "SELECT a - c AS r FROM t WHERE a < 1000",
     "Mul": "SELECT c * c AS r FROM t",
@@ -183,6 +188,8 @@ GENERATED = {
 ARMS = {
     "Neg": "SELECT a, -d AS r, -f AS s, -(-d) AS u FROM t",
     "Case": "SELECT a, CASE WHEN p THEN d ELSE e END AS r, CASE WHEN a > 1 THEN -d END AS s FROM t",
+    # A nested COALESCE is lazy too: `e` is never NULL (#4351, L60).
+    "Coalesce nested": "SELECT a, coalesce(coalesce(e, d / 0e0), 0e0) AS r FROM t",
     "Case widened": "SELECT a, CASE WHEN p THEN c ELSE d END AS r FROM t",
     "Case untaken": "SELECT a, CASE WHEN a < -100 THEN d / 0e0 ELSE -d END AS r FROM t",
     "If": "SELECT a, if(p, d, -e) AS r, if(p, c, f) AS s FROM t",
@@ -428,6 +435,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
         # Spark counts the rows where every argument is non-NULL (#4332).
         "SELECT count(a, c) AS n FROM t",
+        # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
+        "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
     ],
 )
 def test_refused(query: str) -> None:
@@ -1148,3 +1157,32 @@ def test_spark_raises_at_a_partial_sum_in_some_order(spark) -> None:
             outcomes.add("raised")
     assert "raised" in outcomes
     assert outcomes <= {"raised", _MAX - 1}
+
+
+def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> None:
+    """`l.k` and `r.K`, each in its own table, are two names to Spark: a
+    reference qualified with the table that has it, in its case, is read,
+    and the others are refused (#4599)."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    plan = json.dumps(lift_spark("SELECT l.x AS a FROM l JOIN r ON l.k = r.K", schemas).plan)
+    join = plan[plan.index('"join"') :]
+    # l.k is field 0 of the join's input, r.K field 2.
+    assert join.index('"field": 0') < join.index('"field": 2')
+    for query in (
+        "SELECT k FROM l JOIN r ON l.k = r.K",
+        "SELECT l.K AS a FROM l JOIN r ON l.k = r.K",
+    ):
+        with pytest.raises(Unsupported, match="differ only in case"):
+            lift_spark(query, schemas)
+    # A star names no column: both stars would give two outputs k, which
+    # the lift refuses; one table's star keeps its columns, in its case.
+    for stars in ("*", "l.*, r.*"):
+        query = f"SELECT {stars} FROM l JOIN r ON l.k = r.K"
+        with pytest.raises(Unsupported, match="two output columns named k"):
+            lift_spark(query, schemas)
+    star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
+    assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
+    assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
