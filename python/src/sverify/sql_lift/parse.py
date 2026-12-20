@@ -157,6 +157,12 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             f"{s.title} runs it, or write the step in Ibis",
             construct="SQL SYNTAX",
         ) from e
+    # A query in parentheses is the query: `(SELECT …)`, and `TABLE t`
+    # alone, which the shorthand writes so (#4351, L65).
+    while isinstance(tree, sge.Subquery) and all(
+        v is None or k == "this" for k, v in tree.args.items()
+    ):
+        tree = tree.this
     # The dialect's rewrites first: they settle what a node means (Spark's
     # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
     for rewrite in s.rewrites:
