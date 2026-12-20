@@ -92,6 +92,19 @@ namespace Substrait.ContractCheck
 open Lean (Json)
 open Parse
 
+/-- A timestamp column's values with `p` digits of fractional seconds: the
+reference's calendar (D32, `Time.tsMin` … `Time.tsMax` in microseconds)
+counted in `10^-p` seconds, within 64 bits. -/
+def tsBounds (p : Nat) : Int × Int :=
+  if 6 ≤ p then
+    (max FloatCode.minI64 (Time.tsMin * 10 ^ (p - 6)),
+      min FloatCode.maxI64 ((Time.tsMax + 1) * 10 ^ (p - 6) - 1))
+  else (Time.tsMin / 10 ^ (6 - p), Time.tsMax / 10 ^ (6 - p))
+
+#guard tsBounds 6 == (Time.tsMin, Time.tsMax)
+#guard tsBounds 9 == (FloatCode.minI64, FloatCode.maxI64)
+#guard tsBounds 3 == (-62135596800000, 253402300799999)
+
 /-- What a column's declared type allows: a list's elements and a struct's
 fields by their types (#925), `depth` levels down. -/
 def typeEnv : Nat → Json → AVal
@@ -128,7 +141,12 @@ def typeEnv : Nat → Json → AVal
     else if let some w := width then
       { null := nullable, int := some ⟨some (-(2 ^ w : Int)), some (2 ^ w - 1)⟩, nk := nk }
     else if ["precisionTimestamp", "timestamp"].contains kind then
-      { null := nullable, int := some ⟨some Time.tsMin, some Time.tsMax⟩, nk := nk }
+      -- The calendar in the column's own unit (#4475, X25): its integers count
+      -- `10^-p` seconds, and a 64-bit count of nanoseconds reaches only
+      -- 1677 … 2262, inside the calendar.
+      let p := (body.getObjValAs? Nat "precision").toOption.getD 6
+      let (lo, hi) := tsBounds p
+      { null := nullable, int := some ⟨some lo, some hi⟩, nk := nk }
     else if kind == "date" then
       { null := nullable, int := some ⟨some Time.dayMin, some Time.dayMax⟩, nk := nk }
     else if ints.contains kind then { null := nullable, int := some Bound.top, nk := nk }
@@ -152,6 +170,11 @@ def typeEnv : Nat → Json → AVal
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_REQUIRED")])])).null
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestampTz",
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_NULLABLE")])])).null
+-- A count of nanoseconds is bounded by its 64 bits, not by the microseconds' calendar.
+#guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])).int ==
+  some ⟨some FloatCode.minI64, some FloatCode.maxI64⟩
+#guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
+  some ⟨some Time.tsMin, some Time.tsMax⟩
 
 def schemaEnv (schema : Json) : List AVal :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
@@ -166,12 +189,17 @@ partial def dropVariations : Json → Json
   | .arr vs => .arr (vs.map dropVariations)
   | j => j
 
-/-- A `baseSchema`'s column types, each with its nullability, without the
-column names: what two reads of one table must agree on (#3604). -/
+/-- A `baseSchema`'s column types, each with its nullability. -/
 def schemaTypes (schema : Json) : List Json :=
   match (schema.getObjVal? "struct").toOption.bind (·.getObjValAs? (Array Json) "types" |>.toOption) with
   | some tys => tys.toList.map dropVariations
   | none => []
+
+/-- A `baseSchema`'s column types, each with its nullability, and its column
+names: what two reads of one table must agree on (#3604). The names too
+(#4475, X18): the proof reads a column by position, and a writer by name. -/
+def schemaShape (schema : Json) : List Json × List Json :=
+  (schemaTypes schema, ((schema.getObjValAs? (Array Json) "names").toOption.getD #[]).toList)
 
 /-- Bounds near the 64-bit limits every `BIGINT` has go without saying
 (leaving them out only weakens what is shown). Not for double codes. -/
@@ -307,6 +335,10 @@ structure Report where
   name, whether the analysis proves it TRUE, and its abstract value
   (`Request.ensureResults`, `check_proved_sound`). -/
   ensures : List (List (String × Bool × String))
+  /-- For each postcondition column, in `ensures`' order flattened, the issues
+  its condition may raise (`Request.postRaisesIn`, #4469). Untrusted: it only
+  names why a column is not proved. -/
+  raises : List (List (Issue × Expr)) := []
   /-- For each postcondition, the base-table ranges that would make it hold
   (`Infer.suggest`): untrusted, and only suggested. -/
   suggestions : List Infer.Bounds := []
@@ -494,16 +526,23 @@ partial def _root_.Substrait.Rel.allExprs : Rel → List Expr
   | .join a b _ on | .semi a b _ on => on :: a.allExprs ++ b.allExprs
   | .aggregate r gs ms => gs ++ ms.flatMap Measure.exprs ++ r.allExprs
 
+/-- A postcondition column's possible issues (`Report.raises`), as the report
+writes them. -/
+def raisesJson (rs : List (Issue × Expr)) : Json :=
+  Json.arr (rs.map fun p =>
+    Json.mkObj [("kind", Lean.toJson (Issue.name p.1)), ("expr", Lean.toJson p.2.render)]).toArray
+
 def Report.json (r : Report) : Json :=
   let ensures := r.ensures.flatten
   Json.mkObj [
-    ("ensures", Json.arr (((((ensures.zip (r.suggestions ++
+    ("ensures", Json.arr ((((((ensures.zip (r.suggestions ++
         List.replicate ensures.length ({ why := none } : Infer.Bounds))).zip
         (r.tiesOnly ++ List.replicate ensures.length false)).zip
         (r.depends ++ List.replicate ensures.length none)).zip
-        (r.ignores ++ List.replicate ensures.length none)).map
-          fun (((((n, ok, v), b), t), d), ig) =>
-      Json.mkObj [("name", Lean.toJson n), ("proved", Lean.toJson ok),
+        (r.ignores ++ List.replicate ensures.length none)).zip
+        (r.raises ++ List.replicate ensures.length [])).map
+          fun ((((((n, ok, v), b), t), d), ig), rs) =>
+      Json.mkObj ([("name", Lean.toJson n), ("proved", Lean.toJson ok),
         ("value", Lean.toJson v), ("suggest", if ok then .null else b.json),
         ("ties", Lean.toJson t), ("depends", match d with
           | some l => Lean.toJson l
@@ -511,7 +550,8 @@ def Report.json (r : Report) : Json :=
           -- (`check_proved_allowed`).
           ("allowed", Lean.toJson ok), ("ignores", match ig with
           | some l => Lean.toJson l
-          | none => .null)]).toArray),
+          | none => .null)] ++
+        if rs.isEmpty then [] else [("raises", raisesJson rs)])).toArray),
     ("facts", Json.arr (r.facts.map fun (n, v, a) =>
       Json.mkObj [("name", Lean.toJson n), ("value", Lean.toJson v), ("abstract", a)]).toArray),
     ("table_ignores", Json.arr (r.tableIgnores.map fun (o, g) =>
@@ -565,6 +605,17 @@ job runs (`Report.assumed` in Python, #575). -/
 def Report.allProved (r : Report) : Bool :=
   r.ensures.flatten.all (·.2.1) && r.keys.all (·.2) &&
     !r.issues.any fun (i, _) => i.isError && !i.assumed
+
+/-- Is every entry of `j` a list of column positions? `natLists` reads only
+such a list: a name in place of a position would drop out of it and leave a
+shorter key, the empty key at worst (#4475, X17), so `parse` refuses it. -/
+def natListsOk (j : Json) : Bool :=
+  ((j.getArr?).toOption.getD #[]).all fun k =>
+    ((k.getArr?).toOption.map (·.all ((·.getNat?.toOption.isSome)))).getD false
+
+#guard natListsOk (Json.arr #[Json.arr #[(0 : Nat), (2 : Nat)]])
+#guard !natListsOk (Json.arr #[Json.arr #["x"]])
+#guard !natListsOk (Json.arr #["x"])
 
 def natLists (j : Json) : List (List Nat) :=
   ((j.getArr?).toOption.getD #[]).toList.map fun k =>
@@ -1087,10 +1138,62 @@ def postOf (T : Plan) (k : Nat) (q : Plan) : Except String Post :=
     else .error s!"postcondition {k} does not select from the transformation"
   | _ => .error s!"postcondition {k} is not a selection of conditions over the transformation"
 
+/-- For each column a postcondition plan outputs (`m`, over the
+transformation's columns `t.1` and then the conditions `es`), the issues its
+condition may raise on a row the analysis allows (`Expr.mayIssues`, under the
+transformation's values and facts `t`) that the profile counts (`keep`). A
+column of the transformation itself has none here: its issues are the
+transformation's, which the report lists. -/
+def raisesOf (keep : Issue → Bool) (es : List Expr) (m : List Nat) (t : List AVal × List Fact) :
+    List (List (Issue × Expr)) :=
+  m.map fun j => if j < t.1.length then [] else
+    ((es.getD (j - t.1.length) (.lit .null)).mayIssues t.1 t.2).filter (keep ·.1)
+
+/-- For each column of a postcondition plan, whether its condition raises on
+no row (`raisesOf`). -/
+def safeCols (keep : Issue → Bool) (es : List Expr) (m : List Nat) (t : List AVal × List Fact) :
+    List Bool :=
+  (raisesOf keep es m t).map (·.isEmpty)
+
+/-- `env` with every column that is not `safe` read as `AVal.top`: a condition
+that may raise is proved TRUE on no row (#4469). -/
+def maskIssues (env : List AVal) (safe : List Bool) : List AVal :=
+  env.mapIdx fun i a => if safe.getD i true then a else AVal.top
+
+omit [Boxes.Ambient] in
+theorem AVal.top_not_certainlyTrue : AVal.top.certainlyTrue = false := by decide
+
+omit [Boxes.Ambient] in
+/-- A masked environment proved TRUE throughout is the environment itself
+proved TRUE throughout: `AVal.top` is never `certainlyTrue`. -/
+theorem maskIssues_all {env : List AVal} {safe : List Bool}
+    (h : (maskIssues env safe).all AVal.certainlyTrue = true) :
+    env.all AVal.certainlyTrue = true := by
+  simp only [maskIssues, List.all_eq_true, List.mem_mapIdx] at h ⊢
+  intro a ha
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
+  have := h _ ⟨i, hi, rfl⟩
+  split at this
+  · exact this
+  · rw [AVal.top_not_certainlyTrue] at this; cases this
+
+omit [Boxes.Ambient] in
+/-- A masked environment proved TRUE throughout has every column safe. -/
+theorem maskIssues_safe {env : List AVal} {safe : List Bool}
+    (h : (maskIssues env safe).all AVal.certainlyTrue = true) {i : Nat} (hi : i < env.length) :
+    safe.getD i true = true := by
+  simp only [maskIssues, List.all_eq_true, List.mem_mapIdx] at h
+  have := h _ ⟨i, hi, rfl⟩
+  split at this
+  · assumption
+  · rw [AVal.top_not_certainlyTrue] at this; cases this
+
 /-- A postcondition's abstract values from the transformation's and the
-facts its projections read (`Request.transformEnvIn`). -/
-def Post.envFrom (p : Post) (t : List AVal × List Fact) : List AVal :=
-  p.mapping.map ((t.1 ++ p.exprs.map (·.absF t.1 t.2)).getD · AVal.top)
+facts its projections read (`Request.transformEnvIn`), a condition that may
+raise read as `AVal.top` (`safeCols`). -/
+def Post.envFrom (keep : Issue → Bool) (p : Post) (t : List AVal × List Fact) : List AVal :=
+  maskIssues (p.mapping.map ((t.1 ++ p.exprs.map (·.absF t.1 t.2)).getD · AVal.top))
+    (safeCols keep p.exprs p.mapping t)
 
 /-- A `--contract` request as `parse` reads it: the transformation, the
 postconditions over it, the precondition plans, the tables they read, and
@@ -1127,9 +1230,21 @@ def parse (input : Json) : Except String Request := do
     fun acc e => if acc.any (·.1 == e.1) then acc else e :: acc).reverse
   -- Every read of a table declares the same column types and nullability:
   -- the first read's schema is the table's environment for every analysis.
+  -- The parser's own entries (`isInternalKey`; it refuses a plan's table
+  -- named so) are keyed by their contents, and it merges their schemas where
+  -- reads differ.
   for (t, n, s) in reads do
-    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaTypes s₀ != schemaTypes s then
+    if isInternalKey t then continue
+    if (tables.lookup t).any fun (n₀, s₀) => n₀ != n || schemaShape s₀ != schemaShape s then
       throw s!"table {t} has different schemas in different plans"
+  -- Keys name columns by position (`natListsOk`).
+  let keys := match (input.getObjVal? "keys").toOption with
+    | some (.obj kvs) => kvs.toList
+    | _ => []
+  for (t, k) in keys do
+    unless natListsOk k do throw s!"a key of table {t} is not a list of column positions"
+  unless natListsOk ((input.getObjVal? "ensures_keys").toOption.getD (.arr #[])) do
+    throw "a key in ensures_keys is not a list of column positions"
   let mut pre : List (String × List Expr) := []
   for p in requires do
     let some (t, cs) := p.root.colExprs (tablesCatalog tables)
@@ -1229,31 +1344,93 @@ def kenv : KnowledgeEnv := memoKnowledge R.knowsTable R.know
 def foreignKeysOf : ForeignKeys :=
   foreignKeys ((R.input.getObjVal? "references").toOption.getD (.obj {}))
 
+/-- The semantics a request may name whose verdict a native run realizes: SQL lifted
+with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
+The one statement of the fact: Python's `NATIVE_VERDICT` is pinned to it
+(`test_duckdb_own_verdict.py`, ruling 451). -/
+def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
+
+/-- Is the request's plan read under the reference, with its run the portable route? It
+is under the reference, and under an engine whose run is the portable route (Polars,
+Spark, one from outside: ruling 152 F1, ruling 308 V1), though its table may choose
+`INFINITY` at `float_overflow` as well. It is not under a lifted semantics
+(`liftedSemantics`), whose plan means the engine's own values and whose run is native
+(DuckDB's lift, #575, ruling 375), nor for Substrait's own report: there an overflow to
+`±∞` of a scalar operation is the value and no issue, and the rewrite gates
+(`Confirm`, `RunPlan`) stay shut (ruling 152 R1). An aggregate measure over doubles keeps
+the issue (`Rel.aggArgs`, ruling 200 A4(2)): the engine's running sum overflows where the
+exact sum, which the model gives, does not. No engine field states it: an engine from
+outside has no verdict of its own that a native run realizes (ruling 451). -/
+def underReference : Bool :=
+  let name := (R.input.getObjValAs? String "profile").toOption.getD "reference"
+  name != "substrait" && !liftedSemantics.contains name
+
+/-- Does the profile count issue `i` as an issue of a scalar expression? Every
+issue does, but an overflow to `±∞` off the reference (`underReference`),
+where it is the value. -/
+def keepIssue (i : Issue) : Bool := R.underReference || i != .infinite
+
 /-- A postcondition plan's abstract values under the description `K` of the
 inputs, the rows it reads capped. `Request.check` computes `K` once per
 request (`kenv`) and passes it here and to the other analyses. -/
-def ensureEnvIn (K : KnowledgeEnv) (q : Plan) : List AVal :=
+def ensureEnvRawIn (K : KnowledgeEnv) (q : Plan) : List AVal :=
   ((q.root.capReads R.caps).fkLeft R.cat K.cols K.facts (K.windows R.cat) R.foreignKeysOf).aeval
     R.cat K.cols K.facts (K.windows R.cat) false false K.minRows
 
+/-- A relation's abstract values and the facts its projections read, under
+`K`, its reads capped. -/
+def rootEnvIn (K : KnowledgeEnv) (r : Rel) : List AVal × List Fact :=
+  let r := (r.capReads R.caps).fkLeft R.cat K.cols K.facts (K.windows R.cat) R.foreignKeysOf
+  (r.aeval R.cat K.cols K.facts (K.windows R.cat) false false K.minRows,
+    r.facts R.cat K.facts (K.windows R.cat) ++
+      r.ratioPart R.cat K.cols K.facts (K.windows R.cat) false false K.minRows)
+
+/-- A postcondition plan's abstract values, as `ensureEnvRawIn`, with each
+condition that may raise on a row read as `AVal.top` (`safeCols`, #4469): a
+condition proved TRUE also raises on no row. -/
+def ensureEnvIn (K : KnowledgeEnv) (q : Plan) : List AVal :=
+  maskIssues (R.ensureEnvRawIn K q) (match q.root with
+    | .emit (.project r es) m => safeCols R.keepIssue es m (R.rootEnvIn K r)
+    | _ => [])
+
 /-- A postcondition plan's abstract values, the rows it reads capped. -/
 def ensureEnv (q : Plan) : List AVal := R.ensureEnvIn R.kenv q
+
+/-- For each column of postcondition plan `q`, the issues its condition may
+raise that the profile counts (`raisesOf`): the report's reason where such a
+column is not proved (#4469). Untrusted: the verdict reads `safeCols`. -/
+def postRaisesIn (K : KnowledgeEnv) (q : Plan) : List (List (Issue × Expr)) :=
+  match q.root with
+  | .emit (.project r es) m => raisesOf R.keepIssue es m (R.rootEnvIn K r)
+  | _ => []
 
 /-- The transformation's abstract values and the facts its projections read,
 under `K`, its reads capped. Every postcondition's analysis starts from them
 (`ensureEnvIn_plan`), so `check` computes them once per request rather than
 once per postcondition. -/
 def transformEnvIn (K : KnowledgeEnv) (T : Plan) : List AVal × List Fact :=
-  let r := (T.root.capReads R.caps).fkLeft R.cat K.cols K.facts (K.windows R.cat) R.foreignKeysOf
-  (r.aeval R.cat K.cols K.facts (K.windows R.cat) false false K.minRows,
-    r.facts R.cat K.facts (K.windows R.cat) ++
-      r.ratioPart R.cat K.cols K.facts (K.windows R.cat) false false K.minRows)
+  R.rootEnvIn K T.root
 
 /-- Each postcondition's abstract values under `K`, the transformation
 analysed once (`postEnvs_eq`). -/
 def postEnvs (K : KnowledgeEnv) : List (List AVal) := match R.transform with
-  | some T => let t := R.transformEnvIn K T; R.posts.map (·.envFrom t)
+  | some T => let t := R.transformEnvIn K T; R.posts.map (·.envFrom R.keepIssue t)
   | none => []
+
+/-- Each postcondition's abstract values and the issues its columns may raise, from one
+analysis of the transformation shared by both (`postAnalyses_fst`, `postRaises_eq`):
+`check`'s verdicts and its report's `raises` read the same pass. -/
+def postAnalyses (K : KnowledgeEnv) : List (List AVal × List (List (Issue × Expr))) :=
+  match R.transform with
+  | some T =>
+    let t := R.transformEnvIn K T
+    R.posts.map fun p => (p.envFrom R.keepIssue t, raisesOf R.keepIssue p.exprs p.mapping t)
+  | none => []
+
+/-- Each postcondition's `postRaisesIn` under `K`, the transformation analysed once
+(`postRaises_eq`). -/
+def postRaises (K : KnowledgeEnv) : List (List (List (Issue × Expr))) :=
+  (R.postAnalyses K).map (·.2)
 
 /-- A postcondition plan's columns, each with whether the analysis proves it
 TRUE and its abstract value: proved for every order of the ties
@@ -1281,27 +1458,6 @@ def wantedKeys : List (List Nat) :=
 def perKeyOf : String → List (List Nat × Nat) :=
   rowsPer ((R.input.getObjVal? "rows_per").toOption.getD (.obj {}))
 
-/-- The semantics a request may name whose verdict a native run realizes: SQL lifted
-with the engine's own meaning (D54) and checked under its own profile (ruling 375 S1).
-The one statement of the fact: Python's `NATIVE_VERDICT` is pinned to it
-(`test_duckdb_own_verdict.py`, ruling 451). -/
-def _root_.Substrait.ContractCheck.liftedSemantics : List String := ["duckdb"]
-
-/-- Is the request's plan read under the reference, with its run the portable route? It
-is under the reference, and under an engine whose run is the portable route (Polars,
-Spark, one from outside: ruling 152 F1, ruling 308 V1), though its table may choose
-`INFINITY` at `float_overflow` as well. It is not under a lifted semantics
-(`liftedSemantics`), whose plan means the engine's own values and whose run is native
-(DuckDB's lift, #575, ruling 375), nor for Substrait's own report: there an overflow to
-`±∞` of a scalar operation is the value and no issue, and the rewrite gates
-(`Confirm`, `RunPlan`) stay shut (ruling 152 R1). An aggregate measure over doubles keeps
-the issue (`Rel.aggArgs`, ruling 200 A4(2)): the engine's running sum overflows where the
-exact sum, which the model gives, does not. No engine field states it: an engine from
-outside has no verdict of its own that a native run realizes (ruling 451). -/
-def underReference : Bool :=
-  let name := (R.input.getObjValAs? String "profile").toOption.getD "reference"
-  name != "substrait" && !liftedSemantics.contains name
-
 /-- Each requested output key, and whether it contains a key the analysis
 derives under `K` (`check_keys_sound`). -/
 def keysIn (K : KnowledgeEnv) : List (List Nat × Bool) := match R.transform with
@@ -1319,7 +1475,7 @@ def issuesIn (K : KnowledgeEnv) : List (Issue × Expr) := match R.transform with
     if p.root.checkWF R.cat then
       ((p.root.issuesCapped R.cat K.cols K.facts (K.windows R.cat) K.keys R.caps R.perKeyOf) ++
         p.root.constIssues).eraseDups.filter fun (i, e) =>
-          R.underReference || i != .infinite || p.root.aggArgs.contains e
+          R.keepIssue i || p.root.aggArgs.contains e
     else []
   | none => []
 
@@ -1622,7 +1778,8 @@ theorem Request.classDeterminedIn_eq (R : Request) (K : KnowledgeEnv) :
 
 /-- The analyses of a parsed request, given each postcondition's abstract
 values (`ensureEnv`), but for the postconditions' verdicts (`Request.check`). -/
-def Request.analyses (R : Request) (envs : List (List AVal)) (kenv : KnowledgeEnv)
+def Request.analyses (R : Request) (envs : List (List AVal))
+    (raises : List (List (List (Issue × Expr)))) (kenv : KnowledgeEnv)
     (keys : List (List Nat × Bool)) (issues : List (Issue × Expr)) (guardFree : Bool) :
     Except String Report := do
   let input := R.input
@@ -1654,7 +1811,7 @@ def Request.analyses (R : Request) (envs : List (List AVal)) (kenv : KnowledgeEn
   let sqlT := (obsJ.bind (·.getObjValAs? Bool "sql" |>.toOption)).getD false
   let mut ignoresPre : List (Option (List String × List String)) := []
   let mut qi := 0
-  for (q, env) in ensures.zip envs do
+  for ((q, env), rs) in (ensures.zip envs).zip raises do
     depends := depends ++ postDepends cat tables q.root env.length
     -- A proved column holds for every choice the plan leaves open (every
     -- order, `contract_sound_all`), so only an unproved one names them.
@@ -1671,8 +1828,10 @@ def Request.analyses (R : Request) (envs : List (List AVal)) (kenv : KnowledgeEn
     let total : Option (List AVal) :=
       if env.all (·.certainlyTrue) then none
       else some ((q.root.capReads caps).aeval cat A F fun _ _ _ => true)
+    -- A column that may raise is not proved for any order (#4469).
+    let safe := rs.map (·.isEmpty)
     tiesOnly := tiesOnly ++ (List.range env.length).map fun i =>
-      !(env.getD i AVal.top).certainlyTrue &&
+      !(env.getD i AVal.top).certainlyTrue && safe.getD i false &&
         (total.map fun t => (t.getD i AVal.top).certainlyTrue).getD false
   let facts := match transform with
     | some p =>
@@ -1782,13 +1941,16 @@ def Request.check (R : Request) : Except String Report :=
     -- `R.kenv`, with every table's knowledge evaluated once (`knowsTable`):
     -- `R.kenv` itself would evaluate it again at each read.
     let K := memoKnowledge R.knowsTable R.know
-    let envs := R.postEnvs K
+    -- One analysis of the transformation for every postcondition's values and raises.
+    let posts := R.postAnalyses K
+    let envs := posts.map (·.1)
+    let raises := posts.map (·.2)
     -- The fields the checker's theorems speak of, each computed once
     -- (`check_keys_sound`, `check_issues_sound`, `check_guard_free_sound`).
     let keys := R.keysIn K
     let issues := R.issuesIn K
     let guardFree := R.guardFreeIn K
-    match R.analyses envs K keys issues guardFree with
+    match R.analyses envs raises K keys issues guardFree with
     | .error e => .error e
     | .ok rep =>
       let ensures := (R.ensures.zip envs).map fun (q, env) => Request.ensureResults.resultsOf q env
@@ -1804,7 +1966,8 @@ def Request.check (R : Request) : Except String Report :=
         | some p => (p.root.capReads R.caps).fkJoins R.cat K.cols K.facts (K.windows R.cat)
             R.foreignKeysOf
         | none => []
-      let rep := { rep with ensures, tiePlaces, deterministic, keys, issues, guardFree }
+      let raises := raises.flatten
+      let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
       .ok { rep with optimized, rewrites, fkJoins }
 
 /-- Check a `--contract` request. -/
@@ -1814,14 +1977,30 @@ def check (input : Json) : Except String Report := do
 /-- A postcondition's abstract values from the transformation's are those of
 its plan. -/
 theorem Request.ensureEnvIn_plan (R : Request) (K : KnowledgeEnv) (T : Plan) (p : Post) :
-    R.ensureEnvIn K (p.plan T) = p.envFrom (R.transformEnvIn K T) := by
-  simp only [Request.ensureEnvIn, Post.plan, Rel.capReads, Rel.fkLeft, Rel.aeval, Request.transformEnvIn,
+    R.ensureEnvIn K (p.plan T) = p.envFrom R.keepIssue (R.transformEnvIn K T) := by
+  simp only [Request.ensureEnvIn, Request.ensureEnvRawIn, Request.rootEnvIn, Post.plan, Rel.capReads,
+    Rel.fkLeft, Rel.aeval, Request.transformEnvIn,
     Post.envFrom]
 
 theorem Request.postEnvs_eq (R : Request) (K : KnowledgeEnv) :
     R.postEnvs K = R.ensures.map (R.ensureEnvIn K) := by
   unfold Request.postEnvs Request.ensures
   split <;> simp [List.map_map, Function.comp_def, Request.ensureEnvIn_plan]
+
+/-- A postcondition's issues from the transformation's analysis are those of its plan. -/
+theorem Request.postRaisesIn_plan (R : Request) (K : KnowledgeEnv) (T : Plan) (p : Post) :
+    R.postRaisesIn K (p.plan T) = raisesOf R.keepIssue p.exprs p.mapping (R.transformEnvIn K T) :=
+  rfl
+
+theorem Request.postAnalyses_fst (R : Request) (K : KnowledgeEnv) :
+    (R.postAnalyses K).map (·.1) = R.postEnvs K := by
+  unfold Request.postAnalyses Request.postEnvs
+  split <;> simp [List.map_map, Function.comp_def]
+
+theorem Request.postRaises_eq (R : Request) (K : KnowledgeEnv) :
+    R.postRaises K = R.ensures.map (R.postRaisesIn K) := by
+  unfold Request.postRaises Request.postAnalyses Request.ensures
+  split <;> simp [List.map_map, Function.comp_def, Request.postRaisesIn_plan]
 
 theorem Request.zip_results (R : Request) : ∀ qs : List Plan,
     ((qs.zip (qs.map R.ensureEnv)).map fun (q, env) => Request.ensureResults.resultsOf q env) =
@@ -1863,7 +2042,7 @@ theorem Request.check_ok {R : Request} {rep : Report} (hc : R.check = .ok rep) :
       split at hc
       · cases hc
       · cases hc
-        rw [Request.postEnvs_eq]
+        rw [Request.postAnalyses_fst, Request.postEnvs_eq]
         exact ⟨by simpa using hwf, by simpa using htw, R.zip_results R.ensures,
           (R.deterministicIn_eq _).symm, rfl, rfl, (R.classDeterminedIn_eq _).symm, rfl, rfl, rfl, rfl,
           rfl, rfl⟩
@@ -2020,16 +2199,147 @@ theorem check_proved_sound {input : Json} {R : Request} {rep : Report}
   have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
     rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
     exact Request.resultsOf_all q _ hproved
+  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   have hQ : (q.root.capReads R.caps).WF data :=
     Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnv, Request.ensureEnvIn, Rel.analyse, KnowledgeEnv.windows,
+  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
+      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
+    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
       Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
       Rel.fkLeft_congr hD.arity]
   exact Knowledge.contract_sound_all_fk hD.wf hK hD.fks hQ (henv ▸ hall)
     (Rel.orderAllowed_capReads hD.caps ho)
+
+/-- The step of `check_proved_raises_not` and `check_proved_raises_not_allowed` on one
+row the transformation's analysis describes: the verdict's mask leaves each
+condition column safe, so its condition raises nothing the profile counts there. -/
+private theorem check_proved_raises_not_row {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) {row : List Value}
+    (hmem : EnvMem (R.rootEnvIn R.kenv T.root).1 row)
+    (hfacts : FactsHold (R.rootEnvIn R.kenv T.root).2 row) :
+    ∀ j ∈ p.mapping, T.root.arity data ≤ j →
+      ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
+  intro j hj hle q hq
+  let pq := p.plan T
+  have hq' : R.ensures[k]? = some pq := by
+    simp [Request.ensures, hT, hp, pq]
+  have hall : (R.ensureEnv pq).all AVal.certainlyTrue = true := by
+    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq'] at hproved
+    exact Request.resultsOf_all pq _ hproved
+  have htw := (Request.check_ok (check_parse hR hc)).transformWF
+  simp only [hT, Option.all_some] at htw
+  have hwfC : T.root.WF R.cat := Rel.checkWF_iff.mp htw
+  let t := R.rootEnvIn R.kenv T.root
+  have hlen : t.1.length = T.root.arity data := by
+    simp only [t, Request.rootEnvIn]
+    rw [Rel.aeval_length (Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfC)), Rel.arity_fkLeft,
+      Rel.capReads_arity, Rel.arity_congr hD.arity]
+  -- The verdict's mask leaves column `i` (`p.mapping[i] = j`) safe.
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hj
+  have henv : R.ensureEnv pq = maskIssues (R.ensureEnvRawIn R.kenv pq)
+      (safeCols R.keepIssue p.exprs p.mapping t) := by
+    simp only [Request.ensureEnv, Request.ensureEnvIn, pq, Post.plan, t]
+  have hrawlen : (R.ensureEnvRawIn R.kenv pq).length = p.mapping.length := by
+    simp [Request.ensureEnvRawIn, pq, Post.plan, Rel.capReads, Rel.fkLeft, Rel.aeval]
+  have hsafe := maskIssues_safe (henv ▸ hall) (i := i) (hrawlen ▸ hi)
+  simp only [safeCols, raisesOf, List.map_map, Function.comp_def, List.getD_eq_getElem?_getD,
+    List.getElem?_map, List.getElem?_eq_getElem hi, Option.map_some, Option.getD_some, hlen,
+    Nat.not_lt.mpr hle, ↓reduceIte, List.isEmpty_iff, List.filter_eq_nil_iff] at hsafe
+  have := Expr.mayIssues_sound hmem hfacts (ks := []) (fun _ h => by simp at h) _ q hq
+  have hk := hsafe q this
+  simpa using hk
+
+/-- **A proved postcondition raises on no row** (#4469, ruling 475 K1-K3): when
+`check` reports every column of the request's `k`-th postcondition proved, the
+condition of each column it adds to the transformation's (`p.mapping`, past the
+transformation's arity) has no issue the profile counts (`keepIssue`) on any
+row of any result of the transformation in an order the reference allows
+(`check_proved_raises_not_allowed` for every result it allows). With
+`check_proved_sound`, a proved postcondition is TRUE on every output row and
+its own evaluation cannot raise there. No hypothesis beyond
+`check_proved_sound`'s: the verdict reads each condition's issues
+(`safeCols`, `Expr.mayIssues`) under the transformation's analysis, which
+holds on its rows. -/
+theorem check_proved_raises_not {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, T.root.OrderAllowed data out → ∀ row ∈ out, ∀ j ∈ p.mapping,
+      T.root.arity data ≤ j →
+      ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
+  intro out ho row hrow
+  have hK : R.kenv.Sound data :=
+    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have htw := (Request.check_ok (check_parse hR hc)).transformWF
+  simp only [hT, Option.all_some] at htw
+  have hwfT : T.root.WF data := Rel.wf_congr hD.arity (Rel.checkWF_iff.mp htw)
+  let r := (T.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+    R.foreignKeysOf
+  have ht : R.rootEnvIn R.kenv T.root = (r.aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows, r.facts data R.kenv.facts
+      (R.kenv.windows data) ++ r.ratioPart data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+      false false R.kenv.minRows) := by
+    simp only [r, Request.rootEnvIn, KnowledgeEnv.windows, Rel.keyedWindows_congr hD.arity,
+      (Rel.aeval_congrL hD.arity _ _ _ false _ _).1, (Rel.aeval_congrL hD.arity _ _ _ false _ _).2,
+      Rel.facts_congr hD.arity, Rel.fkLeft_congr hD.arity]
+  have hwfr : r.WF data := Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfT)
+  have hor : r.OrderAllowed data out :=
+    Rel.fkLeft_orderAllowed hD.wf hK.cols hK.facts (hK.windows hD.wf) hD.fks
+      (Rel.capReads_wf (caps := R.caps) hwfT) (Rel.orderAllowed_capReads hD.caps ho)
+  refine check_proved_raises_not_row hR hc hD hT hp hproved ?_ ?_
+  · rw [ht]
+    exact Rel.aeval_sound_allWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows hwfr hor
+      row hrow
+  · rw [ht]
+    exact FactsHold.append (Rel.facts_sound_all hD.wf hK.facts (hK.windows hD.wf) hwfr hor row hrow)
+      (Rel.ratioPart_sound_allSzWith hD.wf hK.cols hK.facts (hK.windows hD.wf) hK.minRows
+        (sz := false) hwfr nofun hor row hrow)
+
+/-- **A proved postcondition raises on no row of any allowed result**:
+`check_proved_raises_not` over `Rel.Allowed`, whichever values the plan's open
+measures take (ruling 475, amendment A), through the same analysis, with window
+keys and the foreign-key rewrite, as `check_proved_allowed`. -/
+theorem check_proved_raises_not_allowed {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, T.root.Allowed data out → ∀ row ∈ out, ∀ j ∈ p.mapping,
+      T.root.arity data ≤ j →
+      ∀ q ∈ (p.exprs.getD (j - T.root.arity data) (.lit .null)).issues row, R.keepIssue q.1 = false := by
+  intro out ho row hrow
+  have hK : R.kenv.Sound data :=
+    R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have htw := (Request.check_ok (check_parse hR hc)).transformWF
+  simp only [hT, Option.all_some] at htw
+  have hwfT : T.root.WF data := Rel.wf_congr hD.arity (Rel.checkWF_iff.mp htw)
+  let r := (T.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+    R.foreignKeysOf
+  have ht : R.rootEnvIn R.kenv T.root = (r.aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows, r.facts data R.kenv.facts
+      (R.kenv.windows data) ++ r.ratioPart data R.kenv.cols R.kenv.facts (R.kenv.windows data)
+      false false R.kenv.minRows) := by
+    simp only [r, Request.rootEnvIn, KnowledgeEnv.windows, Rel.keyedWindows_congr hD.arity,
+      (Rel.aeval_congrL hD.arity _ _ _ false _ _).1, (Rel.aeval_congrL hD.arity _ _ _ false _ _).2,
+      Rel.facts_congr hD.arity, Rel.fkLeft_congr hD.arity]
+  have hW := Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys
+  have hwfr : r.WF data := Rel.fkLeft_wf _ (Rel.capReads_wf (caps := R.caps) hwfT)
+  have hor : r.Allowed data out :=
+    Rel.fkLeft_allowed hD.wf hK.cols hK.facts hW hD.fks (Rel.capReads_wf (caps := R.caps) hwfT)
+      (Rel.allowed_capReads hD.caps ho)
+  refine check_proved_raises_not_row hR hc hD hT hp hproved ?_ ?_
+  · rw [ht]
+    exact Rel.aeval_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
+      nofun hor row hrow
+  · rw [ht]
+    exact FactsHold.append (Rel.facts_sound_allI .reference hD.wf hK.facts hW hwfr hor.toI row hrow)
+      (Rel.ratioPart_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
+        nofun hor row hrow)
 
 /-- **A proved postcondition holds on every result the reference allows** for
 its plan, whichever values the plan's open measures take (rulings 377, 381,
@@ -2049,12 +2359,13 @@ theorem check_proved_allowed {input : Json} {R : Request} {rep : Report}
   have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
     rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
     exact Request.resultsOf_all q _ hproved
+  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
   have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
   have hQ : (q.root.capReads R.caps).WF data :=
     Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnv, Request.ensureEnvIn, Rel.analyse, KnowledgeEnv.windows,
+  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
+      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
+    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
       Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
       Rel.fkLeft_congr hD.arity]
   rw [henv] at hall
@@ -2339,7 +2650,8 @@ theorem check_issues_sound {input : Json} {R : Request} {rep : Report}
   have htw := hok.transformWF
   simp only [hT, Option.all_some] at htw
   rw [hok.issues]
-  simp only [Request.issuesIn, hT, htw, ↓reduceIte, List.mem_filter, List.mem_eraseDups,
+  simp only [Request.issuesIn, Request.keepIssue, hT, htw, ↓reduceIte, List.mem_filter,
+    List.mem_eraseDups,
     List.mem_append, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
   by_cases hinf : p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs
   · exact .inr hinf

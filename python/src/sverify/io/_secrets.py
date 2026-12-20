@@ -531,6 +531,10 @@ _EXTRA = {
 # -- the resolver ------------------------------------------------------------
 
 
+def _prefixes(v: Any) -> tuple[str, ...] | None:
+    return None if v is None else tuple(v)
+
+
 class Resolver:
     """Looks secrets up: which backend reads each scheme, what each bare
     name stands for, and the scope of each credential.
@@ -589,16 +593,14 @@ class Resolver:
         self.cache_seconds = cache_seconds
         """How long remote answers are kept, in seconds."""
         self._names: dict[str, str] = {}
-        self._scopes: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {}
+        self._scopes: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...] | None]] = {}
         for name, entry in (names or {}).items():
             if isinstance(entry, Mapping):
                 if "ref" not in entry:
                     raise ValueError(f"names.{name}: a table names its reference as `ref`")
                 ref = entry["ref"]
-                self._scopes[name] = (
-                    tuple(entry.get("reads", ())),
-                    tuple(entry.get("writes", ())),
-                )
+                # An omitted scope is unknown, an empty one allows nothing (#4275).
+                self._scopes[name] = (_prefixes(entry.get("reads")), _prefixes(entry.get("writes")))
             else:
                 ref = entry
             if _reference(str(ref)) is None:
@@ -655,10 +657,11 @@ class Resolver:
             return "env:" + re.sub(r"[^A-Za-z0-9_]", "_", ref).upper()
         return f"{self.default}:{ref}"
 
-    def scope(self, secret: Secret | str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        """The prefixes a named credential may read and write, as configured
-        (empty when unknown)."""
-        return self._scopes.get(Secret(secret).ref, ((), ()))
+    def scope(self, secret: Secret | str) -> tuple[tuple[str, ...] | None, tuple[str, ...] | None]:
+        """The prefixes a named credential may read and write, as configured:
+        None where the configuration says nothing, empty where it allows
+        nothing, as `Storage(reads=, writes=)` take them."""
+        return self._scopes.get(Secret(secret).ref, (None, None))
 
     def _backend(self, scheme: str) -> Backend:
         if scheme not in self._backends:
