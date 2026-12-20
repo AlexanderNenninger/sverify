@@ -22,6 +22,7 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
+import sqlglot as sg
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -637,7 +638,7 @@ def test_the_lift_gives_what_spark_computes(spark, query: str, semantics: str) -
     as bags of rows (in order under ORDER BY)."""
     got = _lean(query, semantics)
     want = _spark(spark, query)
-    if "ORDER BY" in query:
+    if sg.parse_one(query, read="spark").args.get("order") is not None:
         # Each query sorts by keys no two rows share: one order.
         assert [repr(r) for r in got] == [repr(r) for r in want]
     else:
@@ -1206,6 +1207,7 @@ SPARK_REJECTS = {
         "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 2 PRECEDING) AS n FROM t",
         "lower bound lies after its upper bound",
     ),
+    "named window undefined": ("SELECT count(*) OVER w AS n FROM t", "the window w is not defined"),
     "named window extended": (
         "SELECT count(*) OVER (w ORDER BY a) AS n FROM t WINDOW w AS (PARTITION BY b)",
         "adds to a named window",

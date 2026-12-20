@@ -80,6 +80,7 @@ from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_o
 __all__ = [
     "DUCKDB",
     "IS_PREDICATES",
+    "OVER",
     "PORTABLE",
     "RULES",
     "E",

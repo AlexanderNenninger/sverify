@@ -333,6 +333,11 @@ def _check_windows(tree: Any) -> Any:
                     construct="WINDOW",
                 )
             spec = w.args.get("spec")
+            if (ref := w.args.get("alias")) is not None and ref.name not in named:
+                raise _rejects(
+                    f"the window {ref.name} is not defined",
+                    "define it in the query's WINDOW clause, or write OVER (…)",
+                )
             if w.args.get("alias") is not None and (
                 w.args.get("partition_by") or w.args.get("order") or spec
             ):
