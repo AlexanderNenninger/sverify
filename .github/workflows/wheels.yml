@@ -26,6 +26,10 @@ on:
       - engines/*/src/**
       - python/src/sverify/profiles.py
       - python/scripts/release/check_packages.py
+      - python/scripts/release/check_plain_wheel.py
+      - python/scripts/release/set_version.py
+      - python/scripts/release/wheel_tests.sh
+      - uv.lock
       - python/scripts/release/notebooks_from_wheels.py
       - python/scripts/release/publish_notebooks.py
       - lean-toolchain
