@@ -60,8 +60,8 @@ def valueKey : Value → String
 where
   intKey (i : Int) : String := s!"{if i < 0 then "-" else ""}{natKey i.natAbs};"
 
-/-- The entry of a virtual table in `Tables`; no table name starts with `$`
-in a plan the parser reads. -/
+/-- The entry of a virtual table in `Tables`; the parser refuses a plan's
+table named so (`isInternalKey`). -/
 def valuesKey (n : Nat) (rows : Relation) : String :=
   s!"$values {n} {rows.length}:" ++
     String.join (rows.map fun row => s!"{row.length}:" ++ String.join (row.map valueKey))
@@ -88,8 +88,12 @@ where
     | .hof f l b => "h" ++ fnKey (reprStr f) ++ exprKey l ++ exprKey b
   fnKey (s : String) : String := s!"{s.length}:{s}"
 
-/-- An entry of `Tables` that is not a named table. -/
-def isInternalKey (t : String) : Bool := t.startsWith "$"
+/-- An entry of `Tables` that is not a named table: the keys `valuesKey`,
+`projectKey` and `projectBitsKey` write, each a word after `$` and then a
+space. The parser refuses a plan's table named so; sverify's own plans name
+tables `$merge_a` and the like, which stay plain names. -/
+def isInternalKey (t : String) : Bool :=
+  ["$values ", "$project ", "$projectBits "].any fun (p : String) => t.startsWith p
 
 abbrev P := StateT Tables J
 
@@ -2338,14 +2342,18 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if typeHasStruct (← field c "type") then
       throw "casts of structs are not supported: sverify cannot build a struct value yet; cast its fields"
     -- A list casts element by element (#1919): `transform(l, x -> CAST(x AS t))`.
+    -- Also where the kinds agree: `array<int64>` to `array<int8>` is `.list .int` on
+    -- both sides, and each element narrows as the scalar cast does (#4382). Only
+    -- an element cast that changes nothing keeps the list.
     if let .list ek := k then
-      if target != k then
-        if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
-          let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
-            ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
-          let body ← parseExpr fns (ek :: cols) (64 :: bits)
-            (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
-          return .hof .transform e body
+      if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
+        let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
+          ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
+        let body ← parseExpr fns (ek :: cols) (64 :: bits)
+          (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
+        return match body with
+          | .field 0 => e
+          | _ => .hof .transform e body
     -- A struct casts field by field, which needs a struct the core cannot build
     -- (ruling 186: refused by design for 1.0, D66 reserved).
     if k matches .struct _ then
@@ -3060,6 +3068,11 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
     | ("namedTable", t) =>
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
+      -- The parser's own entries (`isInternalKey`) are no plan's table: its
+      -- reads would be merged without the schema check.
+      if isInternalKey name then
+        throw s!"table {name}: a name starting with `$values `, `$project ` or \
+          `$projectBits ` is reserved for the parser's own tables"
       modify ((name, arity, ← field r "baseSchema") :: ·)
       pure (Rel.read name)
     | (_, v) =>
