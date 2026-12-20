@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/group-by-alias.sql.out",
  "summary": {
-  "agree": 4,
+  "agree": 5,
   "disagree": 0,
-  "refused": 24,
+  "refused": 23,
   "skipped": 6
  },
  "agree_ambiguous": 0,
@@ -30,9 +30,7 @@
   {
    "line": 43,
    "query": "e66725f60242bc2c",
-   "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "cls": "agree"
   },
   {
    "line": 54,

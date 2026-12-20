@@ -3,11 +3,12 @@
   "source": "duckdb/duckdb@v2.0.1 (8d78114e90a53823803660bf821f6073ac87da8c)",
   "license": "test/sql \u00a9 Stichting DuckDB Foundation, MIT (LICENSE-duckdb)",
   "area": "function/list",
-  "summary": {"agree": 170, "disagree": 1, "refused": 1792, "skipped": 1560},
-  "agree_eval_only": 5,
+  "summary": {"agree": 171, "disagree": 1, "refused": 1791, "skipped": 1560},
+  "agree_eval_only": 6,
   "agree_checked": 3,
   "disagree_sides": {"both": 1},
   "skipped_files": {"function/list/aggregates/avg.test": "require longdouble", "function/list/icu_generate_series_timestamptz.test": "require icu", "function/list/lambdas/arrow/lambdas_and_functions_deprecated.test": "require json", "function/list/lambdas/arrow/table_functions_deprecated.test": "require parquet", "function/list/lambdas/arrow/warn_deprecated_arrow.test": "require json", "function/list/lambdas/incorrect.test": "require no_extension_autoloading \"EXPECTED: This tests is not compatible with JSON extension, that will otherwise be autoloaded\"", "function/list/lambdas/lambda_dot_calls_json.test": "require json", "function/list/lambdas/lambdas_and_functions.test": "require json", "function/list/lambdas/table_functions.test": "require parquet", "function/list/lambdas/test_lambda_storage.test": "require vector_size 2048", "function/list/lambdas/vector_types.test": "require vector_size 2048"},
+  "refreshed": {"function/list/test_lambda_with_struct_aliases.test": "2.0.1"},
   "results": [
     {"file": "function/list/aggregates/any_value.test", "line": 5, "sql": "SELECT list_aggr([NULL, 1, 2], 'any_value')", "cls": "refused", "reason": "lift: SqlUnsupported: unknown function list_aggr(): DuckDB SQL here has no such function; check the name against DuckDB…"},
     {"file": "function/list/aggregates/any_value.test", "line": 11, "sql": "SELECT list_any_value()", "cls": "skipped", "reason": "DuckDB frontend error"},
@@ -3531,6 +3532,6 @@
     {"file": "function/list/test_lambda_with_struct_aliases.test", "line": 7, "sql": "SELECT COALESCE(*COLUMNS(lambda c: {'title': c}.title IN ('a', 'c'))) FROM (SELECT NULL, 2, 3) t(a, b, c);", "cls": "refused", "reason": "lift: SqlUnsupported: *COLUMNS(LAMBDA c : {'title': c}.title IN ('a', 'c')) is not supported yet; write this step in Ib…"},
     {"file": "function/list/test_lambda_with_struct_aliases.test", "line": 21, "sql": "SELECT i, sum(b) FROM addresses GROUP BY i HAVING sum(b) >= list_sum(list_transform([20], lambda x: {'title': x}.title …", "cls": "refused", "reason": "lift: SqlUnsupported: LIST_TRANSFORM([20], LAMBDA x : {'title': x}.title + 30) is not supported yet; write this step in…"},
     {"file": "function/list/test_lambda_with_struct_aliases.test", "line": 30, "sql": "SELECT list_transform([10], lambda x: sum(1) + {'title': x}.title)", "cls": "refused", "reason": "lift: SqlUnsupported: LIST_TRANSFORM([10], LAMBDA x : SUM(1) + {'title': x}.title) is not supported yet; write this ste…"},
-    {"file": "function/list/test_lambda_with_struct_aliases.test", "line": 48, "sql": "SELECT a FROM test ORDER BY ALL;", "cls": "refused", "reason": "lift: SqlUnsupported: ALL is not supported yet; write this step in Ibis"}
+    {"file": "function/list/test_lambda_with_struct_aliases.test", "line": 48, "sql": "SELECT a FROM test ORDER BY ALL;", "expected": "[\"[]\", \"[{'title': asdf}]\", \"[{'title': qwer}, {'title': CXZASDF}]\", \"NULL\"]", "duckdb": "[[\"[]\"], [\"[{'title': asdf}]\"], [\"[{'title': qwer}, {'title': CXZASDF}]\"], [\"NULL\"]]", "lean": "[[\"[]\"], [\"[{'title': asdf}]\"], [\"[{'title': qwer}, {'title': CXZASDF}]\"], [\"NULL\"]]", "engine": "refused: table test needs one name per column in its baseSchema; rewrite this step", "cls": "agree"}
   ]
 }

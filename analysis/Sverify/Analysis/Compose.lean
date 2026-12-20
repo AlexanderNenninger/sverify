@@ -48,9 +48,12 @@ theorem Catalog.bind_wf {cat : Catalog} {x : String} {tb : Table} (hcat : cat.WF
   · exact htb
   · exact hcat t
 
-/-- `f ∘ g`: `f` reading the output of `g` as its table `x`. (Inlining `g`'s
-plan into `f`'s at its `read x` has the same result; `sverify` does this when
-it runs the composed Ibis expression.) -/
+/-- `f ∘ g`: `f` reading the output of `g` as its table `x`. Inlining `g`'s
+plan into `f`'s at its reads of `x`, as `sverify` does when it runs the
+composed Ibis expression, has the same result under one evaluator
+(`Rel.eval_substRead`). Its allowed results are the sequence's only where
+`f` reads `x` once or `g` is bag-determined (`Rel.inline_materialized`,
+`Inline.lean`). -/
 def Query.after (f : Query) (x : String) (g : Query) : Query where
   WF cat := g.WF cat ∧ f.WF (cat.bind x (g.out cat))
   out cat := f.out (cat.bind x (g.out cat))

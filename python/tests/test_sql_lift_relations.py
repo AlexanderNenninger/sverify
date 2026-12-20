@@ -61,6 +61,10 @@ QUERIES = [
     "SELECT customer FROM orders INTERSECT SELECT name FROM customers",
     "SELECT customer FROM orders INTERSECT ALL SELECT name FROM customers",
     "SELECT qty FROM orders UNION SELECT amount FROM orders ORDER BY qty IS NULL, qty LIMIT 4",
+    # An ordinal over duplicate names is the column at that position (#4598).
+    "SELECT v FROM (SELECT 2 AS k, 0 AS k, 20 AS v UNION ALL SELECT 1, 0, 10 ORDER BY 1 LIMIT 1) q",
+    "SELECT v FROM (SELECT 2 AS k, 0 AS k, 20 AS v UNION ALL SELECT 1, 0, 10"
+    " ORDER BY 1 DESC LIMIT 1) q",
     "SELECT c FROM (SELECT customer AS c FROM orders INTERSECT SELECT name FROM customers)",
     "WITH c AS (SELECT name FROM customers UNION ALL SELECT name FROM customers)"
     " SELECT name, count(*) AS n FROM c GROUP BY name",
@@ -201,6 +205,22 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # FETCH FIRST takes its count, or one row (#4351, L52).
+    "SELECT id FROM orders ORDER BY id FETCH FIRST 2 ROWS ONLY",
+    "SELECT id FROM orders ORDER BY id DESC FETCH FIRST ROW ONLY",
+    # HAVING alone is one group of every row (#4351, L54).
+    "SELECT 1 AS x FROM orders HAVING 1 = 1",
+    "SELECT 7 AS x FROM orders HAVING max(amount) > 1000",
+    "SELECT 1 AS x FROM orders WHERE id < 0 HAVING 1 = 1",
+    # A query in parentheses, and TABLE alone (#4351, L65).
+    "TABLE customers",
+    "(SELECT id FROM orders)",
+    # A SELECT DISTINCT sorts by an expression of its outputs (#4351, L66).
+    "SELECT DISTINCT customer, amount FROM orders ORDER BY amount * -1, customer",
+    "SELECT DISTINCT amount AS a FROM orders ORDER BY -a LIMIT 2",
+    # ORDER BY ALL is every output column, in its direction (#4351, L67).
+    "SELECT customer, amount FROM orders ORDER BY ALL",
+    "SELECT DISTINCT customer, qty FROM orders ORDER BY ALL DESC NULLS FIRST",
 ]
 
 
@@ -232,6 +252,8 @@ def test_sorts_put_nulls_last_unless_told():
     ("query", "message"),
     [
         ("SELECT id FROM orders UNION BY NAME SELECT id FROM orders", "UNION BY NAME"),
+        # FROM-first joins hang on the series, which VALUES would drop (#4598).
+        ("FROM range(1) a, orders b SELECT count(*) AS n", "range.*with joins"),
         (
             "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t) SELECT n FROM t",
             "RECURSIVE",
@@ -600,6 +622,9 @@ def test_series_with_constant_bounds_are_inputs(query):
         "SELECT * FROM range(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM generate_series(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM range(DATE '2024-01-01', DATE '2025-01-01', INTERVAL 1 MONTH)",
+        # DuckDB rejects the separator; the bound is read as a cast's (#4599).
+        "SELECT * FROM generate_series(TIMESTAMP '2024-01-01x10:00:00',"
+        " TIMESTAMP '2024-01-01 12:00:00', INTERVAL 1 HOUR)",
     ],
 )
 def test_series_outside_the_subset_are_refused(query):
@@ -967,3 +992,13 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_an_unnest_element_read_in_an_expression_has_the_lists_type():
+    """`[a, 0::DOUBLE]` is a list of DOUBLEs: DuckDB rounds 2**53 + 1 to
+    2**53 before comparing. The UNION ALL branch read `a` as a BIGINT and
+    compared integers (#4598)."""
+    t = arrow_table(pa.schema([("a", pa.int64())]), [(2**53 + 1,), (1,)])
+    q = "SELECT unnest([a, 0::DOUBLE]) = 9007199254740992 AS p, a FROM t"
+    got = check(q, {"t": t})
+    assert got.ok, got

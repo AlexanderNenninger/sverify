@@ -58,6 +58,7 @@ from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
     Pipeline,
+    ResumeRefused,
     Stored,
     VersionedSource,
     _checked_text,
@@ -265,21 +266,13 @@ class Node:
             print(node.to_sql("snowflake"))
             ```
         """
-        from sverify.engine import writer_plan
-        from sverify.sql import dialect_of, to_sql
+        from sverify.engine import write_sql
 
         report = self.report
-        dialect = dialect_of(dialect)
         if report is None:
-            return to_sql(writer_plan(self.internal_plan, dialect), dialect)
-        d = report._sql_route(dialect)[0]
-        plan = writer_plan(self.internal_plan, d)
-        return to_sql(
-            plan,
-            d,
-            deterministic=report._tie_free,
-            rows=report._rows,
-        )
+            return write_sql(self.internal_plan, dialect)
+        # As the report writes its own plan (#4501).
+        return report._written(self.internal_plan, dialect, stated=False)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -860,7 +853,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except Held:
+            except (Held, ResumeRefused):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).

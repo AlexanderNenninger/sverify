@@ -1016,13 +1016,17 @@ class Windows:
             x = v.cast(pl.Float64)
             s = self.fold(x.fill_null(0.0), fr, "sum")
 
-            # A sum the frame's values do not explain (`shims.sum_unexplained`,
-            # ruling 417). A frame of `+∞` and `-∞` gives NaN, as in the reference.
+            # A frame of `+∞` and `-∞` raises, as a group's does (the domain
+            # issue of D37, #4492 Y6); a sum its values do not explain
+            # (`shims.sum_unexplained`, ruling 417) raises too.
             def has(flag: pl.Expr) -> pl.Expr:
                 return self.total(flag.fill_null(False).cast(pl.Int64), fr) > 0
 
-            bad = shims.sum_unexplained(
-                s, has(x == float("inf")), has(x == float("-inf")), has(x.is_nan())
+            pos, neg = has(x == float("inf")), has(x == float("-inf"))
+            both = shims.sum_makes_nan(pos, neg)
+            bad = shims.sum_unexplained(s, pos, neg, has(x.is_nan()))
+            self.issues.append(
+                issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
             self.issues.append(
                 issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
