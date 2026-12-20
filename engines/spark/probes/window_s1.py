@@ -12,7 +12,10 @@ then Spark's output schema and rows, or the error class Spark raises.
 - F5: `first_value`, `last_value` and `nth_value` with IGNORE NULLS, Spark's two-argument
   boolean form, `nth_value` past the frame, and `first` and `last` over an ordered window.
 - F6: each window function's result type, and `row_number` over a TINYINT key.
-- F7: named windows: `OVER w`, `OVER (w)`, and `OVER (w ORDER BY …)`, which adds a part."""
+- F7: named windows: `OVER w`, `OVER (w)`, and `OVER (w ORDER BY …)`, which adds a part.
+- F1b: a GROUP BY query with a window function and an aggregate in its ORDER BY, which
+  Spark's golden files record as rejected (window-with-aggregates): which shapes Spark
+  takes, with the window and without, by alias and by aggregate."""
 
 from pyspark.sql import SparkSession
 
@@ -180,3 +183,38 @@ run(
 )
 run("F7 OVER w undefined", "SELECT g, sum(x) OVER w FROM t")
 run("F7 a window from another", f"SELECT g, sum(x) OVER v FROM t {named}, v AS w")
+
+# F1b: an aggregate in ORDER BY beside a window function
+G = "FROM t GROUP BY g"
+run("F1b no window, ORDER BY sum(x)", f"SELECT g, sum(x) AS s {G} ORDER BY sum(x)")
+run(
+    "F1b window, ORDER BY sum(x)",
+    f"SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r {G} ORDER BY sum(x)",
+)
+run(
+    "F1b window, ORDER BY the alias s",
+    f"SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r {G} ORDER BY s",
+)
+run(
+    "F1b window, ORDER BY g", f"SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r {G} ORDER BY g"
+)
+run(
+    "F1b window over the aggregate, ORDER BY max(x)",
+    f"SELECT g, max(x) AS m, rank() OVER (ORDER BY max(x)) AS r {G} ORDER BY max(x)",
+)
+run(
+    "F1b window over the aggregate, ORDER BY r",
+    f"SELECT g, max(x) AS m, rank() OVER (ORDER BY max(x)) AS r {G} ORDER BY r",
+)
+run(
+    "F1b window, ORDER BY count(*) not in SELECT",
+    f"SELECT g, rank() OVER (ORDER BY g) AS r {G} ORDER BY count(*)",
+)
+run(
+    "F1b aggregate window over the whole result, ORDER BY sum(x)",
+    f"SELECT g, sum(x) AS s, max(sum(x)) OVER () AS m {G} ORDER BY sum(x)",
+)
+run(
+    "F1b window, ORDER BY sum(x) + 1",
+    f"SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r {G} ORDER BY sum(x) + 1",
+)
