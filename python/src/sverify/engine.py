@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
+import threading
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
@@ -194,6 +195,10 @@ class Connection:
         )
         # A bound table keeps its backend alive, and the backend its connection.
         self._source._sverify_connection = self
+        # Held while a run binds its context row (`Report.run`, D80): the row
+        # is one table of the connection, so two runs binding theirs at once
+        # take turns (#4502, Z8).
+        self._binding = threading.RLock()
 
     def table(self, name: str) -> ir.Table:
         """Table `name` as an Ibis table bound to the connection. Its schema is
@@ -289,8 +294,9 @@ class Connection:
             table: Its contents, or a table DuckDB reads where it is (a
                 `Scan` of files, a `Resident` table), which the Ibis backend
                 views.
+
+        A table the checks refuse leaves the one already under `name` as it was.
         """
-        self.drop(name)
         if isinstance(table, Native):
             _refuse_coarse_timestamps(table.schema)
             if isinstance(table, Scan):
@@ -301,12 +307,16 @@ class Connection:
             table = _widen_timestamps(table)
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
+        old = self._tables.get(name)
+        self.drop(name)
         self._tables[name] = table
         if tables is not None:
             try:
                 tables.put(name, table, calendar)  # the engine checks those columns' rows
             except BaseException:
                 self.drop(name)
+                if old is not None:
+                    self.put(name, old)  # it passed these checks before
                 raise
 
     def drop(self, name: str) -> None:
@@ -822,7 +832,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident: ...
+) -> Any: ...
 
 
 def run_plan(
@@ -834,7 +844,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident:
+) -> Any:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
@@ -859,8 +869,10 @@ def run_plan(
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.
             Default: the connection's engine.
-        keep: On DuckDB, leave the result in DuckDB, as a `Resident` table.
-            Other engines ignore it. Default: False.
+        keep: Leave the result in the engine, for an incremental view's
+            state: on DuckDB a `Resident` table, on Polars and Spark a lazy
+            handle that the state's merge writes, not a table to read.
+            Default: False.
         finite: On DuckDB, Polars and Spark, check that no operation on finite
             doubles gives `±∞` (`Issue.infinite`), the portable profile's
             precondition. Default: True; `Report.run` passes `"aggregates"` for
@@ -881,7 +893,7 @@ def run_plan(
 
     Returns:
         The result as an Arrow table, with the plan's output names; with
-        `keep` on DuckDB, a `Resident` table.
+        `keep`, what `keep` says.
 
     Raises:
         ValueError: `engine` is unknown, the checker rejects the plan, or
@@ -1010,10 +1022,11 @@ def _run_plan(
     # engine's own.
     session = None if isinstance(engine, str) else engine
     extra: dict[str, Any] = {}
-    if unchecked is not None and _shape(written) == _shape(plan_json):
+    if unchecked is not None and (written == plan_json or _shape(written) == _shape(plan_json)):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
-        # has other nodes, so it runs with every check written instead.
+        # has other nodes, so it runs with every check written instead. The
+        # writer most often returns the plan as it is: then no parse.
         extra["unchecked"] = unchecked
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":
