@@ -44,10 +44,12 @@ _TESTS = r"python/tests"
 #: the root package and the packages it requires, so not float-bounds' (the
 #: `floats` job's), the regen scripts' under `python/` or the outside engine
 #: template's (`outside-engine.yml`). The root's `SubstraitCheckExamples`
-#: library lives under `docs/templates/engine/` and is one.
+#: library lives under `docs/templates/engine/` and is one. So is a file a
+#: Lean source embeds with `include_str` (`test_lean_reads_only_lean_inputs`).
 LEAN = (
     r"^(?!(float-bounds|python|docs/templates/engine/outside)/)"
-    r"(.*\.lean|(.*/)?(lakefile\.(lean|toml)|lake-manifest\.json|lean-toolchain))$"
+    r"(.*\.lean|(.*/)?(lakefile\.(lean|toml)|lake-manifest\.json|lean-toolchain)"
+    r"|tests/contracts/int_division\.json)$"
 )
 
 _LEAN_SETUP = r"^(\.github/actions/setup-lean/|python/scripts/lean/packages\.py$)"
@@ -67,12 +69,13 @@ AREAS: dict[str, str] = {
     # runs from: its tools and ledgers.
     "duckdb-replay": (
         rf"^({_SRC}/sql_lift/|engines/duckdb/replay/"
-        r"|python/tools/sverify_dev/(slt\.py|duckdb_replay\.py|replay_ledger\.py"
-        r"|duckdb_replay_shards\.json)$)"
+        r"|python/tools/sverify_dev/(slt|duckdb_replay|replay_ledger|lift|_git|generated)\.py$"
+        r"|engines/duckdb/src/sverify_duckdb/declared\.py$"
+        r"|python/tools/sverify_dev/duckdb_replay_shards\.json$)"
     ),
     "polars-replay": (
         r"^(engines/polars/(src|replay)/"
-        r"|python/tools/sverify_dev/(polars_tests|replay_ledger)\.py$)"
+        r"|python/tools/sverify_dev/(polars_tests|replay_ledger|_git|generated)\.py$)"
     ),
     "bench": r"^python/tools/sverify_dev/bench\.py$",
     # The areas only one job, or no job but `test (core)` and `test (duckdb)`,
@@ -89,9 +92,10 @@ AREAS: dict[str, str] = {
         r"^(engines/polars/(?!(src|Sverify)/|pyproject\.toml$|lake|lean-toolchain$)"
         r"|python/tools/sverify_dev/probe_polars\.py$)"
     ),
-    "notebooks": r"^docs/notebooks/",
+    # `poe test-notebooks` also runs the catalogue's notebook.
+    "notebooks": r"^(docs/notebooks/|catalogue/)",
     # sverify-dbt, a package of its own.
-    "dbt": r"^dbt/",
+    "dbt": r"^(dbt/|python/scripts/ci/dbt_replay_crashed\.py$)",
     # The pipeline template, which only the `template` job reads.
     "template": r"^docs/templates/(pipelines|orchestrators)/",
     "lean": LEAN,
@@ -129,7 +133,11 @@ AREAS: dict[str, str] = {
         r"|engines/[^/]+/(pyproject\.toml$|src/))"
     ),
     # The `sverify check` action and the pre-commit hook, and the CLI they run.
-    "action": r"^(distribution/github-action/|\.pre-commit-hooks\.yaml$|python/src/sverify/cli/)",
+    # The `action` job also checks the dbt example project.
+    "action": (
+        r"^(distribution/github-action/|\.pre-commit-hooks\.yaml$|python/src/sverify/cli/"
+        r"|dbt/examples/shop/)"
+    ),
     # The tour's dbt notebook runs in `dbt`, and a test there compares the dbt
     # guide's sample output with a check. sverify-dbt also reads sverify and
     # what the checker proves: the merge batch runs it on those.
@@ -176,7 +184,7 @@ _SETUP = ("lock", "ci", "ci-actions")
 #: Job flag -> the areas it reads. `floats` also reads the core modules
 #: float-bounds imports (`float_deps`).
 JOBS: dict[str, Reads | Skips] = {
-    "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust")),
+    "proofs": Reads(("lean", "lean-checks", "lean-setup", "trust", "ci")),
     "floats": Reads(("float-bounds", "float-bounds-build", "ci")),
     # The `test` matrix's engines.
     "polars": Skips(("spark", *_UNREAD)),
@@ -303,8 +311,11 @@ def runs(job: Reads | Skips, files: list[str], batch: bool) -> bool:
     return (job.batch and batch) or any(area_of(f, a) for f in files for a in job.areas)
 
 
-def pull_request(files: list[str], head_ref: str, root: Path = ROOT) -> dict[str, str]:
-    """The outputs for a pull request into main or a release branch."""
+def pull_request(
+    files: list[str], head_ref: str, root: Path = ROOT, base_ref: str = "main"
+) -> dict[str, str]:
+    """The outputs for a pull request into main or a release branch. A release
+    branch counts as main, so a pull request into one runs the batch's gates."""
     out: dict[str, bool | str] = {"ledger": False, "upstack": False}
     code = any(
         not (area_of(f, "docs") or area_of(f, "ledger"))
@@ -316,7 +327,7 @@ def pull_request(files: list[str], head_ref: str, root: Path = ROOT) -> dict[str
     out["code"] = code
     if not code:
         out["ledger"] = any(area_of(f, "ledger") for f in files)
-    batch = head_ref.startswith("batch/")
+    batch = head_ref.startswith("batch/") or base_ref.startswith("release/")
     out["batch"] = batch
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}
     deps = float_deps(root)
@@ -342,7 +353,7 @@ def outputs(
             f"Base is {base_ref}: static only until the pull request targets main.", file=sys.stderr
         )
         return base | {"code": "false", "floats": "false", "upstack": "true"}
-    return pull_request(files, head_ref)
+    return pull_request(files, head_ref, base_ref=base_ref)
 
 
 def cache_inputs(files: Iterable[str]) -> list[str]:

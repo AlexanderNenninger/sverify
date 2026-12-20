@@ -553,3 +553,42 @@ def test_a_count_beside_a_distinct_sum_of_one_column_runs(spark):
     con.create("t", pa.schema([("x", pa.int64())]), [(1,), (1,), (2,)])
     plan = written_plan(substrait_json(con, "SELECT COUNT(x) AS c, SUM(DISTINCT x) AS s FROM t"))
     assert run_plan(con, plan, spark).to_pylist() == [{"c": 3, "s": 3}]
+
+
+@pytest.mark.parametrize("desc", [False, True], ids=["asc", "desc"])
+def test_a_running_first_value_over_tied_keys_is_the_reference(spark, desc):
+    """Spark too gives Lean's rows for FIRST_VALUE over a running RANGE frame
+    written over ROWS with the ordinal (#4492 Y19, ruling 476), over rows
+    whose order the plan holds (VALUES)."""
+    import copy
+
+    from sverify.ibis_substrait import to_substrait_json
+    from test_sql import RANGE_TIES, range_first
+
+    plan = inline_tables(
+        json.loads(to_substrait_json(range_first(desc))),
+        {"t": [list(r) for r in RANGE_TIES]},
+    )
+    got = sorted(tuple(r) for r in spark.sql(to_sql(plan, SPARK, rows="sequence")).collect())
+    assert got == sorted(tuple(r) for r in lean_values(json.dumps(copy.deepcopy(plan))))
+
+
+def test_a_range_string_agg_beside_an_inner_order_is_refused_on_spark():
+    """Spark's window `string_agg` joins its frame's rows in the frame's
+    order, the sort keys alone for a RANGE frame: beside ROW_NUMBER and LAG,
+    which order the ties by an inner number, it is refused (ruling 476 B).
+    Alone, it is the node's one arrangement; DuckDB orders its inputs itself."""
+    import ibis
+
+    from sverify.ibis_substrait import to_substrait_json
+
+    t = ibis.table({"g": "int64", "k": "int64", "s": "string", "v": "int64"}, name="t")
+    by_k = ibis.window(group_by=t.g, order_by=t.k)
+    w = ibis.range_window(preceding=None, following=0, group_by=t.g, order_by=t.k)
+    joined = t.s.group_concat(",").over(w)
+    beside = t.select(rn=ibis.row_number().over(by_k), lg=t.v.lag().over(by_k), sa=joined)
+    plan = json.loads(to_substrait_json(beside))
+    with pytest.raises(Unsupported, match="string_agg over a RANGE frame .* on Spark"):
+        to_sql(plan, SPARK, rows="multiset")
+    assert "ORDER BY" in to_sql(plan, DUCKDB, rows="multiset").split("string_agg(")[1][:80]
+    to_sql(json.loads(to_substrait_json(t.select(sa=joined))), SPARK, rows="multiset")

@@ -176,6 +176,12 @@ class Surface:
             case (Spark's profile sets `spark.sql.caseSensitive`). SQLGlot
             resolves them case-insensitively, so a name that matches an
             input or an alias only in another case is refused (C2).
+        range_offset_widens: Whether a RANGE frame's integer offset that the
+            ORDER BY key's type cannot hold widens the bound's arithmetic to
+            the offset's own type, as DuckDB types the literal: INTEGER,
+            BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
+            offset is refused: Spark raises casting it to the key's type
+            (spark-range-offset-cast).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -232,6 +238,7 @@ class Surface:
     coerces: Callable[[Any, Any], bool] | None = None
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
+    range_offset_widens: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None

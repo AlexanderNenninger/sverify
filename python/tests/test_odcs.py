@@ -75,7 +75,7 @@ def paid_node(**kwargs):
             _.status.isin(["paid", "open"]),
             sv.max_rows(10_000),
             sv.unique("customer", "status", "id"),
-            "amount + id > 0",
+            "amount > 10 OR id IS NULL",
         ],
         **kwargs,
     )
@@ -125,7 +125,7 @@ def test_export_validates_and_maps_the_contract():
     kinds = {r.get("metric") or r["type"]: r for r in obj["quality"]}
     assert kinds["rowCount"]["mustBeLessOrEqualTo"] == 10_000
     assert kinds["duplicateValues"]["arguments"] == {"properties": ["customer", "status", "id"]}
-    assert "amount + id > 0" in kinds["sql"]["query"]
+    assert "amount > 10 OR id IS NULL" in kinds["sql"]["query"]
     top = status(doc)
     assert top["node"] == "paid" and top["proved"] is True and len(top["plan"]) == 64
 
