@@ -250,3 +250,39 @@ def test_a_postcondition_on_a_parameter_and_a_bound_key_are_refused(con):
         sv.verify(expr, ensures=[_.y > p])
     with pytest.raises(ValueError, match=re.escape("is bound at verify (params=)")):
         sv.verify(expr, params={p: 1}, requires={p: [_ > 0]})
+
+
+# #4502 Z8: two runs on one connection, each binding its own parameter, read
+# their own values. Each run waits inside its binding for the other: without a
+# lock on the connection's binding, the second run's row replaces the first's
+# before the first reads it.
+def test_concurrent_runs_on_one_connection_read_their_own_parameters(con, monkeypatch):
+    import contextlib
+    import threading
+
+    from sverify import report as report_module
+
+    t = con.table("t")
+    p = param("int64")
+    report = sv.verify(t.filter(t.x > p).select("id"), requires={"t": [sv.unique("id")]})
+    meet = threading.Barrier(2)
+    real = report_module.Report._run_rows
+
+    def waits(self, *args, **kwargs):
+        # Broken when the other run waits for this one's binding to end.
+        with contextlib.suppress(threading.BrokenBarrierError):
+            meet.wait(timeout=0.5)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(report_module.Report, "_run_rows", waits)
+    got: dict[int, list[int]] = {}
+
+    def run(value: int) -> None:
+        got[value] = sorted(report.run(con, params={p: value}).column("id").to_pylist())
+
+    threads = [threading.Thread(target=run, args=(v,)) for v in (0, 4)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert got == {0: [1, 2], 4: [2]}

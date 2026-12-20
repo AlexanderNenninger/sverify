@@ -1157,6 +1157,19 @@ def decimalAvgsOf (g : Nat) (ms : List Measure) (qs : List Expr) (m : List Nat) 
     | none => sm
   return (written, emit)
 
+/-- An empty `VALUES`'s schema where the parser recorded none, a filter a
+rewrite ruled out (`Rel.rule`, #4260): the kinds `hint` gives its columns, the
+kinds the relation it replaced had, where it gives every one. Otherwise the
+recorded schema, or the placeholder. A wrong guess is caught where the plan is
+read back (`Write.readsBack`). -/
+def valuesSchema (schemas : Schemas) (hint : List WKind) (n : Nat) (rows : Relation) : Json :=
+  let s := schemas (Parse.valuesKey n rows) n
+  if rows.isEmpty && hint.length == n && !hint.contains .other && s == placeholderSchema n then
+    obj [("names", Json.arr ((List.range n).map fun i => toJson s!"c{i}").toArray),
+         ("struct", obj [("types", Json.arr (hint.map (kindType ·.toKind)).toArray),
+                         ("nullability", "NULLABILITY_REQUIRED")])]
+  else s
+
 /-- Write a relation; `emit` is an output mapping to put on its `RelCommon`.
 Gives its column kinds (`relKinds`) too, so each node's kinds are computed
 once, from its inputs', and not again at every node above it (#2904). -/
@@ -1185,22 +1198,22 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
   | r@(.read t), out => (withCommon "read" [
       ("baseSchema", schemas t (cat t).arity),
       ("namedTable", obj [("names", toJson (t.splitOn "."))])] out, kindsOver schemas cat r [] [])
-  | r@(.values n rows), out =>
+  | .values n rows, out =>
     -- The parsed `baseSchema`, and literals of its types: DataFusion checks
     -- the rows against the schema.
-    let s := schemas (Parse.valuesKey n rows) n
+    let s := valuesSchema schemas hint n rows
     let tys := (s.getObjVal? "struct" >>= (·.getObjValAs? (Array Json) "types")).toOption.getD #[]
     (withCommon "read" [
       ("baseSchema", s),
       ("virtualTable", obj [("expressions", Json.arr (rows.map fun row =>
         obj [("fields", Json.arr (row.zipIdx.map fun (v, i) =>
           valuesLit (tys.getD i i64Type) v).toArray)]).toArray)])] out,
-      kindsOver schemas cat r [] [])
+      (Parse.schemaKinds s).map .ofKind)
   | .filter r c, out =>
-    let (j, ks) := writeRelKinds schemas cat [] r none
+    let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "filter" [("input", j), ("condition", writeExpr ks .bool c)] out, ks)
   | .project r es, out =>
-    let (j, ks) := writeRelKinds schemas cat [] r none
+    let (j, ks) := writeRelKinds schemas cat (hint.take (r.arity cat)) r none
     let pks := projKinds schemas cat r ks es
     (withCommon "project" [
       ("input", j),
@@ -1208,12 +1221,12 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
         writeExpr ks (if k == .other then hint.getD (ks.length + i) .other else k) e).toArray)] out,
       ks ++ pks)
   | .cross a b, out =>
-    let (ja, ka) := writeRelKinds schemas cat [] a none
-    let (jb, kb) := writeRelKinds schemas cat [] b none
+    let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
+    let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "cross" [("left", ja), ("right", jb)] out, ka ++ kb)
   | .join a b ty on, out =>
-    let (ja, ka) := writeRelKinds schemas cat [] a none
-    let (jb, kb) := writeRelKinds schemas cat [] b none
+    let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
+    let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
       ("expression", writeExpr (ka ++ kb) .bool on),
@@ -1222,34 +1235,35 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
   -- The current encoding, `offsetExpr`/`countExpr`: DataFusion's protobuf no
   -- longer has the deprecated `offset`/`count`.
   | .fetch r off cnt, out =>
-    let (j, ks) := writeRelKinds schemas cat [] r none
+    let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "fetch" ([
       ("input", j),
       ("offsetExpr", obj [("literal", writeValue (.int off))])] ++
       (cnt.map fun c => [("countExpr", obj [("literal", writeValue (.int c))])]).getD []) out, ks)
   -- A branch's bare `NULL`s take the other branch's column kinds: a FULL
-  -- JOIN's padding (#96). Each branch's kinds are needed before the other is
-  -- written, so they come from `relKinds`.
+  -- JOIN's padding (#96), and so does an empty `VALUES` the parser left no
+  -- schema for, a filter a rewrite ruled out (#4260). Each branch's kinds are
+  -- needed before the other is written, so they come from `relKinds`. The
+  -- parser takes the union's kinds from its first input, as written.
   | .unionAll a b, out =>
-    let ka := relKinds schemas cat a
+    let (ja, ka) := writeRelKinds schemas cat (relKinds schemas cat b) a none
     (withCommon "set" [
-      ("inputs", Json.arr #[(writeRelKinds schemas cat (relKinds schemas cat b) a none).1,
-        (writeRelKinds schemas cat ka b none).1]),
+      ("inputs", Json.arr #[ja, (writeRelKinds schemas cat ka b none).1]),
       ("op", "SET_OP_UNION_ALL")] out, ka)
   | .semi a b anti on, out =>
-    let (ja, ka) := writeRelKinds schemas cat [] a none
+    let (ja, ka) := writeRelKinds schemas cat hint a none
     let (jb, kb) := writeRelKinds schemas cat [] b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
       ("expression", writeExpr (ka ++ kb) .bool on),
       ("type", if anti then "JOIN_TYPE_LEFT_ANTI" else "JOIN_TYPE_LEFT_SEMI")] out, ka)
   | .orderBy r keys, out =>
-    let (j, ks) := writeRelKinds schemas cat [] r none
+    let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "sort" [("input", j), ("sorts", Json.arr (keys.map (writeSortKey ks)).toArray)] out,
       ks)
   -- Grouping by every column, with no measures.
   | .distinct r, out =>
-    let (j, ks) := writeRelKinds schemas cat [] r none
+    let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "aggregate" [
       ("input", j),
       ("groupingExpressions", Json.arr ((List.range ks.length).map fun i =>
@@ -1266,7 +1280,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("detail", obj [("@type", "type.googleapis.com/sverify.Unnest"), ("column", toJson c)])] out,
       kindsOver schemas cat r ks [])
   | r@(.window r' part sort fns), out =>
-    let (j, ks) := writeRelKinds schemas cat [] r' none
+    let (j, ks) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
     (withCommon "project" [
       ("input", j),
       ("expressions", Json.arr (fns.map (writeWindow ks part sort)).toArray)] out,
@@ -1313,6 +1327,19 @@ def planSchemas (p : Parse.Plan) : Schemas where
     | some (_, s) => s
     | none => placeholderSchema n
   declaresProjects := p.tables.any (·.1.startsWith "$project ")
+
+/-- `root` in the writer's JSON, where the parser reads it back as `root`
+(#4260). The writer guesses the kinds of what the parser never saw, such as an
+empty `VALUES` a rewrite left (`valuesSchema`), and the parser types each
+function by its arguments' kinds, so a wrong guess would change what the plan
+computes: a double `SUM` read back as an integer one. A plan the checker built
+rather than parsed (a rewrite, a plan to run) is written through this. -/
+def writeReadBack (schemas : Schemas) (cat : Catalog) (root : Rel) (names : List String) :
+    Option Json :=
+  let j := writePlan schemas cat root names
+  match Parse.parsePlan j.compress with
+  | .ok p => if p.root == root then some j else none
+  | .error _ => none
 
 /-- Does writing `p.root` and parsing it back give the same plan? -/
 def roundtrips (p : Parse.Plan) : Bool :=

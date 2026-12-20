@@ -28,11 +28,22 @@ def test_every_wheel_test_runs_on_a_stamped_checkout():
     49201130280's `test-pythons`)."""
     testing = {}
     for name, job in _jobs().items():
-        runs = [step.get("run", "") for step in job.get("steps", [])]
+        steps = job.get("steps", [])
+        runs = [step.get("run", "") for step in steps]
         tests = [i for i, run in enumerate(runs) if "wheel_tests.sh --wheel" in run]
         if tests:
             stamps = [i for i, run in enumerate(runs) if STAMP in run]
             testing[name] = bool(stamps) and min(stamps) < min(tests)
+            if stamps:
+                # The stamp is live: the nightly's version reaches it, and it
+                # runs when there is one (`if:`, or a shell test of `$VERSION`).
+                step = steps[min(stamps)]
+                nightly = "${{ needs.nightly.outputs.version }}"
+                gated = (
+                    step.get("if") == "needs.nightly.outputs.version"
+                    or '[ -n "$VERSION" ]' in step["run"]
+                )
+                testing[name] &= step.get("env", {}).get("VERSION") == nightly and gated
             needs = job.get("needs", [])
             assert "nightly" in ([needs] if isinstance(needs, str) else needs), name
     assert testing and all(testing.values()), testing

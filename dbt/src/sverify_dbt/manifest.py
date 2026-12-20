@@ -117,6 +117,9 @@ class Test:
     error_if: str = "!= 0"
     warn_if: str = "!= 0"
     fail_calc: str = "count(*)"
+    store_failures: bool = False
+    """The test writes its failing rows to a table: dbt only refreshes it
+    when it runs the test."""
     dialect: str = "duckdb"
     """The SQL its arguments are written in (`expression`, `where`): the
     adapter's."""
@@ -312,7 +315,9 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             columns=columns,
             catalog=catalog.get(uid),
             source_name=n.get("source_name"),
-            external=kind == "source" and bool((n.get("meta") or {}).get("external_location")),
+            # dbt-duckdb reads the location from `meta` and from `config`, which wins (Q52).
+            external=kind == "source"
+            and bool(((n.get("meta") or {}) | config).get("external_location")),
             path=n.get("original_file_path"),
             compiled_code=n.get("compiled_code"),
             language=n.get("language") or "sql",
@@ -368,6 +373,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             error_if=config.get("error_if") or "!= 0",
             warn_if=config.get("warn_if") or "!= 0",
             fail_calc=config.get("fail_calc") or "count(*)",
+            store_failures=bool(config.get("store_failures"))
+            or config.get("store_failures_as") in ("table", "view"),
             dialect=adapter,
             macro=_dispatched(next((m for m in macros if m.endswith(suffix)), ""), overrides)
             if meta_
@@ -406,12 +413,25 @@ def resolve(text: str, among: list[str], relations: dict[str, Relation]) -> str 
             if r and r.resource_type == "source" and (r.source_name, r.name) == m.groups():
                 return uid
         return None
-    m = re.search(r"ref\(\s*(?:['\"][^'\"]+['\"]\s*,\s*)?['\"]([^'\"]+)['\"]", text)
+    m = re.search(
+        r"ref\(\s*(?:['\"]([^'\"]+)['\"]\s*,\s*)?['\"]([^'\"]+)['\"]"
+        r"(?:\s*,\s*(?:v|version)\s*=\s*['\"]?([\w.]+)['\"]?)?",
+        text,
+    )
     if m:
-        for uid in among:
-            r = relations.get(uid)
-            if r and r.resource_type != "source" and r.name == m[1]:
-                return uid
+        package, name, version = m.groups()
+        found = [
+            uid
+            for uid in among
+            if (r := relations.get(uid))
+            and r.resource_type != "source"
+            and r.name == name
+            # The unique id is `model.<package>.<name>[.v<version>]` (Q54).
+            and (package is None or uid.split(".")[1] == package)
+            and (version is None or str(r.version) == version)
+        ]
+        # Several relations of that name and nothing to tell them apart: not this one.
+        return found[0] if len(found) == 1 else None
     return None
 
 

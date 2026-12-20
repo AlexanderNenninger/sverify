@@ -59,7 +59,7 @@ lake = { ref = "env:LAKE_*", writes = ["s3://lake/marts/"] }
     )
     r = Resolver.from_config(tmp_path / "pyproject.toml")
     assert r.value("eurostat") == VALUE
-    assert r.scope("lake") == ((), ("s3://lake/marts/",))
+    assert r.scope("lake") == (None, ("s3://lake/marts/",))
     monkeypatch.setenv("SVERIFY_SECRETS", str(tmp_path / "pyproject.toml"))
     set_resolver(None)
     assert Secret("eurostat").value() == VALUE
@@ -505,8 +505,9 @@ def test_names_and_defaults_are_checked_when_the_resolver_is_built():
     with pytest.raises(ValueError, match="names.lake: a table names its reference as `ref`"):
         Resolver(names={"lake": {"writes": ["s3://lake/"]}})
     r = Resolver(names={"lake": {"ref": "env:SV_LAKE", "reads": ["s3://a/"]}})
-    assert r.scope("lake") == (("s3://a/",), ())
-    assert r.scope("other") == ((), ())
+    # An omitted scope is unknown (None), an empty one allows nothing (#4275).
+    assert r.scope("lake") == (("s3://a/",), None)
+    assert r.scope("other") == (None, None)
     assert repr(r) == "Resolver(names=['lake'], default='env')"
 
 
@@ -516,6 +517,8 @@ def test_names_and_defaults_are_checked_when_the_resolver_is_built():
         ({"adress": "http://x"}, r"\[secrets.bao\]: .*unexpected keyword argument 'adress'"),
         ({"auth": "magic"}, "auth is 'token' or 'jwt', got 'magic'"),
         ({"auth": "jwt"}, "auth='jwt' needs a role"),
+        # #4733: an unsupported KV version is refused, not read as version 1.
+        ({"kv_version": 3}, "kv_version is 1 or 2, got 3"),
     ],
 )
 def test_a_backends_configuration_error_keeps_its_message(options, error):
@@ -523,6 +526,22 @@ def test_a_backends_configuration_error_keeps_its_message(options, error):
     with pytest.raises(SecretError, match=error) as e:
         Resolver(backends={"bao": options}).value("bao:kv/lake#key")
     assert e.value.__context__ is None and e.value.__cause__ is None
+
+
+@pytest.mark.parametrize("scheme", ["env", "file"])
+def test_a_backend_without_options_refuses_them(scheme):
+    """#4733: `env` and `file` take no options, so one is refused, not dropped."""
+    refused = rf"\[secrets.{scheme}\]: takes no options, got \['typo'\]"
+    with pytest.raises(SecretError, match=refused):
+        Resolver(backends={scheme: {"typo": 1}}).value(f"{scheme}:SV_NONE")
+
+
+def test_a_scope_given_as_one_string_is_refused():
+    """#4733: a scope is a list of prefixes; one string would be its letters."""
+    with pytest.raises(ValueError, match=r"names\.lake: reads is a list of prefixes"):
+        Resolver(names={"lake": {"ref": "env:SV_LAKE", "reads": "s3://b/p"}})
+    with pytest.raises(ValueError, match=r"Storage\(writes=\) is a list of prefixes"):
+        Storage({}, writes="s3://b/p")
 
 
 def test_a_bare_name_reads_the_default_backend():
@@ -937,3 +956,19 @@ def test_a_custom_sink_declares_a_storage_and_the_old_attribute_raises():
     old = SimpleNamespace(name="old", uri="s3://lake/marts/old", storage_options=lake)
     with pytest.raises(TypeError, match="credentials="):
         uses(old, "write")
+
+
+def test_an_empty_scope_allows_nothing_in_toml_as_in_python(tmp_path):
+    """`writes = []` in the configuration means what `Storage(writes=[])` does:
+    the credential may write nowhere (#4275)."""
+    from sverify.io import Sink
+    from sverify.io._credentials import uses
+
+    config = tmp_path / "secrets.toml"
+    config.write_text('[names]\nlake = { ref = "env:LAKE", writes = [] }\n')
+    set_resolver(Resolver.from_config(config))
+    where = "s3://lake/marts/paid"
+    configured = Sink("paid", location=where, credentials=Storage(credentials="lake"))
+    given = Sink("paid", location=where, credentials=Storage(credentials="lake", writes=[]))
+    assert [u.in_scope for u in uses(configured, "write")] == [False]
+    assert [u.in_scope for u in uses(given, "write")] == [False]
