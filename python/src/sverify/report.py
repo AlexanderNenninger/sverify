@@ -1218,8 +1218,6 @@ class Report:
             print(report.to_sql("snowflake"))
             ```
         """
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
 
         internal = self._plan("write as SQL")
         if types := self._param_types():
@@ -1228,16 +1226,11 @@ class Report:
                 f"the plan reads {shown} unbound, and to_sql writes no parameters yet: "
                 "bind it at verify (params=) to write its value"
             )
-        d, finite = self._sql_route(dialect)
         # The SQL runs on data nothing here checks, so it is the plan as
         # written: the rewrite rests on the preconditions (ruling 150, C1).
         plan = self._plan_to_run("translated", checked=optimize, engine="to_sql")
-        # The checker wrote the plan with its sorts stated; a dialect that takes the
-        # engine plan gets the shims where its table opens one (#2902).
-        written = writer_plan(plan, d, stated=True)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
-        if self._context is not None:
-            sql = self._bind_context(sql, d)
+        # The checker wrote the plan with its sorts stated.
+        sql = self._written(plan, dialect, stated=True)
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1245,6 +1238,22 @@ class Report:
         # checks for this SQL: it says so first (ruling 322).
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
+
+    def _written(self, plan: str, dialect: Any, *, stated: bool) -> str:
+        """`plan`, this report's plan or one that runs it (a node's), as SQL
+        in `dialect` by the report's route: the engine's own doubles where
+        the route keeps them (`finite`), windows without a row-order
+        tiebreak where the report is tie-free, and the context bound where
+        the plan reads it. A dialect that takes the engine plan gets the
+        shims where its table opens one (#2902); `stated`: the plan states
+        its sorts."""
+        from sverify.engine import writer_plan
+        from sverify.sql import to_sql
+
+        d, finite = self._sql_route(dialect)
+        written = writer_plan(plan, d, stated=stated)
+        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
         """`sql`, which reads the context source `sverify_context` (D80), with
