@@ -31,6 +31,7 @@ import Sverify.Analysis.IncrementalFloat
 import Sverify.Analysis.IncrementalMinMax
 import Sverify.Analysis.IncrementalSemi
 import Sverify.Analysis.Infer
+import Sverify.Analysis.Inline
 import Sverify.Analysis.Keys
 import Sverify.Analysis.Knowledge
 import Sverify.Analysis.Lipschitz

@@ -137,9 +137,9 @@ def test_a_check_with_no_engine_named_runs_the_proved_plan(monkeypatch):
     runs: list[str] = []
     real = report_module._run_conditions
 
-    def spy(con, table, conds, engine):
+    def spy(con, table, conds, engine, *rest):
         runs.append(engine)
-        return real(con, table, conds, engine)
+        return real(con, table, conds, engine, *rest)
 
     monkeypatch.setattr(report_module, "_run_conditions", spy)
 
@@ -160,9 +160,9 @@ def test_a_table_of_the_callers_own_backend_is_checked_by_ibis(monkeypatch):
     runs: list[str] = []
     real = report_module._run_conditions
 
-    def spy(con, table, conds, engine):
+    def spy(con, table, conds, engine, *rest):
         runs.append(engine)
-        return real(con, table, conds, engine)
+        return real(con, table, conds, engine, *rest)
 
     monkeypatch.setattr(report_module, "_run_conditions", spy)
 
@@ -320,3 +320,85 @@ def test_a_report_read_back_names_the_same_ranges():
         assert len(lines) == 1, r.routes["polars"].warnings
         assert "x >= 0" in lines[0] and "x < 1000" in lines[0], lines[0]
         assert "max_rows" not in lines[0]
+
+
+AB = ibis.table({"a": "int64", "b": "int64"}, name="ab")
+
+
+def _ab(**columns: list[int]):
+    con = connect()
+    put_table(con, "ab", pa.table(columns))
+    return con
+
+
+def test_a_positional_condition_reads_the_column_it_was_proved_about():
+    """#4325 M3: `q[0]` was `a` when verified; a batch with its columns in
+    another order is checked on `a` all the same."""
+    first = lambda q: q[0] > 0  # noqa: E731 - a function condition, as users write one
+    report = sv.verify(AB.select("a", "b"), requires={"ab": [first]}, ensures=[_.a > 0])
+    assert report.verdict == sv.Verdict.PROVED
+    assert report.run(_ab(b=[-1], a=[1])).to_pylist() == [{"a": 1, "b": -1}]
+    with pytest.raises(PreconditionError, match="refused before the run"):
+        report.check_inputs(_ab(b=[1], a=[-1]))
+
+
+def test_a_function_condition_is_the_one_verify_read():
+    """#4325 M4: the check states the condition as verify read it, whatever
+    the state the function captured holds later."""
+    low = {"a": 0}
+
+    def above(q):
+        return q.a > low["a"]
+
+    report = sv.verify(AB.select("a", "b"), requires={"ab": [above]}, ensures=[_.a > 0])
+    assert report.verdict == sv.Verdict.PROVED
+    low["a"] = -100
+    with pytest.raises(PreconditionError, match="violate above: refused before the run"):
+        report.check_inputs(_ab(a=[-1], b=[1]))
+
+
+def test_a_report_read_back_from_json_checks_no_inputs():
+    """#4268: a report read back from JSON keeps no plan or conditions, so it
+    refuses to check inputs, as it refuses to run, rather than pass them."""
+    report = sv.verify("SELECT x FROM t", tables={"t": {"x": "BIGINT"}}, requires=["x > 0"])
+    with pytest.raises(ValueError, match="no plan to check its inputs against"):
+        sv.Report.from_json(report.to_json()).check_inputs(_con([-1]))
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb"])
+@pytest.mark.parametrize(
+    ("cond", "accepts"),
+    [(_.x % 2 != 1, [2]), ("x % 2 <> 1", [2, -3])],
+    ids=["ibis", "sql"],
+)
+def test_a_requirement_is_checked_as_verify_read_it(cond, accepts, engine):
+    """#4623: `-3 % 2` is 1 under Polars and -1 under the portable semantics.
+    `verify(semantics="polars")` reads an Ibis condition under Polars's, so
+    its check refuses `x = -3`, and a SQL text (DuckDB's SQL) under the
+    portable one, so its check takes it. On DuckDB, whose `%` truncates, the
+    plan is lowered to Polars's modulo, not run as DuckDB's."""
+    pytest.importorskip("polars")
+    report = sv.verify(T.select("x"), requires={"t": [cond]}, semantics="polars")
+    report.check_inputs(_con(accepts), engine)
+    rejected = [x for x in (-3,) if x not in accepts] + [1]
+    with pytest.raises(PreconditionError, match=rf"{len(rejected)} row\(s\) of t violate"):
+        report.check_inputs(_con(rejected), engine)
+
+
+@pytest.mark.parametrize("check_engine", [None, "duckdb"])
+def test_a_transforms_requirement_is_checked_as_verify_read_it(check_engine):
+    """#4623: a transform under Polars's semantics checks its input's
+    requirement under Polars's, as its proof read it, on whichever engine
+    checks it."""
+    pytest.importorskip("polars")
+
+    @sv.transform(requires=[_.x % 2 != 1], semantics="polars", check_engine=check_engine)
+    def keep(t):
+        return t.select("x")
+
+    con = sv.connect("polars")
+    con.put("t", pa.table({"x": pa.array([2], pa.int64())}))
+    keep(con.table("t"))
+    con.put("t", pa.table({"x": pa.array([-3], pa.int64())}))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        keep(con.table("t"))

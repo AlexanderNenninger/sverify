@@ -10,6 +10,8 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import math
 import re
@@ -1189,6 +1191,10 @@ class Postcondition:
     """With `_profile_open`, why in words: the options the profile pins to a
     value other than the portable profile's, which the proof does not cover yet, and
     those it leaves open (#3175)."""
+    _raises: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    """Unproved because evaluating the condition itself may raise on a row the
+    preconditions allow, as "overflow in `(x + 1)`" (#4469): a proved
+    postcondition is TRUE and raises on no row."""
     ties: bool = False
     """Unproved only because rows may tie: the checker proves it where every
     window orders its rows totally (`Report.ties` names where they
@@ -1213,6 +1219,8 @@ class Postcondition:
         * `"always_false"`: it is FALSE on every row.
         * `"may_be_false"`: it may be FALSE on some rows (and maybe NULL).
         * `"may_be_null"`: it may be NULL on some rows, and is never FALSE.
+        * `"may_raise"`: evaluating it may raise on a row the preconditions
+          allow (an overflow, a division by zero), so it is no value there.
         * `"not_proved_kind"`: a condition sverify checks on data only
           (`references`, `rows_per`, `arrives_within`).
         * `"profile_open"`: it holds under the portable semantics, and the
@@ -1224,6 +1232,8 @@ class Postcondition:
         """
         if self.proved:
             return "lenses" if self.ignores else None
+        if self._raises:
+            return "may_raise"
         if self._open_measure is not None:
             return "open_measure"
         if self._profile_open:
@@ -1255,6 +1265,12 @@ class Postcondition:
         """Why it is not proved, in words: what the checker found the condition may
         be on a row that meets the preconditions, and, where it may be NULL,
         how to rule that out."""
+        if self._raises:
+            return (
+                f"evaluating it may raise on a row the preconditions allow: "
+                f"{'; '.join(self._raises)}. A bound on the columns it reads, or the "
+                "same statement without that operation, proves it"
+            )
         if self._open_measure is not None:
             return self._open_measure
         # Before `detail`: the reference proves it, so what the analysis found
@@ -1461,8 +1477,10 @@ class _Same:
 
 def condition_key(cond: Condition) -> Hashable:
     """What a condition states, to match conditions and key memos by: its
-    text where the text is the condition (SQL, an inferred bound, a table
-    condition, a plan), an Ibis expression or deferred by its structure, and
+    text where the text is the condition (SQL, an inferred bound, a plan), a
+    table condition by its fields (`unique("a, b")` of one column is not
+    `unique("a", "b")`, though both are labelled `unique(a, b)`), an Ibis
+    expression or deferred by its structure, and
     any other condition by its identity. Never by `label` alone: every lambda
     is labelled `<lambda>`, and the closures of one factory share a name
     (#3087)."""
@@ -1471,7 +1489,7 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, PlannedCondition):
         return ("plan", cond.plan)
     if isinstance(cond, TableCondition | Lenses):
-        return ("table", type(cond).__name__, label(cond))
+        return ("table", repr(cond))
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
@@ -1553,6 +1571,46 @@ def show_duration(d: timedelta) -> str:
         if us and us % n == 0:
             return f"{us // n}{unit}"
     return f"{us / 1_000_000:g}s"
+
+
+@dataclass(frozen=True, eq=False)
+class Frozen:
+    """A function condition as `verify` read it (#4325): its value over the
+    input schema the plan was verified for. A later check of a report states
+    the condition that was proved, whatever the function would read by then
+    (state it captured, a module it reads), and names columns, never
+    positions. Its label is the function's."""
+
+    fn: Callable[[ir.Table], Any]
+    """The function as `requires` gave it."""
+    expr: ir.BooleanValue
+    """Its value over `rel`."""
+    rel: ops.Relation
+    """The unbound table, of the verified schema, `expr` reads."""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "__name__", label(self.fn))
+
+    def __call__(self, table: ir.Table) -> ir.BooleanValue:
+        return self.expr.op().replace({self.rel: table.op()}).to_expr()  # pyrefly: ignore[missing-attribute]
+
+
+def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
+    """`cond` as a `Frozen` over a table `name` of `schema` where it is a
+    function (or a method, or a `functools.partial`), so a later check reads
+    what `verify` proved; any other condition as it is. A function that
+    raises over the schema stays as it is: verify reports it."""
+    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
+    if schema is None or not (plain or isinstance(cond, functools.partial)):
+        return cond
+    rel = ibis.table(schema, name=name)
+    try:
+        expr = cond(rel)  # pyrefly: ignore[not-callable]
+    except Exception:  # noqa: BLE001 - verify reports the condition's own error
+        return cond
+    if not isinstance(expr, ir.BooleanValue):
+        return cond
+    return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:
