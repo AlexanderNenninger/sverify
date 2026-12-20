@@ -11,6 +11,8 @@ from ibis import _
 
 import sverify as sv
 from _pipelines import bound_orders
+from sverify import contracts
+from sverify.conditions import Postcondition
 from sverify.errors import PostconditionError, PreconditionError, VerificationError
 from sverify.report import OVERFLOW_HINT, ColumnFacts, violations
 from sverify_dev.examples import customers, orders
@@ -562,3 +564,70 @@ def test_a_stacked_transform_keeps_and_proves_its_own_contract() -> None:
     assert [str(c) for c in f.ensures] == ["(_.x >= 5)"]
     with pytest.raises(VerificationError):
         f(ibis.table({"x": "int64"}, name="t"))
+
+
+#: One BIGINT the preconditions pin to its largest value.
+_AT_MAX = ["x = 9223372036854775807"]
+
+
+def _ensure(ensure: str, requires: list[str], **kw) -> Postcondition:
+    (c,) = sv.verify(
+        "SELECT x, y FROM t",
+        tables={"t": {"x": "BIGINT NOT NULL", "y": "BIGINT NOT NULL"}},
+        requires=requires,
+        ensures=[ensure],
+        **kw,
+    ).ensures
+    return c
+
+
+@pytest.mark.parametrize("ensure", ["x + 1 > 0", "x * 2 > 0"])
+def test_a_postcondition_that_overflows_is_not_proved(ensure):
+    """On the one row `x = 2**63 - 1` allows, `x + 1` and `x * 2` overflow: the
+    condition has no value there, so it is not proved, though it is TRUE in
+    the integers (#4469, ruling 475). The reason names the operation."""
+    c = _ensure(ensure, _AT_MAX)
+    assert (c.proved, c.reason) == (False, "may_raise")
+    assert "overflow in `(x " in c.why
+    # Neither another order of ties nor the engines' doubles would prove it.
+    assert not c.ties and not c.robust
+
+
+def test_a_bounded_postcondition_with_arithmetic_stays_proved():
+    assert _ensure("x + 1 > 0", ["x >= 0", "x <= 100"]).proved
+
+
+def test_a_postcondition_dividing_by_a_column_that_may_be_zero_is_not_proved():
+    c = _ensure("x / y >= 0", ["x >= 0", "y >= 0", "y <= 10"])
+    assert (c.proved, c.reason) == (False, "may_raise")
+    assert _ensure("x / y >= 0", ["x >= 0", "y >= 1", "y <= 10"]).proved
+
+
+def test_an_overflow_to_infinity_is_a_value_under_duckdb():
+    """DuckDB's lens reads a double's overflow to ±inf as the value (ruling 475
+    K2): `d * 2 >= 0` stays proved there, and not under the portable semantics,
+    where it raises."""
+
+    def check(semantics: str) -> Postcondition:
+        (c,) = sv.verify(
+            "SELECT d FROM t",
+            tables={"t": {"d": "DOUBLE NOT NULL"}},
+            requires=["d >= 0", "d <= 1.7976931348623157e308"],
+            ensures=["d * 2 >= 0"],
+            semantics=semantics,
+        ).ensures
+        return c
+
+    assert check("duckdb").proved
+    assert check("portable").reason == "may_raise"
+
+
+def test_an_overflowing_predicate_discharges_no_precondition():
+    """Metadata that pins `x` to its largest value proves no precondition
+    whose own arithmetic overflows there (`_prove_from`, ruling 475 K4)."""
+    t = ibis.table({"x": "int64"}, name="orders")
+    contracts._proved_from.clear()
+    assert contracts._prove_from(t, ["x IS NOT NULL", *_AT_MAX], [_.x + 1 > 0, _.x > 0]) == (
+        False,
+        True,
+    )
