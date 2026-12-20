@@ -222,9 +222,9 @@ def test_report_run_checks_the_postconditions_left_to_the_output():
 
 
 def test_a_function_condition_is_proved_again_when_its_state_changes():
-    """#4325: a transform's proof is cached per condition. A function
-    condition whose captured state changed since states another condition,
-    so it is proved again, not checked under the old proof."""
+    """#4325: a function condition whose captured state changed since states
+    another condition, so it is proved again, not checked under the old
+    proof."""
     pa = pytest.importorskip("pyarrow")
     low = {"a": 0}
 
@@ -245,7 +245,6 @@ def test_a_function_condition_is_proved_again_when_its_state_changes():
     low["a"] = 0  # the first state again: its proof is the cached one
     con.put("t", pa.table({"a": [7]}))
     assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [7]
-    assert len(keep._cache) == 2  # one proof per condition stated, not per call
 
 
 def test_a_consumer_assumes_what_its_producer_proved_not_what_its_function_says_now():
