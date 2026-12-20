@@ -2,8 +2,9 @@
 (#4641, slice 4; ruling 482, F4, finding N3): the checker's rewrite only where
 that route runs it (`routes.runs_rewrite`), and the plan as written where the
 dialect's writer refuses the rewrite. The rewrite inherits the postconditions
-by T5 (a refining plan, `Statements.lean`); a native or re-checked route rests
-on a check of the plan as written, so it writes that plan."""
+by T5 (`verified_holds_refining`, `verified_holds_runs_refining` in
+`Statements.lean`); a native or re-checked route rests on a check of the plan
+as written, so it writes that plan."""
 
 from __future__ import annotations
 

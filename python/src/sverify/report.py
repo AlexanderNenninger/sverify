@@ -1248,12 +1248,21 @@ class Report:
                 f"the plan reads {shown} unbound, and to_sql writes no parameters yet: "
                 "bind it at verify (params=) to write its value"
             )
+        d, finite, kind = self._sql_route(dialect)
         # The SQL runs on data nothing here checks, so it is the plan as
-        # written: the rewrite rests on the preconditions (ruling 150, C1).
-        plan = self._plan_to_run("translated", checked=optimize, engine="to_sql")
-        # The checker wrote the plan with its sorts stated.
-        sql = self._written(plan, dialect, stated=True)
-        reads = self._rewrite_reads() if plan != written_plan(internal) else []
+        # written unless asked: the rewrite rests on the preconditions (ruling
+        # 150, C1). It is the plan the route runs (`routes.runs_rewrite`): a
+        # rewrite inherits the postconditions on the routes that rest on the
+        # report (T5: `verified_holds_refining`, `verified_holds_runs_refining`
+        # in `Statements.lean`, #4641), and a native or re-checked route
+        # checked the plan as written (N3).
+        plan = self._plan_to_run(kind, checked=optimize, engine="to_sql")
+        # A dialect that refuses the rewrite gets the plan as written
+        # (`_with_plan`); the checker wrote both with their sorts stated.
+        taken, sql = self._with_plan(
+            plan, "to_sql", lambda p: (p, self._write(p, d, finite, stated=True))
+        )
+        reads = self._rewrite_reads() if taken != written_plan(internal) else []
         if not reads:
             return sql
         # The rewrite is right only on data that meets these, which nothing
@@ -1269,9 +1278,13 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
+        d, finite, _ = self._sql_route(dialect)
+        return self._write(plan, d, finite, stated=stated)
+
+    def _write(self, plan: str, d: Any, finite: Finite, *, stated: bool) -> str:
+        """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
 
-        d, finite = self._sql_route(dialect)
         sql = write_sql(
             plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
         )
@@ -1644,10 +1657,10 @@ class Report:
                 recheck(written)
             return f(written)
 
-    def _sql_route(self, dialect: Any) -> tuple[Any, Finite]:
-        """The dialect `dialect` names, and whether its SQL checks the
-        portable profile's `±∞` precondition, for this report's plan; refused as
-        `run` refuses it."""
+    def _sql_route(self, dialect: Any) -> tuple[Any, Finite, str]:
+        """The dialect `dialect` names, whether its SQL checks the portable
+        profile's `±∞` precondition, and the route taken (`Route.taken`), for
+        this report's plan; refused as `run` refuses it."""
         from sverify import routes
         from sverify.sql import dialect_of
 
@@ -1699,7 +1712,9 @@ class Report:
                     "carries no such check: run the plan with run(), or prove it",
                 )
             )
-        return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
+        taken = chosen.taken
+        assert taken is not None  # a refused route raised above
+        return d, _finite(self.semantics == "portable" or taken == "translated"), taken
 
     @property
     def _verified_under(self) -> str:
