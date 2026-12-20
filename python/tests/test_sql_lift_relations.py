@@ -970,3 +970,13 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_an_unnest_element_read_in_an_expression_has_the_lists_type():
+    """`[a, 0::DOUBLE]` is a list of DOUBLEs: DuckDB rounds 2**53 + 1 to
+    2**53 before comparing. The UNION ALL branch read `a` as a BIGINT and
+    compared integers (#4598)."""
+    t = arrow_table(pa.schema([("a", pa.int64())]), [(2**53 + 1,), (1,)])
+    q = "SELECT unnest([a, 0::DOUBLE]) = 9007199254740992 AS p, a FROM t"
+    got = check(q, {"t": t})
+    assert got.ok, got
