@@ -364,10 +364,11 @@ def atIssue (env : List AVal) (fs : List Fact) : Issue × Expr → Except String
     let x ← finiteD env fs a
     let y ← finiteD env fs b
     pure { x.append y with split := true }
-  -- A logarithm of a positive number to a positive base other than 1.
+  -- A logarithm of a positive number to a finite positive base other than 1:
+  -- of `+∞` to base `+∞` it raises (`logb?`, #4441 W3).
   | (.domain, .bin .flogb x b) => do
     let fx ← needD env fs (some 1) none x
-    let fb ← needD env fs (some 1) none b
+    let fb ← needD env fs (some 1) (some (FloatCode.posInf - 1)) b
     let one ← match b.linTerm with
       | some (j, c) => pure ({ nes := [(j, FloatCode.one - c)] } : Found)
       | none => throw s!"its base is {b.render}, which the inference does not look into"

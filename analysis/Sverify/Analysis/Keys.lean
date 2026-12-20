@@ -1936,7 +1936,7 @@ def WinFn.sortedValue (part : List Nat) (sort : List SortKey) (all : List Row) (
     WinFn → Value
   | .rank _ => .int (((all.filter (samePart part x)).filter fun y => !sortLe sort x y).length + 1)
   | .denseRank _ => .int ((dedup (((all.filter (samePart part x)).filter fun y => !sortLe sort x y).map
-      fun y => sort.map (y.getD ·.col .null))).length + 1)
+      fun y => sort.map fun k => (y.getD k.col .null).canonV)).length + 1)
   | .percentRank _ =>
     let n := (all.filter (samePart part x)).length
     if n ≤ 1 then floatRatio 0 1
