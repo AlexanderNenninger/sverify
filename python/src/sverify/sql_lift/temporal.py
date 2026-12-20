@@ -80,12 +80,21 @@ def _time(e: E, issue: int | None) -> E:
     return E(literal(v, dt.time), dt.time, v)
 
 
-def _temporal(e: E, t: Any, issue: int | None) -> E:
-    if t.is_time():
-        return _time(e, issue)
+#: The dates and timestamps both DuckDB and `fromisoformat` read, alike:
+#: `YYYY-MM-DD`, then a time after a space or `T`, then an offset. Of the
+#: rest, `fromisoformat` reads some that DuckDB rejects (`2024-01-01x10:00`,
+#: `20240101`, an hour alone, a week date) (#4599).
+_DATE = r"\d{4}-\d{2}-\d{2}"
+_TIMESTAMP = (
+    _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?" + r"(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?"
+)
+
+
+def read_temporal(text: Any, t: Any, issue: int | None) -> Any:
+    """The string constant `text` as the date or timestamp of type `t` it is
+    in DuckDB, refused where DuckDB raises or the model has no reading."""
     # DuckDB reads a date with spaces around it, and a timestamp with spaces
     # before it, or after it if it has a time of day (DD-16).
-    text = e.value
     if isinstance(text, str):
         if t.is_date() or re.search(r"\d[ T]\d", text.strip()):
             text = text.strip()
@@ -94,13 +103,32 @@ def _temporal(e: E, t: Any, issue: int | None) -> E:
                 f"DuckDB cannot read {text!r} as a {t}", issue=issue, construct="CAST"
             )
         text = text.lstrip()
+    shape = _DATE if t.is_date() else _TIMESTAMP
     try:
+        if not isinstance(text, str) or not re.fullmatch(shape, text):
+            raise ValueError(text)
         if t.is_date():
-            v: Any = dt_.date.fromisoformat(text)
-            return E(literal(v, dt.date), dt.date, v)
+            return dt_.date.fromisoformat(text)
         v = dt_.datetime.fromisoformat(text)
-    except (TypeError, ValueError) as err:
+    except ValueError as err:
         raise Unsupported(f"cannot read {text!r} as a {t}", issue=issue, construct="CAST") from err
+    if t.is_timestamp() and t.timezone is None and v.tzinfo is not None:
+        raise SqlUnsupported(
+            f"{text!r} has a time zone, which a TIMESTAMP does not: write TIMESTAMPTZ "
+            f"or the timestamp's AT TIME ZONE 'UTC' (#1725)",
+            issue=1725,
+            construct="TIMESTAMP",
+        )
+    return v
+
+
+def _temporal(e: E, t: Any, issue: int | None) -> E:
+    if t.is_time():
+        return _time(e, issue)
+    v = read_temporal(e.value, t, issue)
+    text = e.value.strip()
+    if t.is_date():
+        return E(literal(v, dt.date), dt.date, v)
     if t.is_timestamp() and t.timezone is not None:
         # A TIMESTAMPTZ literal (D53): an instant only where its text says which, by an offset.
         if v.tzinfo is None:
@@ -112,13 +140,6 @@ def _temporal(e: E, t: Any, issue: int | None) -> E:
             )
         it = dt.Timestamp(timezone="UTC", scale=6)
         return E(literal(v, it), it, v.astimezone(dt_.UTC))
-    if v.tzinfo is not None:
-        raise SqlUnsupported(
-            f"{text!r} has a time zone, which a TIMESTAMP does not: write TIMESTAMPTZ "
-            f"or the timestamp's AT TIME ZONE 'UTC' (#1725)",
-            issue=1725,
-            construct="TIMESTAMP",
-        )
     ts = dt.timestamp(scale=6)
     return E(literal(v, ts), ts, v)
 

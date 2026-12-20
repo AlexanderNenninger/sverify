@@ -3,7 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import ibis
@@ -23,6 +23,7 @@ from sverify.plan_json import (
 )
 from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
+from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
     JOIN_METHODS,
     PARSE_REWRITES,
@@ -446,15 +447,11 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
-        try:
-            if kind == sge.DataType.Type.DATE:
-                return datetime.combine(
-                    date.fromisoformat(node.this.name.strip()), datetime.min.time()
-                )
-            if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
-                return datetime.fromisoformat(node.this.name.strip())
-        except ValueError:
-            return None
+        if kind == sge.DataType.Type.DATE:
+            v = read_temporal(node.this.name, dt.date, None)
+            return datetime.combine(v, datetime.min.time())
+        if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
+            return read_temporal(node.this.name, dt.timestamp, None)
     return None
 
 
