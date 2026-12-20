@@ -1677,6 +1677,8 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
+                if not conds:
+                    continue  # nothing to check on it
                 # Nothing to count on: passing would vouch for data no one read (#4646).
                 raise PreconditionError(
                     f"no table {t} in the connection to check "

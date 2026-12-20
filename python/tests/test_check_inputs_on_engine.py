@@ -373,3 +373,6 @@ def test_a_missing_table_refuses_its_preconditions_check(on):
     report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": [_.z > 0]})
     with pytest.raises(PreconditionError, match=r"no table u in the connection to check"):
         report.check_inputs(_con([1]), on)
+    # A table named with no conditions has nothing to check, so it passes.
+    report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": []})
+    report.check_inputs(_con([1]), on)
