@@ -266,6 +266,9 @@ SPARK_CONF: dict[str, str] = {
     "spark.sql.caseSensitive": "true",
     # Backslash escapes in string literals, as `str_lit` writes them.
     "spark.sql.parser.escapedStringLiterals": "false",
+    # No `${name}` substitution in the SQL text: on by default, it rewrites a
+    # string literal or a name that holds one (#4492, Y17).
+    "spark.sql.variable.substitute": "false",
     # A time of day: off by default at 4.3, Spark refuses a cast to TIME and
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
@@ -922,7 +925,13 @@ class SparkDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def like_pattern(self, p: str) -> str:
-        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\$')})"
+        # `core.like_pattern`'s form (#4492): Spark rejects an escape before any
+        # character but `%`, `_` and itself (Y48), so those keep theirs and the
+        # rest lose it; a newline too (DOTALL). `\z`, since Java's `$` also
+        # matches before a final line break (Y49).
+        kept = self.str_lit(r"(?s)(\\[%_\\])|\\(.)")
+        p = f"regexp_replace({p}, {kept}, '$1$2')"
+        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
     def substring(self, s: str, start: str, length: str | None) -> str:

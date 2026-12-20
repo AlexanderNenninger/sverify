@@ -608,3 +608,21 @@ def test_a_job_of_stored_nodes_matches_recompute(engine, data):
             assert rows(node) == rows(want), node.name
         ensures_hold(nodes_[0], doubled)
         ensures_hold(nodes_[1], flagged)
+
+
+def test_a_reader_of_a_context_node_sees_each_runs_binding():
+    """#4301: the stored node is rewritten under each run's binding at the
+    same epoch; the node reading it in this process gets each rewrite."""
+    import ibis
+
+    src = StaticSource(pa.table({"id": pa.array([1], pa.int64())}), name="t")
+    got: list = []
+    stamped = src.pipe(lambda t: t.mutate(at=ibis.now())).write(
+        sink_from(lambda t: got.append(t.column("at")[0].as_py()), name="stamped")
+    )
+    reader = stamped.pipe(lambda s: s.select("at"))
+    jobs = sv.group(stamped, reader)
+    jobs.refresh()
+    jobs.refresh()
+    assert len(got) == 2 and got[1] > got[0]
+    assert rows(reader) == [(got[1],)]

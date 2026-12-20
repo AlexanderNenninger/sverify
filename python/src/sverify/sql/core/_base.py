@@ -3650,7 +3650,8 @@ class _Parser:
         it matched (`NativeAsof.bound`), the form `AsofSite.tolerated` states
         and `Rel.tolerateSites_refines` proves (#3833). It does so where the
         checker reads the site as the builder's ranking with the bound and the
-        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), and
+        `on` column numbers of one kind (`ranked`, `tolerance_kinded`), in a
+        plan whose every measure an order allows (`closed`, #4265), and
         only for a plan in which the checker finds no runtime error
         (`Dialect.issue_free`, or a run without checks, `Dialect.guards` off),
         so that nothing in that form can raise (ruling 424, amendments E, G
@@ -3684,6 +3685,14 @@ class _Parser:
                     d,
                     "its tolerance is written natively only for `sverify.asof_join`'s ranking "
                     "with the bound and the `on` column numbers of one kind",
+                )
+            if not site.get("closed"):
+                raise WriterUnsupported(
+                    f"asof_join is not written for {d.name}: its tolerance is written natively "
+                    "only in a plan whose every aggregate an order of its rows decides, which a "
+                    "quantile is not (#4265)",
+                    hint="run the plan on DuckDB, or compute the quantile from the joined rows "
+                    "in a separate plan",
                 )
         for k, (a, b) in enumerate([*shape.keys, (shape.lon, shape.ron)]):
             key = k < len(shape.keys)
@@ -4884,17 +4893,25 @@ def _same_bag(r: Rel) -> bool:
             return False
 
 
+WINDOW_CHOICE = "a window"
+"""`open_choices`'s word for a window that reads the order of tied rows."""
+
+
 def open_choices(r: Rel) -> list[str]:
     """The nodes of `r` whose rows `Rel.Allowed` leaves open: a `FETCH` takes
-    the first rows of an order that may have ties, and a window with a function
+    the first rows of an order that may have ties, a window with a function
     that reads the order of tied rows (`peer_dependent`) orders them as the
-    engine does. A window of ranks or whole-partition measures has one result.
-    A second statement over `r` sees its own choices (#1608)."""
+    engine does, and a `first` or `last` (`ANY_VALUE` among them) picks a value
+    from tied rows (`AggFn.pick`, ruling 463). A window of ranks or
+    whole-partition measures has one result. A second statement over `r` sees
+    its own choices (#1608)."""
     found: list[str] = []
     if isinstance(r, Fetch):
         found.append("a LIMIT")
     elif isinstance(r, Window) and any(map(peer_dependent, r.fns)):
-        found.append("a window")
+        found.append(WINDOW_CHOICE)
+    elif isinstance(r, Aggregate) and any(m.fn in ("first", "last") for m in r.measures):
+        found.append("a pick (ANY_VALUE, FIRST or LAST)")
     return found + [n for k in inputs(r) for n in open_choices(k)]
 
 
@@ -6646,7 +6663,10 @@ class _Writer:
         lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
         cond = f"{total} NOT BETWEEN {lo} AND {hi}"
         if sub:
-            cond = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)} OR {cond}"
+            # Only of a timestamp (`Issue`'s `.time`): NULL minus the least
+            # count is NULL (#4492, Y36).
+            least = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)}"
+            cond = f"({ts} IS NOT NULL AND {least}) OR {cond}"
         fail = d.raise_("a timestamp past ±(2⁶³ − 2) microseconds", ts, "time", "wraps")
         return d.case_when(f"({cond})", fail, r)
 
@@ -7031,9 +7051,20 @@ def _class_run(lo: int, hi: int) -> str:
 
 def like_pattern(p: str) -> str:
     """`Text.tokens` as a pattern for `LIKE … ESCAPE '\\'`: a backslash escapes
-    the next character, and a trailing one stands for itself (where SQL
-    engines reject it), so it is escaped."""
-    return p + "\\" if (len(p) - len(p.rstrip("\\"))) % 2 else p
+    the next character, and a trailing one stands for itself. Written in the
+    form every engine reads: a backslash only before `%`, `_` or another
+    backslash, which Spark requires (#4492, Y48), and a trailing one escaped,
+    where SQL engines reject it."""
+    out: list[str] = []
+    rest = iter(p)
+    for c in rest:
+        if c != "\\":
+            out.append(c)
+        elif (n := next(rest, None)) is None:
+            out.append("\\\\")
+        else:
+            out.append("\\" + n if n in "%_\\" else n)
+    return "".join(out)
 
 
 def pow10(k: int) -> float:
@@ -7077,10 +7108,11 @@ def to_sql(
     `sverify.engines.plan.to_sql` is its public form, which always writes every
     check (ruling 322).
 
-    `deterministic=True` promises that no two rows tie on any window's
-    PARTITION BY and ORDER BY columns (what a contract report's
-    `deterministic` says). Then windows need no ordinal tiebreak, so engines without a
-    stable scan order can run them; FETCH still needs one.
+    `deterministic=True` promises that no two rows tie on any sort's keys or
+    any window's PARTITION BY and ORDER BY columns (what a contract report's
+    `deterministic` says). Then sorts and windows need no ordinal tiebreak, so
+    engines without a stable scan order can run them; a FETCH below no sort
+    still needs one.
 
     `rows` says what the SQL promises about the order of rows. `"multiset"`
     leaves it open where `Rel.Allowed` does (the observation's `rows` of
@@ -7107,8 +7139,9 @@ def to_sql(
             `sverify.engines.plan.written_plan`'s output.
         dialect: The engine to write SQL for, by name (`"duckdb"`,
             `"snowflake"`, `"spark"`), or its `Dialect`.
-        deterministic: Promise that windows have no ties on their PARTITION
-            BY and ORDER BY columns (`Report.deterministic`). Default: False.
+        deterministic: Promise that no two rows tie on any sort's keys or any
+            window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
+            Default: False.
         guards: Write the run-time checks. Default: True.
         unchecked: The expressions to write without checks, as a contract
             report's `unchecked` (`sverify.Report._unchecked`) for this plan.

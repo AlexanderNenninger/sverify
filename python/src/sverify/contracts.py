@@ -104,8 +104,10 @@ from sverify.conditions import (
     TextFact,
     _positions,
     condition_key,
+    condition_text,
     distinct_labels,
     expand_keys,
+    freeze,
     is_identity,
     q,
     resolve,
@@ -596,8 +598,10 @@ def column_names(schema: ibis.Schema) -> list[str]:
 
 
 def leaf_tables(expr: ir.Table) -> dict[str, ibis.Schema]:
-    leaves = expr.op().find((ops.UnboundTable, ops.DatabaseTable))
-    return {t.name: t.schema for t in leaves if isinstance(t, ops.UnboundTable | ops.DatabaseTable)}
+    """The schemas of the tables `expr` reads, by name (`ibis_substrait._base.leaves`)."""
+    from sverify.ibis_substrait._base import leaves
+
+    return {name: t.schema for name, t in leaves(expr.op()).items()}
 
 
 def bind_params(expr: ir.Table, params: Mapping[ir.Scalar, Any]) -> ir.Table:
@@ -632,17 +636,19 @@ def _literals(params: Mapping[ir.Scalar, Any]) -> dict[Any, Any]:
     return mapping
 
 
-def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) -> None:
+def _refuse_context_named(inputs: Collection[str], *conditions: Any) -> None:
     """Refuse an input or a condition that names the context: a contract
-    cannot state anything about it (ruling 386, K7).
+    cannot state anything about it (ruling 386, K7), and the report would
+    leave out what the proof assumes of it (#4352, M1).
 
     Raises:
-        ValueError: `tables` has an input named `sverify_context`, or a
-            `references` condition among `conditions` points at it.
+        ValueError: an input, given in `tables` or read by the expression, is
+            named `sverify_context`, or a `references` condition among
+            `conditions` points at it.
     """
-    if tables is not None and _context.CONTEXT in tables:
+    if _context.CONTEXT in inputs:
         raise ValueError(
-            f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
+            f"{_context.CONTEXT} is the name of the context, the input sverify "
             "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
             "input another name"
         )
@@ -910,7 +916,7 @@ def verify(
     requires, by_param = _context.keyed(requires)
     stated = _context.stated(by_param, unbound, _literals(params or {}))
     _context.refuse_reads(unbound, requires, ensures)
-    _refuse_context_named(tables, requires, ensures)
+    _refuse_context_named(inputs, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
@@ -1055,7 +1061,11 @@ def infer_bounds(
     }
     conditions = {t: cs for t, cs in conditions.items() if cs or t != _context.CONTEXT}
     _merge(conditions, report._inferred)
-    report._conditions = conditions
+    # A function is read once, over the verified schema: a later check states
+    # what was proved (#4325).
+    report._conditions = {
+        t: [freeze(c, report.inputs.get(t), t) for c in cs] for t, cs in conditions.items()
+    }
     out = _observed(report, observed or _observation.PLAN_BOUND, ensures)
     out._stated = observed is not None
     from sverify import routes as _routes
@@ -1115,12 +1125,11 @@ class UnprovedWarning(_SverifyWarning):
 
 
 def _typed(dtypes: Mapping[str, Any], facts: Mapping[str, ColumnFacts]) -> dict[str, Any]:
-    """The output's types, not nullable where `facts` proves a column never
-    NULL: one value for both (ruling 184, F2)."""
-    return {
-        c: t.copy(nullable=False) if c in facts and not facts[c].nullable else t
-        for c, t in dtypes.items()
-    }
+    """The output's types, not nullable exactly where `facts` proves a column
+    never NULL: one value for both (ruling 184, F2). The type Ibis or SQL
+    infers says nothing either way: Ibis types `lag()` of a non-NULL column
+    as non-NULL (#4327)."""
+    return {c: t.copy(nullable=c not in facts or facts[c].nullable) for c, t in dtypes.items()}
 
 
 def _needing(c: Postcondition, needs: Sequence[Needed]) -> Postcondition:
@@ -1186,6 +1195,24 @@ def _observed(report: Report, observed: Lenses, ensures: Sequence[Condition]) ->
     return replace(report, ensures=checked, lenses=observed)
 
 
+def _spelled(name: str, cols: Collection[str]) -> str | None:
+    """The output column `name` resolves to, as DuckDB resolves a SQL name:
+    the column of that spelling, else the one column that differs only in
+    case; None where there is none or several (#4473)."""
+    if name in cols:
+        return name
+    folded = [c for c in cols if c.lower() == name.lower()]
+    return folded[0] if len(folded) == 1 else None
+
+
+def _read_positions(names: list[str], cols: list[str]) -> list[int] | None:
+    """The positions of the columns `names` reads among `cols`; None where a
+    name resolves to none, so the checker takes every column as read: a
+    dropped name freed a route from its restrictions on that column (#4473)."""
+    spelled = [_spelled(n, cols) for n in names]
+    return None if None in spelled else [cols.index(c) for c in spelled if c is not None]
+
+
 def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
     """The output columns `cond` reads; None where that is not known."""
     if isinstance(cond, _Unique | _RowsPer):
@@ -1208,7 +1235,11 @@ def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
             parsed = sqlglot.parse_one(cond, read=SQL_DIALECT)
         except sqlglot.errors.ParseError:
             return None
-        return [c.name for c in parsed.find_all(exp.Column)]
+        names = [c.name for c in parsed.find_all(exp.Column)]
+        if not columns:
+            return names
+        spelled = [_spelled(n, columns) for n in names]
+        return None if None in spelled else [c for c in spelled if c is not None]
     if not columns:
         return None
     try:
@@ -1600,11 +1631,18 @@ def _mentioned_names(
     if own is None:
         return {EVERYTHING}
     conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    return {*own, *(w for c in conditions for w in _label_names(c))}
+    names = [_label_names(c) for c in conditions]
+    if any(n is None for n in names):
+        return {EVERYTHING}
+    return {*own, *(w for n in names for w in n or ())}
 
 
-def _label_names(c: Condition) -> list[str]:
-    """The names a condition's label mentions: a superset of the columns it reads."""
+def _label_names(c: Condition) -> list[str] | None:
+    """The names a condition's label mentions, a superset of the columns it
+    reads, or None where the label is not its text: a function's label is
+    its name, and it may read any column, also by position (#4352, M10)."""
+    if condition_text(c) is None:
+        return None
     return re.findall(r"\w+", _label(c))
 
 
@@ -1649,7 +1687,20 @@ def _prove_once(
     sql_names = SQL_DIALECT if isinstance(transform, str) else None
     schemas = {name: input_schema(s, sql_names) for name, s in (tables or {}).items()}
     if not isinstance(transform, str):
-        schemas = {**leaf_tables(transform), **schemas}
+        leaves = leaf_tables(transform)
+        # The plan reads a leaf with its own schema, and the conditions name
+        # columns by `tables`'s: both must be one schema (#4324).
+        for name in leaves.keys() & schemas.keys():
+            if schemas[name] != leaves[name]:
+                given, read = (
+                    "(" + ", ".join(f"{c} {t}" for c, t in sch.items()) + ")"
+                    for sch in (schemas[name], leaves[name])
+                )
+                raise ValueError(
+                    f"tables[{name!r}] is {given}, but the expression reads {name!r} as "
+                    f"{read}: give the table's own schema, or leave {name!r} out of tables"
+                )
+        schemas = {**leaves, **schemas}
     schemas = drop_unmentioned(schemas, mentioned())
     # The verifier holds schemas, not tables: unbound Ibis tables, and for SQL
     # the schemas as Arrow gives them back.
@@ -1815,15 +1866,13 @@ def _prove_once(
                 "approx": isinstance(c, _Approx),
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                else _read_positions(r, out_cols),
             }
             for c in ensures
         ],
         "table_reads": [
             {
-                "reads": None
-                if (r := _reads(c, {})) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                "reads": None if (r := _reads(c, {})) is None else _read_positions(r, out_cols),
                 "tolerant": isinstance(c, _observation.Tolerant),
             }
             for c in ensures
@@ -2459,6 +2508,10 @@ def _checker_type(ty: Any, k: dict) -> Any:
             return dt.Timestamp(scale=6, nullable=ty.nullable)
         case "instant" if ty.is_timestamp():
             return dt.Timestamp(timezone="UTC", scale=6, nullable=ty.nullable)
+        case "float" if ty.is_decimal():
+            # A decimal with a double is a double, which Ibis declares as the
+            # decimal (ruling 467, M34). A float32 column keeps its type.
+            return dt.Float64(nullable=ty.nullable)
     return ty
 
 
@@ -2466,9 +2519,10 @@ def _checker_decimals(dtypes: dict[str, Any], kinds: Sequence[dict] | None) -> d
     """`dtypes` as the run returns them (`outputKinds`, from `Write.relKinds`
     and `Rel.outBits`): a decimal `AVG` or `SUM` and an integer's width differ
     from Ibis's (a computed integer is 64 bits, a passed-through column keeps its
-    declared width, a cast has the width it names), and a timestamp has
-    microseconds. A checker without the field, or with another number of
-    columns, leaves Ibis's types as they are."""
+    declared width, a cast has the width it names), a timestamp has
+    microseconds, and a decimal combined with a double is a double. A checker
+    without the field, or with another number of columns, leaves Ibis's types
+    as they are."""
     if kinds is None or len(kinds) != len(dtypes):
         return dtypes
     return {name: _checker_type(ty, k) for (name, ty), k in zip(dtypes.items(), kinds, strict=True)}
@@ -3086,6 +3140,14 @@ class Provenance:
     policies: Policies = field(default_factory=dict)
     """For each precondition in `external`, by table and label, the
     `on_violation` of every transform that states it (None: unset)."""
+    inputs: dict[str, str] = field(default_factory=dict)
+    """The placeholders of `body` whose input is a table: by placeholder, the
+    table's name. The report reads the placeholder; an incremental view reads
+    the table (`IncrementalView.assumed`)."""
+    upstream: tuple[Provenance, ...] = ()
+    """The provenances of the contracted inputs computed in the same
+    expression (not tables): an incremental view checks their reports too
+    (`IncrementalView.assumed`, ruling 483 C4)."""
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3173,6 +3235,25 @@ class _Abstraction:
     external: dict[str, list[Condition]]
     unproved_links: list[str]
     policies: Policies = field(default_factory=dict)
+    schema: ibis.Schema | None = None
+    """The input's schema for its placeholder, where `_link` proved it."""
+
+
+def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
+    """`schema` with each column nullable unless `output` (a `Report.output`)
+    types it non-NULL. Ibis's type of a derived column says nothing: Ibis
+    types `lag()` of a non-NULL column as non-NULL (#4326)."""
+    return ibis.schema(
+        {c: t.copy(nullable=getattr(output.get(c), "nullable", True)) for c, t in schema.items()}
+    )
+
+
+def _placeholder_schema(op: Node) -> ibis.Schema:
+    """The schema of the placeholder of a contracted result: its proof's
+    output types."""
+    schema = op.to_expr().schema()  # type: ignore[attr-defined]
+    prov = _lookup(op)
+    return schema if prov is None else _as_proved(schema, prov.report.output)
 
 
 def _merge_policies(into: Policies, extra: Policies) -> None:
@@ -3186,9 +3267,11 @@ def _abstract(
     expr: ir.Table,
     placeholders: Mapping[Node, tuple[str, list[Condition]]] | None = None,
     taken: set[str] | None = None,
+    schemas: Mapping[Node, ibis.Schema] | None = None,
 ) -> _Abstraction:
     """Replace `placeholders` (op -> table name and its assumptions) and every
-    other contracted result inside `expr` by placeholder tables."""
+    other contracted result inside `expr` by placeholder tables, of the
+    `schemas` given or their proofs' output types."""
     placeholders = dict(placeholders or {})
     given = set(placeholders)
     taken = set(leaf_tables(expr)) | {n for n, _ in placeholders.values()} | (taken or set())
@@ -3197,7 +3280,7 @@ def _abstract(
         if prov is not None and op not in placeholders and op is not expr.op():
             placeholders[op] = (_fresh(prov.transform.name, taken), list(prov.guarantees))
     mapping: dict[Node, Node] = {
-        op: ibis.table(op.to_expr().schema(), name=name).op()  # type: ignore[attr-defined]
+        op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
         for op, (name, _) in placeholders.items()
     }
     root = expr.op()
@@ -3310,6 +3393,20 @@ def _declared_schemas(
             + (f"unknown: {unknown}" if unknown else f"missing: {missing}")
         )
     return {k: v if isinstance(v, ibis.Schema) else ibis.schema(v) for k, v in schemas.items()}
+
+
+def _body_key(body: ir.Table) -> str:
+    """What `body` computes, to key a transform's proofs by: the plan the
+    producer writes, which tells apart what Ibis's SQL does not (`TO_TIMESTAMP(x)`
+    is its SQL for a cast to every timestamp precision, #4352, M6). Ibis's SQL
+    where the producer refuses the body, whose proof then fails on that
+    refusal."""
+    from sverify.ibis_substrait import to_substrait_json
+
+    try:
+        return to_substrait_json(body)
+    except _Unsupported:
+        return ibis.to_sql(body, dialect=SQL_DIALECT)
 
 
 class ContractedTransform:
@@ -3426,6 +3523,7 @@ class ContractedTransform:
         `inputs` with `infer` (`infer_bounds`). `unread` holds the schemas
         of inputs `body` does not read that a condition names, such as the
         target of `references()` (#3132)."""
+        _refuse_context_named(leaf_tables(body))
         params = [
             p for p in body.op().find(ops.ScalarParameter) if isinstance(p, ops.ScalarParameter)
         ]
@@ -3447,7 +3545,7 @@ class ContractedTransform:
             infer,
             self.on_inferred,
             self.semantics,
-            ibis.to_sql(body, dialect=SQL_DIALECT),
+            _body_key(body),
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
                 sorted(
@@ -3519,15 +3617,26 @@ class ContractedTransform:
         out = _Abstraction(
             value, {param: known + needed}, inner.external, inner.unproved_links, inner.policies
         )
-        if not needed:
+        # A plain expression's placeholder is non-NULL where its plan is
+        # proved so, never by Ibis's type alone (#4326).
+        typed = prov is None and any(not t.nullable for t in value.schema().values())
+        if not needed and not typed:
             return out
-        report = self._verify(
-            inner.body,
-            inner.assumptions,
-            needed,
-            f"link {param}",
-            counterexamples=counterexamples,
-        )
+        try:
+            report = self._verify(
+                inner.body,
+                inner.assumptions,
+                needed,
+                f"link {param}",
+                counterexamples=counterexamples,
+            )
+        except _Unsupported:
+            if needed:
+                raise
+            out.schema = _as_proved(value.schema(), {})
+            return out
+        if prov is None:
+            out.schema = _as_proved(value.schema(), report.output)
         unproved = [c for c, e in _paired(needed, report) if not e.proved]
         if not unproved:
             return out
@@ -3690,6 +3799,7 @@ class ContractedTransform:
         policies: Policies = {}
         unproved_links: list[str] = []
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
+        schemas: dict[Node, ibis.Schema] = {}
         taken = set(leaf_tables(result))
         for param, value in inputs.items():
             if not isinstance(value, ir.Table):
@@ -3707,6 +3817,8 @@ class ContractedTransform:
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
+            if link.schema is not None:
+                schemas[op] = link.schema
             if op in placeholders:  # the same input under two parameters
                 name, assumed = placeholders[op]
                 _merge({name: assumed}, {name: link.assumptions[param]})
@@ -3717,7 +3829,7 @@ class ContractedTransform:
                 table_params[name] = param
                 if prov is None:
                     plain[name] = (param, value)
-        abstraction = _abstract(result, placeholders, taken)
+        abstraction = _abstract(result, placeholders, taken, schemas)
         assumptions = {**abstraction.assumptions}
         _merge(assumptions, base)
         # A `references()` target the transform takes but does not read.
@@ -3796,6 +3908,16 @@ class ContractedTransform:
                 unproved_links=unproved_links + abstraction.unproved_links,
                 checked=checked,
                 policies=policies,
+                inputs={
+                    name: op.name
+                    for op, (name, _) in placeholders.items()
+                    if isinstance(op, ops.PhysicalTable)
+                },
+                upstream=tuple(
+                    up
+                    for op in placeholders
+                    if not isinstance(op, ops.PhysicalTable) and (up := _lookup(op)) is not None
+                ),
             ),
         )
         return result

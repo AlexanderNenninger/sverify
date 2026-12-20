@@ -128,7 +128,7 @@ class Storage:
     def reads(self) -> tuple[str, ...] | None:
         """The prefixes the credentials may read, if known."""
         if self._reads is None and self.credentials is not None:
-            configured = current().scope(self.credentials)[0] or None
+            configured = current().scope(self.credentials)[0]
             if configured is not None:
                 return configured
         if self._reads is None:
@@ -140,7 +140,7 @@ class Storage:
     def writes(self) -> tuple[str, ...] | None:
         """The prefixes the credentials may write, if known."""
         if self._writes is None and self.credentials is not None:
-            configured = current().scope(self.credentials)[1] or None
+            configured = current().scope(self.credentials)[1]
             if configured is not None:
                 return configured
         if self._writes is None:
