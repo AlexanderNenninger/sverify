@@ -439,3 +439,17 @@ def test_a_users_cast_guard_is_checked_before_the_first_build(engine):
     node = narrow_cast_sums(from_frame(lambda: _ints([2**40]), name="samples"))
     with pytest.raises(PreconditionError, match=r"_\.x < 2\*\*31"):
         node.refresh(engine=engine)
+
+
+@sv.transform(on_unproved="warn")
+def unproved_cast_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.cast("int32").sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_an_unverified_users_cast_guard_is_checked_before_the_first_build(engine):
+    """Ruling 485 C: an unverified node checks the same preconditions on its
+    input before `init`, so its own cast never fires as a sum's check."""
+    node = unproved_cast_sums(from_frame(lambda: _ints([2**40]), name="samples"))
+    with pytest.raises(PreconditionError, match=r"_\.x < 2\*\*31"):
+        node.refresh(engine=engine, unverified=True)
