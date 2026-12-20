@@ -273,6 +273,34 @@ theorem Triple.maintained {S : String → List AVal} {pre : String → List Expr
     obtain ⟨kept, del, ins, hkept, hnew, hS, hpre, hK⟩ := hbatch t
     exact Spec.update (hold t) hkept hnew hS hpre hK) hwf
 
+/-! ## Conditions under a projection
+
+Pruning keeps some columns of a table, in a new order, and drops the rest.
+A condition stated over the full rows reads the kept columns at new places
+(`g`): it holds on the kept rows exactly when it holds on the full rows,
+provided every column it reads is kept (`RowsSat.project_iff`, #4641, T4).
+This states what re-indexing a condition must do; it does not say which
+column a positional reference meant before the pruning. -/
+
+/-- **Conditions under a projection.** Conditions `es`, their fields moved by
+`g` to the places `S` keeps them at, hold on the rows projected to `S`
+exactly when `es` hold on the full rows, where `S` keeps every field `es`
+read (#4641, T4). -/
+theorem RowsSat.project_iff {S : List Nat} {g : Nat → Nat} {p : Nat → Bool} {es : List Expr}
+    {rows : Relation} (hS : ∀ i, p i = true → S[g i]? = some i)
+    (hes : ∀ e ∈ es, e.allFields p = true) :
+    RowsSat (es.map (·.mapFields g)) (rows.map (Row.project S)) ↔ RowsSat es rows := by
+  have hrow : ∀ row : Row, ∀ e ∈ es, (e.mapFields g).eval (Row.project S row) = e.eval row :=
+    fun _ e he => Expr.eval_mapFields (fun i hi => Row.project_getD (hS i hi)) (hes e he)
+  constructor
+  · intro h row hr e he
+    have := h _ (List.mem_map.2 ⟨row, hr, rfl⟩) _ (List.mem_map.2 ⟨e, he, rfl⟩)
+    rwa [hrow row e he] at this
+  · intro h row' hr' e' he'
+    obtain ⟨row, hr, rfl⟩ := List.mem_map.1 hr'
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 he'
+    rw [hrow row e he]; exact h row hr e he
+
 /-! ## Views over views
 
 A `Pipeline` materializes every view and hands its change to the views that

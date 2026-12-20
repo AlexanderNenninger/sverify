@@ -137,6 +137,10 @@ and nullability, and the JSON plumbing.
   plan is correct (DBSP's chain rule). `Rel.stack_sound` holds for any
   upstream change. `ZSet.diff_correct` shows a recomputed view's `new − old`
   is one.
+- `RowsSat.project_iff`: a condition holds on rows pruned to the columns it
+  reads, its fields moved to their new places, exactly when it holds on the
+  full rows. `Post.holdsOn_project_iff` says the same of a postcondition
+  (#4641).
 
 ## Runtime errors
 
