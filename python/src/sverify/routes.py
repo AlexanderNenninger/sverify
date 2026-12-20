@@ -1278,6 +1278,31 @@ def not_verified(report: Report) -> str:
     )
 
 
+def refuse_unreproducible(
+    report: Report, engine: str, needed: Lenses | None, where: str = ""
+) -> None:
+    """Raise `RouteError` where a rerun of the unverified plan on `engine`
+    need not reproduce what `needed` asks: an unverified run keeps the ask
+    (#4502 Z16)."""
+    if needed is None:
+        return
+    problems, _ = reproducibility(report, engine, needed)
+    if problems:
+        hint = "" if report.deterministic else f"; {ties_fix(report)}"
+        why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
+        raise RouteError(
+            Route(
+                engine,
+                None,
+                report.semantics,
+                why,
+                report.deterministic,
+                cls="refused",
+                reproducible=needed,
+            )
+        )
+
+
 def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     """The route of a plan run with `unverified=True`: no proof reaches the
     engine, and the reason says what was not proved, or (`reason`) why the
