@@ -1678,6 +1678,18 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
     @property
