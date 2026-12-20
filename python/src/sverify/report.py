@@ -1262,12 +1262,12 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        from sverify.engine import write_sql
 
         d, finite = self._sql_route(dialect)
-        written = writer_plan(plan, d, stated=stated)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        sql = write_sql(
+            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
@@ -1678,6 +1678,18 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
     @property
@@ -1730,7 +1742,16 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                if not conds:
+                    continue  # nothing to check on it
+                # Nothing to count on: passing would vouch for data no one read (#4646).
+                raise PreconditionError(
+                    f"no table {t} in the connection to check "
+                    + ", ".join(label(c) for c in conds)
+                    + " on: refused before the run",
+                    source=t,
+                    condition=conds[0],
+                )
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):

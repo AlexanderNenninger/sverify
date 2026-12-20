@@ -1641,13 +1641,20 @@ def _mentioned_names(
     return {*own, *(w for n in names for w in n or ())}
 
 
+#: A column read by its position, `_[2]`: which column that is depends on every
+#: column before it, so pruning one would move it (#4628).
+_POSITIONAL = re.compile(r"(?<!\w)_\[\s*-?\d+\s*\]")
+
+
 def _label_names(c: Condition) -> list[str] | None:
     """The names a condition's label mentions, a superset of the columns it
-    reads, or None where the label is not its text: a function's label is
-    its name, and it may read any column, also by position (#4352, M10)."""
-    if condition_text(c) is None:
+    reads, or None where they can't be read off the label: a function's label
+    is its name, and it may read any column, also by position (#4352, M10),
+    and `_[2]` reads a column by position (#4628)."""
+    label = _label(c)
+    if condition_text(c) is None or _POSITIONAL.search(label):
         return None
-    return re.findall(r"\w+", _label(c))
+    return re.findall(r"\w+", label)
 
 
 def _verify_once(

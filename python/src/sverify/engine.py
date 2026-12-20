@@ -700,18 +700,15 @@ def engine_plan(plan_json: str, engine: str) -> str:
 
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
-    """The plan a SQL writer for `dialect` (a `Dialect`, or an engine's name)
-    takes (#2902): the checker's engine plan (`engine_plan`) where the dialect
-    sets `Dialect.engine_plan` (DuckDB's, Spark's), so the shims its proofs
-    cover reach the SQL; else the plan as stated (`stated_plan`). Each entry
-    point to a writer (`run_plan`, `run_guard_free`,
-    `sverify.engines.plan.to_sql`, `Node.to_sql`, `Report.to_sql`) goes
-    through this.
-
-    The dialect's own refusals (`Dialect.refuse_plan`) run on the plan this
-    returns, the one the writer writes (#4606): every path to a writer or a
-    runner passes here, an optimized plan, a node without a report and a
-    dialect object under an installed engine's name included.
+    """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
+    name, or None for an engine without SQL) takes, the one boundary every
+    path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
+    `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
+    `Report.to_sql`, the data checks through `run_plan`. It is the checker's
+    engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
+    (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
+    else the plan as stated (`stated_plan`); then the dialect's own refusals
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
@@ -734,19 +731,43 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     return out
 
 
+#: Each dialect's answer for a plan it was asked about, keyed by its
+#: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
+#: same plan again asks no parse. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+
+
 def _refuse(dialect: Any, plan_json: str) -> None:
     """`dialect`'s refusal of the plan it is to write, as the writer's."""
     from sverify.sql.core._base import Dialect, WriterUnsupported
 
-    if type(dialect).refuse_plan is Dialect.refuse_plan:
+    refuse = type(dialect).refuse_plan
+    if refuse is Dialect.refuse_plan:
         return  # refuses nothing: no parse
-    try:
-        dialect.refuse_plan(json.loads(plan_json))
-    except ValueError as e:
+    key = (refuse, dialect.name, plan_json)
+    if key not in _REFUSALS:
+        if len(_REFUSALS) >= 256:
+            _REFUSALS.clear()
+        try:
+            dialect.refuse_plan(json.loads(plan_json))
+            _REFUSALS[key] = None
+        except ValueError as e:
+            _REFUSALS[key] = str(e) or f"{dialect.name} refuses the plan"
+    if (reason := _REFUSALS[key]) is not None:
         raise WriterUnsupported(
-            str(e) or f"{dialect.name} refuses the plan",
-            hint="verify the plan for another engine, or rewrite the step it refuses",
-        ) from e
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
+
+
+def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:
+    """The SQL `dialect` writes for a plan, past the boundary (`writer_plan`):
+    the one way from a plan to SQL text. `options` are the writer's
+    (`sverify.sql.core.to_sql`)."""
+    from sverify.sql import dialect_of
+    from sverify.sql.core import to_sql
+
+    d = dialect_of(dialect)
+    return to_sql(writer_plan(plan_json, d, stated=stated), d, **options)
 
 
 def written_plan(plan_json: str) -> str:
