@@ -12,6 +12,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from _repo import ROOT, needs_repo
 from sverify.contracts import discharge
 from sverify.errors import PreconditionError
 
@@ -90,3 +91,33 @@ def test_a_reordered_table_on_a_plain_ibis_backend_is_checked_by_name():
     cond = freeze(_[0] >= 0, S.schema(), "s")
     with pytest.raises(PreconditionError, match=r"1 row\(s\) of s violate"):
         discharge(backend.table("s"), "s", [cond], None, None, "row(s) of s")
+
+
+@needs_repo
+def test_only_the_store_and_a_links_check_reach_discharge_without_the_checked_request():
+    """Ruling 482, amendment I (K3): until slice 6b, the store's source checks
+    call `discharge` without the checked request, as main did; and a link's
+    check, a named premise until slice 7 (amendment G, H8). Every other call
+    passes the request, so its row preconditions run as the checker read them."""
+    import ast
+
+    src = ROOT / "python" / "src" / "sverify"
+    without: set[tuple[str, str]] = set()
+    for path in sorted(src.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if not isinstance(fn, ast.FunctionDef):
+                continue
+            for call in ast.walk(fn):
+                if not isinstance(call, ast.Call):
+                    continue
+                f = call.func
+                name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+                given = len(call.args) + len(call.keywords)
+                if (name == "discharge" and given < 8) or (name == "_check_on_data" and given < 6):
+                    without.add((path.name, fn.name))
+    assert without == {
+        ("incremental.py", "_check_requires"),  # 6b: registration
+        ("incremental.py", "_check_batch"),  # 6b: a batch's `t$inserts`
+        ("contracts.py", "_link"),  # slice 7: a link's check
+    }
