@@ -17,6 +17,136 @@ def t(kind: str, column: str | None = "c", **kwargs) -> Test:
     return Test("test.p.x", "x", kind, kwargs, "model.p.m", column, ["model.p.m"])
 
 
+def test_a_source_located_in_its_config_is_read_from_files(tmp_path) -> None:
+    """dbt-duckdb takes `external_location` from the source's `meta` and its
+    `config`; sverify-dbt saw only `meta` and left the files' types undiscovered (Q52)."""
+    import json
+
+    from sverify_dbt.manifest import load
+
+    def source(**extra):
+        return {
+            "resource_type": "source",
+            "name": "t",
+            "source_name": "s",
+            "relation_name": "'f.csv'",
+            "columns": {},
+            **extra,
+        }
+
+    manifest = {
+        "metadata": {
+            "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+            "adapter_type": "duckdb",
+            "project_name": "p",
+        },
+        "nodes": {},
+        "sources": {
+            "source.p.s.meta": source(meta={"external_location": "f.csv"}),
+            "source.p.s.config": source(config={"external_location": "f.csv"}),
+            "source.p.s.none": source(),
+        },
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest))
+    rel = load(tmp_path).relations
+    assert [rel[f"source.p.s.{k}"].external for k in ("meta", "config", "none")] == [
+        True,
+        True,
+        False,
+    ]
+
+
+def test_the_generated_input_names_are_unique() -> None:
+    """A model `dim_v2` beside `dim` version 2, or a model `s__t` beside source `s.t`,
+    shared one table name, and the reader of both was refused (Q53)."""
+    from sverify_dbt.check import _input_names
+    from sverify_dbt.manifest import Relation
+
+    def rel(uid: str, kind: str, name: str, **kw) -> Relation:
+        return Relation(
+            unique_id=uid, resource_type=kind, name=name, relation_name=None, columns={}, **kw
+        )
+
+    rels = [
+        rel("model.p.dim_v2", "model", "dim_v2"),
+        rel("model.p.dim", "model", "dim", version=2),
+        rel("model.p.s__t", "model", "s__t"),
+        rel("source.p.s.t", "source", "t", source_name="s"),
+        rel("model.p.plain", "model", "plain"),
+    ]
+    names = _input_names(rels)
+    assert len(set(names.values())) == len(rels)
+    assert names["model.p.plain"] == "plain"
+
+
+def test_a_test_that_stores_its_failures_is_known_to_do_so(tmp_path) -> None:
+    """Skipped, such a test leaves its failure table as the last run wrote it, so
+    `check` marks it not skippable (Q39)."""
+    import json
+
+    from sverify_dbt.manifest import load
+
+    def node(name: str, **config):
+        return {
+            "resource_type": "test",
+            "name": name,
+            "config": config,
+            "test_metadata": {"name": "not_null", "kwargs": {"column_name": "a"}},
+            "depends_on": {"nodes": ["model.p.m"], "macros": []},
+        }
+
+    manifest = {
+        "metadata": {
+            "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+            "adapter_type": "duckdb",
+            "project_name": "p",
+        },
+        "nodes": {
+            "model.p.m": {"resource_type": "model", "name": "m", "columns": {}},
+            "test.p.plain": node("plain"),
+            "test.p.flag": node("flag", store_failures=True),
+            "test.p.as_table": node("as_table", store_failures_as="table"),
+        },
+        "sources": {},
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest))
+    tests = load(tmp_path).tests
+    assert {k.split(".")[-1]: t.store_failures for k, t in tests.items()} == {
+        "plain": False,
+        "flag": True,
+        "as_table": True,
+    }
+
+
+def test_a_ref_with_a_package_or_version_picks_that_relation() -> None:
+    """`resolve` took the first relation of the name, whichever package or version
+    the `ref` named (Q54); with several and no way to tell them apart it names none."""
+    from sverify_dbt.manifest import Relation, resolve
+
+    def model(uid: str, **kw) -> Relation:
+        name = uid.split(".")[2]
+        return Relation(
+            unique_id=uid, resource_type="model", name=name, relation_name=None, columns={}, **kw
+        )
+
+    rels = {
+        u: model(u, **kw)
+        for u, kw in {
+            "model.a.dim": {},
+            "model.b.dim": {},
+            "model.a.fact.v1": {"version": 1},
+            "model.a.fact.v2": {"version": 2},
+        }.items()
+    }
+    among = list(rels)
+    assert resolve("ref('b', 'dim')", among, rels) == "model.b.dim"
+    assert resolve("ref('fact', v=2)", among, rels) == "model.a.fact.v2"
+    assert resolve("ref('dim')", among, rels) is None
+    assert resolve("ref('dim')", ["model.a.dim"], rels) == "model.a.dim"
+
+
 def conds(test: Test, side: str = "ensures", **kw) -> list:
     return mapping.test_conditions(test, side=side, table_of=lambda _: None, **kw).conditions
 

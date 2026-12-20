@@ -399,6 +399,9 @@ class _Checker:
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
+            # Skipped, a test leaves its failure table as the last run wrote it (Q39).
+            if t.test in self.p.tests and self.p.tests[t.test].store_failures:
+                t.skippable = False
             if t.status == "proved" and t.test:
                 (self.proved if t.skippable else self.select_only).add(t.test)
 
@@ -753,6 +756,15 @@ def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
         elif counts[name] > 1 and r.resource_type in ("seed", "snapshot"):
             name = f"{r.resource_type}__{name}"
         out[r.unique_id] = name
+    # A generated name that another relation already has (a model `dim_v2` beside
+    # `dim` version 2, a model `s__t` beside source `s.t`) gets a suffix (Q53).
+    used: set[str] = set()
+    for uid in sorted(out):
+        name, k = out[uid], 2
+        while out[uid] in used:
+            out[uid] = f"{name}__{k}"
+            k += 1
+        used.add(out[uid])
     return out
 
 
