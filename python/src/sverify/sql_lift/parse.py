@@ -790,13 +790,17 @@ def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
         if not isinstance(query, sge.Select):
             continue
         n = len(query.expressions)
+        # An UNNEST of a struct, a star or COLUMNS gives more columns than it is written as.
+        expands = query.is_star or any(
+            e.find(sge.Unnest, sge.Star, sge.Columns, sge.Explode) for e in query.expressions
+        )
         for o in order.expressions:
             key = o.this
             lit = key.this if isinstance(key, sge.Neg) else key
             if not (isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit()):
                 continue
             pos = -int(lit.this) if isinstance(key, sge.Neg) else int(lit.this)
-            if pos < 1 or (pos > n and not query.is_star):
+            if pos < 1 or (pos > n and not expands):
                 raise SqlUnsupported(
                     f"ORDER BY {pos} names no output column, which the engines reject",
                     hint="order by a column, or by its position in the select list",

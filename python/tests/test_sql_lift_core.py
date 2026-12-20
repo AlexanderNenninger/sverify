@@ -1041,5 +1041,17 @@ def test_text_the_engines_reject_is_refused(query: str, says: str, dialect: str)
 
 def test_an_ordinal_in_range_or_over_a_star_still_reads() -> None:
     orders = ibis.table({"id": "int64", "n": "int64"}, "orders")
-    for query in ("SELECT id, n FROM orders ORDER BY 2", "SELECT * FROM orders ORDER BY 2"):
+    for query in (
+        "SELECT id, n FROM orders ORDER BY 2",
+        "SELECT * FROM orders ORDER BY 2",
+    ):
         sv.sql(query, dialect="duckdb", tables={"orders": orders})
+    # A struct's UNNEST is several columns (DuckDB's test_order_unnest.test L49):
+    # the position isn't judged by the written select list.
+    with pytest.raises(sv.errors.UnsupportedError) as e:
+        sv.sql(
+            "SELECT id, UNNEST([1]) AS u FROM orders ORDER BY 3",
+            dialect="duckdb",
+            tables={"orders": orders},
+        )
+    assert "which the engines reject" not in str(e.value)
