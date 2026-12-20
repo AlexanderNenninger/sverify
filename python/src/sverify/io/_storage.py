@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Union
 
 from sverify.io._aws_scope import aws_scope
-from sverify.io._secrets import Secret, as_secret, current, resolve_values
+from sverify.io._secrets import Secret, _prefixes, as_secret, current, resolve_values
 
 Options = Union[Mapping[str, Any], Callable[[], Mapping[str, str]], "Storage", None]
 
@@ -84,8 +84,8 @@ class Storage:
     ):
         self._options = options
         self.credentials = as_secret(credentials, "Storage(credentials=)")
-        self._reads = None if reads is None else tuple(reads)
-        self._writes = None if writes is None else tuple(writes)
+        self._reads = _prefixes(reads, "Storage(reads=)")
+        self._writes = _prefixes(writes, "Storage(writes=)")
         self._name = name
 
     def options(self) -> dict[str, str]:

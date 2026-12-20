@@ -1,0 +1,35 @@
+{
+  "id": "IB-18",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "unverified",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "title": "Ibis's DuckDB SQL computes integer arithmetic below the result type Ibis infers",
+  "summary": "Ibis infers a wider result type for integer arithmetic than its operands (`int8 + 1` is `int16`, `int32 + 1` is `int64`), but its DuckDB SQL writes the plain operator, and DuckDB gives an integer literal the operand's type where it fits (duckdb-coerce-int-literal-width). The sum is computed at the operand's width and raises past it, a value Ibis's own result type holds.",
+  "repro": "```python\nimport ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'a': pa.array([127], pa.int8())}))\n(t.a + 1).type()  # int16\nibis.duckdb.connect().execute(t.select(x=t.a + 1))\n# OutOfRangeException: Overflow in addition of INT8 (127 + 1)!\n```",
+  "handling": "The frontend computes at the type Ibis infers, 64 bits in the model and the written plan (F114), and gives the exact value; D74 lists it as an exception (ruling 465). A cast of an operand to the result type in the Ibis expression makes Ibis on DuckDB agree. The Ibis fuzz skips the class by its cause.",
+  "found_by": "Codex's review of the Ibis producer (2026-12)",
+  "facts": [
+    "duckdb-coerce-int-literal-width"
+  ],
+  "issues": [
+    4342
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md",
+    "docs/portable-semantics.md",
+    "python/tests/test_ibis_vs_duckdb.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above, at int8, int16 and int32, with `+`, `-` and `*` (test_row_11)"
+    }
+  ]
+}

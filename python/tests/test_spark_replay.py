@@ -296,3 +296,44 @@ def test_sverify_sql_keeps_a_refusals_issue() -> None:
     with pytest.raises(sv.errors.UnsupportedError) as e:
         sv.sql("SELECT CAST('amount' AS BIGINT) AS n FROM t", dialect="spark", tables={"t": t})
     assert e.value.issue == 3499
+
+
+def test_a_checker_refusal_is_a_refusal_with_its_message() -> None:
+    """Ruling 481 K2: the checker's exit 1 with an `error:` line is a refusal,
+    waiting on the coverage issues as DuckDB's replay files it; any other
+    failure of the checker is not."""
+    import subprocess
+
+    refused = subprocess.CalledProcessError(1, "substrait-check", "", "error: RANGE offset type\n")
+    message = sr._checker_refusal(refused)
+    assert message is not None and "RANGE offset type" in message
+    assert "design" in sr.waits_on(message)
+    crashed = subprocess.CalledProcessError(2, "substrait-check", "", "error: out of memory\n")
+    assert sr._checker_refusal(crashed) is None
+    assert sr._checker_refusal(subprocess.CalledProcessError(1, "x", "", "panic\n")) is None
+    assert sr._checker_refusal(ValueError("x")) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "ks", "ties"),
+    [
+        # `lag` reads the order of tied rows; with keys that tie, the golden
+        # row order is one of several (ruling 481 C1).
+        ("SELECT k, lag(v) OVER (ORDER BY k) AS r FROM t", [1, 1, 2], True),
+        ("SELECT k, lag(v) OVER (ORDER BY k) AS r FROM t", [1, 2, 3], False),
+        # `cume_dist` is the same on tied rows.
+        ("SELECT k, cume_dist() OVER (ORDER BY k) AS r FROM t", [1, 1, 2], False),
+        ("SELECT k, count(*) OVER () AS n FROM t", [1, 1, 2], False),
+        # No window: the writer's reader is not asked, so a plan it refuses passes.
+        ("SELECT a.k FROM t AS a JOIN t AS b ON a.k <=> b.k", [1, 1, 2], False),
+        # The lift's own window, numbering duplicates, gives one bag.
+        ("SELECT k FROM t EXCEPT ALL SELECT k FROM t WHERE v = 0", [1, 1, 2], False),
+    ],
+)
+def test_a_window_on_tied_rows_is_skipped_for_ties(query: str, ks: list[int], ties: bool) -> None:
+    from sverify_spark.sql import lift_spark
+
+    lifted = lift_spark(query, {"t": ibis.schema({"k": "int64", "v": "int64"})})
+    rows = [(k, i) for i, k in enumerate(ks)]
+    stmt = sg.parse_one(query, read="spark")
+    assert sr._window_ties(stmt, lifted.plan, {"t": rows}) is ties

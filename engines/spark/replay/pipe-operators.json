@@ -171,7 +171,7 @@
    "line": 498,
    "query": "4ca441b05c20dbf7",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

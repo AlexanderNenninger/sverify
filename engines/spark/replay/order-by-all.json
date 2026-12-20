@@ -120,8 +120,8 @@
    "line": 181,
    "query": "9140dcd42c9d20d3",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "function rank",
+   "issue": 4676
   },
   {
    "line": 205,

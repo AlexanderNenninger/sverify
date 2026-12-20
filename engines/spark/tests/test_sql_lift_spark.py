@@ -22,6 +22,7 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
+import sqlglot as sg
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -139,6 +140,28 @@ QUERIES = {
     "Min": "SELECT min(a) AS r FROM t",
     "Max": "SELECT max(c) AS r FROM t",
     **{f"{k} double": q for k, q in DOUBLE_QUERIES.items()},
+    # Windows (ruling 481 S1): ties only where the function is the same on them.
+    "Window": "SELECT a, count(*) OVER (PARTITION BY b) AS n, min(c) OVER (PARTITION BY b) AS m,"
+    " max(a) OVER () AS x, count(c) OVER (ORDER BY a) AS r FROM t",
+    "Window named": "SELECT a, cume_dist() OVER w AS r, max(c) OVER w AS m FROM t"
+    " WINDOW w AS (ORDER BY c)",
+    # Literal bounds, empty frames among them (spark-window-values: NULL, and 0 for count).
+    "WindowSpec": "SELECT a,"
+    " count(c) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS n,"
+    " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS e,"
+    " count(*) OVER (ORDER BY a ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING) AS z,"
+    " max(c) OVER (ORDER BY c RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM t",
+    "PercentRank": "SELECT a, percent_rank() OVER (ORDER BY c) AS r FROM t",
+    "CumeDist": "SELECT a, cume_dist() OVER (ORDER BY c) AS r FROM t",
+    "Lag": "SELECT a, lag(c) OVER (ORDER BY a) AS r, lag(c, 2, 0) OVER (ORDER BY a) AS s FROM t",
+    "Lead": "SELECT a, lead(a, 1, -1) OVER (ORDER BY a) AS r,"
+    " lead(c, 0) OVER (ORDER BY a) AS s FROM t",
+    "NthValue": "SELECT a, nth_value(c, 2) OVER (ORDER BY a ROWS BETWEEN UNBOUNDED PRECEDING"
+    " AND UNBOUNDED FOLLOWING) AS r, nth_value(c, 9) OVER (ORDER BY a) AS s FROM t",
+    "FirstValue": "SELECT a, first_value(c) OVER (PARTITION BY b ORDER BY a) AS r FROM t",
+    "LastValue": "SELECT a, last_value(c) OVER (ORDER BY a) AS r FROM t",
+    "IgnoreNulls": "SELECT a, first_value(c) IGNORE NULLS OVER (ORDER BY a) AS r,"
+    " last_value(c, true) OVER (ORDER BY a) AS s FROM t",
 }
 
 #: A query of each construct Spark reads through its generated lift (H5), by
@@ -433,6 +456,11 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT a AS z FROM t WHERE z > 0",
         # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
         "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
+        # Over a window, only `WINDOW_AGGREGATES` (ruling 481 G2) and no RANGE
+        # offset yet (S2).
+        "SELECT abs(a) OVER () AS r FROM t",
+        "SELECT a, count(*) OVER (ORDER BY a RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n"
+        " FROM t",
     ],
 )
 def test_refused(query: str) -> None:
@@ -612,7 +640,7 @@ def test_the_lift_gives_what_spark_computes(spark, query: str, semantics: str) -
     as bags of rows (in order under ORDER BY)."""
     got = _lean(query, semantics)
     want = _spark(spark, query)
-    if "ORDER BY" in query:
+    if sg.parse_one(query, read="spark").args.get("order") is not None:
         # Each query sorts by keys no two rows share: one order.
         assert [repr(r) for r in got] == [repr(r) for r in want]
     else:
@@ -1150,6 +1178,168 @@ def test_spark_raises_at_a_partial_sum_in_some_order(spark) -> None:
             outcomes.add("raised")
     assert "raised" in outcomes
     assert outcomes <= {"raised", _MAX - 1}
+
+
+#: What Spark rejects when it analyses the query, where the shared rule builds a
+#: plan (spark-window-analysis, ruling 481 L4 and N6), and what each refusal says.
+SPARK_REJECTS = {
+    "lead unordered": ("SELECT lead(a) OVER () AS r FROM t", "LEAD(a) needs an ORDER BY"),
+    "rank unordered": (
+        "SELECT rank() OVER (PARTITION BY b) AS r FROM t",
+        "RANK() needs an ORDER BY",
+    ),
+    "ntile unordered": ("SELECT ntile(2) OVER () AS r FROM t", "NTILE(2) needs an ORDER BY"),
+    "named unordered": (
+        "SELECT row_number() OVER w AS r FROM t WINDOW w AS (PARTITION BY b)",
+        "ROW_NUMBER() needs an ORDER BY",
+    ),
+    "rank framed": (
+        "SELECT rank() OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "RANK() takes no window frame",
+    ),
+    "lag framed": (
+        "SELECT lag(a) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "LAG(a) takes no window frame",
+    ),
+    "bounds reversed": (
+        "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING) AS n FROM t",
+        "lower bound lies after its upper bound",
+    ),
+    "bounds reversed preceding": (
+        "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 2 PRECEDING) AS n FROM t",
+        "lower bound lies after its upper bound",
+    ),
+    "named window undefined": ("SELECT count(*) OVER w AS n FROM t", "the window w is not defined"),
+    "named window extended": (
+        "SELECT count(*) OVER (w ORDER BY a) AS n FROM t WINDOW w AS (PARTITION BY b)",
+        "adds to a named window",
+    ),
+    "named window framed": (
+        "SELECT count(*) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM t"
+        " WINDOW w AS (ORDER BY a)",
+        "adds to a named window",
+    ),
+    "aggregate in ORDER BY": (
+        "SELECT b, sum(a) AS s, rank() OVER (ORDER BY b) AS r FROM t GROUP BY b ORDER BY sum(a)",
+        "in the ORDER BY of a GROUP BY query with a window function",
+    ),
+    "aggregate in an ORDER BY expression": (
+        "SELECT b, rank() OVER (ORDER BY b) AS r FROM t GROUP BY b ORDER BY count(*) + 1",
+        "in the ORDER BY of a GROUP BY query with a window function",
+    ),
+}
+
+
+@pytest.mark.parametrize(("query", "says"), list(SPARK_REJECTS.values()), ids=list(SPARK_REJECTS))
+def test_what_spark_rejects_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Unsupported, match="Spark rejects the query") as e:
+        lift_spark(query, SCHEMAS)
+    assert says in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # By an alias or a group key Spark orders the GROUP BY query (spark-window-analysis).
+        "SELECT c, sum(a) AS s, cume_dist() OVER (ORDER BY c) AS r FROM t GROUP BY c ORDER BY s",
+        "SELECT c, cume_dist() OVER (ORDER BY c) AS r FROM t GROUP BY c ORDER BY c",
+        # An empty frame by its bounds is no error to Spark (spark-window-values).
+        "SELECT a, count(*) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS n FROM t",
+    ],
+)
+def test_what_spark_takes_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT sum(a) OVER (PARTITION BY b) AS r FROM t", "SUM(t.a) over a window of int64"),
+        ("SELECT avg(a) OVER (PARTITION BY b) AS r FROM t", "AVG(t.a) over a window of int64"),
+        ("SELECT avg(c) OVER () AS r FROM t", "AVG(t.c) over a window of int32"),
+        ("SELECT k, sum(x) OVER (PARTITION BY k) AS r FROM m", "over a window of decimal(18, 2)"),
+        ("SELECT k, avg(x) OVER (PARTITION BY k) AS r FROM m", "over a window of decimal(18, 2)"),
+    ],
+)
+def test_a_windowed_sum_of_integers_or_decimals_is_refused(query: str, says: str) -> None:
+    """Spark sums them into an accumulator whose partial sums raise by the
+    frame's order (ruling 481 K3a, N5): its gate refuses them, before the
+    shared partial-sum guard."""
+    with pytest.raises(Unsupported, match="is not read in Spark SQL yet") as e:
+        lift_spark(query, {**SCHEMAS, **DECIMAL_SCHEMAS})
+    assert says in str(e.value)
+
+
+def test_a_windowed_sum_of_doubles_is_read() -> None:
+    lifted = lift_spark(
+        "SELECT a, sum(d) OVER (PARTITION BY b) AS s, avg(e) OVER (ORDER BY a) AS v FROM t",
+        SCHEMAS,
+    )
+    assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
+
+
+@pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
+def test_int_ranks_wait_for_a_row_bound(name: str) -> None:
+    """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
+    partition; reading them waits for the checker to bound a rank by the
+    table's rows (ruling 481 amendment E, #4676)."""
+    arg = "2" if name == "ntile" else ""
+    with pytest.raises(Unsupported, match="is an INT in Spark") as e:
+        lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    assert e.value.issue == 4676
+
+
+def test_percent_rank_and_cume_dist_are_doubles() -> None:
+    lifted = lift_spark(
+        "SELECT percent_rank() OVER (ORDER BY a) AS pr, cume_dist() OVER (ORDER BY a) AS cd FROM t",
+        SCHEMAS,
+    )
+    assert lifted.schema["pr"].is_float64() and lifted.schema["cd"].is_float64()
+
+
+def test_an_empty_frame_is_null_and_a_count_of_zero() -> None:
+    """The model's value over a ROWS frame that holds no row is spark-window-values'
+    (ruling 481 N7): NULL for `sum`, `avg`, `min`, `max` and the value functions, 0
+    for `count`."""
+    rows = _lean(
+        "SELECT a, sum(e) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS s,"
+        " avg(e) OVER (ORDER BY a ROWS BETWEEN 5 FOLLOWING AND 7 FOLLOWING) AS v,"
+        " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS lo,"
+        " count(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS n,"
+        " first_value(c) OVER (ORDER BY a ROWS BETWEEN 5 FOLLOWING AND 7 FOLLOWING) AS f"
+        " FROM t"
+    )
+    assert [r[1:] for r in rows] == [(None, None, None, 0, None)] * 5
+
+
+_WINDOW_CONSTRUCTS = {
+    "Window": "WINDOW",
+    "WindowSpec": "ROWS",
+    "IgnoreNulls": "IGNORE NULLS",
+    "PercentRank": "percent_rank",
+    "CumeDist": "cume_dist",
+    "Lag": "lag",
+    "Lead": "lead",
+    "NthValue": "nth_value",
+    "FirstValue": "first_value",
+    "LastValue": "last_value",
+}
+
+
+@needs_repo
+def test_each_window_construct_is_named_by_its_fact() -> None:
+    """G2: every fact the window entries of `RULES` and `WINDOW_AGGREGATES`
+    rest on names the function among its `constructs`."""
+    named = {
+        **{k: (RULES[k], c) for k, c in _WINDOW_CONSTRUCTS.items()},
+        **{
+            k: (fact, f"{k.lower()} OVER")
+            for k, (fact, _) in spark_sql_module.WINDOW_AGGREGATES.items()
+        },
+    }
+    for construct, (fact, name) in named.items():
+        constructs = json.loads((FACTS / f"{fact}.json").read_text())["constructs"]
+        assert name in constructs, (construct, fact, name)
 
 
 def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> None:
