@@ -14,6 +14,8 @@
     "input": 34
   },
   "unsound": 0,
+  "proved_confirmed_by_dbt": 38,
+  "proved_dbt_could_not_run": 1,
   "results": {
     "constraints.test_custom_constraints.TestCustomConstraintStateModified::my_model::custom(id)": {
       "test": "custom(id)",
@@ -22,7 +24,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for a custom constraint; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Runtime Error in model my_model (models/my_model.sql): Parser Error: syntax error at or near …"
     },
     "data_tests.test_hooks.BaseSingularTestHooks::orders_test": {
       "test": "singular test",
@@ -94,7 +97,8 @@
       "outcome": "not checked",
       "why": "its columns are no list of column names",
       "dbt": "error",
-      "design": "a column list with a null or a bare string names no columns to check; dbt itself fails such a test, so sverify-dbt does not read it"
+      "design": "a column list with a null or a bare string names no columns to check; dbt itself fails such a test, so sverify-dbt does not read it",
+      "dbt_error": "Compilation Error in test dbt_utils_unique_combination_of_columns_simple_model_None (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "primary_keys.test_primary_keys.TestInvalidModelCombinationOfColumns::dbt_utils_unique_combination_of_columns_simple_model_test.96a6502b8a": {
       "test": "dbt_utils.unique_combination_of_columns",
@@ -102,7 +106,8 @@
       "outcome": "not checked",
       "why": "its columns are no list of column names",
       "dbt": "error",
-      "design": "a column list with a null or a bare string names no columns to check; dbt itself fails such a test, so sverify-dbt does not read it"
+      "design": "a column list with a null or a bare string names no columns to check; dbt itself fails such a test, so sverify-dbt does not read it",
+      "dbt_error": "Compilation Error in test dbt_utils_unique_combination_of_columns_simple_model_test (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "primary_keys.test_primary_keys.TestInvalidModelUniqueTest::unique_simple_model_None.722a6632f8": {
       "test": "unique",
@@ -110,13 +115,15 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for unique; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Runtime Error in test unique_simple_model_None (models/schema.yml): Binder Error: Referenced column … not found in FROM clause!"
     },
     "primary_keys.test_primary_keys.TestSimpleModelCombinationOfColumns::dbt_utils_unique_combination_of_columns_simple_model_id__color.8db10fbc3a": {
       "test": "dbt_utils.unique_combination_of_columns(id, color)",
       "model": "simple_model",
       "outcome": "proved",
-      "dbt": "error"
+      "dbt": "error",
+      "dbt_error": "Compilation Error in test dbt_utils_unique_combination_of_columns_simple_model_id__color (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with"
     },
     "primary_keys.test_primary_keys.TestSimpleModelConstraints::simple_model::not_null(id)": {
       "test": "not_null(id)",
@@ -229,7 +236,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for equivalent; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test equivalent_model__var_myvar_baz_bar (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestConfiguredVarsSchemaTests::equivalent_model__var_myvar_baz_bar.83f0e8b7f4": {
       "test": "equivalent",
@@ -237,7 +245,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for equivalent; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test equivalent_model__var_myvar_baz_bar (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestCustomConfigSchemaTests::error_if_table_copy_.3a42545806": {
       "test": "error_if",
@@ -309,7 +318,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for my_custom_test; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test my_custom_test_my_model_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestCustomSchemaTests::every_value_is_blue_table_copy_favorite_color.19334d8297": {
       "test": "every_value_is_blue(favorite_color)",
@@ -538,7 +548,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for call_pkg_macro; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test call_pkg_macro_model_c_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContext::local_utils_dispatch_model_c_.5a206c261c": {
       "test": "local_utils.dispatch",
@@ -546,7 +557,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for local_utils.dispatch; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test local_utils_dispatch_model_c_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContext::my_datediff_model_c_.ad26e93587": {
       "test": "my_datediff",
@@ -554,7 +566,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for my_datediff; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test my_datediff_model_c_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContext::type_one_model_a_.695f1765a5": {
       "test": "type_one",
@@ -562,7 +575,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for type_one; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test type_one_model_a_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContext::type_two_model_a_.842bc6c2a7": {
       "test": "type_two",
@@ -570,7 +584,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for type_two; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test type_two_model_a_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContextWhereSubq::self_referential_model_a_.0c5ea02efa": {
       "test": "self_referential",
@@ -578,7 +593,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for self_referential; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test self_referential_model_a_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContextWithMacroNamespace::call_pkg_macro_model_c_.d67ad0d02c": {
       "test": "call_pkg_macro",
@@ -586,7 +602,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for call_pkg_macro; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test call_pkg_macro_model_c_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContextWithMacroNamespace::test_utils_dispatch_model_c_.29d846a1fa": {
       "test": "test_utils.dispatch",
@@ -594,7 +611,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for test_utils.dispatch; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test test_utils_dispatch_model_c_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContextWithMacroNamespace::type_one_model_a_.695f1765a5": {
       "test": "type_one",
@@ -602,7 +620,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for type_one; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test type_one_model_a_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestContextWithMacroNamespace::type_two_model_a_.842bc6c2a7": {
       "test": "type_two",
@@ -610,7 +629,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for type_two; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
+      "dbt_error": "Compilation Error in test type_two_model_a_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
     },
     "schema_tests.test_schema_v2_tests.TestSchemaTestNameCollision::not_null_base_extension_id.922d83a56c": {
       "test": "not_null(id)",
