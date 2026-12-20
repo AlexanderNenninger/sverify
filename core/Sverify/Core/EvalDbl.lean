@@ -272,7 +272,8 @@ theorem AggFn.apply_dbl (f : AggFn) {vs : List Value}
     | exact Value.dbl_getD (fun v hv => h v (mem_sortVals.mp hv)) _
     | (rename_i v vs
        unfold modeOf
-       have := pickFold_mem (fun a b => (v :: vs).count a < (v :: vs).count b) v (dedup (v :: vs))
+       have := pickFold_mem (fun a b => countCanon a (v :: vs) < countCanon b (v :: vs)) v
+         (dedup (v :: vs))
        rw [List.mem_cons, mem_dedup] at this
        rcases this with h' | h'
        · rw [h']; exact h _ (List.mem_cons_self ..)
