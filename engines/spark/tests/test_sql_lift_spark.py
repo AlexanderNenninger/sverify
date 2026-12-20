@@ -429,6 +429,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(x AS DECIMAL(18,1)) AS r FROM m",
         "SELECT CAST(x AS DOUBLE) AS r FROM m",
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
+        # Spark's WHERE reads no output alias: UNRESOLVED_COLUMN (#4599).
+        "SELECT a AS z FROM t WHERE z > 0",
         # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
         "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
     ],
