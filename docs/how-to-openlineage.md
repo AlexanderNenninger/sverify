@@ -37,7 +37,9 @@ stored.refresh(lineage=openlineage.Lineage("events.jsonl", namespace="shop"))
 
 The target is a file (JSON lines), `"console"`, a URL such as
 `"http://marquez:5000"`, or `True` for the OpenLineage client's
-configuration (`openlineage.yml`, `OPENLINEAGE_*`).
+configuration (`openlineage.yml`, `OPENLINEAGE_*`). With
+`sverify refresh --format json`, or another machine format, console events go
+to stderr, so stdout holds the refresh's document alone.
 
 ```bash
 # skip: needs a Marquez service

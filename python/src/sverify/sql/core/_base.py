@@ -6663,7 +6663,10 @@ class _Writer:
         lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
         cond = f"{total} NOT BETWEEN {lo} AND {hi}"
         if sub:
-            cond = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)} OR {cond}"
+            # Only of a timestamp (`Issue`'s `.time`): NULL minus the least
+            # count is NULL (#4492, Y36).
+            least = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)}"
+            cond = f"({ts} IS NOT NULL AND {least}) OR {cond}"
         fail = d.raise_("a timestamp past ±(2⁶³ − 2) microseconds", ts, "time", "wraps")
         return d.case_when(f"({cond})", fail, r)
 
@@ -7044,9 +7047,20 @@ def _class_run(lo: int, hi: int) -> str:
 
 def like_pattern(p: str) -> str:
     """`Text.tokens` as a pattern for `LIKE … ESCAPE '\\'`: a backslash escapes
-    the next character, and a trailing one stands for itself (where SQL
-    engines reject it), so it is escaped."""
-    return p + "\\" if (len(p) - len(p.rstrip("\\"))) % 2 else p
+    the next character, and a trailing one stands for itself. Written in the
+    form every engine reads: a backslash only before `%`, `_` or another
+    backslash, which Spark requires (#4492, Y48), and a trailing one escaped,
+    where SQL engines reject it."""
+    out: list[str] = []
+    rest = iter(p)
+    for c in rest:
+        if c != "\\":
+            out.append(c)
+        elif (n := next(rest, None)) is None:
+            out.append("\\\\")
+        else:
+            out.append("\\" + n if n in "%_\\" else n)
+    return "".join(out)
 
 
 def pow10(k: int) -> float:
@@ -7090,10 +7104,11 @@ def to_sql(
     `sverify.engines.plan.to_sql` is its public form, which always writes every
     check (ruling 322).
 
-    `deterministic=True` promises that no two rows tie on any window's
-    PARTITION BY and ORDER BY columns (what a contract report's
-    `deterministic` says). Then windows need no ordinal tiebreak, so engines without a
-    stable scan order can run them; FETCH still needs one.
+    `deterministic=True` promises that no two rows tie on any sort's keys or
+    any window's PARTITION BY and ORDER BY columns (what a contract report's
+    `deterministic` says). Then sorts and windows need no ordinal tiebreak, so
+    engines without a stable scan order can run them; a FETCH below no sort
+    still needs one.
 
     `rows` says what the SQL promises about the order of rows. `"multiset"`
     leaves it open where `Rel.Allowed` does (the observation's `rows` of
@@ -7120,8 +7135,9 @@ def to_sql(
             `sverify.engines.plan.written_plan`'s output.
         dialect: The engine to write SQL for, by name (`"duckdb"`,
             `"snowflake"`, `"spark"`), or its `Dialect`.
-        deterministic: Promise that windows have no ties on their PARTITION
-            BY and ORDER BY columns (`Report.deterministic`). Default: False.
+        deterministic: Promise that no two rows tie on any sort's keys or any
+            window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
+            Default: False.
         guards: Write the run-time checks. Default: True.
         unchecked: The expressions to write without checks, as a contract
             report's `unchecked` (`sverify.Report._unchecked`) for this plan.
