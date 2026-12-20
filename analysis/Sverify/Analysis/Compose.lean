@@ -15,7 +15,11 @@ The results are stated for *queries* in general (anything that turns a
 catalog into a table) and on top of `contract_sound` and `Rel.keys_sound`,
 so they need no induction over plans:
 
-* `Triple.compose`: `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`.
+* `Triple.compose`: `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`, over
+  the one result `Query.out` gives. The statement over every result the
+  reference allows, for two requests `sverify` checked, is
+  `verified_after_allowed` (`SubstraitLean/Compose.lean`); it is not an
+  instance of this rule.
 * `Triple.of_contract`, `Triple.of_keys`, `Triple.of_aeval`: what the
   checker proves (postconditions, keys, column facts) as triples.
 -/
@@ -80,7 +84,9 @@ omit [Boxes.Ambient] in
 /-- **Composition (assume-guarantee).** If `g` guarantees, under `A`, what
 `f` assumes about its input `x` (`A' x`), and `A` implies what `f` assumes
 about its other inputs, then `f ∘ g` satisfies `f`'s postcondition under `A`:
-`{P} g {Q}`, `{Q} f {S}` ⊢ `{P} f ∘ g {S}`. -/
+`{P} g {Q}`, `{Q} f {S}` ⊢ `{P} f ∘ g {S}`. This is the rule over the
+model's one evaluation (`Query.out`); over every result the reference
+allows, for checked requests, the statement is `verified_after_allowed`. -/
 theorem Triple.compose {A A' : String → Relation → Prop} {f g : Query} {x : String}
     {B : Relation → Prop} (hg : Triple A g (A' x)) (hf : Triple A' f B)
     (hA : ∀ t, t ≠ x → ∀ rows, A t rows → A' t rows) : Triple A (f.after x g) B := by
@@ -190,18 +196,6 @@ theorem Triple.of_aeval {S : String → List AVal} {pre : String → List Expr}
   intro cat hcat hsat hwf row hrow i
   obtain ⟨T, hT, hsub⟩ := h cat hcat hsat hwf
   exact hsub i _ (Rel.aeval_sound hcat (Spec.env_sound hsat) (Spec.facts_sound hsat) hT (sz := false) hwf nofun row hrow i)
-
-/-- **Composed contracts, as `sverify` checks them.** `g` is proved to
-guarantee `f`'s whole contract on its input `x` (schema, preconditions and
-keys, from `g`'s own preconditions); `f` is proved from that contract. Then
-`f ∘ g` satisfies `f`'s postconditions whenever the base tables satisfy
-`g`'s preconditions, and `f`'s other inputs satisfy `f`'s. -/
-theorem Triple.compose_spec {S S' : String → List AVal} {pre pre' : String → List Expr}
-    {K K' : TableCond} {f g : Query} {x : String} {B : Relation → Prop}
-    (hg : Triple (Spec S pre K) g (Spec S' pre' K' x)) (hf : Triple (Spec S' pre' K') f B)
-    (hother : ∀ t, t ≠ x → ∀ rows, Spec S pre K t rows → Spec S' pre' K' t rows) :
-    Triple (Spec S pre K) (f.after x g) B :=
-  hg.compose hf hother
 
 /-! ## Preconditions under updates
 
