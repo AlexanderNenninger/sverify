@@ -3132,7 +3132,12 @@ class Provenance:
     `body` is the result with every contracted or derived input replaced by a
     placeholder table; `assumptions` are what the proof of `body` assumed about
     each of its tables. The result satisfies `guarantees` whenever the base
-    tables satisfy `external`."""
+    tables satisfy `external`: what a checked proof hands on to the request
+    that reads its output, each postcondition over every result the
+    reference allows, and each selected expression as TRUE on every row
+    (`verified_holds_allowed`, `verified_selected_allowed` in
+    `SubstraitLean/Statements.lean`, #4641 T1). `report` is the proof of this
+    call alone."""
 
     transform: ContractedTransform
     body: ir.Table
@@ -3408,20 +3413,6 @@ def _declared_schemas(
     return {k: v if isinstance(v, ibis.Schema) else ibis.schema(v) for k, v in schemas.items()}
 
 
-def _body_key(body: ir.Table) -> str:
-    """What `body` computes, to key a transform's proofs by: the plan the
-    producer writes, which tells apart what Ibis's SQL does not (`TO_TIMESTAMP(x)`
-    is its SQL for a cast to every timestamp precision, #4352, M6). Ibis's SQL
-    where the producer refuses the body, whose proof then fails on that
-    refusal."""
-    from sverify.ibis_substrait import to_substrait_json
-
-    try:
-        return to_substrait_json(body)
-    except _Unsupported:
-        return ibis.to_sql(body, dialect=SQL_DIALECT)
-
-
 class ContractedTransform:
     """A transformation with a contract; see `transform`.
 
@@ -3484,7 +3475,6 @@ class ContractedTransform:
         """The `Report` of the proof of the postconditions in the last call,
         or None before the first call: the report of this transform, as a
         node's `report` is the node's."""
-        self._cache: dict[tuple, Report] = {}
         functools.update_wrapper(self, fn)
 
     def to_substrait(
@@ -3550,54 +3540,27 @@ class ContractedTransform:
                 "sv.verify(expr, params={param: value}), or write the values as "
                 "ibis.literal(...)"
             )
-        from sverify.ibis_substrait.relations import SQLModel
 
         inputs = frozenset(inputs)
         budget = default_counterexamples() if counterexamples is None else counterexamples
-        semantics = self._semantics(body)
-        key = (
-            tag,
-            inputs,
-            infer,
-            self.on_inferred,
-            # The semantics the proof is under, and how each `sv.sql` step was
-            # read, which the plan below may leave out (#4472).
-            semantics,
-            tuple(
-                (m.semantics, m.dialect)
-                for m in body.op().find(SQLModel)
-                if isinstance(m, SQLModel)
-            ),
-            _body_key(body),
-            tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
-            tuple(
-                sorted(
-                    ((t, tuple(condition_key(c) for c in cs)) for t, cs in assumptions.items()),
-                    key=lambda tc: tc[0],
-                )
-            ),
-            tuple(condition_key(c) for c in ensures),
-            budget,
-            tuple(sorted((n, str(s)) for n, s in (unread or {}).items())),
-            # The rewrite rules the checker applies to the plan to run (#4646).
-            None if _RULES is None else tuple(_RULES),
+        # No cache of its own: each call builds its request, and the checker's
+        # answers are cached by the bytes sent and the checker in use
+        # (`run_checker`), so a call sees the engines and checker of now and
+        # its report is its own (ruling 482, F2).
+        return infer_bounds(
+            body,
+            requires=assumptions,
+            ensures=ensures,
+            tables=dict(unread) if unread else None,
+            counterexamples=budget,
+            params=[],
+            infer=infer,
+            inputs=inputs,
+            semantics=self._semantics(body),
+            # Only the postconditions' proof needs the user's bounds; the
+            # links' and conditions' proofs infer as before.
+            on_inferred=self.on_inferred if tag == "ensures" else "ignore",
         )
-        if key not in self._cache:
-            self._cache[key] = infer_bounds(
-                body,
-                requires=assumptions,
-                ensures=ensures,
-                tables=dict(unread) if unread else None,
-                counterexamples=budget,
-                params=[],
-                infer=infer,
-                inputs=inputs,
-                semantics=semantics,
-                # Only the postconditions' proof needs the user's bounds; the
-                # links' and conditions' proofs infer as before.
-                on_inferred=self.on_inferred if tag == "ensures" else "ignore",
-            )
-        return self._cache[key]
 
     def _check_on_data(
         self,
@@ -3915,7 +3878,7 @@ class ContractedTransform:
                 param, value = bound_inputs[t]
             if self.check_requires:
                 self._check_on_data(value, param, conds, found, report._verified_under)
-        # The report may be cached and shared by calls: this call's copy.
+        # This call's report, with what the call adds to the proof's.
         report = self.report = replace(
             report,
             # The context a step's SQL reads (`CURRENT_DATE`), which a run
@@ -4009,8 +3972,8 @@ def transform(
     """Decorate a function from Ibis tables to an Ibis table with a contract.
 
     `requires` maps parameter names to conditions on that input. On each call
-    the postconditions are proved (cached per input schema and expression) and
-    the report is kept in `.report`; see the module docstring. With
+    the postconditions are proved, the checker's answers cached by the
+    request sent, and the call's own report is kept in `.report`; see the module docstring. With
     `on_unproved="check"`, unproved postconditions are checked on the output
     data instead: on inputs bound to a connection, when the transform is
     called; on a node, at every refresh, on the rows the batch inserts, before

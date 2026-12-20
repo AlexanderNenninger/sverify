@@ -465,6 +465,10 @@ def _number(v: Any) -> float | None:
     return f if f is not None and math.isfinite(f) else None
 
 
+#: The keys of a numeric literal in a plan's JSON.
+_NUMERIC = frozenset(("fp64", "i8", "i16", "i32", "i64"))
+
+
 def plan_doubles(plans: Any) -> dict[str, str]:
     """The numeric literals of `plans` (the transform's and its conditions'
     plans, every plan a shown expression can come from) by the text Lean
@@ -478,7 +482,9 @@ def plan_doubles(plans: Any) -> dict[str, str]:
     found: dict[str, set[float]] = {}
 
     for x in _plan_read.objects(plans):
-        for k in ("fp64", "i8", "i16", "i32", "i64"):
+        if _NUMERIC.isdisjoint(x):
+            continue  # most objects hold no literal: one set test, not five reads
+        for k in _NUMERIC:
             if (v := _number(x.get(k))) is not None:
                 found.setdefault(f"{abs(v):.6f}", set()).add(abs(v))
     return {k: repr(next(iter(v))) for k, v in found.items() if len(v) == 1}
