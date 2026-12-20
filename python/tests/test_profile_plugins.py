@@ -241,6 +241,9 @@ def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., No
     assert "twinql" not in profiles.sql_front_ends()
     with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
         profiles.sql_front_end("twinql")
+    # `sv.sql` keeps the type and its code (#4271).
+    with pytest.raises(PluginConflictError, match="'one' and 'two' both read"):
+        sv.sql("SELECT 1 AS x", dialect="twinql")
     assert PluginConflictError.code == "plugin_conflict"
     assert issubclass(PluginConflictError, ValueError)
     assert profiles.sql_front_end("duckdb")[0].engine == "duckdb"
@@ -549,23 +552,33 @@ def test_a_plugin_engine_runs_by_name_and_gets_its_secrets_by_reference(
         run(con, plan, "duckdb", credentials={"token": "env:OTHER_TOKEN"})
 
 
-@pytest.mark.parametrize(
-    "first", ["sverify", "sverify.engine", "sverify.errors", "sverify.engines", "sverify_duckdb"]
-)
-def test_the_plugins_load_whichever_module_is_imported_first(first):
+def test_the_plugins_load_whichever_module_is_imported_first():
     """An engine package loads while sverify reads its plugins, so what it
     imports at module level must not need the registry (#3396): a cycle
-    shows as a plugin that did not load."""
+    shows as a plugin that did not load. Each first import runs in a fresh
+    interpreter, all at once."""
     import subprocess
     import sys
 
     pytest.importorskip("sverify_duckdb")
-    code = (
-        "import warnings; warnings.simplefilter('error')\n"
-        f"import {first}\n"
-        "from sverify import profiles\n"
-        "print(sorted(profiles.plugins()))\n"
-    )
-    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    assert "duckdb" in p.stdout
+    firsts = ["sverify", "sverify.engine", "sverify.errors", "sverify.engines", "sverify_duckdb"]
+    runs = {
+        first: subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import warnings; warnings.simplefilter('error')\n"
+                f"import {first}\n"
+                "from sverify import profiles\n"
+                "print(sorted(profiles.plugins()))\n",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for first in firsts
+    }
+    for first, p in runs.items():
+        out, err = p.communicate()
+        assert p.returncode == 0, f"import {first} first: {err}"
+        assert "duckdb" in out, f"import {first} first: {out}"
