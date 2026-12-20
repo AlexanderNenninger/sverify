@@ -27,7 +27,10 @@ Contracted transformations compose. When the result of one feeds another, the
 downstream precondition is *proved* from the upstream contract instead of
 checked on the data, and the downstream postconditions are proved assuming
 only what the upstream one guarantees (`Triple.compose` in
-`analysis/Sverify/Analysis/Compose.lean`):
+`analysis/Sverify/Analysis/Compose.lean`; `verified_after_allowed` in
+`SubstraitLean/Compose.lean` states it over every result the reference
+allows, for a link the checker decides, which this check does not ask for yet,
+#4641):
 
     @sv.transform(
         requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
