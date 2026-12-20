@@ -641,6 +641,13 @@ def _date_diff(lf: _Lift, node: sge.DateDiff, sub: Sub, scope: list[Column]) -> 
     to `b`, as DuckDB counts them (#809), flooring before 1970 too; a week
     is 7 of the days, toward zero. A DATE is its midnight."""
     unit = node.args.get("unit")
+    if unit is not None and not isinstance(unit, sge.Var | sge.Literal):
+        # `'m' || s` names its first part, 'm' (#4598), as `_date_trunc` refuses.
+        raise SqlUnsupported(
+            f"date_diff in the unit {_shown(unit)} is not supported",
+            hint="write the unit as a string constant, such as 'day'",
+            construct="function datediff",
+        )
     name = unit.name.lower() if unit is not None else "day"
     name = _UNIT_NAMES.get(name, name)
     later, earlier = _when(sub(node.this)), _when(sub(node.expression))
