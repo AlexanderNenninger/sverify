@@ -31,6 +31,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import functools
+import itertools
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -1941,13 +1942,15 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
                 checked[-1] = dataclasses.replace(checked[-1], allowed=True)
     requires: dict[str, list[str]] = {}
     conditions: dict[str, list[Any]] = {}
+    # The k-th row condition is the request's k-th `requires` plan (`_request`).
+    index = itertools.count()
     for r in imp.requires:
         if r.get("table"):
             requires.setdefault(r["table"], []).append(r["text"])
             # What a run checks on the data: a row condition by its own plan, a
             # table condition as `check_inputs` checks it for `sv.verify`.
             conditions.setdefault(r["table"], []).append(
-                PlannedCondition(r["text"], json.dumps(_lean_plan(r["plan"])))
+                PlannedCondition(r["text"], json.dumps(_lean_plan(r["plan"])), next(index))
                 if r.get("kind") == "row"
                 else _text_fact(r["text"], r["entry"])
                 if r.get("kind") == "text"

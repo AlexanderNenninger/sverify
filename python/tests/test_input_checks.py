@@ -6,6 +6,8 @@ before the run when the connection lacks it."""
 
 from __future__ import annotations
 
+import re
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -61,6 +63,26 @@ def test_check_inputs_and_discharge_give_one_answer_on_a_reordered_table(rows):
         lambda: discharge(con.table("s"), "s", report._conditions["s"], None, None, "row(s) of s")
     )
     assert by_report == by_discharge
+
+
+@pytest.mark.parametrize(
+    ("rows", "broken"),
+    [({"b": [-1, -2], "a": [1, 2]}, None), ({"b": [1, 2], "a": [-1, 2]}, "1 row(s) of s")],
+)
+def test_a_report_read_back_checks_its_inputs_by_the_plans_it_checked(rows, broken):
+    """A report read back with `from_substrait` checked a request of its own,
+    and checks a row precondition by its plan there, found by position
+    (ruling 482, amendment K, M1 and M3): `_[0]`, bound over `s(a, b)`, is
+    `a` on a table stored as `(b, a)`."""
+    report = sv.verify(S.select("a", "b"), requires={"s": [_[0] >= 0]})
+    back = sv.Report.from_substrait(report.to_substrait())
+    con = sv.connect()
+    con.put("s", pa.table(rows))
+    if broken is None:
+        back.check_inputs(con)
+    else:
+        with pytest.raises(PreconditionError, match=re.escape(broken)):
+            back.check_inputs(con)
 
 
 def test_data_that_breaks_a_precondition_is_the_error_when_the_proof_is_unproved():

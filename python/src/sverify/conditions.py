@@ -1397,6 +1397,10 @@ class PlannedCondition:
     """The condition's label, as the export wrote it."""
     plan: str
     """The plan, as protobuf JSON in Lean's form."""
+    _index: int | None = field(default=None, compare=False, repr=False)
+    """Its position among the `requires` plans of the request
+    `Report.from_substrait` checked, by which a run checks it (ruling 482,
+    amendment K, M1)."""
 
 
 #: What a declared text column holds (`Inferred.fact`).
