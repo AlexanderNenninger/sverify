@@ -64,7 +64,7 @@ PUBLIC = (
 #: The distinct names the engine packages import from each toolkit (G-4):
 #: its `__all__` is the ceiling, this is the use.
 TOOLKIT_USE = {
-    "sverify.sql_lift": 14,
+    "sverify.sql_lift": 15,
     "sverify.sql.core": 16,
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an

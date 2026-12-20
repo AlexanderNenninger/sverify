@@ -12,8 +12,8 @@
     "cases proved": 6,
     "cases wrong": 1,
     "expressions delta-rs refuses": 3,
-    "expressions not read": 4,
-    "expressions read": 10
+    "expressions not read": 3,
+    "expressions read": 11
   },
   "cases": {
     "delta/taxi_trips": {
@@ -351,9 +351,7 @@
     "regexp_like": {
       "written": "regexp_like(currency, '^[A-Z]{3}$')",
       "stored": "currency ~ '^[A-Z]{3}$'",
-      "read": false,
-      "reason": "the regular expression operator ~ is not supported yet: SQLGlot reads it as regexp_full_match, DuckDB as regexp_matches; write regexp_matches(s, p)",
-      "waits on": "reading the regular expression operator ~, delta-rs's regexp_like()"
+      "read": true
     },
     "length": {
       "written": "length(currency) = 3",
