@@ -105,6 +105,10 @@ QUERIES = [
     "SELECT count(k) AS c, sum(k) AS s FROM (SELECT 7 AS k FROM orders"
     " GROUP BY GROUPING SETS ((k), ())) s",
     "SELECT 7 AS k, customer, count(*) AS n FROM orders GROUP BY ROLLUP (k, customer)",
+    # An alias named as another input's column, or as the context's, is no
+    # clash: the SELECT's FROM has no such column (#4351, L58).
+    "SELECT id + 1 AS name, count(*) AS n FROM orders GROUP BY name HAVING name > 2",
+    "SELECT id + 1 AS today FROM orders WHERE today > 2",
 ]
 
 
