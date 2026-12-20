@@ -6,8 +6,8 @@
  "summary": {
   "agree": 4,
   "disagree": 0,
-  "refused": 24,
-  "skipped": 19
+  "refused": 26,
+  "skipped": 17
  },
  "agree_ambiguous": 0,
  "results": [
@@ -85,8 +85,9 @@
   {
    "line": 210,
    "query": "871bf0b03e3c126a",
-   "cls": "skipped",
-   "reason": "error: DUPLICATED_CTE_NAMES"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 235,
@@ -215,8 +216,9 @@
   {
    "line": 526,
    "query": "8fa25950de48d996",
-   "cls": "skipped",
-   "reason": "error: DUPLICATED_CTE_NAMES"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 548,
