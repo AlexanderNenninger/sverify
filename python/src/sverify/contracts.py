@@ -3556,6 +3556,8 @@ class ContractedTransform:
             tuple(condition_key(c) for c in ensures),
             budget,
             tuple(sorted((n, str(s)) for n, s in (unread or {}).items())),
+            # The rewrite rules the checker applies to the plan to run (#4646).
+            None if _RULES is None else tuple(_RULES),
         )
         if key not in self._cache:
             self._cache[key] = infer_bounds(
