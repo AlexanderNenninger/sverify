@@ -21,16 +21,6 @@ COVERAGE_ISSUES = (
 OPEN_COVERAGE = f"see the open coverage issues, {COVERAGE_ISSUES}"
 
 
-class CheckFired(ArithmeticError):
-    """A run-time check of sverify's own fired on a refresh's batch, as an
-    engine's guard does (`sverify._fired`, ruling 483): the node holds and
-    commits nothing. `check` says which, without the data it fired on."""
-
-    def __init__(self, check: str):
-        self.check = check
-        super().__init__(check)
-
-
 def not_yet(engine: str) -> str:
     """What a refusal of a function `engine` does not run yet names: the open
     coverage issues, for every engine."""
@@ -106,6 +96,16 @@ class SverifyError(Exception):
     """
 
     code: ClassVar[str] = "error"
+
+
+class CheckFired(SverifyError, ArithmeticError):
+    """A run-time check of sverify's own fired on a refresh's batch, as an
+    engine's guard does (`sverify._fired`, ruling 483): the node holds and
+    commits nothing. `check` says which, without the data it fired on."""
+
+    def __init__(self, check: str):
+        self.check = check
+        super().__init__(check)
 
 
 #: The constructs of the functions that read the clock (`CURRENT_TIMESTAMP`,

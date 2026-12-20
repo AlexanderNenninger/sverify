@@ -1736,7 +1736,11 @@ class Report:
             )
 
     def _assumed_broken(
-        self, con: Connection, engine: str, renamed: Mapping[str, str] = MappingProxyType({})
+        self,
+        con: Connection,
+        engine: str,
+        renamed: Mapping[str, str] = MappingProxyType({}),
+        among: Collection[tuple[str, str]] | None = None,
     ) -> str | None:
         """The assumed preconditions the data breaks, as a report names them, or None,
         where `con` holds each table the plan reads under its name in `renamed`, else
@@ -1800,6 +1804,8 @@ class Report:
         if any(row):
             found = {issues[j] for j, v in enumerate(row) if v}
             # An issue the report shows folded with others names them all.
+            if among is not None and not (found := found & set(among)):
+                return None
             broken = [i for i in self.assumed if (i.kind, i.expr) in found] or self.assumed
             return ", ".join(dict.fromkeys(_assumption(i) for i in broken))
         return None

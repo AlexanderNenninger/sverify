@@ -3114,6 +3114,10 @@ class Provenance:
     """The placeholders of `body` whose input is a table: by placeholder, the
     table's name. The report reads the placeholder; an incremental view reads
     the table (`IncrementalView.assumed`)."""
+    upstream: tuple[Provenance, ...] = ()
+    """The provenances of the contracted inputs computed in the same
+    expression (not tables): an incremental view checks their reports too
+    (`IncrementalView.assumed`, ruling 483 C4)."""
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3864,6 +3868,11 @@ class ContractedTransform:
                     for op, (name, _) in placeholders.items()
                     if isinstance(op, ops.PhysicalTable)
                 },
+                upstream=tuple(
+                    up
+                    for op in placeholders
+                    if not isinstance(op, ops.PhysicalTable) and (up := _lookup(op)) is not None
+                ),
             ),
         )
         return result

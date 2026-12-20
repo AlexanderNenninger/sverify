@@ -24,10 +24,10 @@ def fired_check(error: BaseException) -> str | None:
     """
     checks = [p.fired_check for p in plugins().values() if p.fired_check is not None]
     for e in (error, error.__cause__):
-        if e is None or isinstance(e, SverifyError):
-            continue
         if isinstance(e, CheckFired):
             return e.check
+        if e is None or isinstance(e, SverifyError):
+            continue
         for check in checks:
             if (message := check(e)) is not None:
                 return message

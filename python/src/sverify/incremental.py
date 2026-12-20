@@ -148,10 +148,13 @@ from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: r
 )
 from sverify.ibis_substrait.prune import mentioning
 from sverify.report import (
+    INFINITE,
+    SUM_OVERFLOW,
     Condition,
     Issue,
     PostconditionError,
     Report,
+    _assumption,
     refuse_schema,
     violating_rows,
     violations,
@@ -160,6 +163,7 @@ from sverify.sql import parse_plan
 from sverify.sql.core import Unsupported, open_choices
 
 if TYPE_CHECKING:
+    from sverify.contracts import Provenance
     from sverify.io._common import Contract
 
 Row = tuple
@@ -1004,8 +1008,8 @@ class BatchRefresh:
     """The views the batch recomputed in full and diffed, each with why."""
     assumed: dict[str, str] = field(default_factory=dict)
     """The views whose assumed preconditions the batch checked on every row
-    of their inputs (`IncrementalView.assumed`), each with the values they
-    assume stay finite."""
+    of their inputs (`IncrementalView.assumed`): by view, the values they
+    assume stay finite, as text (not `Report.assumed`'s issues)."""
     quarantine: list[QuarantineReport] = field(default_factory=list)
     """For each source with rows set aside (`on_violation="quarantine"`,
     #184): what the batch set aside, released and deleted, and how many
@@ -1077,7 +1081,7 @@ def _raising(semantics: str, exact: Sequence[_exact_sum.Exact]) -> frozenset[int
     )
 
 
-_DELTA = "$delta"
+_DELTA = "$delta"  # `deltaName` in `frontend/Sverify/Frontend/Write.lean`: keep them equal.
 """The suffix of the table a refresh loads each input `t`'s change into,
 `t$delta`, as the checker's delta plans read it (`delta_plans`, `deltaName`
 in `frontend/Sverify/Frontend/Write.lean`)."""
@@ -1092,11 +1096,36 @@ def _checked_text(what: str) -> str:
     )
 
 
-def _at_value(issue: Issue) -> bool:
-    """Whether an assumed issue is at an operation on values (`x * x`), not at
-    a column alone (`$1`), which only an aggregate's site has: a column of
-    finite doubles cannot leave their range by itself."""
-    return re.fullmatch(r"\$\d+", issue.expr) is None
+def _one_aggregate(plan: str) -> bool:
+    """Whether `plan` has one aggregate and no window function."""
+    found = objects(json.loads(plan))
+    aggregates = sum(1 for o in found if isinstance(o.get("aggregate"), dict))
+    return aggregates == 1 and not any(
+        "windowFunction" in o or "consistentPartitionWindow" in o for o in found
+    )
+
+
+def _shown_args(shown: str | None) -> tuple[str, ...] | None:
+    """The columns an aggregate's issue names (`sum(x)`, `x PAIR y`, or
+    several folded, `sum(x) or mean(x)`, all of the same columns), or None."""
+    found = set()
+    for part in (shown or "").split(" or "):
+        m = re.fullmatch(r"\w+\((\w+)\)|(\w+) PAIR (\w+)", part)
+        if m is None:
+            return None
+        found.add(tuple(g for g in m.groups() if g))
+    return found.pop() if len(found) == 1 else None
+
+
+@dataclass(frozen=True)
+class _Assumed:
+    """A report whose assumed preconditions a refresh checks (`IncrementalView.assumed`)."""
+
+    report: Report
+    issues: frozenset[tuple[str, str]]
+    """The issues to check, as (kind, expr): those the view does not decide."""
+    renamed: Mapping[str, str]
+    """The tables the report reads under another name here, by its name."""
 
 
 def _refuse_reserved(name: str) -> None:
@@ -1180,24 +1209,15 @@ class IncrementalView:
         """The columns the view's proved report shows never NULL, in every
         state (not nullable in `Report.output`)."""
         self.checked: list[Condition] = contract.checked if contract else []
-        prov = contract.provenance if contract else None
-        self.renamed: dict[str, str] = dict(prov.inputs) if prov else {}
-        """The tables the view's report reads under another name, by it."""
-        self.assumed: Report | None = (
-            prov.report if prov and self._checks_assumed(prov.report) else None
-        )
-        """The view's report where it assumes an issue at a value, such as
-        `x * x` staying finite: every refresh checks it on every row of the
-        view's inputs (`_check_assumed`), since the maintained plan may not
-        compute that value (ruling 483, A7). An issue at a column alone is an
-        aggregate's, which the exact state decides (`_exact_sum.attach`). The
-        report reads each contracted input as a table of its own, which the
-        view reads where it is a table (`Provenance.inputs`); where it is an
-        expression the check has no table to run on, and is left out."""
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
         self.postconditions: list[Discharged] = []
+        self.assumed: list[_Assumed] = self._assumed(contract.provenance if contract else None)
+        """The reports of the view's expression whose assumed preconditions a
+        refresh checks on every row of the view's inputs (`_check_assumed`):
+        the maintained plan may not compute the value they are about (ruling
+        483, A7, C4)."""
         """How `checked` was established on the first state."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self.pipeline._check_new_requires(self.requires, contract.policies if contract else None)
@@ -1524,14 +1544,63 @@ class IncrementalView:
                 self.con.drop(name)
         return out
 
-    def _checks_assumed(self, report: Report) -> bool:
-        """Whether a refresh checks `report`'s assumed preconditions (`assumed`):
-        it assumes an issue at a value, and its check reads tables the view
-        reads."""
-        if report._assumed_check is None or not any(_at_value(i) for i in report.assumed):
+    def _assumed(self, prov: Provenance | None) -> list[_Assumed]:
+        """The reports of the transforms in the view's expression (`prov` and
+        those it computes its inputs with, `Provenance.upstream`) that assume
+        an issue the refresh does not decide, each with the issues to check
+        and the tables its check reads by their names here.
+
+        Raises:
+            UnsupportedError: A report's check reads a table the view does not
+                read: an input computed in the same node (ruling 483, C2, C4).
+        """
+        out: list[_Assumed] = []
+        chain = [prov] if prov else []
+        for p in chain:
+            chain += [u for u in p.upstream if all(u is not c for c in chain)]
+            report = p.report
+            issues = frozenset((i.kind, i.expr) for i in report.assumed if not self._decides(i))
+            if not issues:
+                continue
+            renamed = dict(p.inputs)
+            reads = read_tables(report._assumed_check[0]) if report._assumed_check else None
+            if reads is None or {renamed.get(t, t) for t in reads} - set(self.tables):
+                assumed = [i for i in report.assumed if (i.kind, i.expr) in issues]
+                labels = ", ".join(dict.fromkeys(_assumption(i) for i in assumed))
+                raise Unsupported(
+                    f"cannot maintain {self.name!r}: {p.transform.name} assumes {labels}, "
+                    "on an input the node computes itself, which no refresh can check; "
+                    f"make the step that produces the input of {p.transform.name} a node "
+                    "of its own (`.write(...)`), so its result is a stored table "
+                    "(ruling 483)"
+                )
+            out.append(_Assumed(report, issues, renamed))
+        return out
+
+    def _decides(self, issue: Issue) -> bool:
+        """Whether the view's state decides `issue` itself, from its spec
+        (ruling 483, C7, D1, D3, D5): the view keeps a state per group, its
+        plan has one aggregate and no window, so an issue at a column alone
+        (`$i`, or `$i PAIR $j`) is at that aggregate, and the issue is
+        - a SUM that leaves 64 bits, of an integer SUM the state holds: no
+          build and no refresh commits a group whose sum left 64 bits (E1).
+          DuckDB and Spark raise past 64 bits in the products, SUMs and casts
+          the state's plans use (`duckdb-R15-int-arith`, `duckdb-R6`;
+          `spark-int-arith`, `spark-sum-int` under ANSI, which the profile
+          sets); Polars wraps (`polars-int-arith`), and sverify's own guard in
+          its written plan raises. Where an engine's error ends the refresh it
+          is not yet a check of sverify's own (#4665); or
+        - an overflow to ±∞ of a measure the state finishes exactly
+          (`_exact_sum.attach`), which gives the model's value under every
+          semantics: it raises where the profile does, else gives ±∞."""
+        spec = self.linear
+        if spec is None or not _one_aggregate(self.plan):
             return False
-        reads = read_tables(report._assumed_check[0])
-        return {self.renamed.get(t, t) for t in reads} <= set(self.tables)
+        if issue.kind == SUM_OVERFLOW and re.fullmatch(r"\$\d+", issue.expr):
+            return issue.column is not None and issue.column in spec.int_sums
+        if issue.kind == INFINITE and re.fullmatch(r"\$\d+|\(\$\d+ PAIR \$\d+\)", issue.expr):
+            return _shown_args(issue.shown) in {e.args for e in spec.exact}
+        return False
 
     def _first_run(self) -> tuple[pa.Table | Resident, tuple[pa.Table, State] | None]:
         """The view's rows on its inputs as they are, and with exact measures
@@ -1551,17 +1620,18 @@ class IncrementalView:
         return rows, None
 
     def _check_assumed(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
-        """Check the report's assumed preconditions on every row of the view's
-        inputs at `new_tables` (`Report._assumed_broken`), where the view
-        assumes an issue at a value (`assumed`). A breach is a run-time check
-        that fired (`CheckFired`): the refresh holds and commits nothing, as
-        `Report.run` refuses the batch (ruling 483, A6, A7)."""
-        if self.assumed is None:
+        """Check the assumed preconditions of each report in `assumed` on every
+        row of the view's inputs at `new_tables` (`Report._assumed_broken`). A
+        breach is a run-time check that fired (`CheckFired`): the refresh holds
+        and commits nothing, as `Report.run` refuses the batch (ruling 483,
+        A6, A7)."""
+        if not self.assumed:
             return
         with _at_new(self.con, new_tables, self.tables):
-            broken = self.assumed._assumed_broken(self.con, self.engine, self.renamed)
-        if broken is not None:
-            raise CheckFired(f"the batch breaks an assumed precondition, {broken}")
+            for a in self.assumed:
+                broken = a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues)
+                if broken is not None:
+                    raise CheckFired(f"the batch breaks an assumed precondition, {broken}")
 
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`
@@ -3206,7 +3276,7 @@ class Pipeline:
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
                 # It recomputes the touched groups on the new inputs.
                 read_new.update(v.tables)
-            if v.assumed is not None and set(v.tables) & set(changes):
+            if v.assumed and set(v.tables) & set(changes):
                 # Its assumed preconditions are checked on the new inputs.
                 read_new.update(v.tables)
         # A sealed source: the store adds the change to its rows, and a delete
@@ -3247,9 +3317,14 @@ class Pipeline:
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
         for v in self._views:
-            if v.assumed is not None and set(v.tables) & set(changes):
+            if v.assumed and set(v.tables) & set(changes):
                 v._check_assumed(new_tables)
-                assumed[v.name] = ", ".join(i.shown or i.expr for i in v.assumed.assumed)
+                assumed[v.name] = ", ".join(
+                    i.shown or i.expr
+                    for a in v.assumed
+                    for i in a.report.assumed
+                    if (i.kind, i.expr) in a.issues
+                )
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
         forced = set(stale)

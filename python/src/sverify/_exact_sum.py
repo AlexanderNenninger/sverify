@@ -154,6 +154,8 @@ class Exact:
     sqrt: bool = False
     shown: str = ""
     """The aggregate as a report shows it, `sum(x)`: what an overflow names."""
+    args: tuple[str | None, ...] = ()
+    """The columns it reads, by name (None: an expression)."""
 
     @property
     def pair(self) -> bool:

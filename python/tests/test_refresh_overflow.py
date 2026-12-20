@@ -11,7 +11,11 @@ from deltalake import DeltaTable
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
 from _pipelines import make_orders, paid
+from sverify import _exact_sum
+from sverify.errors import UnsupportedError
+from sverify.incremental import IncrementalView, _raising
 from sverify.io import DeltaSink, from_frame
 
 
@@ -83,13 +87,45 @@ def test_a_sum_of_finite_doubles_that_overflows_holds_the_refresh(read):
     assert refresh_first().outcome == "held" and first._stage is None
 
 
-def test_a_profile_that_gives_infinity_keeps_it():
-    """Ruling 483, A3: under DuckDB's profile a SUM of doubles past the largest
-    is +inf, as DuckDB gives it: the refresh commits it."""
+def test_a_profile_that_gives_infinity_keeps_it_in_the_state():
+    """Ruling 483, A3: the exact state raises on an overflow where the profile's
+    `float_overflow` raises, the portable one's, and keeps `inf` where it gives
+    it, DuckDB's. The refresh itself does what `Report.run` does: a report under
+    DuckDB's semantics assumes the SUM stays finite too (C7)."""
+    exact = [_exact_sum.Exact(0, "fsum"), _exact_sum.Exact(1, "var")]
+    assert _raising("portable", exact) == {0, 1}
+    assert _raising("duckdb", exact) == frozenset()
+    big = _exact_sum.scaled(1e308)
+    mo = [2 * big, 0, 0, 0]
+    assert _exact_sum.overflows("fsum", mo, _exact_sum.finish("fsum", mo, 2))
+
+
+def test_an_exact_state_view_keeps_infinity_under_duckdb_semantics():
+    """D5, D6: under DuckDB's profile a SUM of doubles past the largest is
+    +inf, as DuckDB gives it, and a view that finishes the SUM from exact
+    state keeps it: it does not rest on the report's assumption about the
+    engine's running sum, which `Report.run` needs."""
     source = {"t": _frame([(1, 1e308), (1, 1e308)])}
     node, refresh = _job(_sums("duck", semantics="duckdb"), source)
     assert refresh().outcome != "held"
     assert node._stage.view.rows() == [(1, 2, math.inf)]
+
+
+def test_a_view_without_exact_state_holds_under_duckdb_semantics():
+    """D6: a double SUM beside a MIN has no exact state; under DuckDB's
+    semantics the view checks the report's assumption and holds, as
+    `Report.run` refuses the batch."""
+
+    @sv.transform(requires={"samples": BOUNDED}, semantics="duckdb")
+    def duck_mins(samples):
+        agg = samples.group_by("g").aggregate(m=samples.x.min(), s=samples.x.sum())
+        return agg.select("g", "m")
+
+    source = {"t": _frame([(1, 1.0)])}
+    node, refresh = _job(duck_mins, source)
+    assert refresh().outcome != "held"
+    source["t"] = _frame([(1, 1.0), (1, 1.7e308), (1, 1.7e308)])
+    assert refresh().outcome == "held"
 
 
 def test_an_avg_whose_exact_sum_is_past_the_largest_double_is_finite():
@@ -141,3 +177,110 @@ def test_an_unread_value_that_overflows_holds_the_refresh():
     # The first build checks it too.
     first, refresh_first = _job(squares_unread, {"t": _frame([(1, 1.7e308)])})
     assert refresh_first().outcome == "held" and first._stage is None
+
+
+# -- ruling 483, amendment C ------------------------------------------------
+
+
+@sv.transform(requires={"samples": BOUNDED})
+def squares_inner(samples):
+    return samples.mutate(y=samples.x * samples.x).select("g", "x")
+
+
+@sv.transform()
+def plain_outer(squares_inner):
+    return squares_inner.select("g", "x")
+
+
+def test_an_upstream_transform_s_unread_value_is_checked():
+    """C3: the inner transform assumes `x * x` stays finite and never computes
+    it; the outer one, fused into the same node, assumes nothing. The refresh
+    must not commit where the inner report's check refuses."""
+    node = plain_outer(squares_inner(from_frame(lambda: _frame([(1, 1.7e308)]), name="samples")))
+    r = sv.group(node).refresh()
+    assert r.outcome == "held"
+    held = str(r.nodes[0].held)
+    assert "a run-time check fired: the batch breaks an assumed precondition, x * x" in held
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0, _.x <= 2**62 + 1]})
+def int_counts(samples):
+    agg = samples.group_by("g").aggregate(n=samples.count(), s=samples.x.sum())
+    return agg.select("g", "n")
+
+
+def _ints(xs):
+    return pa.table({"g": [1] * len(xs), "x": pa.array(xs, pa.int64())})
+
+
+#: How a refresh past 64 bits ends today, by engine and case (ruling 483,
+#: E4): a fired check, or the engine's own error where the batch's
+#: contribution multiplies past 64 bits (DuckDB `duckdb-R15-int-arith`, Spark
+#: `spark-int-arith` under ANSI). Each commits nothing; #4665 makes
+#: every one a check of sverify's own.
+_ENDS = {
+    ("duckdb", "product"): "error",
+    ("spark", "product"): "error",
+}
+
+
+@pytest.mark.parametrize("case", ["product", "sum"])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_an_unread_integer_sum_past_64_bits_commits_nothing(engine, case):
+    """C7, D1, E1, E4: an integer SUM the view drops, past 64 bits. The view
+    takes no whole-input check for it: no build and no refresh commits a group
+    whose sum left 64 bits, on every engine. "product": a batch of two equal
+    rows, whose contribution multiplies 2^62 by 2; "sum": rows 2^62 - 1 and
+    2^62 + 1, with no product past 64 bits."""
+    first = int_counts(from_frame(lambda: _ints([2**62] * 3), name="samples"))
+    assert first.refresh(engine=engine).outcome == "held" and first._stage is None
+    source = {"t": _ints([2**62])}
+    node = int_counts(from_frame(lambda: source["t"], name="samples"))
+    assert node.refresh(engine=engine).outcome != "held"
+    view = node._stage.view
+    assert not view.assumed
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _ints([2**62] * 3 if case == "product" else [2**62, 2**62 - 1, 2**62 + 1])
+    if _ENDS.get((engine, case)) == "error":
+        with pytest.raises(Exception, match="(?i)overflow"):
+            node.refresh(engine=engine)
+    else:
+        r = node.refresh(engine=engine)
+        assert r.outcome == "held" and "overflow" in str(r.nodes[0].held)
+    assert view.rows() == before and view.versions == versions
+
+
+def test_an_unread_double_sum_without_exact_state_holds():
+    """C7: a double SUM beside a MIN has no exact state (its touched groups
+    are recomputed); the view drops the SUM."""
+
+    @sv.transform(requires={"samples": BOUNDED})
+    def mins(samples):
+        agg = samples.group_by("g").aggregate(m=samples.x.min(), s=samples.x.sum())
+        return agg.select("g", "m")
+
+    source = {"t": _frame([(1, 1.0)])}
+    node, refresh = _job(mins, source)
+    assert refresh().outcome != "held"
+    source["t"] = _frame([(1, 1.0), (1, 1.7e308), (1, 1.7e308)])
+    r = refresh()
+    assert r.outcome == "held", str(r)
+
+
+@sv.transform(requires={"samples": BOUNDED}, ensures=BOUNDED)
+def bounded(samples):
+    return samples.select("g", "x")
+
+
+def test_a_view_over_an_input_it_computes_itself_refuses():
+    """C2, C4, C5: `squares_unread` assumes `x * x` stays finite and reads its
+    input, `bounded`'s result computed in the same view, as a table of its own,
+    which no refresh holds: the view refuses where it is built. The way out is a
+    node of its own for `bounded`, whose result is then a stored table."""
+    con = sv.connect()
+    con.put("samples", _frame([(1, 1.0)]))
+    expr = squares_unread(bounded(con.table("samples")))
+    with pytest.raises(
+        UnsupportedError, match="squares_unread assumes x \\* x stays finite.*a node of its own"
+    ):
+        IncrementalView(con, expr, "v")
