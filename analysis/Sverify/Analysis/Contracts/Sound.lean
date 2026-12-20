@@ -795,37 +795,49 @@ theorem EnvMem.measures {env : List AVal} {fs : List Fact} {grp : Relation}
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases ms[j]? <;> simp [AVal.mem_top, Measure.abs_sound hall _ nonEmpty hne rows hrows]
 
+omit [Boxes.Ambient] in
+/-- `WinFn.rankHi` bounds a window input of `k` rows, when `k` is below the size
+hypothesis's bound and below `rows`. -/
+theorem WinFn.le_rankHi {sz : Bool} {rows : Option Nat} {k : Nat} (hn : sz = true → k < 2 ^ 62)
+    (hrows : ∀ n, rows = some n → k ≤ n) {u : Int} (hu : WinFn.rankHi sz rows = some u) :
+    (k : Int) ≤ u :=
+  match sz, rows, hu with
+  | false, some n, rfl => by exact_mod_cast hrows n rfl
+  | true, none, rfl => by have := hn rfl; simp only [Text.rowCap]; omega
+  | true, some n, rfl => by
+    have := hn rfl; have := hrows n rfl; simp only [Text.rowCap]; omega
+
 /-- **Soundness of abstract plan evaluation**: every row a well-formed plan
-produces is described by `Rel.aeval`, provided the tables are. -/
+produces is described by `Rel.aeval`, provided the tables are. A ranking
+function is at most the rows of the window's input `b ++ x :: a`, so at most
+any bound `rows` on them (#4676). -/
 theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x : Row}
     (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y) {sz : Bool}
-    (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) :
-    ∀ f : WinFn, (f.abs sz env).Mem (f.value part b a x)
+    (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) (rows : Option Nat := none)
+    (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n := by simp) :
+    ∀ f : WinFn, (f.abs sz env rows).Mem (f.value part b a x)
   | .rowNumber => AVal.memInt_intro rfl rfl <| by
       have := List.length_filter_le (samePart part x) b
-      simp only [Bound.Mem, Text.rowCap, Option.some.injEq]
+      simp only [Bound.Mem, Option.some.injEq]
       exact ⟨fun l hl => by subst hl; omega, fun u hu => by
-        cases sz <;> simp at hu
-        subst hu; have := hn rfl; omega⟩
+        have := WinFn.le_rankHi hn hrows hu; push_cast at this; omega⟩
   | .rank _ => AVal.memInt_intro rfl rfl <| by
       have h1 := List.length_filter_le (samePart part x) b
       have h2 := List.length_filter_le (fun y => !peer ‹List SortKey› x y) (b.filter (samePart part x))
-      simp only [Bound.Mem, Text.rowCap, Option.some.injEq]
+      simp only [Bound.Mem, Option.some.injEq]
       exact ⟨fun l hl => by subst hl; omega, fun u hu => by
-        cases sz <;> simp at hu
-        subst hu; have := hn rfl; omega⟩
+        have := WinFn.le_rankHi hn hrows hu; push_cast at this; omega⟩
   | .denseRank sort => AVal.memInt_intro rfl rfl <| by
       have h1 := List.length_filter_le (samePart part x) b
       have h2 := List.length_filter_le (fun y => !peer sort x y) (b.filter (samePart part x))
       have h3 := dedup_length_le (((b.filter (samePart part x)).filter fun y => !peer sort x y).map
         fun y => sort.map fun k => (y.getD k.col .null).canonV)
       simp only [List.length_map] at h3
-      simp only [Bound.Mem, Text.rowCap, Option.some.injEq]
+      simp only [Bound.Mem, Option.some.injEq]
       exact ⟨fun l hl => by subst hl; omega, fun u hu => by
-        cases sz <;> simp at hu
-        subst hu; have := hn rfl; omega⟩
+        have := WinFn.le_rankHi hn hrows hu; push_cast at this; omega⟩
   | .ntile k => AVal.memInt_intro rfl rfl <| by
-      simp only [Bound.Mem, Option.some.injEq, Text.rowCap]
+      simp only [Bound.Mem, Option.some.injEq]
       have h1 := List.length_filter_le (samePart part x) b
       have h2 := List.length_filter_le (samePart part x) a
       generalize (List.filter (samePart part x) b).length = i at h1 ⊢
@@ -834,8 +846,7 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
       have h1' := one_le_ntileOf i k (i + 1 + j)
       refine ⟨fun l hl => ?_, fun u hu => ?_⟩
       · subst hl; omega
-      · cases sz <;> simp at hu
-        subst hu; have := hn rfl; omega
+      · have := WinFn.le_rankHi hn hrows hu; push_cast at this; omega
   | .percentRank _ => by
       simp only [WinFn.abs, WinFn.value, WinFn.valueIn, floatRatio]
       split <;> exact ⟨_, rfl, Bound.mem_top _, rfl⟩
@@ -867,11 +878,13 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
 
 theorem EnvMem.window {env : List AVal} {part : List Nat} {b a : List Row} {x : Row}
     (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y) {sz : Bool}
-    (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) (fns : List WinFn) :
-    EnvMem (fns.map (WinFn.abs sz env)) (fns.map (·.value part b a x)) := by
+    (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) (fns : List WinFn)
+    (rows : Option Nat := none)
+    (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n := by simp) :
+    EnvMem (fns.map (WinFn.abs sz env rows)) (fns.map (·.value part b a x)) := by
   intro j
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases fns[j]? <;> simp [AVal.mem_top, WinFn.abs_sound hall hn]
+  cases fns[j]? <;> simp [AVal.mem_top, WinFn.abs_sound hall hn rows hrows]
 
 /-- **The size hypothesis for relations** (trusted, #202): every relation a
 window reads has fewer than `2⁶²` rows, which every engine's memory
@@ -1000,11 +1013,14 @@ theorem Rel.aeval_soundWith {cat : Catalog} (hcat : cat.WF) {A : String → List
       obtain ⟨_, _, hin⟩ := sorted_split he
       have hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem (r.aeval cat A F T sz false L) y :=
         fun y hy => aeval_soundWith hcat hA hF hT hL hwf.1 (fun h => (hs h).2) y (hin y hy)
+      have hlen := (List.mergeSort_perm (r.eval cat) (sortLe ‹List SortKey›)).length_eq
+      rw [he] at hlen; simp at hlen
       have hn : sz = true → b.length + 1 + a.length < 2 ^ 62 := by
         intro h
-        have := (List.mergeSort_perm (r.eval cat) (sortLe ‹List SortKey›)).length_eq
-        rw [he] at this; simp at this; have := (hs h).1; omega
-      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns)
+        have := (hs h).1; omega
+      have hrows : ∀ n, r.maxRowsK cat T = some n → b.length + 1 + a.length ≤ n := fun n hm => by
+        have := Rel.maxRowsK_sound_all hcat hT hwf.1 hm (r.eval_orderAllowed cat); omega
+      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns _ hrows)
         (by rw [aeval_length hwf.1, eval_arity hcat hwf.1 x hx])
 
 theorem Rel.ratioPart_soundWith {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
@@ -1173,7 +1189,13 @@ theorem Rel.aeval_sound_allSzWith {cat : Catalog} (hcat : cat.WF) {A : String �
         simp only [List.length_append, List.length_cons] at hl
         have := (hsz hz).1 i hi
         omega
-      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns)
+      have hrows : ∀ n, r.maxRowsK cat T = some n → b.length + 1 + a.length ≤ n := fun n hm => by
+        have hl := hp.length_eq
+        rw [hsplit] at hl
+        simp only [List.length_append, List.length_cons] at hl
+        have := Rel.maxRowsK_sound_all hcat hT hwf.1 hm hi
+        omega
+      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns _ hrows)
         (by rw [aeval_length hwf.1, orderAllowed_arity hcat hwf.1 hi x (hp.mem_iff.mp (hin x (.inl rfl)))])
 
 theorem Rel.ratioPart_sound_allSzWith {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
