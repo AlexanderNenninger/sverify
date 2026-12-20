@@ -50,12 +50,7 @@ CASES3 = {
 def test_output_equals_the_types_a_run_returns(name, engine):
     t = table()
     report = sv.verify(CASES3[name](t))
-    try:
-        got = run_types(report, data(), engine, unverified=True)
-    except Exception as e:  # noqa: BLE001 - a plan an engine does not run (#271)
-        if engine == "polars" and "Unsupported" in type(e).__name__:
-            pytest.skip(str(e))
-        raise
+    got = run_types(report, data(), engine, unverified=True)
     assert dict(report.output) == got
 
 
