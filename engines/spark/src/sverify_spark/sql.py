@@ -71,6 +71,7 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify.sql_lift.surface import PARSE_SCHEMAS
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -566,7 +567,8 @@ def _defined_inside(table: Any, cte: Any) -> bool:
     up = table.parent
     while up is not None and up is not cte:
         w = up.args.get("with_")
-        if isinstance(w, sge.With) and any(c.alias == table.name for c in w.expressions):
+        name = table.name.lower()
+        if isinstance(w, sge.With) and any(c.alias.lower() == name for c in w.expressions):
             return True
         up = up.parent
     return False
@@ -578,10 +580,14 @@ def _check_spark_rejects(tree: Any) -> Any:
 
     - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
     - a CTE that reads a CTE defined after it in the same WITH
-      (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not);
+      (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
+      an input table has that name, which the CTE then reads;
     - `SELECT *` grouped by a position (STAR_GROUP_BY_POS);
     - a GROUP BY key, or `GROUP BY ALL`, over an output alias whose expression
-      reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY)."""
+      reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY). A name
+      an input table has as a column is that column: Spark resolves it first."""
+    schemas = PARSE_SCHEMAS.get() or {}
+    tables = {name.lower() for name in schemas}
     for node in tree.find_all(sge.In):
         if not (node.expressions or node.args.get("query") or node.args.get("unnest")):
             raise SqlUnsupported(
@@ -590,14 +596,14 @@ def _check_spark_rejects(tree: Any) -> Any:
                 construct="IN",
             )
     for with_ in tree.find_all(sge.With):
-        names = [c.alias for c in with_.expressions]
+        names = [c.alias.lower() for c in with_.expressions]
         for i, cte in enumerate(with_.expressions):
-            later = set(names[i + 1 :]) - set(names[: i + 1])
+            later = set(names[i + 1 :]) - set(names[: i + 1]) - tables
             read = next(
                 (
                     t.name
                     for t in cte.this.find_all(sge.Table)
-                    if t.name in later and not _defined_inside(t, cte)
+                    if t.name.lower() in later and not _defined_inside(t, cte)
                 ),
                 None,
             )
@@ -619,13 +625,23 @@ def _check_spark_rejects(tree: Any) -> Any:
                 hint="group by the columns' names",
                 construct="GROUP BY",
             )
+        read = {t.name.lower() for t in select.find_all(sge.Table)}
+        columns = {
+            str(c).lower()
+            for name, schema in schemas.items()
+            if name.lower() in read
+            for c in schema
+        }
         seen: set[str] = set()
         lateral: set[str] = set()
         for e in select.expressions:
             if isinstance(e, sge.Alias):
-                if any(not c.table and c.name in seen for c in e.this.find_all(sge.Column)):
+                if any(
+                    not c.table and c.name.lower() in seen - columns
+                    for c in e.this.find_all(sge.Column)
+                ):
                     lateral.add(e.alias)
-                seen.add(e.alias)
+                seen.add(e.alias.lower())
         grouped = {k.name for k in keys if isinstance(k, sge.Column) and not k.table}
         if lateral and (group.args.get("all") or grouped & lateral):
             raise SqlUnsupported(

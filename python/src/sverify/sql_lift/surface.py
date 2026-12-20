@@ -287,8 +287,9 @@ _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
     "sverify_sql_surface", default=None
 )
 
-#: The tables `parse` resolves names against, for the parse rewrites that need
-#: a column's name as its table declares it (`relations._unpivot`, #4076).
+#: The tables `parse` resolves names against, for the dialect's rewrites and
+#: the parse rewrites that need a table's or column's name as declared
+#: (`relations._unpivot`, #4076; Spark's `_check_spark_rejects`, #4667).
 PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
     "sverify_sql_parse_schemas", default=None
 )

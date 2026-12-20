@@ -1417,6 +1417,10 @@ def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
         "SELECT * FROM u GROUP BY k, v",
         "SELECT a AS l, l + 1 AS m FROM t",
         "SELECT * FROM u AS w(x, y)",
+        # A name an input table has is the table, or its column: Spark resolves
+        # it before a later CTE or a lateral alias.
+        "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
+        "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
     ],
 )
 def test_text_spark_takes_beside_those_is_read(query: str) -> None:

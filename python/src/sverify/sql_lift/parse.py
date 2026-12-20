@@ -163,15 +163,15 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         v is None or k == "this" for k, v in tree.args.items()
     ):
         tree = tree.this
-    # The dialect's rewrites first: they settle what a node means (Spark's
-    # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
-    for rewrite in s.rewrites:
-        tree = rewrite(tree)
-    if s.rules is not None:
-        _check_rules(s, tree)
-    present = {type(n) for n in tree.walk()}
     token = PARSE_SCHEMAS.set(schemas)
     try:
+        # The dialect's rewrites first: they settle what a node means (Spark's
+        # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
+        for rewrite in s.rewrites:
+            tree = rewrite(tree)
+        if s.rules is not None:
+            _check_rules(s, tree)
+        present = {type(n) for n in tree.walk()}
         for rewrite, on in PARSE_REWRITES:
             if on is None or any(issubclass(t, on) for t in present):
                 tree = rewrite(tree)

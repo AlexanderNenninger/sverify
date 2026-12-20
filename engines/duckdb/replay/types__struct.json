@@ -7,6 +7,7 @@
   "agree_eval_only": 55,
   "disagree_sides": {},
   "skipped_files": {"types/struct/inet_struct_comparison.test": "require inet", "types/struct/nested_struct_projection_pushdown.test": "require parquet", "types/struct/struct_cast_superset.test": "require parquet", "types/struct/struct_extract_variant.test": "require json", "types/struct/struct_projection_pushdown.test": "require parquet", "types/struct/tuple_old_storage_attach.test": "require vector_size 2048", "types/struct/unnamed_struct_to_tuple.test": "require parquet"},
+  "refreshed": {"types/struct/remap_struct_size.test": "2.0.1", "types/struct/struct_different_names.test": "2.0.1", "types/struct/struct_null_members.test": "2.0.1"},
   "results": [
     {"file": "types/struct/create_qualified_type_array.test", "line": 10, "sql": "select cast (null as huh.what.u array);", "cls": "skipped", "reason": "setting collation or macro"},
     {"file": "types/struct/create_qualified_type_array.test", "line": 15, "sql": "select cast (null as what.u array);", "cls": "skipped", "reason": "setting collation or macro"},
