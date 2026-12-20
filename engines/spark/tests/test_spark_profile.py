@@ -155,6 +155,26 @@ def test_a_session_without_ansi_is_refused(report: sv.Report) -> None:
         routes.check_settings("spark", values, report._depends)
 
 
+def test_a_session_that_substitutes_variables_is_refused(report: sv.Report) -> None:
+    """With `spark.sql.variable.substitute` on, Spark rewrites `${name}` in a
+    string literal of the written SQL (#4492, Y17)."""
+    values = {**SPARK_CONF, "spark.sql.variable.substitute": "true"}
+    with pytest.raises(EngineSettingsError, match="spark.sql.variable.substitute"):
+        routes.check_settings("spark", values, report._depends)
+
+
+def test_a_literal_naming_a_setting_is_kept(spark) -> None:
+    """sverify's session leaves `${…}` in a string literal as it is."""
+    from sverify.engine import plan_json, run_plan, written_plan
+
+    con = sv.connect()
+    con.create("t", ibis.schema({"i": "int64"}), [(1,)])
+    t = con.table("t")
+    text = "${spark.sql.session.timeZone}"
+    plan = written_plan(plan_json(con, t.mutate(s=ibis.literal(text))))
+    assert run_plan(con, plan, spark).column("s").to_pylist() == [text]
+
+
 def test_a_legacy_setting_refuses_only_the_plans_it_changes() -> None:
     values = {**SPARK_CONF, "spark.sql.legacy.statisticalAggregate": "true"}
     with pytest.warns(routes.EngineSettingsWarning, match="does not rely on it"):

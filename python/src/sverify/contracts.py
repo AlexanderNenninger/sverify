@@ -107,6 +107,7 @@ from sverify.conditions import (
     TextFact,
     _positions,
     condition_key,
+    condition_text,
     distinct_labels,
     expand_keys,
     freeze,
@@ -638,17 +639,19 @@ def _literals(params: Mapping[ir.Scalar, Any]) -> dict[Any, Any]:
     return mapping
 
 
-def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) -> None:
+def _refuse_context_named(inputs: Collection[str], *conditions: Any) -> None:
     """Refuse an input or a condition that names the context: a contract
-    cannot state anything about it (ruling 386, K7).
+    cannot state anything about it (ruling 386, K7), and the report would
+    leave out what the proof assumes of it (#4352, M1).
 
     Raises:
-        ValueError: `tables` has an input named `sverify_context`, or a
-            `references` condition among `conditions` points at it.
+        ValueError: an input, given in `tables` or read by the expression, is
+            named `sverify_context`, or a `references` condition among
+            `conditions` points at it.
     """
-    if tables is not None and _context.CONTEXT in tables:
+    if _context.CONTEXT in inputs:
         raise ValueError(
-            f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
+            f"{_context.CONTEXT} is the name of the context, the input sverify "
             "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
             "input another name"
         )
@@ -916,7 +919,7 @@ def verify(
     requires, by_param = _context.keyed(requires)
     stated = _context.stated(by_param, unbound, _literals(params or {}))
     _context.refuse_reads(unbound, requires, ensures)
-    _refuse_context_named(tables, requires, ensures)
+    _refuse_context_named(inputs, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
@@ -1631,11 +1634,18 @@ def _mentioned_names(
     if own is None:
         return {EVERYTHING}
     conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    return {*own, *(w for c in conditions for w in _label_names(c))}
+    names = [_label_names(c) for c in conditions]
+    if any(n is None for n in names):
+        return {EVERYTHING}
+    return {*own, *(w for n in names for w in n or ())}
 
 
-def _label_names(c: Condition) -> list[str]:
-    """The names a condition's label mentions: a superset of the columns it reads."""
+def _label_names(c: Condition) -> list[str] | None:
+    """The names a condition's label mentions, a superset of the columns it
+    reads, or None where the label is not its text: a function's label is
+    its name, and it may read any column, also by position (#4352, M10)."""
+    if condition_text(c) is None:
+        return None
     return re.findall(r"\w+", _label(c))
 
 
@@ -3133,6 +3143,14 @@ class Provenance:
     policies: Policies = field(default_factory=dict)
     """For each precondition in `external`, by table and label, the
     `on_violation` of every transform that states it (None: unset)."""
+    inputs: dict[str, str] = field(default_factory=dict)
+    """The placeholders of `body` whose input is a table: by placeholder, the
+    table's name. The report reads the placeholder; an incremental view reads
+    the table (`IncrementalView.assumed`)."""
+    upstream: tuple[Provenance, ...] = ()
+    """The provenances of the contracted inputs computed in the same
+    expression (not tables): an incremental view checks their reports too
+    (`IncrementalView.assumed`, ruling 483 C4)."""
 
 
 def _checked_links(prov: Provenance) -> list[str]:
@@ -3380,6 +3398,20 @@ def _declared_schemas(
     return {k: v if isinstance(v, ibis.Schema) else ibis.schema(v) for k, v in schemas.items()}
 
 
+def _body_key(body: ir.Table) -> str:
+    """What `body` computes, to key a transform's proofs by: the plan the
+    producer writes, which tells apart what Ibis's SQL does not (`TO_TIMESTAMP(x)`
+    is its SQL for a cast to every timestamp precision, #4352, M6). Ibis's SQL
+    where the producer refuses the body, whose proof then fails on that
+    refusal."""
+    from sverify.ibis_substrait import to_substrait_json
+
+    try:
+        return to_substrait_json(body)
+    except _Unsupported:
+        return ibis.to_sql(body, dialect=SQL_DIALECT)
+
+
 class ContractedTransform:
     """A transformation with a contract; see `transform`.
 
@@ -3494,6 +3526,7 @@ class ContractedTransform:
         `inputs` with `infer` (`infer_bounds`). `unread` holds the schemas
         of inputs `body` does not read that a condition names, such as the
         target of `references()` (#3132)."""
+        _refuse_context_named(leaf_tables(body))
         params = [
             p for p in body.op().find(ops.ScalarParameter) if isinstance(p, ops.ScalarParameter)
         ]
@@ -3515,7 +3548,7 @@ class ContractedTransform:
             infer,
             self.on_inferred,
             self.semantics,
-            ibis.to_sql(body, dialect=SQL_DIALECT),
+            _body_key(body),
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
                 sorted(
@@ -3878,6 +3911,16 @@ class ContractedTransform:
                 unproved_links=unproved_links + abstraction.unproved_links,
                 checked=checked,
                 policies=policies,
+                inputs={
+                    name: op.name
+                    for op, (name, _) in placeholders.items()
+                    if isinstance(op, ops.PhysicalTable)
+                },
+                upstream=tuple(
+                    up
+                    for op in placeholders
+                    if not isinstance(op, ops.PhysicalTable) and (up := _lookup(op)) is not None
+                ),
             ),
         )
         return result

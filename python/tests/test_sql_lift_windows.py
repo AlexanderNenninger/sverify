@@ -170,6 +170,60 @@ def test_range_frame_bounds_overflow_as_in_duckdb():
         run_plan(con, written_plan(plan), "duckdb")
 
 
+@pytest.mark.parametrize(
+    ("frame", "desc", "rows", "raises"),
+    [
+        # 128 does not fit a TINYINT: DuckDB adds in INTEGER, the literal's
+        # type, where no TINYINT key overflows (#4351, L47).
+        ("128 PRECEDING AND 128 FOLLOWING", "", [-128, 0, 127, None], False),
+        ("128 PRECEDING AND 128 FOLLOWING", " DESC", [-128, 0, 127, None], False),
+        # 2^63 - 1 is a BIGINT: the edge rows of that type overflow.
+        ("9223372036854775807 PRECEDING AND CURRENT ROW", "", [-1, 0, 127], False),
+        ("9223372036854775807 PRECEDING AND CURRENT ROW", "", [-2, 0], True),
+        ("CURRENT ROW AND 9223372036854775807 FOLLOWING", " DESC", [-2], True),
+        # 127 fits: the bound is a TINYINT, as before.
+        ("127 PRECEDING AND CURRENT ROW", "", [-2, 0], True),
+    ],
+)
+def test_a_range_offset_past_the_key_type_widens_as_in_duckdb(frame, desc, rows, raises):
+    """duckdb-range-offset-widens: an offset the key's type cannot hold is
+    added in the offset's type, so the plan raises only where DuckDB does."""
+    import duckdb
+    import pyarrow as pa
+
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    sql = f"SELECT x, count(*) OVER (ORDER BY x{desc} RANGE BETWEEN {frame}) AS c FROM t"
+    t = pa.table({"x": pa.array(rows, pa.int8())})
+    if not raises:
+        result = check(sql, {"t": t})
+        assert result.ok, f"{result.stage}: {result.detail}"
+        return
+    native = duckdb.connect()
+    native.register("t", t)
+    with pytest.raises(duckdb.Error, match="Overflow"):
+        native.sql(sql).fetchall()
+    con = connect()
+    put_table(con, "t", t)
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"x": "int8"})}).plan)
+    with pytest.raises(Exception, match="RANGE frame bound|Overflow"):
+        run_plan(con, written_plan(plan), "duckdb")
+
+
+def test_a_range_offset_past_the_key_type_is_refused_where_it_does_not_widen():
+    """spark-range-offset-cast: an engine that casts the offset to the key's
+    type raises on every input, so a dialect without the widening refuses."""
+    import dataclasses
+
+    from sverify.sql_lift import lift as lift_with
+    from sverify_duckdb.sql import DUCKDB_SQL
+
+    casting = dataclasses.replace(DUCKDB_SQL, range_offset_widens=False)
+    sql = "SELECT x, count(*) OVER (ORDER BY x RANGE BETWEEN 128 PRECEDING AND CURRENT ROW) AS c"
+    with pytest.raises(Refused, match="cast the ORDER BY key to a wider integer type"):
+        lift_with(sql + " FROM t", {"t": ibis.schema({"x": "int8"})}, "duckdb", surface=casting)
+
+
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
     written wherever the dialect raises (`ProfilePlugin.guards`): DuckDB, Spark and
