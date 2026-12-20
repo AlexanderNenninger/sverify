@@ -110,7 +110,7 @@ cd python && uv run python -m sverify_dev.slt --jobs 2
 ```
 
 <!-- slt:start -->
-Totals over 49219 queries of DuckDB's tests: 15044 agree, 33 disagree, 21080 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
+Totals over 49219 queries of DuckDB's tests: 15056 agree, 33 disagree, 21068 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
 
 | Area | Agree | Eval only | Disagree | Disagree side | Refused | Skipped | Files skipped | Refused by |
 |---|---:|---:|---:|---|---:|---:|---:|---|
@@ -150,7 +150,7 @@ Totals over 49219 queries of DuckDB's tests: 15044 agree, 33 disagree, 21080 ref
 | [function/nested](../replay/function__nested.json) | 0 | 0 | 0 |  | 32 | 10 | 0 | lift 32 |
 | [function/numeric](../replay/function__numeric.json) | 63 | 0 | 2 | both 2 | 251 | 200 | 1 | lift 248, checker 2 |
 | [function/operator](../replay/function__operator.json) | 80 | 0 | 0 |  | 93 | 95 | 0 | lift 93 |
-| [function/string](../replay/function__string.json) | 469 | 0 | 5 | both 4, engine 1 | 1211 | 250 | 4 | lift 1117, checker 88 |
+| [function/string](../replay/function__string.json) | 480 | 0 | 5 | both 4, engine 1 | 1200 | 250 | 4 | lift 1106, checker 88 |
 | [function/struct](../replay/function__struct.json) | 0 | 0 | 0 |  | 5 | 4 | 0 | lift 5 |
 | [function/table](../replay/function__table.json) | 0 | 0 | 0 |  | 12 | 10 | 0 | lift 12 |
 | [function/time](../replay/function__time.json) | 0 | 0 | 0 |  | 67 | 79 | 0 | lift 67 |
@@ -219,7 +219,7 @@ Totals over 49219 queries of DuckDB's tests: 15044 agree, 33 disagree, 21080 ref
 | [types/geo](../replay/types__geo.json) | 0 | 0 | 0 |  | 263 | 141 | 7 | lift 137, tables 126 |
 | [types/hugeint](../replay/types__hugeint.json) | 3 | 0 | 0 |  | 205 | 132 | 0 | lift 205 |
 | [types/interval](../replay/types__interval.json) | 56 | 0 | 0 |  | 220 | 74 | 0 | lift 211, checker 9 |
-| [types/list](../replay/types__list.json) | 273 | 22 | 0 |  | 236 | 41 | 0 | lift 229, tables 4 |
+| [types/list](../replay/types__list.json) | 274 | 22 | 0 |  | 235 | 41 | 0 | lift 228, tables 4 |
 | [types/map](../replay/types__map.json) | 0 | 0 | 0 |  | 40 | 1 | 0 | lift 39, tables 1 |
 | [types/nested](../replay/types__nested.json) | 117 | 9 | 1 | both 1 | 597 | 175 | 5 | lift 539, checker 35 |
 | [types/null](../replay/types__null.json) | 6 | 1 | 0 |  | 2 | 21 | 0 | lift 2 |
