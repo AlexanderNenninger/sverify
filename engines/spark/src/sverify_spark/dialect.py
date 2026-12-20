@@ -266,6 +266,9 @@ SPARK_CONF: dict[str, str] = {
     "spark.sql.caseSensitive": "true",
     # Backslash escapes in string literals, as `str_lit` writes them.
     "spark.sql.parser.escapedStringLiterals": "false",
+    # No `${name}` substitution in the SQL text: on by default, it rewrites a
+    # string literal or a name that holds one (#4492, Y17).
+    "spark.sql.variable.substitute": "false",
     # A time of day: off by default at 4.3, Spark refuses a cast to TIME and
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
