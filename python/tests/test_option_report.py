@@ -131,6 +131,15 @@ def test_g1_md5_is_missing_on_polars(tmp_path):
     assert out["failures"][0]["function"] == "md5"
 
 
+def test_levenshtein_is_missing_on_polars(tmp_path):
+    """Routing refuses it as the translation does (#4359, U40)."""
+    t = ibis.table(STRINGS["t"], name="t")
+    plan = json.loads(to_substrait_json(t.select(d=t.s.levenshtein(t.s))))
+    r = dependencies(plan, tmp_path)
+    assert r["missing"]["duckdb"] == []
+    assert [m["function"] for m in r["missing"]["polars"]] == ["levenshtein"]
+
+
 def test_b2_double_group_keys(tmp_path):
     """B2: grouping by a double meets NaN equality and the zeros; Polars's keys
     hold the zeros as one (`rel.keys`' row, polars-join-float-keys), so it
