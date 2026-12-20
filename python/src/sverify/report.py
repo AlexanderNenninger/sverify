@@ -2140,31 +2140,33 @@ class Report:
             # like the others while the run reads it. A binding the connection
             # already holds (a pipeline's) is put back afterwards.
             row = _context.bind(self._context, params=values)
-            self._context_bound = {
-                c: repr(v) if c in values else str(v)
-                for c in row.column_names
-                for v in [row[c][0].as_py()]
-            }
-            held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
-            con.put(_context.CONTEXT, row)
-            token = _BINDING.set(con)
-            try:
-                return self.run(
-                    con,
-                    engine,
-                    route=route,
-                    unverified=unverified,
-                    reproducible=reproducible,
-                    check_requires=check_requires,
-                    streaming=streaming,
-                    optimize=optimize,
-                )
-            finally:
-                _BINDING.reset(token)
-                if held is None:
-                    con.drop(_context.CONTEXT)
-                else:
-                    con.put(_context.CONTEXT, held)
+            # Another run's binding on the connection waits for this one to end (#4502, Z8).
+            with con._binding:
+                self._context_bound = {
+                    c: repr(v) if c in values else str(v)
+                    for c in row.column_names
+                    for v in [row[c][0].as_py()]
+                }
+                held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
+                con.put(_context.CONTEXT, row)
+                token = _BINDING.set(con)
+                try:
+                    return self.run(
+                        con,
+                        engine,
+                        route=route,
+                        unverified=unverified,
+                        reproducible=reproducible,
+                        check_requires=check_requires,
+                        streaming=streaming,
+                        optimize=optimize,
+                    )
+                finally:
+                    _BINDING.reset(token)
+                    if held is None:
+                        con.drop(_context.CONTEXT)
+                    else:
+                        con.put(_context.CONTEXT, held)
         kind: str | None = None
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):
