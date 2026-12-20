@@ -4013,11 +4013,13 @@ def checked_counts(
     The last item says whether that plan counted it.
 
     `violation_counts` counts the rest, a closed list, each a premise the
-    report names (amendment F, amendment G H8 and H9): a table condition; an
-    input on a backend sverify does not run, such as a user's own Ibis
-    backend; a link's check, which has no request of its own until slice 7
-    (`contract` None); and an inferred text fact, which the request declares
-    rather than plans (awaiting a ruling).
+    report names (amendment F; amendment G, H8 and H9; amendment H): a
+    precondition the request declares as an entry of its own rather than as a
+    `requires` plan (keys, references, row caps, rows per key, ranges, text
+    facts); an input on a backend sverify does not run, such as a user's own
+    Ibis backend; and a link's check, which has no request of its own until
+    slice 7 (`contract` None). A condition with a plan goes by its plan, also
+    where the request declares it too.
 
     Raises:
         PreconditionError: A row precondition of `contract` on an input
@@ -4025,21 +4027,16 @@ def checked_counts(
     """
     con = connection_of(table)
     checked = con is not None and contract is not None
-    labels = ((contract or {}).get("labels") or {}).get("requires") or []
-    at = {lab: i for i, lab in enumerate(labels)}
-
-    def premise(c: Condition) -> bool:
-        return (
-            not checked
-            or isinstance(c, TableCondition)
-            or (isinstance(c, Inferred) and c.fact is not None)
-        )
+    labels = (contract or {}).get("labels") or {}
+    at = {lab: i for i, lab in enumerate(labels.get("requires") or ())}
+    declared = set((labels.get("text") or {}).get(name) or ())
 
     checks: dict[int, InputCheck] = {}
     for c in conds:
-        if premise(c):
+        key = f"{name}: {label(c)}"
+        if not checked or (key not in at and (isinstance(c, TableCondition) or key in declared)):
             continue
-        if (key := f"{name}: {label(c)}") not in at:
+        if key not in at:
             raise PreconditionError(
                 f"no checked plan for the precondition {label(c)} of {name}: refused "
                 "before the run",
