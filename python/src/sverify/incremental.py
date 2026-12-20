@@ -80,6 +80,7 @@ from sverify import (
     _touched,
     profiles,
 )
+from sverify._fired import fired_check
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1675,12 +1676,10 @@ class IncrementalView:
         (`$i`, or `$i PAIR $j`) is at that aggregate, and the issue is
         - a SUM that leaves 64 bits, of an integer SUM the state holds: no
           build and no refresh commits a group whose sum left 64 bits (E1).
-          DuckDB and Spark raise past 64 bits in the products, SUMs and casts
-          the state's plans use (`duckdb-R15-int-arith`, `duckdb-R6`;
-          `spark-int-arith`, `spark-sum-int` under ANSI, which the profile
-          sets); Polars wraps (`polars-int-arith`), and sverify's own guard in
-          its written plan raises. Where an engine's error ends the refresh it
-          is not yet a check of sverify's own (#4665); or
+          The state's plans add up at 38 digits and narrow the group's sum to
+          BIGINT, which raises exactly where it left 64 bits (`_linear.WIDE`,
+          ruling 485), and the refresh holds on that check (`_sums_checked`);
+          or
         - an overflow to ±∞ of a measure the state finishes exactly
           (`_exact_sum.attach`), which gives the model's value under every
           semantics: it raises where the profile does, else gives ±∞."""
@@ -1964,15 +1963,16 @@ class IncrementalView:
         spec = self.linear or self.semi
         if spec is None:
             return None
-        init = run_plan_on(
-            self.con,
-            spec.init,
-            self.engine,
-            new_tables,
-            self.tables,
-            rows=self.lens_rows,
-            keep=self.store.keep,
-        )
+        with _sums_checked(self.linear):
+            init = run_plan_on(
+                self.con,
+                spec.init,
+                self.engine,
+                new_tables,
+                self.tables,
+                rows=self.lens_rows,
+                keep=self.store.keep,
+            )
         self._group_schema = schema = init.schema
         self._group_merge = Merger(
             self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
@@ -2019,7 +2019,11 @@ class IncrementalView:
         try:
             put_table(con, tables["in"], rows)
             contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
-            contrib = contrib.rename_columns(schema.names).cast(schema)
+            # An integer SUM's contributions are wide (`_linear.WIDE`).
+            wide = pa.schema(
+                [f.with_type(pa.decimal128(38, 0)) if f.name in spec.wide else f for f in schema]
+            )
+            contrib = contrib.rename_columns(schema.names).cast(wide)
             # With retention, the final buckets stay as they are: a source's
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
@@ -2027,7 +2031,8 @@ class IncrementalView:
             before = self._groups_of(full, keys)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
-            new = _run(con, spec.merge, self.engine, rows=self.lens_rows)
+            with _sums_checked(spec):
+                new = _run(con, spec.merge, self.engine, rows=self.lens_rows)
             new = new.rename_columns(schema.names).cast(schema)
             least = _call("min", new.column(_linear.COUNT)).as_py()
             if least is not None and least < 0:
@@ -2038,9 +2043,15 @@ class IncrementalView:
                 gone = contrib.filter(_call("less", weight, pa.scalar(0))).select(spec.keys)
                 if gone.num_rows:
                     put_table(con, tables["keys"], gone)
-                    again = run_plan_on(
-                        con, spec.regroup, self.engine, new_tables, self.tables, rows=self.lens_rows
-                    )
+                    with _sums_checked(spec):
+                        again = run_plan_on(
+                            con,
+                            spec.regroup,
+                            self.engine,
+                            new_tables,
+                            self.tables,
+                            rows=self.lens_rows,
+                        )
                     again = again.rename_columns(schema.names).cast(schema)
                     kept = by_keys(new, spec.keys, gone, keep=False)
                     new = pa.concat_tables([kept, self._kept_groups(again)])
@@ -2301,6 +2312,23 @@ def _at_new(
     finally:
         for t, table in old.items():
             put_table(con, t, table)
+
+
+@contextmanager
+def _sums_checked(spec: _linear.Linear | None) -> Iterator[None]:
+    """Name the sums a check that fires in the block breaks: the block runs
+    a plan whose result is the state per group (`init`, `merge`,
+    `regroup`), where a check fires only when a sum the state keeps leaves
+    its type, whichever guard it is (ruling 485). Decided by where it fired,
+    the same on every engine, never by the engine's text."""
+    try:
+        yield
+    except CheckFired:
+        raise
+    except Exception as e:
+        if spec is None or not spec.sums or fired_check(e) is None:
+            raise
+        raise CheckFired(SUM_OVERFLOW, ", ".join(spec.sums)) from e
 
 
 @dataclass

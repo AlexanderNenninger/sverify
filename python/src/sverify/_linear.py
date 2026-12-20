@@ -45,11 +45,18 @@ and builds the plans. The checker parses and writes them (`written_plan`) and
 does not contract-check them, so a view's report is its batch query's. A refresh
 can raise where the report lists no issue; it then applies nothing.
 
-The maintained sum is the exact sum of the group's values, and `merge` adds
-it up with the engine's `SUM`, which raises when a group's sum leaves 64
-bits (38 digits for decimals): the same check a full recompute makes on the
-data (`Report.assumed`). `contrib` multiplies each value by its row's
-weight, which raises if that product leaves 64 bits.
+The maintained sum is the exact sum of the group's values. An integer
+`SUM`'s state is BIGINT, and the batch's arithmetic is wide (`WIDE`, ruling
+485): `contrib` multiplies each value by its row's weight at 38 digits,
+`merge` adds the old state and the contributions up at 38 digits, and the
+group's sum is narrowed back to BIGINT where it becomes the state (`init`,
+`merge`, `regroup`). The narrowing raises exactly when the group's sum over
+the new input leaves 64 bits: the check a full recompute makes on the data
+(`Report.assumed`). A product of two 64-bit integers is below 2^126 <
+10^38, so the wide product never raises; the wide sum raises only past 38
+digits, which takes changed rows of one group, counted with their weights,
+of more than about 1.08 * 10^19 (more than 2^63): two rows of weight near
+2^63 reach it.
 
 A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
 s), in every plan that reads or writes it. `finish` still casts the sum to
@@ -113,6 +120,17 @@ class Linear:
     int_sums: frozenset[str] = frozenset()
     """The columns of the integer `SUM`s the state holds at 64 bits, which
     `merge` and the first build guard: by name."""
+    wide: frozenset[str] = frozenset()
+    """The state's `__s` columns that `contrib` gives at `WIDE` (an integer
+    `SUM`'s): the state holds them as BIGINT."""
+    sums: tuple[str, ...] = ()
+    """What the state's integer and decimal sums assume, as a report names
+    it: `sum(x) fits 64 bits in every group`. A check that fires while
+    `init`, `merge` or `regroup` runs breaks one of them (ruling 485)."""
+
+
+WIDE = dt.Decimal(38, 0)
+"""The type an integer `SUM`'s contributions and sums are computed in."""
 
 
 #: Why a view has no state per group when it is not one this module keeps:
@@ -190,9 +208,10 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                     second = ibis.ifelse(cond, own(m.arg2).cast(m.state), ibis.null(m.state))
                     cols[f"__t{i}"] = second
             else:
-                v = own(m.arg).cast(m.state)
+                t = WIDE if _wide(m) else m.state
+                v = own(m.arg).cast(t)
                 v = v if weight is None else v * weight
-                value = ibis.ifelse(cond, v, ibis.literal(0, m.state))
+                value = ibis.ifelse(cond, v, ibis.literal(0, t))
             cols[f"__s{i}"] = value
             if m.arg2 is not None:
                 # `__t` after `__s`, as the state's columns are.
@@ -263,16 +282,26 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         out = out.filter(out[_exact_sum.CODE].isnull() | (out[_exact_sum.VALUE] != 0))
         return out.select(*rows.columns)
 
-    init = added(contributions(parent))
+    wide = [f"__s{i}" for i, m in enumerate(measures) if _wide(m)]
+
+    def narrowed(rows: ir.Table) -> ir.Table:
+        """`rows` with each integer `SUM` narrowed to the state's BIGINT,
+        which raises where a group's sum left 64 bits."""
+        return rows.mutate(**{c: rows[c].cast("int64") for c in wide}) if wide else rows
+
+    init = narrowed(added(contributions(parent)))
     changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
     contrib = contributions(changed, changed[WEIGHT_IN])
     if exact:
         # Added up per group and limb in the engine: what reaches the driver
         # is bounded by the touched groups, not the changed rows (#1447).
         contrib = added(contrib)
-    old = ibis.table(contrib.schema(), name=f"{name}$old")
+    # The state's schema: the contributions', with each integer SUM as BIGINT.
+    held = {c: dt.int64 if c in wide else t for c, t in contrib.schema().items()}
+    old = ibis.table(held, name=f"{name}$old")
     new = ibis.table(contrib.schema(), name=f"{name}$contrib")
-    merge = write(added(old.union(new, distinct=False)))
+    old = old.mutate(**{c: old[c].cast(WIDE) for c in wide}) if wide else old
+    merge = write(narrowed(added(old.union(new, distinct=False))))
     regroup = None
     if any(m.kind in ("min", "max") for m in measures):
         # The groups a batch deletes from, recomputed on the new input.
@@ -281,8 +310,8 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         # NULL equals NULL. (`identical_to` next to decimal arithmetic does
         # not write back yet.)
         on = [(whole[k] == touched[k]) | (whole[k].isnull() & touched[k].isnull()) for k in keys]
-        regroup = write(added(whole.semi_join(touched, on)))
-    state = ibis.table(contrib.schema(), name=f"{name}$state")
+        regroup = write(narrowed(added(whole.semi_join(touched, on))))
+    state = ibis.table(held, name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
     schema = node.schema  # type: ignore[attr-defined]
     out: dict[str, Any] = {}
@@ -322,12 +351,23 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         finish=write(view),
         regroup=regroup,
         exact=exact,
-        int_sums=frozenset(
-            name
-            for m in measures
-            if m.kind == "sum" and m.state == dt.int64 and (name := _arg_names(m)[0])
-        ),
+        int_sums=frozenset(name for m in measures if _wide(m) and (name := _arg_names(m)[0])),
+        wide=frozenset(wide),
+        sums=tuple(dict.fromkeys(_sum_label(m) for m in measures if m.kind in ("sum", "avg"))),
     )
+
+
+def _sum_label(m: _Measure) -> str:
+    """What an integer or decimal sum the state keeps assumes: its type, as
+    `Report.assumed` names it."""
+    arg = m.arg.name if isinstance(m.arg, ops.Field) else m.name
+    width = "64 bits" if _wide(m) else f"DECIMAL({m.state.precision}, {m.state.scale})"
+    return f"{m.kind}({arg}) fits {width} in every group"
+
+
+def _wide(m: _Measure) -> bool:
+    """An integer `SUM`: computed at `WIDE`, held as BIGINT."""
+    return m.kind == "sum" and m.state == dt.int64
 
 
 @dataclass(frozen=True)
