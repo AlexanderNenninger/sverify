@@ -1080,6 +1080,32 @@ def test_quantile_cont_between_infinities_raises():
         run_plan(con, written_plan(plan), "duckdb")
 
 
+def test_quantile_cont_between_infinities_raises_beside_a_nan():
+    """A NaN elsewhere in the group does not explain the NaN between the
+    position's neighbours -inf and +inf (`quantileOpposite`, #4492 Y13)."""
+    rows = [(1, 1, -math.inf, "a"), (1, 2, math.inf, "b"), (1, 3, math.nan, "c")]
+    plan = to_substrait_json(Q.group_by("k").aggregate(q=Q.x.quantile(0.25)))
+    con = connect()
+    con.create("t", Q.schema(), rows)
+    with pytest.raises(Exception, match="domain error"):
+        run_plan(con, written_plan(plan), "duckdb")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("fn", ["sum", "mean"])
+def test_a_window_sum_of_both_infinities_raises(engine, fn, request):
+    """+inf and -inf in one frame sum to NaN, which no operation creates
+    (#257): the window raises as the grouped aggregate does (#4492 Y6)."""
+    t = ibis.table({"i": "int64", "x": "float64"}, name="t")
+    w = ibis.window(order_by="i", preceding=None, following=0)
+    expr = t.mutate(s=getattr(t.x, fn)().over(w))
+    con = connect()
+    con.create("t", t.schema(), [(1, math.inf), (2, -math.inf)])
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    with pytest.raises(Exception, match="domain error"):
+        run_plan(con, written_plan(to_substrait_json(expr)), target, tie_free=False)
+
+
 def test_quantiles_lie_between_the_smallest_and_largest_value():
     """The median and quantiles lie in [MIN, MAX] of their column, and
     `arg_min`'s result is one of the column's values."""

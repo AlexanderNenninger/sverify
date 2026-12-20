@@ -15,10 +15,12 @@ typed values (ruling 288 G1–G4). A query is
 * `agree`: the model gives the golden rows (as a bag, in order under ORDER
   BY), or raises where Spark raises an error the map `RAISES` names;
 * `disagree`: it gives other rows, or raises where Spark gives rows;
-* `refused`: the lift refuses it (`construct` names the refusal);
+* `refused`: the lift refuses it (`construct` names the refusal), or the
+  checker refuses its plan (`checker`);
 * `skipped`: the replay cannot judge it: its file or `--SET` puts a setting
   off the Spark profile (`nonansi/`, H1, Q4), its setup is not read (H2), it
-  is nondeterministic, Spark's error has no entry in `RAISES` (G4), its text
+  is nondeterministic, a window reads the order of rows its data ties (ruling
+  481 C1), Spark's error has no entry in `RAISES` (G4), its text
   cannot be parsed back (G1, G3), or the control did not reproduce the golden
   output with sverify's Spark session (H1: `control.json`).
 
@@ -103,6 +105,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("is not allowed here", "an aggregate where SQL allows none"),
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
+    ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
@@ -464,6 +467,48 @@ def _evaluate(plan: Any, rows: Mapping[str, list[tuple]]) -> list[tuple]:
     return lean_values(json.dumps(with_tables(plan, rows)))
 
 
+def _checker_refusal(e: Exception) -> str | None:
+    """The message of the checker refusing a plan: its exit 1 with an `error:`
+    line (`checker_refusal`); None for any other failure."""
+    import subprocess
+
+    from sverify._checker import checker_refusal
+
+    if not (isinstance(e, subprocess.CalledProcessError) and e.returncode == 1):
+        return None
+    lines = (e.stderr or e.output or "").strip().splitlines()
+    if not lines or not lines[-1].startswith("error:"):
+        return None
+    return str(checker_refusal("--eval", lines[-1]))
+
+
+def _window_ties(stmt: Any, plan: Any, rows: Mapping[str, list[tuple]]) -> bool:
+    """Whether the query `stmt` has a window, and its plan one that reads the
+    order of tied rows (`open_choices`) where this data has such ties
+    (`Rel.evalChoices` lists no result, `lean_choices`): Spark's golden output
+    records one order the model leaves open (ruling 481 C1). A window the lift
+    writes itself (`EXCEPT ALL` numbers duplicate rows) gives the same bag in
+    any order."""
+    import subprocess
+
+    import sqlglot.expressions as sge
+
+    from sverify._lean_eval import lean_choices, with_tables
+    from sverify.sql.core import open_choices, parse_plan
+    from sverify.sql.core._base import WINDOW_CHOICE, WriterUnsupported
+
+    if stmt.find(sge.Window) is None or '"windowFunction"' not in json.dumps(plan):
+        return False
+    with contextlib.suppress(WriterUnsupported):
+        # A plan the writer's reader does not read is asked of the checker alone.
+        if WINDOW_CHOICE not in open_choices(parse_plan(plan).root):
+            return False
+    try:
+        return lean_choices(json.dumps(with_tables(plan, rows))) is None
+    except subprocess.CalledProcessError:
+        return True  # the checker cannot list the results: no agreement by chance
+
+
 # -- the golden side ------------------------------------------------------------------
 
 #: Spark's names of the types the lift reads, as Ibis types.
@@ -732,8 +777,17 @@ def replay_file(
                 {**rec, "cls": "agree" if ok else "disagree", "reason": f"raises: {e}"[:200]}
             )
             continue
-        except Exception as e:  # noqa: BLE001 - the checker refusing the plan
-            out.append({**rec, "cls": "skipped", "reason": f"checker: {type(e).__name__}"})
+        except Exception as e:  # noqa: BLE001 - the checker failing on the plan
+            if (refusal := _checker_refusal(e)) is not None:
+                # As DuckDB's replay classes it (ruling 481 K2).
+                out.append({**rec, "cls": "refused", "construct": "checker", **waits_on(refusal)})
+            else:
+                out.append({**rec, "cls": "skipped", "reason": f"checker: {type(e).__name__}"})
+            continue
+        if _window_ties(stmt, lifted.plan, rows):
+            out.append(
+                {**rec, "cls": "skipped", "reason": "ties: a window reads the order of tied rows"}
+            )
             continue
         if error is not None:
             out.append({**rec, "cls": "disagree", "reason": f"Spark raises {error}, the model not"})

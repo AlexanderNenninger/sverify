@@ -112,12 +112,16 @@ jobs:
           set +e
           shopt -s nullglob
           mkdir -p "$RUNNER_TEMP/old" drift
-          files=$(python3 -m sverify_dev.canary files --engine "$ENGINE")
+          # A failed or empty listing would run no probe and read as `code=0`: stop with 1.
+          stop() { echo "::error::$1"; echo "code=1" >> "$GITHUB_OUTPUT"; exit 1; }
+          files=$(python3 -m sverify_dev.canary files --engine "$ENGINE") || stop "canary files failed"
+          cmds=$(python3 -m sverify_dev.canary commands --engine "$ENGINE") || stop "canary commands failed"
+          [ -n "$files" ] && [ -n "$cmds" ] || stop "no probe files or commands for $ENGINE"
           for f in $files; do cp "$f" "$RUNNER_TEMP/old/$(basename "$f")"; done
           code=0
           while read -r cmd; do
             PYTHONPATH=python/tools .venv/bin/python -m $cmd || code=1
-          done < <(python3 -m sverify_dev.canary commands --engine "$ENGINE")
+          done <<< "$cmds"
           if [ "$code" = 0 ]; then
             for f in $files; do
               python3 -m sverify_dev.canary drift --engine "$ENGINE" \

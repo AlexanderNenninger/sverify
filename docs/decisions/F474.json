@@ -1,0 +1,13 @@
+{
+  "id": "F474",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4421: on a resume, every guarantee the record does not carry (NOT NULL, CHECKs, `unique`, and any guarantee whose text changed) is checked against the stored rows, and a stored row that breaks one refuses the resume with an error naming the row, the guarantee and the ways out, leaving the sink and the state as they were. A resume in which the view keeps every bucket by ruling 468's U1, over a record that names retired buckets, is refused for a whole-table guarantee such as `max_rows(n)`, with no scan. An unchanged contract runs nothing new.",
+  "issues": [
+    4421
+  ],
+  "source": "fable-ruling-474-4421-resume-under-changed-contract.md",
+  "note": "Asked by the store lane, which reproduced on main with a `DeltaSink` a resume under `max_rows(1)` with `ensures n <= 1` over a stored row with `n = 2`; it failed inside delta-rs, and a sink without CHECKs would record the guarantee over that row. Builds on F468: each row of the sink is a row of the plan's result under the preconditions in force when it was written. Refusing every change of preconditions is declined, since a loosening is harmless. Where the view is computed again for another reason, ruling 464's amendment B decides. Conditions: tests for the lane's repro on a `DeltaSink` and on a sink without CHECKs; the PR states the cost; a two-sentence note in `docs/how-to-time-buckets.md` or the page on changing a pipeline. Amended 2026-12-19 (amendment A): the lane found that `IncrementalView.__init__` already checks the live source in full under the current preconditions on every resume, so the ruling's check of the live source and its precondition digest fall away, and the ruling's constructed example becomes a regression test of the existing check; the stored-row check is built in one PR for 1.0. Amended 2026-12-19 (amendment B), on reviewer B's question: a count at the resume is declined, since a sink holding retired rows is never the plan over the live source; the case is refused where the record names retired buckets (`retention.final_through` is set), nothing is checked where it names none, and a whole-table guarantee proved without a table-wide precondition of the source keeps its retention (ruling 468, T4). A test covers the refusal and a fresh sink holding `max_rows(n)` through a delete; the lane picks the PR it lands in."
+}

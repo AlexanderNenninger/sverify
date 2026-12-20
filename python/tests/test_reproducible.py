@@ -327,6 +327,20 @@ def test_an_engine_without_a_profile_refuses_reruns(con) -> None:
         assert words.startswith("sverify has no profile of no-profile"), words
 
 
+def test_an_unverified_run_keeps_what_a_rerun_must_reproduce(con) -> None:
+    """#4502 Z16: `unverified=True` runs a plan that is not proved; it does
+    not drop `reproducible=`, which a refresh keeps too."""
+    t = con.table("t")
+    report = sv.verify(
+        t.group_by("k").aggregate(total=t.x.sum()),
+        requires={"t": [_.x.between(0, 1e6), sv.max_rows(1_000_000)]},
+        ensures=[_.total > 1e20],
+    )
+    assert report.verdict == "unproved"
+    with pytest.raises(RouteError, match="rerun must give the same result"):
+        report.run(con, "polars", unverified=True, reproducible=sv.equivalent())
+
+
 @pytest.mark.parametrize(
     "sql",
     [

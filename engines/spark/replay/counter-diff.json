@@ -274,14 +274,14 @@
    "line": 600,
    "query": "f64c93eed9a1e2d0",
    "cls": "refused",
-   "construct": "function timestamp_trunc",
+   "construct": "WINDOW",
    "issue": 3499
   },
   {
    "line": 625,
    "query": "f778f641175f0c14",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function counter_diff",
    "issue": 3499
   },
   {

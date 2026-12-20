@@ -450,8 +450,8 @@ class Log(Source):
     """A log read by sequence number: the cursor is the number of entries
     read, and it lasts across processes."""
 
-    def __init__(self, entries, *, durable=True):
-        super().__init__("payments", assumes="entries are only appended")
+    def __init__(self, entries, *, durable=True, schema=None):
+        super().__init__("payments", assumes="entries are only appended", schema=schema)
         self.entries, self.durable, self.reads = entries, durable, []
 
     def read(self, since):
@@ -556,10 +556,72 @@ def test_from_query_resumes_from_a_timestamp_cursor(tmp_path):
     job().refresh()
     recorded = DeltaSource(str(tmp_path / "big")).contract()
     assert recorded is not None
-    assert recorded.cursors == {"payments": {"$cursor": "datetime", "value": t0.isoformat()}}
+    assert recorded.cursors == {
+        "payments": {"on": "ts", "value": {"$cursor": "datetime", "value": t0.isoformat()}}
+    }
     f.add({"id": 2, "ts": datetime(2026, 11, 3, 12, 1), "amount": 40})
     w = job().refresh().writes[0]
     assert (w.mode, w.inserts, w.contract.sources) == ("merge", 1, {"payments": 2})
+
+
+def test_from_query_restarted_on_another_column_reads_the_whole_table(tmp_path):
+    """#4320 (H18): the recorded cursor is a value of `ts`; read as one of
+    `id` it would replay rows the sink holds."""
+    f = feed()
+
+    def job(on):
+        def since(value):
+            t = f.table
+            return t if value is None else t.filter(pc.call_function("greater", [t[on], value]))
+
+        src = from_query(since, cursor_on=on, name="payments")
+        return big(src).write(DeltaSink(str(tmp_path / "big")))
+
+    job("ts").refresh()
+    f.add({"id": 3, "ts": 30, "amount": 50})
+    w = job("id").refresh().writes[0]
+    assert w.mode == "overwrite"
+    ids = DeltaTable(str(tmp_path / "big")).to_pyarrow_table()["id"].to_pylist()
+    assert sorted(ids) == [1, 3]
+
+
+def test_from_query_resumes_from_a_nanosecond_cursor(tmp_path):
+    """#4320 (H29): a datetime would drop the nanosecond, and the restarted
+    job would read the last row again."""
+    pytest.importorskip("pandas")
+    ns = pa.timestamp("ns")
+    table = pa.table({"id": [1], "ts": pa.array([1_700_000_000_000_000_001], ns), "amount": [30]})
+
+    def since(ts):
+        if ts is None:
+            return table
+        return table.filter(pc.call_function("greater", [table["ts"], pa.scalar(ts, ns)]))
+
+    def job():
+        src = from_query(since, cursor_on="ts", name="payments")
+        # Delta's reader takes no nanosecond column: the sink holds none.
+        return ids(src).write(DeltaSink(str(tmp_path / "ids")))
+
+    job().refresh()
+    assert job().refresh().writes[0].mode == "skipped"
+
+
+def test_from_query_refuses_a_null_cursor(tmp_path):
+    """#4320 (H52): no high-water mark reads a row whose cursor is NULL; an
+    all-NULL batch would be read again on every refresh."""
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+    table = pa.Table.from_pylist([{"id": 1, "ts": None, "amount": 30}], schema=schema)
+    with pytest.raises(ValueError, match="NULL ts"):
+        big(from_query(lambda ts: table, cursor_on="ts", name="payments")).refresh()
+
+
+def test_from_query_audits_a_source_with_no_rows(tmp_path):
+    """#4320 (H53): `fn` returns None for no rows, as the docstring allows."""
+    schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+    src = from_query(lambda ts: None, cursor_on="ts", name="payments", schema=schema)
+    node = big(src).write(DeltaSink(str(tmp_path / "big")))
+    node.refresh()
+    assert node.refresh(audit=True).writes[0].mode == "skipped"
 
 
 def test_from_files_resumes_unless_a_file_it_read_is_gone(tmp_path):
@@ -781,6 +843,130 @@ def test_the_content_digest_hashes_every_column_whatever_their_names():
         a, b = (pa.table({name: [1], "value": [v]}) for v in (10, 20))
         assert content_digest(a) != content_digest(b)
         assert content_digest(a) == content_digest(pa.table({name: [1], "value": [10]}))
+
+
+def test_a_process_behind_another_never_writes_a_lower_epoch(tmp_path):
+    """Q reads payments@v2 by its own count while P, another process, has
+    written the sink at v4 with other contents. A source that cannot restore
+    numbers its reads per process, so Q's lower version says nothing of which
+    contents are newer: Q numbers its read above P's and replaces the rows at
+    a higher epoch, never a lower one (#4322)."""
+    table = {"t": frame(entries())}
+    q = frame_job(tmp_path, table)
+    q.refresh()
+    theirs = {"t": frame(entries())}
+    p = frame_job(tmp_path, theirs)
+    for i in (3, 4, 5):
+        theirs["t"] = frame([*entries(), {"id": i, "ts": 10 * i, "amount": 50}])
+        p.refresh()
+    epoch = p.sink.contract().epoch
+    table["t"] = frame([*entries(), {"id": 9, "ts": 90, "amount": 60}])
+    w = q.refresh()["big"].write
+    assert w is not None and w.contract.epoch > epoch
+    assert q.sink.contract().epoch > epoch
+    assert sink_ids(tmp_path) == [1, 9]
+
+
+def test_a_skip_on_the_same_contents_takes_the_records_higher_version(tmp_path):
+    """Q reads contents A at v1 by its own count. P, another process, goes A,
+    B, A and records A at v3. Q's refresh skips, since the sink holds its
+    state, and takes the record's version, as the model's skip does (ruling
+    470, #4322); its next change is numbered above it and written on."""
+    table = {"t": frame(entries())}
+    q = frame_job(tmp_path, table)
+    q.refresh()
+    theirs = {"t": frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])}
+    p = frame_job(tmp_path, theirs)
+    p.refresh()
+    theirs["t"] = frame(entries())
+    p.refresh()
+    assert p.sink.contract().sources == {"payments": 3}
+    w = q.refresh()["big"].write
+    assert w is not None and w.mode == "skipped" and w.contract.sources == {"payments": 3}
+    table["t"] = frame([*entries(), {"id": 4, "ts": 40, "amount": 60}])
+    w = q.refresh()["big"].write
+    assert w is not None and w.contract.sources == {"payments": 4}
+    assert sink_ids(tmp_path) == [1, 4]
+
+
+def test_contents_that_come_back_are_written_as_they_are(tmp_path):
+    """A frame's contents go A, B, A, and the digest repeats: each refresh
+    leaves the sink with the plan over the current contents, written as a
+    change on the last commit, and a new process with contents A resumes
+    (ruling 470, #4322)."""
+    a = frame(entries())
+    b = frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])
+    table = {"t": a}
+    node = frame_job(tmp_path, table)
+    for contents, ids in ((a, [1]), (b, [1, 3]), (a, [1]), (b, [1, 3]), (a, [1])):
+        table["t"] = contents
+        node.refresh()
+        assert sink_ids(tmp_path) == ids
+    again = frame_job(tmp_path, {"t": a}).refresh()["big"]
+    assert again.write is not None and again.write.mode == "skipped"
+    assert sink_ids(tmp_path) == [1]
+
+
+def test_a_skip_on_the_same_contents_keeps_a_higher_own_version(tmp_path):
+    """Q's source has counted five reads, through a second node, while P,
+    another process, recorded the same contents at v1. Q's node skips and
+    keeps v5: the source's change log is numbered for every reader, so its
+    version never goes down, and the second node still gets its changes
+    (ruling 470 B, #4322)."""
+    a = frame(entries())
+    b = frame([*entries(), {"id": 3, "ts": 30, "amount": 50}])
+    frame_job(tmp_path, {"t": a}).refresh()
+    table = {"t": a}
+    src = from_frame(lambda: table["t"], name="payments")
+    node = big(src).write(DeltaSink(str(tmp_path / "big")))
+    other = big(src).write(DeltaSink(str(tmp_path / "other")))
+    for contents in (b, a, b, a):
+        table["t"] = contents
+        other.refresh()
+    w = node.refresh().writes[0]
+    assert w.mode == "skipped"
+    assert w.contract.sources["payments"] > 1
+    table["t"] = b
+    assert other.refresh().writes[0].contract.sources["payments"] > w.contract.sources["payments"]
+    ids = sorted(
+        r["id"] for r in DeltaTable(str(tmp_path / "other")).to_pyarrow_table().to_pylist()
+    )
+    assert ids == [1, 3]
+    assert node.refresh().writes[0].mode != "skipped"
+    assert sink_ids(tmp_path) == [1, 3]
+
+
+def test_two_processes_skip_on_each_others_records_and_resume(tmp_path):
+    """P and Q write the same contents in turn and skip on each other's
+    records; a new process of each then resumes and writes nothing (ruling
+    470, #4322)."""
+    a = frame(entries())
+    p = frame_job(tmp_path, {"t": a})
+    q = frame_job(tmp_path, {"t": a})
+    p.refresh()
+    assert q.refresh()["big"].write.mode == "skipped"
+    assert p.refresh()["big"].write.mode == "skipped"
+    for _round in range(2):
+        again = frame_job(tmp_path, {"t": a}).refresh()["big"]
+        assert again.started.startswith("resumed from")
+        assert again.write is not None and again.write.mode == "skipped"
+
+
+def test_an_empty_read_after_a_stale_cursor_does_not_resume_the_old_sink(tmp_path):
+    """#4320 (H5, I5, K12): the cursor no longer restores and the source is
+    now empty. The first read must not take the sink's version, or the node
+    resumes over rows the source no longer has."""
+    log = entries()
+
+    def job():
+        schema = pa.schema([("id", pa.int64()), ("ts", pa.int64()), ("amount", pa.int64())])
+        return big(Log(log, schema=schema)).write(DeltaSink(str(tmp_path / "big")))
+
+    job().refresh()
+    del log[:]  # the log was truncated to nothing: cursor 2 is gone
+    w = job().refresh().writes[0]
+    assert w.mode == "overwrite"
+    assert DeltaTable(str(tmp_path / "big")).to_pyarrow_table().num_rows == 0
 
 
 @pytest.mark.parametrize("kind", ["append", "snapshot"])

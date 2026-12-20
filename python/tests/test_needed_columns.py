@@ -87,6 +87,8 @@ def _same(query: str, ordered: bool, tables: dict) -> None:
     pruned, full = _run(db, plan, True), _run(db, plan, False)
     assert "Binder" not in str(pruned[1]), (query, pruned)
     assert pruned[0] == full[0], (query, pruned, full)
+    if pruned[0] == "raise":
+        assert pruned[1] == full[1], (query, pruned, full)
     if pruned[0] == "rows":
         a, b = pruned[1], full[1]
         if ordered:

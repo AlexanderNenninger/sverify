@@ -36,8 +36,10 @@ a pick, a window over ties), an engine's run of the check and its run of the
 plan choose apart, and the check may pass on rows the run does not keep
 (#4261, ruling 463). The run's guard against `±∞` still stops an overflow in a
 value the run reads; it does not see one in a value nothing reads, which an
-engine skips. `SELECT y FROM (SELECT x * x AS z, y FROM t LIMIT 1)` over
-`(1e308, 7)` and `(1.0, 5)` is such a plan: the reference allows `[5]` only.
+engine skips. `SELECT y FROM (SELECT x * x AS z, y FROM (SELECT * FROM t LIMIT 1))`
+over `(1e308, 7)` and `(1.0, 5)` is such a plan: the multiplication is above the `LIMIT`,
+so the check sees only the row its own run of the `LIMIT` keeps, and the reference
+allows `[5]` only.
 So a run refuses such a check on a runner whose rows are open
 (`Report._refuse_open_rows`), as it does the margin check, below a `FETCH` or a
 pick. A window over ties leaves the rows a site evaluates the same under every
