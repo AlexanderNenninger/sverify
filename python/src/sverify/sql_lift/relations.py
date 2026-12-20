@@ -21,7 +21,7 @@ from sverify.plan_json import (
     literal,
     values_rel,
 )
-from sverify.sql_lift._base import _Lift
+from sverify.sql_lift._base import _is_all, _Lift
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -663,8 +663,8 @@ def _after_qualify(outer: sge.Expr, inner: sge.Select) -> list[str]:
     """Move `inner`'s DISTINCT, ORDER BY, LIMIT and OFFSET to `outer`, the
     select `eliminate_qualify` put around it: QUALIFY filters before them, so
     left inside they would drop rows QUALIFY keeps or keep its window
-    columns among DISTINCT's keys. An ORDER BY key that is an ordinal or names
-    an output column orders the outer select directly; another column is
+    columns among DISTINCT's keys. An ORDER BY key that is an ordinal, `ALL`
+    or names an output column orders the outer select directly; another column is
     carried out of `inner` as a column of its own, whose names this returns."""
     if inner.args.get("distinct") is not None:
         if inner.args["distinct"].args.get("on") is not None:
@@ -682,8 +682,8 @@ def _after_qualify(outer: sge.Expr, inner: sge.Select) -> list[str]:
     hidden: list[str] = []
     for ordered in order.expressions:
         key = ordered.this
-        if isinstance(key, sge.Literal) and not key.is_string:
-            continue  # an ordinal: the outer select's columns are the query's
+        if (isinstance(key, sge.Literal) and not key.is_string) or _is_all(key):
+            continue  # an ordinal or ALL: the outer select's columns are the query's
         if isinstance(key, sge.Column) and not key.table and names.count(key.name) == 1:
             key.replace(sge.column(key.name, quoted=key.this.args.get("quoted")))
             continue

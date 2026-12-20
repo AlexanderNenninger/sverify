@@ -103,6 +103,9 @@ QUERIES = [
     "SELECT id AS k, amount FROM orders QUALIFY rank() OVER (ORDER BY amount) > 1"
     " ORDER BY 2 DESC LIMIT 2 OFFSET 1",
     "SELECT * FROM orders QUALIFY row_number() OVER (ORDER BY id) > 1 ORDER BY amount DESC LIMIT 2",
+    "SELECT customer, amount FROM orders QUALIFY count(*) OVER (PARTITION BY customer) = 1"
+    " ORDER BY ALL",
+    "FROM orders QUALIFY row_number() OVER (ORDER BY amount DESC NULLS LAST) <= 1 ORDER BY ALL",
     # #4329: a qualified name reads the input, not the CTE of its name.
     "WITH orders AS (SELECT 1 AS id) SELECT id FROM main.orders",
     "TABLE customers EXCEPT ALL SELECT name, region FROM customers WHERE region = 'eu'",
