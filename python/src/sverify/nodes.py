@@ -1876,7 +1876,7 @@ def derive(transform: ContractedTransform, args: Sequence[Any], kwargs: dict[str
                     f"{transform.name} reads two tables named {leaf.name!r}: "
                     "give one of the sources or sinks another name (name=...)"
                 )
-    expr = transform._build(lifted_args, lifted_kwargs, node=True)
+    expr, _ = transform._build(lifted_args, lifted_kwargs, node=True)
     return _Derived(transform, expr, inputs)
 
 

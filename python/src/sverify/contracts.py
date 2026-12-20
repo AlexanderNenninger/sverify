@@ -3785,7 +3785,7 @@ class ContractedTransform:
         """
         if _hooks.wants_node(args, kwargs):
             return _hooks.nodes().derive(self, args, kwargs)
-        return self._build(args, kwargs, node=False)
+        return self._build(args, kwargs, node=False)[0]
 
     def verify(self, *args: Any, counterexamples: int | None = None, **kwargs: Any) -> Report:
         """Prove the contract for the input schemas, and return the report
@@ -3837,17 +3837,18 @@ class ContractedTransform:
                 )
             bound.arguments[name] = ibis.table(value, name=name)
         try:
-            self._build(
+            # This call's report, not `self.report`, which a call made at the
+            # same time may have set since (#4502 Z7).
+            return self._build(
                 bound.args,
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
                 counterexamples=counterexamples,
-            )
+            )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
-        assert self.report is not None
-        return self.report
+            return e.report
 
     def _build(
         self,
@@ -3857,7 +3858,7 @@ class ContractedTransform:
         node: bool,
         raise_unproved: bool = True,
         counterexamples: int | None = None,
-    ) -> ir.Table:
+    ) -> tuple[ir.Table, Report]:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
         at every refresh instead of now."""
@@ -4018,7 +4019,7 @@ class ContractedTransform:
                 ),
             ),
         )
-        return result
+        return result, report
 
 
 def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
