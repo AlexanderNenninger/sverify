@@ -144,112 +144,112 @@
    "line": 264,
    "query": "12ef429d3b88c807",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 272,
    "query": "185a6b4ed3db3727",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 280,
    "query": "a5570e8acf7d5299",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 307,
    "query": "12ef429d3b88c807",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 324,
    "query": "185a6b4ed3db3727",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 347,
    "query": "a5570e8acf7d5299",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 384,
    "query": "be387498c04cb971",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 392,
    "query": "02d687a8edb74fcf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 400,
    "query": "0c0320e4964b12e7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 408,
    "query": "76e7f4b3daf16456",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 420,
    "query": "0a4994bd32c9383b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 430,
    "query": "c5d6ade04ca4a366",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 438,
    "query": "1247ed5168a66756",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 453,
    "query": "f313be74585dab91",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 468,
    "query": "4364d3a065264e38",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
    "line": 494,
    "query": "f2e1197ea4db91c2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function some",
    "issue": 3499
   },
   {
@@ -263,7 +263,7 @@
    "line": 546,
    "query": "b944e70fbcfc2cfc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function every",
    "issue": 3499
   },
   {
@@ -377,119 +377,119 @@
    "line": 816,
    "query": "cce055737b5a0de4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 834,
    "query": "22e966c9284322e2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 842,
    "query": "86174c36d5b677b8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 850,
    "query": "2121d3a322345c8f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 858,
    "query": "7f57ec113835e293",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 866,
    "query": "f72b11565c79cf18",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 874,
    "query": "f82af8004e6a3d9f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 883,
    "query": "7590204236893307",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 892,
    "query": "12a025909247cf51",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 901,
    "query": "bfa79d583775190b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 910,
    "query": "d7b53b82102e3408",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 919,
    "query": "f2d3082327fcf0e6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 928,
    "query": "545d5ee9f52ae42e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 937,
    "query": "78c6ee43eb42ad82",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 946,
    "query": "7b3bbb4f3bfd088b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 955,
    "query": "79f7a0e1113223b0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {
    "line": 964,
    "query": "1bc5be9efecaf605",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function histogram_numeric",
    "issue": 3499
   },
   {

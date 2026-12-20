@@ -15,105 +15,105 @@
    "line": 2,
    "query": "ee09f6b3d4ce39e8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 10,
    "query": "dfc3b9528105ec5a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 18,
    "query": "4cbf8f7483d9abcd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 26,
    "query": "760def39032fd35d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 34,
    "query": "a25ddf528ff64f0a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 42,
    "query": "57358f7f441abac6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 52,
    "query": "79eded73fb9e91c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 60,
    "query": "0f1fcae9c89e4ae3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 68,
    "query": "c54c2d0a44791e82",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 76,
    "query": "0476f3020aa1a492",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 84,
    "query": "8f8cbb638cf5679f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 92,
    "query": "44f99824a83b20ae",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 100,
    "query": "a85a6e7140e66568",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 109,
    "query": "f38fb8c9c0cb5118",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 117,
    "query": "6542ef7c57e3ffed",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
@@ -126,133 +126,133 @@
    "line": 133,
    "query": "3bfc7c38dc0bedc6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 141,
    "query": "d3599e349e0da97b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 149,
    "query": "69e538aaef075b66",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 157,
    "query": "99d0bc314f7a6b9f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 165,
    "query": "fdfe6fa34c9cb86f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 173,
    "query": "362d8d2f3f0c06fb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 181,
    "query": "886d29b4b62cc2b4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 189,
    "query": "7c11ff048f0c7b94",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 197,
    "query": "81586be6eef39b93",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 205,
    "query": "307de436e8ad6486",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 213,
    "query": "37d00b9aee5c7cd3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 221,
    "query": "2c0ff6601bec0cbf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 229,
    "query": "79abc23b20f813fc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 238,
    "query": "1ce8cc5dad5bc7c8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 246,
    "query": "d9e7f1cabb2f4f6a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 254,
    "query": "e3d9aea9fb6419b1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 262,
    "query": "533ac706b8172109",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 270,
    "query": "f4b3918c65474a91",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   },
   {
    "line": 278,
    "query": "7ff4260f3ae18f46",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_binary",
    "issue": 3499
   }
  ]

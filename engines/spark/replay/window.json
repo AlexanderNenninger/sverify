@@ -249,7 +249,7 @@
    "line": 880,
    "query": "c2d87351e44b4af9",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
@@ -291,7 +291,7 @@
    "line": 1078,
    "query": "a09a69e05f6e001b",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "ORDERED",
    "issue": 3499
   },
   {
@@ -326,7 +326,7 @@
    "line": 1244,
    "query": "f45c9178898fd07f",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
@@ -368,22 +368,20 @@
    "line": 1418,
    "query": "d4d5b8c6b725eedf",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "WINDOW"
   },
   {
    "line": 1437,
    "query": "89494c9bbc37b55d",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "WINDOW"
   },
   {
    "line": 1464,
    "query": "45648831854e51ca",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "function dense_rank",
+   "issue": 4676
   },
   {
    "line": 1475,
