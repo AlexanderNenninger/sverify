@@ -392,12 +392,15 @@ def test_a_tolerance_beside_an_assumed_sum_is_refused(spark):
     """A `SUM` that the report assumes to fit keeps a check that is live on
     the run. Spark's writer is told one thing for the whole plan, so it takes
     the tolerance form only where nothing is assumed either (ruling 424,
-    amendment G): this plan is refused, its tolerance's range stated or not."""
+    amendment G): this plan is refused, its tolerance's range stated or not.
+    The right side's key is declared unique, so the as-of match is no open
+    row choice below the assumed sum (ruling 480) and the tolerance is what
+    refuses it."""
     con = connect()
     _left, lt, rt = _bounded(con)
     joined = sv.asof_join(lt, rt, on="t", by="k", tolerance=2)
     expr = joined.group_by("k").aggregate(total=joined.v.sum())
-    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100], "r": [sv.unique("k", "t")]})
     assert not report.issues and report.assumed
     with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*#3833"):
         report.run(con, "spark")
