@@ -394,19 +394,23 @@ def _limit_over_groups(**kw) -> sv.Report:
     return sv.verify(g.select(z=g.x * 2.0, y=g.y).select("y"), **kw)
 
 
-def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_row_choice():
+def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_choice():
     """On a runner that numbers the rows (DuckDB), the run keeps the numbering
-    where the assumed check's plan holds a row choice, so the check and the run
-    take one row, and the route says why (ruling 480 C1); a value-only window
-    does not keep it (C2)."""
+    where the assumed check's plan holds an open choice, so the check and the
+    run take one row and one tie order, and the route says why and how to drop
+    it. A window whose value is only a value keeps it too, and an order key
+    declared unique drops it (ruling 480, amendment D, #4672)."""
     r = _limit_over_groups(on_inferred="warn")
     assert r.assumed and "a LIMIT" in r._assumed_choices()
     rows, why = r._run_rows("duckdb", checked=True, reproducible=None)
     assert rows is None and why is not None and "assumed preconditions" in why
-    assert _over_a_window()._run_rows("duckdb", checked=True, reproducible=None) == (
-        "multiset",
-        None,
-    )
+    window = _over_a_window()
+    assert window.assumed and window._assumed_choices() == ["a window"]
+    rows, why = window._run_rows("duckdb", checked=True, reproducible=None)
+    assert rows is None and why is not None
+    assert "a window" in why and "declare an order key unique" in why
+    unique = _over_a_window(requires={"t": [sv.unique("k")]})
+    assert unique._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
     con = connect()
     for x, y in (([1.0, 1e308], [5, 7]), ([1e308, 1.0], [7, 5])):
         con.put("t", pa.table({"x": x, "y": y}))

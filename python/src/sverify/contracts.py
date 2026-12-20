@@ -27,7 +27,10 @@ Contracted transformations compose. When the result of one feeds another, the
 downstream precondition is *proved* from the upstream contract instead of
 checked on the data, and the downstream postconditions are proved assuming
 only what the upstream one guarantees (`Triple.compose` in
-`analysis/Sverify/Analysis/Compose.lean`):
+`analysis/Sverify/Analysis/Compose.lean`; `verified_after_allowed` in
+`SubstraitLean/Compose.lean` states it over every result the reference
+allows, for a link the checker decides, which this check does not ask for yet,
+#4641):
 
     @sv.transform(
         requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000, sv.unique("id")]},
@@ -152,6 +155,7 @@ from sverify.report import (
     SOURCE_THRESHOLD_HINT,
     SUM_OVERFLOW,
     TRUNC_HINT,
+    WINDOW_DECIMAL_SUM,
     Condition,
     OnInferred,
     Semantics,
@@ -1842,7 +1846,9 @@ def _prove_once(
             "rows_per": per_key,
             "ranges": ranges,
             "columns": {t: list(column_names(s)) for t, s in schemas.items()},
-            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items()},
+            # A table the plan does not read (a stacked transform's input,
+            # read through the inner one's result) has no columns to state.
+            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items() if t in schemas},
         },
     )
 
@@ -2102,6 +2108,7 @@ def _prove_once(
             dialect=dialect,
             finite=lambda e: _finite_bounds(e, schemas, assumable, dialect),
             partial=_partial_sums_of(transform),
+            window_sum=lambda e: _window_decimal_sum(transform, e),
         )
         + (
             _own_raises(out, semantics, dialect == "sql", transform_plan)
@@ -2330,6 +2337,7 @@ def _issues(
     dialect: str = "ibis",
     finite: Callable[[str], dict[str, list[Condition]]] = lambda e: {},
     partial: PartialSums | None = None,
+    window_sum: Callable[[str], str | None] = lambda e: None,
 ) -> list[Issue]:
     """The checker's issues, one per expression the user wrote and kind
     (#687): the sub-expressions of an expression that may overflow, and the
@@ -2355,6 +2363,8 @@ def _issues(
         bound = _merged_bound([i["bound"] for i in members])
         if constant:
             text = CONSTANT_HINT
+        elif kind == SUM_OVERFLOW and (limit := window_sum(expr)):
+            text = limit
         elif kind == SOURCE_THRESHOLD:
             text = SOURCE_THRESHOLD_HINT
         elif any(i["error"] for i in members):
@@ -2778,6 +2788,39 @@ def _sum_column(transform: ir.Table | str, expr: str) -> str | None:
         origin = _value_origin(arg)
         names.add(origin[1] if origin else arg.name)
     return names.pop() if len(names) == 1 else None
+
+
+#: A window's decimal `SUM` is checked at `WINDOW_DECIMAL_SUM`, not at its
+#: type's `DECIMAL(min(38, p + 10), s)` as an aggregate's (#4441 W9).
+WINDOW_DECIMAL_SUM_HINT = (
+    "a window's SUM of `{column}` is checked at "
+    + WINDOW_DECIMAL_SUM
+    + ": at scale {scale} a running total past about {limit} is refused"
+)
+
+
+def _window_decimal_sum(transform: ir.Table | str, expr: str) -> str | None:
+    """`WINDOW_DECIMAL_SUM_HINT` for the window `SUM` of a decimal column that
+    Lean names `expr` (`$i`, its input's i-th column), if exactly one matches."""
+    if isinstance(transform, str) or not re.fullmatch(r"\$\d+", expr):
+        return None
+    found = set()
+    for w in transform.op().find(ops.WindowFunction):
+        f = w.func  # type: ignore[attr-defined]
+        if not isinstance(f, ops.Sum):
+            continue
+        arg = f.arg  # type: ignore[attr-defined]
+        rels = list(arg.relations)
+        if not arg.dtype.is_decimal() or len(rels) != 1 or not isinstance(arg, ops.Field):
+            continue
+        cols = rels[0].schema.names
+        if arg.name in cols and f"${cols.index(arg.name)}" == expr:
+            found.add((arg.name, arg.dtype.scale or 0))
+    if len(found) != 1:
+        return None
+    ((name, scale),) = found
+    limit = f"{(2**63 - 1) / 10**scale:.1e}".replace("e+0", "e").replace("e+", "e")
+    return WINDOW_DECIMAL_SUM_HINT.format(column=name, scale=scale, limit=limit)
 
 
 def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | None:
@@ -3475,7 +3518,9 @@ class ContractedTransform:
         """The `Report` of the proof of the postconditions in the last call,
         or None before the first call: the report of this transform, as a
         node's `report` is the node's."""
-        functools.update_wrapper(self, fn)
+        # The name and docstring only: a stacked transform's own attributes
+        # (`ensures`, `requires`, `fn`) are not copied over this one's (#4502 Z6).
+        functools.update_wrapper(self, fn, updated=())
 
     def to_substrait(
         self,
@@ -3798,6 +3843,13 @@ class ContractedTransform:
             entry = Collected(self, node)
             collected.append(entry)
         result = self.fn(*args, **kwargs)
+        if isinstance(result, ir.Table) and (
+            _lookup(result.op()) is not None
+            or any(isinstance(v, ir.Table) and v.op() is result.op() for v in inputs.values())
+        ):
+            # An input, or another transform's result, returned as it is: a
+            # result of its own, so this proof keys no other's (#4498).
+            result = result.select(*result.columns)
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.
@@ -3879,13 +3931,16 @@ class ContractedTransform:
             if self.check_requires:
                 self._check_on_data(value, param, conds, found, report._verified_under)
         # This call's report, with what the call adds to the proof's.
-        report = self.report = replace(
-            report,
-            # The context a step's SQL reads (`CURRENT_DATE`), which a run
-            # and `Node.to_sql` bind, as `verify` records it (#4501).
-            _context=report._context or _context_of(abstraction.body),
-            preconditions=found or report.preconditions,
-            _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+        report = self.report = _with_upstream_choices(
+            replace(
+                report,
+                # The context a step's SQL reads (`CURRENT_DATE`), which a run
+                # and `Node.to_sql` bind, as `verify` records it (#4501).
+                _context=report._context or _context_of(abstraction.body),
+                preconditions=found or report.preconditions,
+                _table_params={**{t: p for t, (p, _) in bound_inputs.items()}, **table_params},
+            ),
+            result,
         )
         checked: list[Condition] = []
         if not report._proved and raise_unproved:
@@ -3941,6 +3996,32 @@ class ContractedTransform:
             ),
         )
         return result
+
+
+def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
+    """`report`, proved over placeholders for its contracted inputs, with the
+    choices those inputs leave open (#4474). A placeholder is one fixed
+    table, so the body's proof says nothing of a `LIMIT` over ties upstream:
+    the result is determined only where every contracted input is. An input
+    read from a table (a stored node, a view) is data, whatever chose it."""
+    root = result.op()
+    open_ = [
+        prov.report
+        for op in root.find(lambda n: _lookup(n) is not None)
+        if op is not root
+        and not isinstance(op, ops.PhysicalTable)
+        and (prov := _lookup(op)) is not None
+        and not prov.report._exact
+    ]
+    if not open_:
+        return report
+    return replace(
+        report,
+        deterministic=report.deterministic and all(r.deterministic for r in open_),
+        _exact=False,
+        _class_places=[*report._class_places, *(p for r in open_ for p in r._class_places)],
+        _tie_places=[*report._tie_places, *(p for r in open_ for p in r._tie_places)],
+    )
 
 
 def _context_of(body: ir.Table) -> Any:

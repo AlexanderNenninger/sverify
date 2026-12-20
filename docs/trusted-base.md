@@ -375,7 +375,9 @@ Sverify's words claim no more than these theorems give
     [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261),
     [#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). On an
     engine that numbers the rows to keep the reference's order, the run keeps
-    the numbering there, so the check and the run take the same rows. A plan
+    the numbering wherever the check reads open rows or a window over ties, so
+    the check and the run take the same rows and the same tie order
+    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A plan
     whose result is determined is exempt: every choice free of the issue gives
     its one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
@@ -385,7 +387,8 @@ Sverify's words claim no more than these theorems give
     (ruling 480, amendments B and C;
     [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
     over ties whose value is only a value leaves the rows a site evaluates the
-    same under every tie order, so there the run warns: the limit is a value
+    same under every tie order, so on an engine whose rows are open the run
+    warns there: the limit is a value
     nothing reads that overflows under one tie order alone (ruling 463,
     amendment A). An order key declared unique or another engine closes it.
   - The `SUM` sites sum in 38 digits at the argument's scale
@@ -504,7 +507,11 @@ Sverify's words claim no more than these theorems give
   - Every relation an aggregate reads has fewer than 2⁶³ rows, as `COUNT(*)`
     is a 64-bit integer (`Rel.sumRows`).
 
-  No machine's memory holds more. `Rel.SmallAll` asks the same of every
+  No machine's memory holds more. Spark's ranking functions are tighter: they
+  keep 32-bit counters (Spark v4.3.0, read from its source) and raise
+  `ARITHMETIC_OVERFLOW` under ANSI past 2³¹ − 1 rows in a partition, where the
+  reference's ranks are 64-bit. Spark stops there and gives no wrong value, so
+  the limit is stated here and no guard checks it (#4677). `Rel.SmallAll` asks the same of every
   order of the ties the portable semantics allows, for `Rel.mayIssues_sound_all` and
   `check_issues_sound_all`. The engine's input is one of those orders.
   `DataAssumed` in `Statements.lean` takes `Rel.SmallAll`, which gives

@@ -369,6 +369,11 @@ SUM_ASSUMED = (
 )
 
 
+#: The type a window's decimal `SUM` is checked at: 64 bits of its unscaled value,
+#: not the aggregate's `DECIMAL(min(38, p + 10), s)` (#4441 W9).
+WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
+
+
 #: A decimal `SUM`'s argument in Lean's notation: `DECIMAL_p_s(…)`.
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
@@ -476,6 +481,8 @@ def _sum_assumed(issue: Issue) -> str:
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+    if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
+        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
     return SUM_ASSUMED.format("64 bits")
 
 
@@ -1414,8 +1421,9 @@ class Report:
           that input from one table (`shared`, `_share_margins`), they read one
           choice, and the numbering goes.
         - The check of the assumed preconditions is one too: where its plan
-          holds a row choice (`_assumed_row_choices`), the numbering stays, so
-          the check and the run take the same rows (ruling 480 C1).
+          holds an open choice (`_assumed_choices`), a window whose value is
+          only a value included, the numbering stays, so the check and the run
+          take the same rows and the same tie order (ruling 480, amendment D).
 
         Returns:
             `"multiset"` to leave the numbering out, None for the runner's own
@@ -1430,11 +1438,12 @@ class Report:
                 f"the rows keep Lean's order: the margin check evaluates {choices} "
                 "in a statement of its own, which reads the run's choices only so"
             )
-        if choices := self._assumed_row_choices():
+        if choices := self._assumed_choices():
             return None, (
                 "the rows keep Lean's order: the check of the assumed preconditions "
-                f"evaluates {choices} in a statement of its own, which reads the run's "
-                "choices only so"
+                f"evaluates {' and '.join(choices)} in a statement of its own, which "
+                "reads the run's choices only so; declare an order key unique, or "
+                "order by a key that includes one, to drop the numbering"
             )
         return "multiset", None
 
@@ -1678,6 +1687,18 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
         return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
 
     @property
@@ -2483,14 +2504,6 @@ class Report:
             return []
         root = parse_plan(self._assumed_check[0]).root
         return sorted(set(open_choices(root)))
-
-    def _assumed_row_choices(self) -> str:
-        """The row choices of the assumed check's plan (`_assumed_choices`), in
-        words, or `""`: a LIMIT, a pick or a window that chooses rows, not a
-        window whose value is only a value (ruling 480 C1, C2)."""
-        from sverify.sql.core import WINDOW_CHOICE
-
-        return " and ".join(c for c in self._assumed_choices() if c != WINDOW_CHOICE)
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation

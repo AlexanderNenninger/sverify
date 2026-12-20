@@ -800,6 +800,39 @@ def test_contracts_re_exports_no_public_name():
             exec(f"from sverify.contracts import {name}")
 
 
+def test_two_identity_transforms_keep_their_own_proofs() -> None:
+    """#4498 Z3: each identity transform's result is its own, so the second
+    does not replace the first's proof."""
+    pa = pytest.importorskip("pyarrow")
+    from sverify.contracts import provenance
+    from sverify.io import StaticSource
+
+    bad = sv.transform(ensures=["x > 0"], on_unproved="warn")(lambda t: t)
+    ok = sv.transform()(lambda t: t)
+    src = StaticSource(pa.table({"x": [-1]}), name="t")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a, b = src.pipe(bad), src.pipe(ok)
+        assert [n.report and n.report.verdict for n in (a, b)] == ["unproved", "proved"]
+        t = ibis.table({"x": "int64"}, name="t")
+        first, second = bad(t), ok(t)
+    assert [p and p.transform for p in map(provenance, (first, second))] == [bad, ok]
+    assert provenance(t) is None  # the input itself carries no proof
+
+
+def test_a_stacked_transform_keeps_and_proves_its_own_contract() -> None:
+    """#4502 Z6: the outer `ensures` are not replaced by the inner's."""
+
+    @sv.transform(ensures=[_.x >= 5])
+    @sv.transform(ensures=[_.x >= 0])
+    def f(t):
+        return t.filter(t.x >= 0)
+
+    assert [str(c) for c in f.ensures] == ["(_.x >= 5)"]
+    with pytest.raises(VerificationError):
+        f(ibis.table({"x": "int64"}, name="t"))
+
+
 #: One BIGINT the preconditions pin to its largest value.
 _AT_MAX = ["x = 9223372036854775807"]
 
