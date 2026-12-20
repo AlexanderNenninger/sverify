@@ -56,8 +56,7 @@ QUERIES = [
     "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY id"
     " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
     " first_value(price IGNORE NULLS) OVER (ORDER BY id"
-    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt,"
-    " last_value(customer RESPECT NULLS) OVER (ORDER BY id) AS lv FROM orders",
+    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt FROM orders",
     "SELECT id, sum(amount) OVER (ORDER BY placed"
     " RANGE BETWEEN INTERVAL 7 DAY PRECEDING AND CURRENT ROW) AS wk,"
     " count(*) OVER (ORDER BY day RANGE BETWEEN INTERVAL 31 DAYS PRECEDING"
@@ -75,6 +74,30 @@ def test_eval_and_round_trip(query):
     # plan Lean writes back.
     result = check(query, TABLES)
     assert result.ok, f"{result.stage}: {result.detail}"
+
+
+#: The default frame, RANGE to the current row's last peer, beside functions
+#: that read the order of ties (ruling 476 C).
+DEFAULT_FRAME = (
+    "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY {k}"
+    " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
+    " last_value(customer RESPECT NULLS) OVER (ORDER BY {k}) AS lv FROM orders"
+)
+
+
+def test_a_default_frame_last_value_over_unique_keys():
+    """Over keys the caller promises are unique (`id`), the last peer is the
+    row itself, and the round trip writes it (T3)."""
+    result = check(DEFAULT_FRAME.format(k="id"), TABLES, deterministic=True)
+    assert result.ok, f"{result.stage}: {result.detail}"
+
+
+def test_a_default_frame_last_value_over_tied_keys_is_refused():
+    """Over keys that can tie (`customer`), which tied row is last is the
+    engine's: the round trip refuses and names the fill-forward's ROWS frame (T1, T2)."""
+    result = check(DEFAULT_FRAME.format(k="customer"), TABLES)
+    assert result.stage == "round trip"
+    assert "last_value over a RANGE frame" in result.detail
 
 
 @pytest.mark.parametrize("query", [q for q in QUERIES if isinstance(q, str)])

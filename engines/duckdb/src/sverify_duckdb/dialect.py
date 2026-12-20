@@ -434,7 +434,9 @@ class DuckDBDialect(Dialect):
         skip = " IGNORE NULLS" if ignore_nulls else ""
         return f"{'FIRST' if fn == 'first' else 'LAST'}_VALUE({v}{skip}) {w}"
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         # Its own ORDER BY: DuckDB orders an aggregate's inputs only then.
         return f"string_agg({v}, {sep}{_order_by(order)}) {w}"
 
