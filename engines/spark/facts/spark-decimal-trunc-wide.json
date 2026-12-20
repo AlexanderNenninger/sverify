@@ -1,0 +1,48 @@
+{
+  "id": "spark-decimal-trunc-wide",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A decimal truncated toward zero at 38 digits, and its cast to `BIGINT`, which raises past 64 bits",
+  "verdict": "native: `floor` and `ceil` of a decimal are exact; a cast past 64 bits raises Spark's own `CAST_OVERFLOW` (ANSI), before a guard around it reads the range; the writer truncates at `DECIMAL(38,0)` and tests the range first",
+  "area": "casts",
+  "constructs": [
+    "floor",
+    "ceil",
+    "CAST AS BIGINT"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      true,
+      false
+    ]
+  },
+  "description": [
+    "`floor(x)` and `ceil(x)` of a `DECIMAL(p, s)` give the exact whole number, of type `DECIMAL(p, 0)` at scale 0 and `DECIMAL(min(38, p - s + 1), 0)` otherwise, at every precision and scale probed (scales 0 to 38, precisions from the scale to 38; zero, the smallest step, values on either side of a whole number, the largest value and NULL, each sign).",
+    "`CAST(CASE WHEN floor(x) < 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))` is the truncation toward zero of each of those values. Testing the sign on `x` itself is not: `x < 0` compares at the common type of `x` and 0's `DECIMAL(10,0)`, which past 38 digits rounds `x` (spark-decimal-compare-scale), so `-1E-38` and `-2E-38` of `DECIMAL(38,38)` are not below 0 there, and that form gives -1. `floor(x)` has scale 0, so its comparison with 0 is exact.",
+    "`CAST(x AS BIGINT)` of a `DECIMAL(38,0)` gives the value from -2^63 to 2^63 - 1. One past either bound raises `[CAST_OVERFLOW] … cannot be cast to \"BIGINT\" due to an overflow` (SQLSTATE 22003) under ANSI and wraps around without it. A plan that writes `CASE WHEN v NOT BETWEEN lo AND hi THEN <raise> ELSE v END` over `CAST(x AS BIGINT)` raises Spark's error, not the plan's. The folded and the codegen path agree."
+  ],
+  "reference": "`UnFn.narrow 64 (UnFn.dtrunc x)`: the truncated value where it fits 64 bits, else the run-time check (`badCast`). Spark gives the value natively; past 64 bits its own error ends the run where the reference's check fires, which `fired_check` does not recognise. The writer gives `dtrunc` as the 38-digit truncation above (`SparkDialect.decimal_to_wide`), tests the range on it, and then casts, which cannot fail (ruling 284's X2, ruling 485).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-20",
+      "method": "probe",
+      "checked_by": "engines/spark/probes/decimal_trunc_wide.py (session store-codex-fixes, #4665, ruling 485)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/decimal_trunc_wide.py",
+          "note": "442 rows over 35 (p, s), the sweep of m · 10^-k between -1 and 1 at nine scales near 38, the steps where `x < 0` is off, and the casts at and past the 64-bit bounds; with ANSI on and off, on the folded and the codegen path: 0 mismatched."
+        },
+        {
+          "file": "engines/spark/tests/test_spark_decimal_wide.py",
+          "note": "The writer's cast of a decimal to BIGINT at every scale against Python's truncation, and past 64 bits a fired check."
+        }
+      ],
+      "notes": "pyspark 4.3.0, Java 21.0.13.1, Linux (homelab), `local[2]`, session time zone UTC."
+    }
+  ],
+  "issues": [
+    4665
+  ]
+}

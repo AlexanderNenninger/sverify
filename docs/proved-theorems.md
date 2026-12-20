@@ -126,8 +126,11 @@ and nullability, and the JSON plumbing.
 - `Triple.compose`: Hoare triples over queries compose. `{P} g {Q}` and
   `{Q} f {S}` give `{P} f ∘ g {S}`, where `f ∘ g` reads `g`'s output as one of
   its tables. `Triple.of_contract`, `Triple.of_keys` and `Triple.of_aeval` turn
-  what the checker proves into triples. `Triple.compose_spec` is the rule as
-  `sverify` applies it.
+  what the checker proves into triples. Triples speak of one evaluation
+  (`Query.out`) of each step. `verified_after_allowed` in
+  [`SubstraitLean/Compose.lean`](../SubstraitLean/Compose.lean) states the
+  rule over every result the reference allows: where the link `linkB` holds,
+  a postcondition verified for the consumer holds after the producer.
 - `RowsSat.update`, `KeyOn.update`, `Spec.update`: a table's contract survives a
   batch if two things hold. The inserted rows satisfy the row conditions, and
   their keys clash with neither each other nor the kept rows.

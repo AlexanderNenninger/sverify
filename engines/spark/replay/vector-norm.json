@@ -15,455 +15,455 @@
    "line": 2,
    "query": "39b8d365ead80b7d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 10,
    "query": "dae1749bc89b44c9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 18,
    "query": "6f222a8f0cf6b02b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 26,
    "query": "ff73a4ca38264485",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 34,
    "query": "7db57b6d8990c4ff",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 42,
    "query": "27c61609ee2a338e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 50,
    "query": "a1cb29df48899be1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 58,
    "query": "cd7077d69fb0e2ac",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 66,
    "query": "a1757f59f73ea8a7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 74,
    "query": "173d170cfa2c72fa",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 82,
    "query": "e90d6d110fc2c0a4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 90,
    "query": "92690dc22b661dc8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 98,
    "query": "603bf1f6d3ea2987",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 106,
    "query": "faa884e709b8eade",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 114,
    "query": "34b2f5ee6f60b706",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 122,
    "query": "249df20675cd1f02",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 130,
    "query": "2e504616c134e4a3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 138,
    "query": "03f74b993569d7e4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 164,
    "query": "59db6d0cb01187e1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 190,
    "query": "9cce0663cdf4b038",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 198,
    "query": "dc4f8531e5ab46b5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 206,
    "query": "b10f00baa0d5074a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 214,
    "query": "7e452f7ee9f434b9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 222,
    "query": "83ed7de58c4f7706",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 238,
    "query": "f5be294f8555389d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 254,
    "query": "44fede7210054caf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 270,
    "query": "62bcc5b8cbd368b5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 286,
    "query": "a65cd5350e5d8438",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 302,
    "query": "13163e772928f9c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 318,
    "query": "3474e7b58855c89f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 344,
    "query": "81c8a34040a00352",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 370,
    "query": "758f91da5b60af3b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 396,
    "query": "537d77c3e30e74c0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 422,
    "query": "e0a640b4bc29fa85",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 448,
    "query": "0833ef483d13764b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 474,
    "query": "8964435ac2e03f78",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 500,
    "query": "00d9165feeba8e87",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 526,
    "query": "238420bfdfd7b185",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 552,
    "query": "c7975a6a61de9b8a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 578,
    "query": "8f205eff593370b0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 604,
    "query": "7a7721336d6a7a43",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 630,
    "query": "d3d250ef5ad7e542",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 641,
    "query": "42b539487f888da4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 652,
    "query": "286c0d8f2e4ca388",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 663,
    "query": "90b763e9091b7ff5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 674,
    "query": "06b08271ed4f3061",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 685,
    "query": "85ab79b221421c4f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 693,
    "query": "2f642a17c51dc54b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 701,
    "query": "86e5c68cce2e7dda",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 709,
    "query": "f040c956ca3fe6e1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 717,
    "query": "019d8a84edd4d9a4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 725,
    "query": "da23f2ccf42e1be5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 733,
    "query": "4b850707d89c9118",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 741,
    "query": "f2f87ddbd67a829a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 749,
    "query": "7d2f7f5c907ebfe3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 757,
    "query": "b99c36d6e23ff858",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 765,
    "query": "f8893a02cf0aaf8d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 773,
    "query": "f1b59279bfbe907d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 781,
    "query": "e486071472056800",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 789,
    "query": "773a6e4aa604746e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 797,
    "query": "b0dc9844b54f99bb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 805,
    "query": "eefbc3a070f3ab61",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 816,
    "query": "46c2a31a1577c192",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_norm",
    "issue": 3499
   },
   {
    "line": 824,
    "query": "b06922820ccfcd20",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   },
   {
    "line": 832,
    "query": "8d13123c84058305",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_normalize",
    "issue": 3499
   }
  ]

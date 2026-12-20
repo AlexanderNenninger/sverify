@@ -40,7 +40,7 @@ import collections
 import functools
 import itertools
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -54,6 +54,7 @@ from sverify.plan_json import decimal_dtype as _decimal
 from sverify.profiles import DECIMAL_MOD_38
 from sverify.sql_lift import (
     IS_PREDICATES,
+    OVER,
     E,
     Lifted,
     Profile,
@@ -188,6 +189,48 @@ RULES: Mapping[str, str] = {
     "Avg": "spark-avg-double",
     "Min": "spark-nan-order",
     "Max": "spark-nan-order",
+    # Windows (ruling 481 G1): the frame, the default one and peers
+    # (spark-window-values); `IGNORE NULLS` as the shared rule reads it, of
+    # `first_value` and `last_value`. What Spark rejects at analysis is refused
+    # (`_check_windows`), and an aggregate over a window is read only as
+    # `WINDOW_AGGREGATES` lists it.
+    "Window": "spark-window-values",
+    "WindowSpec": "spark-window-values",
+    "IgnoreNulls": "spark-window-values",
+    **dict.fromkeys(("Lag", "Lead", "NthValue", "FirstValue", "LastValue"), "spark-window-values"),
+    # The ranking functions of a DOUBLE; past 2^31 - 1 rows in a partition Spark
+    # raises where they have a value (spark-rank-row-counter)
+    **dict.fromkeys(("PercentRank", "CumeDist"), "spark-rank"),
+}
+
+#: The ranking functions Spark types INT (spark-rank), refused (ruling 481
+#: amendment E): their reading, the shared function under a `CAST` to INT,
+#: waits for the checker to bound a rank by the table's rows (#4676).
+INT_RANKS = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Ntile)
+
+#: The functions read over a window that are not aggregates: Spark rejects the
+#: ranking ones, `lag` and `lead` without an ORDER BY or with a frame of their
+#: own (spark-window-analysis).
+ORDERED_WINDOW_FUNCTIONS = (*INT_RANKS, sge.PercentRank, sge.CumeDist, sge.Lag, sge.Lead)
+WINDOW_FUNCTIONS = (*ORDERED_WINDOW_FUNCTIONS, sge.NthValue, sge.FirstValue, sge.LastValue)
+
+
+def _any(t: Any) -> bool:
+    return True
+
+
+#: The aggregates read over a window (ruling 481 G2, N3), by class: the window
+#: fact that states its value over a frame, and the argument types it is read
+#: at. `sum` and `avg` of doubles only (K3a): of an integer or a decimal Spark
+#: sums into an accumulator whose partial sums raise by the frame's order
+#: (spark-sum-int, spark-sum-decimal). `_check_windows` refuses any other
+#: function over a window, and `values` an aggregate this does not read.
+WINDOW_AGGREGATES: Mapping[str, tuple[str, Callable[[Any], bool]]] = {
+    "Count": ("spark-window-values", _any),
+    "Min": ("spark-window-values", _any),
+    "Max": ("spark-window-values", _any),
+    "Sum": ("spark-window-agg", lambda t: t.is_float64()),
+    "Avg": ("spark-window-agg", lambda t: t.is_float64()),
 }
 
 #: The node classes with no meaning of their own: names, aliases, the clauses
@@ -239,6 +282,112 @@ def _count_of_nothing(tree: Any) -> Any:
                 issue=ISSUE,
                 construct="function count",
             )
+    return tree
+
+
+def _rejects(why: str, fix: str, construct: str = "WINDOW") -> SqlUnsupported:
+    """A refusal of what Spark rejects when it analyses the query
+    (spark-window-analysis)."""
+    message = f"Spark rejects the query: {why}; {fix}"
+    return SqlUnsupported(message, issue=ISSUE, construct=construct)
+
+
+def _offset(value: Any, side: Any) -> int | None:
+    """A frame bound's literal offset, signed (PRECEDING below 0), or None for
+    UNBOUNDED, CURRENT ROW or anything else."""
+    if not (isinstance(value, sge.Literal) and not value.is_string):
+        return None
+    n = int(value.this) if value.this.lstrip("-").isdigit() else None
+    if n is None:
+        return None
+    return -n if str(side).upper() == "PRECEDING" else n
+
+
+def _check_windows(tree: Any) -> Any:
+    """Refuse the window queries Spark rejects at analysis, where the shared
+    rule builds a plan (spark-window-analysis, ruling 481 L4 and N6), a
+    function over a window the lift does not read on Spark (`WINDOW_AGGREGATES`,
+    G2), and a RANGE frame with an offset (S1)."""
+    for select in tree.find_all(sge.Select):
+        named = {d.this.name: d for d in select.args.get("windows") or []}
+        wins = [w for w in select.find_all(sge.Window) if w.arg_key != "windows"]
+        order = select.args.get("order")
+        if wins and select.args.get("group") and order is not None:
+            for agg in order.find_all(sge.AggFunc):
+                if agg.find_ancestor(sge.Window) is None:
+                    raise _rejects(
+                        f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
+                        "window function",
+                        "give the aggregate an alias in the SELECT and order by the alias",
+                        construct="ORDER BY",
+                    )
+        for w in wins:
+            f = w.this
+            while isinstance(f, sge.IgnoreNulls | sge.RespectNulls | sge.Filter):
+                f = f.this
+            name = f.sql(dialect="spark")
+            if not isinstance(f, WINDOW_FUNCTIONS) and type(f).__name__ not in WINDOW_AGGREGATES:
+                raise SqlUnsupported(
+                    f"{name} over a window is not read in Spark SQL yet; compute it in Ibis",
+                    issue=ISSUE,
+                    construct="WINDOW",
+                )
+            spec = w.args.get("spec")
+            if (ref := w.args.get("alias")) is not None and ref.name not in named:
+                raise _rejects(
+                    f"the window {ref.name} is not defined",
+                    "define it in the query's WINDOW clause, or write OVER (…)",
+                )
+            if w.args.get("alias") is not None and (
+                w.args.get("partition_by") or w.args.get("order") or spec
+            ):
+                raise _rejects(
+                    f"OVER ({w.args['alias'].name} …) adds to a named window",
+                    "write the whole window in its WINDOW clause or its OVER (…)",
+                )
+            full = w
+            seen = set()
+            while (base := full.args.get("alias")) is not None and base.name not in seen:
+                seen.add(base.name)
+                full = named.get(base.name, full)
+                if full is w or full.args.get("alias") is None:
+                    break
+            if isinstance(f, ORDERED_WINDOW_FUNCTIONS):
+                if full.args.get("order") is None:
+                    raise _rejects(
+                        f"{name} needs an ORDER BY in its window", "add one to the OVER (…)"
+                    )
+                if full.args.get("spec") is not None:
+                    raise _rejects(
+                        f"{name} takes no window frame", "remove the ROWS or RANGE frame"
+                    )
+            if isinstance(f, INT_RANKS):
+                raise SqlUnsupported(
+                    f"{name} is an INT in Spark, which raises past 2^31 - 1 rows in a "
+                    "partition; it is read once the checker bounds a rank by the table's rows",
+                    issue=4676,
+                    construct=f"function {name.split('(')[0].lower()}",
+                )
+            spec = full.args.get("spec")
+            if spec is None:
+                continue
+            lo = _offset(spec.args.get("start"), spec.args.get("start_side"))
+            hi = _offset(spec.args.get("end"), spec.args.get("end_side"))
+            if lo is not None and hi is not None and lo > hi:
+                raise _rejects(
+                    "the frame's lower bound lies after its upper bound",
+                    "swap the two bounds",
+                    construct="WINDOW FRAME",
+                )
+            kind = str(spec.args.get("kind") or "").upper()
+            offsets = [spec.args.get("start"), spec.args.get("end")]
+            if kind == "RANGE" and any(isinstance(b, sge.Expression) for b in offsets):
+                raise SqlUnsupported(
+                    "a RANGE frame with an offset is not read in Spark SQL yet; use a ROWS "
+                    "frame, or UNBOUNDED and CURRENT ROW bounds",
+                    issue=ISSUE,
+                    construct="WINDOW FRAME",
+                )
     return tree
 
 
@@ -529,7 +678,13 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     `DOUBLE`, and `avg` of a `DOUBLE` or an integer (ruling 304); `sum` of an
     integer, `BIGINT` as Spark types it, with the partial sums that raise in
     Spark (`_partial_sums`, spark-sum-int). Decimals as `_decimal_values` reads
-    them."""
+    them. An aggregate over a window (its construct ends in `OVER`) only as
+    `WINDOW_AGGREGATES` lists it, then as its plain construct."""
+    if construct.endswith(OVER):
+        construct = construct.removesuffix(OVER)
+        found = WINDOW_AGGREGATES.get(construct)
+        if found is None or not all(map(found[1], operands)):
+            return False
     types = [*operands, result]
     if any(t.is_decimal() for t in types) and not any(t.is_float64() for t in types):
         return _decimal_values(construct, operands, result)
@@ -829,6 +984,7 @@ def spark_sql() -> Surface:
         rewrites=(
             _ansi_cast,
             _count_of_nothing,
+            _check_windows,
             _comparison_chain,
             _literal_sort_names,
             _lazy_coalesce,

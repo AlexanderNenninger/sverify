@@ -1120,6 +1120,16 @@ def test_an_engine_runs_the_approx_marked_plan_as_the_unmarked_one(engine):
     assert got.to_pylist() == run_plan(con, json.dumps(plan), engine).to_pylist()
 
 
+def test_a_top_n_root_reads_only_the_columns_it_keeps():
+    """Under `rows="multiset"` a sorted top-N at the root selects only the
+    columns its pruned input has, and the keys it sorts by (#4492, Y22)."""
+    t = ibis.table({"a": "int64", "b": "int64", "c": "int64"}, name="t")
+    plan = json.loads(to_substrait_json(t.order_by("b").limit(1).select("a")))
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 2, 3), (4, 1, 6)) v(a, b, c)")
+    assert con.execute(to_sql(plan, DUCKDB, rows="multiset")).fetchall() == [(4,)]
+
+
 #: Tied keys within a group, NULL keys and NULL values (ruling 476).
 RANGE_TIES = [
     (0, 1, 2, 20), (1, 1, None, 10), (2, 1, 2, None), (3, 1, 1, 30), (4, 1, None, 40),

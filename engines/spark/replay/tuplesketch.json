@@ -21,7 +21,7 @@
    "line": 213,
    "query": "6d7ea09ff69e5498",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -82,7 +82,7 @@
    "line": 303,
    "query": "7e8b119284e1aa63",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -137,7 +137,7 @@
    "line": 384,
    "query": "66d6c981c40ec1dd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
@@ -162,7 +162,7 @@
    "line": 420,
    "query": "db7066311b8727bf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_theta_integer",
    "issue": 3499
   },
   {
@@ -325,7 +325,7 @@
    "line": 741,
    "query": "70bd67fbec7fc6fe",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -362,14 +362,14 @@
    "line": 813,
    "query": "34137991260b5ec2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 825,
    "query": "af6864cdfc10dcb6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -406,14 +406,14 @@
    "line": 897,
    "query": "c51f0cd430da77f7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 909,
    "query": "82cc5e63be4eec60",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -444,7 +444,7 @@
    "line": 969,
    "query": "91be9d3692d6a060",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -469,21 +469,21 @@
    "line": 1017,
    "query": "bd83a933aa03771b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1029,
    "query": "579f7f36f43b7d95",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1041,
    "query": "cb2bd273babae553",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -502,21 +502,21 @@
    "line": 1077,
    "query": "953641c5832b41b7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1089,
    "query": "966a8b0c5d89275e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1101,
    "query": "0dcd32d7f34c1348",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -571,7 +571,7 @@
    "line": 1201,
    "query": "edcb6f682a273547",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -626,231 +626,231 @@
    "line": 1300,
    "query": "cfbbd5d3e2dd9473",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1311,
    "query": "d8177ea3600ac151",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1320,
    "query": "70bd53430cdd1ccb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1329,
    "query": "ee396151201fcaed",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1338,
    "query": "5b71b3644772758d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1347,
    "query": "10c3f290cec49185",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1356,
    "query": "91d47109b5442ab0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1365,
    "query": "e8bfbdb13711c9a0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1374,
    "query": "d56cc284f96b783d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1383,
    "query": "46f64c18c72481f3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1392,
    "query": "a3529d71a898e990",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1401,
    "query": "036108cbbe8f0a23",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1410,
    "query": "c20c4ea6fd5a69bb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1419,
    "query": "cdfe9d2169691ea8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1428,
    "query": "9427f76c0d0fdaef",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1437,
    "query": "d85e24a14d656744",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1446,
    "query": "fd99d01f4838bf55",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1455,
    "query": "6c2dfd1f010d3996",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1464,
    "query": "789e66d47a3baf72",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1473,
    "query": "4f36feb97d1eea5c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1482,
    "query": "e087cc4cacadb4a4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1491,
    "query": "dad57fc007bc342b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1500,
    "query": "981c3addfc8b0630",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1509,
    "query": "c2c6f34631a7b843",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1518,
    "query": "d693bcc5dba30a3c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1527,
    "query": "b5d90bf86be82d3b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1536,
    "query": "6a1d982655105806",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1545,
    "query": "0f12c54712da3ed4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1554,
    "query": "ca88851edbf326b8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_double",
    "issue": 3499
   },
   {
    "line": 1563,
    "query": "b452b5cc80135783",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
    "line": 1572,
    "query": "12985fb1a60d1c3c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1581,
    "query": "d788f4cb9a2b3da4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 1590,
    "query": "37e6d902b15e5724",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
@@ -905,14 +905,14 @@
    "line": 1663,
    "query": "cf902257b266c665",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_double",
    "issue": 3499
   },
   {
    "line": 1672,
    "query": "6f9141f2b9ec43cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
@@ -967,14 +967,14 @@
    "line": 1753,
    "query": "1e8923d0cd60ad09",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 1762,
    "query": "50276d45ddc27504",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -993,7 +993,7 @@
    "line": 1793,
    "query": "2fd1cf6b635a56a2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
@@ -1048,7 +1048,7 @@
    "line": 1927,
    "query": "cc6f49dfca2b397d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1067,7 +1067,7 @@
    "line": 1980,
    "query": "47870297fa448963",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1086,42 +1086,42 @@
    "line": 2033,
    "query": "759a3f967624a1d9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2052,
    "query": "71038955456259f2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2073,
    "query": "21f391395ee2f8a7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2094,
    "query": "8317496d5daccfc2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2115,
    "query": "56a78e863d481068",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2136,
    "query": "8715ff7329306680",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1134,119 +1134,119 @@
    "line": 2193,
    "query": "6d5fb74529374314",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2205,
    "query": "7dc9dd421b299d8c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2217,
    "query": "998a7605fbb721ed",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2229,
    "query": "c3292b5808d44581",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2241,
    "query": "d53c20fd54c8a99b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2253,
    "query": "69ee4746a0bfae4b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2265,
    "query": "4df8734c19f5ad23",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2277,
    "query": "eb7041d071ba09ab",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2289,
    "query": "754019d6275bc301",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2301,
    "query": "63b395ea5d9c31c0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 2313,
    "query": "d021a3624583805d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
    "line": 2325,
    "query": "22ccde77898efc02",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
    "line": 2339,
    "query": "ad71ad8ea8f69e8f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2355,
    "query": "87d68ec367e454c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_integer",
    "issue": 3499
   },
   {
    "line": 2368,
    "query": "a038e3eff14ec52c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_summary_double",
    "issue": 3499
   },
   {
    "line": 2379,
    "query": "f83deb63b1f27633",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2392,
    "query": "1d7c236f8a24298f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
@@ -1283,21 +1283,21 @@
    "line": 2450,
    "query": "4a283a0832ba516f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2459,
    "query": "faf33795ac1656b9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2468,
    "query": "b35ca98624012872",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1328,7 +1328,7 @@
    "line": 2521,
    "query": "8eb74fad086fb71b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1359,7 +1359,7 @@
    "line": 2584,
    "query": "aa38ccceda93011f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
@@ -1390,175 +1390,175 @@
    "line": 2649,
    "query": "d7b2494ac9b923ef",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_integer",
    "issue": 3499
   },
   {
    "line": 2662,
    "query": "5e25bc9a7b3c4da7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2687,
    "query": "efea62cc1ade14cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2712,
    "query": "5f538d885920bf32",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_agg_double",
    "issue": 3499
   },
   {
    "line": 2741,
    "query": "efdbad59e33a766b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_agg_double",
    "issue": 3499
   },
   {
    "line": 2770,
    "query": "d8aec6425366116c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2794,
    "query": "dd890867dbdc464d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2820,
    "query": "31a61d1c0816f64e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2846,
    "query": "05bc2bb07d320ce9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2872,
    "query": "3e454dcbd6c8e1b1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2897,
    "query": "c535278f4ad376ff",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2923,
    "query": "6513721afa72c027",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 2948,
    "query": "4095f80ab233b347",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_double",
    "issue": 3499
   },
   {
    "line": 2978,
    "query": "978cb485f2cc8151",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_double",
    "issue": 3499
   },
   {
    "line": 3008,
    "query": "e6611b16e0bb2eb6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_double",
    "issue": 3499
   },
   {
    "line": 3038,
    "query": "4ecf843c36af3d67",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_double",
    "issue": 3499
   },
   {
    "line": 3070,
    "query": "58765d0fd6f462f4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_double",
    "issue": 3499
   },
   {
    "line": 3102,
    "query": "b2fc1185e1c52110",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_estimate_double",
    "issue": 3499
   },
   {
    "line": 3117,
    "query": "10380ed17d0927ea",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_double",
    "issue": 3499
   },
   {
    "line": 3132,
    "query": "d65095adbbbb089c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_double",
    "issue": 3499
   },
   {
    "line": 3147,
    "query": "1cc432ecbfb47299",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_double",
    "issue": 3499
   },
   {
    "line": 3162,
    "query": "8105437706b5bdf5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_agg_double",
    "issue": 3499
   },
   {
    "line": 3178,
    "query": "e7e2b6dc7e4b6371",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_agg_double",
    "issue": 3499
   },
   {
    "line": 3194,
    "query": "7f1dca98d30fe2ea",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_double",
    "issue": 3499
   },
   {
    "line": 3220,
    "query": "0927c5091ada2a12",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_agg_integer",
    "issue": 3499
   },
   {
@@ -1571,7 +1571,7 @@
    "line": 3262,
    "query": "7e176d5231e83381",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_theta_double",
    "issue": 3499
   },
   {
@@ -1584,70 +1584,70 @@
    "line": 3293,
    "query": "44391563cf31898e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_sketch_theta_double",
    "issue": 3499
   },
   {
    "line": 3319,
    "query": "78f38f54ae438db4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_double",
    "issue": 3499
   },
   {
    "line": 3349,
    "query": "9eab08fa2a46705d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_double",
    "issue": 3499
   },
   {
    "line": 3381,
    "query": "f87dab35f9986f7f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_double",
    "issue": 3499
   },
   {
    "line": 3411,
    "query": "602caf9fbb704433",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_theta_double",
    "issue": 3499
   },
   {
    "line": 3441,
    "query": "65fdaa99e5958563",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_theta_double",
    "issue": 3499
   },
   {
    "line": 3473,
    "query": "498a9d764f4d113a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_theta_double",
    "issue": 3499
   },
   {
    "line": 3503,
    "query": "e090004bc2b8c5a3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_double",
    "issue": 3499
   },
   {
    "line": 3518,
    "query": "b4e6a947801db8e3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_theta_double",
    "issue": 3499
   },
   {
    "line": 3533,
    "query": "ccff0a605808be92",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_theta_double",
    "issue": 3499
   },
   {
@@ -1684,7 +1684,7 @@
    "line": 3620,
    "query": "7e355e939c4a2c07",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_integer",
    "issue": 3499
   },
   {
@@ -1703,7 +1703,7 @@
    "line": 3646,
    "query": "930fbe12112be63d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_theta_integer",
    "issue": 3499
   },
   {
@@ -1722,7 +1722,7 @@
    "line": 3672,
    "query": "d76dc3c0f980fa3f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_theta_integer",
    "issue": 3499
   },
   {
@@ -1735,7 +1735,7 @@
    "line": 3698,
    "query": "8df5129aff48c60f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_union_theta_integer",
    "issue": 3499
   },
   {
@@ -1748,7 +1748,7 @@
    "line": 3734,
    "query": "8282f3ec43af14fb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_intersection_theta_integer",
    "issue": 3499
   },
   {
@@ -1761,7 +1761,7 @@
    "line": 3770,
    "query": "16b7c9a849ca4420",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tuple_difference_theta_integer",
    "issue": 3499
   }
  ]

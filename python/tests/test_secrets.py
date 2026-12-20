@@ -517,6 +517,8 @@ def test_names_and_defaults_are_checked_when_the_resolver_is_built():
         ({"adress": "http://x"}, r"\[secrets.bao\]: .*unexpected keyword argument 'adress'"),
         ({"auth": "magic"}, "auth is 'token' or 'jwt', got 'magic'"),
         ({"auth": "jwt"}, "auth='jwt' needs a role"),
+        # #4733: an unsupported KV version is refused, not read as version 1.
+        ({"kv_version": 3}, "kv_version is 1 or 2, got 3"),
     ],
 )
 def test_a_backends_configuration_error_keeps_its_message(options, error):
@@ -524,6 +526,22 @@ def test_a_backends_configuration_error_keeps_its_message(options, error):
     with pytest.raises(SecretError, match=error) as e:
         Resolver(backends={"bao": options}).value("bao:kv/lake#key")
     assert e.value.__context__ is None and e.value.__cause__ is None
+
+
+@pytest.mark.parametrize("scheme", ["env", "file"])
+def test_a_backend_without_options_refuses_them(scheme):
+    """#4733: `env` and `file` take no options, so one is refused, not dropped."""
+    refused = rf"\[secrets.{scheme}\]: takes no options, got \['typo'\]"
+    with pytest.raises(SecretError, match=refused):
+        Resolver(backends={scheme: {"typo": 1}}).value(f"{scheme}:SV_NONE")
+
+
+def test_a_scope_given_as_one_string_is_refused():
+    """#4733: a scope is a list of prefixes; one string would be its letters."""
+    with pytest.raises(ValueError, match=r"names\.lake: reads is a list of prefixes"):
+        Resolver(names={"lake": {"ref": "env:SV_LAKE", "reads": "s3://b/p"}})
+    with pytest.raises(ValueError, match=r"Storage\(writes=\) is a list of prefixes"):
+        Storage({}, writes="s3://b/p")
 
 
 def test_a_bare_name_reads_the_default_backend():

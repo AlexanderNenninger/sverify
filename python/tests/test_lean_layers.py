@@ -215,6 +215,7 @@ ROOT_THEOREMS = {
     "RunPlan": "the plan an engine runs (#1787): imports ContractCheck and DuckDB's Engine module",
     "EngineBranch": "each plan's D77 branch (#2987): imports ContractCheck and the Runs modules",
     "Confirm": "the checker's confirm mode (#2245): imports RunPlan for the request",
+    "Compose": "links two checked requests (#4641): imports Statements",
 }
 
 

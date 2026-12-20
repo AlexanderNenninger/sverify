@@ -1,0 +1,31 @@
+{
+  "id": "IB-23",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "unverified",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "title": "Ibis's DuckDB compiler refuses `as_timestamp(\"us\")`",
+  "summary": "`e.as_timestamp(\"us\")` of an integer of microseconds raises `'us' unit is not supported!` at compile time on the DuckDB backend, which has `make_timestamp(us)`; the Polars backend gives the instant.",
+  "repro": "```python\nimport ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'e': pa.array([1_700_000_000_123_456], pa.int64())}))\nibis.duckdb.connect().execute(t.select(x=t.e.as_timestamp('us')))  # UnsupportedOperationError\n```",
+  "handling": "The frontend gives the instant, in the reference's own unit (D61); D74 lists it (ruling 467).",
+  "found_by": "Codex's review of the Ibis producer (2026-12)",
+  "issues": [
+    4352
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md",
+    "docs/portable-semantics.md"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above (test_row_19)"
+    }
+  ]
+}
