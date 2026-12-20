@@ -166,8 +166,40 @@ def test_live_runs_agree_with_duckdb() -> None:
     assert differ == []
 
 
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("[1, undefined, 3]", [1, None, 3]),
+        ('{"k": undefined}', {"k": None}),
+        ('["x,undefined,y"]', ["x,undefined,y"]),
+        (r'["a\"", "undefined", undefined]', ['a"', "undefined", None]),
+    ],
+)
+def test_undefined_is_null_only_outside_strings(text: str, value: Any) -> None:
+    from sverify_snowflake.engine import _json_loads
+
+    assert _json_loads(text) == value
+
+
+@pytest.mark.parametrize("t", [pa.timestamp("ns"), pa.list_(pa.timestamp("ns"))])
+def test_nanosecond_timestamps_are_refused_not_truncated(t: pa.DataType) -> None:
+    from sverify_snowflake.engine import sql_type
+
+    with pytest.raises(TypeError, match="microseconds"):
+        sql_type(t)
+
+
+def test_a_nanosecond_literal_is_refused() -> None:
+    from sverify_snowflake.engine import literal
+
+    with pytest.raises(TypeError, match="microseconds"):
+        literal(dt.datetime(2000, 1, 1), pa.timestamp("ns"))
+
+
 #: An error of Snowflake's connector, as `_fired_check` sees one.
-_ConnectorError = type("ProgrammingError", (Exception,), {"__module__": "snowflake.connector.errors"})
+_ConnectorError = type(
+    "ProgrammingError", (Exception,), {"__module__": "snowflake.connector.errors"}
+)
 
 
 @pytest.mark.parametrize(
