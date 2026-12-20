@@ -682,6 +682,11 @@ def content_digest(table: pa.Table) -> str:
     return hashlib.sha256(repr(("rows", str(table.schema), total, count)).encode()).hexdigest()
 
 
+class ResumeRefused(PostconditionError):
+    """Stored rows break a guarantee their record doesn't carry (ruling 474):
+    the node neither resumes nor recomputes over them."""
+
+
 @dataclass
 class Stored:
     """A node's state as a sink stored it, which a restarted job's first
@@ -720,6 +725,9 @@ class Stored:
     conditions: dict[str, dict[str, str]] | None = None
     """The conditions that set rows aside, by source table
     (`Contract.conditions`), or None where the record does not say."""
+    contract: Contract | None = None
+    """The record itself: what it promises of every row (`not_null`,
+    `checks`, `unique`), which a resume checks a new guarantee against."""
 
     @staticmethod
     def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
@@ -739,6 +747,7 @@ class Stored:
             c.semantics,
             c.package,
             c.conditions,
+            c,
         )
 
 
@@ -1288,6 +1297,8 @@ class IncrementalView:
         # A resumed state too: the run that stored it may have checked other
         # postconditions, or none (#3688).
         self.postconditions = self._check(self.table, self.checked, "row(s)")
+        if resume is not None and reason is None:
+            self._check_resumed(resume)
         if contract is not None:
             register_view(self.table, contract)
         self.pipeline._views.append(self)
@@ -1513,6 +1524,29 @@ class IncrementalView:
     def contracted(self) -> bool:
         # A plain function's view requires nothing of each input: {"orders": []}.
         return any(self.requires.values()) or bool(self.guarantees) or bool(self.checked)
+
+    def _check_resumed(self, stored: Stored) -> None:
+        """Check on the stored rows each guarantee their record doesn't
+        carry (ruling 474, N1). The rows may hold final buckets an earlier
+        contract retired, which no precondition of this one bounds, so a new
+        guarantee is proved of the live source only. A row that breaks one
+        refuses the resume; nothing is written. A guarantee the record
+        carries runs no check."""
+        if stored.contract is None:
+            return
+        schema = self.table.schema()
+        for c in stored.contract._unrecorded(self.guarantees, self.not_null, schema):
+            if not violations(self.table, c, self.pipeline.engine):
+                continue
+            rows = violating_rows(self.table, c, limit=1)
+            row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
+            raise ResumeRefused(
+                f"{self.name}'s stored rows at {stored.location} break {label(c)}{row}, "
+                "which their record doesn't carry: the contract changed over rows it "
+                "doesn't bound, such as final buckets retired earlier. Keep the "
+                "guarantee out of `ensures`, or write the node to a new sink; nothing "
+                "was written"
+            )
 
     def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
         """Check runtime-checked postconditions on `table` (rows of the view),
@@ -2114,6 +2148,16 @@ class IncrementalView:
         on the new inputs, as a weighted table."""
         new = self._kept(result.cast(self.schema))
         return arrow_of(self._merge(weighted(new, 1), self._kept(self.store.negated(self.state))))
+
+    def _trimmed(self, groups: State, cutoff: Any) -> State:
+        """The state per group without the final buckets through `cutoff`,
+        where a linear view keeps a group per bucket."""
+        lin, spec = self.linear, self.retention
+        if lin is None or spec is None or spec.column not in lin.columns:
+            return groups
+        held = _Held(groups)
+        self.store.retire(held, lin.keys[lin.columns.index(spec.column)], cutoff)
+        return held.state
 
     def _retires(self) -> bool:
         """The view drops its final buckets: it has retention and every sink
@@ -2790,17 +2834,15 @@ class Pipeline:
                 report.waiting = f"sink {behind[0]} writes them"
             elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
                 report.retired = v.store.retire(v, spec.column, cutoff)
-                lin = v.linear
-                if lin is not None and v.groups is not None and spec.column in lin.columns:
-                    key = lin.keys[lin.columns.index(spec.column)]
-                    held = _Held(v.groups)
-                    v.store.retire(held, key, cutoff)
-                    v.groups = held.state
+                if v.groups is not None:
+                    v.groups = v._trimmed(v.groups, cutoff)
                 v.retired_through = cutoff
                 v._publish()
             state = arrow_of(v.state)
             report.open = _retention.buckets(state, spec.column)
             report.rows = state.num_rows
+            if v.groups is not None:
+                report.rows += arrow_of(v.groups).num_rows
         return out
 
     def _check_batch(
@@ -3388,6 +3430,14 @@ class Pipeline:
                 result, g = v._recomputed(new_tables)
                 delta = v._diff(result)
                 if g is not None:
+                    # A recompute reads every group, final ones too: keep
+                    # what `_diff` keeps, as `retire` trims only when the
+                    # watermark moves (#4424).
+                    spec = v.retention
+                    if spec is not None and v._retires():
+                        seen = self.latest.get((spec.table, spec.ts))
+                        if (cutoff := spec.cutoff(seen)) is not None:
+                            g = v._trimmed(g, cutoff)
                     groups[v.name] = g
             elif v.linear is not None:
                 delta, g = v._linear_change(deltas, new_tables)

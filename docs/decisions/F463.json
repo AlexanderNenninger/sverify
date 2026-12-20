@@ -1,0 +1,22 @@
+{
+  "id": "F463",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4261: `assumedCheck_sound` speaks of the reference evaluator's rows, so the module's header and `docs/trusted-base.md` say that where the plan leaves rows open below a site the check's run and the plan's run choose independently, and what the run's own guard covers. On a runner with open rows, a checked run whose assumed-check plan holds an unordered LIMIT or a pick below a site is refused as the margin check refuses, and warns under `on_inferred=\"warn\"`; a window over ties below a site warns (`InferredWarning`) and the run goes ahead. One function finds the open choices for both checks, and no Lean statement changes.",
+  "issues": [
+    4261
+  ],
+  "prs": [
+    4378
+  ],
+  "amends": [
+    "F444"
+  ],
+  "amended_by": [
+    "F480"
+  ],
+  "source": "fable-ruling-463-4261-assumed-check-open-choices.md",
+  "note": "Asked by the Lean-findings session, on a finding of Codex's review: with `SELECT y FROM (SELECT x * x AS z, y FROM t LIMIT 1)` over `(1e308, 7)` and `(1.0, 5)` the reference allows `[5]` only, and the check can pass on one row while the run returns `[7]`. The theorem is true; F444's claim gains the caveat. The rule rests on the margin check's existing refusal for open rows (`_margin_choices`), and a pick that `open_choices` misses is added there once. Option (c), conservative sites, is declined for now and may return after 1.0. Conditions: a test of Codex's case, a census before the label, `queue-alone` with a recheck against main, a changelog fragment. Amended 2026-12-19 (amendment A): the session's census (homelab, commit 569dc1bae, 137 catalogue plans and 207 coverage cases) found 19 runs newly refused, all on Spark and all for a window, none for a LIMIT or a pick; since the run's own guard backs every value it reads, a window over ties warns instead of refusing, and the trusted base's caveat on window tie order extends to an expression that reads such a window. Built in #4378, as the session reports: of the 19 runs that warn, 10 have their site on the window's or aggregate's own value and 9 on an expression. The maintainer's answer, relayed by the coordinator on 2026-12-19: a Spark checked run with a window over ties used only as a value is warned and runs, so amendment A is final. Ruling 480 (rows chosen from a tie-dependent value are refused) stands beside it, and its amendment A removes `reproducible=` as a way out from this ruling's refusal and warning."
+}

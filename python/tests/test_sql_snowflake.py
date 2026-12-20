@@ -759,6 +759,19 @@ def test_a_variance_beside_a_distinct_sum_reads_defined_columns():
         pytest.fail(f"{e}\n{sql}")
 
 
+@pytest.mark.parametrize("op", ["+", "-"])
+def test_a_timestamp_plus_an_interval_is_checked(op):
+    """`ts ± iv` raises past ±(2⁶³ − 2) µs (D82) on Snowflake as on DuckDB and
+    Spark (#4492, Y15): its interval is its count of microseconds."""
+    con = sv.connect()
+    con.create("t", ibis.schema({"ts": "timestamp"}), [])
+    big = "INTERVAL '9223372036854775807' MICROSECOND"
+    plan = json.loads(substrait_json(con, f"SELECT ts {op} {big} AS r FROM t"))
+    sql = to_sql(plan, SNOWFLAKE)
+    assert "a timestamp past ±(2⁶³ − 2) microseconds" in sql
+    sqlglot.parse_one(sql, read="snowflake")
+
+
 @pytest.mark.parametrize("k", [2, 3, 12, 63, 64])
 def test_an_integer_power_is_written_in_linear_size(k):
     """`x ^ k` checks the base once against the range whose powers fit, where

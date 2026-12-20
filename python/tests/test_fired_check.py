@@ -208,7 +208,9 @@ def test_another_engines_error_quoting_a_guard_is_not_snowflakes(monkeypatch):
     snowflake = plugins().get("snowflake")
     if snowflake is None or snowflake.fired_check is None:
         pytest.skip("snowflake is not installed")
-    quoted = "bad input value 'sverify: customer123: rest'"
+    quoted = "Numeric value 'sverify: customer123: rest' is not recognized"
     assert snowflake.fired_check(ValueError(quoted)) is None
     assert fired_check(ValueError(quoted)) is None
     assert snowflake.fired_check(ProgrammingError(quoted)) == "customer123"
+    # Only the cast's own error is a guard, not one that quotes its text (#4605).
+    assert snowflake.fired_check(ProgrammingError("bad input value 'sverify: x: y'")) is None

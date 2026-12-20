@@ -89,6 +89,35 @@ def test_check_passes_on_the_repository():
 
 
 @needs_repo
+def test_a_failed_bump_leaves_every_file_as_it_was(tmp_path):
+    """A place that fails (here the last action file has no tag) writes nothing."""
+    mod = _script()
+    _copy(mod, tmp_path)
+    broken = tmp_path / mod.ACTION[-1]
+    broken.write_text("no tag here\n")
+    before = {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="no action tag"):
+        mod.set_version("1.0.0", tmp_path)
+    assert {p: p.read_text() for p in before} == before
+
+
+@needs_repo
+def test_check_names_a_single_quoted_version_it_cannot_read(tmp_path):
+    """TOML allows `version = '9.9.9'`; it is read, and a missing version is named."""
+    mod = _script()
+    _copy(mod, tmp_path)
+    path = tmp_path / "engines" / "polars" / "pyproject.toml"
+    path.write_text(re.sub(r'(?m)^version = "([^"]*)"', r"version = '9.9.9'", path.read_text()))
+    (expected,) = {v for v in mod.versions(tmp_path)["python/pyproject.toml"] if v[0].isdigit()}
+    assert mod.check(root=tmp_path) == [
+        f"engines/polars/pyproject.toml: 9.9.9 where {expected} was expected"
+    ]
+    path.write_text(re.sub(r"(?m)^version = .*\n", "", path.read_text()))
+    (problem,) = mod.check(root=tmp_path)
+    assert "no version" in problem
+
+
+@needs_repo
 def test_a_nightly_version_is_set_and_checked(tmp_path):
     """The Wheels workflow's nightly: a dev release with a local part."""
     mod = _script()

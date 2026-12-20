@@ -24,6 +24,16 @@ def test_the_checker_is_the_one_the_profile_names() -> None:
     assert profiles.checker() == (CHECKER, "toysql")
 
 
+def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
+    """Toy SQL runs on DuckDB, so DuckDB's assumed settings and its refusal
+    of a plan it can't state hold under `"toysql"` too (#4277)."""
+    toysql = profiles.plugins()["toysql"].profile
+    duckdb = profiles.plugins()["duckdb"].profile
+    assert toysql is not None and duckdb is not None
+    assert toysql.settings == duckdb.settings and toysql.settings
+    assert toysql.refuse is duckdb.refuse is not None
+
+
 def test_the_checker_states_toysql_s_theorem() -> None:
     """The Lean half: the registry entry `ToyEngine.lean` states, with the
     theorem that its run is sound and the side condition it holds under."""

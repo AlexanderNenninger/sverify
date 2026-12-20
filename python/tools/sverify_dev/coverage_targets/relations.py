@@ -105,7 +105,7 @@ TARGETS = [
         "GROUP BY ALL and ORDER BY ALL",
         "in",
         "DuckDB style SQL; replay 124",
-        False,
+        True,
         sql="SELECT name, sum(qty) FROM t GROUP BY ALL ORDER BY ALL",
         issue=319,
     ),

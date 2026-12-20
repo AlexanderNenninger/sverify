@@ -6814,13 +6814,9 @@ class _Writer:
         return d.case_when(f"({cond})", fail, r)
 
     def ts_interval(self, ts: str, iv: str, sub: bool, r: str) -> str:
-        """`ts_sum` of a timestamp and an interval, where the dialect counts an
-        interval's microseconds; a dialect that cannot is written as before."""
-        try:
-            us = self.d.interval_micros(iv)
-        except Unsupported:
-            return r
-        return self.ts_sum(ts, us, sub, r)
+        """`ts_sum` of a timestamp and an interval, counted in microseconds
+        (`Dialect.interval_micros`): every dialect checks `ts ± iv` (#4492 Y15)."""
+        return self.ts_sum(ts, self.d.interval_micros(iv), sub, r)
 
     def ts_only(self, ts: str, r: str, what: str, kind: Kind) -> str:
         """`r`, raising where the timestamp `ts` is outside the portable profile's

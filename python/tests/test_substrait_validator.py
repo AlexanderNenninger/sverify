@@ -109,3 +109,23 @@ def test_out_writes_the_fresh_ledger_and_check_reads_the_committed_one(
     assert gate.main(["--python", "unused", "--check", "--out", str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8")) == fresh
     assert gate.LEDGER.read_text(encoding="utf-8") == before
+
+
+def _stored(**outcomes: str) -> dict:
+    return {"findings": {}, "results": {k: {"outcome": v} for k, v in outcomes.items()}}
+
+
+@pytest.mark.parametrize("now", ["disagree", "refused", "skipped"])
+def test_a_plan_that_validated_and_does_not_now_fails_the_gate(now) -> None:
+    fails, notes = gate.problems(_stored(a=now), _stored(a="agree"))
+    assert fails == [f"a: validated, now {now}"] and notes == []
+
+
+def test_a_plan_gone_from_the_catalogue_only_drifts() -> None:
+    fails, notes = gate.problems(_stored(), _stored(a="agree"))
+    assert fails == [] and notes == ["a: agree -> None"]
+
+
+def test_write_with_only_is_refused() -> None:
+    with pytest.raises(SystemExit):
+        gate.main(["--python", "x", "--write", "--only", "a"])
