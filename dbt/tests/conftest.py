@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import textwrap
 from pathlib import Path
@@ -28,15 +29,18 @@ def shop(tmp_path_factory: pytest.TempPathFactory) -> Path:
     shutil.copytree(
         EXAMPLE,
         root,
-        ignore=shutil.ignore_patterns("target", "logs", "*.duckdb", "*.wal", "selectors.yml"),
+        ignore=shutil.ignore_patterns(
+            "target", "logs", "dbt_packages", "*.duckdb", "*.wal", "selectors.yml"
+        ),
     )
     # dbt-duckdb reads a relative path from the working directory.
     profiles = root / "profiles.yml"
     profiles.write_text(
-        profiles.read_text().replace("path: shop.duckdb", f"path: {root / 'shop.duckdb'}")
+        profiles.read_text().replace(
+            "path: shop.duckdb", f"path: {json.dumps((root / 'shop.duckdb').as_posix())}"
+        )
     )
-    if not (root / "dbt_packages").is_dir():
-        dbt(root, "deps")
+    dbt(root, "deps")
     dbt(root, "compile")
     return root
 
@@ -45,7 +49,7 @@ PROFILE = """\
 tiny:
   target: dev
   outputs:
-    dev: {{type: duckdb, path: "{path}", threads: 1}}
+    dev: {{type: duckdb, path: {path}, threads: 1}}
 """
 
 
@@ -57,7 +61,7 @@ def make_project(tmp_path: Path):
         root = tmp_path / "tiny"
         files = {
             "dbt_project.yml": "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n",
-            "profiles.yml": PROFILE.format(path=root / "tiny.duckdb"),
+            "profiles.yml": PROFILE.format(path=json.dumps((root / "tiny.duckdb").as_posix())),
             **files,
         }
         for path, text in files.items():

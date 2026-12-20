@@ -65,6 +65,9 @@ QUERIES = [
     " regexp_matches(customer || '-1', '^[a-z0-9-]+$') AS d,"
     " regexp_matches(customer, '[^-a]') AS d2"
     " FROM orders",
+    # DuckDB's `~` and `!~` match anywhere, as `regexp_matches` (SG-10, fixed in
+    # SQLGlot 30.30).
+    "SELECT id, customer ~ 'a' AS m, customer !~ 'b' AS n FROM orders WHERE customer ~ '^[a-c]'",
     # `right` counts characters, all but the first `-n` for a negative `n`;
     # `lpad` and `rpad` cut `s` to `n` characters, or fill it with the fill
     # repeated and cut (#808).
@@ -115,9 +118,6 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT customer || price FROM orders", "|| of a float64"),
         ("SELECT sha2(customer, 512) FROM orders", "length other than 256"),
         ("SELECT regexp_matches(customer, 'a', 'i') FROM orders", "with options"),
-        # DuckDB's `~` matches anywhere; SQLGlot reads it as a full match (SG-10).
-        ("SELECT customer ~ 'a' AS m FROM orders", "operator ~"),
-        ("SELECT customer !~ 'a' AS m FROM orders", "operator ~"),
         # Outside `Text.simpleRegex`, and past DuckDB's nine groups.
         ("SELECT regexp_matches(customer, '*') FROM orders", "outside the supported subset"),
         ("SELECT regexp_matches(customer, '\\x{0020}') FROM orders", "outside the supported"),
