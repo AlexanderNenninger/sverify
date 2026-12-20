@@ -248,6 +248,8 @@ def test_sorts_put_nulls_last_unless_told():
     ("query", "message"),
     [
         ("SELECT id FROM orders UNION BY NAME SELECT id FROM orders", "UNION BY NAME"),
+        # FROM-first joins hang on the series, which VALUES would drop (#4598).
+        ("FROM range(1) a, orders b SELECT count(*) AS n", "range.*with joins"),
         (
             "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t) SELECT n FROM t",
             "RECURSIVE",
@@ -616,6 +618,9 @@ def test_series_with_constant_bounds_are_inputs(query):
         "SELECT * FROM range(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM generate_series(DATE '2024-01-01', DATE '2024-01-04')",
         "SELECT * FROM range(DATE '2024-01-01', DATE '2025-01-01', INTERVAL 1 MONTH)",
+        # DuckDB rejects the separator; the bound is read as a cast's (#4599).
+        "SELECT * FROM generate_series(TIMESTAMP '2024-01-01x10:00:00',"
+        " TIMESTAMP '2024-01-01 12:00:00', INTERVAL 1 HOUR)",
     ],
 )
 def test_series_outside_the_subset_are_refused(query):
@@ -983,3 +988,13 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_an_unnest_element_read_in_an_expression_has_the_lists_type():
+    """`[a, 0::DOUBLE]` is a list of DOUBLEs: DuckDB rounds 2**53 + 1 to
+    2**53 before comparing. The UNION ALL branch read `a` as a BIGINT and
+    compared integers (#4598)."""
+    t = arrow_table(pa.schema([("a", pa.int64())]), [(2**53 + 1,), (1,)])
+    q = "SELECT unnest([a, 0::DOUBLE]) = 9007199254740992 AS p, a FROM t"
+    got = check(q, {"t": t})
+    assert got.ok, got

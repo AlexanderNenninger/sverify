@@ -8,7 +8,7 @@
   "agree_checked": 2,
   "disagree_sides": {},
   "skipped_files": {"sql_export/icu_datepart_roundtrip.test": "require icu", "sql_export/json_ordering.test": "require json", "sql_export/legacy_source_serialization.test": "require parquet", "sql_export/null_safe_mark_roundtrip.test": "require parquet", "sql_export/parquet_variant_type.test": "require parquet", "sql_export/pushed_column_paths.test": "require parquet", "sql_export/pushed_projection_rejection.test": "require parquet", "sql_export/source_invocation_results.test": "require parquet", "sql_export/variant_key_rejection.test": "require json"},
-  "refreshed": {"sql_export/aggregate_topn_rewrites.test": "2.0.1", "sql_export/scalar_limit.test": "2.0.1", "sql_export/scope_reuse.test": "2.0.1", "sql_export/slices_and_limits.test": "2.0.1", "sql_export/zero_column_relations.test": "2.0.1"},
+  "refreshed": {"sql_export/range_frames.test": "2.0.1"},
   "results": [
     {"file": "sql_export/aggregate_literals.test", "line": 5, "sql": "SELECT string_agg(DISTINCT v, '|' ORDER BY length(v), v) FROM (VALUES ('aa'),('b'),('b'),(NULL)) t(v)", "cls": "refused", "reason": "lift: SqlUnsupported: LISTAGG(DISTINCT t.v, '|' ORDER BY LENGTH(t.v), t.v): DISTINCT is not supported with ORDER BY; wr…"},
     {"file": "sql_export/aggregate_literals.test", "line": 11, "sql": "SELECT count(r.k), sum(r.k) FROM (VALUES (1),(2)) l(i) LEFT JOIN (SELECT 7 k, 1 i) r USING(i)", "expected": "[\"1\", \"7\"]", "duckdb": "[[\"1\", \"7\"]]", "lean": "[[\"1\", \"7\"]]", "engine": "[[\"1\", \"7\"]]", "cls": "agree"},
