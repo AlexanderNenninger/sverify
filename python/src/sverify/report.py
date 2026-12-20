@@ -1762,10 +1762,16 @@ class Report:
                 + " of this report: refused before the run (run(check_requires=False) skips them)"
             )
         refuse_schema(json.loads(plan), con, engine)
+        # Each table a condition reads: its own, and a reference's target,
+        # which the plan may not read at all (#4641).
+        reads: dict[str, list[Condition]] = {}
         for t, conds in self._conditions.items():
+            for c in conds:
+                reads.setdefault(t, []).append(c)
+                if isinstance(c, References):
+                    reads.setdefault(c.table, []).append(c)
+        for t, conds in reads.items():
             if not con.has(t):
-                if not conds:
-                    continue  # nothing to check on it
                 # Nothing to count on: passing would vouch for data no one read (#4646).
                 raise PreconditionError(
                     f"no table {t} in the connection to check "
@@ -1774,6 +1780,9 @@ class Report:
                     source=t,
                     condition=conds[0],
                 )
+        for t, conds in self._conditions.items():
+            if not conds:
+                continue  # nothing to check on it, there or not
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):

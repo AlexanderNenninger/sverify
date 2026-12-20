@@ -57,8 +57,6 @@ def test_check_inputs_and_discharge_give_one_answer_on_a_reordered_table(rows):
 
     by_report = answer(lambda: report.check_inputs(con))
     by_discharge = answer(
-        lambda: discharge(
-            con.table("s"), "s", report._conditions["s"], None, None, "row(s) of s"
-        )
+        lambda: discharge(con.table("s"), "s", report._conditions["s"], None, None, "row(s) of s")
     )
     assert by_report == by_discharge
