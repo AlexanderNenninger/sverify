@@ -107,7 +107,6 @@ from sverify.conditions import (
     TextFact,
     _positions,
     condition_key,
-    condition_text,
     distinct_labels,
     expand_keys,
     freeze,
@@ -1628,37 +1627,32 @@ def _as_arrow_gives(schemas: Mapping[str, ibis.Schema]) -> dict[str, ibis.Schema
 
 
 def _mentioned_names(
-    transform: Transform, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
+    transform: Transform,
+    requires: Mapping[str, Sequence[Condition]],
+    ensures: Sequence[Condition],
+    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
 ) -> set[str]:
-    """The column names the transformation and the conditions mention (a
-    column no one mentions is not written into any plan, `ibis_substrait.prune`),
-    or `EVERYTHING`."""
+    """The column names the transformation and the conditions read (a column
+    none reads is not written into any plan, `ibis_substrait.prune`), or
+    `EVERYTHING`. A condition reads the columns it reads bound over its
+    table's full declared schema (`_reads`), never the words of its label: a
+    column named `my s` is one column, and `_[2]` is the column at position 2
+    before any is left out (#4641, F1)."""
     from sverify.ibis_substrait.prune import EVERYTHING, mentions, sql_mentions
 
     own = sql_mentions(transform) if isinstance(transform, str) else mentions(transform)
     if own is None:
         return {EVERYTHING}
-    conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    names = [_label_names(c) for c in conditions]
-    if any(n is None for n in names):
+    if isinstance(transform, str):
+        schemas = {t: input_schema(s, SQL_DIALECT) for t, s in (tables or {}).items()}
+        output: dict[str, Any] = {}
+    else:
+        schemas, output = leaf_tables(transform), dict(transform.schema().items())
+    read = [_reads(c, dict(schemas.get(t, {}).items())) for t, cs in requires.items() for c in cs]
+    read += [_reads(c, output) for c in ensures]
+    if any(r is None for r in read):
         return {EVERYTHING}
-    return {*own, *(w for n in names for w in n or ())}
-
-
-#: A column read by its position, `_[2]`: which column that is depends on every
-#: column before it, so pruning one would move it (#4628).
-_POSITIONAL = re.compile(r"(?<!\w)_\[\s*-?\d+\s*\]")
-
-
-def _label_names(c: Condition) -> list[str] | None:
-    """The names a condition's label mentions, a superset of the columns it
-    reads, or None where they can't be read off the label: a function's label
-    is its name, and it may read any column, also by position (#4352, M10),
-    and `_[2]` reads a column by position (#4628)."""
-    label = _label(c)
-    if condition_text(c) is None or _POSITIONAL.search(label):
-        return None
-    return re.findall(r"\w+", label)
+    return {*own, *(w for r in read for w in r or ())}
 
 
 def _verify_once(
@@ -1671,7 +1665,8 @@ def _verify_once(
     """`_prove_once` with every plan written over the columns some plan mentions."""
     from sverify.ibis_substrait.prune import mentioning
 
-    with mentioning(_mentioned_names(transform, requires, ensures)):
+    tables = args[0] if args else kwargs.get("tables")
+    with mentioning(_mentioned_names(transform, requires, ensures, tables)):
         return _prove_once(transform, requires, ensures, *args, **kwargs)
 
 
