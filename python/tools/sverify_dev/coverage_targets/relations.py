@@ -23,7 +23,12 @@ TARGETS = [
         "in",
         "catalogue: inner_join 44, multi_join 17, left_join 10, anti_join 4",
         True,
-        sql="SELECT t.id, u.region FROM t FULL JOIN u ON t.name = u.name",
+        sql=(
+            "SELECT t.id, u.region FROM t FULL JOIN u ON t.name = u.name",
+            "SELECT t.id, u.region FROM t LEFT JOIN u ON t.name = u.name",
+            "SELECT t.id FROM t SEMI JOIN u ON t.name = u.name",
+            "SELECT t.id FROM t ANTI JOIN u ON t.name = u.name",
+        ),
     ),
     target(
         AREA,
@@ -48,7 +53,10 @@ TARGETS = [
         "in",
         "catalogue: union_all 3, intersect_except; dbt_utils.union_relations",
         True,
-        sql="SELECT name FROM t UNION ALL SELECT name FROM u EXCEPT SELECT region FROM u",
+        sql=(
+            "SELECT name FROM t UNION ALL SELECT name FROM u EXCEPT SELECT region FROM u",
+            "SELECT name FROM t INTERSECT SELECT name FROM u",
+        ),
     ),
     target(
         AREA,
@@ -56,7 +64,10 @@ TARGETS = [
         "in",
         "catalogue: grouping_sets 2 (TPC-DS)",
         True,
-        sql="SELECT name, qty, sum(amount) FROM t GROUP BY GROUPING SETS ((name), (qty))",
+        sql=(
+            "SELECT name, qty, sum(amount) FROM t GROUP BY GROUPING SETS ((name), (qty))",
+            "SELECT name, qty, sum(amount) FROM t GROUP BY ROLLUP (name, qty)",
+        ),
     ),
     target(
         AREA,
@@ -74,7 +85,10 @@ TARGETS = [
         "replay 1,340 (all correlated subqueries); dbt anti-joins for new rows; "
         "tests/test_sql_lift_relations.py, tests/test_correlated_exists.py",
         True,
-        sql="SELECT t.id FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.name = t.name)",
+        sql=(
+            "SELECT t.id FROM t WHERE NOT EXISTS (SELECT 1 FROM u WHERE u.name = t.name)",
+            "SELECT t.id FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.name = t.name)",
+        ),
         issue=345,
     ),
     target(

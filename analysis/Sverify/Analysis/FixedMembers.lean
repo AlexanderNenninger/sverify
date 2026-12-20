@@ -334,7 +334,8 @@ theorem Rel.pairFlags_some {env : List AVal} {n : Nat} {on : Expr} {oa ob : Opti
 values in (ruling 411)? The reference's value is the exact sum rounded once
 (D25), so this is no choice of `Rel.Allowed`: the exact level names the place
 open on every profile alike, and a tie-down above it closes it
-(`CASE WHEN x = 0 THEN 0.0 ELSE x END`, ruling 301). -/
+(`CASE WHEN x = 0.0 THEN 0.0 WHEN isnan(x) THEN NaN ELSE x END`, ruling 301: the `ELSE`
+passes `x` through only where both its zero and its NaN are ruled out, `Expr.fixedIn`). -/
 def AggFn.zeroOpen : AggFn → Bool
   | .fsum | .avg => true
   | _ => false
@@ -409,13 +410,15 @@ def Rel.fixedCols (cat : Catalog) (A : String → List AVal) (F : String → Lis
       ((Rel.pairFlags ((Rel.cross a b).aeval cat A F .none) (a.arity cat) on
         (a.fixedCols cat A F K) (b.fixedCols cat A F K)).bind fun _ => a.fixedCols cat A F K)
   -- An aggregate's keys come first, then one column per measure; a window
-  -- appends one per function. A double `SUM` or `AVG` leaves its zero open.
+  -- appends one per function to its input's columns. A double `SUM` or `AVG`
+  -- leaves its zero open; a key and an input column come from an input without
+  -- open zeros, so they are fixed (#4263).
   | .aggregate r gs ms => Rel.fixedOr cat A F K (.aggregate r gs ms)
       (Rel.detFlags cat A F K (.aggregate r gs ms) r fun j =>
-        (ms.map fun m => !m.fn.zeroOpen).getD (j - gs.length) true)
+        j < gs.length || (ms.map fun m => !m.fn.zeroOpen).getD (j - gs.length) true)
   | .window r part sort fns => Rel.fixedOr cat A F K (.window r part sort fns)
       (Rel.detFlags cat A F K (.window r part sort fns) r fun j =>
-        (fns.map fun f => !f.zeroOpen).getD (j - r.arity cat) true)
+        j < r.arity cat || (fns.map fun f => !f.zeroOpen).getD (j - r.arity cat) true)
   | r => Rel.fixedOr cat A F K r none
 
 /-- Does every column of `r` have one member on every allowed result? -/

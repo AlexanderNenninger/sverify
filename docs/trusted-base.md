@@ -359,7 +359,35 @@ Sverify's words claim no more than these theorems give
     `Rel.HasIssue` (`assumedCheck_sound_hasIssue`) says nothing there, as
     `x * y` is a measure's argument. For a window, the check covers the frames of one tie order,
     and the run's `sumWraps` guard (on Spark, ANSI) stops an overflow under
-    another.
+    another. The same holds for an expression that reads a window over ties,
+    such as `LAG(x) * y`: the check covers the values of one tie order, and the
+    run's guard stops an overflow in a value it reads.
+  - The theorem speaks of the reference evaluator's choices. Where the plan
+    leaves rows open below a site (a `LIMIT` without a total order, a pick, a
+    window over ties), an engine's run of the check and its run of the plan
+    choose apart, so a passing check rules nothing out for the rows the run
+    keeps. The run's guard against ±∞ stops an overflow in a value it reads,
+    and not one in a value nothing reads. Below a `LIMIT`, a pick, or a window
+    over ties whose value a filter, a join's condition, a group key or a
+    `DISTINCT` reads (`WHERE ROW_NUMBER() OVER (...) = 1`), a run on an engine
+    whose rows are open refuses such a check, as it does the margin check,
+    unless the order is total or the report warns (`on_inferred="warn"`;
+    [#4261](https://github.com/AlexanderNenninger/sverify/issues/4261),
+    [#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). On an
+    engine that numbers the rows to keep the reference's order, the run keeps
+    the numbering there, so the check and the run take the same rows. A plan
+    whose result is determined is exempt: every choice free of the issue gives
+    its one result. That holds where at most one site of the check reads open
+    rows. At two or more such sites on an engine whose rows are open, each
+    site's rows may be chosen apart, so a passing check need not rest on one
+    choice free of issues. No report sverify counts as determined has been
+    found that shows this, and the limit stands until the checker decides it
+    (ruling 480, amendments B and C;
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
+    over ties whose value is only a value leaves the rows a site evaluates the
+    same under every tie order, so there the run warns: the limit is a value
+    nothing reads that overflows under one tie order alone (ruling 463,
+    amendment A). An order key declared unique or another engine closes it.
   - The `SUM` sites sum in 38 digits at the argument's scale
     (`Measure.wide`). For integers, 38 digits hold every partial sum within
     the size hypothesis's 2⁶³ rows. A `DECIMAL(p, s)` widens only for
