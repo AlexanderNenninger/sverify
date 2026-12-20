@@ -17,7 +17,7 @@ Every session posts as the same GitHub account, and GitHub won't let an account 
 | `queued` | mergeq | In the queue, the running batch or a bisection. |
 | `mergeq-dropped` | mergeq, with a comment | A bisection found it failing on the base, or its push was refused. Out of the queue until it's fixed and labelled `reviewed` again. |
 | `queue-first` | the coordinator | Ahead of every other queued PR. |
-| `queue-alone` | the coordinator | For a PR that changes a verdict, a refusal or an expectation. It may share a batch with PRs whose changed files don't overlap its own (D46); if that batch fails, it is tested on its own. |
+| `queue-alone` | the coordinator | For a PR that changes a verdict, a refusal or an expectation. It may share a batch with PRs whose changed files don't overlap its own (homelab#240); if that batch fails, it is tested on its own. |
 | `do-not-merge` | anyone | Held: never admitted, and a queued PR that gets it leaves the next batch. Use it to hold a PR. |
 | `do-not-batch` | anyone | Tested and merged in a batch of its own, never beside another PR. Use it for a PR that must stay alone, such as one that re-records a shared table. |
 | `mergeq-paused` | mergeq, on an issue | The queue is paused after a repo-wide failure: nothing is batched or merged while the issue is open (below). |
