@@ -417,6 +417,19 @@ def _sum(issue: Issue) -> bool:
     return issue.kind == SUM_OVERFLOW
 
 
+#: The ways out of a check over open rows (`Report._refuse_open_rows`).
+_OPEN_ROWS_EXITS = (
+    "declare an order key unique or order by a key that makes the order total, run on "
+    'another engine, or run with `on_inferred="warn"`'
+)
+#: The ways out where the plan holds an as-of join, whose match a unique key on
+#: its right side alone does not close (ruling 480, amendments E and F).
+_ASOF_EXITS = (
+    "declare `(by, on)` unique on both sides, run on another engine, or run with "
+    '`on_inferred="warn"`'
+)
+
+
 def _rows_open(target: str) -> bool:
     """Whether the runner `target` leaves ties and a LIMIT's rows open
     (`Dialect.rows`: `"multiset"`), so that a check run as a statement of its
@@ -1768,12 +1781,16 @@ class Report:
 
         if _rows_open(engine) and (choices := self._assumed_choices()):
             check = "check of the assumed preconditions"
+            # An as-of join's match is such a window, and a unique order key on
+            # its right side does not close it (ruling 480, amendment E): the
+            # exits name only what works for the plan.
             self._refuse_open_rows(
                 engine,
                 check,
                 " and ".join(c for c in choices if c != _WINDOW),
                 "the check may pass on rows the run does not keep, where an overflow "
                 "the run's guard does not see changes the rows it returns",
+                exits=_ASOF_EXITS if self._asof_checks else _OPEN_ROWS_EXITS,
             )
             if _WINDOW in choices:
                 self._refuse_open_rows(
@@ -2345,15 +2362,23 @@ class Report:
         return total
 
     def _refuse_open_rows(
-        self, target: str, check: str, what: str, miss: str, *, refuse: bool = True
+        self,
+        target: str,
+        check: str,
+        what: str,
+        miss: str,
+        *,
+        refuse: bool = True,
+        exits: str = _OPEN_ROWS_EXITS,
     ) -> None:
         """Refuse a check that runs as a statement of its own over open choices
         (`open_choices`, in words `what`) on `target`, a runner whose rows are
         open (`_rows_open`, which the caller checks first, since finding the
         choices costs a parse): the check and the run each pick their own rows,
         so the check says nothing of the run's (ruling 463). One rule for the
-        margin and the assumed check. `miss` says what the check may miss; nothing
-        happens where `what` is empty, and `refuse=False` only warns.
+        margin and the assumed check. `miss` says what the check may miss and
+        `exits` the ways out; nothing happens where `what` is empty, and
+        `refuse=False` only warns.
 
         Raises:
             PreconditionError: The report was not verified with
@@ -2364,9 +2389,7 @@ class Report:
         if refuse and self._on_inferred != "warn":
             raise PreconditionError(
                 f"the {check} and the run each evaluate {what} on {target}, whose rows are "
-                f"open (ties, or the rows of a LIMIT): {miss}; declare an order key "
-                "unique or order by a key that makes the order total, run on another "
-                'engine, or run with `on_inferred="warn"`'
+                f"open (ties, or the rows of a LIMIT): {miss}; {exits}"
             )
         warnings.warn(
             InferredWarning(

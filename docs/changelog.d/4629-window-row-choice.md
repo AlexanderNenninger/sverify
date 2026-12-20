@@ -11,3 +11,8 @@ run keeps the numbering where the check holds a `LIMIT`, a pick or such a window
 so the check and the run take the same rows. The refusal and the warning no
 longer suggest `reproducible=`, which refuses such a plan before it runs
 ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)).
+
+An as-of join's match is such a window. On Spark, an as-of join below a value
+the report assumes is now refused, with or without a tolerance, unless both
+sides declare `(by, on)` unique. Declare `sv.unique(*by, on)` on both sides, or
+run on DuckDB or Polars.
