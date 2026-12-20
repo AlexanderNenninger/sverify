@@ -9,12 +9,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any
+from typing import Any, Literal
 
 import pyarrow as pa
 
 from sverify._lean_eval import inline_tables, lean_rows
-from sverify.engine import canonical, connect, plan_json, put_table, run_plan, written_plan
+from sverify.engine import (
+    _run_plan,
+    canonical,
+    connect,
+    plan_json,
+    put_table,
+    run_plan,
+    written_plan,
+)
 
 Key = Callable[[tuple], Any]
 
@@ -59,11 +67,19 @@ def engine_rows(
 
 
 def reference_rows(
-    tables: Mapping[str, pa.Table], query: Any, engine: Any, *, key: Key = repr
+    tables: Mapping[str, pa.Table],
+    query: Any,
+    engine: Any,
+    *,
+    key: Key = repr,
+    rows_mode: Literal["sequence", "multiset"] | None = None,
+    tie_free: bool = False,
 ) -> tuple[list[tuple], list[tuple]]:
     """The reference's rows of `query`'s written plan over `tables` and the
-    engine's, each sorted by `key`."""
+    engine's, each sorted by `key`; `rows_mode` and `tie_free` are `_run_plan`'s
+    `rows` and `tie_free` (`run_plan` takes no `rows`)."""
     con, plan = written(tables, query)
     rows = {name: table.to_pylist() for name, table in tables.items()}
     lean = lean_rows(json.dumps(inline_tables(json.loads(plan), rows)))
-    return sorted(lean, key=key), rows_of(run_plan(con, plan, engine), key=key)
+    got = _run_plan(con, plan, engine, rows=rows_mode, tie_free=tie_free)
+    return sorted(lean, key=key), rows_of(got, key=key)

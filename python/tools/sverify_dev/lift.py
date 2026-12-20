@@ -100,8 +100,15 @@ def same_rows(a: pa.Table, b: pa.Table, keys: list[int] | None, fmt: slt.Formatt
     )
 
 
-def check(query: str, tables: Mapping[str, pa.Table], semantics: str = "duckdb") -> Check:
-    """The eval and round-trip checks on `query` over `tables` (Arrow tables by name)."""
+def check(
+    query: str,
+    tables: Mapping[str, pa.Table],
+    semantics: str = "duckdb",
+    *,
+    deterministic: bool = False,
+) -> Check:
+    """The eval and round-trip checks on `query` over `tables` (Arrow tables by name).
+    `deterministic`: the round trip's promise that no sort's keys tie (`to_sql`'s)."""
     from sverify._lean_eval import lean_values
     from sverify.engine import run_checker, writer_plan, written_plan
     from sverify_duckdb import engine as duckdb_engine
@@ -135,7 +142,8 @@ def check(query: str, tables: Mapping[str, pa.Table], semantics: str = "duckdb")
         return Check("eval", f"DuckDB {fmt.rows(expected)[:3]} vs Lean {fmt.rows(lean)[:3]}")
 
     try:
-        got = duckdb_engine.run(writer_plan(written_plan(plan), "duckdb", stated=True), tables)
+        written = writer_plan(written_plan(plan), "duckdb", stated=True)
+        got = duckdb_engine.run(written, tables, deterministic=deterministic)
     except Exception as e:  # noqa: BLE001 - the renderer or DuckDB refusing
         return Check("round trip", f"{type(e).__name__}: {str(e).splitlines()[0][:200]}")
     if not same_rows(expected, got, keys, fmt):

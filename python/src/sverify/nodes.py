@@ -49,11 +49,19 @@ from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
+from sverify._unsupported import CheckFired
 from sverify.conditions import Discharged, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.incremental import BatchRefresh, IncrementalView, Pipeline, Stored, VersionedSource
+from sverify.incremental import (
+    BatchRefresh,
+    IncrementalView,
+    Pipeline,
+    Stored,
+    VersionedSource,
+    _checked_text,
+)
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
 from sverify.observation import PLAN_BOUND, Lenses
@@ -264,14 +272,8 @@ class Node:
         dialect = dialect_of(dialect)
         if report is None:
             return to_sql(writer_plan(self.internal_plan, dialect), dialect)
-        d = report._sql_route(dialect)[0]
-        plan = writer_plan(self.internal_plan, d)
-        return to_sql(
-            plan,
-            d,
-            deterministic=report._tie_free,
-            rows=report._rows,
-        )
+        # As the report writes its own plan (#4501).
+        return report._written(self.internal_plan, dialect, stated=False)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -721,7 +723,8 @@ class Node:
             # A run-time check fired: the node holds, as for a failed condition
             # (ruling 258). The run stopped part-way, so the stage is dropped; the
             # next refresh resumes from the sink's state.
-            out.held = _fired_text(check, self._stage)
+            broken = next((c.broken for c in (e, e.__cause__) if isinstance(c, CheckFired)), "")
+            out.held = _fired_text(check, self._stage, broken)
             out.held_error = e
             self._stage = None
             return out
@@ -1086,6 +1089,7 @@ class StageRefresh:
         parts += [f"{n} touched group(s) recomputed" for n in self.report.touched.values()]
         parts += [f"{n} row(s) in touched frames recomputed" for n in self.report.framed.values()]
         parts += [f"recomputed and diffed ({why})" for why in self.report.diffed.values()]
+        parts += [_checked_text(what) for what in self.report.assumed.values()]
         if self.quarantined:
             parts.append(f"{self.quarantined} row(s) quarantined")
         if self.report.postconditions:
@@ -1578,14 +1582,17 @@ def _held_text(h: Held, stage: _Stage | None) -> str:
     return f"{h.error} ({h.policy}); nothing was committed, {at}"
 
 
-def _fired_text(check: str, stage: _Stage | None) -> str:
-    """Why a stage holds when a run-time check fired, and where it stays."""
+def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
+    """Why a stage holds when a run-time check fired (and the assumed
+    preconditions the batch breaks, where sverify's own check fired), and
+    where it stays."""
     at = (
         "it has no state yet"
         if stage is None
         else "it stays at " + ", ".join(f"{t}@v{n}" for t, n in stage.view.versions.items())
     )
-    return f"a run-time check fired: {check}; nothing was committed, {at}"
+    why = f"; the batch breaks an assumed precondition, {broken}" if broken else ""
+    return f"a run-time check fired: {check}{why}; nothing was committed, {at}"
 
 
 def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:

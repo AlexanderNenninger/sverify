@@ -559,6 +559,24 @@ def test_a_postcondition_that_reads_an_unbounded_double_is_refused_as_for_a_boun
     )
 
 
+@pytest.mark.parametrize("spelling", ["a", "A"])
+def test_a_sql_postcondition_reads_its_column_in_any_case(spelling: str) -> None:
+    """#4473: SQL resolves `A` to the output `a`, and so do the reads the route
+    judges by. They dropped the name, and the route ran a mean that DuckDB
+    computes above the proved bound (three rows of 0.1 average to
+    0.10000000000000002)."""
+    report = sv.verify(
+        "SELECT g, AVG(x) AS a FROM t GROUP BY g",
+        tables={"t": {"g": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL"}},
+        requires=["x >= 0", "x <= 0.1"],
+        ensures=[f"{spelling} <= 0.1"],
+        counterexamples=0,
+    )
+    assert report.ensures[0].reads == ("a",) and report.ensures[0].nullable == ()
+    r = routes.choose(report, "duckdb")
+    assert r.refused and "reads a," in r.why, r.why
+
+
 def test_what_the_engine_keeps_of_an_unbounded_double_still_runs() -> None:
     """The sign of a sum of values of one sign holds of every engine's value
     (`TreeSum.sign`): a postcondition that reads only that is not held, and

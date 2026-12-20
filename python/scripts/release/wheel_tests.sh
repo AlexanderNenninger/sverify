@@ -32,10 +32,11 @@ uri() { local p; p=$(abs "$1"); echo "file:///${p#/}"; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
 #: The engine packages whose tests run here (`python/pyproject.toml`'s `testpaths`).
 engines=(polars spark duckdb snowflake)
-#: Snowflake's package installs from the source, editable, in both modes: its
-#: wheel needs a Lean build of its own checker, which the Wheels workflow does
-#: not make yet (#3872). Without a lake build there, it installs no checker, as
-#: in the development environment, and its profile tests skip.
+#: Snowflake's package installs from the source, editable, in both modes: the
+#: tests need its sources. The Wheels workflow builds and checks its wheel
+#: apart (`check_packages.py snowflake`, #4256). Without a lake build there,
+#: the editable install has no checker, as in the development environment, and
+#: its profile tests skip.
 install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= editable= engine_wheels=() sources=()
 while [ $# -gt 0 ]; do
   case "$1" in
