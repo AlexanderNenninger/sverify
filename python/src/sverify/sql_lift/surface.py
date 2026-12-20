@@ -27,6 +27,11 @@ _KNOWN = {"date_part", "datepart", "prefix", "suffix"}
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case with CASE WHEN"
 
+#: The suffix of the construct an aggregate read over a window is offered to
+#: `Surface.values` as: its class name and this (`Sum OVER`), where a GROUP BY
+#: offers the class name alone (ruling 481 N1).
+OVER = " OVER"
+
 
 #: The (group, option) of Lean's option table each `Profile` field reads.
 _OPTIONS = {
@@ -165,7 +170,8 @@ class Surface:
             beside `rules`.
         values: Whether the dialect's lift reads a construct, a SQLGlot node
             class, at a signature: the Ibis types of the operands it reads and
-            of its result. None reads every one.
+            of its result. An aggregate over a window comes as its class name
+            followed by `OVER`. None reads every one.
         coerces: Whether the dialect converts a value of the first Ibis type
             to the second where the text does not say so (C4: each such
             coercion rests on a fact); None converts as the lift's rules do.

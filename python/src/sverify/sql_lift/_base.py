@@ -48,6 +48,7 @@ from sverify.sql_lift.parse import _names_output, _shown_name, parse
 from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     CONTEXT,
+    OVER,
     _category,
     _current,
     _function,
@@ -1188,7 +1189,7 @@ class _Lift:
         if name == "corr" and self.profile.corr_degenerate != self.surface.native.corr_degenerate:
             self.differences.append(difference("corr_degenerate", _category(node), _shown(node)))
         if args:
-            self.signature(node, [a.type for a in args], out)
+            self.signature(node, [a.type for a in args], out, over=over)
         if name in ("sum", "avg") and args and (gen := _generated_agg(self, name, args[0])):
             # DISTINCT and FILTER apply to each measure alike.
             parts = [
@@ -1224,8 +1225,10 @@ class _Lift:
         if name in ("sum", "avg") and args:
             found = self.surface.partial_sums(name, args[0].type)
             acc, fact = found if found is not None else (None, "")
-            # Unreachable from Spark until its lift reads windows (#3499): the
-            # guard keeps a frame's order, which is not any order, refused.
+            # A frame's order is not any order, so the guard refuses partial sums
+            # over a window. Spark's gate refuses a `sum` or `avg` over a window
+            # of anything but doubles first (`signature`, ruling 481 K3a), which
+            # have none, so no dialect reaches it today.
             if acc is not None and over:
                 raise SqlUnsupported(
                     f"{_shown(node)} over a window: a partial sum of {name} raises in "
@@ -1609,13 +1612,18 @@ class _Lift:
             )
         return e
 
-    def signature(self, node: sge.Expression, operands: Sequence[Any], result: Any) -> None:
+    def signature(
+        self, node: sge.Expression, operands: Sequence[Any], result: Any, *, over: bool = False
+    ) -> None:
         """Refuse an aggregate `node` of operands of the types `operands` and a `result`,
-        where the dialect does not read it at that signature (`Surface.values`)."""
+        where the dialect does not read it at that signature (`Surface.values`),
+        `over` a window as the construct its class name and `OVER`."""
         values = self.surface.values
-        if values is not None and not values(type(node).__name__, operands, result):
+        construct = type(node).__name__ + (OVER if over else "")
+        if values is not None and not values(construct, operands, result):
+            where = " over a window" if over else ""
             raise SqlUnsupported(
-                f"{_shown(node)} of {', '.join(map(str, operands))} is not read in "
+                f"{_shown(node)}{where} of {', '.join(map(str, operands))} is not read in "
                 f"{self.surface.title} SQL yet",
                 issue=self.surface.issue,
                 construct=_category(node),

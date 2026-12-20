@@ -186,3 +186,21 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
 
     with pytest.raises(ValueError, match="runs on duckdb, snowflake and spark only"):
         _support.check(plan, "polars")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, sum(amount) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, avg(amount) OVER (ORDER BY id) AS a FROM orders",
+        "SELECT id, sum(cost) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, rank() OVER (ORDER BY customer) AS r FROM orders",
+    ],
+)
+def test_spark_s_window_gate_leaves_duckdb_s_reading(query):
+    """Spark's gate refuses a windowed SUM or AVG of integers or decimals, and
+    Spark's INT ranks (ruling 481 K3a, amendment E); DuckDB's lift reads them as
+    before (C3)."""
+    lifted = lift(query, SCHEMAS)
+    if "rank" in query:
+        assert lifted.schema["r"].is_int64()
