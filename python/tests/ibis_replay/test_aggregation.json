@@ -106,11 +106,13 @@
     },
     "test_approx_quantile[duckdb-True-False]": {
       "outcome": "refused",
-      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value"
+      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value",
+      "design": "an approximate quantile is each engine's own estimate (#4346)"
     },
     "test_approx_quantile[duckdb-True-True]": {
       "outcome": "refused",
-      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value"
+      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value",
+      "design": "an approximate quantile is each engine's own estimate (#4346)"
     },
     "test_arbitrary[duckdb-False]": {
       "outcome": "agree"
