@@ -23,6 +23,7 @@ import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
 import sqlglot as sg
+import sqlglot.expressions as sge
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -1291,6 +1292,27 @@ def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     lifted = lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
     assert lifted.schema["r"].is_int32()
     assert json.dumps(lifted.plan).count('"cast"') == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "ranks"),
+    [
+        ("SELECT a, lag(row_number() OVER (ORDER BY a)) OVER (ORDER BY a) AS r FROM t", 1),
+        ("SELECT a, rank() OVER (ORDER BY row_number() OVER (ORDER BY a)) AS r FROM t", 2),
+        ("SELECT a, rank() OVER (PARTITION BY ntile(2) OVER (ORDER BY a) ORDER BY a) AS r FROM t", 2),
+    ],
+)
+def test_a_rank_inside_another_window_keeps_its_cast_and_is_refused(
+    query: str, ranks: int
+) -> None:
+    """X4 (ruling 481 amendment H): each rank keeps its cast to INT when it
+    sits inside another window, and the shared lift refuses the nesting, as
+    Spark's analysis does."""
+    tree = spark_sql_module._check_windows(sg.parse_one(query, read="spark"))
+    casts = [c for c in tree.find_all(sge.Cast) if isinstance(c.this, sge.Window)]
+    assert len(casts) == ranks
+    with pytest.raises(Unsupported, match="is not supported yet"):
+        lift_spark(query, SCHEMAS)
 
 
 def test_a_rank_is_proved_under_a_row_bound_of_at_most_2_31_minus_1() -> None:

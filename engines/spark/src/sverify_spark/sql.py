@@ -390,7 +390,10 @@ def _check_windows(tree: Any) -> Any:
                     construct="WINDOW FRAME",
                 )
     for w in ints.values():
-        w.replace(sge.Cast(this=w.copy(), to=sge.DataType.build("INT")))
+        # Wrapped in place, not copied, so a rank inside another window keeps its cast.
+        cast = sge.Cast(to=sge.DataType.build("INT"))
+        w.replace(cast)
+        cast.set("this", w)
     return tree
 
 
