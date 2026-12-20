@@ -6,6 +6,7 @@ aggregates over them agree with DuckDB too, on tables with ties and NULL keys
 where the result does not depend on the order of ties."""
 
 import json
+import subprocess
 
 import ibis
 import pytest
@@ -641,3 +642,32 @@ def test_ordered_first_last_in_mutate_match_duckdb(pick, rows):
     assert canonical([tuple(r.values()) for r in got]) == canonical(
         [tuple(r.values()) for r in expected]
     )
+
+
+@pytest.mark.parametrize(
+    ("invocation", "message"),
+    [
+        ("AGGREGATION_INVOCATION_DISTINCT", "DISTINCT window aggregates are not supported"),
+        ("AGGREGATION_INVOCATION_BOGUS", "unsupported aggregate invocation"),
+    ],
+)
+@pytest.mark.parametrize("fn", ["sum", "row_number"])
+def test_a_window_function_over_distinct_values_is_refused(fn, invocation, message):
+    """#4438: the reader rebuilt a window's measure without its invocation, so
+    `SUM(DISTINCT v) OVER ()` was read as `SUM(v)` (4 on each of `[2, 2]`)."""
+    t = ibis.table({"v": "int64"}, name="t")
+    w = t.v.sum().over() if fn == "sum" else ibis.row_number().over(order_by=t.v)
+    plan = json.loads(json.dumps(to_substrait(t.select(s=w))))
+
+    def mark(node: object) -> int:
+        if isinstance(node, dict):
+            if "windowFunction" in node:
+                node["windowFunction"]["invocation"] = invocation
+                return 1
+            return sum(mark(v) for v in node.values())
+        return sum(mark(v) for v in node) if isinstance(node, list) else 0
+
+    assert mark(plan) == 1
+    with pytest.raises(subprocess.CalledProcessError) as err:
+        lean_values(json.dumps(inline_tables(plan, {"t": [(2,), (2,)]})))
+    assert message in err.value.stderr
