@@ -1077,9 +1077,12 @@ partial def constOf? (fns : List (Nat × String)) (j : Json) : J (Option Const) 
     -- column: `parseExpr` reads it (#4441, W13).
     if let (.time, .int us) := (typeKind ty, x) then
       if us < Time.tsMin || Time.tsMax < us then return none
-    -- A `TRY_CAST` the fold has no value for is read as of a column, by
-    -- `parseExpr`: NULL, or its own refusal (W35).
-    if field? c "failureBehavior" == some (.str "FAILURE_BEHAVIOR_RETURN_NULL") then
+    -- A `TRY_CAST` of a number the fold has no value for is read as of a
+    -- column, by `parseExpr`: NULL, or its own refusal (W35). Of any other
+    -- constant the fold's refusal stands: a column's cast of a timestamp is
+    -- `CAST`'s, not `TRY_CAST`'s NULL.
+    if field? c "failureBehavior" == some (.str "FAILURE_BEHAVIOR_RETURN_NULL") &&
+        (x matches .int _ | .flt _ | .code _ | .dec ..) then
       return (castConst ty x).toOption
     return some (← castConst ty x)
   if let some f := field? j "scalarFunction" then

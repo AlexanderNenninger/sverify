@@ -4,6 +4,7 @@ wraps, a `TRY_CAST` without a value is NULL, a folded negative double casts to
 an integer, and an integer outside the calendar overflows as a timestamp."""
 
 import json
+from subprocess import CalledProcessError
 from typing import cast
 
 import ibis
@@ -41,6 +42,15 @@ def test_negating_the_least_integer_of_a_casts_width_wraps():
 def test_a_try_cast_without_a_value_is_null():
     """W35: `TRY_CAST(1000 AS TINYINT)` failed to parse."""
     assert values(ibis.literal(1000).try_cast("int8")) == [(None,)]
+
+
+def test_a_try_cast_of_a_timestamp_to_an_integer_stays_refused():
+    """W35 reads only a number's `TRY_CAST` as of a column: DuckDB's
+    `TRY_CAST` of a timestamp to an integer is NULL, where a column's cast
+    is its microseconds, so the fold's refusal stands (batch #4774)."""
+    ts = ibis.literal("2023-01-01 00:00:00", "timestamp")
+    with pytest.raises(CalledProcessError):
+        values(ts.try_cast("int64"))
 
 
 def test_a_folded_negative_double_casts_to_an_integer():
