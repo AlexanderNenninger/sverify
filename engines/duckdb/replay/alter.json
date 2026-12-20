@@ -7,7 +7,6 @@
   "agree_eval_only": 39,
   "disagree_sides": {},
   "skipped_files": {"alter/add_pk/test_add_pk_concurrent_null.test": "require vector_size 512", "alter/alter_schema_set_schema_options.test": "require no_force_storage"},
-  "refreshed": {"alter/alter_type/test_alter_type.test": "2.0.1"},
   "results": [
     {"file": "alter/add_col/test_add_col.test", "line": 14, "sql": "SELECT * FROM test", "expected": "[\"1\", \"1\", \"NULL\", \"2\", \"2\", \"NULL\"]", "duckdb": "[[\"1\", \"1\", \"NULL\"], [\"2\", \"2\", \"NULL\"]]", "lean": "[[\"1\", \"1\", \"NULL\"], [\"2\", \"2\", \"NULL\"]]", "engine": "[[\"1\", \"1\", \"NULL\"], [\"2\", \"2\", \"NULL\"]]", "cls": "agree"},
     {"file": "alter/add_col/test_add_col_chain.test", "line": 26, "sql": "SELECT * FROM test", "expected": "[\"1\", \"1\", \"NULL\", \"NULL\", \"3\", \"2\", \"2\", \"NULL\", \"NULL\", \"3\", \"3\", \"3\", \"NULL\", \"NULL\", \"3\"]", "duckdb": "[[\"1\", \"1\", \"NULL\", \"NULL\", \"3\"], [\"2\", \"2\", \"NULL\", \"NULL\", \"3\"], [\"3\", \"3\", \"NULL\", \"NULL\", \"3\"]]", "lean": "[[\"1\", \"1\", \"NULL\", \"NULL\", \"3\"], [\"2\", \"2\", \"NULL\", \"NULL\", \"3\"], [\"3\", \"3\", \"NULL\", \"NULL\", \"3\"]]", "engine": "[[\"1\", \"1\", \"NULL\", \"NULL\", \"3\"], [\"2\", \"2\", \"NULL\", \"NULL\", \"3\"], [\"3\", \"3\", \"NULL\", \"NULL\", \"3\"]]", "cls": "agree"},
