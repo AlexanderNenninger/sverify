@@ -145,6 +145,13 @@ Where several ranges would do, the report shows one of them. For
   kinds by code. `sverify.odcs.read` lists such a rule in `unread`, with its
   code as `kind`. sverify-dbt leaves such a test not checked, with its code
   as `reason`. A tool can then leave the check to the data tool that runs it.
+* A postcondition is proved when it is TRUE on every output row and
+  evaluating it raises on no row the preconditions allow. Where the
+  preconditions allow `x` to be the largest BIGINT, `x + 1 > 0` is not
+  proved: `x + 1` overflows there, and the postcondition's `reason` is
+  `"may_raise"`. Bound the column in `requires`, or state the same thing
+  without the operation (`x >= 0`). Under `semantics="duckdb"`, a double's
+  overflow to ±inf is a value, as DuckDB gives it, and raises nothing.
 * Unproved postconditions raise `VerificationError`. With
   `on_unproved="check"`, sverify checks them on the output data
   (`PostconditionError`). It checks them on bound tables at call time, and
