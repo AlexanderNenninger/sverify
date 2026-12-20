@@ -1677,7 +1677,14 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                # Nothing to count on: passing would vouch for data no one read (#4646).
+                raise PreconditionError(
+                    f"no table {t} in the connection to check "
+                    + ", ".join(label(c) for c in conds)
+                    + " on: refused before the run",
+                    source=t,
+                    condition=conds[0],
+                )
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine):
                 if (n or error) and isinstance(c, _context.ClockRange):
