@@ -400,17 +400,17 @@
       "test": "unique(id)",
       "model": "ephemeral",
       "outcome": "not checked",
-      "why": "dbt runs no test on an ephemeral model",
+      "why": "a test on an ephemeral model is left to dbt",
       "dbt": "not run",
-      "design": "dbt does not run the test"
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     "schema_tests.test_schema_v2_tests.TestHooksInTests::unique_ephemeral_id.1344b5ff8f": {
       "test": "unique(id)",
       "model": "ephemeral",
       "outcome": "not checked",
-      "why": "dbt runs no test on an ephemeral model",
+      "why": "a test on an ephemeral model is left to dbt",
       "dbt": "pass",
-      "design": "dbt does not run the test"
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     "schema_tests.test_schema_v2_tests.TestLimitedSchemaTests::not_null_table_failure_limit_null_count.fae1e52dfd": {
       "test": "not_null(count)",

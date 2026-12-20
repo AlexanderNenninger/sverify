@@ -154,17 +154,17 @@
       "test": "singular test",
       "model": "ephemeral",
       "outcome": "not checked",
-      "why": "dbt runs no test on an ephemeral model",
+      "why": "a test on an ephemeral model is left to dbt",
       "dbt": "fail",
-      "design": "dbt does not run the test"
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     "basic.test_singular_tests_ephemeral.BaseSingularTestsEphemeral::passing": {
       "test": "singular test",
       "model": "ephemeral",
       "outcome": "not checked",
-      "why": "dbt runs no test on an ephemeral model",
+      "why": "a test on an ephemeral model is left to dbt",
       "dbt": "pass",
-      "design": "dbt does not run the test"
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     "column_types.test_column_types.BasePostgresColumnTypes::is_type_model__integer_number____integer_number____integer_number____float_number____float_number____numeric_number____string_not_number____string_not_number_.42875d0964": {
       "test": "is_type",

@@ -390,9 +390,9 @@
       "test": "dbt_utils.equality",
       "model": "test_equal_column_subset",
       "outcome": "not checked",
-      "why": "dbt runs no test on an ephemeral model",
+      "why": "a test on an ephemeral model is left to dbt",
       "dbt": "pass",
-      "design": "dbt does not run the test"
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     "dbt_utils_equality_test_generate_series_ref_data_generate_series_.f0af5f02d1": {
       "test": "dbt_utils.equality",

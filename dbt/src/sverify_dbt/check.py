@@ -324,11 +324,11 @@ class _Checker:
             res.notes.append(
                 "ephemeral: dbt inlines it into "
                 + (", ".join(readers) if readers else "no model")
-                + " and runs no test on it; it is checked there"
+                + "; it is checked there, and sverify-dbt leaves the tests on it to dbt"
             )
             for t in self.p.tests_on(m.unique_id):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
-                tr.skip("dbt runs no test on an ephemeral model")
+                tr.skip("a test on an ephemeral model is left to dbt")
                 res.tests.append(tr)
             return res
         if m.language != "sql":
