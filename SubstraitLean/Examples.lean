@@ -40,6 +40,7 @@ import Sverify.Core.Robust
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
+import Sverify.Analysis.Inline
 import Sverify.Engines.Rewrite
 import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
@@ -465,6 +466,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.RefinesBag.join
 #print axioms Substrait.Rel.RefinesBag.semi
 #print axioms Substrait.Rel.Refines.fetch
+-- A plan inlined at the reads of its output (#4641, T3).
+#print_axioms_of_module Sverify.Analysis.Inline
 #print axioms Substrait.Engine.Sound.of_refines
 #print axioms Substrait.Engine.contract_sound_rewrite
 #print axioms Substrait.Engine.contract_sound_runs_rewrite
