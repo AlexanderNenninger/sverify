@@ -208,12 +208,15 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
 
 
 def _index(k: sge.Expression) -> sge.Expression:
-    """A constant index as SQLGlot reads one inside brackets: less 1 (SG-16)."""
+    """An index as SQLGlot reads one inside brackets: less 1 (SG-16), folded
+    for a constant and `k + -1` otherwise, which `_bracket` adds 1 back to.
+    Kept unchanged, `list_extract(l, CAST(1 AS INT))` read the second element
+    (#4598)."""
     if isinstance(k, sge.Literal) and not k.is_string and k.this.lstrip("-").isdigit():
         return sge.Literal.number(int(k.this) - 1)
     if isinstance(k, sge.Neg) and isinstance(k.this, sge.Literal) and k.this.this.isdigit():
         return sge.Literal.number(-int(k.this.this) - 1)
-    return k
+    return sge.Add(this=k, expression=sge.Neg(this=sge.Literal.number(1)))
 
 
 def _rewrite(tree: sge.Expr) -> sge.Expr:
