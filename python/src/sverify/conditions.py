@@ -1578,11 +1578,12 @@ def show_duration(d: timedelta) -> str:
 
 @dataclass(frozen=True, eq=False)
 class Frozen:
-    """A function condition as `verify` read it (#4325): its value over the
-    input schema the plan was verified for. A later check of a report states
-    the condition that was proved, whatever the function would read by then
-    (state it captured, a module it reads), and names columns, never
-    positions. Its label is the function's."""
+    """A function or positional condition as `verify` read it (#4325,
+    #4641): its value over the table's full declared schema. A later check of
+    a report states the condition that was proved, whatever the function
+    would read by then (state it captured, a module it reads), and names
+    columns, never positions, so no pruning moves what it reads. Its label is
+    the condition's."""
 
     fn: Callable[[ir.Table], Any]
     """The function as `requires` gave it."""
@@ -1600,23 +1601,45 @@ class Frozen:
 
 def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function of the user's (`_reads_state`), and an `sv.approx` of one with
-    the function frozen, so a later check reads what `verify` proved; any
-    other condition as it is. A function that raises over the schema stays as
-    it is: verify reports it."""
+    function of the user's (`_reads_state`) or reads a column by its position
+    (`_by_position`), and an `sv.approx` of one with the function frozen, so
+    a later check reads what `verify` proved; any other condition as it is.
+    `schema` is the table's full declared one: bound before pruning, `_[2]`
+    names the column it means (#4641, F1). A function that raises over the
+    schema stays as it is: verify reports it."""
     if isinstance(cond, Approx):
         inner = freeze(cond.cond, schema, name)
         return cond if inner is cond.cond else replace(cond, cond=inner)
-    if schema is None or not _reads_state(cond):
+    if schema is None or not (_reads_state(cond) or _by_position(cond, schema)):
         return cond
     rel = ibis.table(schema, name=name)
     try:
-        expr = cond(rel)  # pyrefly: ignore[not-callable]
+        expr = resolve(cond, rel)
     except Exception:  # noqa: BLE001 - verify reports the condition's own error
         return cond
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _by_position(cond: Any, schema: ibis.Schema) -> bool:
+    """Whether the deferred `cond` reads a column by its position (`_[2]`):
+    over `schema` with its columns rotated by one it reads other columns, or
+    none. A rotation moves every position, so no positional condition reads
+    the same columns over both; a named one does."""
+    if not isinstance(cond, Deferred) or len(schema) < 2:
+        return False
+
+    def fields(names: Sequence[str]) -> list[str] | None:
+        try:
+            rel = ibis.table(ibis.schema({n: schema[n] for n in names}), name="t")
+            expr = resolve(cond, rel)
+        except Exception:  # noqa: BLE001 - verify reports the condition's own error
+            return None
+        return [f.name for f in expr.op().find(ops.Field) if isinstance(f, ops.Field)]
+
+    names = list(schema)
+    return fields(names) != fields(names[1:] + names[:1])
 
 
 def _reads_state(cond: Any) -> bool:
