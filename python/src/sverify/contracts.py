@@ -3657,11 +3657,16 @@ class ContractedTransform:
         typed = prov is None and any(not t.nullable for t in value.schema().values())
         if not needed and not typed:
             return out
+        # Proved under the producer's observation: what it ignores of its
+        # output (doubles within a tolerance, say) is no more than the
+        # producer guarantees, so a requirement resting on it is not proved
+        # by the link (#4623).
+        seen = _observation.split(prov.transform.ensures)[0] if prov is not None else None
         try:
             report = self._verify(
                 inner.body,
                 inner.assumptions,
-                needed,
+                needed if seen is None else [seen, *needed],
                 f"link {param}",
                 counterexamples=counterexamples,
             )
