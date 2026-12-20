@@ -10,6 +10,5 @@
   counts from the end again: `"hello".substr(-10, 3)` is `"ell"`.
 - A slice bound that is a NULL constant is omitted. A slice start from a
   column is refused, since Ibis on DuckDB reads a NULL start as 0.
-- Refused: `contains(NULL)` of an array (NULL on DuckDB), a cast of an array
-  to integer elements that may not hold its elements (`array<int8>` from
-  `array<int64>`), and `join(how="cross")` with predicates.
+- Refused: `contains(NULL)` of an array (NULL on DuckDB) and
+  `join(how="cross")` with predicates.

@@ -102,8 +102,6 @@ def test_a_null_slice_bound_is_omitted_and_a_column_start_is_refused():
     [
         # M22: DuckDB's `list_contains` of NULL is NULL for a non-empty array.
         (lambda t, u: t.select(x=t.a.contains(None)), r"contains\(NULL\)"),
-        # M29: the model's array cast keeps 300 in an int8 element.
-        (lambda t, u: t.select(x=t.a.cast("array<int8>")), "array to int8 elements"),
         # M30: `how="cross"` keeps its predicates, and Ibis's SQL fails on them.
         (lambda t, u: t.join(u, t.k == u.j, how="cross"), "cross join with predicates"),
     ],

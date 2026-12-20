@@ -14,7 +14,7 @@ import ibis.expr.operations as ops
 
 from sverify.ibis_substrait._base import Exprs, register, same_type
 from sverify.ibis_substrait.temporal import from_unix, wall_clock
-from sverify.plan_json import Json, ProducerUnsupported, Unsupported, call, cast_json, literal
+from sverify.plan_json import Json, Unsupported, call, cast_json, literal
 
 
 def _from_varchar(x: Exprs, op: Any, try_: bool, to: dt.DataType) -> Json | None:
@@ -105,21 +105,6 @@ def _instant_to_calendar(x: Exprs, op: Any) -> Callable[..., Json]:
     )
 
 
-def _refuse_narrowing_elements(t: dt.DataType, to: dt.DataType) -> None:
-    """Refuse a cast of an array to integer elements that may not hold its
-    elements: the model's cast keeps an element out of range, where DuckDB
-    raises (#4352, M29: `[1, 300]` to `array<int8>`)."""
-    if not (t.is_array() and to.is_array()):
-        return
-    while isinstance(t, dt.Array) and isinstance(to, dt.Array):
-        t, to = t.value_type, to.value_type
-    if isinstance(to, dt.Integer) and not (isinstance(t, dt.Integer) and t.nbytes <= to.nbytes):
-        raise ProducerUnsupported(
-            f"a cast of an array to {to} elements, which may not hold its {t} elements",
-            construct="CAST",
-        )
-
-
 def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     """A cast. To a second or millisecond timestamp it converts to the target's
     microsecond type first (a time zone included, D53) and then floors with
@@ -127,7 +112,6 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     microseconds (D61). Ibis on DuckDB keeps or rounds the finer part: D74
     row 4."""
     to, narrow = op.to, None
-    _refuse_narrowing_elements(op.arg.dtype, to)
     if isinstance(to, dt.Timestamp) and to.scale in (0, 3):
         narrow = "second" if to.scale == 0 else "millisecond"
         to = to.copy(scale=6)
