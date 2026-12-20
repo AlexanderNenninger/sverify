@@ -2338,14 +2338,18 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if typeHasStruct (← field c "type") then
       throw "casts of structs are not supported: sverify cannot build a struct value yet; cast its fields"
     -- A list casts element by element (#1919): `transform(l, x -> CAST(x AS t))`.
+    -- Also where the kinds agree: `array<int64>` to `array<int8>` is `.list .int` on
+    -- both sides, and each element narrows as the scalar cast does (#4382). Only
+    -- an element cast that changes nothing keeps the list.
     if let .list ek := k then
-      if target != k then
-        if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
-          let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
-            ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
-          let body ← parseExpr fns (ek :: cols) (64 :: bits)
-            (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
-          return .hof .transform e body
+      if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
+        let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
+          ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
+        let body ← parseExpr fns (ek :: cols) (64 :: bits)
+          (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
+        return match body with
+          | .field 0 => e
+          | _ => .hof .transform e body
     -- A struct casts field by field, which needs a struct the core cannot build
     -- (ruling 186: refused by design for 1.0, D66 reserved).
     if k matches .struct _ then
