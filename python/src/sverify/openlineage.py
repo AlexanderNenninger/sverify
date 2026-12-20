@@ -1246,13 +1246,16 @@ class Events:
 
         # Each job's latest COMPLETE run owns the datasets; an older run's
         # statements, and a newer run that only started or failed, own none.
+        # With its place in the events: what is known of its inputs then.
         latest = {}
-        for e in self.events:
+        for i, e in enumerate(self.events):
             if e.get("eventType") == "COMPLETE" and (e.get("inputs") or e.get("outputs")):
                 job = e.get("job") or {}
-                latest[(job.get("namespace"), job.get("name"))] = e
+                latest[(job.get("namespace"), job.get("name"))] = i
         owners = {
-            key(e.get("job") or {}, (e.get("run") or {}).get("runId")): e for e in latest.values()
+            key(e.get("job") or {}, (e.get("run") or {}).get("runId")): (i, e)
+            for i in latest.values()
+            for e in [self.events[i]]
         }
         found: list[Query] = []
         seen = set()
@@ -1264,11 +1267,12 @@ class Events:
                 continue
             run = (e.get("run") or {}).get("runId")
             parent = ((e.get("run") or {}).get("facets") or {}).get("parent") or {}
-            owner = owners.get(key(job, run)) or owners.get(
+            owned = owners.get(key(job, run)) or owners.get(
                 key(parent.get("job") or {}, (parent.get("run") or {}).get("runId"))
             )
-            if owner is None or (key(job, run), sql) in seen:
+            if owned is None or (key(job, run), sql) in seen:
                 continue
+            at, owner = owned
             seen.add((key(job, run), sql))
             dialect = facet.get("dialect")
             ins = owner.get("inputs") or []
@@ -1278,11 +1282,7 @@ class Events:
             if read is None:
                 continue
             select, names = read
-            inputs = [
-                self.dataset(d["namespace"], d["name"])
-                for d in ins
-                if any(_reads(n, d["name"]) for n in names)
-            ]
+            inputs = [self._read_at(at, d) for d in ins if any(_reads(n, d["name"]) for n in names)]
             if not inputs:
                 continue
             outs = owner.get("outputs") or []
@@ -1300,6 +1300,17 @@ class Events:
             )
         return found
 
+    def _read_at(self, at: int, d: Mapping[str, Any]) -> Upstream:
+        """The input `d` of the run whose event is `at` (#4269): what `dataset`
+        says of it from the events up to that one, with the schema the run
+        itself declares for it, where it declares one. A query is verified
+        against the schema its own run read, never a later run's."""
+        up = _upstream(self.events[: at + 1], d["namespace"], d["name"])
+        own = (d.get("facets") or {}).get("schema")
+        if own is not None:
+            up.fields = list(own.get("fields") or [])
+        return up
+
     def dataset(self, dataset: Any, name: str | None = None) -> Upstream:
         """What the events say of a dataset: the last COMPLETE run that
         wrote it, and every check any run made of it.
@@ -1313,43 +1324,48 @@ class Events:
             An `Upstream`; empty where no event names the dataset.
         """
         ns, nm = (dataset, name) if name is not None else dataset_id(dataset)
-        up = Upstream(ns, nm)
-        for e in self.events:
-            job = e.get("job") or {}
-            job_name = f"{job.get('namespace')}/{job.get('name')}"
-            producer = str(e.get("producer", ""))
-            for kind in ("inputs", "outputs"):
-                for d in e.get(kind) or []:
-                    if d.get("namespace") != ns or d.get("name") != nm:
-                        continue
-                    facets = d.get("facets") or {}
-                    for facet in (facets, d.get("inputFacets") or {}):
-                        dq = facet.get("dataQualityAssertions") or {}
-                        for a in dq.get("assertions") or []:
-                            up._assertions.append(
-                                Assertion(
-                                    str(a.get("assertion")),
-                                    bool(a.get("success")),
-                                    a.get("column"),
-                                    producer,
-                                    job_name,
-                                )
+        return _upstream(self.events, ns, nm)
+
+
+def _upstream(events: Sequence[Mapping[str, Any]], ns: Any, nm: str) -> Upstream:
+    """`Events.dataset` over `events`."""
+    up = Upstream(ns, nm)
+    for e in events:
+        job = e.get("job") or {}
+        job_name = f"{job.get('namespace')}/{job.get('name')}"
+        producer = str(e.get("producer", ""))
+        for kind in ("inputs", "outputs"):
+            for d in e.get(kind) or []:
+                if d.get("namespace") != ns or d.get("name") != nm:
+                    continue
+                facets = d.get("facets") or {}
+                for facet in (facets, d.get("inputFacets") or {}):
+                    dq = facet.get("dataQualityAssertions") or {}
+                    for a in dq.get("assertions") or []:
+                        up._assertions.append(
+                            Assertion(
+                                str(a.get("assertion")),
+                                bool(a.get("success")),
+                                a.get("column"),
+                                producer,
+                                job_name,
                             )
-                    if kind != "outputs" or e.get("eventType") != "COMPLETE":
-                        if "schema" in facets and not up.fields:
-                            up.fields = list(facets["schema"].get("fields") or [])
-                        continue
-                    if "schema" in facets:
+                        )
+                if kind != "outputs" or e.get("eventType") != "COMPLETE":
+                    if "schema" in facets and not up.fields:
                         up.fields = list(facets["schema"].get("fields") or [])
-                    if "version" in facets:
-                        up.version = facets["version"].get("datasetVersion")
-                    up.producer = {
-                        "job": job_name,
-                        "run": str((e.get("run") or {}).get("runId", "")),
-                        "producer": producer,
-                    }
-                    up.contract = facets.get(_FACET)
-        return up
+                    continue
+                if "schema" in facets:
+                    up.fields = list(facets["schema"].get("fields") or [])
+                if "version" in facets:
+                    up.version = facets["version"].get("datasetVersion")
+                up.producer = {
+                    "job": job_name,
+                    "run": str((e.get("run") or {}).get("runId", "")),
+                    "producer": producer,
+                }
+                up.contract = facets.get(_FACET)
+    return up
 
 
 def read(

@@ -116,3 +116,16 @@ def test_a_binary_constant_is_refused_by_design(build):
     t = ibis.table({"id": "int64", "x": "binary"}, name="t")
     with pytest.raises(Exception, match="encode it as text at the source"):
         sv.verify(build(t))
+
+
+def test_a_function_condition_keeps_every_column():
+    """#4352, M10: a function's label names no column, and it may read one
+    by position, so no column is left out of the plans: `u[2]` is `b`, and
+    `a // c` still needs `c != 0`."""
+    t = ibis.table({"a": "int64", "s": "struct<x: int64>", "b": "int64", "c": "int64"}, name="t")
+
+    def b_nonzero(u):
+        return u[2] != 0
+
+    report = sv.verify(t.select(y=t.a // t.c), requires={"t": [b_nonzero]}, on_inferred="ignore")
+    assert "(_['c'] != 0)" in str(report.suggested_requires["t"])
