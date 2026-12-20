@@ -1257,12 +1257,10 @@ class Report:
         # in `Statements.lean`, #4641), and a native or re-checked route
         # checked the plan as written (N3).
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql")
-        # A dialect that refuses the rewrite gets the plan as written
-        # (`_with_plan`); the checker wrote both with their sorts stated.
-        taken, sql = self._with_plan(
-            plan, "to_sql", lambda p: (p, self._write(p, d, finite, stated=True))
-        )
-        reads = self._rewrite_reads() if taken != written_plan(internal) else []
+        # The checker wrote the plan with its sorts stated. A dialect that
+        # refuses the rewrite refuses this call: it asked for the rewrite.
+        sql = self._write(plan, d, finite, stated=True)
+        reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
         # The rewrite is right only on data that meets these, which nothing
