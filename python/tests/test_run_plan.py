@@ -397,3 +397,18 @@ def test_the_rewrites_round_trip_through_the_json():
         "runs": {"duckdb": "optimize"},
     }
     assert sv.Report.from_json(doc).rewrites == report.rewrites
+
+
+def test_a_transform_proves_again_under_other_rules(rules):
+    """#4646: the transform's proof cache keys on the rewrite rules, so turning
+    them on gives the rewrite a fresh `verify` gives, not the plan as written."""
+
+    @sv.transform(requires=KEY)
+    def distinct(t):
+        return t.distinct()
+
+    rules()
+    distinct(T)
+    rules(DISTINCT)
+    distinct(T)
+    assert [r._run_plan is not None for r in distinct._cache.values()] == [False, True]

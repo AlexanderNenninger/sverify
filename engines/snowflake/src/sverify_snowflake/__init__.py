@@ -182,6 +182,10 @@ _FIRED = re.compile(
 
 
 def _fired_check(error: BaseException) -> str | None:
+    # Only an error Snowflake's own packages raise (the connector's, Snowpark's):
+    # another engine's error may quote the same text (#4278).
+    if not any(c.__module__.partition(".")[0] == "snowflake" for c in type(error).__mro__):
+        return None
     m = _FIRED.match(str(error))
     return m["message"] if m else None
 
