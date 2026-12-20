@@ -570,16 +570,19 @@ class ArrivesWithin(TableCondition):
 
 
 def arrives_within(col: str, within: Duration) -> ArrivesWithin:
-    """A bound on lateness: every row a batch inserts or deletes has `col` at
-    most this far behind the largest `col` seen before the batch.
+    """A bound on lateness: every row a batch inserts has `col` at most this
+    far behind the largest `col` seen before the batch.
 
     Only for `requires` on a source. The first refresh checks that `col` has
     no NULLs, and every later batch is checked against the watermark, the
-    largest `col` seen minus the lateness: a row before it, or a NULL, breaks
-    the precondition and the batch is rejected (`PreconditionError`), so
-    nothing is applied. An incremental node that aggregates by a time bucket
-    of `col` (`ts.truncate("h")`, `ts.bucket(...)`) then drops the buckets
-    that end at or before the watermark from its state, since no admissible
+    largest `col` seen minus the lateness. An inserted row before it, or a
+    NULL, breaks the precondition and the batch is rejected
+    (`PreconditionError`), so nothing is applied. A deleted row before it is
+    an expiry, the source's own retention, where it lies in a final bucket of
+    every view that drops buckets of `col`; one in a bucket still open rejects
+    the batch. An incremental node that aggregates by a time bucket of `col`
+    (`ts.truncate("h")`, `ts.bucket(...)`) then drops the buckets that end at
+    or before the watermark from its state, since no admissible
     batch changes them (`Retention.final_unchanged` in
     `analysis/Sverify/Analysis/Retention.lean`), and keeps at most
     `⌈lateness / width⌉ + 1` buckets (`Retention.open_buckets_le`).
