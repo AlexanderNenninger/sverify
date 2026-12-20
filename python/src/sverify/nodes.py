@@ -1724,23 +1724,7 @@ def _routes(
             needed = getattr(n.sink, "reproducible", PLAN_BOUND)
         warns = not unverified and _warns(n)
         if (unverified or warns) and not routes.verified(report):
-            if needed is not None:
-                problems, _ = routes.reproducibility(report, e, needed)
-                if problems:
-                    hint = "" if report.deterministic else f"; {routes.ties_fix(report)}"
-                    raise routes.RouteError(
-                        routes.Route(
-                            e,
-                            None,
-                            report.semantics,
-                            f"{name}: a rerun must give the same result: "
-                            + "; ".join(problems)
-                            + hint,
-                            report.deterministic,
-                            cls="refused",
-                            reproducible=needed,
-                        )
-                    )
+            routes.refuse_unreproducible(report, e, needed, f"{name}: ")
             chosen = routes.unverified(report, engine)
             why = " (on_unproved='warn')" if warns else ""
             warnings.warn(
@@ -1892,7 +1876,7 @@ def derive(transform: ContractedTransform, args: Sequence[Any], kwargs: dict[str
                     f"{transform.name} reads two tables named {leaf.name!r}: "
                     "give one of the sources or sinks another name (name=...)"
                 )
-    expr = transform._build(lifted_args, lifted_kwargs, node=True)
+    expr, _ = transform._build(lifted_args, lifted_kwargs, node=True)
     return _Derived(transform, expr, inputs)
 
 
