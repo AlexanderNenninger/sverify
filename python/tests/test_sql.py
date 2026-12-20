@@ -214,7 +214,7 @@ def lean_and_duckdb(plan: dict, tables: dict[str, pa.Table]) -> tuple[list[tuple
 @needs_fixtures
 def test_fixture_lists_are_complete():
     assert {"filter_project", "virtual_left_join", "union_fetch", "df_window"} <= set(ACCEPTED)
-    assert set(REFUSED) == {"bad_field_ref", "option_overflow_saturate"}
+    assert set(REFUSED) == {"bad_field_ref"}
 
 
 @pytest.mark.parametrize("name", REFUSED)
@@ -229,7 +229,14 @@ def test_virtual_fixtures_match_the_golden_rows(name):
     agree(plan, duckdb_rows(json.dumps(plan)), parse_rows(golden(name)))
 
 
-@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n))])
+#: Accepted fixtures the SQL writer doesn't read: a window function nested in a
+#: projection's expression (its snapshot pins the refusal).
+#: `test_lean_written_fixtures_give_the_same_sql_results` runs them through the
+#: plan `substrait-check --write` makes.
+UNREAD = {"option_overflow_saturate"}
+
+
+@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n)) and n not in UNREAD])
 @settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(data=st.data())
 def test_fixtures_agree_on_random_tables(name, data):
