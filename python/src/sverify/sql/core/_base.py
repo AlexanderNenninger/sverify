@@ -1191,10 +1191,11 @@ class Dialect:
     def row_number(self, over: str) -> str:
         return f"ROW_NUMBER() {over}"
 
-    def range_time_key(self, x: str) -> str | None:
-        """The ORDER BY key of a RANGE frame with offsets over the timestamp
-        `x`, as microseconds, for a dialect that takes such an offset as a
-        number; None orders by `x` with `interval_lit` offsets."""
+    def range_key(self, x: str, kind: Kind) -> str | None:
+        """The ORDER BY key of a RANGE frame with offsets over `x` of `kind`,
+        for a dialect whose own bound arithmetic differs from the plan's: an
+        integer, rewritten to `int` order, or a timestamp's microseconds,
+        which takes the `int` offset. None orders by `x` itself."""
         return None
 
     def over_frame(self, partition: Sequence[str], order: Sequence[str], frame: str) -> str:
@@ -6150,8 +6151,10 @@ class _Writer:
             if self.tie_free is False and len(peers) != 1:
                 raise WriterUnsupported("RANGE frames with offsets need one sort key")
             k = sort[0]
-            if ks[k.col] == "time" and (us := d.range_time_key(col(k.col))) is not None:
-                order = [d.sort_key(us, k.desc, k.nulls_first, "int")]
+            if (kind := ks[k.col]) in ("int", "time") and (
+                key := d.range_key(col(k.col), kind)
+            ) is not None:
+                order = [d.sort_key(key, k.desc, k.nulls_first, "int")]
 
         def bound(b: tuple[str, int], lower: bool) -> str:
             side, k = b
