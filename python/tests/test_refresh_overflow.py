@@ -14,8 +14,8 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import make_orders, paid
 from sverify import _exact_sum
-from sverify.incremental import _raising
 from sverify.conditions import PreconditionError
+from sverify.incremental import _raising
 from sverify.io import DeltaSink, from_frame
 
 
