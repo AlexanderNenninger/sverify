@@ -5,6 +5,7 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 """
 
+from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 
 try:
@@ -31,3 +32,13 @@ PLUGIN_API = 18
 #: negative for a change that deletes them (`sverify._weighted`): part of the
 #: plugin interface (`sverify.profiles.WEIGHT`).
 WEIGHT = "__weight"
+
+
+def fresh(base: str, taken: Iterable[str]) -> str:
+    """`base`, or `base` with a number added: a name for a temporary column that
+    none of `taken`, the user's columns beside it, has (#4322)."""
+    names = set(taken)
+    name, i = base, 1
+    while name in names:
+        name, i = f"{base}_{i}", i + 1
+    return name

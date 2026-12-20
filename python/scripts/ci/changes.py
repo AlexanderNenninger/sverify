@@ -326,7 +326,7 @@ def pull_request(
     )
     out["code"] = code
     if not code:
-        out["ledger"] = any(area_of(f, "ledger") for f in files)
+        out["ledger"] = any(area_of(f, "ledger") or area_of(f, "docs") for f in files)
     batch = head_ref.startswith("batch/") or base_ref.startswith("release/")
     out["batch"] = batch
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}

@@ -44,7 +44,8 @@ portable semantics and the other engines work as before.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
-each row's copies in the column `WEIGHT`, and a merge plan reads the two
+each row's copies in the column `WEIGHT`, `fresh` names a temporary column
+apart from a table's own, and a merge plan reads the two
 tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
 `RANGE_GUARD` are the messages of the guards an engine lists
 (`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
@@ -68,7 +69,7 @@ from importlib.metadata import (
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
     MIN_MOD_GUARD,
@@ -96,6 +97,7 @@ __all__ = [
     "PLUGIN_API",
     "RANGE_GUARD",
     "WEIGHT",
+    "fresh",
     "Profile",
     "ProfilePlugin",
     "Runtime",

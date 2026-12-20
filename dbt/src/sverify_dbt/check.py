@@ -324,11 +324,11 @@ class _Checker:
             res.notes.append(
                 "ephemeral: dbt inlines it into "
                 + (", ".join(readers) if readers else "no model")
-                + " and runs no test on it; it is checked there"
+                + "; it is checked there, and sverify-dbt leaves the tests on it to dbt"
             )
             for t in self.p.tests_on(m.unique_id):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
-                tr.skip("dbt runs no test on an ephemeral model")
+                tr.skip("a test on an ephemeral model is left to dbt")
                 res.tests.append(tr)
             return res
         if m.language != "sql":
@@ -962,11 +962,13 @@ def _needed(report: Any, checker: _Checker, m: Relation) -> list[NeededTest]:
     out = []
     for n in report.needs:
         issue = n.issue
+        # A test on the table, not on the column, unless it is a range or not-null (Q74).
+        column, test = mapping.needed_test(n)
         out.append(
             NeededTest(
                 on=_user_table(n.table, checker),
-                column=n.column,
-                test=mapping.dbt_test(n.column, n.op, n.value, n.sql),
+                column=column,
+                test=test,
                 why=(f"{issue.kind} in `{issue.shown or issue.expr}` otherwise" if issue else None),
                 condition=n.sql,
             )
