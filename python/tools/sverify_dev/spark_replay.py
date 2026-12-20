@@ -106,6 +106,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
+    ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 

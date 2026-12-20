@@ -205,6 +205,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _check_using(tree, schemas)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
+    _check_rejected(tree)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
         for name, schema in schemas.items()
@@ -763,6 +764,40 @@ def _unread_call(s: Surface, f: sge.Anonymous) -> SqlUnsupported | None:
             sql=_shown(f),
         )
     return None
+
+
+def _check_rejected(tree: Any) -> None:
+    """Refuse text DuckDB and Spark both reject, which `qualify` would read
+    (#4667): a WITH that defines a name twice (DuplicateCTE,
+    DUPLICATED_CTE_NAMES), and an integer ORDER BY key that names no output
+    column, such as `ORDER BY 0` (ORDER_BY_POS_OUT_OF_RANGE)."""
+    for with_ in tree.find_all(sge.With):
+        names = [_normalized(c.alias) for c in with_.expressions]
+        twice = next((n for n in names if names.count(n) > 1), None)
+        if twice is not None:
+            raise SqlUnsupported(
+                f"the WITH defines {twice} twice, which the engines reject",
+                hint="give each CTE its own name",
+                construct="WITH",
+            )
+    for order in tree.find_all(sge.Order):
+        query = order.parent
+        if not isinstance(query, sge.Select) or query.is_star:
+            continue
+        n = len(query.expressions)
+        for o in order.expressions:
+            key = o.this
+            neg = isinstance(key, sge.Neg)
+            lit = key.this if neg else key
+            if isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit():
+                pos = -int(lit.this) if neg else int(lit.this)
+                if not 1 <= pos <= n:
+                    raise SqlUnsupported(
+                        f"ORDER BY {pos} names no output column, which the engines reject: "
+                        f"a position is from 1 to {n}",
+                        hint="order by a column, or by its position in the select list",
+                        construct="ORDER BY",
+                    )
 
 
 def _check_export_state(tree: Any) -> None:

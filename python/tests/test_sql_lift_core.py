@@ -1017,3 +1017,29 @@ def test_order_by_a_name_binds_as_duckdb_binds_it(query):
     con.register("t", data["t"])
     want = con.execute(query).fetchall()
     assert [tuple(r.values()) for r in got.to_pylist()] == want
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("WITH c AS (SELECT 1 AS x), c AS (SELECT 2 AS x) SELECT * FROM c", "defines c twice"),
+        ("SELECT id FROM orders ORDER BY 0", "ORDER BY 0 names no output column"),
+        ("SELECT id FROM orders ORDER BY -1", "ORDER BY -1 names no output column"),
+        ("SELECT id FROM orders ORDER BY 2", "ORDER BY 2 names no output column"),
+    ],
+)
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+def test_text_the_engines_reject_is_refused(query: str, says: str, dialect: str) -> None:
+    """#4667: DuckDB rejects these (and Spark: DUPLICATED_CTE_NAMES,
+    ORDER_BY_POS_OUT_OF_RANGE), where `qualify` would read them."""
+    with pytest.raises(duckdb.Error):
+        duckdb.connect().execute("CREATE TABLE orders (id BIGINT); " + query).fetchall()
+    with pytest.raises(sv.errors.UnsupportedError, match=says) as e:
+        sv.sql(query, dialect=dialect, tables={"orders": ibis.table({"id": "int64"}, "orders")})
+    assert "which the engines reject" in str(e.value)
+
+
+def test_an_ordinal_in_range_or_over_a_star_still_reads() -> None:
+    orders = ibis.table({"id": "int64", "n": "int64"}, "orders")
+    for query in ("SELECT id, n FROM orders ORDER BY 2", "SELECT * FROM orders ORDER BY 2"):
+        sv.sql(query, dialect="duckdb", tables={"orders": orders})
