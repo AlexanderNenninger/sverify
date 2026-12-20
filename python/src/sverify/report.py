@@ -3970,7 +3970,7 @@ InputCheck = tuple[int, str, int]
 def requires_checks(contract: Mapping[str, Any]) -> list[InputCheck]:
     """The checks of `contract`'s `requires` plans, one per plan, each read
     from the table its plan reads, with one column (`condition_query`)."""
-    from sverify.engines.plan import read_tables
+    from sverify.engine import read_tables
 
     return [(i, read_tables(p)[0], 1) for i, p in enumerate(contract.get("requires") or ())]
 
