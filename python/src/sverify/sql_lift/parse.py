@@ -469,20 +469,23 @@ def _check_rules(s: Surface, tree: sge.Expr) -> None:
 
 
 def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
-    """Refuse inputs whose names differ only in case, and a name that matches
+    """Refuse inputs and CTEs whose names differ only in case, and a name that matches
     an input's table or column, a CTE or an alias only in another case: the
     engine resolves names by their exact case (`Surface.case_sensitive`),
     SQLGlot without it."""
-    # Within one table, or among the tables, names that differ only in case
-    # are refused. Across tables they are read where the reference says which
-    # table's: qualified, by the exact name that table has.
-    for names in (list(schemas), *(list(schema) for schema in schemas.values())):
+    # Within one table, or among the tables and CTEs, names that differ only
+    # in case are refused: of a CTE `T` beside a table `t`, the engine reads
+    # `t` as the table and the lift as the CTE (#4351, L34). Across tables,
+    # columns are read where the reference says which table's: qualified, by
+    # the exact name that table has.
+    relations = [*schemas, *(c.alias for c in tree.find_all(sge.CTE))]
+    for names in (relations, *(list(schema) for schema in schemas.values())):
         seen: dict[str, str] = {}
-        for name in sorted(names):
+        for name in sorted(set(names)):
             if (other := seen.setdefault(name.lower(), name)) != name:
                 raise Unsupported(
-                    f"the inputs' names {other} and {name} differ only in case, which "
-                    f"SQLGlot does not tell apart and {s.title} does here: rename one",
+                    f"the names {other} and {name} differ only in case, which SQLGlot "
+                    f"does not tell apart and {s.title} does here: rename one",
                     construct="NAME RESOLUTION",
                 )
     inputs = set(schemas) | {c for schema in schemas.values() for c in schema}
