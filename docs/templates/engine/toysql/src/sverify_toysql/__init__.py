@@ -15,6 +15,7 @@ verified plan is written as another dialect's SQL.
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,8 @@ import sqlglot.expressions as exp
 from sqlglot.dialects.duckdb import DuckDB
 from sverify import profiles
 from sverify.errors import UnsupportedError
-from sverify.profiles import PLUGIN_API, Lifted, Profile, ProfilePlugin, SQLFrontEnd
+from sverify.profiles import PLUGIN_API, Lifted, ProfilePlugin, SQLFrontEnd
+from sverify_duckdb import PLUGIN as DUCKDB
 from sverify_duckdb import DuckDBRuntime
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
@@ -85,7 +87,11 @@ class ToysqlRuntime(DuckDBRuntime):
 PLUGIN = ProfilePlugin(
     "toysql",
     title="Toy SQL",
-    profile=Profile(
+    # DuckDB's profile, so its settings and refusals hold here too: Toy SQL
+    # runs on DuckDB (#4277). Only the checker, the version and the
+    # translation are Toy SQL's own.
+    profile=replace(
+        DUCKDB.profile,
         checker=CHECKER,
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",

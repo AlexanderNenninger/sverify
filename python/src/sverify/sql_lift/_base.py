@@ -116,6 +116,11 @@ if TYPE_CHECKING:
     from sverify.sql_lift.surface import Profile, Surface
 
 
+def _is_all(node: sge.Expression) -> bool:
+    """DuckDB's `ALL` as a sort key: `ORDER BY ALL`."""
+    return isinstance(node, sge.Var) and node.name.upper() == "ALL"
+
+
 class _Lift:
     """Lifts one query with one profile of one surface, inside one `compiling`
     and one `reading` block."""
@@ -209,20 +214,19 @@ class _Lift:
 
         group = node.args.get("group")
         parts = [*node.expressions, node.args.get("having"), node.args.get("order")]
-        aggs = _aggregates(parts)
+        aggs: list[sge.Expression] = _aggregates(parts)
         groupings = _groupings(node, parts)
         bound: Bound = Bound()
+        if group is None and not aggs and node.args.get("having") is not None:
+            # DuckDB reads HAVING alone as one group of every row: one row,
+            # also for no rows. A `count(*)` no output reads makes the
+            # aggregate (#4351, L54).
+            aggs = [sge.Count(this=sge.Star())]
         if group is not None or aggs:
             rel, scope, bound = self.aggregate(rel, scope, group, aggs, groupings, node.expressions)
             if (having := node.args.get("having")) is not None:
                 cond = self.condition(having.this, scope, bound)
                 rel = {"filter": {"input": rel, "condition": cond}}
-        elif node.args.get("having") is not None:
-            raise SqlUnsupported(
-                "HAVING without GROUP BY or an aggregate",
-                hint="add a GROUP BY, or an aggregate to the SELECT",
-                construct="HAVING",
-            )
         if wins := _windows([*node.expressions, node.args.get("order")]):
             rel, scope, bound = self.windows(rel, scope, bound, wins)
         if explodes := _explodes(node.expressions):
@@ -263,17 +267,14 @@ class _Lift:
             if n:
                 aliased.setdefault(sge.column(n), e)
         if (order := node.args.get("order")) is not None:
-            for o in order.expressions:
-                written = o.this.meta.get("written", False)
-                i = self.output_index(o.this, by_name if written else names, node.expressions)
+            for i, o in self.sort_keys(order, node, names, by_name):
                 if i is None:
                     if distinct is not None:
-                        raise Unsupported(
-                            f"ORDER BY {_shown(o.this)} of a SELECT DISTINCT must be an "
-                            "output column",
-                            construct="SELECT DISTINCT",
-                        )
-                    extra_keys.append(self.expr(o.this, scope, aliased))
+                        # Computed after the DISTINCT, from its output columns.
+                        e = self.distinct_key(o.this, node, outs, by_name)
+                    else:
+                        e = self.expr(o.this, scope, aliased)
+                    extra_keys.append(e)
                     i = len(outs) + len(extra_keys) - 1
                 self.ordered_by((outs + extra_keys)[i].type, o)
                 desc = bool(o.args.get("desc"))
@@ -281,9 +282,13 @@ class _Lift:
                 direction = f"SORT_DIRECTION_{'DESC' if desc else 'ASC'}_NULLS_{nulls}"
                 keys.append({"expr": field_ref(i), "direction": direction})
         width = len(scope) + len(shared)
-        rel = select(rel, width, [e.json for e in outs + extra_keys])
         if distinct is not None:
-            rel = distinct_rel(rel, len(outs))
+            rel = distinct_rel(select(rel, width, [e.json for e in outs]), len(outs))
+            if extra_keys:
+                kept = [field_ref(j) for j in range(len(outs))]
+                rel = select(rel, len(outs), kept + [e.json for e in extra_keys])
+        else:
+            rel = select(rel, width, [e.json for e in outs + extra_keys])
         if keys:
             rel = {"sort": {"input": rel, "sorts": keys}}
         rel = self.fetch(rel, node)
@@ -447,6 +452,53 @@ class _Lift:
         value = e.value if e.constant else _NO_VALUE
         return self.to(E(e.json, e.type, value), dt.timestamp(scale=6))
 
+    def sort_keys(
+        self, order: sge.Order, node: sge.Select, names: list[str], by_name: list[str]
+    ) -> list[tuple[int | None, sge.Ordered]]:
+        """Each sort key of `order` with the output column it names, or None
+        for an expression. DuckDB's `ORDER BY ALL` is every output column,
+        left to right, in its direction (#4351, L67)."""
+        keys = order.expressions
+        if any(_is_all(o.this) for o in keys):
+            if len(keys) != 1:
+                raise SqlUnsupported(
+                    "ORDER BY ALL beside other sort keys", construct="ORDER BY ALL"
+                )
+            return [(i, keys[0]) for i in range(len(names))]
+        out: list[tuple[int | None, sge.Ordered]] = []
+        for o in keys:
+            written = o.this.meta.get("written", False)
+            out.append(
+                (self.output_index(o.this, by_name if written else names, node.expressions), o)
+            )
+        return out
+
+    def distinct_key(
+        self, key: sge.Expression, node: sge.Select, outs: list[E], by_name: list[str]
+    ) -> E:
+        """A sort key of a SELECT DISTINCT that is no output column, over the
+        output columns: DuckDB sorts the distinct rows, so the key may read
+        only them (`ORDER BY a + 1` of `SELECT DISTINCT a`, #4351, L66)."""
+        exprs = [e.unalias() for e in node.expressions]
+        refs = [f"__out{j}" for j in range(len(outs))]
+
+        def output(n: sge.Expression) -> sge.Expression:
+            if n in exprs:
+                return sge.column(refs[exprs.index(n)])
+            if isinstance(n, sge.Column) and not n.table and n.name in by_name and n.name:
+                return sge.column(refs[by_name.index(n.name)])
+            return n
+
+        written = key.transform(output)
+        if any(c.name not in refs or c.table for c in written.find_all(sge.Column)):
+            raise Unsupported(
+                f"ORDER BY {_shown(key)} of a SELECT DISTINCT must be computed from the "
+                "output columns",
+                construct="SELECT DISTINCT",
+            )
+        over = [Column(None, r, e.type) for r, e in zip(refs, outs, strict=True)]
+        return self.expr(written, over, Bound())
+
     def output_index(
         self, key: sge.Expression, names: list[str], outs: list[sge.Expression]
     ) -> int | None:
@@ -474,7 +526,14 @@ class _Lift:
                     hint="write a row count: LIMIT n",
                     construct="LIMIT",
                 )
-            body["countExpr"] = literal(_count(limit.expression, "LIMIT"), dt.int64)
+            if isinstance(limit, sge.Fetch):
+                # `FETCH FIRST n ROWS ONLY` keeps its count in `count`, and
+                # `FETCH FIRST ROW ONLY` has none: one row (#4351, L52).
+                count = limit.args.get("count")
+                n = 1 if count is None else _count(count, "FETCH")
+            else:
+                n = _count(limit.expression, "LIMIT")
+            body["countExpr"] = literal(n, dt.int64)
         return {"fetch": body}
 
     def from_(self, node: sge.Select) -> tuple[Json, list[Column]]:
