@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
     if path:
-        n = len({t.name for t in result.skippable})
+        n = len(result.selector()["definition"].get("union", []))
         print(
             f"\nwrote the selector sverify_proved ({n} test(s)) to {path}; run "
             "`dbt build --exclude selector:sverify_proved` to skip them",

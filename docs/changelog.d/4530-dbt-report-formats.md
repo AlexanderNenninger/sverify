@@ -8,3 +8,9 @@
   `CheckResult["name"]` raises when several models share it.
 - A selector file that can't be written is the one outcome of `--selectors`
   (exit 8, no JSON before it).
+- `sverify-dbt suggest` quotes a relation or column name that plain YAML would
+  read as something else (`on`, `1e3`, `a: b`), and puts a suggested
+  `expression_is_true` on the table, where dbt_utils would prefix a column's
+  name to it under a column.
+- `--selectors` prints the number of tests the selector holds, not of tests
+  proved.
