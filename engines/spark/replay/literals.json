@@ -6,8 +6,8 @@
  "summary": {
   "agree": 15,
   "disagree": 0,
-  "refused": 41,
-  "skipped": 5
+  "refused": 45,
+  "skipped": 1
  },
  "agree_ambiguous": 0,
  "results": [
@@ -36,8 +36,9 @@
   {
    "line": 34,
    "query": "2e9d2f757dfeb925",
-   "cls": "skipped",
-   "reason": "error: INVALID_NUMERIC_LITERAL_RANGE"
+   "cls": "refused",
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 59,
@@ -54,8 +55,9 @@
   {
    "line": 75,
    "query": "71c24d3fab4e965e",
-   "cls": "skipped",
-   "reason": "error: INVALID_NUMERIC_LITERAL_RANGE"
+   "cls": "refused",
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 100,
@@ -73,8 +75,8 @@
    "line": 116,
    "query": "ccf3b4d022018e43",
    "cls": "refused",
-   "construct": "HUGEINT",
-   "design": "a literal past the model's integers; the message says how to write it"
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 141,
@@ -102,14 +104,15 @@
    "line": 173,
    "query": "eb796f05eb85b330",
    "cls": "refused",
-   "construct": "HUGEINT",
-   "design": "a literal past the model's integers; the message says how to write it"
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 189,
    "query": "88779c687944b4da",
-   "cls": "skipped",
-   "reason": "error: DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION"
+   "cls": "refused",
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 205,
@@ -156,8 +159,9 @@
   {
    "line": 278,
    "query": "05bcf2ec9be8c7ce",
-   "cls": "skipped",
-   "reason": "error: INVALID_NUMERIC_LITERAL_RANGE"
+   "cls": "refused",
+   "construct": "literal",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 303,

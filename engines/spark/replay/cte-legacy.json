@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-legacy.sql.out",
  "summary": {
-  "agree": 2,
+  "agree": 1,
   "disagree": 0,
-  "refused": 11,
+  "refused": 12,
   "skipped": 11
  },
  "agree_ambiguous": 0,
@@ -117,7 +117,9 @@
   {
    "line": 232,
    "query": "e255d03ea6ca7e90",
-   "cls": "agree"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 246,

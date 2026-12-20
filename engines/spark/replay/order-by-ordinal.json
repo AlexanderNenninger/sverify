@@ -6,8 +6,8 @@
  "summary": {
   "agree": 3,
   "disagree": 0,
-  "refused": 17,
-  "skipped": 4
+  "refused": 20,
+  "skipped": 1
  },
  "agree_ambiguous": 0,
  "results": [
@@ -35,14 +35,16 @@
   {
    "line": 69,
    "query": "a9b0151e3edbdd29",
-   "cls": "skipped",
-   "reason": "error: ORDER_BY_POS_OUT_OF_RANGE"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 92,
    "query": "78999cda545ab897",
-   "cls": "skipped",
-   "reason": "error: ORDER_BY_POS_OUT_OF_RANGE"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 115,
@@ -159,8 +161,9 @@
   {
    "line": 457,
    "query": "a9b0151e3edbdd29",
-   "cls": "skipped",
-   "reason": "ties: ORDER BY a key not in the output"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 470,

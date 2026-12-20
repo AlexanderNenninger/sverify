@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-nested.sql.out",
  "summary": {
-  "agree": 5,
+  "agree": 4,
   "disagree": 0,
-  "refused": 17,
+  "refused": 18,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -120,7 +120,9 @@
   {
    "line": 232,
    "query": "e255d03ea6ca7e90",
-   "cls": "agree"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 246,
