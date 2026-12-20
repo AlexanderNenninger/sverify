@@ -64,6 +64,13 @@ Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
 aggregate reads it: where the scale is below 2 and the state has more than 36
 integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
 and nothing is committed (#4759).
+
+A decimal `SUM` whose state is already 38 digits has no wider type: a batch
+whose product with a weight, or whose sum of terms, passes 38 digits stops
+the refresh though the group's sum may fit, and nothing is committed
+(#4739, ruling 487). Polars holds on a fired check; DuckDB stops with its
+own error in `contrib`'s product, and Spark in the whole-input check of the
+assumed preconditions, whose decimal `SUM` overflows on a partial sum.
 """
 
 from __future__ import annotations
