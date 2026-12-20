@@ -956,6 +956,14 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
+class _SparkType(PySparkType):
+    """Ibis's Spark types, with Spark's bare `DECIMAL`, a `DECIMAL(10, 0)`
+    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333)."""
+
+    default_decimal_precision = 10
+    default_decimal_scale = 0
+
+
 @functools.cache
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
@@ -965,7 +973,7 @@ def spark_sql() -> Surface:
         "Spark",
         spark_profile(),
         null_ordering="nulls_are_small",
-        types=PySparkType,
+        types=_SparkType,
         catalog="spark_catalog",
         db="default",
         generated={"spark": "spark", "portable": "spark-reference"},
