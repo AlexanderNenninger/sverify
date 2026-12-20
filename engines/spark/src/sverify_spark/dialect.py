@@ -483,9 +483,20 @@ class SparkDialect(Dialect):
         within = f" WITHIN GROUP (ORDER BY {', '.join(order)})" if order else ""
         return f"string_agg({v}, {sep}){within}"
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         # Spark refuses `WITHIN GROUP` over a window; the frame's rows come in
-        # the window's order, which is `order` (spark-string-agg).
+        # the window's order (spark-string-agg), which must be `order`. A RANGE
+        # frame's order is the sort keys alone, beside an order that fixes the
+        # ties (ruling 476 B).
+        if not in_order:
+            raise Unsupported(
+                "string_agg over a RANGE frame whose sort keys can tie, beside a function "
+                'that reads the order of the ties or under rows="sequence", on Spark: it '
+                "joins tied rows in its own order; use a ROWS frame, or sort by keys that are "
+                "unique together"
+            )
         return f"string_agg({v}, {sep}) {w}"
 
     def collect(self, v: str, order: Sequence[str], keep: str | None = None) -> str:
@@ -876,6 +887,16 @@ class SparkDialect(Dialect):
     def decimal_to_int(self, a: str) -> str:
         # Truncates toward zero; ANSI raises outside 64 bits.
         return f"CAST({a} AS BIGINT)"
+
+    def decimal_to_wide(self, a: str) -> str | None:
+        # `dtrunc` at 38 digits, so `narrow` tests the 64-bit range before the cast
+        # to BIGINT, which then cannot fail: a bare cast raises Spark's own error
+        # first (spark-decimal-trunc-wide, ruling 485). `floor` and `ceil` are
+        # exact at every scale; the sign is tested on `floor`, at scale 0, since
+        # `x < 0` rounds a decimal past 38 digits of common type
+        # (spark-decimal-compare-scale).
+        down = f"floor({a})"
+        return f"CAST(CASE WHEN {down} < 0 THEN ceil({a}) ELSE {down} END AS DECIMAL(38,0))"
 
     def decimal_to_float(self, a: str) -> str:
         # Correctly rounded (spark-decimal-to-double).

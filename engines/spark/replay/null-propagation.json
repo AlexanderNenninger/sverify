@@ -29,14 +29,14 @@
    "line": 18,
    "query": "16cb4a5cb0d4e210",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 28,
    "query": "0bea5391f2d9d615",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "VALUES",
    "issue": 3499
   }
  ]

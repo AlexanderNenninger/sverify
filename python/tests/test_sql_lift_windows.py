@@ -56,8 +56,7 @@ QUERIES = [
     "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY id"
     " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
     " first_value(price IGNORE NULLS) OVER (ORDER BY id"
-    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt,"
-    " last_value(customer RESPECT NULLS) OVER (ORDER BY id) AS lv FROM orders",
+    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt FROM orders",
     "SELECT id, sum(amount) OVER (ORDER BY placed"
     " RANGE BETWEEN INTERVAL 7 DAY PRECEDING AND CURRENT ROW) AS wk,"
     " count(*) OVER (ORDER BY day RANGE BETWEEN INTERVAL 31 DAYS PRECEDING"
@@ -75,6 +74,30 @@ def test_eval_and_round_trip(query):
     # plan Lean writes back.
     result = check(query, TABLES)
     assert result.ok, f"{result.stage}: {result.detail}"
+
+
+#: The default frame, RANGE to the current row's last peer, beside functions
+#: that read the order of ties (ruling 476 C).
+DEFAULT_FRAME = (
+    "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY {k}"
+    " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
+    " last_value(customer RESPECT NULLS) OVER (ORDER BY {k}) AS lv FROM orders"
+)
+
+
+def test_a_default_frame_last_value_over_unique_keys():
+    """Over keys the caller promises are unique (`id`), the last peer is the
+    row itself, and the round trip writes it (T3)."""
+    result = check(DEFAULT_FRAME.format(k="id"), TABLES, deterministic=True)
+    assert result.ok, f"{result.stage}: {result.detail}"
+
+
+def test_a_default_frame_last_value_over_tied_keys_is_refused():
+    """Over keys that can tie (`customer`), which tied row is last is the
+    engine's: the round trip refuses and names the fill-forward's ROWS frame (T1, T2)."""
+    result = check(DEFAULT_FRAME.format(k="customer"), TABLES)
+    assert result.stage == "round trip"
+    assert "last_value over a RANGE frame" in result.detail
 
 
 @pytest.mark.parametrize("query", [q for q in QUERIES if isinstance(q, str)])
@@ -272,3 +295,21 @@ def test_a_day_over_a_timestamptz_is_refused(offset):
     for hours in ("INTERVAL 23 HOUR", "INTERVAL 30 HOURS", "INTERVAL 1440 MINUTES", "INTERVAL '3h'",
                   "INTERVAL '0 days 25 hours'"):  # fmt: skip
         lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {hours} {frame}", schema)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, sum(amount) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, avg(amount) OVER (ORDER BY id) AS a FROM orders",
+        "SELECT id, sum(cost) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, rank() OVER (ORDER BY customer) AS r FROM orders",
+    ],
+)
+def test_spark_s_window_gate_leaves_duckdb_s_reading(query):
+    """Spark's gate refuses a windowed SUM or AVG of integers or decimals, and
+    Spark's INT ranks (ruling 481 K3a, amendment E); DuckDB's lift reads them as
+    before (C3)."""
+    lifted = lift(query, SCHEMAS)
+    if "rank" in query:
+        assert lifted.schema["r"].is_int64()

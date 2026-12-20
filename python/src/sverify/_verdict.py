@@ -15,6 +15,7 @@ facts in the user's terms, the schemas, the hints.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -146,7 +147,7 @@ def _fk_joins(
 
 
 def apply_open_measures(
-    out: Mapping[str, Any], plan: Mapping[str, Any], checked: Sequence[Any]
+    out: Mapping[str, Any], plan: Mapping[str, Any], checked: list[Any]
 ) -> str | None:
     """Apply an open measure to the checker's answer `out` (rulings 377, 383).
 
@@ -163,9 +164,12 @@ def apply_open_measures(
         return None
     boxes = [b["name"] for b in out.get("black_boxes") or ()]
     opened = _user_text.open_measures(plan, boxes)
-    for p in checked:
-        if p.proved and not p.allowed:
-            p.proved, p._open_measure = False, opened
+    checked[:] = [
+        dataclasses.replace(p, proved=False, _open_measure=opened)
+        if p.proved and not p.allowed
+        else p
+        for p in checked
+    ]
     if out.get("facts_allowed") is True:
         return None
     return _user_text.no_facts(plan, boxes)
