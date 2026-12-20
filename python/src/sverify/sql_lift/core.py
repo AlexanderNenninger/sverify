@@ -128,7 +128,7 @@ def _date_plus_days(name: str, a: E, b: E) -> E:
     constant count is the interval of that many days; a column's is not read."""
     if name == "add" and b.type.is_date():
         a, b = b, a
-    if not a.type.is_date() or a.midnight or not (b.type.is_integer() or b.type.is_null()):
+    if not a.type.is_date() or not (b.type.is_integer() or b.type.is_null()):
         raise SqlUnsupported(
             f"{name} of {a.type} and {b.type} is not supported yet", construct=name.upper()
         )
@@ -170,16 +170,17 @@ def _arith(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
         and b.type.timezone is None
     ):
         return _timestamp_diff(a, b)
+    if name == "subtract" and a.type.is_timestamp() and b.type.is_date():
+        # A whole-day TIMESTAMP (`E.midnight`) or a TIMESTAMP minus a DATE.
+        raise SqlUnsupported(
+            "a TIMESTAMP minus a DATE (an interval) is not supported yet",
+            issue=342,
+            construct="SUBTRACT",
+        )
     if name in ("add", "subtract") and a.type.is_date() != b.type.is_date():
         return _date_plus_days(name, a, b)
     if name == "subtract" and a.type.is_date() and b.type.is_date():
         # DuckDB's DATE - DATE is a BIGINT of days.
-        if a.midnight or b.midnight:
-            raise SqlUnsupported(
-                "a TIMESTAMP minus a DATE (an interval) is not supported yet",
-                issue=342,
-                construct="SUBTRACT",
-            )
         return E(fn("date_diff", [a.json, b.json], dt.int64), dt.int64)
     if not (_numeric(a.type) or a.type.is_null()) or not (_numeric(b.type) or b.type.is_null()):
         # Arithmetic of a FLOAT rounds to 32 bits, which the model lacks (#417).
@@ -515,8 +516,7 @@ def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
                 )
             conds.append(lf.to(c, dt.boolean).json)
     pairs = [(c, lf.to(r, t).json) for c, r in zip(conds, results, strict=True)]
-    midnight = t.is_date() and any(r.midnight for r in [*results, dflt])
-    return E(if_then(pairs, lf.to(dflt, t).json), t, midnight=midnight)
+    return E(if_then(pairs, lf.to(dflt, t).json), t)
 
 
 def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
@@ -539,8 +539,7 @@ def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E
     t = lf.common(es, "COALESCE")
     if t.is_null():
         t = dt.int32
-    midnight = t.is_date() and any(e.midnight for e in es)
-    return E(fn("coalesce", [lf.to(e, t).json for e in es], t), t, midnight=midnight)
+    return E(fn("coalesce", [lf.to(e, t).json for e in es], t), t)
 
 
 # -- numbers ------------------------------------------------------------------
@@ -720,7 +719,7 @@ def _nullif(lf: _Lift, node: sge.Nullif, sub: Sub, scope: list[Column]) -> E:
     # itself, at `a`'s type, never cast to the common one and back
     # (`duckdb-nullif-type`).
     same = fn("equal", _operands(lf, [a, b], "equal"), dt.boolean)
-    return E(if_then([(same, literal(None, a.type))], a.json), a.type, midnight=a.midnight)
+    return E(if_then([(same, literal(None, a.type))], a.json), a.type)
 
 
 def _sign(lf: _Lift, node: sge.Sign, sub: Sub, scope: list[Column]) -> E:

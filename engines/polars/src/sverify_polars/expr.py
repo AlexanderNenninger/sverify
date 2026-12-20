@@ -1582,6 +1582,10 @@ class Exprs:
                 return self.double_to_decimal(v, p, s)
             if t == pl.Null:
                 return Val(pl.lit(None, decimal_type(p, s)), decimal_type(p, s), v.issues)
+            if t in (pl.Int8, pl.Int16, pl.Int32):
+                # A virtual table's narrow column: its integers widen first.
+                v = Val(v.expr.cast(pl.Int64), pl.Int64, v.issues)
+                t = pl.Int64
             if t == pl.Int64 or is_decimal(t):
                 return decimal_rescale(v, p, s, f"CAST to DECIMAL({p}, {s})")
             raise Unsupported(f"unsupported cast from {t} to DECIMAL({p}, {s})")
@@ -2066,8 +2070,13 @@ class Exprs:
                         "repeat beyond 2^31 - 1 bytes")  # fmt: skip
             # `Text.repeatStr`, natively (polars-string-natives): '' where the
             # count is not positive, and where it does not fit (the row raises).
-            k = pl.when(big.flag).then(0).otherwise(n.clip(lower_bound=0))
+            # The empty string repeats to itself: no list of billions of copies.
             x = a.expr
+            k = (
+                pl.when(big.flag | (x.str.len_bytes() == 0))
+                .then(0)
+                .otherwise(n.clip(lower_bound=0))
+            )
             out = pl.when(x.is_null() | b.expr.is_null()).then(None)
             return Val(out.otherwise(x.repeat_by(k).list.join("")), pl.String, (*issues(a, b), big))
         if unify(a.dtype, b.dtype, name) not in (pl.String, pl.Null):

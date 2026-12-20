@@ -45,11 +45,24 @@ def _valid(doc: object, schema: str) -> None:
     jsonschema.validate(doc, _schema(schema))
 
 
+#: The releases whose fixtures stay: a release adds its version
+#: (`python -m sverify_dev.formats`), and none leaves. 0.4.0 wrote the sink record only.
+RELEASED = ("0.4.0", "0.8.0", "0.9.0", "0.10.0", "0.11.0")
+#: The cases every release since 0.8.0 keeps: a fixture deleted from a released
+#: version fails here, where a check that each version has some fixture passes (V99).
+RELEASED_EXPORTS = {"aggregate", "double_shims", "row_and_table", "substrait_profile"}
+RELEASED_REPORTS = {"assumed", "needs", "not_proved", "proved", "ran"}
+
+
 def test_fixtures_exist() -> None:
-    """The baseline: a release from PyPI and this branch's own fixtures."""
-    assert "0.4.0" in VERSIONS
-    assert EXPORTS, "no Substrait exports among the fixtures"
-    assert REPORTS, "no reports among the fixtures"
+    """The baseline: every release's fixtures, and this branch's own."""
+    assert set(RELEASED) <= set(VERSIONS), set(RELEASED) - set(VERSIONS)
+    for version in set(RELEASED) - {"0.4.0"}:
+        exports = {c for v, c in EXPORTS if v == version}
+        reports = {c for v, c in REPORTS if v == version}
+        assert exports >= RELEASED_EXPORTS, f"{version} lost {RELEASED_EXPORTS - exports}"
+        assert reports >= RELEASED_REPORTS, f"{version} lost {RELEASED_REPORTS - reports}"
+    assert len(VERSIONS) > len(RELEASED), "no fixtures of this branch's own"
 
 
 # -- the sink's contract record (#734) -------------------------------------------
