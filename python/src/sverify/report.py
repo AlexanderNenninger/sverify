@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import ibis
@@ -37,6 +38,7 @@ from sverify import observation as _observation
 from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
+from sverify._plan_read import objects
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
@@ -417,6 +419,16 @@ def _sum(issue: Issue) -> bool:
     return issue.kind == SUM_OVERFLOW
 
 
+def _rows_open(target: str) -> bool:
+    """Whether the runner `target` leaves ties and a LIMIT's rows open
+    (`Dialect.rows`: `"multiset"`), so that a check run as a statement of its
+    own and the run each pick their own (ruling 463)."""
+    from sverify import profiles
+
+    runner = profiles.find(target)
+    return runner is not None and _engines.rows(runner) == "multiset"
+
+
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
@@ -565,7 +577,16 @@ def _rule_ids(names: Sequence[str]) -> list[str]:
 #: of `Request.runPlanIn` that failed, by `RunGate.name` in
 #: `SubstraitLean/RunPlan.lean`. `tests/test_run_plan.py` checks the two agree.
 RewriteGate = Literal[
-    "profile", "no_rewrite", "rows", "issues", "guard_free", "near", "closed", "reads", "functions"
+    "profile",
+    "no_rewrite",
+    "rows",
+    "issues",
+    "guard_free",
+    "near",
+    "closed",
+    "reads",
+    "functions",
+    "written",
 ]
 
 #: Why a run took the plan as written where the checker gave a rewrite
@@ -594,7 +615,8 @@ class Rewrites:
     gate: RewriteGate | None
     """Why the plan stays as written where the checker gave no rewrite to run
     (`"no_rewrite"`, `"profile"`, `"rows"`, `"issues"`, `"guard_free"`, `"near"`,
-    `"closed"`, `"reads"` or `"functions"`), or None where it gave one."""
+    `"closed"`, `"reads"`, `"functions"` or `"written"`), or None where it gave
+    one."""
     runs: Mapping[str, RewriteRunReason]
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
@@ -1408,7 +1430,7 @@ class Report:
         for chk in self._margin_checks:
             if (chk.get("engines") or {}).get(target) is None:
                 continue
-            root = parse_plan(json.loads(written_plan(json.dumps(chk["plan"])))).root
+            root = parse_plan(chk["plan"]).root
             if choices := open_choices(root):
                 out.append((chk, choices))
         return out
@@ -1703,18 +1725,37 @@ class Report:
             self._check_assumed(con, engine if engine is not None else con.engine)
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
-        """Check the assumed issues on the data, on `engine` (#2018, ruling
-        195): the checker's plan (`_assumed_check`) returns one row, one
-        column per place in the plan as written where an issue may occur, `1`
-        where it occurs on some row that place evaluates. Its verdict is a
-        value in the result, which every engine computes: a guard inside the
-        plan that runs is a side effect an engine skips where it needs no
-        value (a column nothing reads, a filter or limit pushed below it, a
-        join to an empty input). Those guards stay, for data that changes
-        between the check and the run.
+        """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
 
         Raises:
             PreconditionError: An assumed issue occurs on the data.
+        """
+        if broken := self._assumed_broken(con, engine):
+            labels = ", ".join(dict.fromkeys(_assumption(i) for i in broken))
+            raise PreconditionError(
+                f"the batch breaks an assumed precondition, {labels}: refused before the run"
+            )
+
+    def _assumed_broken(
+        self,
+        con: Connection,
+        engine: str,
+        renamed: Mapping[str, str] = MappingProxyType({}),
+        among: Collection[tuple[str, str]] | None = None,
+    ) -> list[Issue]:
+        """The assumed issues the data breaks, none if it breaks none,
+        where `con` holds each table the plan reads under its name in `renamed`, else
+        its own (#2018, ruling 195): the checker's plan (`_assumed_check`) returns one
+        row, one column per place in the plan as written where an issue may occur, `1`
+        where it occurs on some row that place evaluates. Its verdict is a value in the
+        result, which every engine computes: a guard inside the plan that runs is a side
+        effect an engine skips where it needs no value (a column nothing reads, a filter
+        or limit pushed below it, a join to an empty input). Those guards stay, for data
+        that changes between the check and the run.
+
+        Raises:
+            PreconditionError: The report holds no check, or the rows the
+                check reads are open.
         """
         if self._assumed_check is None:
             labels = ", ".join(_assumption(i) for i in self.assumed)
@@ -1722,7 +1763,41 @@ class Report:
                 f"no check of the assumed precondition(s) {labels} for this report: "
                 "refused before the run"
             )
+        # The check speaks of the reference's choices (`assumedCheck_sound`):
+        # where the rows below a site are open, it and the run choose their own.
+        # A LIMIT or a pick changes the rows a site evaluates, so the check is
+        # refused as the margin check is. A window over ties leaves them the same
+        # under every tie order, and only values on tied rows differ; the run's
+        # own guard backs every value the run reads, so the gap is an unread value
+        # that overflows under one tie order alone: a stated limit, which warns
+        # (ruling 463, amendment A).
+        from sverify.sql.core import WINDOW_CHOICE as _WINDOW
+
+        if _rows_open(engine) and (choices := self._assumed_choices()):
+            check = "check of the assumed preconditions"
+            self._refuse_open_rows(
+                engine,
+                check,
+                " and ".join(c for c in choices if c != _WINDOW),
+                "the check may pass on rows the run does not keep, where an overflow "
+                "the run's guard does not see changes the rows it returns",
+            )
+            if _WINDOW in choices:
+                self._refuse_open_rows(
+                    engine,
+                    check,
+                    _WINDOW,
+                    "the check may pass on a tie order the run does not take, where a "
+                    "value the run does not read overflows; declare an order key unique, "
+                    "pin the rows with `reproducible=`, or run on another engine",
+                    refuse=False,
+                )
         plan, issues = self._assumed_check
+        if renamed:
+            plan = json.loads(json.dumps(plan))
+            for o in objects(plan):
+                if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
+                    names[0] = renamed.get(names[0], names[0])
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
@@ -1730,11 +1805,10 @@ class Report:
         if any(row):
             found = {issues[j] for j, v in enumerate(row) if v}
             # An issue the report shows folded with others names them all.
-            broken = [i for i in self.assumed if (i.kind, i.expr) in found] or self.assumed
-            labels = ", ".join(dict.fromkeys(_assumption(i) for i in broken))
-            raise PreconditionError(
-                f"the batch breaks an assumed precondition, {labels}: refused before the run"
-            )
+            if among is not None and not (found := found & set(among)):
+                return []
+            return [i for i in self.assumed if (i.kind, i.expr) in found] or list(self.assumed)
+        return []
 
     def _plan(self, to: str) -> str:
         """The plan (`internal_plan`), or a refusal for a report that holds
@@ -2232,8 +2306,6 @@ class Report:
                 an input the check reads is not pinned to one version.
         """
 
-        from sverify import profiles
-
         total = 0
         for chk in self._margin_checks:
             on = (chk.get("engines") or {}).get(target)
@@ -2255,32 +2327,14 @@ class Report:
                 if deterministic:
                     raise PreconditionError(msg)
                 warnings.warn(InferredWarning(msg, self), stacklevel=3)
-            # Where the runner leaves ties and a LIMIT's rows open (`Dialect.rows`),
-            # the check and the run each pick their own: its count says nothing
-            # about the run's sums. The ordinal of `rows="sequence"` makes them one,
-            # and `Report.run` keeps it for such a check (`_run_rows`).
-            runner = profiles.find(target)
-            if (
-                runner is not None
-                and _engines.rows(runner) == "multiset"
-                and (what := self._margin_choices(target, shared))
-            ):
-                if self._on_inferred != "warn":
-                    raise PreconditionError(
-                        f"the margin check and the run each evaluate {what} on {target}, whose "
-                        "rows are open (ties, or the rows of a LIMIT): the check's count may "
-                        "miss groups the run sums differently; pin the rows with `reproducible=`, "
-                        "order by a key that makes the order total, or run with "
-                        '`on_inferred="warn"`'
-                    )
-                warnings.warn(
-                    InferredWarning(
-                        f"the margin check and the run each evaluate {what} on {target}, whose "
-                        "rows are open: the check's count may miss groups the run sums "
-                        "differently",
-                        self,
-                    ),
-                    stacklevel=3,
+            # The ordinal of `rows="sequence"` makes the check's choices and the
+            # run's one, and `Report.run` keeps it for such a check (`_run_rows`).
+            if _rows_open(target):
+                self._refuse_open_rows(
+                    target,
+                    "margin check",
+                    self._margin_choices(target, shared),
+                    "the check's count may miss groups the run sums differently",
                 )
             # Without the overflow checks of #575: the margin is at most `A`, and
             # a `v − t` past the largest double is farther than any bound.
@@ -2300,6 +2354,51 @@ class Report:
         if self._on_inferred == "warn":
             self._margin_flags[target] = total
         return total
+
+    def _refuse_open_rows(
+        self, target: str, check: str, what: str, miss: str, *, refuse: bool = True
+    ) -> None:
+        """Refuse a check that runs as a statement of its own over open choices
+        (`open_choices`, in words `what`) on `target`, a runner whose rows are
+        open (`_rows_open`, which the caller checks first, since finding the
+        choices costs a parse): the check and the run each pick their own rows,
+        so the check says nothing of the run's (ruling 463). One rule for the
+        margin and the assumed check. `miss` says what the check may miss; nothing
+        happens where `what` is empty, and `refuse=False` only warns.
+
+        Raises:
+            PreconditionError: The report was not verified with
+                `on_inferred="warn"`, which warns instead.
+        """
+        if not what:
+            return
+        if refuse and self._on_inferred != "warn":
+            raise PreconditionError(
+                f"the {check} and the run each evaluate {what} on {target}, whose rows are "
+                f"open (ties, or the rows of a LIMIT): {miss}; pin the rows with "
+                "`reproducible=`, order by a key that makes the order total, or run with "
+                '`on_inferred="warn"`'
+            )
+        warnings.warn(
+            InferredWarning(
+                f"the {check} and the run each evaluate {what} on {target}, whose rows are "
+                f"open: {miss}",
+                self,
+            ),
+            stacklevel=4,
+        )
+
+    def _assumed_choices(self) -> list[str]:
+        """The open choices (`open_choices`) of the assumed check's plan, in
+        words and sorted; none for a deterministic report: its choices give one
+        result."""
+        from sverify.sql import parse_plan
+        from sverify.sql.core import open_choices
+
+        if self.deterministic or self._assumed_check is None:
+            return []
+        root = parse_plan(self._assumed_check[0]).root
+        return sorted(set(open_choices(root)))
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation

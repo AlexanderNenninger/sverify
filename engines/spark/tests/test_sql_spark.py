@@ -408,6 +408,40 @@ def test_strings(spark):
     assert one(pattern, d.like(d.str_lit("a\\"), pattern)) == ("a\\\\", True)
 
 
+#: (text, pattern, `Text.like`): a backslash escapes any next character, and a
+#: trailing one stands for itself.
+LIKE_ESCAPES = [
+    ("a", "\\a", True),
+    ("ab", "\\a\\b", True),
+    ("a\n", "a\\\n", True),
+    ("a", "a\\\n", False),
+    ("a\\", "a\\", True),
+    ("a\n\\", "a\n\\", True),
+    ("a%", "a\\%", True),
+    ("ab", "a\\%", False),
+    ("a\\b", "a\\\\b", True),
+    ("a\\\n", "a\\\\\n", True),
+]
+
+
+@pytest.mark.parametrize(("text", "pattern", "want"), LIKE_ESCAPES)
+def test_like_reads_every_escape_as_the_reference(spark, text, pattern, want):
+    """Spark rejects an escape before any character but `%`, `_` and the escape
+    itself, and Java's `$` matches before a final line break (#4492, Y48,
+    Y49): a constant and a computed pattern both match as `Text.like`."""
+    from sverify.sql.core import like_pattern
+
+    s = SPARK.str_lit(text)
+    constant = SPARK.like(s, SPARK.str_lit(like_pattern(pattern)))
+    computed = SPARK.like(s, SPARK.like_pattern(SPARK.str_lit(pattern)))
+    assert one(constant, computed) == (want, want)
+    import duckdb
+
+    s = DUCKDB.str_lit(text)
+    duck = DUCKDB.like(s, DUCKDB.str_lit(like_pattern(pattern)))
+    assert duckdb.connect().execute(f"SELECT {duck}").fetchall() == [(want,)]
+
+
 def ntz(micros: int | None) -> str:
     if micros is None:
         return SPARK.null("time")
