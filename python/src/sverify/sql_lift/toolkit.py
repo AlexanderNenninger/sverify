@@ -321,9 +321,10 @@ class E:
 
     `midnight`: DuckDB types it a TIMESTAMP, but it is always a date at
     midnight (`DATE + INTERVAL 1 DAY`, `date_trunc` of a DATE), so the plan
-    holds the date. It compares, truncates and has date parts exactly as
-    the timestamp; where a timestamp is needed (an output column) it is cast
-    to one (`UnFn.dateTime`, #807).
+    holds the date, which groups, sorts and partitions as the timestamp. An
+    operand of a function or operator (`_Lift.operand`) and an output column
+    read it as the timestamp, cast from the date (`UnFn.dateTime`, #807,
+    #4335).
 
     `literal`: an integer written in the query (with its sign), as DuckDB's
     binder types it: it takes the type of the other integer operand where it
@@ -407,6 +408,7 @@ _PAIRED = {a.name for a in _functions.AGGREGATES if a.paired}
 #: Joins with a condition, by SQLGlot's (side, kind).
 #: The arguments of a table or subquery in FROM that the lift reads.
 _SOURCE_ARGS = {"this", "alias", "db", "catalog"}
+_JOIN_ARGS = {"this", "on", "side", "kind", "using", "method"}
 
 _JOIN_TYPES = {
     ("", ""): "JOIN_TYPE_INNER",
@@ -490,6 +492,8 @@ _STRICT = frozenset(
         # The operand and the lower bound are evaluated on every row; `_between`
         # keeps the upper bound out of what is bound.
         sge.Between,
+        # `time_bucket`'s width and origin are constants; its timestamp is read on every row.
+        sge.DateBin,
     }
 )
 

@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9200 refused, 6249 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 39; refused by what each waits on: #3499 7653, design 1098, #1725 265, #27 103, #320 33, SG-12 31, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 798 of the 840 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 849 agree, 0 disagree, 9191 refused, 6250 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 54, error 40; refused by what each waits on: #3499 7635, design 1094, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 806 of the 848 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -127,7 +127,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [except](../replay/except.json) | 5 | 0 | 2 | 2 | #3499 2 |
 | [except-all](../replay/except-all.json) | 14 | 0 | 5 | 0 | #3499 4, design 1 |
 | [group-by](../replay/group-by.json) | 11 | 0 | 77 | 7 | #3499 69, design 8 |
-| [group-by-alias](../replay/group-by-alias.json) | 4 | 0 | 24 | 6 | #3499 14, design 10 |
+| [group-by-alias](../replay/group-by-alias.json) | 5 | 0 | 23 | 6 | #3499 14, design 9 |
 | [group-by-all](../replay/group-by-all.json) | 10 | 0 | 18 | 0 | #3499 10, design 7, #27 1 |
 | [group-by-all-duckdb](../replay/group-by-all-duckdb.json) | 5 | 0 | 4 | 0 | #3499 3, design 1 |
 | [group-by-ordinal](../replay/group-by-ordinal.json) | 9 | 0 | 22 | 2 | #3499 15, design 7 |
@@ -162,6 +162,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [query_regex_column](../replay/query_regex_column.json) | 2 | 0 | 14 | 12 | design 14 |
 | [sql-compatibility-functions](../replay/sql-compatibility-functions.json) | 2 | 0 | 11 | 1 | #3499 11 |
 | [string-functions](../replay/string-functions.json) | 1 | 0 | 282 | 2 | #3499 278, design 4 |
+| [table-aliases](../replay/table-aliases.json) | 2 | 0 | 10 | 1 | #3499 7, design 3 |
 | [typeCoercion__native__caseWhenCoercion](../replay/typeCoercion__native__caseWhenCoercion.json) | 4 | 0 | 140 | 0 | #3499 123, #1725 17 |
 | [typeCoercion__native__decimalPrecision](../replay/typeCoercion__native__decimalPrecision.json) | 440 | 0 | 704 | 0 | #3499 556, #1725 80, #27 68 |
 | [typeCoercion__native__division](../replay/typeCoercion__native__division.json) | 4 | 0 | 140 | 0 | #3499 108, #27 16, #1725 16 |
@@ -170,6 +171,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 226, #1725 35, design 5 |
 | [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 197, design 87, #1725 24, #27 2, SG-12 1 |
 | [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 122, #1725 17 |
+| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 5 | 0 | 19 | 0 | #3499 18, #1725 1 |
 | [using-join](../replay/using-join.json) | 11 | 0 | 29 | 0 | design 13, #3499 11, SG-15 5 |
 | [view-schema-binding](../replay/view-schema-binding.json) | 3 | 0 | 0 | 3 |  |
 | [view-schema-binding-config](../replay/view-schema-binding-config.json) | 4 | 0 | 0 | 8 |  |
@@ -253,7 +255,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 133 facts, 93 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -284,6 +286,7 @@ Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [decimal-modulus](spark-decimal-modulus.json) | no-finding | probe | none | — |
 | [decimal-negate](spark-decimal-negate.json) | shimmed | fuzz | none | 7084 of 7084 |
 | [decimal-to-double](spark-decimal-to-double.json) | no-finding | probe | none | — |
+| [decimal-trunc-wide](spark-decimal-trunc-wide.json) | shimmed | probe | none | — |
 | [digests](spark-digests.json) | no-finding | probe | none | — |
 | [double-arith](spark-double-arith.json) | decided | fuzz | 3 cases | 3600 of 3600 |
 | [double-divide](spark-double-divide.json) | decided | fuzz | 7 cases | 1200 of 1200 |
@@ -349,6 +352,7 @@ Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [raise-set](spark-raise-set.json) | open | fuzz | 13 cases | 25384 of 25384 |
 | [range-offset-cast](spark-range-offset-cast.json) | no-finding | probe | none | — |
 | [rank](spark-rank.json) | no-finding | probe | 7 cases | — |
+| [rank-row-counter](spark-rank-row-counter.json) | decided | source | none | — |
 | [regex](spark-regex.json) | open | fuzz | 6 cases | 3600 of 3600 |
 | [repeat-count](spark-repeat-count.json) | open | probe | none | — |
 | [repeat-nonpositive](spark-repeat-nonpositive.json) | no-finding | probe | none | — |
@@ -384,6 +388,7 @@ Of the 130 facts, 91 on probe, 37 on fuzz, 1 on source, 1 on engine_test; 60 lin
 | [var-stddev](spark-var-stddev.json) | decided | fuzz | 6 cases | 1440 of 1440 |
 | [week-parts](spark-week-parts.json) | no-finding | probe | 10 cases | — |
 | [window-agg](spark-window-agg.json) | no-finding | probe | none | — |
+| [window-analysis](spark-window-analysis.json) | decided | probe | none | — |
 | [window-values](spark-window-values.json) | no-finding | probe | 7 cases | — |
 | [zero-order](spark-zero-order.json) | decided | fuzz | none | 5784 of 5784 |
 | [zero-sign](spark-zero-sign.json) | decided | fuzz | 2 cases | 7042 of 7042 |

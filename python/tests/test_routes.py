@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -258,6 +260,11 @@ def test_installed_versions_are_the_probed_ones() -> None:
     assert set(found) == {"duckdb", "polars", "spark"}
     for engine, prof in found.items():
         installed = routes.installed_version(engine)
+        # The engine release canary (#2053) installs the release under test.
+        canary = os.environ.get("WHEEL_TESTS_ENGINE", "")
+        if canary.partition("==")[0] == ("pyspark" if engine == "spark" else engine):
+            assert installed == canary.partition("==")[2], engine
+            continue
         # DuckDB 2.0.1 is locked, with facts probed; its `alsoProbed` follows C2′ (#2045).
         assert installed in prof.versions or installed == UNPROBED.get(engine), engine
 

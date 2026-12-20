@@ -582,3 +582,233 @@ def test_the_plugins_load_whichever_module_is_imported_first():
         out, err = p.communicate()
         assert p.returncode == 0, f"import {first} first: {err}"
         assert "duckdb" in out, f"import {first} first: {out}"
+
+
+@pytest.mark.parametrize("name", ["portable", "reference"])
+def test_no_plugin_takes_the_portable_semantics_name(
+    install_plugins: Callable[..., None], name: str
+) -> None:
+    """#4277: the portable semantics belongs to no engine. A record that
+    registers it, or an entry point of that name that does not load, is
+    skipped with a warning, and `verify` never reads it."""
+
+    def refuse(plan: object) -> None:
+        raise AssertionError("the portable semantics read a plugin's refusal")
+
+    install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
+        found = profiles.plugins()
+    assert name not in found and profiles.find(name) is None
+    assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
+    install_plugins((name, ImportError("no module named acme")))
+    with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
+        assert profiles.find(name) is None
+
+
+def test_a_writers_plan_refusal_holds_without_a_route() -> None:
+    """#4277: `Dialect.refuse_plan` refuses SQL for a writer that has no
+    profile, so no route checks it first."""
+    from sverify.sql import dialect_of
+
+    class Acme(type(dialect_of("duckdb"))):  # type: ignore[misc]
+        def refuse_plan(self, plan: dict) -> None:
+            raise ValueError("Acme writes no plan yet")
+
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(routes.RouteError, match="Acme writes no plan yet"):
+        sv.verify(t.select(t.x)).to_sql(Acme("acme"))
+
+
+def test_a_plugin_that_names_itself_portable_is_skipped(
+    install_plugins: Callable[..., None],
+) -> None:
+    """#4277: the record's own name is checked too, not only its entry
+    point's."""
+    install_plugins(("acme", ProfilePlugin("portable")))
+    with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
+        found = profiles.plugins()
+    assert "portable" not in found and "acme" not in found
+
+
+def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#4277: an entry point skipped for its reserved name is not read, so
+    another entry point of the same module:attribute still loads."""
+    from importlib.metadata import entry_points
+
+    class Named:
+        def __init__(self, name: str) -> None:
+            self.name, self.value = name, "pkg:PLUGIN"
+
+        def load(self) -> ProfilePlugin:
+            return ProfilePlugin("acme")
+
+    eps = [*entry_points(group=profiles.GROUP), Named("portable"), Named("acme")]
+    monkeypatch.setattr(profiles, "entry_points", lambda group: eps)
+    profiles.plugins.cache_clear()
+    try:
+        with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
+            found = profiles.plugins()
+        assert "acme" in found
+    finally:
+        profiles.plugins.cache_clear()
+
+
+def test_a_writers_refusal_without_a_message_still_refuses() -> None:
+    """#4277: a `refuse_plan` that raises `ValueError()` refuses the SQL too."""
+    from sverify.sql import dialect_of
+
+    class Acme(type(dialect_of("duckdb"))):  # type: ignore[misc]
+        def refuse_plan(self, plan: dict) -> None:
+            raise ValueError
+
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(routes.RouteError, match="acme refuses the plan"):
+        sv.verify(t.select(t.x)).to_sql(Acme("acme"))
+
+
+# -- one engine's install leaves the others as they were (#4278) ----------------
+
+
+class _AcmeRuntime(ArrowStore):
+    """An engine that runs on PyArrow and DuckDB's modules and knows its own
+    version better than their distributions do."""
+
+    modules = ("pyarrow", "duckdb")
+    version = staticmethod(lambda: "4.2.1")
+    session = staticmethod(lambda obj: getattr(obj, "acme", False))
+
+
+def _lift_acme(sql: str, tables: Any, semantics: str) -> Any:
+    raise AssertionError("acme's front-end is never asked here")
+
+
+ACME = ProfilePlugin(
+    "acme",
+    runtime=_AcmeRuntime,
+    sql=SQLFrontEnd("acme", _lift_acme),
+    guards=("make_date",),
+)
+
+
+@pytest.fixture
+def acme(install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    from sverify import _engines
+
+    install_plugins(("acme", ACME))
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": _AcmeRuntime.modules})
+
+
+def test_a_sink_records_the_version_routing_reads(acme: None) -> None:
+    """The runtime's own version, then a session's, as the routes read them,
+    not the first module's distribution."""
+
+    class Session:
+        acme = True
+        version = "4.3.0"
+
+    assert profiles.runtime("acme")["engine_version"] == "4.2.1"
+    assert profiles.runtime(Session())["engine_version"] == "4.3.0"
+    assert routes.installed_version("acme") == "4.2.1"
+
+
+def test_a_guard_another_engine_lists_still_runs_where_it_runs(acme: None) -> None:
+    """DuckDB runs every guard (`sverify_raise`); acme listing the date guard
+    takes nothing from it."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    _support.check(plan, "duckdb")
+    _support.check(plan, "acme")
+    with pytest.raises(ValueError, match="make_date") as refused:
+        _support.check(plan, "polars")
+    assert "RANGE frame" not in str(refused.value)
+
+
+def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
+    """acme runs on DuckDB's module, and a DuckDB backend's SQL is still DuckDB's;
+    a name only aliases name two engines' front-ends is refused, naming them."""
+    from types import SimpleNamespace
+
+    from sverify.ibis_substrait import relations
+    from sverify.plan_json import ProducerUnsupported
+
+    pytest.importorskip("sverify_duckdb")
+    assert relations._backend_sql([SimpleNamespace(name="duckdb")]) == ("portable", "duckdb")
+    assert relations._backend_sql([SimpleNamespace(name="acme")]) == ("portable", "acme")
+    with pytest.raises(ProducerUnsupported, match="pyarrow.*acme.*twin"):
+        twin = ProfilePlugin("twin", runtime=_AcmeRuntime, sql=SQLFrontEnd("twin", _lift_acme))
+        with pytest.MonkeyPatch.context() as m:
+            from sverify import _engines
+
+            found = {**profiles.plugins(), "twin": twin}
+            m.setattr(profiles, "plugins", lambda: found)
+            m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _AcmeRuntime.modules})
+            relations._backend_sql([SimpleNamespace(name="pyarrow")])
+
+
+def test_a_guard_no_engine_lists_is_checked_as_a_function_where_no_engine_is_installed() -> None:
+    """For an engine sverify has no plugin of, an unlisted guard is
+    `sverify_raise` like any function, checked by `supported` as before
+    #4278, and a guard an installed engine lists still names that engine."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    assert _support.supported("sverify_raise", "nowhere")
+    _support.check(plan, "nowhere")
+
+
+def test_a_guard_an_installed_engine_lists_names_it_where_no_engine_is_installed(
+    acme: None,
+) -> None:
+    """The other half of the test above: with acme listing the date guard,
+    an engine without a plugin is refused, naming the engines that run it."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    with pytest.raises(ValueError, match=r"make_date.* runs on .*acme.*: nowhere has no way"):
+        _support.check(plan, "nowhere")
+
+
+def test_an_engine_without_sql_keeps_its_backend_from_an_alias(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polars has no SQL front-end: an engine that runs on its module doesn't
+    read a Polars backend's SQL in its place (#4278)."""
+    from types import SimpleNamespace
+
+    from sverify import _engines
+    from sverify.ibis_substrait import relations
+    from sverify.plan_json import ProducerUnsupported
+
+    if "polars" not in profiles.plugins():
+        pytest.skip("needs the polars engine")
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": ("polars",)})
+    with pytest.raises(ProducerUnsupported, match="Ibis backend polars"):
+        relations._backend_sql([SimpleNamespace(name="polars")])
+
+
+def test_the_checker_record_asks_no_engine_for_its_version(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A report records the package of the engine that names the checker, and
+    never asks that engine for its version: Snowflake's would run a query
+    (#4278)."""
+    import sys
+
+    def gone() -> str:
+        raise RuntimeError("the connection is gone")
+
+    monkeypatch.setattr(_AcmeRuntime, "version", staticmethod(gone))
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (Path(sys.executable), "acme"))
+    assert _checker.checker_record()["source"] == "acme"

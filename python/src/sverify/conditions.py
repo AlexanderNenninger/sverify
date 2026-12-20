@@ -10,14 +10,12 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
-import functools
-import inspect
 import json
 import math
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
@@ -1191,6 +1189,10 @@ class Postcondition:
     """With `_profile_open`, why in words: the options the profile pins to a
     value other than the portable profile's, which the proof does not cover yet, and
     those it leaves open (#3175)."""
+    _raises: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    """Unproved because evaluating the condition itself may raise on a row the
+    preconditions allow, as "overflow in `(x + 1)`" (#4469): a proved
+    postcondition is TRUE and raises on no row."""
     ties: bool = False
     """Unproved only because rows may tie: the checker proves it where every
     window orders its rows totally (`Report.ties` names where they
@@ -1215,6 +1217,8 @@ class Postcondition:
         * `"always_false"`: it is FALSE on every row.
         * `"may_be_false"`: it may be FALSE on some rows (and maybe NULL).
         * `"may_be_null"`: it may be NULL on some rows, and is never FALSE.
+        * `"may_raise"`: evaluating it may raise on a row the preconditions
+          allow (an overflow, a division by zero), so it is no value there.
         * `"not_proved_kind"`: a condition sverify checks on data only
           (`references`, `rows_per`, `arrives_within`).
         * `"profile_open"`: it holds under the portable semantics, and the
@@ -1226,6 +1230,8 @@ class Postcondition:
         """
         if self.proved:
             return "lenses" if self.ignores else None
+        if self._raises:
+            return "may_raise"
         if self._open_measure is not None:
             return "open_measure"
         if self._profile_open:
@@ -1257,6 +1263,12 @@ class Postcondition:
         """Why it is not proved, in words: what the checker found the condition may
         be on a row that meets the preconditions, and, where it may be NULL,
         how to rule that out."""
+        if self._raises:
+            return (
+                f"evaluating it may raise on a row the preconditions allow: "
+                f"{'; '.join(self._raises)}. A bound on the columns it reads, or the "
+                "same statement without that operation, proves it"
+            )
         if self._open_measure is not None:
             return self._open_measure
         # Before `detail`: the reference proves it, so what the analysis found
@@ -1479,11 +1491,13 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
-        if isinstance(cond, Deferred):
+        if isinstance(cond, Frozen):  # what the function stated when it was read
+            key: Hashable = ("frozen", cond.expr.op())
+        elif isinstance(cond, Deferred):
             # A resolver's literals compare by Python's equality, where 2**53
             # equals 2.0**53 and True equals 1; its text keeps their types, which
             # change what the condition states (`x > 2**53` on an integer `x`).
-            key: Hashable = ("deferred", cond._resolver, repr(cond))
+            key = ("deferred", cond._resolver, repr(cond))
         elif isinstance(cond, ir.Expr):
             key = ("expr", cond.op())
         else:
@@ -1583,11 +1597,14 @@ class Frozen:
 
 def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function (or a method, or a `functools.partial`), so a later check reads
-    what `verify` proved; any other condition as it is. A function that
-    raises over the schema stays as it is: verify reports it."""
-    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
-    if schema is None or not (plain or isinstance(cond, functools.partial)):
+    function of the user's (`_reads_state`), and an `sv.approx` of one with
+    the function frozen, so a later check reads what `verify` proved; any
+    other condition as it is. A function that raises over the schema stays as
+    it is: verify reports it."""
+    if isinstance(cond, Approx):
+        inner = freeze(cond.cond, schema, name)
+        return cond if inner is cond.cond else replace(cond, cond=inner)
+    if schema is None or not _reads_state(cond):
         return cond
     rel = ibis.table(schema, name=name)
     try:
@@ -1597,6 +1614,16 @@ def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _reads_state(cond: Any) -> bool:
+    """Whether `cond` is a function of the user's, which may read state that
+    changes: a function, a method, a `functools.partial` or an object of the
+    user's own class with `__call__`. A deferred, an Ibis value, a class and
+    sverify's own conditions state the same condition every time."""
+    if isinstance(cond, type | Deferred | ir.Expr):
+        return False
+    return callable(cond) and not type(cond).__module__.startswith("sverify.")
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:

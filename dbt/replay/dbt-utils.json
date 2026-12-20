@@ -14,6 +14,8 @@
     "input": 37
   },
   "unsound": 0,
+  "proved_confirmed_by_dbt": 3,
+  "proved_dbt_could_not_run": 0,
   "results": {
     "accepted_values_test_get_column_values_count_a__1.f87b77fddc": {
       "test": "accepted_values(count_a)",
