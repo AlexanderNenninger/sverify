@@ -24,7 +24,6 @@ from sverify.engines import Native
 from sverify.errors import UnsupportedError
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
-from sverify.sql.core._base import ORD
 from sverify_duckdb.dialect import DUCKDB
 from sverify_duckdb.scan import _q, attach
 
@@ -158,7 +157,8 @@ def run(
     # (`Read`); a column named `rowid` is quoted. The check reads the table's
     # physical columns, which the writer does not know: a column the plan does
     # not declare shadows `rowid` as well.
-    ordered = f"{DUCKDB.row_ordinal()} AS {DUCKDB.quote(ORD)}" in sql
+    # The alias `o` is the writer's `ORD` (`sverify.sql.core._base`), private.
+    ordered = f"{DUCKDB.row_ordinal()} AS {DUCKDB.quote('o')}" in sql
     if ordered:
         for name, table in tables.items():
             # A column named `rowid` shadows the pseudo-column, so the rows
