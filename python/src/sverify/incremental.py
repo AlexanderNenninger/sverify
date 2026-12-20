@@ -1666,9 +1666,13 @@ class IncrementalView:
         with _at_new(self.con, new_tables, self.tables):
             for a in self.assumed:
                 if broken := a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues):
-                    # Named as the plan's own guards name a check: the issue,
-                    # never the data (ruling 258).
-                    raise CheckFired(", ".join(dict.fromkeys(i.kind for i in broken)))
+                    # Named as the plan's own guards name a check, the issue,
+                    # and with the precondition as a report names it (ruling
+                    # 483, A6): never the data (ruling 258).
+                    raise CheckFired(
+                        ", ".join(dict.fromkeys(i.kind for i in broken)),
+                        ", ".join(dict.fromkeys(_assumption(i) for i in broken)),
+                    )
 
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`

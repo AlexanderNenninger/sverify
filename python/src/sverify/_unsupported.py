@@ -101,11 +101,13 @@ class SverifyError(Exception):
 class CheckFired(SverifyError, ArithmeticError):
     """A run-time check of sverify's own fired on a refresh's batch, as an
     engine's guard does (`sverify._fired`, ruling 483): the node holds and
-    commits nothing. `check` says which, without the data it fired on."""
+    commits nothing. `check` says which, as an engine's guard does, and
+    `broken` the assumed preconditions the batch breaks, as a report names
+    them: neither holds the data it fired on."""
 
-    def __init__(self, check: str):
-        self.check = check
-        super().__init__(check)
+    def __init__(self, check: str, broken: str = ""):
+        self.check, self.broken = check, broken
+        super().__init__(f"{check}: {broken}" if broken else check)
 
 
 #: The constructs of the functions that read the clock (`CURRENT_TIMESTAMP`,

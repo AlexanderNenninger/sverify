@@ -34,7 +34,10 @@ def test_a_node_whose_batch_overflows_writes_nothing(tmp_path) -> None:
     held = {s.node: s.held for s in r.nodes}
     assert r.outcome == "held"
     # The check of the assumed precondition fires before the run (#4647).
-    assert str(held[down.name]).startswith("a run-time check fired: overflow to infinity;")
+    assert str(held[down.name]).startswith(
+        "a run-time check fired: overflow to infinity; the batch breaks an assumed "
+        "precondition, amount * 1e+306 stays finite on finite inputs"
+    )
     assert DeltaTable(str(tmp_path / "up")).to_pyarrow_table().num_rows == 1
     with pytest.raises(Exception):  # noqa: B017 - nothing was written
         DeltaTable(str(tmp_path / "down"))
@@ -196,7 +199,10 @@ def test_an_upstream_transform_s_unread_value_is_checked():
     r = sv.group(node).refresh()
     assert r.outcome == "held"
     held = str(r.nodes[0].held)
-    assert held.startswith("a run-time check fired: overflow to infinity;")
+    assert held.startswith(
+        "a run-time check fired: overflow to infinity; the batch breaks an assumed "
+        "precondition, x * x stays finite on finite inputs"
+    )
 
 
 @sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0, _.x <= 2**62 + 1]})
