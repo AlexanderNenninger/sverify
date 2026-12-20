@@ -491,11 +491,44 @@ def test_the_need_on_a_count_of_seconds_is_as_before_d82(minus, lo, hi):
     assert sv.verify(expr, requires=r.suggested_requires).verdict == sv.Verdict.PROVED
 
 
-@pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
+def test_a_date_plus_a_day_count_runs_on_a_date_in_the_calendar():
+    """A date the preconditions leave anywhere in the calendar is no bound to
+    split `d + n` by: it left `n` only `[0, 0]`, and the run refused `n = 2`
+    (#4383). The suggested bound now admits it, and proves the plan."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval("D"))
+    r = sv.verify(expr, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(2024, 1, 1)], "n": [2]}))
+    # The run checks the suggested bound on the data: `n = 2` meets it.
+    got = report.run(con, "duckdb").column("x").to_pylist()
+    assert got == [date(2024, 1, 3)]
+
+
+def test_a_date_fixed_near_the_calendars_end_bounds_the_day_count():
+    """A date the preconditions fix is used to bound `n` in `d + n` wherever it
+    lies: 9000-01-01 is outside the calendar's middle half, and the run of
+    `(9000-01-01, 2)` goes ahead under the suggested bound (#4388 review)."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval("D"))
+    fixed = {"t": [_.d == date(9000, 1, 1)]}
+    r = sv.verify(expr, requires=fixed, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(9000, 1, 1)], "n": [2]}))
+    assert report.run(con, "duckdb").column("x").to_pylist() == [date(9000, 1, 3)]
+
+
+@pytest.mark.parametrize("unit", ["D", "h", "m", "s"])
 def test_an_integer_cast_to_an_interval_is_its_count(unit):
     """An integer cast to an interval is the integer's count of the unit (#1926,
     Ibis's own `test_interval_add_cast_column`): the plan of
-    `n.as_interval(unit)`, whose multiplication is checked."""
+    `n.as_interval(unit)`, whose multiplication is checked. Weeks are refused,
+    since Ibis's DuckDB compiler raises on them (ruling 467,
+    `test_ibis_window_temporal_forms.py`)."""
     expected = to_substrait(T.select(x=T.ts + T.n.as_interval(unit)))
     assert to_substrait(T.select(x=T.ts + T.n.cast(f"interval('{unit}')"))) == expected
 

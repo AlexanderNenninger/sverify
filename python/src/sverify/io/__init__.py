@@ -32,8 +32,9 @@ Your own sources and sinks:
   `from_frame` (the whole table on every refresh) and `from_files` (new
   files in a directory) build one from a function or a path.
 * A `Sink` subclass implements `write(change)`, which stores a
-  `SinkChange`, and optionally `committed()`, which reads back the last
-  contract, so states are written exactly once across restarts.
+  `SinkChange`, and optionally `contract(version=None)`, which reads back
+  the last contract (`Contract | None`), so states are written exactly once
+  across restarts.
   `sink_from(fn)` hands the whole table to a function.
 * `FlightSource` reads a table of a numbered batch log on an Arrow Flight
   server (`pip install 'sverify[flight]'`); `sverify.testing.FlightLog` is

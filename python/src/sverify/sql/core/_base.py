@@ -1064,9 +1064,13 @@ class Dialect:
         NULL without one (`FIRST_VALUE(v IGNORE NULLS)`). New on DuckDB only (#271)."""
         raise self.to_duckdb(f"{fn} over a window is not supported on {self.name}")
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         """`AggFn.concat` over the frame `w` (#1915): the frame's non-NULL
-        strings ordered by `order` (the window's sort keys), joined by `sep`; NULL without values.
+        strings ordered by `order` (the node's order of its rows), joined by
+        `sep`; NULL without values. `in_order`: `w`'s own ORDER BY is
+        `order`, which a dialect that cannot order the inputs itself needs.
         New on DuckDB only (#271)."""
         raise self.to_duckdb(f"string_agg over a window is not supported on {self.name}")
 
@@ -1191,10 +1195,11 @@ class Dialect:
     def row_number(self, over: str) -> str:
         return f"ROW_NUMBER() {over}"
 
-    def range_time_key(self, x: str) -> str | None:
-        """The ORDER BY key of a RANGE frame with offsets over the timestamp
-        `x`, as microseconds, for a dialect that takes such an offset as a
-        number; None orders by `x` with `interval_lit` offsets."""
+    def range_key(self, x: str, kind: Kind) -> str | None:
+        """The ORDER BY key of a RANGE frame with offsets over `x` of `kind`,
+        for a dialect whose own bound arithmetic differs from the plan's: an
+        integer, rewritten to `int` order, or a timestamp's microseconds,
+        which takes the `int` offset. None orders by `x` itself."""
         return None
 
     def over_frame(self, partition: Sequence[str], order: Sequence[str], frame: str) -> str:
@@ -1537,6 +1542,10 @@ def frame_moves(fr: Frame) -> bool:
     return fr.lo[0] != "unbounded" or fr.hi not in (("unbounded", 0), ("preceding", 0))
 
 
+#: The window functions that return one row's value of their frame.
+_VALUE_FNS = ("first_value", "last_value", "nth_value")
+
+
 @dataclass(frozen=True)
 class WinFn:
     fn: Literal[
@@ -1554,7 +1563,7 @@ class WinFn:
     @property
     def reads(self) -> bool:
         """Does it read column `col`?"""
-        return self.fn in ("lag", "lead", "first_value", "last_value", "nth_value")
+        return self.fn in ("lag", "lead", *_VALUE_FNS)
 
 
 @dataclass(frozen=True)
@@ -4703,6 +4712,14 @@ def numbers_copies(w: Window) -> bool:
 _ORDER_FREE_FNS = frozenset({"count", "sum", "fsum", "avg", "iavg", "min", "max"})
 
 
+def picks_a_row(f: WinFn) -> bool:
+    """Does `f` return one row's value of its frame (`FIRST_VALUE`,
+    `LAST_VALUE`, `NTH_VALUE`, a window `first` or `last`)?"""
+    if f.fn == "agg":
+        return f.measure is not None and f.measure.fn in ("first", "last")
+    return f.fn in _VALUE_FNS
+
+
 def peer_dependent(f: WinFn) -> bool:
     """Does `f` read how a window orders its tied rows? Ranks, `CUME_DIST` and
     the order-free measures over the whole partition or a RANGE frame do not."""
@@ -4896,15 +4913,96 @@ def _same_bag(r: Rel) -> bool:
 WINDOW_CHOICE = "a window"
 """`open_choices`'s word for a window that reads the order of tied rows."""
 
+ROW_WINDOW_CHOICE = "a window that chooses rows"
+"""`open_choices`'s word for a window over ties whose value decides which rows
+exist above it: a filter, a join's condition, a group key or a `DISTINCT` reads
+it, as `WHERE ROW_NUMBER() OVER (...) = 1` does (ruling 480 B1)."""
 
-def open_choices(r: Rel) -> list[str]:
+
+def _tied(r: Rel, memo: dict[int, frozenset[int]]) -> frozenset[int]:
+    """The columns of `r` whose values depend on how a window orders tied rows
+    (ruling 480 B2): the output of a `peer_dependent` window function, and
+    whatever a projection, `Emit`, measure, window or pass-through computes from
+    one. A node the walk does not know passes every column on as such (B3)."""
+    if (got := memo.get(id(r))) is not None:
+        return got
+    ins = [_tied(x, memo) for x in inputs(r)]
+    out: set[int]
+    match r:
+        case Read() | Values():
+            out = set()
+        case Filter() | Fetch() | OrderBy() | Distinct() | Semi() | Unnest():
+            out = set(ins[0])
+        case Project(input=i, exprs=es):
+            m = arity(i)
+            out = set(ins[0]) | {m + k for k, e in enumerate(es) if expr_refs(e) & ins[0]}
+        case Emit(mapping=mapping):
+            out = {k for k, j in enumerate(mapping) if j in ins[0]}
+        case Cross(left=a) | Join(left=a):
+            out = set(ins[0]) | {arity(a) + j for j in ins[1]}
+        case UnionAll():
+            out = set().union(*ins)
+        case Window(input=i, part=part, sort=sort, fns=fns):
+            m, t = arity(i), ins[0]
+            keyed = bool((set(part) | {k.col for k in sort}) & t)
+
+            def reads(f: WinFn) -> set[int]:
+                return ({f.col} if f.reads else set()) | (
+                    _measure_refs(f.measure) if f.measure is not None else set()
+                )
+
+            out = set(t) | {
+                m + k for k, f in enumerate(fns) if peer_dependent(f) or keyed or reads(f) & t
+            }
+        case Aggregate(groups=gs, measures=ms):
+            t = ins[0]
+            out = {k for k, g in enumerate(gs) if expr_refs(g) & t} | {
+                len(gs) + k for k, ms_ in enumerate(ms) if _measure_refs(ms_) & t
+            }
+        case _:
+            out = set(range(arity(r))) if any(ins) else set()
+    memo[id(r)] = frozenset(out)
+    return memo[id(r)]
+
+
+def _chooses_by_ties(r: Rel, memo: dict[int, frozenset[int]]) -> bool:
+    """Does `r` decide which rows exist, or how many copies, from a column
+    `_tied` marks (ruling 480 B2): a filter's condition, a join's or a semi
+    join's condition, a group key, a `DISTINCT` over it, or the list an `UNNEST`
+    expands. A node the walk does not know chooses by any such column (B3)."""
+    ins = [_tied(x, memo) for x in inputs(r)]
+    match r:
+        case Filter(cond=c):
+            return bool(expr_refs(c) & ins[0])
+        case Join(left=a, on=on) | Semi(left=a, on=on):
+            both = ins[0] | {arity(a) + j for j in ins[1]}
+            return bool(expr_refs(on) & both)
+        case Aggregate(groups=gs):
+            return any(expr_refs(g) & ins[0] for g in gs)
+        case Distinct():
+            return bool(ins[0])
+        case Unnest(col=c):
+            return c in ins[0]
+        case (
+            Read() | Values() | Project() | Emit() | Cross() | Fetch() | OrderBy() | UnionAll()
+            | Window()
+        ):  # fmt: skip
+            return False
+        case _:
+            return any(ins)
+
+
+def open_choices(r: Rel, _memo: dict[int, frozenset[int]] | None = None) -> list[str]:
     """The nodes of `r` whose rows `Rel.Allowed` leaves open: a `FETCH` takes
     the first rows of an order that may have ties, a window with a function
     that reads the order of tied rows (`peer_dependent`) orders them as the
     engine does, and a `first` or `last` (`ANY_VALUE` among them) picks a value
     from tied rows (`AggFn.pick`, ruling 463). A window of ranks or
-    whole-partition measures has one result. A second statement over `r` sees
-    its own choices (#1608)."""
+    whole-partition measures has one result. Where a filter, join, group key or
+    `DISTINCT` reads such a window's value, the window chooses rows as a `LIMIT`
+    does (`ROW_WINDOW_CHOICE`, ruling 480). A second statement over `r` sees its
+    own choices (#1608)."""
+    memo = {} if _memo is None else _memo
     found: list[str] = []
     if isinstance(r, Fetch):
         found.append("a LIMIT")
@@ -4912,7 +5010,9 @@ def open_choices(r: Rel) -> list[str]:
         found.append(WINDOW_CHOICE)
     elif isinstance(r, Aggregate) and any(m.fn in ("first", "last") for m in r.measures):
         found.append("a pick (ANY_VALUE, FIRST or LAST)")
-    return found + [n for k in inputs(r) for n in open_choices(k)]
+    if _chooses_by_ties(r, memo):
+        found.append(ROW_WINDOW_CHOICE)
+    return found + [n for k in inputs(r) for n in open_choices(k, memo)]
 
 
 def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
@@ -6069,11 +6169,20 @@ class _Writer:
                 if f.frame == WHOLE and f.fn == "agg" and exact:
                     # The whole partition, in any order.
                     w = whole()
+                elif (self.stable or fixed) and f.frame.range and picks_a_row(f):
+                    # The node's arrangement is the ordinal's or the inner
+                    # number's, which a RANGE frame's keys alone don't follow.
+                    w = self.range_pick(f, partition, keys)
                 else:
                     w = self.framed(f.frame, partition, keys, peers, sort, ks, col)
                 if f.fn == "agg":
                     assert f.measure is not None
-                    sql = self.window_measure(f.measure, col, ks, w, frame_moves(f.frame), keys)
+                    # A RANGE frame orders by the sort keys alone: the node's
+                    # arrangement only where nothing else fixes the ties.
+                    in_order = not (f.frame.range and (self.stable or fixed))
+                    sql = self.window_measure(
+                        f.measure, col, ks, w, frame_moves(f.frame), keys, in_order
+                    )
                 elif f.fn == "nth_value":
                     sql = f"NTH_VALUE({col(f.col)}, {f.offset}) {w}"
                 else:
@@ -6132,6 +6241,35 @@ class _Writer:
             top.append(outer.get(j, f"{b}.{col} AS {col}"))
         return self.select(top, d.subquery(self.select(inner, src), b))
 
+    def range_pick(self, f: WinFn, partition: list[str], keys: list[str]) -> str:
+        """`OVER (…)` of a function that returns one row's value over a RANGE
+        frame, in a node whose ties are arranged by `keys`, the ordinal's or
+        the inner number's (ruling 476). The RANGE frame orders by the sort
+        keys alone, so which tied row it picks would be the engine's, where
+        `ROW_NUMBER` beside it numbers by `keys`.
+        Its one exact form is written: FIRST_VALUE, NULLs kept, from UNBOUNDED
+        PRECEDING to CURRENT ROW or later, whose frame starts at the
+        partition's first row and is never empty, so ROWS from there to the
+        row itself, ordered with the ordinal, is the same. The rest is refused."""
+        fr = f.frame
+        first = f.fn == "first_value" or (
+            f.fn == "agg" and f.measure is not None and f.measure.fn == "first"
+            and f.measure.filter is None
+        )  # fmt: skip
+        reaches_row = fr.hi[0] in ("unbounded", "following") or fr.hi[1] == 0
+        if first and fr.lo[0] == "unbounded" and reaches_row:
+            spec = "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+            return self.d.over_frame(partition, keys, spec)
+        name = f.measure.fn if f.fn == "agg" and f.measure is not None else f.fn
+        raise WriterUnsupported(
+            f"{name} over a RANGE frame whose sort keys can tie, beside a function that "
+            'reads the order of the ties or under rows="sequence": the frame orders by '
+            "the keys alone, so the row it picks among ties is the engine's",
+            hint="use a ROWS frame: a fill-forward such as LAST_VALUE(x IGNORE NULLS) OVER "
+            "(ORDER BY ts) is ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW; or sort by "
+            "keys that are unique together",
+        )
+
     def framed(
         self,
         fr: Frame,
@@ -6150,8 +6288,10 @@ class _Writer:
             if self.tie_free is False and len(peers) != 1:
                 raise WriterUnsupported("RANGE frames with offsets need one sort key")
             k = sort[0]
-            if ks[k.col] == "time" and (us := d.range_time_key(col(k.col))) is not None:
-                order = [d.sort_key(us, k.desc, k.nulls_first, "int")]
+            if (kind := ks[k.col]) in ("int", "time") and (
+                key := d.range_key(col(k.col), kind)
+            ) is not None:
+                order = [d.sort_key(key, k.desc, k.nulls_first, "int")]
 
         def bound(b: tuple[str, int], lower: bool) -> str:
             side, k = b
@@ -6180,10 +6320,12 @@ class _Writer:
         w: str,
         moving: bool,
         keys: list[str],
+        in_order: bool = True,
     ) -> str:
         """`Measure.eval` over the frame `w` (the argument is a column or a
         constant, `Parse.issueFree`); `moving`: rows leave the frame
-        (`frame_moves`); `keys`: the window's sort keys."""
+        (`frame_moves`); `keys`: the node's order of its rows; `in_order`:
+        `w`'s own ORDER BY is `keys`."""
         d = self.d
         v = self.expr(m.arg, col, ks, None)
         # A window measure's only filter is `NOT arg IS NULL` (ruling 353): a no-op for the
@@ -6211,22 +6353,14 @@ class _Writer:
                 # The engine's own `SUM` (D25): within the plan's bound of
                 # `floatSumCR` for the input's row cap, each frame being some
                 # of its rows (`Epsilon.winSrcs`, #1032).
+                # The grouped checks over the frame (`float_total`): both
+                # infinities in a frame are a domain error there too (#4492, Y6).
                 total = d.window_float_sum(v, w, moving)
-                if m.fn == "avg":
-                    total = d.float_div(total, d.int_to_float(f"COUNT({v}) {w}"))
-                total = d.case_when(f"COUNT({v}) {w} = {d.int_lit(0)}", d.null("float"), total)
-                # A sum its inputs do not explain (#575, ruling 417), kept
-                # without guards.
-                top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)}) {w}"
-                infs = (
-                    d.float_eq(top, d.float_lit(math.inf)),
-                    d.float_eq(f"MIN({v}) {w}", d.float_lit(-math.inf)),
-                )
-                return self.agg_finite(total, infs, nan_free=self.no_nan(v, w))
+                return self.float_total(m.fn, total, f"COUNT({v}) {w}", self.sum_checks(v, w))
             case "first" | "last":
                 return d.window_pick(m.fn, v, w, ignore_nulls=skip)
             case "string_agg":
-                return d.window_string_agg(v, d.str_lit(m.sep), keys, w)
+                return d.window_string_agg(v, d.str_lit(m.sep), keys, w, in_order)
         f = "MIN" if m.fn == "min" else "MAX"
         if expr_kind(m.arg, ks) == "bool":
             as_int = d.case_when(v, d.int_lit(1), d.int_lit(0))
@@ -6663,7 +6797,10 @@ class _Writer:
         lo, hi = d.int_lit(TS_COUNT_MIN), d.int_lit(TS_COUNT_MAX)
         cond = f"{total} NOT BETWEEN {lo} AND {hi}"
         if sub:
-            cond = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)} OR {cond}"
+            # Only of a timestamp (`Issue`'s `.time`): NULL minus the least
+            # count is NULL (#4492, Y36).
+            least = f"({us}) = {d.int_lit(TS_COUNT_MIN - 2)}"
+            cond = f"({ts} IS NOT NULL AND {least}) OR {cond}"
         fail = d.raise_("a timestamp past ±(2⁶³ − 2) microseconds", ts, "time", "wraps")
         return d.case_when(f"({cond})", fail, r)
 
@@ -6854,13 +6991,14 @@ class _Writer:
         flag = d.case_when(d.is_nan(v), d.int_lit(1), d.int_lit(0))
         return f"MAX({flag}){' ' + over if over else ''} = {d.int_lit(0)}"
 
-    def sum_checks(self, v: str) -> tuple[str, str, str]:
+    def sum_checks(self, v: str, over: str = "") -> tuple[str, str, str]:
         """The aggregates a double `SUM` or `AVG` of `v` checks its value
-        with (`float_total`): the largest value that is not NaN, the
-        smallest value, and that no value is NaN."""
+        with (`float_total`), in the frame `over` for a window: the largest
+        value that is not NaN, the smallest value, and that no value is NaN."""
         d = self.d
-        top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)})"
-        return top, f"MIN({v})", self.no_nan(v)
+        w = f" {over}" if over else ""
+        top = f"MAX({d.case_when(d.is_nan(v), d.null('float'), v)}){w}"
+        return top, f"MIN({v}){w}", self.no_nan(v, over)
 
     def float_total(self, fn: str, total: str, count: str, checks: Sequence[str]) -> str:
         """A double `SUM` (`fn` `fsum`) or `AVG` from its engine sum `total`
@@ -7048,9 +7186,20 @@ def _class_run(lo: int, hi: int) -> str:
 
 def like_pattern(p: str) -> str:
     """`Text.tokens` as a pattern for `LIKE … ESCAPE '\\'`: a backslash escapes
-    the next character, and a trailing one stands for itself (where SQL
-    engines reject it), so it is escaped."""
-    return p + "\\" if (len(p) - len(p.rstrip("\\"))) % 2 else p
+    the next character, and a trailing one stands for itself. Written in the
+    form every engine reads: a backslash only before `%`, `_` or another
+    backslash, which Spark requires (#4492, Y48), and a trailing one escaped,
+    where SQL engines reject it."""
+    out: list[str] = []
+    rest = iter(p)
+    for c in rest:
+        if c != "\\":
+            out.append(c)
+        elif (n := next(rest, None)) is None:
+            out.append("\\\\")
+        else:
+            out.append("\\" + n if n in "%_\\" else n)
+    return "".join(out)
 
 
 def pow10(k: int) -> float:
@@ -7094,10 +7243,11 @@ def to_sql(
     `sverify.engines.plan.to_sql` is its public form, which always writes every
     check (ruling 322).
 
-    `deterministic=True` promises that no two rows tie on any window's
-    PARTITION BY and ORDER BY columns (what a contract report's
-    `deterministic` says). Then windows need no ordinal tiebreak, so engines without a
-    stable scan order can run them; FETCH still needs one.
+    `deterministic=True` promises that no two rows tie on any sort's keys or
+    any window's PARTITION BY and ORDER BY columns (what a contract report's
+    `deterministic` says). Then sorts and windows need no ordinal tiebreak, so
+    engines without a stable scan order can run them; a FETCH below no sort
+    still needs one.
 
     `rows` says what the SQL promises about the order of rows. `"multiset"`
     leaves it open where `Rel.Allowed` does (the observation's `rows` of
@@ -7124,8 +7274,9 @@ def to_sql(
             `sverify.engines.plan.written_plan`'s output.
         dialect: The engine to write SQL for, by name (`"duckdb"`,
             `"snowflake"`, `"spark"`), or its `Dialect`.
-        deterministic: Promise that windows have no ties on their PARTITION
-            BY and ORDER BY columns (`Report.deterministic`). Default: False.
+        deterministic: Promise that no two rows tie on any sort's keys or any
+            window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
+            Default: False.
         guards: Write the run-time checks. Default: True.
         unchecked: The expressions to write without checks, as a contract
             report's `unchecked` (`sverify.Report._unchecked`) for this plan.
