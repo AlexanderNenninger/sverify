@@ -820,6 +820,7 @@ def spark_sql() -> Surface:
         coerces=coerces,
         orders=orders,
         case_sensitive=True,
+        where_aliases=False,
         loose=LOOSE,
         decimal_measure=_decimal_measure,
         partial_sums=_partial_sums,

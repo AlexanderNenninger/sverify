@@ -88,7 +88,8 @@ at most `strCap` (64), the `AVal` lists them; past that it allows any string.
   arrangement of the input sorted by the window's keys gives the same rows as
   `Rel.eval`. So the proofs describe what an engine computes, however it breaks ties.
 - `orderFact_sound`, `winFacts_sound`, `WinFn.abs_sound`: what is known about
-  `LAG`/`LEAD`/`ROW_NUMBER` columns holds. Strict order uses an oracle that
+  `LAG`/`LEAD`/`ROW_NUMBER` columns holds; a rank is at most the rows of
+  the window's input (#4676). Strict order uses an oracle that
   says which windows have a key (`WindowKeys`). `Rel.keyedWindows_soundAll`
   proves the oracle computed from `Rel.keys` right, and `contract_sound` asks
   for that oracle.

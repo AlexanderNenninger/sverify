@@ -1,0 +1,13 @@
+{
+  "id": "F475",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4469: a postcondition is proved only where it is true on every output row and its own evaluation, under the profile's reading of issues, cannot raise there, assumed issues included, and a live precondition is not discharged by a predicate that may raise. The rewrite rules `filterImplied` and `filterRuledOut` fire only where the filter's condition has no possible issue under the rule's own environment.",
+  "issues": [
+    4469
+  ],
+  "source": "fable-ruling-475-4469-postcondition-own-issues.md",
+  "note": "Asked by the Lean-findings session, which reproduced on main with checker b2f9ec872 that `x + 1 > 0` and `x * 2 > 0` were proved under `requires x = 9223372036854775807`; by its reading `Request.ensureResults` and Python's `_prove_from` took the result from `AVal.certainlyTrue` alone. Option (B), keeping proved and listing the issue among the errors, is declined as a new verdict path. The hint names the expression, the issue and what helps. Conditions: tests on the two repros, a bounded case that stays proved, a division by a column that may be zero, a DuckDB-lens case that stays proved and a precondition not discharged; a census of the catalogue, coverage cases, goldens and measured dbt projects, with changed verdicts listed and the stated proved counts updated; a docs paragraph and a changelog fragment; `queue-alone` with the recheck against main. Amended 2026-12-19 (amendment A), on the session's audit of the readers of `certainlyTrue` and `!tt`: no reader drops a raise from a plan that runs, and `EngineRobust.robust` and `tiesOnly` are fixed in the same PR. The no-issue conclusion is a separate theorem, `check_proved_raises_not`, with `check_proved_sound`'s hypotheses and no new one, and `check_proved_sound` is unchanged. `filterImplied` and `filterRuledOut` gain the no-issue condition in the rule; no run plan changes, `check_optimized_sound` keeps its statement, and the no-raise lemma is optional. By the session's report the rule change is built in the #4469 PR as `Rel.condSafe`, with the census and the Lean check still queued."
+}

@@ -185,3 +185,40 @@ def test_a_nanosecond_literal_is_refused() -> None:
 
     with pytest.raises(TypeError, match="microseconds"):
         literal(dt.datetime(2000, 1, 1), pa.timestamp("ns"))
+
+
+#: An error of Snowflake's connector, as `_fired_check` sees one.
+_ConnectorError = type(
+    "ProgrammingError", (Exception,), {"__module__": "snowflake.connector.errors"}
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Numeric value 'sverify: overflow to infinity: inf' is not recognized",
+        "100038 (22018): Numeric value 'sverify: division by zero: 0' is not recognized",
+        "Boolean value 'sverify: division by zero: 0' is not recognized",
+        "Date 'sverify: adding months outside the dates: 1' is not recognized",
+        "Timestamp 'sverify: date_bin outside the timestamps: 1' is not recognized",
+    ],
+)
+def test_the_guards_cast_error_is_a_fired_check(text: str) -> None:
+    from sverify_snowflake import _fired_check
+
+    assert _fired_check(_ConnectorError(text)) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "bad input value 'sverify: customer123: rest'",
+        "Invalid value 'sverify: customer123: rest' for parameter 'X'",
+        "SQL compilation error: 'X' near CAST('sverify: overflow to infinity: ' AS FLOAT)",
+    ],
+)
+def test_other_errors_quoting_a_guards_text_are_not_fired_checks(text: str) -> None:
+    """#4605: only the cast's own error is the guard's."""
+    from sverify_snowflake import _fired_check
+
+    assert _fired_check(_ConnectorError(text)) is None

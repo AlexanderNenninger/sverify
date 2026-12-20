@@ -365,6 +365,19 @@ def test_a_report_read_back_from_json_checks_no_inputs():
         sv.Report.from_json(report.to_json()).check_inputs(_con([-1]))
 
 
+@pytest.mark.parametrize("on", [None, "duckdb"], ids=["ibis", "duckdb"])
+def test_a_missing_table_refuses_its_preconditions_check(on):
+    """#4646: a table with preconditions that the connection lacks is refused,
+    not passed: passing would vouch for rows nobody counted."""
+    u = ibis.table({"x": "int64", "z": "int64"}, name="u")
+    report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": [_.z > 0]})
+    with pytest.raises(PreconditionError, match=r"no table u in the connection to check"):
+        report.check_inputs(_con([1]), on)
+    # A table named with no conditions has nothing to check, so it passes.
+    report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": []})
+    report.check_inputs(_con([1]), on)
+
+
 @pytest.mark.parametrize("engine", ["polars", "duckdb"])
 @pytest.mark.parametrize(
     ("cond", "accepts"),

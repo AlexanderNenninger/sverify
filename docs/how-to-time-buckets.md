@@ -41,7 +41,7 @@ rollup = DeltaSource("lake/samples").pipe(hourly).write(DeltaSink("lake/hourly")
 print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are final
 # hourly:
 # ...
-#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 6 state row(s); watermark 2026-11-03 02:50:00
+#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 12 state row(s); watermark 2026-11-03 02:50:00
 ```
 
 - `arrives_within("ts", "PT2H")` says every row a batch inserts has `ts` at
@@ -54,7 +54,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   So the final buckets kept in the sink and the open ones in the state add
   up to a full recompute (see [the proved theorems](proved-theorems.md)).
 - A delete before the watermark is an expiry when its row is in a final
-  bucket of every view that drops buckets of `ts`. An expiry is the source's
+  bucket of the node's view. Each node decides for its own view: in a
+  refresh of several nodes (`sv.group`), a 15-minute node can keep a delete
+  as an expiry while an hourly node rejects the batch, because the row's hour
+  is still open. An expiry is the source's
   own retention (a `FlightSource` floor, a Delta `VACUUM` of old
   partitions). The views and their sinks keep those buckets as they were,
   and the report counts the expired rows. The final buckets in the sink and
@@ -80,6 +83,11 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
   the end of its first refresh.
+- A restarted job whose contract changed checks the live source against its
+  preconditions, as every start does, and checks each guarantee the sink's
+  record lacks against the stored rows. A stored row that breaks one, such as
+  a final bucket an earlier contract allowed, stops the job before it writes,
+  with the row and the guarantee in the error.
 
 The refresh still recomputes the aggregate from the source, and keeps the
 buckets after the last one retired. Windows over time with bounded frames,
