@@ -104,6 +104,7 @@ from sverify.conditions import (
     TextFact,
     _positions,
     condition_key,
+    condition_text,
     distinct_labels,
     expand_keys,
     freeze,
@@ -635,17 +636,19 @@ def _literals(params: Mapping[ir.Scalar, Any]) -> dict[Any, Any]:
     return mapping
 
 
-def _refuse_context_named(tables: Mapping[str, Any] | None, *conditions: Any) -> None:
+def _refuse_context_named(inputs: Collection[str], *conditions: Any) -> None:
     """Refuse an input or a condition that names the context: a contract
-    cannot state anything about it (ruling 386, K7).
+    cannot state anything about it (ruling 386, K7), and the report would
+    leave out what the proof assumes of it (#4352, M1).
 
     Raises:
-        ValueError: `tables` has an input named `sverify_context`, or a
-            `references` condition among `conditions` points at it.
+        ValueError: an input, given in `tables` or read by the expression, is
+            named `sverify_context`, or a `references` condition among
+            `conditions` points at it.
     """
-    if tables is not None and _context.CONTEXT in tables:
+    if _context.CONTEXT in inputs:
         raise ValueError(
-            f"tables: {_context.CONTEXT} is the name of the context, the input sverify "
+            f"{_context.CONTEXT} is the name of the context, the input sverify "
             "supplies for CURRENT_TIMESTAMP, CURRENT_DATE and the unbound parameters; give the "
             "input another name"
         )
@@ -913,7 +916,7 @@ def verify(
     requires, by_param = _context.keyed(requires)
     stated = _context.stated(by_param, unbound, _literals(params or {}))
     _context.refuse_reads(unbound, requires, ensures)
-    _refuse_context_named(tables, requires, ensures)
+    _refuse_context_named(inputs, requires, ensures)
     by_input = requires_by_input(requires, inputs)
     ensures = expand_keys(ensures)
     _distinct(by_input, ensures)
@@ -1192,6 +1195,24 @@ def _observed(report: Report, observed: Lenses, ensures: Sequence[Condition]) ->
     return replace(report, ensures=checked, lenses=observed)
 
 
+def _spelled(name: str, cols: Collection[str]) -> str | None:
+    """The output column `name` resolves to, as DuckDB resolves a SQL name:
+    the column of that spelling, else the one column that differs only in
+    case; None where there is none or several (#4473)."""
+    if name in cols:
+        return name
+    folded = [c for c in cols if c.lower() == name.lower()]
+    return folded[0] if len(folded) == 1 else None
+
+
+def _read_positions(names: list[str], cols: list[str]) -> list[int] | None:
+    """The positions of the columns `names` reads among `cols`; None where a
+    name resolves to none, so the checker takes every column as read: a
+    dropped name freed a route from its restrictions on that column (#4473)."""
+    spelled = [_spelled(n, cols) for n in names]
+    return None if None in spelled else [cols.index(c) for c in spelled if c is not None]
+
+
 def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
     """The output columns `cond` reads; None where that is not known."""
     if isinstance(cond, _Unique | _RowsPer):
@@ -1214,7 +1235,11 @@ def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
             parsed = sqlglot.parse_one(cond, read=SQL_DIALECT)
         except sqlglot.errors.ParseError:
             return None
-        return [c.name for c in parsed.find_all(exp.Column)]
+        names = [c.name for c in parsed.find_all(exp.Column)]
+        if not columns:
+            return names
+        spelled = [_spelled(n, columns) for n in names]
+        return None if None in spelled else [c for c in spelled if c is not None]
     if not columns:
         return None
     try:
@@ -1606,11 +1631,18 @@ def _mentioned_names(
     if own is None:
         return {EVERYTHING}
     conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    return {*own, *(w for c in conditions for w in _label_names(c))}
+    names = [_label_names(c) for c in conditions]
+    if any(n is None for n in names):
+        return {EVERYTHING}
+    return {*own, *(w for n in names for w in n or ())}
 
 
-def _label_names(c: Condition) -> list[str]:
-    """The names a condition's label mentions: a superset of the columns it reads."""
+def _label_names(c: Condition) -> list[str] | None:
+    """The names a condition's label mentions, a superset of the columns it
+    reads, or None where the label is not its text: a function's label is
+    its name, and it may read any column, also by position (#4352, M10)."""
+    if condition_text(c) is None:
+        return None
     return re.findall(r"\w+", _label(c))
 
 
@@ -1834,15 +1866,13 @@ def _prove_once(
                 "approx": isinstance(c, _Approx),
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                else _read_positions(r, out_cols),
             }
             for c in ensures
         ],
         "table_reads": [
             {
-                "reads": None
-                if (r := _reads(c, {})) is None
-                else [out_cols.index(n) for n in r if n in out_cols],
+                "reads": None if (r := _reads(c, {})) is None else _read_positions(r, out_cols),
                 "tolerant": isinstance(c, _observation.Tolerant),
             }
             for c in ensures
@@ -3365,6 +3395,20 @@ def _declared_schemas(
     return {k: v if isinstance(v, ibis.Schema) else ibis.schema(v) for k, v in schemas.items()}
 
 
+def _body_key(body: ir.Table) -> str:
+    """What `body` computes, to key a transform's proofs by: the plan the
+    producer writes, which tells apart what Ibis's SQL does not (`TO_TIMESTAMP(x)`
+    is its SQL for a cast to every timestamp precision, #4352, M6). Ibis's SQL
+    where the producer refuses the body, whose proof then fails on that
+    refusal."""
+    from sverify.ibis_substrait import to_substrait_json
+
+    try:
+        return to_substrait_json(body)
+    except _Unsupported:
+        return ibis.to_sql(body, dialect=SQL_DIALECT)
+
+
 class ContractedTransform:
     """A transformation with a contract; see `transform`.
 
@@ -3479,6 +3523,7 @@ class ContractedTransform:
         `inputs` with `infer` (`infer_bounds`). `unread` holds the schemas
         of inputs `body` does not read that a condition names, such as the
         target of `references()` (#3132)."""
+        _refuse_context_named(leaf_tables(body))
         params = [
             p for p in body.op().find(ops.ScalarParameter) if isinstance(p, ops.ScalarParameter)
         ]
@@ -3500,7 +3545,7 @@ class ContractedTransform:
             infer,
             self.on_inferred,
             self.semantics,
-            ibis.to_sql(body, dialect=SQL_DIALECT),
+            _body_key(body),
             tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
             tuple(
                 sorted(
