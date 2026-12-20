@@ -305,8 +305,8 @@
    "line": 1059,
    "query": "706ef2e49f6ec452",
    "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1084,

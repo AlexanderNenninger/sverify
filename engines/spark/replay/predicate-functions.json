@@ -6,8 +6,8 @@
  "summary": {
   "agree": 26,
   "disagree": 0,
-  "refused": 63,
-  "skipped": 4
+  "refused": 65,
+  "skipped": 2
  },
  "agree_ambiguous": 0,
  "results": [
@@ -486,14 +486,16 @@
   {
    "line": 747,
    "query": "f718ec5f11f11368",
-   "cls": "skipped",
-   "reason": "error: INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE"
+   "cls": "refused",
+   "construct": "IN",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 766,
    "query": "a1abe0c8d172fbf2",
-   "cls": "skipped",
-   "reason": "error: INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE"
+   "cls": "refused",
+   "construct": "IN",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 785,

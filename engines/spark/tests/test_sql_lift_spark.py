@@ -1378,3 +1378,50 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
     assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT 128Y AS r", "128Y is past its type's range"),
+        ("SELECT 32768S AS r", "32768S is past its type's range"),
+        ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
+        ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
+        ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
+        ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY ALL", "reads another alias"),
+        ("SELECT * FROM u AS w(x)", "names 1 of the table's 2 columns"),
+    ],
+)
+def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
+    """#4667: Spark rejects each when it parses or analyses the query (the golden
+    files `literals`, `predicate-functions`, `cte`, `group-by-ordinal`,
+    `column-resolution-aggregate`, `table-aliases`), where the shared rule reads it."""
+    with pytest.raises(Unsupported, match=says) as e:
+        lift_spark(query, SCHEMAS)
+    assert "which Spark rejects" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT 1E308 AS d, -1E308 AS e",
+        "SELECT 1234567890123456789012345678901234567.0 AS r",
+        "SELECT a FROM t WHERE a IN (1, 2)",
+        "WITH r1 AS (SELECT 1 AS x), r2 AS (SELECT * FROM r1) SELECT * FROM r2",
+        # The golden file `cte-nested.sql.out` L232: t reads its own t2.
+        "WITH t AS (WITH t2 AS (SELECT 1 AS x) SELECT * FROM t2), t2 AS (SELECT 2 AS x) "
+        "SELECT * FROM t",
+        "SELECT * FROM u GROUP BY k, v",
+        "SELECT a AS l, l + 1 AS m FROM t",
+        "SELECT * FROM u AS w(x, y)",
+        # A name an input table has is the table, or its column: Spark resolves
+        # it before a later CTE or a lateral alias.
+        "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
+        "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
+    ],
+)
+def test_text_spark_takes_beside_those_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
