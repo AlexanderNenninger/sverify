@@ -674,6 +674,16 @@ theorem ZSet.weight_map_congr (f : Row → Row) {z z' : ZSet} (h : ∀ r, z.weig
 /-- The columns `S` of a row, in that order. -/
 def Row.project (S : List Nat) (x : Row) : Row := S.map (x.getD · .null)
 
+omit [Boxes.Ambient] in
+/-- A kept column is read at its new place. -/
+theorem Row.project_getD {S : List Nat} {row : Row} {i j : Nat} (h : S[j]? = some i) :
+    (Row.project S row).getD j .null = row.getD i .null := by
+  simp [Row.project, List.getD_eq_getElem?_getD, h]
+
+omit [Boxes.Ambient] in
+theorem Row.length_project (S : List Nat) (row : Row) : (Row.project S row).length = S.length := by
+  simp [Row.project]
+
 /-- The first `n` columns of a row, NULL where `S` does not hold the column. -/
 def Row.mask (S : List Nat) (n : Nat) (x : Row) : Row :=
   (List.range n).map fun i => if i ∈ S then x.getD i .null else .null

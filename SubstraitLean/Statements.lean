@@ -150,6 +150,53 @@ transformation `p` selects from. -/
 def Post.HoldsOn (p : Post) (out : Relation) : Prop :=
   ∀ row ∈ postRows p.exprs p.mapping out, ∀ v ∈ row, v = .bool true
 
+/-- Where postcondition column `j` sits once the transformation's `w`
+columns are projected to `S` (`g` maps a kept column to its new place). -/
+def postIndexProject (S : List Nat) (g : Nat → Nat) (w j : Nat) : Nat :=
+  if j < w then g j else S.length + (j - w)
+
+/-- The postcondition columns over the projected rows are those over the full
+rows, where `S` keeps every column the conditions read and every column of
+the transformation the postcondition keeps (#4641, T4). -/
+theorem postRows_project {S : List Nat} {g : Nat → Nat} {p : Nat → Bool} {es : List Expr}
+    {mp : List Nat} {w : Nat} {out : Relation}
+    (hS : ∀ i, p i = true → S[g i]? = some i) (hes : ∀ e ∈ es, e.allFields p = true)
+    (hmp : ∀ j ∈ mp, j < w → S[g j]? = some j) (hw : ∀ row ∈ out, row.length = w) :
+    postRows (es.map (·.mapFields g)) (mp.map (postIndexProject S g w)) (out.map (Row.project S)) =
+      postRows es mp out := by
+  simp only [postRows, List.map_map]
+  refine List.map_congr_left fun row hr => ?_
+  have hev : es.map (fun e => (e.mapFields g).eval (Row.project S row)) = es.map (·.eval row) :=
+    List.map_congr_left fun e he =>
+      Expr.eval_mapFields (fun i hi => Row.project_getD (hS i hi)) (hes e he)
+  simp only [Function.comp_def]
+  refine List.map_congr_left fun j hj => ?_
+  simp only [postIndexProject, hev]
+  by_cases hjw : j < w
+  · have hg := hmp j hj hjw
+    have hlt : g j < (Row.project S row).length := by
+      rw [Row.length_project]; exact (List.getElem?_eq_some_iff.1 hg).1
+    simp only [hjw, ↓reduceIte]
+    rw [getD_append_left' hlt, getD_append_left' (by rw [hw row hr]; exact hjw),
+      Row.project_getD hg]
+  · simp only [hjw, ↓reduceIte]
+    rw [← Row.length_project S row, getD_append_right']
+    have : j = row.length + (j - w) := by rw [hw row hr]; omega
+    conv => rhs; rw [this]
+    rw [getD_append_right']
+
+/-- **A postcondition under a projection** holds on the projected rows,
+its conditions and kept columns moved to their new places, exactly when it
+holds on the full rows (#4641, T4). -/
+theorem Post.holdsOn_project_iff {S : List Nat} {g : Nat → Nat} {p : Nat → Bool} {q : Post}
+    {w : Nat} {out : Relation}
+    (hS : ∀ i, p i = true → S[g i]? = some i) (hes : ∀ e ∈ q.exprs, e.allFields p = true)
+    (hmp : ∀ j ∈ q.mapping, j < w → S[g j]? = some j) (hw : ∀ row ∈ out, row.length = w) :
+    Post.HoldsOn ⟨q.exprs.map (·.mapFields g), q.mapping.map (postIndexProject S g w), q.names⟩
+        (out.map (Row.project S)) ↔
+      q.HoldsOn out := by
+  simp only [Post.HoldsOn, postRows_project hS hes hmp hw]
+
 /-- **A verified postcondition holds on every result the reference allows**
 (`check_proved_sound`), on any data that meets the request. -/
 theorem verified_holds {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat}
