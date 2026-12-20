@@ -96,6 +96,9 @@ def test_a_narrower_integer_cast_of_a_double_is_refused_with_its_spellings(seman
         ("SELECT '_12.12'::DECIMAL(4,2)", "not supported"),
         ("SELECT '12_.12'::DECIMAL(4,2)", "not supported"),
         ("SELECT '1e-9999999999'::DECIMAL", "not supported"),
+        # Python's Decimal reads any script's digits, DuckDB only ASCII (#4599).
+        ("SELECT '١٢'::DECIMAL(5,1)", "not supported"),
+        ("SELECT '１２'::DECIMAL(5,1)", "not supported"),
         ('SELECT 42::TINYINT::"null"', "CAST to"),
         ("SELECT TRY_CAST(id AS INT) FROM orders", "TRY_CAST"),
         ("SELECT CAST(customer AS DECIMAL(10, 2)) AS d FROM orders", "#27"),

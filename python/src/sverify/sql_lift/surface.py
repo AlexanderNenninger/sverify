@@ -176,6 +176,12 @@ class Surface:
             case (Spark's profile sets `spark.sql.caseSensitive`). SQLGlot
             resolves them case-insensitively, so a name that matches an
             input or an alias only in another case is refused (C2).
+        range_offset_widens: Whether a RANGE frame's integer offset that the
+            ORDER BY key's type cannot hold widens the bound's arithmetic to
+            the offset's own type, as DuckDB types the literal: INTEGER,
+            BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
+            offset is refused: Spark raises casting it to the key's type
+            (spark-range-offset-cast).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -232,6 +238,7 @@ class Surface:
     coerces: Callable[[Any, Any], bool] | None = None
     orders: Callable[[Any], bool] | None = None
     case_sensitive: bool = False
+    range_offset_widens: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None
@@ -392,6 +399,22 @@ def _from_context(node: sge.Expr) -> sge.Expr:
     sub = sge.Subquery(this=read)
     sub.meta[CONTEXT] = node  # what a message shows (`_sql`)
     return sub
+
+
+def transform_up(tree: sge.Expr, fun: Callable[[sge.Expr], sge.Expr]) -> sge.Expr:
+    """`tree` with `fun` applied to each node, its children before it, in place.
+    SQLGlot's `transform` skips the subtree of a node it replaced, so a
+    rewrite nested in a rewritten node stayed as written (#4351, L59, L60:
+    a nested simple CASE, a nested COALESCE); here `fun` sees each node's
+    children rewritten already."""
+    for node in reversed(list(tree.walk(bfs=False))):
+        new = fun(node)
+        if new is not node:
+            if node is tree:
+                tree = new
+            else:
+                node.replace(new)
+    return tree
 
 
 def _as_written(node: sge.Expr) -> sge.Expr:

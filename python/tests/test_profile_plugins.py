@@ -666,3 +666,149 @@ def test_a_writers_refusal_without_a_message_still_refuses() -> None:
     t = ibis.table({"x": "int64"}, name="t")
     with pytest.raises(routes.RouteError, match="acme refuses the plan"):
         sv.verify(t.select(t.x)).to_sql(Acme("acme"))
+
+
+# -- one engine's install leaves the others as they were (#4278) ----------------
+
+
+class _AcmeRuntime(ArrowStore):
+    """An engine that runs on PyArrow and DuckDB's modules and knows its own
+    version better than their distributions do."""
+
+    modules = ("pyarrow", "duckdb")
+    version = staticmethod(lambda: "4.2.1")
+    session = staticmethod(lambda obj: getattr(obj, "acme", False))
+
+
+def _lift_acme(sql: str, tables: Any, semantics: str) -> Any:
+    raise AssertionError("acme's front-end is never asked here")
+
+
+ACME = ProfilePlugin(
+    "acme",
+    runtime=_AcmeRuntime,
+    sql=SQLFrontEnd("acme", _lift_acme),
+    guards=("make_date",),
+)
+
+
+@pytest.fixture
+def acme(install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch) -> None:
+    from sverify import _engines
+
+    install_plugins(("acme", ACME))
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": _AcmeRuntime.modules})
+
+
+def test_a_sink_records_the_version_routing_reads(acme: None) -> None:
+    """The runtime's own version, then a session's, as the routes read them,
+    not the first module's distribution."""
+
+    class Session:
+        acme = True
+        version = "4.3.0"
+
+    assert profiles.runtime("acme")["engine_version"] == "4.2.1"
+    assert profiles.runtime(Session())["engine_version"] == "4.3.0"
+    assert routes.installed_version("acme") == "4.2.1"
+
+
+def test_a_guard_another_engine_lists_still_runs_where_it_runs(acme: None) -> None:
+    """DuckDB runs every guard (`sverify_raise`); acme listing the date guard
+    takes nothing from it."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    _support.check(plan, "duckdb")
+    _support.check(plan, "acme")
+    with pytest.raises(ValueError, match="make_date") as refused:
+        _support.check(plan, "polars")
+    assert "RANGE frame" not in str(refused.value)
+
+
+def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
+    """acme runs on DuckDB's module, and a DuckDB backend's SQL is still DuckDB's;
+    a name only aliases name two engines' front-ends is refused, naming them."""
+    from types import SimpleNamespace
+
+    from sverify.ibis_substrait import relations
+    from sverify.plan_json import ProducerUnsupported
+
+    pytest.importorskip("sverify_duckdb")
+    assert relations._backend_sql([SimpleNamespace(name="duckdb")]) == ("portable", "duckdb")
+    assert relations._backend_sql([SimpleNamespace(name="acme")]) == ("portable", "acme")
+    with pytest.raises(ProducerUnsupported, match="pyarrow.*acme.*twin"):
+        twin = ProfilePlugin("twin", runtime=_AcmeRuntime, sql=SQLFrontEnd("twin", _lift_acme))
+        with pytest.MonkeyPatch.context() as m:
+            from sverify import _engines
+
+            found = {**profiles.plugins(), "twin": twin}
+            m.setattr(profiles, "plugins", lambda: found)
+            m.setattr(_engines, "MODULES", {**_engines.MODULES, "twin": _AcmeRuntime.modules})
+            relations._backend_sql([SimpleNamespace(name="pyarrow")])
+
+
+def test_a_guard_no_engine_lists_is_checked_as_a_function_where_no_engine_is_installed() -> None:
+    """For an engine sverify has no plugin of, an unlisted guard is
+    `sverify_raise` like any function, checked by `supported` as before
+    #4278, and a guard an installed engine lists still names that engine."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    assert _support.supported("sverify_raise", "nowhere")
+    _support.check(plan, "nowhere")
+
+
+def test_a_guard_an_installed_engine_lists_names_it_where_no_engine_is_installed(
+    acme: None,
+) -> None:
+    """The other half of the test above: with acme listing the date guard,
+    an engine without a plugin is refused, naming the engines that run it."""
+    import json
+
+    from sverify import _support
+
+    t = ibis.table({"y": "int64", "m": "int64", "d": "int64"}, name="t")
+    plan = json.loads(sv.verify(t.select(x=ibis.date(t.y, t.m, t.d))).internal_plan or "")
+    with pytest.raises(ValueError, match=r"make_date.* runs on .*acme.*: nowhere has no way"):
+        _support.check(plan, "nowhere")
+
+
+def test_an_engine_without_sql_keeps_its_backend_from_an_alias(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polars has no SQL front-end: an engine that runs on its module doesn't
+    read a Polars backend's SQL in its place (#4278)."""
+    from types import SimpleNamespace
+
+    from sverify import _engines
+    from sverify.ibis_substrait import relations
+    from sverify.plan_json import ProducerUnsupported
+
+    if "polars" not in profiles.plugins():
+        pytest.skip("needs the polars engine")
+    monkeypatch.setattr(_engines, "MODULES", {**_engines.MODULES, "acme": ("polars",)})
+    with pytest.raises(ProducerUnsupported, match="Ibis backend polars"):
+        relations._backend_sql([SimpleNamespace(name="polars")])
+
+
+def test_the_checker_record_asks_no_engine_for_its_version(
+    acme: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A report records the package of the engine that names the checker, and
+    never asks that engine for its version: Snowflake's would run a query
+    (#4278)."""
+    import sys
+
+    def gone() -> str:
+        raise RuntimeError("the connection is gone")
+
+    monkeypatch.setattr(_AcmeRuntime, "version", staticmethod(gone))
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (Path(sys.executable), "acme"))
+    assert _checker.checker_record()["source"] == "acme"

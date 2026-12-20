@@ -22,15 +22,20 @@ _TAG = "$cursor"
 
 def cursor_json(value: Any) -> Any:
     """`value` as JSON, for a contract: JSON's own values as they are, and
-    datetimes, dates, times, decimals, bytes and tuples (and dicts with a
-    key `"$cursor"`) as `{"$cursor": <type>, "value": ...}`. `UNRECORDED`
+    datetimes (a pandas `Timestamp` with nanoseconds as `"timestamp"`),
+    dates, times, decimals, bytes and tuples (and dicts with a key
+    `"$cursor"`) as `{"$cursor": <type>, "value": ...}`. `UNRECORDED`
     if some part has no JSON form (a NaN, an object)."""
     if value is None or isinstance(value, bool | int | str):
         return value
     if isinstance(value, float):
         return value if math.isfinite(value) else UNRECORDED
     tagged: tuple[str, Any] | None = None
-    if isinstance(value, datetime):
+    if isinstance(value, datetime) and getattr(value, "nanosecond", 0):
+        # A pandas `Timestamp`, as Arrow gives a nanosecond one: a datetime
+        # would drop the nanoseconds (#4320, H29).
+        tagged = ("timestamp", value.isoformat())
+    elif isinstance(value, datetime):
         tagged = ("datetime", value.isoformat())
     elif isinstance(value, date):
         tagged = ("date", value.isoformat())
@@ -68,6 +73,10 @@ def cursor_value(data: Any) -> Any:
         return {k: cursor_value(v) for k, v in value.items()}
     if kind == "tuple":
         return tuple(cursor_value(v) for v in value)
+    if kind == "timestamp":
+        import pandas as pd
+
+        return pd.Timestamp(value)
     decode = {
         "datetime": datetime.fromisoformat,
         "date": date.fromisoformat,
