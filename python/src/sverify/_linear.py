@@ -50,6 +50,13 @@ it up with the engine's `SUM`, which raises when a group's sum leaves 64
 bits (38 digits for decimals): the same check a full recompute makes on the
 data (`Report.assumed`). `contrib` multiplies each value by its row's
 weight, which raises if that product leaves 64 bits.
+
+A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
+s), in every plan that reads or writes it. `finish` still casts the sum to
+Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
+aggregate reads it: where the scale is below 2 and the state has more than 36
+integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
+and nothing is committed (#4759).
 """
 
 from __future__ import annotations
@@ -233,14 +240,17 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         for i, m in enumerate(measures):
             s = rows[f"__s{i}"]
             sums[f"__n{i}"] = rows[f"__n{i}"].sum()
-            # An exact measure's `__s` is replaced by its finished value.
-            sums[f"__s{i}"] = (
-                s.min()
-                if m.kind == "min"
-                else s.max()
-                if m.kind in ("max", *EXACT_KINDS)
-                else s.sum()
-            )
+            # An exact measure's `__s` is replaced by its finished value. Ibis
+            # types a decimal's SUM wider than the state: keep the state's type,
+            # which the plans that read the state declare (ruling 489 A).
+            if m.kind == "min":
+                sums[f"__s{i}"] = s.min()
+            elif m.kind in ("max", *EXACT_KINDS):
+                sums[f"__s{i}"] = s.max()
+            elif m.state is not None and m.state.is_decimal():
+                sums[f"__s{i}"] = s.sum().cast(m.state)
+            else:
+                sums[f"__s{i}"] = s.sum()
             if m.arg2 is not None:
                 sums[f"__t{i}"] = rows[f"__t{i}"].max()
         if not exact:

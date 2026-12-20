@@ -130,7 +130,9 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
         for row in t:
             try:
                 got, expected = lean_and_duckdb(case.build(), [row], u, lr)
-            except LeanRaised:
+            except LeanRaised as lean:
+                # Outside the function's domain; any other raise is a bug.
+                assert str(lean).endswith(".domain"), (case.label, row, lean)
                 continue
             for g, e in zip(got, expected, strict=True):
                 assert all(map(same_or_domain_null, g, e)), (g, e)

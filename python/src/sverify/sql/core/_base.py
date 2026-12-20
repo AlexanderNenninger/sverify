@@ -5711,7 +5711,11 @@ class _Writer:
         keys = [col(c) for c in g_cols]
         if firsts:
             # The first row of each value of a DISTINCT measure's argument.
-            items = [f"{col(c)} AS {c}" for c in g_cols + m_cols]
+            # Every column the aggregate reads, once each: measures of one
+            # argument share theirs (#4492 Y23), and a `VAR_*`'s shifted values
+            # and a filter's column are read too (Y24).
+            carried = dict.fromkeys([*g_cols, *m_cols, *t_cols.values(), *f_cols.values()])
+            items = [f"{col(c)} AS {c}" for c in carried]
             if needs:
                 items.append(f"{self.ordinal(b)} AS {d.quote(ORD)}")
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
@@ -6020,7 +6024,12 @@ class _Writer:
                 n = arity(src)
                 if any(k.col >= n for k in sort):
                     return None
-                inner = self.top_n(src, sort, off, cnt, n, False)
+                # The columns the input was pruned to, and the keys the outer
+                # ORDER BY reads (#4492, Y22).
+                keep = self.keep(r)
+                if keep is not None:
+                    keep = keep | {k.col for k in sort}
+                inner = self.top_n(src, sort, off, cnt, n, False, keep)
                 a = self.alias()
             case _:
                 return None

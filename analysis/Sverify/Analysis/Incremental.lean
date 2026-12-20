@@ -14,8 +14,10 @@ cancels `+1` against `-1`), so every `Perm` result below also holds for Z-sets.
 
 `Rel.zeval` is `Rel.evalK` over `Int` with Lean's functions
 (`Rel.zeval`), so `incremental_sound` and `zeval_lift` are the
-`WSet` theorems at `Int`. For the incremental fragment (`Rel.Incremental`: every operator except left
-join and fetch):
+`WSet` theorems at `Int`. For the incremental fragment (`Rel.Incremental`:
+reads, values, filters, projections, emits, sorts, cross and inner joins and
+`UNION ALL`; not left joins, fetches, windows, semi and anti joins, `DISTINCT`,
+aggregates or unnests, whose delta rules keep a state of their own, #4322):
 
 * `Rel.zeval_add`: evaluating on an updated database equals the old result
   plus a delta, `Q(D + ΔD) ~ Q(D) + ΔQ`.
@@ -41,7 +43,8 @@ namespace ZSet
 def lift (r : Relation) : ZSet := r.map (·, 1)
 
 /-- Normal form: one entry per row with its total weight, zero weights
-dropped. Only used to display and compare results. -/
+dropped. Results are displayed and compared in it, and a pruned store holds
+its table in it (`ZCatalog.prune`, `Rel.zeval_prune`, #4322). -/
 def consolidate (z : ZSet) : ZSet :=
   let rows := (List.map (·.1) z).eraseDups
   List.filter (·.2 != 0)

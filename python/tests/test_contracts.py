@@ -489,6 +489,34 @@ def test_a_postcondition_resting_on_ignored_floats_is_no_guarantee():
     assert prov is not None and prov.guarantees == []
 
 
+def test_a_link_does_not_prove_what_the_producers_observation_ignores():
+    """#4623: `means` guarantees its output only within 1e-3, so `a <= 0.1`
+    on it is not proved by the link, and `use` checks it on the data. DuckDB
+    gives a mean of three 0.1s as 0.10000000000000002."""
+    import pyarrow as pa
+
+    from sverify.contracts import UnprovedWarning
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), _.a <= 0.1],
+        on_unproved="warn",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    @sv.transform(requires={"m": [_.a <= 0.1]}, on_unproved="check")
+    def use(m):
+        return m.select("a")
+
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [0.1, 0.1, 0.1]}))
+    with pytest.warns(UnprovedWarning):
+        m = means(con.table("t"))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of m violate"):
+        use(m)
+
+
 def test_checks_on_data_do_not_warn_through_pandas():
     # Ibis 12 converts `execute()`'s scalar through pandas, which warns under
     # pandas 3.1 (#479): the counts are fetched through Arrow.
@@ -799,6 +827,39 @@ def test_contracts_re_exports_no_public_name():
     for name in ("unique", "Report", "Unique", "Lenses", "Issue"):
         with pytest.raises(ImportError, match=f"cannot import name '{name}'"):
             exec(f"from sverify.contracts import {name}")
+
+
+def test_two_identity_transforms_keep_their_own_proofs() -> None:
+    """#4498 Z3: each identity transform's result is its own, so the second
+    does not replace the first's proof."""
+    pa = pytest.importorskip("pyarrow")
+    from sverify.contracts import provenance
+    from sverify.io import StaticSource
+
+    bad = sv.transform(ensures=["x > 0"], on_unproved="warn")(lambda t: t)
+    ok = sv.transform()(lambda t: t)
+    src = StaticSource(pa.table({"x": [-1]}), name="t")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a, b = src.pipe(bad), src.pipe(ok)
+        assert [n.report and n.report.verdict for n in (a, b)] == ["unproved", "proved"]
+        t = ibis.table({"x": "int64"}, name="t")
+        first, second = bad(t), ok(t)
+    assert [p and p.transform for p in map(provenance, (first, second))] == [bad, ok]
+    assert provenance(t) is None  # the input itself carries no proof
+
+
+def test_a_stacked_transform_keeps_and_proves_its_own_contract() -> None:
+    """#4502 Z6: the outer `ensures` are not replaced by the inner's."""
+
+    @sv.transform(ensures=[_.x >= 5])
+    @sv.transform(ensures=[_.x >= 0])
+    def f(t):
+        return t.filter(t.x >= 0)
+
+    assert [str(c) for c in f.ensures] == ["(_.x >= 5)"]
+    with pytest.raises(VerificationError):
+        f(ibis.table({"x": "int64"}, name="t"))
 
 
 #: One BIGINT the preconditions pin to its largest value.

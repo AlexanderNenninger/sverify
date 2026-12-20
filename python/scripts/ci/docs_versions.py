@@ -31,6 +31,7 @@ latest (#3719); the Docs workflow's deploying runs pass it.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -126,11 +127,24 @@ def releases(tags: Iterable[str], first: tuple[int, int] = FIRST) -> list[Releas
 PYPI = "https://pypi.org/pypi/sverify/json"
 
 
+#: The files of a complete release of sverify: its sdist and a wheel per platform
+#: the Wheels workflow builds, so an upload that stopped midway is no release (#4259).
+PLATFORMS = ("manylinux*x86_64", "manylinux*aarch64", "macosx*arm64")
+
+
+def _complete(files: list[dict[str, Any]]) -> bool:
+    names = [f["filename"] for f in files if not f["yanked"]]
+    return any(n.endswith(".tar.gz") for n in names) and all(
+        any(fnmatch.fnmatch(n, f"*{p}*.whl") for n in names) for p in PLATFORMS
+    )
+
+
 def on_pypi(tags: Iterable[str], url: str = PYPI) -> list[str]:
-    """The `tags` whose release PyPI serves: one with a file that is not yanked."""
+    """The `tags` whose release PyPI serves completely: the sdist and each
+    platform's wheel, none yanked."""
     with urllib.request.urlopen(url, timeout=30) as r:
         data = json.load(r)
-    served = {v for v, files in data["releases"].items() if any(not f["yanked"] for f in files)}
+    served = {v for v, files in data["releases"].items() if _complete(files)}
     return [t for t in tags if t.removeprefix("v") in served]
 
 

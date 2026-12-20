@@ -21,7 +21,7 @@ import pyarrow.compute as pc
 
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
-from sverify.profiles import WEIGHT
+from sverify.profiles import WEIGHT, fresh
 from sverify_duckdb.scan import _q, attach
 
 if TYPE_CHECKING:
@@ -91,18 +91,19 @@ def grouped(z: pa.Table, sums: Sequence[str] = (WEIGHT,), *, nonzero: str = WEIG
     if z.num_rows == 0:
         return z
     keys = [c for c in z.column_names if c not in sums]
+    row_ = fresh(_ROW, z.column_names)
     indexed = pa.Table.from_arrays(
         [*(z.column(c) for c in keys), _indices(z.num_rows), *(z.column(c) for c in sums)],
-        names=[*keys, _ROW, *sums],
+        names=[*keys, row_, *sums],
     )
     totals = ", ".join(f"CAST(sum({_q(c)}) AS BIGINT) AS {_q(c)}" for c in sums)
     group = f"GROUP BY {', '.join(map(_q, keys))}" if keys else ""
     out = _sql(
-        f"SELECT min({_q(_ROW)}) AS {_q(_ROW)}, {totals} FROM z {group} "
+        f"SELECT min({_q(row_)}) AS {_q(row_)}, {totals} FROM z {group} "
         f"HAVING sum({_q(nonzero)}) <> 0 ORDER BY 1",
         z=indexed,
     )
-    first = out.column(_ROW)
+    first = out.column(row_)
     columns = [z.column(c).take(first) for c in keys]
     columns += [out.column(c).cast(z.schema.field(c).type) for c in sums]
     schema = pa.schema([z.schema.field(c) for c in [*keys, *sums]])
@@ -170,9 +171,11 @@ def missing(table: pa.Table | Native, change: pa.Table) -> pa.Table:
     if deletes.num_rows == 0:
         return deletes
     keys = rows_of(deletes).column_names
-    indexed = deletes.append_column(_ROW, _indices(deletes.num_rows))
+    row_ = fresh(_ROW, deletes.column_names)
+    one_ = fresh(_ONE, deletes.column_names)
+    indexed = deletes.append_column(row_, _indices(deletes.num_rows))
     same = " AND ".join(f"t.{_q(c)} IS NOT DISTINCT FROM d.{_q(c)}" for c in keys)
-    w, row, one = _q(WEIGHT), _q(_ROW), _q(_ONE)
+    w, row, one = _q(WEIGHT), _q(row_), _q(one_)
     out = _sql(
         f"SELECT d.{row} AS {row}, -d.{w} - count(t.{one}) AS {w} FROM d "
         f"LEFT JOIN (SELECT 1 AS {one}, * FROM t) t ON {same} "
@@ -180,7 +183,7 @@ def missing(table: pa.Table | Native, change: pa.Table) -> pa.Table:
         d=indexed,
         t=table,
     )
-    rows = rows_of(deletes).take(out.column(_ROW))
+    rows = rows_of(deletes).take(out.column(row_))
     return rows.append_column(WEIGHT, out.column(WEIGHT).cast(pa.int64()))
 
 
@@ -207,14 +210,15 @@ def split_matching(table: pa.Table, rows: pa.Table) -> tuple[pa.Table, pa.Table]
     table with its columns, and maybe a weight), and the other rows."""
     keys = table.column_names
     n = table.num_rows
+    row_ = fresh(_ROW, keys)
     if not n or not rows.num_rows:
         return table.slice(0, 0), table
-    indexed = table.append_column(_ROW, _indices(n))
+    indexed = table.append_column(row_, _indices(n))
     same = _same_rows(keys, "t", "r")
     hit = _sql(
-        f"SELECT {_q(_ROW)} FROM t WHERE EXISTS (SELECT 1 FROM r WHERE {same})", t=indexed, r=rows
+        f"SELECT {_q(row_)} FROM t WHERE EXISTS (SELECT 1 FROM r WHERE {same})", t=indexed, r=rows
     )
-    rows_hit = hit.column(_ROW)
+    rows_hit = hit.column(row_)
     mask = _is_in(_indices(n), rows_hit)
     return table.take(rows_hit), table.filter(_call("invert", mask))
 
@@ -225,13 +229,14 @@ def weights_in(z: pa.Table | Native, rows: pa.Table) -> pa.Array:
     if rows.num_rows == 0:
         return pa.array([], pa.int64())
     keys = [c for c in z.schema.names if c != WEIGHT]
+    row_ = fresh(_ROW, keys)
     indexed = pa.Table.from_arrays(
-        [*(rows.column(c) for c in keys), _indices(rows.num_rows)], names=[*keys, _ROW]
+        [*(rows.column(c) for c in keys), _indices(rows.num_rows)], names=[*keys, row_]
     )
     same = _same_rows(keys, "z", "r")
     out = _sql(
-        f"SELECT r.{_q(_ROW)}, coalesce(sum(z.{_q(WEIGHT)}), 0) AS w FROM r "
-        f"LEFT JOIN z ON {same} GROUP BY r.{_q(_ROW)} ORDER BY 1",
+        f"SELECT r.{_q(row_)}, coalesce(sum(z.{_q(WEIGHT)}), 0) AS w FROM r "
+        f"LEFT JOIN z ON {same} GROUP BY r.{_q(row_)} ORDER BY 1",
         z=z,
         r=indexed,
     )
@@ -243,11 +248,12 @@ def key_counts(z: pa.Table, cols: Sequence[str]) -> list[int]:
     its key `cols` (NULLs equal, as `duplicate_keys` counts)."""
     if not z.num_rows:
         return []
-    indexed = z.append_column(_ROW, _indices(z.num_rows))
+    row_ = fresh(_ROW, z.column_names)
+    indexed = z.append_column(row_, _indices(z.num_rows))
     part = ", ".join(map(_q, cols))
     out = _sql(
-        f"SELECT CAST(sum({_q(WEIGHT)}) OVER (PARTITION BY {part}) AS BIGINT) AS n, {_q(_ROW)} "
-        f"FROM z ORDER BY {_q(_ROW)}",
+        f"SELECT CAST(sum({_q(WEIGHT)}) OVER (PARTITION BY {part}) AS BIGINT) AS n, {_q(row_)} "
+        f"FROM z ORDER BY {_q(row_)}",
         z=indexed,
     )
     return out.column("n").to_pylist()
@@ -256,13 +262,14 @@ def key_counts(z: pa.Table, cols: Sequence[str]) -> list[int]:
 def key_indices(z: pa.Table, cols: Sequence[str], keys: pa.Table) -> pa.Array:
     """The positions of the rows of `z` whose `cols` equal a row of `keys`
     (a table with those columns), NULLs equal, in `z`'s order."""
+    row_ = fresh(_ROW, cols)
     same = " AND ".join(f"z.{_q(c)} IS NOT DISTINCT FROM k.{_q(c)}" for c in cols)
     out = _sql(
-        f"SELECT {_q(_ROW)} FROM z WHERE EXISTS (SELECT 1 FROM k WHERE {same}) ORDER BY 1",
-        z=z.select(list(cols)).append_column(_ROW, _indices(z.num_rows)),
+        f"SELECT {_q(row_)} FROM z WHERE EXISTS (SELECT 1 FROM k WHERE {same}) ORDER BY 1",
+        z=z.select(list(cols)).append_column(row_, _indices(z.num_rows)),
         k=keys.select(list(cols)),
     )
-    return out.column(_ROW).combine_chunks()
+    return out.column(row_).combine_chunks()
 
 
 class WeightedSQL:

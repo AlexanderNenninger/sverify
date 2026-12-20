@@ -32,7 +32,11 @@ def test_the_sample_is_stable():
         ("y.test", 1, "s"): "refused",
         ("z.test", 2, "t"): "disagree",
     }
-    assert duckdb_replay.sample(known, 0) == duckdb_replay.sample(known, 0)
+    # The order the ledger lists its queries in does not matter.
+    reordered = dict(reversed(known.items()))
+    assert list(reordered) != list(known)
+    for n in (0, 1):
+        assert duckdb_replay.sample(known, n) == duckdb_replay.sample(reordered, n)
     assert set(duckdb_replay.sample(known, 0)) == {"x.test", "z.test"}
     assert len(duckdb_replay.sample(known, 1)) == 1
 

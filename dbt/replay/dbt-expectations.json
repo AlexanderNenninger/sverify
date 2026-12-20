@@ -16,6 +16,8 @@
     "input": 0
   },
   "unsound": 0,
+  "proved_confirmed_by_dbt": 0,
+  "proved_dbt_could_not_run": 0,
   "results": {
     "dbt_expectations_equal_expression_data_test_ref_data_test___sum_col_numeric_a___idx.b487d295fb": {
       "test": "dbt_expectations.equal_expression(sum(col_numeric_a))",

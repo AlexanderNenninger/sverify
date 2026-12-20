@@ -888,6 +888,16 @@ class SparkDialect(Dialect):
         # Truncates toward zero; ANSI raises outside 64 bits.
         return f"CAST({a} AS BIGINT)"
 
+    def decimal_to_wide(self, a: str) -> str | None:
+        # `dtrunc` at 38 digits, so `narrow` tests the 64-bit range before the cast
+        # to BIGINT, which then cannot fail: a bare cast raises Spark's own error
+        # first (spark-decimal-trunc-wide, ruling 485). `floor` and `ceil` are
+        # exact at every scale; the sign is tested on `floor`, at scale 0, since
+        # `x < 0` rounds a decimal past 38 digits of common type
+        # (spark-decimal-compare-scale).
+        down = f"floor({a})"
+        return f"CAST(CASE WHEN {down} < 0 THEN ceil({a}) ELSE {down} END AS DECIMAL(38,0))"
+
     def decimal_to_float(self, a: str) -> str:
         # Correctly rounded (spark-decimal-to-double).
         return self.cast(a, "float")
