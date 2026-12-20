@@ -81,8 +81,8 @@ def test_obligation_may_follow_from_more_than_the_ensures():
 def test_links_are_not_checked_on_data(monkeypatch):
     checked = spy_on(
         monkeypatch,
-        "sverify.contracts.violation_counts",
-        lambda t, conds, *a: [label(c) for c in conds],
+        "sverify.contracts.checked_counts",
+        lambda t, name, conds, *a: [label(c) for c in conds],
     )
     data = bound_orders([(1, "ada", 5), (2, "bob", 7)])
     result = doubled(paid(data))

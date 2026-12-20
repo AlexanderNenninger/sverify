@@ -4043,7 +4043,9 @@ def checked_counts(
     facts); an input on a backend sverify does not run, such as a user's own
     Ibis backend; and a link's check, which has no request of its own until
     slice 7 (`contract` None). A condition with a plan goes by its plan, also
-    where the request declares it too.
+    where the request declares it too; a report read back from an export
+    holds no request, and each of its row preconditions carries the
+    `requires` plan the export shipped (`PlannedCondition`), which runs.
 
     Raises:
         PreconditionError: A row precondition of `contract` on an input
@@ -4058,7 +4060,13 @@ def checked_counts(
     checks: dict[int, InputCheck] = {}
     for c in conds:
         key = f"{name}: {label(c)}"
-        if not checked or (key not in at and (isinstance(c, TableCondition) or key in declared)):
+        # A condition read back from an export carries its `requires` plan,
+        # the checker's, with it (`PlannedCondition`): it runs that plan.
+        if (
+            not checked
+            or isinstance(c, PlannedCondition)
+            or (key not in at and (isinstance(c, TableCondition) or key in declared))
+        ):
             continue
         if key not in at:
             raise PreconditionError(
