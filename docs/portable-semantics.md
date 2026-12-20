@@ -864,8 +864,11 @@ reads is backed by a Spark fact (`RULES` in
   `min`, `max`, and `sum` and `avg` of doubles over a frame
   ([spark-window-values](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json),
   [spark-rank](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json)).
-  `row_number`, `rank`, `dense_rank` and `ntile` are refused until the
-  checker bounds a rank by the table's rows
+  `row_number`, `rank`, `dense_rank` and `ntile` are INT in Spark, which
+  raises past 2^31 - 1 rows in a partition, so sverify reads them under a
+  cast to `INT`. The cast is proved when the window's input table has at
+  most 2^31 - 1 rows: declare it with `sv.max_rows`, since sverify doesn't
+  infer it. The bound is on the table's rows, not on each partition's
   ([#4676](https://github.com/AlexanderNenninger/sverify/issues/4676)). A
   window query Spark rejects is refused, saying so
   ([spark-window-analysis](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-analysis.json)).

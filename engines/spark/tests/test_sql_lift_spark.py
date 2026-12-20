@@ -151,6 +151,10 @@ QUERIES = {
     " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS e,"
     " count(*) OVER (ORDER BY a ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING) AS z,"
     " max(c) OVER (ORDER BY c RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM t",
+    "RowNumber": "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t",
+    "Rank": "SELECT a, rank() OVER (ORDER BY c) AS r FROM t",
+    "DenseRank": "SELECT a, dense_rank() OVER (ORDER BY c) AS r FROM t",
+    "Ntile": "SELECT a, ntile(2) OVER (ORDER BY a) AS r FROM t",
     "PercentRank": "SELECT a, percent_rank() OVER (ORDER BY c) AS r FROM t",
     "CumeDist": "SELECT a, cume_dist() OVER (ORDER BY c) AS r FROM t",
     "Lag": "SELECT a, lag(c) OVER (ORDER BY a) AS r, lag(c, 2, 0) OVER (ORDER BY a) AS s FROM t",
@@ -1279,14 +1283,30 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
-def test_int_ranks_wait_for_a_row_bound(name: str) -> None:
+def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
-    partition; reading them waits for the checker to bound a rank by the
-    table's rows (ruling 481 amendment E, #4676)."""
+    partition; the lift reads the shared function under a `CAST` to INT, which
+    raises there too (ruling 481 amendment F)."""
     arg = "2" if name == "ntile" else ""
-    with pytest.raises(Unsupported, match="is an INT in Spark") as e:
-        lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
-    assert e.value.issue == 4676
+    lifted = lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    assert lifted.schema["r"].is_int32()
+    assert json.dumps(lifted.plan).count('"cast"') == 1
+
+
+def test_a_rank_is_proved_under_a_row_bound_of_at_most_2_31_minus_1() -> None:
+    """R3 (ruling 481 amendment F): the cast is proved once the table holds at
+    most 2^31 - 1 rows, and not past it (#4676)."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+
+    def verdict(rows: int) -> str:
+        body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+        return sv.verify(body, requires={"t": [sv.max_rows(rows)]}).verdict
+
+    assert verdict(2**31 - 1) == "proved"
+    assert verdict(2**31) == "unproved"
 
 
 def test_percent_rank_and_cume_dist_are_doubles() -> None:
@@ -1316,6 +1336,10 @@ _WINDOW_CONSTRUCTS = {
     "Window": "WINDOW",
     "WindowSpec": "ROWS",
     "IgnoreNulls": "IGNORE NULLS",
+    "RowNumber": "row_number",
+    "Rank": "rank",
+    "DenseRank": "dense_rank",
+    "Ntile": "ntile",
     "PercentRank": "percent_rank",
     "CumeDist": "cume_dist",
     "Lag": "lag",

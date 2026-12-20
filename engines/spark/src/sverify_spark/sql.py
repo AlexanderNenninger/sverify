@@ -198,14 +198,17 @@ RULES: Mapping[str, str] = {
     "WindowSpec": "spark-window-values",
     "IgnoreNulls": "spark-window-values",
     **dict.fromkeys(("Lag", "Lead", "NthValue", "FirstValue", "LastValue"), "spark-window-values"),
-    # The ranking functions of a DOUBLE; past 2^31 - 1 rows in a partition Spark
-    # raises where they have a value (spark-rank-row-counter)
-    **dict.fromkeys(("PercentRank", "CumeDist"), "spark-rank"),
+    # The ranking functions; past 2^31 - 1 rows in a partition Spark raises where
+    # they have a value (spark-rank-row-counter), and it types the INT ones
+    # (`INT_RANKS`) INT
+    **dict.fromkeys(
+        ("RowNumber", "Rank", "DenseRank", "Ntile", "PercentRank", "CumeDist"), "spark-rank"
+    ),
 }
 
-#: The ranking functions Spark types INT (spark-rank), refused (ruling 481
-#: amendment E): their reading, the shared function under a `CAST` to INT,
-#: waits for the checker to bound a rank by the table's rows (#4676).
+#: The ranking functions Spark types INT (spark-rank), read as the shared
+#: function under a `CAST` to INT (ruling 481 amendment F): the checker proves
+#: the cast under a row bound of at most 2^31 - 1 on the input (#4676).
 INT_RANKS = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Ntile)
 
 #: The functions read over a window that are not aggregates: Spark rejects the
@@ -307,7 +310,10 @@ def _check_windows(tree: Any) -> Any:
     """Refuse the window queries Spark rejects at analysis, where the shared
     rule builds a plan (spark-window-analysis, ruling 481 L4 and N6), a
     function over a window the lift does not read on Spark (`WINDOW_AGGREGATES`,
-    G2), and a RANGE frame with an offset (S1)."""
+    G2), and a RANGE frame with an offset (S1). Read the ranking functions
+    Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
+    raises where Spark's counter does, past 2^31 - 1 rows."""
+    ints: dict[int, sge.Window] = {}
     for select in tree.find_all(sge.Select):
         named = {d.this.name: d for d in select.args.get("windows") or []}
         wins = [w for w in select.find_all(sge.Window) if w.arg_key != "windows"]
@@ -362,12 +368,7 @@ def _check_windows(tree: Any) -> Any:
                         f"{name} takes no window frame", "remove the ROWS or RANGE frame"
                     )
             if isinstance(f, INT_RANKS):
-                raise SqlUnsupported(
-                    f"{name} is an INT in Spark, which raises past 2^31 - 1 rows in a "
-                    "partition; it is read once the checker bounds a rank by the table's rows",
-                    issue=4676,
-                    construct=f"function {name.split('(')[0].lower()}",
-                )
+                ints[id(w)] = w
             spec = full.args.get("spec")
             if spec is None:
                 continue
@@ -388,6 +389,8 @@ def _check_windows(tree: Any) -> Any:
                     issue=ISSUE,
                     construct="WINDOW FRAME",
                 )
+    for w in ints.values():
+        w.replace(sge.Cast(this=w.copy(), to=sge.DataType.build("INT")))
     return tree
 
 
