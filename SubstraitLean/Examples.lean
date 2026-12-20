@@ -40,6 +40,7 @@ import Sverify.Core.Robust
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.Refines
+import Sverify.Analysis.Inline
 import Sverify.Engines.Rewrite
 import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
@@ -300,8 +301,13 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Knowledge.contract_sound_all
 #print axioms Substrait.ContractCheck.check_proved_sound
 #print axioms Substrait.ContractCheck.check_proved_allowed
+#print axioms Substrait.ContractCheck.check_proved_raises_not
+#print axioms Substrait.ContractCheck.check_proved_raises_not_allowed
 #print axioms Substrait.contract_sound_allowed_fk
 #print axioms Substrait.ContractCheck.check_keys_sound_allowed
+#print axioms Substrait.ContractCheck.runs_exact_allowed
+#print axioms Substrait.ContractCheck.verified_polars_runs_exact
+#print axioms Substrait.ContractCheck.keys_polars_runs_exact
 #print axioms Substrait.Rel.keys_sound_allowed
 #print axioms Substrait.Rel.aeval_sound_allowed
 #print axioms Substrait.contract_sound_allowed_unkeyed
@@ -465,6 +471,13 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.RefinesBag.join
 #print axioms Substrait.Rel.RefinesBag.semi
 #print axioms Substrait.Rel.Refines.fetch
+-- A plan inlined at the reads of its output (#4641, T3).
+#print axioms Substrait.Rel.arity_substRead_bind
+#print axioms Substrait.Rel.eval_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead
+#print axioms Substrait.Rel.allowed_bind_of_substRead_once
+#print axioms Substrait.Rel.inline_materialized
+#print axioms Substrait.inline_two_reads_counterexample
 #print axioms Substrait.Engine.Sound.of_refines
 #print axioms Substrait.Engine.contract_sound_rewrite
 #print axioms Substrait.Engine.contract_sound_runs_rewrite

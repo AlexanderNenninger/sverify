@@ -9,13 +9,12 @@
     "```python\nimport sqlglot\nsqlglot.transpile(\"SELECT 'abc' ~ 'b'\", read=\"duckdb\", write=\"duckdb\")\n```",
     "observed: `[\"SELECT REGEXP_FULL_MATCH('abc', 'b')\"]`; DuckDB 2.0.0 gives `SELECT 'abc' ~ 'b'` as `true` and `SELECT regexp_full_match('abc', 'b')` as `false`."
   ],
-  "handling": "The SQL lift refuses `~` and `!~` between two operands, from the tokens, before parsing (`_check_regex_operators`); `regexp_matches` and `regexp_full_match` written as functions lift (#808).",
+  "handling": "None since SQLGlot 30.30.0, which reads `~` and `!~` as `regexp_matches`: the SQL lift lifts both, as it lifts `regexp_matches` and `regexp_full_match` written as functions (#808). The lift refused the operators from the tokens until #4351.",
   "found_by": "the replay of DuckDB's sqllogictests (`function/string/regex_operators.test` L11, `test_similar_to.test` L87) through `sverify_dev.slt`, on #894",
   "issues": [
     808
   ],
   "files": [
-    "engines/duckdb/src/sverify_duckdb/sql.py",
     "python/tests/test_sql_lift_strings.py"
   ],
   "checked": [
@@ -33,6 +32,14 @@
         "sqlglot main": "b99f5d58b1"
       },
       "note": "triage: repro run on 30.30.0; tobymao/sqlglot searched"
+    },
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "sqlglot": "30.35.0",
+        "duckdb": "2.0.0"
+      },
+      "note": "the guard removed (#4351): `'abc' ~ 'b'` lifts and agrees with DuckDB"
     }
   ],
   "upstream": [
