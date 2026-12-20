@@ -58,7 +58,7 @@ on:
       nightly:
         description: >-
           Build nightly wheels and publish them as this GitHub pre-release
-          (`nightly` only from main; another name for a scratch release)
+          (`nightly` only from main; `nightly-<name>` for a scratch release)
         default: ""
   # Weekly, to notice a newer Python breaking the wheel before a release does.
   # Nightly, to publish the wheels of `main` (job `nightly`).
@@ -98,9 +98,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -n "$DBT_DEMO" ]; then echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A `v*` tag publishes to PyPI: only a release version may (#4258).
+          if [ "$GITHUB_REF_TYPE" = tag ] && ! [[ "${GITHUB_REF_NAME#v}" =~ ^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is no release version"; exit 1
+          fi
           if [ -z "$NIGHTLY" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           # A `v*` tag would start a PyPI release.
-          case "$NIGHTLY" in v*) echo "::error::$NIGHTLY looks like a release tag"; exit 1 ;; esac
+          case "$NIGHTLY" in nightly|nightly-[a-z0-9-]*) ;; *) echo "::error::a nightly's tag is nightly or nightly-<name>, not $NIGHTLY"; exit 1 ;; esac
           if [ "$NIGHTLY" = nightly ] && [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::the nightly release is built from main, not $GITHUB_REF"; exit 1
           fi
@@ -813,6 +817,9 @@ jobs:
           pattern: engine-${{ matrix.engine }}*
           path: dist
           merge-multiple: true
+      # Every file of the package is here: a missing artifact is no smaller release.
+      - name: Check the package's files
+        run: python3 python/scripts/release/check_inventory.py "${GITHUB_REF_NAME#v}" dist ${{ matrix.engine }}
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   # sverify and sverify-dbt, once every engine package is up.
@@ -823,11 +830,14 @@ jobs:
     permissions:
       id-token: write
     steps:
+      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           path: dist
           merge-multiple: true
+      - name: Check the build's files
+        run: python3 python/scripts/release/check_inventory.py "${GITHUB_REF_NAME#v}" dist core dbt
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   # molab opens notebooks straight from GitHub, so the README's links point at
@@ -915,6 +925,15 @@ jobs:
           if git diff --cached --quiet; then
             echo "published already holds the notebooks of $VERSION"; exit 0
           fi
+          # An older release never replaces a newer one's notebooks: the molab
+          # links install whatever `published` holds (#4258).
+          last=$(git log -1 --format=%s | sed -n 's/^Notebooks of sverify //p')
+          if [ -n "$last" ] && [ "$last" != "$VERSION" ] \
+            && uv run --no-project --with packaging python -c \
+              'import sys; from packaging.version import Version as V; sys.exit(V(sys.argv[1]) <= V(sys.argv[2]))' \
+              "$last" "$VERSION"; then
+            echo "::error::published holds the notebooks of $last, newer than $VERSION"; exit 1
+          fi
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Notebooks of sverify $VERSION"
@@ -940,6 +959,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
       KEEP_DAYS: 30
     steps:
+      # First, as a checkout empties a directory that is not a clone: what the
+      # steps after it download or write would be gone.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: python/scripts/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
@@ -975,20 +1000,39 @@ jobs:
           NOTES
           cat notes.md; ls dist/*.whl
 
+      # Every wheel and sdist of this version is here before anything goes up.
+      - name: Check the build's files
+        run: python3 python/scripts/release/check_inventory.py "$VERSION" dist core dbt duckdb polars spark snowflake
+
+      # The wheels go up before the tag moves and the notes change, so a failed
+      # upload leaves the release as it was and the next run retries (#4257). A
+      # build older than the one the tag holds, or a release that is not a
+      # nightly's, is refused.
       - name: Publish
         run: |
           if [ "$DRY_RUN" = true ]; then echo "dry run: $TAG not changed"; exit 0; fi
-          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
-          else
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          last=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" -q .object.sha 2>/dev/null || true)
+          if [ -n "$last" ]; then
+            status=$(gh api "repos/$GH_REPO/compare/$last...$GITHUB_SHA" -q .status)
+            case "$status" in
+              identical|ahead) ;;
+              *) echo "::error::$TAG holds $last, which $GITHUB_SHA ($status) does not follow: an older build does not replace it"; exit 1 ;;
+            esac
           fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release edit "$TAG" --prerelease --latest=false --title "Nightly wheels" --notes-file notes.md
+            title=$(gh release view "$TAG" --json name -q .name)
+            [ "$title" = "Nightly wheels" ] || { echo "::error::$TAG is a release of its own ($title), not a nightly"; exit 1; }
+            gh release upload "$TAG" dist/*.whl --clobber
           else
-            gh release create "$TAG" --verify-tag --prerelease --latest=false --title "Nightly wheels" --notes-file notes.md
+            gh release create "$TAG" dist/*.whl --draft --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Nightly wheels" --notes-file notes.md
           fi
-          gh release upload "$TAG" dist/*.whl --clobber
+          if [ -n "$last" ]; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          elif ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          gh release edit "$TAG" --draft=false --prerelease --latest=false --title "Nightly wheels" --notes-file notes.md
           cutoff=$(date -u -d "$KEEP_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
           release=$(gh api "repos/$GH_REPO/releases/tags/$TAG" -q .id)
           gh api --paginate "repos/$GH_REPO/releases/$release/assets?per_page=100" \
