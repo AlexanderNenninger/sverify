@@ -255,7 +255,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 132 facts, 92 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 133 facts, 93 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -286,6 +286,7 @@ Of the 132 facts, 92 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [decimal-modulus](spark-decimal-modulus.json) | no-finding | probe | none | — |
 | [decimal-negate](spark-decimal-negate.json) | shimmed | fuzz | none | 7084 of 7084 |
 | [decimal-to-double](spark-decimal-to-double.json) | no-finding | probe | none | — |
+| [decimal-trunc-wide](spark-decimal-trunc-wide.json) | shimmed | probe | none | — |
 | [digests](spark-digests.json) | no-finding | probe | none | — |
 | [double-arith](spark-double-arith.json) | decided | fuzz | 3 cases | 3600 of 3600 |
 | [double-divide](spark-double-divide.json) | decided | fuzz | 7 cases | 1200 of 1200 |
