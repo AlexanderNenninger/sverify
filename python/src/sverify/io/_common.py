@@ -360,6 +360,10 @@ def str_may_true(where: sg.exp.Expr, bounds: Mapping[str, tuple[Any, Any]]) -> b
         op = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}.get(op, op)
     if k is None or not isinstance(col, sg.exp.Column) or col.name not in bounds:
         return True
+    if col.table:
+        # `s.x` is a field of struct `s`, not the top-level column `x` whose
+        # bounds these are (#4311).
+        return True
     lo, hi = bounds[col.name]
 
     def may_ge() -> bool:  # some x >= k (`StrStats.mayGe`)

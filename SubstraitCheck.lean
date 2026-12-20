@@ -683,7 +683,12 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
-            (K.windows R.cat) R.tableKinds).getD Lean.Json.null)
+            (K.windows R.cat) K.keys R.tableKinds
+            -- A column the native run carries: robust (ruling 478 E3) and free of
+            -- issues of its own (E4).
+            ((R.postFree K).zipWith (fun f b => f && b)
+              ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
+                (o.getObjValAs? Bool "robust").toOption.getD false))).getD Lean.Json.null)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).

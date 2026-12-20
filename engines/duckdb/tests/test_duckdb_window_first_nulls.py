@@ -11,7 +11,8 @@ import pytest
 
 import _oracle
 from _oracle import reference_rows
-from sverify.engine import engine_plan
+from sverify.engine import engine_plan, run_plan
+from sverify.sql import Unsupported
 
 #: Partition 1: NULLs before and after the first value in `o`'s order; 2: only
 #: NULLs; 3: one value among NULLs; 4: no NULL.
@@ -54,12 +55,31 @@ def test_first_and_last_skip_nulls(frame: str) -> None:
 
 
 def test_last_value_default_frame() -> None:
-    lean, duck = lean_and_duckdb(
-        "SELECT k, o, last_value(x IGNORE NULLS) OVER (PARTITION BY k ORDER BY o) AS l FROM t"
+    """The default frame, RANGE to the current row's last peer, over keys the
+    caller promises are unique together (`o` within `k`, `tie_free` with
+    `rows="multiset"`, as `Report.run` passes them): the last peer is the row
+    itself (ruling 476 C, T3)."""
+    lean, duck = reference_rows(
+        TABLES,
+        "SELECT k, o, last_value(x IGNORE NULLS) OVER (PARTITION BY k ORDER BY o) AS l FROM t",
+        "duckdb",
+        rows_mode="multiset",
+        tie_free=True,
     )
     assert duck == lean
     got = {(r[0], r[1]): r[2] for r in duck}
     assert got[(1, 3)] == "b"  # the last non-NULL so far, carried over the NULL
+
+
+def test_last_value_default_frame_over_tied_keys_is_refused() -> None:
+    """Without that promise the frame's last peer among tied keys is the
+    engine's, so the writer refuses and names the fill-forward's ROWS frame
+    (ruling 476 C, T1 and T2)."""
+    con, plan = _oracle.written(
+        TABLES, "SELECT k, last_value(x IGNORE NULLS) OVER (PARTITION BY k ORDER BY k) AS l FROM t"
+    )
+    with pytest.raises(Unsupported, match="last over a RANGE frame .* fill-forward"):
+        run_plan(con, plan, "duckdb")
 
 
 def test_ties_pick_a_non_null_value() -> None:

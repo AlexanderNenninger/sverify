@@ -819,14 +819,20 @@ def _bound(v: Any, t: pa.DataType) -> Any:
     return v
 
 
-def footer_stats(path: str, schema: pa.Schema, bounded: Callable[[pa.DataType], bool]) -> str:
+def footer_stats(
+    path: str,
+    schema: pa.Schema,
+    bounded: Callable[[pa.DataType], bool],
+    meta: pq.FileMetaData | None = None,
+) -> str:
     """A Delta add action's statistics for the Parquet file `path`, from
-    its footer alone: the row count, each top-level column's NULL count
-    where every row group has one, and its bounds where every row group has
-    them and `bounded` takes its type (the engine's writer fact says its
-    footer bounds bound the values, ruling 449). The driver reads no data
-    page."""
-    meta = pq.ParquetFile(path).metadata
+    its footer alone (`meta`, where the caller has read it): the row count,
+    each top-level column's NULL count where every row group has one, and
+    its bounds where every row group has them and `bounded` takes its type
+    (the engine's writer fact says its footer bounds bound the values,
+    ruling 449). The driver reads no data page."""
+    if meta is None:
+        meta = pq.ParquetFile(path).metadata
     leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
     stats: dict[str, Any] = {"numRecords": meta.num_rows, "minValues": {}, "maxValues": {}}
     nulls: dict[str, int] = {}
@@ -1270,6 +1276,29 @@ class DeltaSink(_TableSink[DeltaTable]):
             max_commit_retries=0,
         )
 
+    def _replacing(self, contract: Contract) -> CommitProperties:
+        """The properties of a replace's commit of the rows. Where the table
+        lacks CHECKs, they hold only once the rows are in, so that commit
+        records no contract and `_add_missing` commits it after them: a job
+        that stops in between writes the state again. The transaction
+        carries the version read (-1 for none), for delta-rs's conflict
+        check (#517)."""
+        if not self._missing:
+            return self._commit_properties(contract)
+        kept = self._read if isinstance(self._read, int) else -1
+        return CommitProperties(
+            app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
+        )
+
+    def _add_missing(self, dt: DeltaTable, contract: Contract) -> None:
+        """A replace's last commit: the CHECKs the table lacks, with the
+        contract, on the rows `_replacing` committed."""
+        if not self._missing:
+            return
+        self._check(dt, contract, self._read if isinstance(self._read, int) else -1)
+        commit = self._commit_properties(contract)
+        dt.alter.add_constraint(self._missing, commit_properties=commit)
+
     def _write_native(
         self, table: DeltaTable, created: bool, change: SinkChange
     ) -> SinkWrite | None:
@@ -1310,18 +1339,25 @@ class DeltaSink(_TableSink[DeltaTable]):
         if files is None:
             return None
         try:
-            return self._commit_replace(table, created, change, root, files)
+            out = self._commit_replace(table, created, change, root, files)
         except BaseException:
             import shutil
 
             shutil.rmtree(directory, ignore_errors=True)
             raise
+        # The files are the table's from here: a CHECK whose commit fails
+        # leaves them, and the next refresh adds it (#4320).
+        if self._missing:
+            # `create_write_transaction` leaves `table` at the version it read.
+            table.update_incremental()
+            self._add_missing(table, change.contract)
+        return out
 
     def _commit_replace(
         self, dt: DeltaTable, created: bool, change: SinkChange, root: str, files: list[str]
     ) -> SinkWrite:
         started = time.monotonic()
-        contract, schema, missing, read = change.contract, change.schema, self._missing, self._read
+        contract, schema, read = change.contract, change.schema, self._read
         metas = [pq.ParquetFile(f).metadata for f in files]
         broken = change._checks_broken() | change._nulls_broken(metas, self.location)
         if broken:
@@ -1335,22 +1371,12 @@ class DeltaSink(_TableSink[DeltaTable]):
                 {},
                 now,
                 True,
-                footer_stats(f, schema, change._view.store.footer_bounds),
+                footer_stats(f, schema, change._view.store.footer_bounds, m),
             )
-            for f in files
+            for f, m in zip(files, metas, strict=True)
         ]
         mode: Literal["created", "overwrite"] = "created" if created else "overwrite"
-        commit = self._commit_properties(contract)
-        # As `_write_arrow`: the constraints hold once the rows are in, so a
-        # job that stops in between writes the state again.
-        kept = read if isinstance(read, int) else -1
-        first = (
-            CommitProperties(
-                app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
-            )
-            if missing
-            else commit
-        )
+        first = self._replacing(contract)
         metrics = _native_metrics(mode, rows, 0, 0, len(actions), 0, started)
         self._check(dt, contract, read)
         dt.create_write_transaction(
@@ -1367,11 +1393,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 max_commit_retries=0,
             ),
         )
-        if missing:
-            # `create_write_transaction` leaves `dt` at the version it read.
-            dt.update_incremental()
-            self._check(dt, contract, kept)
-            dt.alter.add_constraint(missing, commit_properties=commit)
         return SinkWrite(
             mode=mode,
             version=None,
@@ -1399,13 +1420,8 @@ class DeltaSink(_TableSink[DeltaTable]):
         else:
             mode = "created" if created else "overwrite"
             # The rows may come from another plan, with other columns: the
-            # schema becomes the rows'. Its constraints hold only once the
-            # rows are in, so the last commit records the epoch: a job that
-            # stops in between writes the state again.
-            # The first commit carries the transaction version read (-1 for
-            # none) so that delta-rs's conflict check covers it too (#517).
+            # schema becomes the rows'.
             rows = change.table
-            kept = read if isinstance(read, int) else -1
             # delta-rs checks the constraints only as it adds them, after
             # the rows are in: check them first, as the native path does.
             # Where DuckDB cannot read one (None), delta-rs's check is the
@@ -1419,18 +1435,10 @@ class DeltaSink(_TableSink[DeltaTable]):
                 rows,
                 mode="overwrite",
                 schema_mode="overwrite",
-                commit_properties=(
-                    CommitProperties(
-                        app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
-                    )
-                    if missing
-                    else commit
-                ),
+                commit_properties=self._replacing(contract),
                 storage_options=options,
             )
-            if missing:
-                self._check(dt, contract, kept)
-                dt.alter.add_constraint(missing, commit_properties=commit)
+            self._add_missing(dt, contract)
             inserted, deleted = rows.num_rows, 0
         return SinkWrite(
             mode=mode,

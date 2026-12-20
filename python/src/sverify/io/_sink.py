@@ -371,6 +371,12 @@ class Sink:
                 f"{cls.__name__} sets _keeps_retired, which sverify no longer reads: "
                 "set the class attribute keeps_retired = True"
             )
+        if "committed" in vars(cls) and "contract" not in vars(cls):
+            # 0.10's spelling: nothing calls it, so the sink would write twice (#4271).
+            raise TypeError(
+                f"{cls.__name__} defines committed(), which sverify no longer calls: "
+                "override contract(self, version=None) -> Contract | None instead"
+            )
 
     def __init__(
         self,
