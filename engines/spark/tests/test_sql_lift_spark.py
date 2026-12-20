@@ -1299,12 +1299,10 @@ def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     [
         ("SELECT a, lag(row_number() OVER (ORDER BY a)) OVER (ORDER BY a) AS r FROM t", 1),
         ("SELECT a, rank() OVER (ORDER BY row_number() OVER (ORDER BY a)) AS r FROM t", 2),
-        ("SELECT a, rank() OVER (PARTITION BY ntile(2) OVER (ORDER BY a) ORDER BY a) AS r FROM t", 2),
+        ("SELECT rank() OVER (PARTITION BY ntile(2) OVER (ORDER BY a) ORDER BY a) AS r FROM t", 2),
     ],
 )
-def test_a_rank_inside_another_window_keeps_its_cast_and_is_refused(
-    query: str, ranks: int
-) -> None:
+def test_a_rank_inside_another_window_keeps_its_cast_and_is_refused(query: str, ranks: int) -> None:
     """X4 (ruling 481 amendment H): each rank keeps its cast to INT when it
     sits inside another window, and the shared lift refuses the nesting, as
     Spark's analysis does."""
