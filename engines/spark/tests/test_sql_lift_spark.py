@@ -1411,6 +1411,9 @@ def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
         "SELECT 1234567890123456789012345678901234567.0 AS r",
         "SELECT a FROM t WHERE a IN (1, 2)",
         "WITH r1 AS (SELECT 1 AS x), r2 AS (SELECT * FROM r1) SELECT * FROM r2",
+        # The golden file `cte-nested.sql.out` L232: t reads its own t2.
+        "WITH t AS (WITH t2 AS (SELECT 1 AS x) SELECT * FROM t2), t2 AS (SELECT 2 AS x) "
+        "SELECT * FROM t",
         "SELECT * FROM u GROUP BY k, v",
         "SELECT a AS l, l + 1 AS m FROM t",
         "SELECT * FROM u AS w(x, y)",

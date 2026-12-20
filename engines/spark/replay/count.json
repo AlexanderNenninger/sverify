@@ -29,7 +29,8 @@
    "line": 37,
    "query": "270c4dae885066a6",
    "cls": "refused",
-   "construct": "function count"
+   "construct": "function count",
+   "design": "a call of several arguments the hint rewrites as one"
   },
   {
    "line": 45,

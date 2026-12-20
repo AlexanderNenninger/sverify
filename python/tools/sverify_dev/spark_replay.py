@@ -108,6 +108,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
     ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
+    ("takes one argument", "a call of several arguments the hint rewrites as one"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 

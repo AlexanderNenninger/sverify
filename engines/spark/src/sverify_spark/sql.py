@@ -561,6 +561,17 @@ def _rejected(literal: str, why: str) -> SqlUnsupported:
     )
 
 
+def _defined_inside(table: Any, cte: Any) -> bool:
+    """`table`'s name is a CTE of a WITH inside `cte`, around `table`."""
+    up = table.parent
+    while up is not None and up is not cte:
+        w = up.args.get("with_")
+        if isinstance(w, sge.With) and any(c.alias == table.name for c in w.expressions):
+            return True
+        up = up.parent
+    return False
+
+
 def _check_spark_rejects(tree: Any) -> Any:
     """Refuse text Spark rejects when it analyses the query, which the shared
     rule reads (#4667):
@@ -582,7 +593,14 @@ def _check_spark_rejects(tree: Any) -> Any:
         names = [c.alias for c in with_.expressions]
         for i, cte in enumerate(with_.expressions):
             later = set(names[i + 1 :]) - set(names[: i + 1])
-            read = next((t.name for t in cte.this.find_all(sge.Table) if t.name in later), None)
+            read = next(
+                (
+                    t.name
+                    for t in cte.this.find_all(sge.Table)
+                    if t.name in later and not _defined_inside(t, cte)
+                ),
+                None,
+            )
             if read is not None:
                 raise SqlUnsupported(
                     f"the CTE {cte.alias} reads {read}, which the WITH defines after it, "
