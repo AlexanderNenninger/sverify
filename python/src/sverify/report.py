@@ -1262,12 +1262,12 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        from sverify.engine import write_sql
 
         d, finite = self._sql_route(dialect)
-        written = writer_plan(plan, d, stated=stated)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+        sql = write_sql(
+            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
