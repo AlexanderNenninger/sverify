@@ -1338,3 +1338,32 @@ def test_each_window_construct_is_named_by_its_fact() -> None:
     for construct, (fact, name) in named.items():
         constructs = json.loads((FACTS / f"{fact}.json").read_text())["constructs"]
         assert name in constructs, (construct, fact, name)
+
+
+def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> None:
+    """`l.k` and `r.K`, each in its own table, are two names to Spark: a
+    reference qualified with the table that has it, in its case, is read,
+    and the others are refused (#4599)."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    plan = json.dumps(lift_spark("SELECT l.x AS a FROM l JOIN r ON l.k = r.K", schemas).plan)
+    join = plan[plan.index('"join"') :]
+    # l.k is field 0 of the join's input, r.K field 2.
+    assert join.index('"field": 0') < join.index('"field": 2')
+    for query in (
+        "SELECT k FROM l JOIN r ON l.k = r.K",
+        "SELECT l.K AS a FROM l JOIN r ON l.k = r.K",
+    ):
+        with pytest.raises(Unsupported, match="differ only in case"):
+            lift_spark(query, schemas)
+    # A star names no column: both stars would give two outputs k, which
+    # the lift refuses; one table's star keeps its columns, in its case.
+    for stars in ("*", "l.*, r.*"):
+        query = f"SELECT {stars} FROM l JOIN r ON l.k = r.K"
+        with pytest.raises(Unsupported, match="two output columns named k"):
+            lift_spark(query, schemas)
+    star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
+    assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
+    assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
