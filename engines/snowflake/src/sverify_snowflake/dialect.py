@@ -229,10 +229,10 @@ class SnowflakeDialect(Dialect):
     def interval_lit(self, micros: int) -> str:
         return str(micros)
 
-    def range_time_key(self, x: str) -> str:
+    def range_key(self, x: str, kind: Kind) -> str | None:
         # A RANGE offset over a timestamp: the key as microseconds since the
         # epoch takes any offset exactly.
-        return f"DATE_PART(EPOCH_MICROSECOND, {x})"
+        return f"DATE_PART(EPOCH_MICROSECOND, {x})" if kind == "time" else None
 
     # Integers: exact NUMBER(38,0) arithmetic, then the i64 range check.
 
