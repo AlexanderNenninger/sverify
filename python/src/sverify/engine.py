@@ -20,7 +20,7 @@ import threading
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import Any, Literal, overload
 
 import ibis
 import ibis.expr.operations as ops
@@ -52,9 +52,6 @@ from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify.sql_lift.surface import CONTEXT
-
-if TYPE_CHECKING:
-    from sverify._parts import Lazy
 
 Engine = str
 """An engine's name, as its plugin registers it (`sverify.profiles`):
@@ -835,7 +832,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident | Lazy: ...
+) -> Any: ...
 
 
 def run_plan(
@@ -847,7 +844,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident | Lazy:
+) -> Any:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
