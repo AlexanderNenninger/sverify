@@ -273,7 +273,8 @@ def _log(x: Exprs, op: Any) -> Json:
     arg = x(op.arg, dt.float64)
     if op.base is None:
         return call("ln", [arg])
-    if isinstance(op.base, ops.Literal) and op.base.value in (2, 10):
+    # A float base, `2.0`, is `LN(x) / LN(2.0)` in Ibis's SQL (#4352, M47).
+    if isinstance(op.base, ops.Literal) and op.base.dtype.is_integer() and op.base.value in (2, 10):
         return call(f"log{op.base.value}", [arg])
     return call("logb", [arg, x(op.base, dt.float64)])
 

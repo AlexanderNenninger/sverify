@@ -323,14 +323,14 @@
    "line": 526,
    "query": "bd9e0adeb3c80f3b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function regexp",
    "issue": 3499
   },
   {
    "line": 534,
    "query": "181a862743febebb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function regexp",
    "issue": 3499
   },
   {

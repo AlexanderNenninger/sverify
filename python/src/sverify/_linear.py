@@ -50,6 +50,13 @@ it up with the engine's `SUM`, which raises when a group's sum leaves 64
 bits (38 digits for decimals): the same check a full recompute makes on the
 data (`Report.assumed`). `contrib` multiplies each value by its row's
 weight, which raises if that product leaves 64 bits.
+
+A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
+s), in every plan that reads or writes it. `finish` still casts the sum to
+Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
+aggregate reads it: where the scale is below 2 and the state has more than 36
+integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
+and nothing is committed (#4759).
 """
 
 from __future__ import annotations
@@ -103,6 +110,9 @@ class Linear:
     """The `SUM`s, `AVG`s and statistical aggregates of doubles: their exact
     moments are limb rows of the state (`sverify._exact_sum`), and their
     `__s` is the finished value."""
+    int_sums: frozenset[str] = frozenset()
+    """The columns of the integer `SUM`s the state holds at 64 bits, which
+    `merge` and the first build guard: by name."""
 
 
 #: Why a view has no state per group when it is not one this module keeps:
@@ -138,7 +148,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     keys = [f"k{i}" for i in range(len(groups))]
 
     exact = tuple(
-        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt)
+        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt, _shown(m), _arg_names(m))
         for i, m in enumerate(measures)
         if m.kind in EXACT_KINDS
     )
@@ -230,14 +240,17 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         for i, m in enumerate(measures):
             s = rows[f"__s{i}"]
             sums[f"__n{i}"] = rows[f"__n{i}"].sum()
-            # An exact measure's `__s` is replaced by its finished value.
-            sums[f"__s{i}"] = (
-                s.min()
-                if m.kind == "min"
-                else s.max()
-                if m.kind in ("max", *EXACT_KINDS)
-                else s.sum()
-            )
+            # An exact measure's `__s` is replaced by its finished value. Ibis
+            # types a decimal's SUM wider than the state: keep the state's type,
+            # which the plans that read the state declare (ruling 489 A).
+            if m.kind == "min":
+                sums[f"__s{i}"] = s.min()
+            elif m.kind in ("max", *EXACT_KINDS):
+                sums[f"__s{i}"] = s.max()
+            elif m.state is not None and m.state.is_decimal():
+                sums[f"__s{i}"] = s.sum().cast(m.state)
+            else:
+                sums[f"__s{i}"] = s.sum()
             if m.arg2 is not None:
                 sums[f"__t{i}"] = rows[f"__t{i}"].max()
         if not exact:
@@ -309,6 +322,11 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         finish=write(view),
         regroup=regroup,
         exact=exact,
+        int_sums=frozenset(
+            name
+            for m in measures
+            if m.kind == "sum" and m.state == dt.int64 and (name := _arg_names(m)[0])
+        ),
     )
 
 
@@ -337,6 +355,21 @@ class _Measure:
 
 EXACT_KINDS = ("fsum", "favg", "var", "cov", "corr")
 """The measures kept from exact moments (`sverify._exact_sum`)."""
+
+_SHOWN = {"fsum": "sum", "favg": "avg", "var": "var", "cov": "covar", "corr": "corr"}
+
+
+def _arg_names(m: _Measure) -> tuple[str | None, ...]:
+    """The columns a measure reads, by name; None for an expression."""
+    return tuple(a.name if isinstance(a, ops.Field) else None for a in (m.arg, m.arg2) if a)
+
+
+def _shown(m: _Measure) -> str:
+    """An exact measure as a report shows the aggregate, `sum(x)`: by its
+    argument's column, or by the measure where the argument is computed."""
+    fn = "stddev" if m.sqrt else _SHOWN[m.kind]
+    args = [a.name if isinstance(a, ops.Field) else m.name for a in (m.arg, m.arg2) if a]
+    return f"{fn}({', '.join(args)})"
 
 
 def _measure(name: str, v: ops.Value) -> _Measure | str:

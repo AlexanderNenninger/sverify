@@ -941,24 +941,27 @@ def case_of(record: Mapping[str, Any]) -> tuple:
     return (query, tables)
 
 
-def to_json(f: Finding, seed: int) -> dict[str, Any]:
-    """A finding with the case it was found on, which `replay` checks again."""
+def to_json(f: Finding, seed: int, engines: Sequence[str] = ENGINES) -> dict[str, Any]:
+    """A finding with the case it was found on, and the engines it was found
+    on, which `replay` checks again."""
     record: dict[str, Any] = {
         "oracle": f.oracle,
         "sql": f.sql,
         "detail": f.detail,
         "extra": {k: str(v) for k, v in f.extra.items()},
         "seed": seed,
+        "engines": list(engines),
     }
     if f.case is not None:
         record.update(case_json(f.case))
     return record
 
 
-def replay(record: Mapping[str, Any]) -> list[Finding]:
+def replay(record: Mapping[str, Any], engines: Sequence[str] | None = None) -> list[Finding]:
     """The findings on a recorded case (`to_json`, `case_json`) today: the same
-    oracle again means the disagreement reproduces."""
-    return _findings(case_of(record))
+    oracle again means the disagreement reproduces. On `engines`, or those the
+    finding was recorded with."""
+    return _findings(case_of(record), tuple(engines or record.get("engines") or ENGINES))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -967,7 +970,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, help="also write the findings, with their cases, here")
     parser.add_argument(
-        "--replay", type=Path, help="check a recorded finding (`--json`) again; 1 if it reproduces"
+        "--replay",
+        type=Path,
+        help="check a recorded finding (`--json`) again, on its engines or those of --engine; "
+        "1 if it reproduces",
     )
     parser.add_argument(
         "--engine",
@@ -978,14 +984,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.replay:
         record = json.loads(args.replay.read_text())
-        again = [f for f in replay(record) if f.oracle == record.get("oracle", f.oracle)]
+        again = [
+            f for f in replay(record, args.engine) if f.oracle == record.get("oracle", f.oracle)
+        ]
         for f in again:
             print(f, end="\n\n")
         print("reproduces" if again else "does not reproduce")
         raise SystemExit(1 if again else 0)
-    findings = search(args.budget, args.seed, engines=tuple(args.engine or ENGINES))
+    engines = tuple(args.engine or ENGINES)
+    findings = search(args.budget, args.seed, engines=engines)
     if args.json:
-        args.json.write_text(json.dumps([to_json(f, args.seed) for f in findings], indent=1))
+        args.json.write_text(
+            json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)
+        )
     print(f"{len(findings)} distinct finding(s)")
 
 

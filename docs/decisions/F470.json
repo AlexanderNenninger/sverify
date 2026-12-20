@@ -1,0 +1,13 @@
+{
+  "id": "F470",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4322: on an equal-content skip, Python takes the record's version where it is higher and keeps its own where it is lower, and the model's `sameOf` skip gives `max r.ver w.ver`. The snapshot refresh model's source step takes any contents as an argument, so the safety theorems cover contents that repeat and no limit is written. A few traces with contents A, B, A stay as tests of the code.",
+  "issues": [
+    4322
+  ],
+  "source": "fable-ruling-470-4322-refresh-snapshot-model.md",
+  "note": "Asked by the Lean-findings session on findings J58 and J55, where `analysis/Sverify/Analysis/RefreshSnapshot.lean` and `python/src/sverify/io/_sink.py` disagree. As first ruled, Python adopted the record's version on an equal-content skip with the model unchanged, the PR listing what reads the process's version; and for J55 the limit that the theorems hold only for contents that never repeat was to be written after tests and a Codex opinion. The J58 reasoning refers to F464, under which a stored version ahead of the source is a refusal for a view with final buckets. Amended 2026-12-19 (amendment A): Codex gave no answer, its two runs ending on the provider's content flag, and nothing more is asked of it; the theory advisor's reading found that no safety invariant mentions the source, so the generalised source step is tried first, and the A, B, A traces stay as tests. Amended 2026-12-19 (amendment B), as the session reports: the generalised `Step.sourceChanges` went through, the four safety cases close unchanged and the module checks on homelab with warnings as errors; for J58 the change log in `_weighted.py` needs the version never to go down, so lowering is declined and the higher version is taken. Any proof that needs a new hypothesis or a narrower statement for `max` comes back to the theory advisor. Tests: after the skip the version is the record's where it was lower, is kept where it was higher, and a second reader of the source still gets its changes."
+}

@@ -46,6 +46,10 @@ from sverify.plan_json import decimal_dtype as _decimal
 #: translated: the input itself at 0, join tables at their join offsets.
 Offsets = Mapping[Any, int]
 
+#: Ibis's window functions that count from 0: ROW_NUMBER, RANK, DENSE_RANK
+#: and NTILE.
+_FROM_ZERO = (ops.RowNumber, ops.MinRank, ops.DenseRank, ops.NTile)
+
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case with ifelse"
 
@@ -96,7 +100,11 @@ class Exprs:
 
     def translate(self, op: Any) -> Json:
         if op in self.windows:
-            return field_ref(self.windows[op])
+            ref = field_ref(self.windows[op])
+            if isinstance(op, ops.WindowFunction) and isinstance(op.func, _FROM_ZERO):
+                # Ibis's compiler subtracts 1, wherever the rank is read (#4338).
+                return call("subtract", [ref, literal(1, dt.int64)])
+            return ref
         rule = _RULES.get(type(op))
         if rule is None:
             name = type(op).__name__
@@ -375,6 +383,27 @@ def _sort_key(x: Exprs, k: Any) -> Json:
 # Plans
 
 
+def leaves(op: Any) -> dict[str, Any]:
+    """The tables `op` reads, by name: a plan names a table by its name
+    alone (#4328).
+
+    Raises:
+        Unsupported: Two different tables share a name, such as `orders` of
+            two databases, or two unbound tables of one name with
+            different schemas.
+    """
+    out: dict[str, Any] = {}
+    for t in op.find((ops.UnboundTable, ops.DatabaseTable)):
+        if out.setdefault(t.name, t) != t:
+            raise ProducerUnsupported(
+                f"the expression reads two tables named {t.name!r}",
+                "a plan names a table by its name alone, without its database or "
+                "schema; give each table its own name",
+                construct="FROM",
+            )
+    return out
+
+
 def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
@@ -382,6 +411,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     from sverify.profiles import check_declared_types
 
     check_declared_types(expr)
+    leaves(expr.op())
     from sverify.ibis_substrait.prune import prune_unmentioned
 
     expr = prune_unmentioned(expr)

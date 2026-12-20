@@ -17,7 +17,7 @@ from sverify.ibis_substrait._base import CONSTANT_FIX, Exprs, _sort_key
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.ibis_substrait.aggregates import measure
 from sverify.ibis_substrait.temporal import _const_interval
-from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, call, literal
+from sverify.plan_json import INTERVAL_MICROS, Json, ProducerUnsupported, Unsupported, literal
 from sverify.plan_json import anchor as _anchor
 
 
@@ -61,9 +61,15 @@ def _frame_offset(op: Any, b: Any) -> int:
     (microseconds of a timestamp, days of a date)."""
     v = b.value
     if v.dtype.is_interval():
-        micros = _interval_offset(v)
         key = op.order_by[0].arg.dtype if len(op.order_by) == 1 else None
-        if key is not None and key.is_date():
+        if key is None or not key.is_temporal():
+            # DuckDB can't subtract an interval from a number (#4352, M37).
+            raise ProducerUnsupported(
+                "an interval bound of a RANGE frame needs one date or timestamp sort key",
+                construct="FRAME",
+            )
+        micros = _interval_offset(v)
+        if key.is_date():
             if micros % _US_PER_DAY:
                 raise ProducerUnsupported(
                     "a RANGE frame over a date needs whole days", construct="FRAME"
@@ -129,12 +135,13 @@ _RANKS = {
 
 
 def _ordered_first_last(x: Exprs, op: Any) -> Json:
-    """`FIRST_VALUE(x) OVER (… ORDER BY o ROWS BETWEEN UNBOUNDED PRECEDING AND
-    UNBOUNDED FOLLOWING)`, as Ibis writes it: a NULL first value stays NULL,
-    whatever `include_null` says (IB-13; as for the unordered form below)."""
+    """`FIRST_VALUE(x) OVER (… ORDER BY o <the window's frame>)`, as Ibis
+    writes it: a NULL first value stays NULL, whatever `include_null` says
+    (IB-13; as for the unordered form below). In a window with no order,
+    Ibis's SQL drops the aggregate's order and leaves the rows' order to the
+    engine; the aggregate's order picks one of the values it may give."""
     func = op.func
     name = "first_value" if isinstance(func, ops.First) else "last_value"
-    # Ibis copies the aggregate's order into the window's.
     if op.order_by and tuple(op.order_by) != tuple(func.order_by):
         raise ProducerUnsupported(
             "first/last(order_by=) in a window with another order is not supported",
@@ -146,9 +153,8 @@ def _ordered_first_last(x: Exprs, op: Any) -> Json:
             "partitions": [x(g) for g in op.group_by],
             "sorts": [_sort_key(x, k) for k in func.order_by],
             "arguments": [{"value": x(func.arg)}],
-            "lowerBound": {"unbounded": {}},
-            "upperBound": {"unbounded": {}},
-            "boundsType": "BOUNDS_TYPE_ROWS",
+            # The window's own frame, a current-row bound included (#4339).
+            **_frame(op),
         }
     }
 
@@ -171,11 +177,18 @@ def window(x: Exprs, op: Any) -> Json:
                 f"{name} of an expression is not supported; use a column",
                 construct=f"function {name}",
             )
-        args = [x(func.arg)]
         offset = 1 if func.offset is None else func.offset
-        if isinstance(offset, ops.Literal):
+        if isinstance(offset, ops.Literal) and offset.dtype.is_integer():
             offset = offset.value
-        args.append(literal(offset, dt.int64))
+        if not isinstance(offset, int):
+            # A column's offset or an interval (#4352, M36, M46): Ibis on
+            # DuckDB refuses the interval, and the plan states a constant.
+            raise ProducerUnsupported(
+                f"{name} by an offset that is not an integer constant",
+                CONSTANT_FIX,
+                construct=f"function {name}",
+            )
+        args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
             args.append(x(func.default, func.dtype))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):
@@ -249,12 +262,3 @@ def _frame(op: Any) -> Json:
         "upperBound": _bound(op, op.end),
         "boundsType": "BOUNDS_TYPE_RANGE" if op.how == "range" else "BOUNDS_TYPE_ROWS",
     }
-
-
-def _row_number_from_zero(x: Exprs, v: Any) -> Json:
-    # Ibis's ROW_NUMBER, RANK, DENSE_RANK and NTILE count from 0: its compiler
-    # subtracts 1.
-    zero = (ops.RowNumber, ops.MinRank, ops.DenseRank, ops.NTile)
-    if isinstance(v, ops.WindowFunction) and isinstance(v.func, zero):
-        return call("subtract", [x(v), literal(1, dt.int64)])
-    return x(v)

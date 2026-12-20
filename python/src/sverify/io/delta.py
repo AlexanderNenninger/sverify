@@ -55,6 +55,7 @@ except ImportError as e:
 
 from sverify import _quarantine
 from sverify._duration import Duration, duration
+from sverify._meta import fresh
 from sverify._quarantine import Policy
 from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._weighted import WEIGHT, expanded, rows_of
@@ -818,14 +819,20 @@ def _bound(v: Any, t: pa.DataType) -> Any:
     return v
 
 
-def footer_stats(path: str, schema: pa.Schema, bounded: Callable[[pa.DataType], bool]) -> str:
+def footer_stats(
+    path: str,
+    schema: pa.Schema,
+    bounded: Callable[[pa.DataType], bool],
+    meta: pq.FileMetaData | None = None,
+) -> str:
     """A Delta add action's statistics for the Parquet file `path`, from
-    its footer alone: the row count, each top-level column's NULL count
-    where every row group has one, and its bounds where every row group has
-    them and `bounded` takes its type (the engine's writer fact says its
-    footer bounds bound the values, ruling 449). The driver reads no data
-    page."""
-    meta = pq.ParquetFile(path).metadata
+    its footer alone (`meta`, where the caller has read it): the row count,
+    each top-level column's NULL count where every row group has one, and
+    its bounds where every row group has them and `bounded` takes its type
+    (the engine's writer fact says its footer bounds bound the values,
+    ruling 449). The driver reads no data page."""
+    if meta is None:
+        meta = pq.ParquetFile(path).metadata
     leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
     stats: dict[str, Any] = {"numRecords": meta.num_rows, "minValues": {}, "maxValues": {}}
     nulls: dict[str, int] = {}
@@ -1269,6 +1276,29 @@ class DeltaSink(_TableSink[DeltaTable]):
             max_commit_retries=0,
         )
 
+    def _replacing(self, contract: Contract) -> CommitProperties:
+        """The properties of a replace's commit of the rows. Where the table
+        lacks CHECKs, they hold only once the rows are in, so that commit
+        records no contract and `_add_missing` commits it after them: a job
+        that stops in between writes the state again. The transaction
+        carries the version read (-1 for none), for delta-rs's conflict
+        check (#517)."""
+        if not self._missing:
+            return self._commit_properties(contract)
+        kept = self._read if isinstance(self._read, int) else -1
+        return CommitProperties(
+            app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
+        )
+
+    def _add_missing(self, dt: DeltaTable, contract: Contract) -> None:
+        """A replace's last commit: the CHECKs the table lacks, with the
+        contract, on the rows `_replacing` committed."""
+        if not self._missing:
+            return
+        self._check(dt, contract, self._read if isinstance(self._read, int) else -1)
+        commit = self._commit_properties(contract)
+        dt.alter.add_constraint(self._missing, commit_properties=commit)
+
     def _write_native(
         self, table: DeltaTable, created: bool, change: SinkChange
     ) -> SinkWrite | None:
@@ -1309,18 +1339,25 @@ class DeltaSink(_TableSink[DeltaTable]):
         if files is None:
             return None
         try:
-            return self._commit_replace(table, created, change, root, files)
+            out = self._commit_replace(table, created, change, root, files)
         except BaseException:
             import shutil
 
             shutil.rmtree(directory, ignore_errors=True)
             raise
+        # The files are the table's from here: a CHECK whose commit fails
+        # leaves them, and the next refresh adds it (#4320).
+        if self._missing:
+            # `create_write_transaction` leaves `table` at the version it read.
+            table.update_incremental()
+            self._add_missing(table, change.contract)
+        return out
 
     def _commit_replace(
         self, dt: DeltaTable, created: bool, change: SinkChange, root: str, files: list[str]
     ) -> SinkWrite:
         started = time.monotonic()
-        contract, schema, missing, read = change.contract, change.schema, self._missing, self._read
+        contract, schema, read = change.contract, change.schema, self._read
         metas = [pq.ParquetFile(f).metadata for f in files]
         broken = change._checks_broken() | change._nulls_broken(metas, self.location)
         if broken:
@@ -1334,22 +1371,12 @@ class DeltaSink(_TableSink[DeltaTable]):
                 {},
                 now,
                 True,
-                footer_stats(f, schema, change._view.store.footer_bounds),
+                footer_stats(f, schema, change._view.store.footer_bounds, m),
             )
-            for f in files
+            for f, m in zip(files, metas, strict=True)
         ]
         mode: Literal["created", "overwrite"] = "created" if created else "overwrite"
-        commit = self._commit_properties(contract)
-        # As `_write_arrow`: the constraints hold once the rows are in, so a
-        # job that stops in between writes the state again.
-        kept = read if isinstance(read, int) else -1
-        first = (
-            CommitProperties(
-                app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
-            )
-            if missing
-            else commit
-        )
+        first = self._replacing(contract)
         metrics = _native_metrics(mode, rows, 0, 0, len(actions), 0, started)
         self._check(dt, contract, read)
         dt.create_write_transaction(
@@ -1366,11 +1393,6 @@ class DeltaSink(_TableSink[DeltaTable]):
                 max_commit_retries=0,
             ),
         )
-        if missing:
-            # `create_write_transaction` leaves `dt` at the version it read.
-            dt.update_incremental()
-            self._check(dt, contract, kept)
-            dt.alter.add_constraint(missing, commit_properties=commit)
         return SinkWrite(
             mode=mode,
             version=None,
@@ -1398,13 +1420,8 @@ class DeltaSink(_TableSink[DeltaTable]):
         else:
             mode = "created" if created else "overwrite"
             # The rows may come from another plan, with other columns: the
-            # schema becomes the rows'. Its constraints hold only once the
-            # rows are in, so the last commit records the epoch: a job that
-            # stops in between writes the state again.
-            # The first commit carries the transaction version read (-1 for
-            # none) so that delta-rs's conflict check covers it too (#517).
+            # schema becomes the rows'.
             rows = change.table
-            kept = read if isinstance(read, int) else -1
             # delta-rs checks the constraints only as it adds them, after
             # the rows are in: check them first, as the native path does.
             # Where DuckDB cannot read one (None), delta-rs's check is the
@@ -1418,18 +1435,10 @@ class DeltaSink(_TableSink[DeltaTable]):
                 rows,
                 mode="overwrite",
                 schema_mode="overwrite",
-                commit_properties=(
-                    CommitProperties(
-                        app_transactions=[Transaction(self.app_id, kept)], max_commit_retries=0
-                    )
-                    if missing
-                    else commit
-                ),
+                commit_properties=self._replacing(contract),
                 storage_options=options,
             )
-            if missing:
-                self._check(dt, contract, kept)
-                dt.alter.add_constraint(missing, commit_properties=commit)
+            self._add_missing(dt, contract)
             inserted, deleted = rows.num_rows, 0
         return SinkWrite(
             mode=mode,
@@ -1582,24 +1591,25 @@ class DeltaSink(_TableSink[DeltaTable]):
     ) -> tuple[int, int]:
         """Replace every row whose multiplicity `change` changed (a weighted
         table) with its copies in the view's `state`, in one commit."""
-        changed = _multiplicities(change, state, runtime=runtime)
+        changed, old_, new_ = _multiplicities(change, state, runtime=runtime)
         if not changed.num_rows:
             # Commit the record alone, as the native path does (#3756).
             dt.create_write_transaction(
                 [], mode="append", schema=dt.schema(), commit_properties=commit
             )
             return 0, 0
-        n_old, n_new = changed.column(_OLD), changed.column(_NEW)
-        rows = rows_of(changed.drop_columns([_OLD, _NEW]))
+        n_old, n_new = changed.column(old_), changed.column(new_)
+        rows = rows_of(changed.drop_columns([old_, new_]))
         gone = rows.filter(pc.call_function("greater", [n_old, 0]))
         came = expanded(rows.append_column(WEIGHT, n_new))
         nullable = pa.schema([f.with_nullable(True) for f in schema])
+        op = fresh(OP, schema.names)
         source = pa.concat_tables(
             [
                 t.rename_columns(schema.names)
                 .cast(nullable)
-                .append_column(OP, pa.repeat(pa.scalar(op), t.num_rows))
-                for t, op in ((gone, "d"), (came, "i"))
+                .append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
+                for t, kind in ((gone, "d"), (came, "i"))
             ]
         )
         names = schema.names
@@ -1607,13 +1617,13 @@ class DeltaSink(_TableSink[DeltaTable]):
         (
             dt.merge(
                 source,
-                predicate=f"(s.{q(OP)} = 'd') AND {same}",
+                predicate=f"(s.{q(op)} = 'd') AND {same}",
                 source_alias="s",
                 target_alias="t",
                 commit_properties=commit,
             )
             .when_matched_delete()
-            .when_not_matched_insert_all(predicate=f"s.{q(OP)} = 'i'", except_cols=[OP])
+            .when_not_matched_insert_all(predicate=f"s.{q(op)} = 'i'", except_cols=[op])
             .execute()
         )
         total = [pc.call_function("sum", [n]).as_py() for n in (n_new, n_old)]
@@ -1651,13 +1661,18 @@ def _native_metrics(
     return out
 
 
-def _multiplicities(change: pa.Table, state: pa.Table | Native, *, runtime: Runtime) -> pa.Table:
+def _multiplicities(
+    change: pa.Table, state: pa.Table | Native, *, runtime: Runtime
+) -> tuple[pa.Table, str, str]:
     """The rows `change` (a weighted table) changes, with their number of
-    copies before (`_OLD`) and after it (`_NEW`, their weight in the view's
-    `state`), and the difference (`WEIGHT`)."""
+    copies before and after it (their weight in the view's `state`), and the
+    difference (`WEIGHT`); and the names of the two counts, which no column of
+    the rows has (#4322)."""
     w = change.column(WEIGHT).combine_chunks()
     new = runtime.weights_in(state, change)
     old = pc.call_function("subtract", [new, w])
-    return (
-        rows_of(change).append_column(_OLD, old).append_column(_NEW, new).append_column(WEIGHT, w)
-    )
+    rows = rows_of(change)
+    old_ = fresh(_OLD, rows.column_names)
+    new_ = fresh(_NEW, [*rows.column_names, old_])
+    out = rows.append_column(old_, old).append_column(new_, new).append_column(WEIGHT, w)
+    return out, old_, new_

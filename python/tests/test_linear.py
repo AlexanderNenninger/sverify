@@ -5,12 +5,14 @@ random change streams."""
 
 import random
 import re
+from decimal import Decimal
 
+import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _engines import DUCKDB_POLARS
+from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import recomputed, rows
 from sverify._state import arrow_of
 from sverify.io import Changes, StaticSource
@@ -18,11 +20,13 @@ from sverify.io import Changes, StaticSource
 SCHEMA = pa.schema([("host", pa.string()), ("minute", pa.int64()), ("cpu", pa.int64())])
 
 
+def table_of(rows, schema: pa.Schema) -> pa.Table:
+    """`rows`, tuples in `schema`'s column order, as a table of `schema`."""
+    return pa.table({n: [r[i] for r in rows] for i, n in enumerate(schema.names)}, schema=schema)
+
+
 def samples(rows) -> pa.Table:
-    return pa.table(
-        {n: [r[i] for r in rows] for i, n in enumerate(SCHEMA.names)},
-        schema=SCHEMA,
-    )
+    return table_of(rows, SCHEMA)
 
 
 def per_minute(samples):
@@ -392,9 +396,7 @@ def test_min_and_max_of_strings_and_dates():
     schema = pa.schema([("k", pa.int64()), ("s", pa.string()), ("day", pa.date32())])
 
     def table(rows):
-        return pa.table(
-            {n: [r[i] for r in rows] for i, n in enumerate(schema.names)}, schema=schema
-        )
+        return table_of(rows, schema)
 
     def bounds(t):
         return t.group_by("k").aggregate(first=t.s.min(), last=t.s.max(), since=t.day.min())
@@ -418,10 +420,7 @@ DEC = pa.schema([("host", pa.string()), ("amount", pa.decimal128(10, 2))])
 
 
 def amounts(rows) -> pa.Table:
-    return pa.table(
-        {n: [r[i] for r in rows] for i, n in enumerate(DEC.names)},
-        schema=DEC,
-    )
+    return table_of(rows, DEC)
 
 
 def decimal_means(t):
@@ -433,8 +432,9 @@ def decimal_means(t):
     )
 
 
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("seed", range(3))
-def test_decimal_avg_and_sum_match_a_full_recompute(seed):
+def test_decimal_avg_and_sum_match_a_full_recompute(seed, engine):
     from decimal import Decimal
 
     rng = random.Random(seed)
@@ -446,7 +446,7 @@ def test_decimal_avg_and_sum_match_a_full_recompute(seed):
     live = [row() for _ in range(10)]
     src = StaticSource(amounts(live), name="amounts")
     node = src.pipe(decimal_means)
-    node.refresh()
+    node.refresh(engine=engine)
     assert view(node).strategy == "state per group"
     for _ in range(30):
         ins = [row() for _ in range(rng.randrange(4))]
@@ -455,22 +455,132 @@ def test_decimal_avg_and_sum_match_a_full_recompute(seed):
             live.remove(d)
         live += ins
         src.apply(Changes(inserts=amounts(ins), deletes=amounts(dels)))
-        node.refresh()
+        node.refresh(engine=engine)
         assert rows(node) == recomputed(node, src)
 
 
-def test_a_decimal_avg_keeps_its_exact_type_and_rounds_half_away_from_zero():
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_decimal_avg_keeps_its_exact_type_and_rounds_half_away_from_zero(engine):
     from decimal import Decimal as D
 
     src = StaticSource(amounts([("a", D("-36.20")), ("a", D("-36.19"))]), name="amounts")
     node = src.pipe(lambda t: t.group_by("host").aggregate(mean=t.amount.mean()))
-    node.refresh()
+    node.refresh(engine=engine)
     assert view(node).strategy == "state per group"
     assert rows(node) == [("a", D("-36.195000"))]
     src.apply(Changes(inserts=amounts([("a", D("1.00")), ("b", None)])))
-    node.refresh(audit=True)
+    node.refresh(engine=engine, audit=True)
     # -71.39 / 3 = -23.79666…: six decimal places, the last rounded.
     assert rows(node) == recomputed(node, src) == [("a", D("-23.796667")), ("b", None)]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("p", "s"), [(10, 2), (15, 2), (18, 2)])
+def test_a_decimal_sum_state_keeps_its_type_through_later_refreshes(engine, p, s):
+    """A decimal SUM's state is held at the state's type, DECIMAL(min(38, p +
+    10), s): a later refresh reads it back as its plans declare it, on every
+    engine (ruling 489 A). The widths are the catalogue's (15 and 18 digits)
+    and this file's (10)."""
+    from decimal import Decimal as D
+
+    schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(p, s))])
+
+    def of(rows):
+        return table_of(rows, schema)
+
+    src = StaticSource(of([("a", D("1.25")), ("b", D("-2.50"))]), name="amounts")
+    node = src.pipe(lambda t: t.group_by("host").aggregate(n=t.count(), total=t.amount.sum()))
+    node.refresh(engine=engine)
+    assert view(node).strategy == "state per group"
+    for batch in ([("a", D("3.75")), ("c", None)], [("b", D("2.50")), ("a", D("-1.25"))]):
+        src.apply(Changes(inserts=of(batch)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+ABOVE_A_SUM = {
+    "quotient": lambda u: u.a / 7,
+    "decimal quotient": lambda u: u.a / ibis.literal(Decimal(7), "decimal(3,0)"),
+    "product": lambda u: u.a * ibis.literal(Decimal("1.25"), "decimal(5,2)"),
+    "sum of sums": lambda u: u.a + u.b,
+    "cast": lambda u: u.a.cast("decimal(38,5)"),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("p", "s"), [(9, 0), (18, 2), (28, 0)])
+@pytest.mark.parametrize("shape", ABOVE_A_SUM)
+def test_a_view_computed_above_a_decimal_sum_equals_a_full_recompute(engine, p, s, shape):
+    """`finish` replaces the aggregate inside the user's query, so what the
+    query computes above a decimal SUM is computed from the state there
+    (ruling 489 B, point 2)."""
+    from ibis import _
+
+    lim = Decimal(10) ** (p - s - 4)
+    q = Decimal(1).scaleb(-s)
+    schema = pa.schema([("g", pa.string()), ("x", pa.decimal128(p, s)), ("z", pa.decimal128(p, s))])
+
+    def of(rs):
+        return table_of(rs, schema)
+
+    def view_of(t):
+        sums = t.group_by("g").aggregate(a=t.x.sum(), b=t.z.sum())
+        return sums.mutate(v=ABOVE_A_SUM[shape]).select("g", "v")
+
+    view_of.__name__ = "above"
+    bounded = sv.transform(
+        requires={
+            "t": [_.x.notnull(), _.x.between(-lim, lim), _.z.notnull(), _.z.between(-lim, lim)]
+            + [sv.max_rows(1000)]
+        }
+    )(view_of)
+    src = StaticSource(of([("a", 1 + q, Decimal(3)), ("b", Decimal(-2), 1 - q)]), name="t")
+    node = src.pipe(bounded)
+    node.refresh(engine=engine)
+    assert view(node).strategy == "state per group"
+    for batch in ([("a", 5 + 3 * q, Decimal(2)), ("b", Decimal(1), q)], [("c", q, -q)]):
+        src.apply(Changes(inserts=of(batch)))
+        node.refresh(engine=engine)
+        assert rows(node) == recomputed(node, src)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("s", [0, 1])
+def test_a_sum_past_36_digits_at_a_scale_below_2_stops_in_finish(engine, s):
+    """Today's ending, kept until `finish` types the query above a decimal
+    aggregate as the model does: `finish` casts a decimal SUM to Ibis's
+    DECIMAL(38, max(s, 2)), so at a scale below 2 a group's sum of 10^36 or
+    more stops the refresh there, and nothing is committed (ruling 489 C;
+    #4759)."""
+    from ibis import _
+
+    big = 6 * Decimal(10) ** 35
+    schema = pa.schema([("g", pa.string()), ("x", pa.decimal128(38, s))])
+
+    def of(xs):
+        return table_of([("a", x) for x in xs], schema)
+
+    @sv.transform(requires={"t": [_.x.notnull(), _.x.between(-big, big), sv.max_rows(10)]})
+    def sums(t):
+        return t.group_by("g").aggregate(total=t.x.sum())
+
+    src = StaticSource(of([big]), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine=engine)
+    v = view(node)
+    before, versions = v.rows(), dict(v.versions)
+    assert before == [("a", big)]
+    src.apply(Changes(inserts=of([big])))
+    if engine == "polars":
+        # Polars's checked cast fails where the others raise: the refresh holds.
+        r = node.refresh(engine=engine)
+        assert r.outcome == "held", str(r)
+        held = r.nodes[0].held
+        assert held is not None and held.startswith("a run-time check fired"), held
+    else:
+        with pytest.raises(Exception, match=r"(?i)range"):
+            node.refresh(engine=engine)
+    assert v.rows() == before and v.versions == versions
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -486,9 +596,7 @@ def test_a_decimal_avg_at_the_widest_argument_finishes_and_equals_the_batch(engi
     schema = pa.schema([("host", pa.string()), ("amount", pa.decimal128(34, 2))])
 
     def wide(rows):
-        return pa.table(
-            {"host": [r[0] for r in rows], "amount": [r[1] for r in rows]}, schema=schema
-        )
+        return table_of(rows, schema)
 
     src = StaticSource(
         wide([("a", big), ("a", big), ("b", small), ("b", small), ("b", big)]), name="amounts"
