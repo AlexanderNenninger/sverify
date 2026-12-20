@@ -103,6 +103,9 @@ class Linear:
     """The `SUM`s, `AVG`s and statistical aggregates of doubles: their exact
     moments are limb rows of the state (`sverify._exact_sum`), and their
     `__s` is the finished value."""
+    int_sums: frozenset[str] = frozenset()
+    """The columns of the integer `SUM`s the state holds at 64 bits, which
+    `merge` and the first build guard: by name."""
 
 
 #: Why a view has no state per group when it is not one this module keeps:
@@ -138,7 +141,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
     keys = [f"k{i}" for i in range(len(groups))]
 
     exact = tuple(
-        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt)
+        _exact_sum.Exact(i, m.kind, m.sample, m.sqrt, _shown(m), _arg_names(m))
         for i, m in enumerate(measures)
         if m.kind in EXACT_KINDS
     )
@@ -309,6 +312,11 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         finish=write(view),
         regroup=regroup,
         exact=exact,
+        int_sums=frozenset(
+            name
+            for m in measures
+            if m.kind == "sum" and m.state == dt.int64 and (name := _arg_names(m)[0])
+        ),
     )
 
 
@@ -337,6 +345,21 @@ class _Measure:
 
 EXACT_KINDS = ("fsum", "favg", "var", "cov", "corr")
 """The measures kept from exact moments (`sverify._exact_sum`)."""
+
+_SHOWN = {"fsum": "sum", "favg": "avg", "var": "var", "cov": "covar", "corr": "corr"}
+
+
+def _arg_names(m: _Measure) -> tuple[str | None, ...]:
+    """The columns a measure reads, by name; None for an expression."""
+    return tuple(a.name if isinstance(a, ops.Field) else None for a in (m.arg, m.arg2) if a)
+
+
+def _shown(m: _Measure) -> str:
+    """An exact measure as a report shows the aggregate, `sum(x)`: by its
+    argument's column, or by the measure where the argument is computed."""
+    fn = "stddev" if m.sqrt else _SHOWN[m.kind]
+    args = [a.name if isinstance(a, ops.Field) else m.name for a in (m.arg, m.arg2) if a]
+    return f"{fn}({', '.join(args)})"
 
 
 def _measure(name: str, v: ops.Value) -> _Measure | str:
