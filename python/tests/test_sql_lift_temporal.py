@@ -89,6 +89,13 @@ QUERIES = [
     " day + INTERVAL 1 HOUR AS h, day - INTERVAL '1 day 90 minutes' AS q FROM orders",
     "SELECT id FROM orders WHERE day < placed OR day >= TIMESTAMP '2024-02-01 12:00'",
     "SELECT max(date_trunc('month', day)) AS m, min(day + INTERVAL 1 DAY) AS n FROM orders",
+    # An operand at midnight is the TIMESTAMP DuckDB types it (#4334, #4335): its time
+    # parts are NULL where it is, and functions of it keep its type.
+    "SELECT id, extract(hour FROM day + INTERVAL 1 DAY) AS h, minute(date_trunc('month', day))"
+    " AS mi, second(day - INTERVAL 1 DAY) AS s FROM orders",
+    "SELECT id, greatest(day + INTERVAL 1 DAY, day + INTERVAL 2 DAY) AS g,"
+    " coalesce(day + INTERVAL 1 DAY, day) AS c, nullif(day + INTERVAL 1 DAY, day) AS n,"
+    " lag(day + INTERVAL 1 DAY) OVER (ORDER BY id) AS l FROM orders",
     # date_diff in every unit (#809): the boundaries crossed, weeks from Monday.
     "SELECT id, date_diff('microsecond', placed, TIMESTAMP '2024-01-01') AS us,"
     " date_diff('millisecond', placed, TIMESTAMP '2024-01-01 00:00:00.0005') AS ms,"
@@ -114,6 +121,11 @@ QUERIES = [
     " AND TIMESTAMP '2024-03-01' - placed >= INTERVAL 1 DAY",
     "SELECT id, placed + (placed - TIMESTAMP '2024-01-01') AS twice,"
     " placed - (placed - TIMESTAMP '2024-01-01 12:00:00') AS noon FROM orders",
+    # The last month of year 9999 (#4351, L68).
+    "SELECT DATE '9999-12-20' + INTERVAL 5 DAY AS v",
+    # `date_trunc` of a written DATE, which SQLGlot reads as `DateTrunc` (#4351, L56).
+    "SELECT date_trunc('month', DATE '2024-03-05') AS m, date_trunc('year', CAST(day AS DATE))"
+    " AS y FROM orders",
 ]
 
 
@@ -145,6 +157,11 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT price * INTERVAL 1 DAY + day AS a FROM orders", "multiplied by an integer"),
         ("SELECT to_timestamp(id) FROM orders", "TO_TIMESTAMP"),
         ("SELECT date_diff('decade', day, day) FROM orders", "datediff in decade"),
+        # A unit built from a string and a column was read as its first part (#4598).
+        (
+            "SELECT date_diff('m' || customer, day, day) FROM orders",
+            "date_diff in the unit 'm' \\|\\| orders.customer",
+        ),
         ("SELECT dayname(customer) FROM orders", "not a date or a timestamp"),
         ("SELECT day + qty FROM orders", "not a constant"),
         ("SELECT 1 - day FROM orders", "not supported yet"),
@@ -169,6 +186,23 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # A unit read from a column (#4351, L29, L30).
+        ("SELECT date_diff(o.customer, day, day + 1) AS n FROM orders o", "must be a string"),
+        ("SELECT date_trunc(customer, day) AS n FROM orders", "must be a string"),
+        # Text Python's fromisoformat reads and DuckDB rejects (#4599).
+        ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read '2024-01-01x10:00:00'"),
+        ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
+        ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
+        ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
+        # An offset after a bare date, which `fromisoformat` reads as an hour.
+        ("SELECT TIMESTAMP '2024-01-01+05' AS t", r"cannot read '2024-01-01\+05'"),
+        ("SELECT CAST('2024-01-01Z' AS TIMESTAMP) AS t", "cannot read '2024-01-01Z'"),
+        ("SELECT DATE '9999-12-20' + INTERVAL 20 DAY AS v", "years 1 to 9999"),
+        # A month offset of a fixed width (#4351, L28).
+        (
+            "SELECT time_bucket(INTERVAL 2 DAY, placed, INTERVAL '1 month') FROM orders",
+            "constant origin",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):
@@ -366,6 +400,11 @@ def test_date_part_of_a_date_cast_to_a_timestamp(part):
     assert result.ok, f"{result.stage}: {result.detail}"
 
 
+def test_a_whole_day_timestamp_minus_a_date_names_its_issue():
+    with pytest.raises(Refused, match="TIMESTAMP minus a DATE"):
+        lift("SELECT (day + INTERVAL 1 DAY) - day AS d FROM orders", SCHEMAS)
+
+
 @pytest.mark.parametrize(
     "query",
     [
@@ -385,3 +424,28 @@ def test_an_interval_from_columns_needs_microsecond_timestamps(query):
     }
     with pytest.raises(Refused, match="only microsecond timestamps"):
         lift(query, schemas)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_the_time_guards_overflow_only_where_the_reference_does(engine, request):
+    """#4492: a bucket whose width is near 2^63 µs adds the width to a
+    negative remainder only (Y35); a NULL timestamp minus the least interval
+    is NULL (Y36)."""
+    import datetime as dt
+
+    from sverify.engine import connect, run_plan, substrait_json, written_plan
+
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    con = connect()
+    one = dt.datetime(1970, 1, 1, 0, 0, 0, 1)
+    con.create("u", ibis.schema({"i": "int64", "ts": "timestamp"}), [(0, one), (1, None)])
+
+    def rows(sql):
+        plan = written_plan(substrait_json(con, sql))
+        return sorted(tuple(r.values()) for r in run_plan(con, plan, target).to_pylist())
+
+    width = "INTERVAL '9223372036854775807' MICROSECOND"
+    bucket = f"SELECT i, time_bucket({width}, ts, TIMESTAMP '1970-01-01') AS b FROM u"
+    assert rows(bucket) == [(0, dt.datetime(1970, 1, 1)), (1, None)]
+    least = "SELECT i, ts - INTERVAL '-9223372036854775808' MICROSECOND AS m FROM u WHERE i = 1"
+    assert rows(least) == [(1, None)]

@@ -13,7 +13,7 @@ import math
 import re
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Self
@@ -553,6 +553,10 @@ class Contract:
     package: str | None = None
     """For an engine that comes from another package than sverify, that package
     as `name==version`: its facts ship with it."""
+    writes: int | None = None
+    """The sink's writes since its last compaction, this one included, where
+    it compacts (`compact_every`): the next process counts on from it. None
+    where the sink does not compact or the record does not say."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
@@ -560,6 +564,31 @@ class Contract:
     writes (`docs/stability.md`). A record without it was written before
     0.5 and reads as format 1; format 1 named the node `view`, and formats
     1 and 2 named the semantics `profile`."""
+
+    def _unrecorded(
+        self,
+        guarantees: Sequence[Condition],
+        proved_not_null: Sequence[str],
+        schema: ibis.Schema,
+    ) -> list[Condition]:
+        """The guarantees of a node whose promise (`_promised`) this record
+        lacks: a NOT NULL column it doesn't list, a CHECK whose text it
+        doesn't have, a unique set no key of it implies (a smaller key
+        implies a larger one). A method, so the view checking a resume
+        (`IncrementalView._check_resumed`) needs no import from `io`."""
+        texts, seen = set(self.checks.values()), set(self.not_null)
+        out: list[Condition] = []
+        for kind, value, c in _promised(guarantees, proved_not_null, schema):
+            if kind == "unique":
+                carried = any(set(u) <= set(value) for u in self.unique)
+            elif kind == "check":
+                carried = value in texts
+            else:
+                carried = value in seen
+                seen.add(value)
+            if not carried:
+                out.append(c)
+        return out
 
     def to_json(self) -> str:
         """The contract as JSON, as sinks store it.
@@ -603,7 +632,7 @@ class Contract:
 
 class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
-    read what the sink holds (`Sink.committed`) and its own commit: two
+    read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
     committed, and the sink keeps the other writer's state; the next refresh
     replaces it with this process's state, or skips if the sink already holds
@@ -662,31 +691,47 @@ class SinkWrite:
         )
 
 
-def _promises(
+def _promised(
     guarantees: Sequence[Condition], proved_not_null: Sequence[str], schema: ibis.Schema
-) -> tuple[list[str], dict[str, str], list[list[str]]]:
-    """What a sink's contract record promises about every row, from a node's
-    guarantees and the columns its proved report shows never NULL: the NOT
-    NULL columns, the CHECK constraints by name, and the unique column sets.
-    The one builder of the committed record and the fresh one `drift`
-    compares it with."""
-    not_null: list[str] = []
-    checks: dict[str, str] = {}
-    unique: list[list[str]] = []
+) -> list[tuple[str, Any, Condition]]:
+    """Each promise a sink's contract record makes about every row, with the
+    guarantee it comes from: `("not_null", column)`, `("check", sql)` or
+    `("unique", columns)`. The columns the node's proved report shows never
+    NULL come last, as `_.column.notnull()`. A guarantee no SQL states
+    (`max_rows`) makes none."""
+    out: list[tuple[str, Any, Condition]] = []
     for c in guarantees:
         if isinstance(c, Unique):
-            unique.append(list(c.cols))
+            out.append(("unique", list(c.cols), c))
             continue
         sql = condition_sql(c, schema)
         if sql is None:
             continue
         col = not_null_column(sql)
-        if col is not None:
-            not_null.append(col)
-        else:
-            checks[f"sverify_{len(checks) + 1}"] = sql
-    not_null += [c for c in proved_not_null if c in schema and c not in not_null]
-    return not_null, checks, unique
+        out.append(("not_null", col, c) if col is not None else ("check", sql, c))
+    named = {v for kind, v, _ in out if kind == "not_null"}
+    out += [
+        ("not_null", col, ibis._[col].notnull())
+        for col in proved_not_null
+        if col in schema and col not in named
+    ]
+    return out
+
+
+def _promises(
+    guarantees: Sequence[Condition], proved_not_null: Sequence[str], schema: ibis.Schema
+) -> tuple[list[str], dict[str, str], list[list[str]]]:
+    """What a sink's contract record promises about every row (`_promised`):
+    the NOT NULL columns, the CHECK constraints by name, and the unique
+    column sets. The one builder of the committed record and the fresh one
+    `drift` compares it with."""
+    promised = _promised(guarantees, proved_not_null, schema)
+    texts = (v for kind, v, _ in promised if kind == "check")
+    return (
+        [v for kind, v, _ in promised if kind == "not_null"],
+        {f"sverify_{i}": sql for i, sql in enumerate(texts, 1)},
+        [v for kind, v, _ in promised if kind == "unique"],
+    )
 
 
 @dataclass
@@ -861,7 +906,7 @@ def last_record[C, R](
     return LastRecord(None, walked, kept)
 
 
-def other_tables(committed: Contract, contract: Contract) -> list[str]:
+def other_tables(committed: Contract, contract: Contract, local: Collection[str] = ()) -> list[str]:
     """The sources of `contract` that are not the tables `committed` was
     computed from: their table id changed, or, where the ids do not tell
     (one side records none), their version went down (a table's versions
@@ -869,16 +914,17 @@ def other_tables(committed: Contract, contract: Contract) -> list[str]:
     Then the sink's rows are not a state of these inputs, whatever the
     epochs say. With the same id on both sides, a lower version is
     the same table: this refresh is behind the record, and the sink holds a
-    later state, which is not written over. A source that cannot restore
-    numbers its reads per process, so a lower version says nothing there: the
-    digest of the contents does, and the same digest is the same rows."""
+    later state, which is not written over. A source in `local` cannot
+    restore and numbers its reads per process, so a lower version says
+    nothing there: the writer numbers it above the record instead
+    (`Sink._commit`), and never writes an epoch below it (#4322)."""
     out = []
     for t, n in contract.sources.items():
         was, now = committed.table_ids.get(t), contract.table_ids.get(t)
         if was is not None and now is not None:
             if was != now:
                 out.append(t)
-        elif n < committed.sources.get(t, n):
+        elif t not in local and n < committed.sources.get(t, n):
             digest = contract.digests.get(t)
             if digest is None or digest != committed.digests.get(t):
                 out.append(t)

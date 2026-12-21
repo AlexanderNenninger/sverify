@@ -1,0 +1,40 @@
+{
+  "id": "spark-range-offset-cast",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A RANGE frame's integer offset is cast to the key's type: past it, every input raises CAST_OVERFLOW",
+  "verdict": "The signed offset is cast to the key's type; one it cannot hold raises on every input, an empty one too",
+  "area": "windows",
+  "layer": "frontend",
+  "constructs": [
+    "OVER",
+    "RANGE"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": "true"
+  },
+  "description": [
+    "Spark casts a RANGE frame's offset, signed (`-n` for PRECEDING, `n` for FOLLOWING), to the ORDER BY key's integer type. An offset that type cannot hold raises `CAST_OVERFLOW` on every input, NULL keys and an empty input included: `CURRENT ROW AND 128 FOLLOWING` over a TINYINT key.",
+    "Within the type, the bound is computed in the key's type and raises `ARITHMETIC_OVERFLOW` (`BINARY_ARITHMETIC_OVERFLOW` for TINYINT and SMALLINT) on the rows whose bound leaves it, as DuckDB does for an offset that fits.",
+    "`n = max(T) + 1 PRECEDING` casts (as `min(T)`): ascending, the `min(T)` row raises; descending, Spark negates the bound and every non-NULL row raises."
+  ],
+  "reference": "The SQL lift refuses an offset past the key type's maximum where the surface does not widen it (`Surface.range_offset_widens` false), and guards the edge rows otherwise.",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    4351
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-19",
+      "method": "probe",
+      "checked_by": "#4351 L47 session, pyspark 4.3.0 local[1] under sverify_spark.dialect.SPARK_CONF, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT count(*) OVER (ORDER BY k[ DESC] RANGE BETWEEN n PRECEDING AND CURRENT ROW | CURRENT ROW AND n FOLLOWING) FROM (SELECT CAST(x AS T) AS k FROM VALUES (x) AS v(x)), for T in TINYINT, SMALLINT, INT, BIGINT; n in 1, max(T), max(T)+1, 2^31, 2^63-1; x in min(T), max(T), 0, NULL, and no rows",
+          "observed": "n = 1 or max(T): the edge row raises ARITHMETIC_OVERFLOW; FOLLOWING max(T)+1 and any n past min(T)'s magnitude: CAST_OVERFLOW on every input; PRECEDING max(T)+1: ASC the min(T) row raises, DESC every non-NULL row"
+        }
+      ]
+    }
+  ]
+}

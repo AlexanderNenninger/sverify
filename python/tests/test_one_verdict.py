@@ -6,6 +6,7 @@ the verdict on each of its values (#1088)."""
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import ibis
@@ -36,7 +37,7 @@ def test_the_three_sites_agree_with_the_verdict(name: str) -> None:
     proved = report.verdict != sv.Verdict.UNPROVED
     assert routes.verified(report) is proved
     stub = SimpleNamespace(name="t", nodes=[], report=report, transform=None, links=[])
-    found = _findings.of(stub)  # type: ignore[arg-type]
+    found = _findings.of(stub, Path("pipeline.py"))  # type: ignore[arg-type]
     assert (not found) is proved
     assert ("may fail" in routes.not_verified(report)) is (not proved)
 

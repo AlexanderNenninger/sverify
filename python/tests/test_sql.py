@@ -214,7 +214,7 @@ def lean_and_duckdb(plan: dict, tables: dict[str, pa.Table]) -> tuple[list[tuple
 @needs_fixtures
 def test_fixture_lists_are_complete():
     assert {"filter_project", "virtual_left_join", "union_fetch", "df_window"} <= set(ACCEPTED)
-    assert set(REFUSED) == {"bad_field_ref", "option_overflow_saturate"}
+    assert set(REFUSED) == {"bad_field_ref"}
 
 
 @pytest.mark.parametrize("name", REFUSED)
@@ -229,7 +229,14 @@ def test_virtual_fixtures_match_the_golden_rows(name):
     agree(plan, duckdb_rows(json.dumps(plan)), parse_rows(golden(name)))
 
 
-@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n))])
+#: Accepted fixtures the SQL writer doesn't read: a window function nested in a
+#: projection's expression (its snapshot pins the refusal).
+#: `test_lean_written_fixtures_give_the_same_sql_results` runs them through the
+#: plan `substrait-check --write` makes.
+UNREAD = {"option_overflow_saturate"}
+
+
+@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n)) and n not in UNREAD])
 @settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(data=st.data())
 def test_fixtures_agree_on_random_tables(name, data):
@@ -1118,3 +1125,105 @@ def test_an_engine_runs_the_approx_marked_plan_as_the_unmarked_one(engine):
         put_table(con, name, t)
     got = run_plan(con, json.dumps(marked(plan)), engine)
     assert got.to_pylist() == run_plan(con, json.dumps(plan), engine).to_pylist()
+
+
+def test_a_duckdb_raise_is_null_where_its_dep_is():
+    """`Dialect.raise_` is NULL where `dep` is NULL, on DuckDB as on Spark
+    (#4511): `concat` read a NULL as '' and `error` raised."""
+    con = duckdb.connect()
+    for kind in ("int", "str", "float", "time"):
+        fail = DUCKDB.raise_("boom", "x", kind, "domain")
+        assert con.execute(f"SELECT {fail} FROM (SELECT NULL::BIGINT AS x)").fetchall() == [(None,)]
+        with pytest.raises(duckdb.Error, match="sverify: boom: 1"):
+            con.execute(f"SELECT {fail} FROM (SELECT 1::BIGINT AS x)").fetchall()
+
+
+def test_a_duckdb_lean_raise_raises_on_null():
+    """Lean's `UnFn.raise` raises on every input, NULL included
+    (`Lowering.ref_raise`): `raise_always`, which the lowered templates and the
+    plan's `raise` render, raises where `raise_` is NULL (#4511)."""
+    con = duckdb.connect()
+    for kind in ("int", "str"):
+        fail = DUCKDB.raise_always("boom", "x", kind, "domain")
+        with pytest.raises(duckdb.Error, match="sverify: boom: NULL"):
+            con.execute(f"SELECT {fail} FROM (SELECT NULL::BIGINT AS x)").fetchall()
+        with pytest.raises(duckdb.Error, match="sverify: boom: 1"):
+            con.execute(f"SELECT {fail} FROM (SELECT 1::BIGINT AS x)").fetchall()
+
+
+def test_a_top_n_root_reads_only_the_columns_it_keeps():
+    """Under `rows="multiset"` a sorted top-N at the root selects only the
+    columns its pruned input has, and the keys it sorts by (#4492, Y22)."""
+    t = ibis.table({"a": "int64", "b": "int64", "c": "int64"}, name="t")
+    plan = json.loads(to_substrait_json(t.order_by("b").limit(1).select("a")))
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 2, 3), (4, 1, 6)) v(a, b, c)")
+    assert con.execute(to_sql(plan, DUCKDB, rows="multiset")).fetchall() == [(4,)]
+
+
+#: Tied keys within a group, NULL keys and NULL values (ruling 476).
+RANGE_TIES = [
+    (0, 1, 2, 20), (1, 1, None, 10), (2, 1, 2, None), (3, 1, 1, 30), (4, 1, None, 40),
+    (5, 2, 3, None), (6, 2, 3, 50), (7, 2, 1, 60),
+]  # fmt: skip
+
+
+def range_first(desc: bool):
+    t = ibis.table({"id": "int64", "g": "int64", "k": "int64", "v": "int64"}, name="t")
+    key = t.k.desc() if desc else t.k
+    w = ibis.range_window(preceding=None, following=0, group_by=t.g, order_by=key)
+    rn = ibis.row_number().over(ibis.window(group_by=t.g, order_by=key))
+    return t.select("id", rn=rn, fv=t.v.first().over(w))
+
+
+@pytest.mark.parametrize("desc", [False, True], ids=["asc", "desc"])
+def test_a_running_first_value_over_tied_keys_is_the_reference(desc):
+    """Under `rows="sequence"` FIRST_VALUE over RANGE UNBOUNDED PRECEDING to
+    CURRENT ROW is written over ROWS, ordered with the ordinal as ROW_NUMBER
+    beside it is (#4492 Y19, ruling 476): Lean's rows, and the row numbered
+    first holds the value FIRST_VALUE returns."""
+    plan = json.loads(to_substrait_json(range_first(desc)))
+    sql = to_sql(plan, DUCKDB, rows="sequence")
+    assert "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW" in sql
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t(id BIGINT, g BIGINT, k BIGINT, v BIGINT)")
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?)", RANGE_TIES)
+    got = sorted(con.execute(sql).fetchall())
+    table = pa.table(list(zip(*RANGE_TIES, strict=True)), names=["id", "g", "k", "v"])
+    assert got == sorted(lean_on(plan, {"t": table}))
+    value = {r[0]: r[3] for r in RANGE_TIES}
+    assert all(value[i] == fv for i, rn, fv in got if rn == 0)
+
+
+def test_a_range_pick_that_ties_is_refused_under_sequence():
+    """LAST_VALUE and NTH_VALUE over a RANGE frame would pick among tied rows
+    by the engine's order (ruling 476 Q1); `rows="multiset"`, a tie-free
+    promise and a ROWS frame write them."""
+    t = ibis.table({"g": "int64", "k": "int64", "v": "int64"}, name="t")
+    w = ibis.range_window(preceding=None, following=0, group_by=t.g, order_by=t.k)
+    for name, pick in [("last_value", t.v.last()), ("nth_value", t.v.nth(1))]:
+        refused = json.loads(to_substrait_json(t.select(x=pick.over(w))))
+        with pytest.raises(Unsupported, match=f"{name} over a RANGE frame .* use a ROWS frame"):
+            to_sql(refused, DUCKDB, rows="sequence")
+    plan = json.loads(to_substrait_json(t.select(lv=t.v.last().over(w))))
+    to_sql(plan, DUCKDB, rows="multiset")
+    to_sql(plan, DUCKDB, rows="sequence", deterministic=True)
+    rows_frame = ibis.window(preceding=None, following=0, group_by=t.g, order_by=t.k)
+    by_rows = json.loads(to_substrait_json(t.select(lv=t.v.last().over(rows_frame))))
+    to_sql(by_rows, DUCKDB, rows="sequence")
+
+
+def test_a_range_pick_follows_the_inner_number_under_multiset():
+    """Under `rows="multiset"`, beside ROW_NUMBER and LAG the node's ties are
+    arranged by an inner number, which FIRST_VALUE's running frame follows too
+    and LAST_VALUE's RANGE frame could not, so it is refused (ruling 476)."""
+    t = ibis.table({"g": "int64", "k": "int64", "v": "int64"}, name="t")
+    by_k = ibis.window(group_by=t.g, order_by=t.k)
+    w = ibis.range_window(preceding=None, following=0, group_by=t.g, order_by=t.k)
+    rn, lag = ibis.row_number().over(by_k), t.v.lag().over(by_k)
+    first = json.loads(to_substrait_json(t.select(rn=rn, lg=lag, fv=t.v.first().over(w))))
+    sql = to_sql(first, DUCKDB, rows="multiset")
+    assert re.search(r'FIRST_VALUE\(.*?ORDER BY s\d+\."w" ASC NULLS LAST ROWS BETWEEN', sql), sql
+    last = json.loads(to_substrait_json(t.select(rn=rn, lg=lag, lv=t.v.last().over(w))))
+    with pytest.raises(Unsupported, match="last_value over a RANGE frame"):
+        to_sql(last, DUCKDB, rows="multiset")

@@ -85,6 +85,13 @@ SETTINGS: tuple[Setting, ...] = (
         affects="how a backslash in a string literal reads",
     ),
     Setting(
+        "spark.sql.variable.substitute",
+        (False,),
+        "refuse",
+        affects="whether `${name}` in a string literal or a name of the written SQL is "
+        "replaced by a setting's value",
+    ),
+    Setting(
         "spark.sql.legacy.statisticalAggregate",
         (False,),
         "refuse",
@@ -114,6 +121,7 @@ DEFAULTS: Mapping[str, str] = {
     "spark.sql.timestampType": "TIMESTAMP_LTZ",
     "spark.sql.caseSensitive": "false",
     "spark.sql.parser.escapedStringLiterals": "false",
+    "spark.sql.variable.substitute": "true",
     "spark.sql.legacy.statisticalAggregate": "false",
     "spark.sql.decimalOperations.allowPrecisionLoss": "true",
     "spark.sql.legacy.percentileDiscCalculation": "false",
@@ -130,25 +138,19 @@ def _run(
     tie_free: bool,
     issue_free: bool = False,
 ) -> Any:
-    from sverify.engines.plan import read_tables, rename_tables
+    from sverify.engines.plan import read_tables
     from sverify_spark import engine as spark_engine
 
     plan = json.loads(plan_json)
-    # Spark's temporary views take plain names, not the delta plans' `t$delta`.
-    names = {t: f"__sverify_{i}" for i, t in enumerate(read_tables(plan))}
-    rename_tables(plan, names)
     spark = session if session is not None else spark_engine.session()
-    tables = {alias: _table(con, t, spark) for t, alias in names.items()}
+    tables = {t: _table(con, t, spark) for t in read_tables(plan)}
+    run = spark_engine.run_df if keep else spark_engine.run
+    out = run(plan, tables, spark, deterministic=tie_free, finite=finite, issue_free=issue_free)
     if keep:
         from sverify_spark.store import lazy_plan
 
-        df = spark_engine.run_df(
-            plan, tables, spark, deterministic=tie_free, finite=finite, issue_free=issue_free
-        )
-        return lazy_plan(df, spark)
-    return spark_engine.run(
-        plan, tables, session, deterministic=tie_free, finite=finite, issue_free=issue_free
-    )
+        return lazy_plan(out, spark)
+    return out
 
 
 #: Why a table the connection holds as Arrow is read as Arrow: it was given

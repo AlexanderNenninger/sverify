@@ -288,6 +288,33 @@ def test_repeat_beyond_two_gigabytes_fails_everywhere():
     assert report.errors == []
 
 
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_the_text_guards_read_the_counts_as_written(engine, request):
+    """#4492: `Text.substrInRange` of the offset as written, a zero length
+    included (Y32), and of a non-NULL string only; `Text.repeatFits` of a
+    count clamped to [0, 2^31] before the product (Y33), and no count past
+    the bound for the engine's own repeat (Y34)."""
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    sch = ibis.schema({"i": "int64", "s": "string", "a": "int64"})
+
+    def rows(sql, data):
+        con = connect()
+        con.create("u", sch, data)
+        plan = written_plan(substrait_json(con, sql))
+        return sorted(tuple(r.values()) for r in run_plan(con, plan, target).to_pylist())
+
+    sub = "SELECT i, substring(s, a, 0) AS r FROM u"
+    assert rows(sub, [(0, "abc", 2**32 - 1), (1, None, 2**32)]) == [(0, ""), (1, None)]
+    with pytest.raises(Exception, match="substring offset outside of supported range"):
+        rows(sub, [(0, "abc", 2**32)])
+    rep = "SELECT i, repeat(s, a) AS r FROM u"
+    assert rows(rep, [(0, "ab", -(2**62) - 1), (1, "", 2**31), (2, "x", 2)]) == [
+        (0, ""),
+        (1, ""),
+        (2, "xx"),
+    ]
+
+
 def test_translate_is_refused():
     """`translate` is not modelled: engines differ on what a character is
     (DataFusion's translates grapheme clusters: `translate('e\u0301e', 'e',

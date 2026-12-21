@@ -168,6 +168,14 @@ def write_part(backend: Backend, frame: Any, schema: pa.Schema, *, merged: bool 
         raise
 
 
+def part_glob(path: str, files: str = "*.parquet") -> str:
+    """The pattern of a part's files in its directory `path`, a glob that
+    Python and DuckDB both read: the directory's own `[`, `*` and `?` are
+    escaped, so a state location named with them still finds its files
+    (#4321)."""
+    return os.path.join(glob.escape(path), files)
+
+
 class Backend(ABC):
     """What an engine supplies. A frame is the engine's lazy table; the
     schema is the Arrow schema of a weighted table, with `WEIGHT` where it has
@@ -307,9 +315,7 @@ class Part:
         weighted = WEIGHT in schema.names
         if "://" not in path:
             try:
-                self.rows, self.low, self.high = footers(
-                    glob.glob(os.path.join(path, "*.parquet")), weighted
-                )
+                self.rows, self.low, self.high = footers(glob.glob(part_glob(path)), weighted)
                 return
             except (OSError, ValueError, LookupError):
                 pass
@@ -534,9 +540,7 @@ class Expanded(Native):
 
 def _globs(parts: Sequence[Part]) -> str:
     """The parts' Parquet files as DuckDB's `read_parquet` list."""
-    return ", ".join(
-        "'" + os.path.join(p.path, "*.parquet").replace("'", "''") + "'" for p in parts
-    )
+    return ", ".join("'" + part_glob(p.path).replace("'", "''") + "'" for p in parts)
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:

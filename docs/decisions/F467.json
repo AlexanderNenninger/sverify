@@ -1,0 +1,19 @@
+{
+  "id": "F467",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4352: of eight cases where Ibis on DuckDB and the frontend part, `n.cast(\"interval('W')\")` is refused with a message naming `as_interval(\"W\")`, and `corr` with its default `how=\"sample\"`, an interval cast of a value past 32 bits, `as_timestamp(\"us\")`, a negative `following` in `rows_window`, `round(x, d)` of a double, `typeof`, and a decimal combined with a double each become a row of D74. For the decimal combined with a double `Report.output` is fixed to say `float64`, the run's type, and no plan or result changes.",
+  "issues": [
+    4352
+  ],
+  "prs": [
+    4398
+  ],
+  "amends": [
+    "D74"
+  ],
+  "source": "fable-ruling-467-4352-ibis-eight-cases.md",
+  "note": "Asked by the Ibis lane with its triage; each case was reproduced by the lane. The rule for cases where Ibis on DuckDB raises: where it fails for every input and another spelling runs on both sides, the frontend refuses and names that spelling; otherwise a row of D74 by its cause with an upstream entry. It follows D74's rows of that kind from ruling 425, uses ruling 465's cause for the interval cast, D61's microseconds for `as_timestamp(\"us\")`, and F90 and F452 for the report fix; ruling 466's M1 is no licence to change a value that is a double today, and casting the result to the declared decimal is declined. `round` keeps the reference's half-away-from-zero value, and the docs point to `semantics=\"duckdb\"` for DuckDB's rounding. Conditions: a test per row and per refusal, a test of `Report.output` for `+`, `-`, `*` and `/` of a decimal and a double in both orders, upstream entries for compiler defects that the maintainer files, and oracle skips by cause. Amended 2026-12-19 (amendment A): the `rows_window(following=-1)` case becomes a row and keeps its reading, since IB-4 records the frontend's reading of it as deliberate, two catalogue queries use it and a test pins it; the row names IB-4 and a spelling that also runs on Ibis's DuckDB backend. Built in #4398 as D74's row 20, as the lane reports."
+}

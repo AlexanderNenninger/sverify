@@ -145,6 +145,17 @@ def shown_output(block: str) -> list[str]:
     return out
 
 
+#: A comment this long cuts the printed line it shows; a shorter one is the whole line.
+CUT_LINE = 60
+
+
+def fits(line: str, head: str, tail: str, elided: bool) -> bool:
+    """Whether the printed `line` is the one a comment shows (`head`, `...`, `tail`)."""
+    if elided or len(head) >= CUT_LINE:
+        return line.startswith(head) and tail in line
+    return line == head  # `# 3` is not `35 rows`
+
+
 def run_blocks(path: Path, text: str) -> None:
     """Run the ```python blocks of `text` in order, in one namespace, checking
     each printed line against the block's `# ...` comments."""
@@ -156,15 +167,21 @@ def run_blocks(path: Path, text: str) -> None:
         lines = [line.rstrip() for line in printed.getvalue().splitlines()]
         if os.sep == "\\":  # a path prints with Windows' separators; the comments write `/`
             lines = [line.replace("\\", "/") for line in lines]
+        at = 0  # each comment takes the next printed line that fits it
         for expected in shown_output(block):
-            expected = expected.removesuffix("...").rstrip()  # "..." elides the rest
-            if not expected:
+            elided = "..." in expected  # "..." elides the rest of the line, or a part
+            head, _, tail = expected.removesuffix("...").rstrip().partition("...")
+            if not head and not tail:
                 continue
-            head, _, tail = expected.partition("...")  # "..." inside elides a part too
-            assert any(line.startswith(head) and tail in line for line in lines), (
-                f"{path.name} block {k + 1}: no printed line starts with {expected!r}; "
-                f"printed:\n{printed.getvalue()}"
+
+            hit = next(
+                (j for j in range(at, len(lines)) if fits(lines[j], head, tail, elided)), None
             )
+            assert hit is not None, (
+                f"{path.name} block {k + 1}: no printed line, after the previous comment's, "
+                f"starts with {expected!r}; printed:\n{printed.getvalue()}"
+            )
+            at = hit + 1
 
 
 #: The pages whose examples write an exact double sum on Polars: its limb state is longer

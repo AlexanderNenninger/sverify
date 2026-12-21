@@ -3,6 +3,8 @@ import Sverify.Polars.Runs
 import Sverify.DuckDB.Runs
 import Sverify.Spark.Runs
 import Sverify.Engines.ProfileReportAssumed
+import Sverify.Engines.OpenSums
+import SubstraitLean.RunPlan
 
 /-!
 # Each plan's branch of D77 (#2987, rulings 342 B3/B4 and 349 D3)
@@ -48,6 +50,79 @@ theorem Engine.loweredSide_of_branchB {E : Engine} {p : Profile} {L : Lowering p
   simp only [Engine.branchB, Bool.and_eq_true] at hb
   exact ⟨A, F, T, tk, hcat, hA, hF, hT, hk, hsm, hb.2, hb.1⟩
 
+/-! ## The decision reads only the catalog's arities (#3811, ruling 478 amendment B (a))
+
+The checker decides branch (i) on the request's catalog, which has each table's arity and no
+rows; `Engine.loweredSide_of_branchB` reads it on the data's. These carry it over. -/
+
+section Congr
+variable {c cat : Catalog}
+
+omit [Boxes.Ambient] in
+theorem Rel.checkWF_congr (h : ∀ t, (c t).arity = (cat t).arity) (r : Rel) :
+    r.checkWF c = r.checkWF cat :=
+  Bool.eq_iff_iff.mpr (by
+    rw [Rel.checkWF_iff, Rel.checkWF_iff]
+    exact ⟨Rel.wf_congr fun t => (h t).symm, Rel.wf_congr h⟩)
+
+omit [Boxes.Ambient] in
+theorem Rel.mayDouble_congr (h : ∀ t, (c t).arity = (cat t).arity) (tk : String → List Kind) :
+    ∀ r : Rel, r.mayDouble c tk = r.mayDouble cat tk
+  | .read t => by simp only [mayDouble, h t]
+  | .values _ _ => rfl
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .window r _ _ _ | .aggregate r _ _ => by
+      simp only [mayDouble, mayDouble_congr h tk r]
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
+      simp only [mayDouble, mayDouble_congr h tk a, mayDouble_congr h tk b]
+
+omit [Boxes.Ambient] in
+theorem Rel.mayList_congr (h : ∀ t, (c t).arity = (cat t).arity) (tk : String → List Kind) :
+    ∀ r : Rel, r.mayList c tk = r.mayList cat tk
+  | .read t => by simp only [mayList, h t]
+  | .values _ _ => rfl
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .window r _ _ _ | .aggregate r _ _ => by
+      simp only [mayList, mayList_congr h tk r]
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
+      simp only [mayList, mayList_congr h tk a, mayList_congr h tk b]
+
+theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
+    ∀ r : Rel, r.nonEmptyAbsorbsA c A F T = r.nonEmptyAbsorbsA cat A F T
+  | .read _ | .values _ _ => rfl
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .window r _ _ _ => by simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r]
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
+      simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T a,
+        nonEmptyAbsorbsA_congr h A F T b]
+  | .aggregate r _ _ => by
+      simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r,
+        (Rel.aeval_congrA h A F T false true _ r).1, Rel.facts_congr h F T r]
+
+theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (os : List String)
+    (r : Rel) : r.absorbersA c A F T tk os = r.absorbersA cat A F T tk os := by
+  simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.mayDouble_congr h, Rel.mayList_congr h,
+    Rel.nonEmptyAbsorbsA_congr h]
+
+theorem Engine.loweredPlanB_congr (h : ∀ t, (c t).arity = (cat t).arity) (u : ProfileTable)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind)
+    (f : Expr → Expr) (r : Rel) :
+    Engine.loweredPlanB u c A F T tk f r = Engine.loweredPlanB u cat A F T tk f r := by
+  simp only [Engine.loweredPlanB, Rel.checkWF_congr h, Rel.mayIssuesA_congr h,
+    Rel.absorbersA_congr h]
+
+/-- **Branch (i), decided on the request's catalog, holds on the data's** (ruling 478
+amendment B (a)): the decision reads the catalog through its arities only. -/
+theorem Engine.branchB_congr (h : ∀ t, (c t).arity = (cat t).arity) (E : Engine) {p : Profile}
+    (L : Lowering p) (Fl : L.LeanFlags) (A : String → List AVal) (F : String → List Fact)
+    (T : WindowKeys) (tk : String → List Kind) (r : Rel) :
+    E.branchB L Fl c A F T tk r = E.branchB L Fl cat A F T tk r := by
+  simp only [Engine.branchB, Engine.loweredPlanB_congr h]
+
+end Congr
+
 /-- The name of a function, for the report. -/
 def ctorName (c : Functions.Ctor) : String := ((Functions.rowOf c).map (·.name)).getD "?"
 
@@ -87,42 +162,138 @@ def Engine.branchReasons (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.Lea
   (if unbased.isEmpty then [] else [s!"no basis: {", ".intercalate unbased}"]) ++
   (if freeOnly.isEmpty then [] else [s!"table-free any-value check: {", ".intercalate freeOnly}"])
 
+/-! ## The native run's decision (#3811, rulings 469 G2 and 478)
+
+The plan-level part of the decision a native run on an engine's own profile rests on,
+for the census ruling 478 E2 asks for before any theorem: branch (i) with no window keys
+(`WindowKeys.none`, sound at every table), and each option the engine's approximate table
+moves at either given a basis by the absorbers or, for `sum_order` alone, on the near route
+of `Rel.floatOpenSafeP_aggregate`; a plan with an assumed issue leaves the run no choice of
+rows (`Rel.detPlan`, rulings 463 and 478 E4). No theorem reads it yet. -/
+
+/-- The shape `Rel.floatOpenSafeP_aggregate` reads at `E`'s approximate table: a root
+aggregate with no double `SUM` or `AVG` below it, within the reference's choices with
+exact sums, and closed. -/
+def Engine.sumRouteB (E : Engine) : Rel → Bool
+  | r@(.aggregate i _ _) =>
+      i.noFsum && transferB r Profile.reference.table E.table.approx.refSums && r.closedB
+  | _ => false
+
+/-- Does the root aggregate hold an `AVG`? With `sum_order` moved, a double one: the first
+cut carries `SUM` alone (ruling 478, Q2), so an `AVG` stays on the portable route. An
+integer `AVG` beside a double `SUM` is counted here too. -/
+def Rel.rootAvg : Rel → Bool
+  | .aggregate _ _ ms => ms.any fun m => (m.fn matches .avg)
+  | _ => false
+
+/-- Does the plan hold a window? Ruling 478 amendment A, R4: a window's assumed issue is
+not one the run's own check is shown to test, so such a plan gets no native run. -/
+def Rel.hasWindow : Rel → Bool
+  | .read _ | .values _ _ => false
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .aggregate r _ _ | .unnest r _ => r.hasWindow
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => a.hasWindow || b.hasWindow
+  | .window _ _ _ _ => true
+
+/-- **The exact route** (ruling 478 amendment A, R2): branch (i) without window keys, the
+approximate table within the reference's choices at every option the plan reads
+(`transferB`, so `Rel.transfer_of_transferB` gives a result the reference allows), and no
+assumed issue below open rows or in a window (R4). -/
+def Engine.exactRouteB (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
+    (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (K : TableCond) (tk : String → List Kind) (r : Rel) : Bool :=
+  E.branchB L Fl cat A F .none tk r && transferB r Profile.reference.table E.table.approx &&
+    !((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow))
+
+/-- **The exact route's field** (ruling 478 amendments A and B): `Engine.exactRouteB` for the
+request's transformation, read on the request's catalog and knowledge (`Request.kenv`), per
+engine and with no engine's name. `ContractCheck.polars_runs_exact_allowed` reads it. -/
+def ContractCheck.Request.exactRoute (R : ContractCheck.Request) (E : Engine) {p : Profile}
+    (L : Lowering p) (Fl : L.LeanFlags) : Bool :=
+  match R.transform with
+  | some T => E.exactRouteB L Fl R.cat R.kenv.cols R.kenv.facts (R.kenv.windows R.cat) R.kenv.keys
+      R.tableKinds T.root
+  | none => false
+
+/-- Why the plan gets no native run on `E`, in the census's words: none exactly where
+`Engine.exactRouteB` holds, the route `ContractCheck.polars_runs_exact_allowed` licenses. -/
+def Engine.nativeLost (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
+    (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
+    (K : TableCond) (tk : String → List Kind) (r : Rel) : List String :=
+  let os := r.untransferred E.table.approx
+  let rest := os.erase "sum_order"
+  let a := r.absorbers cat A F T tk os
+  let based := rest.all fun o => (a.basisAssumed (r.assumedAbsorbs cat A F T K os) o).isSome
+  (if E.branchB L Fl cat A F .none tk r then []
+    else if E.branchB L Fl cat A F T tk r then ["window keys"] else ["branch (ii)"]) ++
+  (if !based then ["no basis"] else []) ++
+  (if !os.contains "sum_order" then []
+    else (if rest.isEmpty then [] else ["double sum with another moved option"]) ++
+      (if E.sumRouteB r then [] else ["double sum outside the aggregate route"]) ++
+      (if r.rootAvg then ["double avg"] else [])) ++
+  (if (r.mayIssues cat A F T false).any (·.1.assumed) && !r.detPlan cat A F K then
+    ["assumed issue below open rows"] else []) |> fun why =>
+  -- A moved option with a basis, `sum_order` on the aggregate route, or an assumed issue in
+  -- a window: the later design's, which no theorem licenses yet (ruling 478, F2 and F8).
+  if why.isEmpty && !E.exactRouteB L Fl cat A F T K tk r then ["beyond the exact route"] else why
+
 open Lean (Json toJson) in
-/-- The branch an engine takes for the plan, and why it stays on (ii). -/
+/-- The branch an engine takes for the plan, and why it stays on (ii); and, per
+postcondition column, whether the plan's native run on the engine's profile would carry it
+(`cols`: the column robust and free of issues of its own), with why the plan gets none. -/
 def Engine.branchJson (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
-    (tk : String → List Kind) (r : Rel) : Json :=
+    (K : TableCond) (tk : String → List Kind) (cols : List Bool) (r : Rel) : Json :=
   let i := E.branchB L Fl cat A F T tk r
+  let lost := E.nativeLost L Fl cat A F T K tk r
   Json.mkObj [("branch", toJson (if i then "i" else "ii")),
-    ("reasons", toJson (if i then [] else E.branchReasons L Fl cat A F T tk r))]
+    ("reasons", toJson (if i then [] else E.branchReasons L Fl cat A F T tk r)),
+    ("native_run", toJson (cols.map (· && lost.isEmpty))), ("native_lost", toJson lost),
+    ("exact_route", toJson lost.isEmpty),
+    ("double_agg", toJson (r.reads.any (·.1 == "agg.fsum")))]
 
 open Lean (Json toJson) in
 /-- **The report's `d77_branch`** (ruling 342 B3): per engine, branch (i) or (ii), and
 why a plan stays on (ii). -/
 def _root_.Substrait.Rel.d77BranchJson (r : Rel) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) : Json :=
+    (F : String → List Fact) (T : WindowKeys) (K : TableCond) (tk : String → List Kind)
+    (cols : List Bool) : Json :=
   Json.mkObj [
-    ("duckdb", (Engine.duckdb {} rfl).branchJson Lowering.duckdb Lowering.duckdbFlags cat A F T tk r),
-    ("polars", Engine.polars.branchJson Lowering.polars Lowering.polarsFlags cat A F T tk r),
-    ("spark", Engine.spark.branchJson Lowering.spark Lowering.sparkFlags cat A F T tk r)]
+    ("duckdb", (Engine.duckdb {} rfl).branchJson Lowering.duckdb Lowering.duckdbFlags cat A F T K
+      tk cols r),
+    ("polars", Engine.polars.branchJson Lowering.polars Lowering.polarsFlags cat A F T K tk cols r),
+    ("spark", Engine.spark.branchJson Lowering.spark Lowering.sparkFlags cat A F T K tk cols r)]
 
-/-! ## A contract on Polars's own run (#3811, ruling 419)
+/-- Per postcondition column, in the order of `"ensures"`: whether its own expression has no
+possible issue over the transformation's output (ruling 478 E4; a column of the output
+itself has none). -/
+def ContractCheck.Request.postFree (R : ContractCheck.Request) (K : KnowledgeEnv) :
+    List Bool :=
+  match R.transform with
+  | none => []
+  | some T =>
+    let t := R.transformEnvIn K T
+    R.posts.flatMap fun p => p.mapping.map fun j =>
+      j < t.1.length || ((p.exprs.getD (j - t.1.length) (.lit .null)).mayIssues t.1 t.2).isEmpty
+
+/-! ## Polars's own run (#3811, rulings 419 and 478)
 
 On branch (i) Polars's run is a result its approximate table allows with Lean's functions
 (`Engine.polars_soundRuns`). Lean's functions are ones any table allows
 (`Impl.lean_within`), so that run is a result the approximate table allows
-(`Rel.AllowedP`), which is what `contract_sound_profile_assumed` and
-`keys_sound_profile_assumed` read, at the table `Engine.polars.table.approx`. -/
+(`Rel.AllowedP`). Where that table is within the reference's choices at every option the
+plan reads, the run is one the reference allows (`ContractCheck.polars_runs_exact_allowed`),
+and the report's verdict holds on it (`ContractCheck.verified_polars_runs_exact`,
+`ContractCheck.keys_polars_runs_exact`). -/
 
 section
 variable {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
   (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
-  (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+  (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row)
   {W : WindowKeys} (hW : W.SoundAllI Engine.polars.table.approx cat) {tk : String → List Kind}
   (hk : cat.HasKinds tk)
-include hcat hA hF hK hW hk
+include hcat hA hF hW hk
 
-omit hK in
 /-- **The bridge** (ruling 419): a result Polars runs for `r` on branch (i) (the checker's
 `Engine.branchB`, and the data part) is one its approximate table allows. -/
 theorem Engine.polars_allowedP_of_runs {r : Rel}
@@ -132,53 +303,6 @@ theorem Engine.polars_allowedP_of_runs {r : Rel}
     r.AllowedP Engine.polars.table.approx cat out :=
   ⟨Impl.lean, Impl.lean_within _,
     Engine.polars_soundRuns (Engine.loweredSide_of_branchB hcat hA hF hW hk hsm hd) hrun⟩
-
-/-- **A contract holds of every result Polars runs for the plan** (#3811, ruling 419): on
-branch (i) (`hd`), where the checker proves the contract (`hproved`, `hrob`) and decides each
-option the approximate table moves at (`hb`, at `Engine.polars.table.approx`), on data on
-which no assumed issue occurs (`Rel.AssumedHold`, checked in the run), rows observed as a
-multiset. -/
-theorem Engine.polars_contract_runs {S : String → List AVal} {pre : String → List Expr}
-    {r : Rel} {es : List Expr} {mp : List Nat}
-    (hS : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (S t) row)
-    (hpre : ∀ t, ∀ row ∈ (cat t).rows, ∀ e ∈ pre t, (e.eval row).isTrue = true)
-    (hwf : r.WF cat) {q : Obs} {ctx : ObsCtx} (hq : q.rows = .multiset)
-    (hsafe : r.FloatOpenSafe q ctx cat) {sh : Nat → Option Shift}
-    (hsh : ∀ i s, sh i = some s → s.Sound q ctx i)
-    (hrob : ∀ j ∈ mp, (postExpr (r.arity cat) es j).robustB q ctx sh = true)
-    (hQ : (Rel.emit (.project r (es.map (·.narrow sh))) mp).WF cat) {W' : WindowKeys}
-    (hW' : W'.SoundAll cat)
-    (hproved : ((Rel.emit (.project r (es.map (·.narrow sh))) mp).aeval cat
-      (fun t => tableEnv (S t) (pre t)) (fun t => (pre t).flatMap Expr.factsOf) W').all
-        AVal.certainlyTrue = true)
-    {T' : WindowKeys} (hT' : T'.SoundAll cat) (hsm : r.SmallAll cat)
-    (hsmI : r.SmallAllI Engine.polars.table.approx cat) (hok : r.AssumedHold cat)
-    (hd : Engine.polars.branchB Lowering.polars Lowering.polarsFlags cat A F W tk r = true)
-    (hb : (r.untransferred Engine.polars.table.approx).all (fun o =>
-      ((r.absorbers cat A F T' tk (r.untransferred Engine.polars.table.approx)).basisAssumed
-        (r.assumedAbsorbs cat A F T' K (r.untransferred Engine.polars.table.approx)) o).isSome) =
-          true)
-    {t : Relation} (hrun : Engine.polars.RunsWritten cat r t) :
-    ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
-      ∀ v ∈ row, v = .bool true :=
-  contract_sound_profile_assumed hcat hA hF hK hS hpre hwf hq hsafe hsh hrob hQ hW' hproved hT'
-    hk hsm hok hb (Engine.polars_allowedP_of_runs hcat hA hF hW hk hsmI hd hrun)
-
-/-- **Keys hold of every result Polars runs for the plan** (#3811, ruling 419): as
-`Engine.polars_contract_runs`, for the keys the checker infers. -/
-theorem Engine.polars_keys_runs {Kc : TableCond} (hKc : Kc.Hold cat) {T' : WindowKeys}
-    (hT' : T'.SoundAll cat) {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat)
-    (hsmI : r.SmallAllI Engine.polars.table.approx cat) (hc : r.closedB = true)
-    (hok : r.AssumedHold cat)
-    (hd : Engine.polars.branchB Lowering.polars Lowering.polarsFlags cat A F W tk r = true)
-    (hb : (r.untransferred Engine.polars.table.approx).all (fun o =>
-      ((r.absorbers cat A F T' tk (r.untransferred Engine.polars.table.approx)).basisAssumed
-        (r.assumedAbsorbs cat A F T' K (r.untransferred Engine.polars.table.approx)) o).isSome) =
-          true)
-    {out : Relation} (hrun : Engine.polars.RunsWritten cat r out) :
-    ∀ k ∈ r.keys cat A F Kc, KeyOn k out :=
-  keys_sound_profile_assumed hcat hA hF hK hKc hT' hk hwf hsm hc hok hb
-    (Engine.polars_allowedP_of_runs hcat hA hF hW hk hsmI hd hrun)
 
 end
 
