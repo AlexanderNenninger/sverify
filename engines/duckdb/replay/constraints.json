@@ -7,6 +7,7 @@
   "agree_eval_only": 1,
   "disagree_sides": {},
   "skipped_files": {},
+  "refreshed": {"constraints/foreignkey/test_fk_self_referencing.test": "2.0.1", "constraints/foreignkey/test_fk_temporary.test": "2.0.1", "constraints/primarykey/test_pk_updel_multi_column.test": "2.0.1"},
   "results": [
     {"file": "constraints/check/check_qualified_names.test", "line": 48, "sql": "SELECT z FROM t", "expected": "[\"1\"]", "duckdb": "[[\"1\"]]", "lean": "[[\"1\"]]", "engine": "refused: struct columns have no SQL form yet (#94)", "cls": "agree"},
     {"file": "constraints/check/test_check.test", "line": 18, "sql": "SELECT * FROM integers", "expected": "[\"3\", \"NULL\"]", "duckdb": "[[\"3\"], [\"NULL\"]]", "lean": "[[\"3\"], [\"NULL\"]]", "engine": "[[\"3\"], [\"NULL\"]]", "cls": "agree"},

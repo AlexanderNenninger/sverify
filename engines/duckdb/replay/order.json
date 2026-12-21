@@ -7,6 +7,7 @@
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {"order/order_merge_buffer_fallback.test": "require notwindows", "order/top_n_issue_21623.test": "require json", "order/top_n_nulls.test": "require parquet"},
+  "refreshed": {"order/limit_full_outer_join.test": "2.0.1", "order/negative_offset.test": "2.0.1", "order/test_limit.test": "2.0.1", "order/test_limit_nested_types.test": "2.0.1", "order/test_limit_parameter.test": "2.0.1"},
   "results": [
     {"file": "order/hugeint_order_by_extremes.test", "line": 11, "sql": "SELECT * FROM test order by a;", "cls": "skipped", "reason": "DuckDB's own result differs from the expected one"},
     {"file": "order/hugeint_order_by_extremes.test", "line": 21, "sql": "SELECT * FROM test order by a DESC;", "cls": "skipped", "reason": "DuckDB's own result differs from the expected one"},
