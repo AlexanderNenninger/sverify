@@ -56,8 +56,7 @@ QUERIES = [
     "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY id"
     " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
     " first_value(price IGNORE NULLS) OVER (ORDER BY id"
-    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt,"
-    " last_value(customer RESPECT NULLS) OVER (ORDER BY id) AS lv FROM orders",
+    " ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS nxt FROM orders",
     "SELECT id, sum(amount) OVER (ORDER BY placed"
     " RANGE BETWEEN INTERVAL 7 DAY PRECEDING AND CURRENT ROW) AS wk,"
     " count(*) OVER (ORDER BY day RANGE BETWEEN INTERVAL 31 DAYS PRECEDING"
@@ -75,6 +74,30 @@ def test_eval_and_round_trip(query):
     # plan Lean writes back.
     result = check(query, TABLES)
     assert result.ok, f"{result.stage}: {result.detail}"
+
+
+#: The default frame, RANGE to the current row's last peer, beside functions
+#: that read the order of ties (ruling 476 C).
+DEFAULT_FRAME = (
+    "SELECT id, last_value(qty IGNORE NULLS) OVER (ORDER BY {k}"
+    " ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS locf,"
+    " last_value(customer RESPECT NULLS) OVER (ORDER BY {k}) AS lv FROM orders"
+)
+
+
+def test_a_default_frame_last_value_over_unique_keys():
+    """Over keys the caller promises are unique (`id`), the last peer is the
+    row itself, and the round trip writes it (T3)."""
+    result = check(DEFAULT_FRAME.format(k="id"), TABLES, deterministic=True)
+    assert result.ok, f"{result.stage}: {result.detail}"
+
+
+def test_a_default_frame_last_value_over_tied_keys_is_refused():
+    """Over keys that can tie (`customer`), which tied row is last is the
+    engine's: the round trip refuses and names the fill-forward's ROWS frame (T1, T2)."""
+    result = check(DEFAULT_FRAME.format(k="customer"), TABLES)
+    assert result.stage == "round trip"
+    assert "last_value over a RANGE frame" in result.detail
 
 
 @pytest.mark.parametrize("query", [q for q in QUERIES if isinstance(q, str)])
@@ -128,6 +151,21 @@ def test_the_reference_lift_is_checked_too(query):
                 "",
             )
         ),
+        # DuckDB refuses these (#4351, L39, L40).
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED FOLLOWING AND CURRENT ROW)"
+            " AS s FROM orders",
+            "start of UNBOUNDED FOLLOWING",
+        ),
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND UNBOUNDED PRECEDING)"
+            " AS s FROM orders",
+            "end of UNBOUNDED PRECEDING",
+        ),
+        (
+            "SELECT sum(id) OVER w AS s FROM orders WINDOW w AS (ORDER BY id), w AS (ORDER BY qty)",
+            "defined twice",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):
@@ -170,6 +208,60 @@ def test_range_frame_bounds_overflow_as_in_duckdb():
         run_plan(con, written_plan(plan), "duckdb")
 
 
+@pytest.mark.parametrize(
+    ("frame", "desc", "rows", "raises"),
+    [
+        # 128 does not fit a TINYINT: DuckDB adds in INTEGER, the literal's
+        # type, where no TINYINT key overflows (#4351, L47).
+        ("128 PRECEDING AND 128 FOLLOWING", "", [-128, 0, 127, None], False),
+        ("128 PRECEDING AND 128 FOLLOWING", " DESC", [-128, 0, 127, None], False),
+        # 2^63 - 1 is a BIGINT: the edge rows of that type overflow.
+        ("9223372036854775807 PRECEDING AND CURRENT ROW", "", [-1, 0, 127], False),
+        ("9223372036854775807 PRECEDING AND CURRENT ROW", "", [-2, 0], True),
+        ("CURRENT ROW AND 9223372036854775807 FOLLOWING", " DESC", [-2], True),
+        # 127 fits: the bound is a TINYINT, as before.
+        ("127 PRECEDING AND CURRENT ROW", "", [-2, 0], True),
+    ],
+)
+def test_a_range_offset_past_the_key_type_widens_as_in_duckdb(frame, desc, rows, raises):
+    """duckdb-range-offset-widens: an offset the key's type cannot hold is
+    added in the offset's type, so the plan raises only where DuckDB does."""
+    import duckdb
+    import pyarrow as pa
+
+    from sverify.engine import connect, put_table, run_plan, written_plan
+
+    sql = f"SELECT x, count(*) OVER (ORDER BY x{desc} RANGE BETWEEN {frame}) AS c FROM t"
+    t = pa.table({"x": pa.array(rows, pa.int8())})
+    if not raises:
+        result = check(sql, {"t": t})
+        assert result.ok, f"{result.stage}: {result.detail}"
+        return
+    native = duckdb.connect()
+    native.register("t", t)
+    with pytest.raises(duckdb.Error, match="Overflow"):
+        native.sql(sql).fetchall()
+    con = connect()
+    put_table(con, "t", t)
+    plan = json.dumps(lift(sql, {"t": ibis.schema({"x": "int8"})}).plan)
+    with pytest.raises(Exception, match="RANGE frame bound|Overflow"):
+        run_plan(con, written_plan(plan), "duckdb")
+
+
+def test_a_range_offset_past_the_key_type_is_refused_where_it_does_not_widen():
+    """spark-range-offset-cast: an engine that casts the offset to the key's
+    type raises on every input, so a dialect without the widening refuses."""
+    import dataclasses
+
+    from sverify.sql_lift import lift as lift_with
+    from sverify_duckdb.sql import DUCKDB_SQL
+
+    casting = dataclasses.replace(DUCKDB_SQL, range_offset_widens=False)
+    sql = "SELECT x, count(*) OVER (ORDER BY x RANGE BETWEEN 128 PRECEDING AND CURRENT ROW) AS c"
+    with pytest.raises(Refused, match="cast the ORDER BY key to a wider integer type"):
+        lift_with(sql + " FROM t", {"t": ibis.schema({"x": "int8"})}, "duckdb", surface=casting)
+
+
 def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
     """The guard on a RANGE frame's integer bounds (`sverify_raise`) is
     written wherever the dialect raises (`ProfilePlugin.guards`): DuckDB, Spark and
@@ -186,3 +278,38 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
 
     with pytest.raises(ValueError, match="runs on duckdb, snowflake and spark only"):
         _support.check(plan, "polars")
+
+
+@pytest.mark.parametrize(
+    "offset",
+    ["INTERVAL 1 DAY", "INTERVAL '1 day 1 hour'", "INTERVAL 1 WEEK", "INTERVAL '2d'",
+     "INTERVAL '1w'", "INTERVAL '1 days 0 hours'"],
+)  # fmt: skip
+def test_a_day_over_a_timestamptz_is_refused(offset):
+    """DuckDB adds a day in the session's time zone, 23 or 25 hours across a
+    daylight saving change (#4351, L23); an offset in hours is fixed."""
+    schema = {"tz": ibis.schema({"ts": "timestamp('UTC')"})}
+    frame = "PRECEDING AND CURRENT ROW) AS n FROM tz"
+    with pytest.raises(Refused, match="session time zone"):
+        lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {offset} {frame}", schema)
+    for hours in ("INTERVAL 23 HOUR", "INTERVAL 30 HOURS", "INTERVAL 1440 MINUTES", "INTERVAL '3h'",
+                  "INTERVAL '0 days 25 hours'"):  # fmt: skip
+        lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {hours} {frame}", schema)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, sum(amount) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, avg(amount) OVER (ORDER BY id) AS a FROM orders",
+        "SELECT id, sum(cost) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, rank() OVER (ORDER BY customer) AS r FROM orders",
+    ],
+)
+def test_spark_s_window_gate_leaves_duckdb_s_reading(query):
+    """Spark's gate refuses a windowed SUM or AVG of integers or decimals, and
+    Spark's INT ranks (ruling 481 K3a, amendment E); DuckDB's lift reads them as
+    before (C3)."""
+    lifted = lift(query, SCHEMAS)
+    if "rank" in query:
+        assert lifted.schema["r"].is_int64()

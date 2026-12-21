@@ -9,7 +9,7 @@ import duckdb
 import pytest
 
 from sverify.contracts import decode_double
-from sverify_dev import probe, slt
+from sverify_dev import canary, probe, slt
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -68,19 +68,9 @@ def test_probes_json_is_current():
     assert recorded["duckdb"] == duckdb.__version__
     now = probe.probe_all(log=lambda _: None)
     recorded_probes = [r for r in recorded["probes"] if "sql" not in r]
-
-    def verdicts(found: list[dict]) -> list[tuple]:
-        return [
-            (
-                json.dumps(r["settings"], sort_keys=True),
-                r["construct"],
-                tuple(r["matching"]),
-                tuple((c, t["differ"]) for c, t in r["candidates"].items()),
-            )
-            for r in found
-        ]
-
-    assert verdicts(now) == verdicts(recorded_probes)
+    # The canary's comparison (`sverify_dev.canary.drift`): settings, construct, `matching`,
+    # and each candidate's `differ` count and examples.
+    assert canary.drift({"probes": recorded_probes}, {"probes": now}) == []
 
 
 @pytest.mark.skipif(

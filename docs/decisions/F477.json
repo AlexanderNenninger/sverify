@@ -1,0 +1,13 @@
+{
+  "id": "F477",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4475: a link is a read of a computed table, so the calendar's range of 0001 to 9999 for each DATE or TIMESTAMP column of a composed input is a precondition of that read, which the producer proves or `on_unproved=\"check\"` checks on the data. The SQL condition is the obligation, with no new named condition or public name, and a link whose producer computes a nested date or timestamp column is refused if the checker grants nested elements the range.",
+  "issues": [
+    4475
+  ],
+  "source": "fable-ruling-477-4475-composition-calendar-range.md",
+  "note": "Asked by the report-API session, which reproduced `year(shift(t))` proved when composed though the plan verified directly is unproved, since the link's placeholder table is a read and a read timestamp has the calendar's range by its type. Applies D32 as amended by D82, and is the hand-off described by ruling 448's observation and D82. The Lean alternative, a placeholder read with no calendar bound behind a flag, is declined. A failing composition's message names the range as the read's own check words it (`Connection.put`), with one name in every message. The session lists every bound the checker grants a read by type alone (integer width, decimal digits, double values, the calendar's range) and says for each why a producer meets it or makes it an obligation; an uncovered one goes to the theory advisor. Conditions: tests for the repro failing to compose, the check passing inside the range and failing past 9999, a pass-through composing as before and a bounded producer composing proved; the cost stated in the PR; a sentence on the composition page and a changelog fragment; `queue-alone` with the recheck against main, with the 40 transform test files as the census."
+}

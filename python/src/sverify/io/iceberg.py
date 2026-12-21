@@ -481,7 +481,8 @@ class IcebergSource(_TableSource):
     state was computed from; after row-level deletes or overwrites it diffs
     the data files that changed. A table dropped and created again under
     `identifier` (a new table UUID) is read in full. Equality deletes are read
-    on local or S3 Parquet files of tables without partition fields.
+    on local or S3 Parquet files of tables without partition fields. A table
+    of format version 1 is refused: its snapshots carry no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
     which it is TRUE: snapshots read only the data files whose statistics do
@@ -538,8 +539,21 @@ class IcebergSource(_TableSource):
         return [use(self, f"catalog {catalog}", access)]
 
     def table(self) -> Table:
-        """The table as the catalog loads it now (a `pyiceberg.table.Table`)."""
-        return self.catalog.load_table(self.identifier)
+        """The table as the catalog loads it now (a `pyiceberg.table.Table`).
+
+        Raises:
+            ValueError: The table has format version 1. Its snapshots carry
+                no sequence numbers, so a refresh couldn't tell them apart.
+        """
+        t = self.catalog.load_table(self.identifier)
+        if t.metadata.format_version < 2:
+            raise ValueError(
+                f"{self.identifier} has Iceberg format version 1, whose snapshots carry no "
+                "sequence numbers, so a refresh can't tell one from the next; upgrade it "
+                "to format version 2 first (in pyiceberg, "
+                "`with table.transaction() as tx: tx.upgrade_table_version(2)`)"
+            )
+        return t
 
     def schema(self) -> pa.Schema:
         """The table's current schema, as Arrow; the declared one (`schema=`)
