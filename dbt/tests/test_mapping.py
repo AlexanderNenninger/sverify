@@ -603,6 +603,19 @@ def test_rewrite_refuses_a_table_with_a_modifier_it_would_drop(sql: str, what: s
         _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "orders"}, dialect="duckdb")
 
 
+def test_contract_order_follows_the_declared_columns() -> None:
+    from sverify_dbt.check import _contract_order
+    from sverify_dbt.manifest import Relation
+
+    def rel(columns: list[str], contract: bool) -> Relation:
+        return Relation("model.p.m", "model", "m", None, dict.fromkeys(columns), contract=contract)  # type: ignore[arg-type]
+
+    types = {"a": "INTEGER", "b": "INTEGER"}
+    assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
+    assert list(_contract_order(types, rel(["b", "a"], False))) == ["a", "b"]  # no contract
+    assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
+
+
 def test_rewrite_reads_a_series_function() -> None:
     tree = _parse("select i from range(3) t(i)", "duckdb")
     assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()

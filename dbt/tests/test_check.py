@@ -368,6 +368,29 @@ def test_a_decimal_sum_notes_the_type_sverify_and_duckdb_differ_on(make_project)
     )
 
 
+def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) -> None:
+    """dbt creates a contracted table with the declared columns, in declaration order
+    (`b, a`), though the SELECT gives `a, b`: a schema test and a reader by position see
+    the table's order (#4526)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as a, null::int as b\n",
+            "models/n.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                config: {contract: {enforced: true}}
+                columns:
+                  - {name: b, data_type: integer}
+                  - {name: a, data_type: integer}
+        """,
+        }
+    )
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert list(result["m"].types) == ["b", "a"]
+
+
 def test_model_tests_are_inputs_downstream(make_project) -> None:
     """A test on a model is a precondition of the models that read it, when
     it blocks `dbt build`; a warning is not. Only tests carry over: `b`

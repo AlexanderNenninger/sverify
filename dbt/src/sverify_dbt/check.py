@@ -370,7 +370,7 @@ class _Checker:
             return self._refuse(res, m, str(e))
         names = [self.names[r.unique_id] for r in inputs]
         try:
-            res.types = self.engine.plan(res.sql, names)
+            res.types = _contract_order(self.engine.plan(res.sql, names), m)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
@@ -852,6 +852,17 @@ def _rewrite(
         )
     _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
+    """The model's columns in the order dbt creates its table. An enforced contract's table
+    is created with the declared columns, in declaration order, and the model's rows
+    inserted by name, so a schema test, or a model that reads the table by position, sees
+    that order and not the SELECT's (#4526). A model whose columns the contract does not
+    match stays as it is: the mismatch is reported as a contract issue."""
+    if not m.contract or set(m.columns) != set(types):
+        return types
+    return {c: types[c] for c in m.columns}
 
 
 #: What a table of a query says beside its name, schema and alias (sqlglot's
