@@ -565,7 +565,8 @@ def _why_hint(why: str, show: Callable[[str], str]) -> str:
         cap = f"2**{n.bit_length()} - 1" if n >= 2**16 and (n + 1) & n == 0 else str(n)
         return (
             "it reads a row number or rank, which is at most the number of rows the window"
-            f" reads: state `sv.max_rows({cap})` or a lower cap on the table it reads"
+            f" reads: state `sv.max_rows({cap})` on the table it reads"
+            " (over a join, caps whose product is at most that)"
         )
     m = re.fullmatch(r"(it divides by|it reads|its base is) (.+)(, which .*)", why)
     if m:

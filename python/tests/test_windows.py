@@ -743,7 +743,8 @@ def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
     [issue] = [i for i in report.errors if i.kind == "cast out of range"]
     assert issue.hint == (
         "it reads a row number or rank, which is at most the number of rows the window"
-        " reads: state `sv.max_rows(2**31 - 1)` or a lower cap on the table it reads"
+        " reads: state `sv.max_rows(2**31 - 1)` on the table it reads"
+        " (over a join, caps whose product is at most that)"
     )
     capped = sv.verify(lifted, requires={"t": [sv.max_rows(2**31 - 1)]})
     assert capped.verdict == sv.Verdict.PROVED, capped.details()

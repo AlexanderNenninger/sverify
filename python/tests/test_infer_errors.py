@@ -169,7 +169,8 @@ def test_a_rank_hint_names_the_row_cap(rows, cap):
     )
     assert _why_hint(why, str) == (
         "it reads a row number or rank, which is at most the number of rows the window"
-        f" reads: state `sv.max_rows({cap})` or a lower cap on the table it reads"
+        f" reads: state `sv.max_rows({cap})` on the table it reads"
+        " (over a join, caps whose product is at most that)"
     )
 
 
