@@ -816,6 +816,12 @@ def _rewrite(
             )
         if id(t) in ctes:
             continue
+        if modifiers := _modifiers(t):
+            raise _Unreadable(
+                f"it reads {t.sql(dialect)} with {modifiers}, which the rewrite to the input's "
+                "name would drop: sverify-dbt does not read it yet; select from a model or "
+                "source that does it"
+            )
         name = find(t)
         if name is None and own_parts and _parts(t) == own_parts:
             raise _Unreadable(
@@ -846,6 +852,26 @@ def _rewrite(
         )
     _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+#: What a table of a query says beside its name, schema and alias (sqlglot's
+#: `Table` arguments), in words.
+_MODIFIERS = {
+    "pivots": "PIVOT or UNPIVOT",
+    "when": "a historical read",
+    "version": "a historical read",
+    "system_time": "a historical read",
+    "sample": "TABLESAMPLE",
+}
+_PLAIN = {"this", "db", "catalog", "alias"}
+
+
+def _modifiers(t: sg.exp.Table) -> str:
+    """What the query asks of table `t` beyond reading it, which a table rebuilt from its
+    name and alias would lose (#4520): `UNPIVOT` turns one row into several, a historical
+    read or a sample reads other rows. Empty for a plain read."""
+    found = [k for k, v in t.args.items() if v and k not in _PLAIN]
+    return ", ".join(dict.fromkeys(_MODIFIERS.get(k, f"`{k}`") for k in found))
 
 
 def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
