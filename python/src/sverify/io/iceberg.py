@@ -27,6 +27,7 @@ one data file per partition.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import uuid
@@ -117,6 +118,13 @@ KEY = "sverify.contract"
 PLAN = "sverify.plan"
 EPOCH = "sverify.epoch"
 APP = "sverify.app"
+WRITE = "sverify.contract-sha256"
+"""The digest of the contract a write recorded, in its snapshot's summary:
+it names that write's contract among the table's earlier properties (#4308)."""
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
@@ -388,12 +396,12 @@ def _fileio_storage(t: Table, catalog: Catalog) -> Storage:
     return Storage(fileio, name=f"catalog {name}'s FileIO")
 
 
-def _last_record(
+def _last_record[R](
     t: Table,
-    record: Callable[[Summary], Summary | None],
+    record: Callable[[Summary], R | None],
     keeps: Callable[[Summary], bool],
     s: IcebergSnapshot | None = None,
-) -> LastRecord[IcebergSnapshot, Summary]:
+) -> LastRecord[IcebergSnapshot, R]:
     """The newest snapshot whose summary is a `record`, walking the ancestry
     of snapshot `s` (default: the current one) back through snapshots that
     `keep` what it recorded (`last_record`); a snapshot without a summary
@@ -407,8 +415,16 @@ def _last_record(
 
 
 def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
-    """A `_last_record` record: the summary of the write that recorded `c`."""
-    return lambda m: m if m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch) else None
+    """A `_last_record` record: the summary of the write that recorded `c`.
+    A write by sverify 0.11 or earlier names no digest, so its plan and
+    epoch decide."""
+    digest = _digest(c.to_json())
+
+    def record(m: Summary) -> Summary | None:
+        same = m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch)
+        return m if same and m.get(WRITE) in (None, digest) else None
+
+    return record
 
 
 def _rewrites(summary: Summary) -> bool:
@@ -416,23 +432,43 @@ def _rewrites(summary: Summary) -> bool:
     return summary.operation == Operation.REPLACE
 
 
+def _metadata(t: Table) -> Iterable[Any]:
+    """The table's metadata files that can still be read, newest first."""
+    from pyiceberg.serializers import FromInputFile
+
+    yield t.metadata
+    for e in reversed(t.metadata.metadata_log):
+        try:
+            yield FromInputFile.table_metadata(t.io.new_input(e.metadata_file))
+        except (OSError, ValueError):
+            continue
+
+
 def _contract_at(t: Table, version: int | None) -> Contract | None:
     """The contract `IcebergSource.contract` describes."""
     if version is None:
         text = t.properties.get(KEY)
         return None if text is None else Contract.from_json(text)
-    from pyiceberg.serializers import FromInputFile
-
-    files = [t.metadata_location, *(e.metadata_file for e in reversed(t.metadata.metadata_log))]
-    for f in files:
-        try:
-            meta = FromInputFile.table_metadata(t.io.new_input(f))
-        except (OSError, ValueError):
-            continue
+    for meta in _metadata(t):
         s = meta.snapshot_by_id(meta.current_snapshot_id) if meta.current_snapshot_id else None
         if _version(s) <= version:
             text = meta.properties.get(KEY)
             return None if text is None else Contract.from_json(text)
+    return None
+
+
+def _contract_of(t: Table, s: IcebergSnapshot, version: int | None) -> Contract | None:
+    """The contract the write snapshot `s` holds recorded: the one whose
+    digest that write's summary names, in the table's properties now or in
+    earlier metadata; None where that metadata is gone. A write that names no
+    digest (sverify 0.11 or earlier) takes `_contract_at`."""
+    w = _last_record(t, lambda m: m.get(WRITE), _rewrites, s).record
+    if w is None:
+        return _contract_at(t, version)
+    for meta in _metadata(t):
+        text = meta.properties.get(KEY)
+        if text is not None and _digest(text) == w:
+            return Contract.from_json(text)
     return None
 
 
@@ -451,7 +487,7 @@ def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
         s = _at(t, version)
     else:
         version = None  # the table's properties hold the current snapshot's contract
-    c = _contract_at(t, version)
+    c = None if s is None else _contract_of(t, s, version)
     if s is None or c is None or c.conditions is None:
         return []
     if _last_record(t, _write_of(c), _rewrites, s).record is None or any(
@@ -1618,7 +1654,7 @@ class IcebergSink(_TableSink[Table]):
         )
         if mine.record is None:
             return [], {}
-        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP)}
+        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE)}
         return mine.walked, {k: v for k, v in own.items() if v is not None}
 
     def maintain(
@@ -1732,7 +1768,13 @@ class IcebergSink(_TableSink[Table]):
 
     def _props(self, contract: Contract) -> dict[str, str]:
         """The sverify properties of the snapshot of `contract`."""
-        return {PLAN: contract.plan, EPOCH: str(contract.epoch), APP: self.app_id}
+        text = contract.to_json()
+        return {
+            PLAN: contract.plan,
+            EPOCH: str(contract.epoch),
+            APP: self.app_id,
+            WRITE: _digest(text),
+        }
 
     def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
         """Have DuckDB write the data file of the rows the change inserts,

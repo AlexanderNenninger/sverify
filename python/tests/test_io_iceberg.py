@@ -872,6 +872,73 @@ def test_a_snapshot_of_an_earlier_write_carries_none_of_a_later_contract(catalog
     assert "x >= 0" not in claims(rolled)
 
 
+def _pick(src):
+    return src.select(src.id, src.x)
+
+
+_STRICT = sv.transform(requires={"src": [_.x >= 0]}, ensures=[_.x >= 0])(_pick)
+
+
+def _source(xs, version, **kw):
+    rows = pa.table({"id": pa.array(range(len(xs)), pa.int64()), "x": pa.array(xs, pa.int64())})
+    return sv.incremental.StaticSource(rows, name="src", version=version, **kw)
+
+
+def _claims(snap):
+    return [f.condition for f in snap.facts if f.source == CONTRACT]
+
+
+def test_a_rollback_past_a_rewrite_under_other_conditions_claims_nothing(catalog):
+    """#4308: the same plan and source version, written again with negative
+    rows set aside and `x >= 0` ensured, overwrites at the same epoch. A
+    rollback to the first write's snapshot holds `x = -1`: the stronger
+    contract is not that write's record, though its plan and epoch match."""
+    _source([-1, 2], 1).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    kept = _source([-1, 2], 1, on_violation="quarantine")
+    kept.pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" in _claims(src.snapshot())
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    rolled = src.snapshot()
+    assert sorted(rolled.table.column("x").to_pylist()) == [-1, 2]
+    assert _claims(rolled) == []
+
+
+def test_an_earlier_write_keeps_its_own_contract(catalog):
+    """A snapshot's contract is its own write's, found in the table's earlier
+    metadata: a later write that ensures nothing leaves the first snapshot's
+    `x >= 0`, and a rollback to it brings that contract back."""
+    _source([1], 1).pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    _source([-1], 2).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" not in _claims(src.snapshot())
+    assert "x >= 0" in _claims(src.snapshot(1))
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    assert "x >= 0" in _claims(src.snapshot())
+
+
+def test_a_write_whose_metadata_is_gone_claims_nothing(catalog):
+    """The metadata file that held a write's contract was deleted: no other
+    contract stands in for it, also one of the same plan and epoch."""
+    import os
+
+    kept = _source([-1, 2], 1, on_violation="quarantine")
+    kept.pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    _source([-1, 2], 1).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    t = catalog.load_table("db.out")
+    t.append(pa.Table.from_pylist([{"id": 9, "x": 5}], schema=t.schema().as_arrow()))
+    t = catalog.load_table("db.out")
+    written = max(s.sequence_number for s in t.snapshots() if s.summary.get("sverify.plan"))
+    for e in t.metadata.metadata_log[1:]:
+        os.remove(e.metadata_file.removeprefix("file://"))
+    src = IcebergSource(catalog, "db.out")
+    snap = src.snapshot(written)
+    assert -1 in snap.table.column("x").to_pylist()
+    assert _claims(snap) == []
+
+
 def test_a_format_v1_table_is_refused(catalog):
     # #4307: format v1 has no snapshot sequence numbers, so every snapshot is
     # version 0 and an append after a refresh would look like no change.
