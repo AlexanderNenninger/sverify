@@ -107,10 +107,14 @@ def test_a_decimal_sum_below_38_digits_takes_no_whole_input_check(engine, p):
     assert view.rows() == fresh._stage.view.rows()
 
 
-def _narrow(monkeypatch):
+@pytest.fixture
+def narrowed(monkeypatch):
     """A decimal SUM's state one digit wider than its column, in place of
-    ten, so a few rows leave it: the store's test on each path, without
-    10^10 rows. Only the state's type changes; the report's text does not."""
+    ten, so a few rows leave it in `merge` and `regroup` without 10^10 rows
+    (ruling 489, note after amendment D). It narrows the state's type only:
+    the report still assumes p + 10 digits, so the whole-input check a build
+    makes passes where the narrowed state does not hold the sum, and no
+    test under this fixture asserts anything about a build."""
     from types import SimpleNamespace
 
     from sverify import _decimals, _linear
@@ -130,28 +134,69 @@ def _held(r):
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-def test_a_decimal_sum_past_its_state_holds_in_init(engine, monkeypatch):
-    """B3, C3: the first build tests the state, and holds."""
-    _narrow(monkeypatch)
-    node = nine_sums(from_frame(lambda: _decs([NINE] * 11, 9), name="samples"))
-    _held(node.refresh(engine=engine))
-
-
-@pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("delete", [False, True])
-def test_a_decimal_sum_past_its_state_holds_in_merge(engine, delete, monkeypatch):
+def test_a_decimal_sum_past_its_state_holds_in_merge(engine, delete, narrowed):
     """B3, C3: a batch that takes a group's sum past the state's type holds,
     the state and versions unchanged. With a delete, the group's MAX is
     recomputed (`regroup`) after `merge` has tested its sum."""
-    _narrow(monkeypatch)
     source = {"t": _decs([Decimal(1)] + [NINE] * 9, 9)}
     node = nine_sums(from_frame(lambda: source["t"], name="samples"))
-    assert node.refresh(engine=engine).outcome != "held"
+    node.refresh(engine=engine)
     view = node._stage.view
     before, versions = view.rows(), dict(view.versions)
     source["t"] = _decs(([] if delete else [Decimal(1)]) + [NINE] * 11, 9)
     _held(node.refresh(engine=engine))
     assert view.rows() == before and view.versions == versions
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_build_checks_a_decided_decimal_sum_on_the_whole_input(engine, monkeypatch):
+    """Ruling 489 D9, note after amendment D (a): a first build, and a
+    recompute within a refresh, check a decided decimal sum on the whole
+    input, and the recompute's summary names it in the report's words; a
+    batch the store maintains checks no input row for it."""
+    from sverify import incremental
+
+    checked: list[set] = []
+    real = incremental.IncrementalView._check_assumed
+
+    def spy(self, new_tables, assumed=None):
+        checked.append(
+            {i for a in (self.assumed if assumed is None else assumed) for i in a.issues}
+        )
+        return real(self, new_tables, assumed)
+
+    monkeypatch.setattr(incremental.IncrementalView, "_check_assumed", spy)
+    issue = ("SUM overflow", "DECIMAL_9_0($1)")
+    source = {"t": _decs([NINE], 9)}
+    node = nine_sums(from_frame(lambda: source["t"], name="samples"))
+    node.refresh(engine=engine)
+    assert issue in set().union(*checked), checked
+    checked.clear()
+    source["t"] = _decs([NINE, NINE], 9)
+    out = str(node.refresh(engine=engine))
+    assert issue not in set().union(*checked) and "every input row checked" not in out, out
+    checked.clear()
+    monkeypatch.setattr(incremental.IncrementalView, "recomputed", property(lambda self: "forced"))
+    source["t"] = _decs([NINE] * 3, 9)
+    out = str(node.refresh(engine=engine))
+    assert issue in set().union(*checked), checked
+    words = "every input row checked: SUM of x.cast('decimal(9, 0)') fits DECIMAL(19, 0)"
+    assert words in out, out
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_build_past_38_digits_stops_at_its_whole_input_check(engine):
+    """Note after amendment D (b): at a 38-digit state over a 38-digit
+    column, two rows of 5 * 10^37 leave 38 digits at a first build. The
+    whole-input check's own SUM is past 38 digits there, so each engine
+    stops with its own error before the check can hold, as on main
+    (duckdb-decimal-arith, polars-decimal-arith, spark-decimal-arith)."""
+    node = dec_sums(from_frame(lambda: _decs([HALF, HALF]), name="samples"))
+    with pytest.raises(Exception) as raised:
+        node.refresh(engine=engine)
+    assert fired_check(raised.value) is None, raised.value
+    assert "overflow" in str(raised.value).lower(), raised.value
 
 
 @pytest.mark.parametrize("engine", PROFILED)

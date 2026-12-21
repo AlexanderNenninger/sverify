@@ -1145,6 +1145,19 @@ class _Assumed:
     """The tables the report reads under another name here, by its name."""
 
 
+def _assumed_text(assumed: Sequence[_Assumed]) -> str:
+    """The issues `assumed` checks, in the report's words (`_assumption`),
+    each once."""
+    return ", ".join(
+        dict.fromkeys(
+            _assumption(i)
+            for a in assumed
+            for i in a.report.assumed
+            if (i.kind, i.expr) in a.issues
+        )
+    )
+
+
 def _less(build: list[_Assumed], batch: list[_Assumed]) -> list[_Assumed]:
     """The issues of `build` that `batch` does not check, by report."""
     out = []
@@ -3743,14 +3756,7 @@ class Pipeline:
         for v in self._views:
             if v.assumed and set(v.tables) & set(changes):
                 v._check_assumed(new_tables)
-                assumed[v.name] = ", ".join(
-                    dict.fromkeys(
-                        _assumption(i)
-                        for a in v.assumed
-                        for i in a.report.assumed
-                        if (i.kind, i.expr) in a.issues
-                    )
-                )
+                assumed[v.name] = _assumed_text(v.assumed)
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
         forced = set(stale)
@@ -3764,6 +3770,11 @@ class Pipeline:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
                 result, g = v._recomputed(new_tables)
+                if v._build_only:
+                    # A recompute checked what only a build checks too
+                    # (ruling 489 D9).
+                    both = (assumed.get(v.name), _assumed_text(v._build_only))
+                    assumed[v.name] = ", ".join(x for x in both if x)
                 delta = v._diff(result)
                 if g is not None:
                     # A recompute reads every group, final ones too: keep
