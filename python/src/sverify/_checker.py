@@ -310,6 +310,9 @@ class _Checker:
         self.proc: subprocess.Popen[bytes] | None = None
         self.build: _Build = None
         self.busy = threading.Event()
+        # Held over a memory sample and its kill, and to end a request: a
+        # sample then never outlives the request it was taken in.
+        self.sample = threading.Lock()
         self.over: int | None = None
         self.watchdog: threading.Thread | None = None
 
@@ -342,7 +345,7 @@ class _Checker:
                 if len(out) != m or len(err) != k:
                     raise RuntimeError("substrait-check --serve exited mid-answer")
             except BaseException as e:
-                self.busy.clear()
+                self._done()
                 self.close()
                 if self.over is not None and not isinstance(e, CheckerMemoryError):
                     raise CheckerMemoryError(
@@ -352,8 +355,15 @@ class _Checker:
                         cap,
                     ) from e
                 raise
-            self.busy.clear()
+            self._done()
+            if self.over is not None:  # stopped after it had answered
+                self.close()
         return code, out.decode(), err.decode()
+
+    def _done(self) -> None:
+        """The request is over: the watchdog acts on it no more."""
+        with self.sample:
+            self.busy.clear()
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
@@ -361,13 +371,14 @@ class _Checker:
         while True:
             self.busy.wait()
             time.sleep(0.1)
-            proc, cap = self.proc, memory_cap_mb() << 20
-            if not self.busy.is_set() or proc is None or cap <= 0:
-                continue
-            rss = _RSS(proc.pid)
-            if rss is not None and rss > cap and self.busy.is_set():
-                self.over = rss
-                proc.kill()
+            with self.sample:
+                proc, cap = self.proc, memory_cap_mb() << 20
+                if not self.busy.is_set() or proc is None or cap <= 0:
+                    continue
+                rss = _RSS(proc.pid)
+                if rss is not None and rss > cap:
+                    self.over = rss
+                    proc.kill()
 
     def close(self) -> None:
         if self.proc is not None:
