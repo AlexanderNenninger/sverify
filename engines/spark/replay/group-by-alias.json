@@ -4,10 +4,10 @@
  "license": "Apache-2.0",
  "file": "results/group-by-alias.sql.out",
  "summary": {
-  "agree": 4,
+  "agree": 5,
   "disagree": 0,
-  "refused": 24,
-  "skipped": 6
+  "refused": 20,
+  "skipped": 9
  },
  "agree_ambiguous": 0,
  "results": [
@@ -30,9 +30,7 @@
   {
    "line": 43,
    "query": "e66725f60242bc2c",
-   "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "cls": "agree"
   },
   {
    "line": 54,
@@ -206,34 +204,31 @@
    "line": 393,
    "query": "824a0f7662ca01df",
    "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 416,
    "query": "38713d9d79d13826",
-   "cls": "refused",
-   "construct": "NAME RESOLUTION",
-   "design": "a name the declared schemas lack"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 438,
    "query": "3055f60291557856",
    "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 461,
    "query": "cdc3dc7af222b63f",
-   "cls": "refused",
-   "construct": "GROUP",
-   "design": "an ambiguous output name the user renames"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 472,
    "query": "41d1e53b283c7d29",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   }
  ]
 }

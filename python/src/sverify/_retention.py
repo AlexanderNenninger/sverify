@@ -28,7 +28,6 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -40,11 +39,12 @@ import pyarrow as pa
 from ibis.common.graph import Node
 
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
+    WEIGHT,
     _call,
     _scalar,
     after,
     buckets,
-    negative,
+    negated,
     positive,
     rows_of,
     through,
@@ -63,6 +63,21 @@ _UNITS = {
 
 # Inside a view that retires buckets, these would read other rows than the row's own.
 _NOT_ROW_LOCAL = (ops.WindowFunction, ops.Reduction, ops.Subquery)
+
+
+def _back(latest: Any, *spans: timedelta) -> Any:
+    """`latest` less `spans`, or None where that falls before the calendar's
+    first day: no row lies before it, so nothing is late and no bucket is final.
+    Watermarks are computed after a sink's commit, which must not raise there
+    (#4322)."""
+    if latest is None:
+        return None
+    try:
+        for d in spans:
+            latest = latest - d
+    except OverflowError:
+        return None
+    return latest
 
 
 @dataclass(frozen=True)
@@ -84,15 +99,18 @@ class Retention:
     @property
     def bound(self) -> int:
         """At most this many buckets are open: `⌈lateness / width⌉ + 1`."""
-        return math.ceil(self.lateness / self.width) + 1
+        # `divmod` of two timedeltas is exact, where `/` rounds through a float, and
+        # it negates nothing, so `timedelta.max` stays in range (#4322).
+        q, r = divmod(self.lateness, self.width)
+        return q + (r > timedelta(0)) + 1
 
     def watermark(self, latest: Any) -> Any:
         """The watermark when the largest `ts` seen is `latest` (None: no row
-        yet, no watermark)."""
-        return None if latest is None else latest - self.lateness
+        yet, or one before the calendar's first day: no watermark)."""
+        return _back(latest, self.lateness)
 
     def _cutoff(self, latest: Any) -> Any:
-        return None if latest is None else latest - self.lateness - self.width
+        return _back(latest, self.lateness, self.width)
 
     def cutoff(self, latest: Any) -> Any:
         """The last bucket start that is final: a bucket starting at `b` is
@@ -109,9 +127,18 @@ class Retention:
 
     def final_before(self, latest: Any) -> Any:
         """Every time before this one is in a final bucket: the end of the
-        last final bucket (None: no row yet)."""
+        last final bucket (None: no row yet). Where that falls before the
+        calendar's first day no bucket is final, and it is the first day."""
+        if latest is None:
+            return None
+        first = datetime.min if latest.tzinfo is None else datetime.min.replace(tzinfo=UTC)
         cutoff = self._cutoff(latest)
-        return None if cutoff is None else self.start(cutoff) + self.width
+        if cutoff is None:
+            return first
+        try:
+            return self.start(cutoff) + self.width
+        except OverflowError:
+            return first
 
     def __str__(self) -> str:
         origin = f" from +{show_duration(self.origin)}" if self.origin else ""
@@ -312,12 +339,19 @@ class Late:
     watermark: Any
 
 
-def _before(rows: pa.Table, col: str, t: Any) -> int:
-    """How many rows have `col` before `t`."""
-    c = rows.column(col)
-    if not len(c):
+def _copies(z: pa.Table, where: pa.ChunkedArray) -> int:
+    """How many rows of `z` (a weighted table of positive weights) `where`
+    selects: each entry counts its weight, the copies of one row consolidation
+    merged into it (#4423)."""
+    if not z.num_rows:
         return 0
-    return _call("sum", _call("less", c, _scalar(t, c.type))).as_py() or 0
+    return _call("sum", z.filter(where).column(WEIGHT)).as_py() or 0
+
+
+def _before(z: pa.Table, col: str, t: Any) -> int:
+    """How many rows of `z` have `col` before `t`."""
+    c = z.column(col)
+    return _copies(z, _call("less", c, _scalar(t, c.type)))
 
 
 def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
@@ -339,9 +373,9 @@ def check_batch(
     every view that retires buckets of the column holds it in a final
     bucket. Returns the rows that break the condition, if any; how many
     rows expired; and the largest `ts` seen after the batch."""
-    inserted, deleted = rows_of(positive(change)), rows_of(negative(change))
-    nulls = inserted.column(cond.col).null_count + deleted.column(cond.col).null_count
-    watermark = None if latest is None else latest - cond.lateness
+    inserted, deleted = positive(change), positive(negated(change))
+    nulls = sum(_copies(z, _call("is_null", z.column(cond.col))) for z in (inserted, deleted))
+    watermark = _back(latest, cond.lateness)
     late = open_ = expired = 0
     if watermark is not None:
         late = _before(inserted, cond.col, watermark)
@@ -379,7 +413,8 @@ class RetentionReport:
     watermark: Any
     """The largest time seen minus the lateness; None before the first row."""
     rows: int = 0
-    """Rows in the state after the refresh."""
+    """Rows the view holds after the refresh: its state, and its state per
+    group where it keeps one (a sum or count by bucket)."""
     waiting: str | None = None
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None

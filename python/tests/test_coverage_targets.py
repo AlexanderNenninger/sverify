@@ -2,6 +2,7 @@
 `sverify_dev.coverage_targets` records, and the list is well formed and in
 `docs/coverage-targets.md`."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,27 @@ def test_doc_lists_every_target():
     doc = DOC.read_text()
     missing = [t.name for t in TARGETS if t.name not in doc]
     assert not missing, missing
+
+
+@needs_repo
+def test_doc_gives_what_the_targets_record():
+    """The doc's `Today` column and the count of each area follow `covered`."""
+    rows = {}
+    counts = {}
+    area = ""
+    for line in DOC.read_text().splitlines():
+        if line.startswith("### "):
+            area = line[4:].lower()
+        elif m := re.fullmatch(r"(\d+) of (\d+) in for 1.0 covered\.", line):
+            counts[area] = (int(m[1]), int(m[2]))
+        elif line.startswith("| ") and line.count("|") >= 6:
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            rows[cells[0]] = cells[2]
+    wrong = [t.name for t in TARGETS if rows[t.name] != ("covered" if t.covered else "—")]
+    assert not wrong, f"the doc's Today column differs from `covered`: {wrong}"
+    for m in AREAS:
+        ins = [t for t in TARGETS if t.area == m.AREA and t.decision == "in"]
+        assert counts[m.AREA] == (sum(t.covered for t in ins), len(ins)), m.AREA
 
 
 def test_report_counts_in_targets():

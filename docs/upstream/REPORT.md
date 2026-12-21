@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 148 entries ([README](README.md)). 33 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 155 entries ([README](README.md)). 33 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -60,6 +60,7 @@ An open upstream issue covers these; the case is worth a comment there.
 | [IB-8](bugs/IB-8.json) | Ibis | [ibis-project/ibis#10029](https://github.com/ibis-project/ibis/issues/10029) |
 | [IB-9](bugs/IB-9.json) | Ibis | [ibis-project/ibis#12240](https://github.com/ibis-project/ibis/pull/12240) |
 | [IB-13](bugs/IB-13.json) | Ibis | [ibis-project/ibis#11311](https://github.com/ibis-project/ibis/pull/11311) |
+| [IB-24](bugs/IB-24.json) | Ibis | [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) |
 | [DL-2](bugs/DL-2.json) | delta-rs | [delta-io/delta-rs#5167](https://github.com/delta-io/delta-rs/issues/5167) |
 | [DL-4](bugs/DL-4.json) | delta-rs | [delta-io/delta-rs#4991](https://github.com/delta-io/delta-rs/issues/4991) |
 | [GD-1](bugs/GD-1.json) | Great Docs | [posit-dev/great-docs#774](https://github.com/posit-dev/great-docs/issues/774) |
@@ -94,7 +95,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | [SG-6](bugs/SG-6.json) | SQLGlot | fixed upstream | [tobymao/sqlglot#8891](https://github.com/tobymao/sqlglot/issues/8891), [tobymao/sqlglot#8897](https://github.com/tobymao/sqlglot/pull/8897) | 30.30.0 | The lift and the replay write it out as `(SELECT * FROM t)` on SQLGlot's own tokens before parsing (`sql_li... |
 | [SG-7](bugs/SG-7.json) | SQLGlot | fixed upstream | [ibis-project/ibis#12124](https://github.com/ibis-project/ibis/issues/12124), [ibis-project/ibis#12104](https://github.com/ibis-project/ibis/pull/12104), [ibis-project/ibis#12101](https://github.com/ibis-project/ibis/issues/12101) | the Ibis release after 12.0.0 (unreleased; on main since f73d329) | sverify supports `sqlglot>=30.8.0,<30.36`, for users and development alike (#2955). |
 | [SG-8](bugs/SG-8.json) | SQLGlot | filed | [tobymao/sqlglot#9429](https://github.com/tobymao/sqlglot/issues/9429) |  | The SQL lift refuses an INTERVAL string with `ago`, from the tokens, before parsing (`_check_intervals`, #626) |
-| [SG-10](bugs/SG-10.json) | SQLGlot | fixed upstream | [tobymao/sqlglot#8840](https://github.com/tobymao/sqlglot/pull/8840) | 30.30.0 | The SQL lift refuses `~` and `!~` between two operands, from the tokens, before parsing (`_check_regex_oper... |
+| [SG-10](bugs/SG-10.json) | SQLGlot | fixed upstream | [tobymao/sqlglot#8840](https://github.com/tobymao/sqlglot/pull/8840) | 30.30.0 | None since SQLGlot 30.30.0, which reads `~` and `!~` as `regexp_matches`: |
 | [SG-11](bugs/SG-11.json) | SQLGlot | fixed upstream | [tobymao/sqlglot#8704](https://github.com/tobymao/sqlglot/pull/8704) | 30.26.0 | No workaround since #3578: |
 | [SG-13](bugs/SG-13.json) | SQLGlot | fixed upstream | [tobymao/sqlglot#8592](https://github.com/tobymao/sqlglot/pull/8592) | 30.23.0 | No workaround since #3578: |
 | [SG-14](bugs/SG-14.json) | SQLGlot | filed | [tobymao/sqlglot#9428](https://github.com/tobymao/sqlglot/issues/9428), [tobymao/sqlglot#8676](https://github.com/tobymao/sqlglot/pull/8676) |  | The SQL lift refuses a predicate of the dialect's `Surface.loose` (DuckDB: |
@@ -127,13 +128,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
 | Spark | 8 | 2 | 0 | 0 | 0 | 0 | 1 | 11 |
 | SQLGlot | 3 | 5 | 9 | 0 | 1 | 0 | 0 | 18 |
-| Ibis | 10 | 0 | 0 | 5 | 0 | 0 | 2 | 17 |
+| Ibis | 10 | 0 | 0 | 6 | 0 | 0 | 8 | 24 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 33 | 21 | 30 | 20 | 12 | 15 | 17 | 148 |
+| total | 33 | 21 | 30 | 21 | 12 | 15 | 23 | 155 |
 
 The classes:
 
