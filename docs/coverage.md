@@ -9,7 +9,7 @@ the plans of what verifies. The table comes from
 dbt are in [coverage-targets.md](coverage-targets.md).
 
 <!-- coverage:start -->
-207 of 227 probed Ibis operations reach the checker (✓ verified, ✗ rejected by the checker, – fails in Ibis; *inc.* marks incremental maintenance).
+207 of 227 probed Ibis operations reach the checker (✓ verified, ✗ rejected, by the Ibis producer or the checker, – fails in Ibis; *inc.* marks incremental maintenance).
 
 | Area | Operations |
 |---|---|
@@ -25,19 +25,18 @@ dbt are in [coverage-targets.md](coverage-targets.md).
 | time | ✓ timestamp + interval *inc.* · ✓ compare with literal *inc.* · ✓ year *inc.* · ✓ date *inc.* · ✓ truncate *inc.* · ✓ date + days *inc.* · ✓ date - months *inc.* · ✓ date + years *inc.* · ✓ date - column days *inc.* · ✓ timestamp + months *inc.* · ✓ constant interval arithmetic *inc.* · ✓ date - date *inc.* · ✓ date delta *inc.* · ✓ date parts *inc.* · ✓ date truncate *inc.* · ✓ day_of_week *inc.* · ✓ day_of_week name *inc.* · ✓ iso_year *inc.* · ✓ epoch_seconds *inc.* · ✓ millisecond, microsecond *inc.* · ✓ timestamp + column interval *inc.* · ✓ date + column months *inc.* · ✓ timestamp delta *inc.* · ✓ bucket *inc.* · ✓ group_by_dynamic (no overlap) · ✓ rolling sum by time · ✓ offset_by months and days *inc.* · ✓ month end *inc.* · ✗ group_by_dynamic (overlapping) · ✓ time of day *inc.* · ✓ time parts *inc.* · ✓ compare times *inc.* · ✓ strftime *inc.* · ✓ timestamp from unix *inc.* · ✓ date from constants *inc.* · ✓ timestamp from constants *inc.* · ✓ date from columns *inc.* · ✗ string to timestamp · ✓ time + interval *inc.* · ✓ time truncate *inc.* · ✗ strftime other directives · – between_time · ✓ sql timestamp gap · ✓ sql timestamp - timestamp *inc.* |
 | generic | ✓ try_cast *inc.* · ✓ try_cast string *inc.* · ✗ param · ✓ typeof *inc.* · ✗ random · ✗ uuid · ✗ now · ✗ today |
 
-Every engine runs the plans of the 207 verified operations, except:
+Each engine accepts the plans of the 207 verified operations (its dialect writes the SQL, or its runner runs them on empty tables), except:
 
-| Engine | Runs | Refuses |
+| Engine | Accepts | Refuses |
 |---|---|---|
 | DuckDB | 207 | — |
 | Polars | 201 | group_concat over a window · levenshtein · hexdigest · date + column months · date from columns · try_cast string |
-| Snowflake | 163 | non-equi join · first, last ordered · group_concat ordered · group_concat · distinct(on=) · cov, corr · collect · collect ordered · unnest · median, quantile · mode · mode of an expression · arbitrary · argmin, argmax · quantile of several · unnest column · unnest keep_empty · list literal · group_concat over a window · stddev over group · rolling variance (rows) · decimal mod · cast date → string · sqrt · exp · ln · log10, log2 · log(base) · trigonometry · atan2 · shifts · upper · capitalize · re_extract · re_replace · hexdigest · timestamp + column interval · date + column months · timestamp delta · date from columns · time + interval · time truncate · try_cast · try_cast string |
+| Snowflake | 164 | non-equi join · first, last ordered · group_concat ordered · group_concat · distinct(on=) · cov, corr · collect · collect ordered · unnest · median, quantile · mode · mode of an expression · arbitrary · argmin, argmax · quantile of several · unnest column · unnest keep_empty · list literal · group_concat over a window · stddev over group · rolling variance (rows) · decimal mod · cast date → string · sqrt · exp · ln · log10, log2 · log(base) · trigonometry · atan2 · shifts · upper · capitalize · re_extract · re_replace · hexdigest · timestamp + column interval · date + column months · date from columns · time + interval · time truncate · try_cast · try_cast string |
 | Spark | 203 | atan2 · date + column months · date from columns · try_cast string |
 <!-- coverage:end -->
 
-The engines refuse what they can't do as Lean does: `<` on strings is
-undefined in the model (it is NULL there, while SQL compares), and Snowflake
-and Spark tables have no row order, so `to_sql` writes FETCH and windows with
+The engines refuse what they can't do as Lean does: Snowflake and Spark
+tables have no row order, so `to_sql` writes FETCH and windows with
 ties and a `LIMIT`'s rows open, as the reference allows, and refuses
 `rows="sequence"` for them. A `SUM` or `AVG` of doubles runs natively on every engine, within the
 plan's bound of the reference's correctly rounded sum

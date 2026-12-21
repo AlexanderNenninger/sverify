@@ -57,8 +57,8 @@
    "line": 129,
    "query": "e5385f880f734108",
    "cls": "refused",
-   "construct": "DUPLICATE OUTPUT COLUMN",
-   "design": "an ambiguous output name the user renames"
+   "construct": "GT",
+   "issue": 3499
   }
  ]
 }

@@ -6,8 +6,8 @@
  "summary": {
   "agree": 18,
   "disagree": 0,
-  "refused": 80,
-  "skipped": 46
+  "refused": 96,
+  "skipped": 30
  },
  "agree_ambiguous": 0,
  "results": [
@@ -630,8 +630,8 @@
    "line": 1465,
    "query": "07b6fa36cd210b8c",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1488,
@@ -643,8 +643,8 @@
    "line": 1497,
    "query": "95aaff69450cf042",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1520,
@@ -657,126 +657,134 @@
    "line": 1543,
    "query": "c9e39b42b9b59a60",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1566,
    "query": "a818bea04e0f9b75",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1589,
    "query": "2873a276557efd9b",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1612,
    "query": "20057f265e9d70e6",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1635,
    "query": "54fdd0215f2e2224",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1658,
    "query": "ee8f07a50844471c",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1681,
    "query": "c4d7886ebaa0de71",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1704,
    "query": "b1435e5d95f66f67",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1727,
    "query": "2fdaa71569f65530",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1750,
    "query": "f8bdc28fa849c1dd",
-   "cls": "skipped",
-   "reason": "error: UNSUPPORTED_EXPR_FOR_OPERATOR"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1773,
    "query": "d2230b434f1b41e5",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1796,
    "query": "ce813a6f88beaad8",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1819,
    "query": "4eff6e94ddd6da8e",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1842,
    "query": "91784a1def3fa78e",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1865,
    "query": "91a388dcceaca71b",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1888,
    "query": "34b52720303d8484",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1911,
    "query": "b19f37a87acc990d",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1934,
    "query": "14ceae90fbae9b7b",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1957,
    "query": "14ceae90fbae9b7b",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 1980,
@@ -789,8 +797,8 @@
    "line": 1989,
    "query": "ee83c8ded7f3fb05",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2012,
@@ -802,8 +810,8 @@
    "line": 2021,
    "query": "5f254c44f3c20e92",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2044,
@@ -816,126 +824,134 @@
    "line": 2067,
    "query": "afe00023eab032e7",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2090,
    "query": "e9d2c78cb52f4060",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2113,
    "query": "dba8f1ce4976af23",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2136,
    "query": "7a22527ff3fc03fb",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2159,
    "query": "0f0e84e8e0830beb",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2182,
    "query": "364fc11a79bee045",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2205,
    "query": "de74907a6cb7c0cb",
    "cls": "refused",
-   "construct": "GROUP BY",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2228,
    "query": "a76a0f543c53eb13",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2251,
    "query": "efeb47bccb5393fe",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2274,
    "query": "4f5b6dc962f6a49f",
-   "cls": "skipped",
-   "reason": "error: UNSUPPORTED_EXPR_FOR_OPERATOR"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2297,
    "query": "5ce2b16c2a6ba61e",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2320,
    "query": "8e5bba2776fda594",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2343,
    "query": "47db9d0f353cc5f4",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2366,
    "query": "0738a6b0e6c12834",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2389,
    "query": "16ce789c80e83660",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2412,
    "query": "b126f086bd49b4d0",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2435,
    "query": "9951c9a26c42af58",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2458,
    "query": "1f22dc11373910f7",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 2481,
    "query": "1f22dc11373910f7",
-   "cls": "skipped",
-   "reason": "error: UNRESOLVED_COLUMN.WITH_SUGGESTION"
+   "cls": "refused",
+   "construct": "ORDER BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   }
  ]
 }

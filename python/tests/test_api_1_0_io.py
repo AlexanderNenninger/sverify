@@ -73,7 +73,37 @@ def test_durations_read_iso_8601() -> None:
             duration(bad)
 
 
+def test_a_duration_finer_than_a_microsecond_is_refused() -> None:
+    """#4475 X38: a `timedelta` rounds to the microsecond, so `PT1.0000006S`
+    became 1.000001 s, an arrival allowance later than the one stated."""
+    assert duration("PT1.000001S") == timedelta(seconds=1, microseconds=1)
+    assert duration("P0.1D") == timedelta(hours=2.4)
+    for fine in ("PT1.0000006S", "PT1.9999999S", "P0.0000000001W"):
+        with pytest.raises(ValueError, match="whole number of microseconds"):
+            duration(fine)
+    with pytest.raises(ValueError, match="whole number of microseconds"):
+        sv.arrives_within("ts", "PT1.9999999S")
+
+
 # -- A3: approx's tolerances --------------------------------------------------------
+
+
+def test_approx_keeps_an_integer_bound_exact() -> None:
+    """#4475 X13: `k ± d` in doubles rounded `2**53 + 1` to `2**53`, so a zero
+    tolerance selected another row. Integer bounds are computed exactly and
+    rounded inward to integers."""
+    k = 2**53 + 1
+    t = ibis.memtable({"x": [k - 1, k, k + 1, 5, 6, 7]})
+    con = ibis.duckdb.connect()
+
+    def kept(cond) -> list[int]:
+        return sorted(con.execute(t.filter(cond(t))).x.tolist())
+
+    assert kept(sv.approx(_.x == k, rel=None, abs=0.0)) == [k]
+    assert kept(sv.approx(_.x < k, rel=None, abs=0.0)) == [5, 6, 7, k - 1]
+    assert kept(sv.approx(_.x.between(6, k), rel=None, abs=0.0)) == [6, 7, k - 1, k]
+    assert kept(sv.approx(_.x > 6, rel=None, abs=1.0)) == [6, 7, k - 1, k, k + 1]
+    assert kept(sv.approx(_.x == 6, rel=None, abs=0.5)) == [6]
 
 
 def test_approx_takes_the_tolerances_of_within() -> None:

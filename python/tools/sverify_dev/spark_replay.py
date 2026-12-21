@@ -14,11 +14,14 @@ typed values (ruling 288 G1–G4). A query is
 
 * `agree`: the model gives the golden rows (as a bag, in order under ORDER
   BY), or raises where Spark raises an error the map `RAISES` names;
-* `disagree`: it gives other rows, or raises where Spark gives rows;
-* `refused`: the lift refuses it (`construct` names the refusal);
+* `disagree`: it gives other rows, raises where Spark gives rows, or the
+  lift reads a query Spark rejects when it parses or analyses it;
+* `refused`: the lift refuses it (`construct` names the refusal), or the
+  checker refuses its plan (`checker`);
 * `skipped`: the replay cannot judge it: its file or `--SET` puts a setting
   off the Spark profile (`nonansi/`, H1, Q4), its setup is not read (H2), it
-  is nondeterministic, Spark's error has no entry in `RAISES` (G4), its text
+  is nondeterministic, a window reads the order of rows its data ties (ruling
+  481 C1), Spark's error at run time has no entry in `RAISES` (G4), its text
   cannot be parsed back (G1, G3), or the control did not reproduce the golden
   output with sverify's Spark session (H1: `control.json`).
 
@@ -103,6 +106,13 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("is not allowed here", "an aggregate where SQL allows none"),
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
+    ("is named all", "GROUP BY ALL beside a column named all, which Spark groups by"),
+    ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
+    ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
+    ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
+    ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
+    ("takes one argument", "a call of several arguments the hint rewrites as one"),
+    ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
@@ -125,7 +135,15 @@ def waits_on(message: str, issue: int | None = None) -> dict[str, Any]:
 RAISES: dict[str, tuple[str, frozenset[str]]] = {
     "ARITHMETIC_OVERFLOW": ("spark-int-arith", frozenset({"wraps", "overflow", "sumWraps"})),
     "DIVIDE_BY_ZERO": ("spark-int-modulus", frozenset({"divByZero"})),
+    "CAST_OVERFLOW": ("spark-cast-int-narrow", frozenset({"badCast"})),
+    "NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION": ("spark-decimal-arith", frozenset({"overflow"})),
+    "REMAINDER_BY_ZERO": ("spark-decimal-modulus", frozenset({"divByZero"})),
 }
+
+
+#: The exceptions Spark raises when it parses or analyses a query, before it
+#: reads any row: the lift reading such a query is a disagreement (#4667).
+_ANALYSIS = re.compile(r"org\.apache\.spark\.sql\.(\w+\.)*(\w*AnalysisException|ParseException)\b")
 
 
 def _issue(raised: object) -> str:
@@ -464,6 +482,48 @@ def _evaluate(plan: Any, rows: Mapping[str, list[tuple]]) -> list[tuple]:
     return lean_values(json.dumps(with_tables(plan, rows)))
 
 
+def _checker_refusal(e: Exception) -> str | None:
+    """The message of the checker refusing a plan: its exit 1 with an `error:`
+    line (`checker_refusal`); None for any other failure."""
+    import subprocess
+
+    from sverify._checker import checker_refusal
+
+    if not (isinstance(e, subprocess.CalledProcessError) and e.returncode == 1):
+        return None
+    lines = (e.stderr or e.output or "").strip().splitlines()
+    if not lines or not lines[-1].startswith("error:"):
+        return None
+    return str(checker_refusal("--eval", lines[-1]))
+
+
+def _window_ties(stmt: Any, plan: Any, rows: Mapping[str, list[tuple]]) -> bool:
+    """Whether the query `stmt` has a window, and its plan one that reads the
+    order of tied rows (`open_choices`) where this data has such ties
+    (`Rel.evalChoices` lists no result, `lean_choices`): Spark's golden output
+    records one order the model leaves open (ruling 481 C1). A window the lift
+    writes itself (`EXCEPT ALL` numbers duplicate rows) gives the same bag in
+    any order."""
+    import subprocess
+
+    import sqlglot.expressions as sge
+
+    from sverify._lean_eval import lean_choices, with_tables
+    from sverify.sql.core import open_choices, parse_plan
+    from sverify.sql.core._base import WINDOW_CHOICE, WriterUnsupported
+
+    if stmt.find(sge.Window) is None or '"windowFunction"' not in json.dumps(plan):
+        return False
+    with contextlib.suppress(WriterUnsupported):
+        # A plan the writer's reader does not read is asked of the checker alone.
+        if WINDOW_CHOICE not in open_choices(parse_plan(plan).root):
+            return False
+    try:
+        return lean_choices(json.dumps(with_tables(plan, rows))) is None
+    except subprocess.CalledProcessError:
+        return True  # the checker cannot list the results: no agreement by chance
+
+
 # -- the golden side ------------------------------------------------------------------
 
 #: Spark's names of the types the lift reads, as Ibis types.
@@ -635,22 +695,47 @@ def _hash(query: str) -> str:
     return hashlib.sha256(query.encode()).hexdigest()[:16]
 
 
-def _off_profile(root: Path, rel: str) -> str | None:
-    """Why the file is outside the Spark profile: its directory, or a `--SET`
-    that puts a setting the profile assumes off its value (Q4)."""
+#: Settings the lift reads as Spark's defaults, beside the profile's
+#: (`sverify_spark.SETTINGS`): GROUP BY reads an output alias and a position.
+#: Off them Spark rejects the query, so the profile needn't refuse them.
+LIFT_SETTINGS: dict[str, tuple[Any, ...]] = {
+    "spark.sql.groupByAliases": (True,),
+    "spark.sql.groupByOrdinal": (True,),
+}
+
+_SET = re.compile(r"\s*set\s+(spark\.[\w.]+)\s*=\s*(\S+?)\s*;?\s*$", re.I)
+
+
+def _set_statement(query: str) -> tuple[str, str] | None:
+    """The key and value a golden file's `SET k=v` statement sets."""
+    m = _SET.match(query)
+    return (m[1], m[2]) if m else None
+
+
+def _off_settings(settings: Mapping[str, str]) -> str | None:
+    """The first of `settings` off the value the profile or the lift assumes
+    (Q4), as `k=v`."""
     from sverify_spark import SETTINGS
 
-    parts = rel.removeprefix("results/").split("/")
-    if len(parts) > 1 and parts[0] in SKIP_DIRS:
-        return SKIP_DIRS[parts[0]]
-    expected = {s.name: s.expected for s in SETTINGS}
-    for k, v in spark_tests._settings(root, rel).items():
-        want = expected.get(k)
+    expected = {s.name.lower(): s.expected for s in SETTINGS}
+    expected |= {k.lower(): v for k, v in LIFT_SETTINGS.items()}
+    for k, v in settings.items():
+        want = expected.get(k.lower())
         got: Any = v.strip().lower()
         got = {"true": True, "false": False}.get(got, got)
         if want is not None and got not in want:
-            return f"--SET {k}={v}"
+            return f"{k}={v}"
     return None
+
+
+def _off_profile(root: Path, rel: str) -> str | None:
+    """Why the file is outside the Spark profile: its directory, or a `--SET`
+    that puts a setting off its assumed value (`_off_settings`)."""
+    parts = rel.removeprefix("results/").split("/")
+    if len(parts) > 1 and parts[0] in SKIP_DIRS:
+        return SKIP_DIRS[parts[0]]
+    off = _off_settings(spark_tests._settings(root, rel))
+    return f"--SET {off}" if off else None
 
 
 def replay_file(
@@ -672,9 +757,13 @@ def replay_file(
 
     off = _off_profile(root, rel)
     session = Session()
+    sets: dict[str, str] = {}  # the file's own SET statements so far
     out: list[dict[str, Any]] = []
     for case in spark_tests.parse(root / rel, rel):
         rec: dict[str, Any] = {"line": case.line, "query": _hash(case.query)}
+        if (kv := _set_statement(case.query)) is not None:
+            sets[kv[0]] = kv[1]
+            continue
         try:
             stmt = sg.parse_one(case.query, read="spark")
         except Exception:  # noqa: BLE001 - SQLGlot's parse errors
@@ -686,8 +775,8 @@ def replay_file(
             continue
         if stmt is not None and not isinstance(stmt, sge.Select | sge.SetOperation):
             continue  # SET, SHOW, DESCRIBE, EXPLAIN, …: no rows to compare
-        if off:
-            out.append({**rec, "cls": "skipped", "reason": f"settings: {off}"})
+        if off or (now := _off_settings(sets)):
+            out.append({**rec, "cls": "skipped", "reason": f"settings: {off or f'SET {now}'}"})
             continue
         if control is not None and not control.get(str(case.line), False):
             out.append(
@@ -721,6 +810,10 @@ def replay_file(
             out.append({**rec, "cls": "disagree", "reason": f"lift: {type(e).__name__}: {e}"[:200]})
             continue
         error = case.error
+        if error is not None and _ANALYSIS.match(case.output):
+            # Spark rejects the text before it runs: no data makes it agree.
+            out.append({**rec, "cls": "disagree", "reason": f"Spark rejects it: {error}"[:200]})
+            continue
         if error is not None and error not in RAISES:
             out.append({**rec, "cls": "skipped", "reason": f"error: {error}"})
             continue
@@ -732,8 +825,17 @@ def replay_file(
                 {**rec, "cls": "agree" if ok else "disagree", "reason": f"raises: {e}"[:200]}
             )
             continue
-        except Exception as e:  # noqa: BLE001 - the checker refusing the plan
-            out.append({**rec, "cls": "skipped", "reason": f"checker: {type(e).__name__}"})
+        except Exception as e:  # noqa: BLE001 - the checker failing on the plan
+            if (refusal := _checker_refusal(e)) is not None:
+                # As DuckDB's replay classes it (ruling 481 K2).
+                out.append({**rec, "cls": "refused", "construct": "checker", **waits_on(refusal)})
+            else:
+                out.append({**rec, "cls": "skipped", "reason": f"checker: {type(e).__name__}"})
+            continue
+        if _window_ties(stmt, lifted.plan, rows):
+            out.append(
+                {**rec, "cls": "skipped", "reason": "ties: a window reads the order of tied rows"}
+            )
             continue
         if error is not None:
             out.append({**rec, "cls": "disagree", "reason": f"Spark raises {error}, the model not"})
@@ -951,12 +1053,15 @@ def engine_changes(
 ) -> list[str]:
     """What fails the engine side's gate: an agreement Spark no longer gives,
     or a query that agreed in the model and now disagrees or raises on Spark.
-    A refusal of the lowering is no finding, as the model side's refusals."""
+    A refusal of the lowering is no finding, as the model side's refusals. A
+    stored agreement the replay of its file no longer gives is lost too."""
     fails = []
     for rel, lines in found.items():
-        for line, now in lines.items():
-            was = _untracked(stored.get(rel, {}).get(line))
-            new = now != was and not now.startswith(("agree", "refused"))
+        old = stored.get(rel, {})
+        for line in sorted(old.keys() | lines.keys()):
+            was = _untracked(old.get(line))
+            now = lines.get(line, replay_ledger.GONE)
+            new = now != was and not now.startswith(("agree", "refused", replay_ledger.GONE))
             if new or (was == "agree" and now != "agree"):
                 fails.append(f"{_area(rel)}:{line}: engine {was} -> {now}")
     return fails
@@ -1106,10 +1211,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         stored = json.loads(CONTROL.read_text()) if CONTROL.exists() else {}
         if args.check:  # the live comparison: Spark still gives what control.json says
             moved = [
-                f"{_area(rel)}:{line}: control {stored.get(rel, {}).get(line)} -> {ok}"
+                f"{_area(rel)}:{line}: control {was} -> {now}"
                 for rel, lines in found.items()
-                for line, ok in lines.items()
-                if stored.get(rel, {}).get(line) != ok
+                for line in sorted(stored.get(rel, {}).keys() | lines.keys())
+                if (was := stored.get(rel, {}).get(line)) != (now := lines.get(line))
             ]
             print("\n".join(moved) or f"control: {len(found)} file(s) as control.json says")
             return 1 if moved else 0
@@ -1164,7 +1269,8 @@ def _engine_main(root: Path, rels: Sequence[str], *, write: bool, check: bool) -
                 old = stored.get(rel, {}).get(line)
                 if old is not None and _untracked(old) == now:
                     lines[line] = old
-        merged = {**stored, **{rel: lines for rel, lines in found.items() if lines}}
+        # A replayed file replaces its stored entries, also when it now has none.
+        merged = {rel: lines for rel, lines in {**stored, **found}.items() if lines}
         ENGINE.write_text(json.dumps(merged, indent=1, sort_keys=True) + "\n")
         write_summary(stored_ledgers())
     fails = engine_changes(found, stored)
@@ -1176,5 +1282,7 @@ def _engine_main(root: Path, rels: Sequence[str], *, write: bool, check: bool) -
 
 
 if __name__ == "__main__":
-    with contextlib.suppress(KeyboardInterrupt):
+    try:
         raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None

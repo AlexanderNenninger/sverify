@@ -3,6 +3,7 @@ the tests sverify has no condition for, each with its reason."""
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 import sverify as sv
@@ -94,7 +95,13 @@ def table_level(test: Test, base: str, side: str, row_filter: str | None) -> Map
     fold = {"upper": str.upper, "lower": str.lower, "": str}.get(transform)
     if fold is None:
         return _mapped([], f"the transform {transform!r} is not upper or lower")
-    want = [fold(c) for c in _as_list(kw.get("column_list"))]
+    listed = kw.get("column_list")
+    if base.startswith("expect_table_columns") and not (
+        isinstance(listed, list | tuple) and all(isinstance(c, str) for c in listed)
+    ):
+        # The macro maps over the argument: a string is its characters.
+        return _mapped([], "its column_list is no list of column names; dbt still runs it")
+    want = [fold(c) for c in _as_list(listed)]
     n_min, n_max = kw.get("min_value"), kw.get("max_value")
 
     def check(cols: list[str]) -> str | None:
@@ -113,7 +120,9 @@ def table_level(test: Test, base: str, side: str, row_filter: str | None) -> Map
             # dbt adds a bound only when its value is truthy, so 0 is dropped.
             ok = (not n_min or len(cols) >= n_min) and (not n_max or len(cols) <= n_max)
         else:  # expect_column_to_exist
-            name = fold(str(test.column or kw.get("column_name") or ""))
+            # The macro compares the argument as dbt passes it, quotes of a
+            # `quote: true` column included, with the adapter's raw names.
+            name = fold(str(kw.get("column_name") or test.column or ""))
             idx = kw.get("column_index")
             # dbt checks the position only for a truthy index, and reads one
             # below 1 as the first column.
@@ -144,7 +153,8 @@ def _row_count(test: Test, base: str, side: str, row_filter: str | None) -> Mapp
         lo, hi = kw.get("min_value"), kw.get("max_value")
         strict = bool(kw.get("strictly", False))
     if hi is not None:
-        hi = int(hi) - 1 if strict else int(hi)  # `count < hi` is a cap of hi - 1
+        # `count <= hi` is a cap of floor(hi), and `count < hi` one of ceil(hi) - 1.
+        hi = math.ceil(hi) - 1 if strict else math.floor(hi)
     if hi is not None and hi < 0:
         return _mapped([], "no row count meets this upper bound: dbt's test always fails")
     if side == "requires":

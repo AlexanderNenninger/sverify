@@ -15,7 +15,7 @@
    "line": 174,
    "query": "c8a622722daf7bcc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -52,7 +52,7 @@
    "line": 222,
    "query": "a3f0b16157b2c79d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -65,14 +65,14 @@
    "line": 238,
    "query": "c7d4e50f9d1b30f3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 246,
    "query": "ab191b07edcc4669",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -97,7 +97,7 @@
    "line": 290,
    "query": "e9c6f5b3055e9325",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -122,7 +122,7 @@
    "line": 334,
    "query": "e82fddebcc3d06c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -147,7 +147,7 @@
    "line": 378,
    "query": "5c7635a1e0777c54",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -172,7 +172,7 @@
    "line": 422,
    "query": "ae1fd9b496f7d5cd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -197,7 +197,7 @@
    "line": 466,
    "query": "a40dc0b23caaa0d7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -222,7 +222,7 @@
    "line": 510,
    "query": "ca2d98d3cbb69082",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -235,7 +235,7 @@
    "line": 532,
    "query": "8a5491a3a1f0a869",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -272,7 +272,7 @@
    "line": 598,
    "query": "e9ba2047322a4705",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -297,7 +297,7 @@
    "line": 642,
    "query": "ffe81c8b10725054",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -322,91 +322,91 @@
    "line": 686,
    "query": "b768e79719264d4b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 695,
    "query": "5f14465b9ec641cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 704,
    "query": "5330a3cdafe41449",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 713,
    "query": "bec258d79773a7be",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 722,
    "query": "e6d52e01ac32b42e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 731,
    "query": "ec7206a95e76b67f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 740,
    "query": "ff6b787f01cd8cb2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 749,
    "query": "df6092ba8460908c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 758,
    "query": "48badb5aa46b7af3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 767,
    "query": "9b83076609d39f0a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 776,
    "query": "fb2489ac6c41c4cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 785,
    "query": "5f5773e998bd3734",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 794,
    "query": "1199ba5adea00b73",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
@@ -467,126 +467,126 @@
    "line": 895,
    "query": "422c8cefd429b58d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_agg",
    "issue": 3499
   },
   {
    "line": 914,
    "query": "47e83b427ce9e27b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_agg",
    "issue": 3499
   },
   {
    "line": 933,
    "query": "799da3413bfd5a72",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union_agg",
    "issue": 3499
   },
   {
    "line": 956,
    "query": "d1c0d2b9e9470f93",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union_agg",
    "issue": 3499
   },
   {
    "line": 979,
    "query": "ee344f9b7d66db48",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_agg",
    "issue": 3499
   },
   {
    "line": 998,
    "query": "869009474a4b7bfe",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_agg",
    "issue": 3499
   },
   {
    "line": 1014,
    "query": "2042beb874cf9f09",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_agg",
    "issue": 3499
   },
   {
    "line": 1041,
    "query": "a740f2b56c0c3dec",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union",
    "issue": 3499
   },
   {
    "line": 1071,
    "query": "1b7bf6b4e4dc198c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_intersection",
    "issue": 3499
   },
   {
    "line": 1101,
    "query": "a2f27526d88f77bc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_difference",
    "issue": 3499
   },
   {
    "line": 1131,
    "query": "76e2ff1cce0b1818",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union",
    "issue": 3499
   },
   {
    "line": 1163,
    "query": "dee87a510ea7e9e4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_intersection",
    "issue": 3499
   },
   {
    "line": 1195,
    "query": "a031503ad152191a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_sketch_estimate",
    "issue": 3499
   },
   {
    "line": 1210,
    "query": "04df763100e40397",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union",
    "issue": 3499
   },
   {
    "line": 1225,
    "query": "3ea4be44e802e5d6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_intersection",
    "issue": 3499
   },
   {
    "line": 1240,
    "query": "68259c79632807ba",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_difference",
    "issue": 3499
   },
   {
    "line": 1255,
    "query": "7fa2312a03cf1dba",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_union_agg",
    "issue": 3499
   },
   {
    "line": 1271,
    "query": "48034e8d4efc84fb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function theta_intersection_agg",
    "issue": 3499
   }
  ]

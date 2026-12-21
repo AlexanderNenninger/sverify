@@ -44,7 +44,8 @@ portable semantics and the other engines work as before.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
-each row's copies in the column `WEIGHT`, and a merge plan reads the two
+each row's copies in the column `WEIGHT`, `fresh` names a temporary column
+apart from a table's own, and a merge plan reads the two
 tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
 `RANGE_GUARD` are the messages of the guards an engine lists
 (`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
@@ -68,7 +69,7 @@ from importlib.metadata import (
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
     MIN_MOD_GUARD,
@@ -96,6 +97,7 @@ __all__ = [
     "PLUGIN_API",
     "RANGE_GUARD",
     "WEIGHT",
+    "fresh",
     "Profile",
     "ProfilePlugin",
     "Runtime",
@@ -281,17 +283,28 @@ class Runtime[S](ABC):
 
     The class says what the engine runs, each None where it does not:
 
-    - `run(con, plan_json, session, *, keep, finite, tie_free)` runs a plan in
-      Lean's written form over a `Connection`'s tables, with `session` the
-      object `session` recognised (None: the engine's own);
-      `sverify.engines.run` runs plans with it.
-    - `run_tables(plan_json, tables, *, guard_free=False, finite=True)` runs
-      one over Arrow tables by name. `guard_free=True` leaves out the per-row
-      checks a `guard_free` contract report discharged, keeping the assumed
-      issues' checks (`Profile.guard_free_theorem`). `finite` is a `Finite`:
-      True checks every overflow to ±∞, False none, and "aggregates" only a
-      `SUM`'s or `AVG`'s. For `sverify.partition.run_sharded` and guard-free
-      runs.
+    - `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs
+      a plan in Lean's written form over a `Connection`'s tables, with
+      `session` the object `session` recognised (None: the engine's own);
+      `sverify.engines.run` runs plans with it. Beside the three keywords it
+      always takes, the core passes these, each only where it applies, so a
+      runner declares the ones its engine meets (#4279):
+      - `rows`, `"sequence"` or `"multiset"`: to a runner whose rows are
+        Lean's order (`Dialect.rows` is `"sequence"`, and every runtime
+        without a dialect), where the caller says whether the result needs
+        the ordinal (`Report.run`, an incremental view);
+      - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
+        engine whose checker names a `"marks_theorem"` (ruling 223);
+      - `issue_free` and `credentials`: where the class attributes of those
+        names say.
+    - `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)`
+      runs one over Arrow tables by name. `guard_free=True` leaves out the
+      per-row checks a `guard_free` contract report discharged, keeping the
+      assumed issues' checks (`Profile.guard_free_theorem`). `finite` is a
+      `Finite`: True checks every overflow to ±∞, False none, and
+      "aggregates" only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a
+      guard-free run where the caller gives it. For
+      `sverify.partition.run_sharded` and guard-free runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
       (Polars's in-memory nodes of a streaming plan). Each table comes as
@@ -307,6 +320,10 @@ class Runtime[S](ABC):
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
+    - `run_version(session)`: the engine version on the connection a run
+      uses, `session` or with None this package's own, for an engine whose
+      version only a connection tells. A verified run or refresh checks it
+      against the profile before anything runs (D70, #4276).
     - `read_settings(names, session)`: the values of the named settings in
       `session` (None: the session the next run uses); empty where it cannot
       tell yet. None: they are read where the engine runs.
@@ -348,6 +365,12 @@ class Runtime[S](ABC):
     take a form it writes only for such a plan: an as-of join with a
     tolerance as the engine's own join and a condition on the matched pair
     (ruling 424, amendment G)."""
+    run_version: ClassVar[Callable[[Any], str | None] | None] = None
+    """The engine's version on the connection a run uses: the caller's
+    session it is given, or with None this package's own, which it opens.
+    For an engine whose version only a connection tells (`version` is None
+    before): a verified run or refresh reads it before anything runs
+    (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None
@@ -387,8 +410,14 @@ class Runtime[S](ABC):
         """The Ibis backend a connection's own Ibis queries and the pipelines'
         state tables run on, holding the connection's tables
         (`sverify.engine.Connection`), as an object with the backend's `name`,
-        the `backend`, made on first need, and `put(name, table)` and
-        `drop(name)` for the tables. A connection's tables belong to no engine,
+        the `backend`, made on first need, and `put(name, table, calendar)`
+        and `drop(name)` for the tables. `calendar` holds, for each date or
+        timestamp column of a table the engine reads where it is whose files
+        don't show its values in range, the column and what its values are
+        called (`"dates"`, `"timestamps"`). `put` checks that every value of
+        those columns lies within 0001-01-01 to 9999-12-31 (D32) and raises
+        where one does not; it is empty for an Arrow table, whose rows sverify
+        checked (#4279). A connection's tables belong to no engine,
         so a connection asks the default engine's runtime (ruling 403,
         amendment F). Default: None, and an Ibis query over a connection's
         tables is refused."""
@@ -424,12 +453,16 @@ class Runtime[S](ABC):
         return False
 
     @abstractmethod
-    def merge(self, plan: str, schema: pa.Schema, a: S, b: S, *, keep: bool) -> S | pa.Table:
+    def merge(
+        self, plan: str, schema: pa.Schema, a: S | pa.Table, b: S | pa.Table, *, keep: bool
+    ) -> S | pa.Table:
         """The weighted tables `a` and `b` added up by the merge `plan`
         (`sverify._state.Merger`: its tables are `MERGE_A` and `MERGE_B`), run
         on the store's engine: the result as the store's state with `keep`,
-        else an Arrow table. Raises `Unsupported` where the engine refuses
-        the plan."""
+        else an Arrow table. Either operand may be an Arrow table instead of
+        the store's state: a run's result before it is kept, or the empty
+        table a first consolidation merges with (#4279). Raises `Unsupported`
+        where the engine refuses the plan."""
 
     def kept(self, table: pa.Table) -> S:
         """A weighted Arrow table as the store's state: the table itself, for
@@ -638,6 +671,25 @@ class ProfilePluginWarning(SverifyWarning):
     """An entry point of `sverify.profiles` did not load."""
 
 
+#: The names no plugin registers: the portable semantics, and its name
+#: before 1.0, which `verify` reads without any plugin (#4277).
+_RESERVED = frozenset({"portable", "reference"})
+
+
+def _reserved(name: str) -> bool:
+    """Whether `name` is the portable semantics' own, warning that a record
+    of it is skipped."""
+    if name.lower() not in _RESERVED:
+        return False
+    warnings.warn(
+        f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
+        "registers: skipped",
+        ProfilePluginWarning,
+        stacklevel=3,
+    )
+    return True
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -721,6 +773,8 @@ def plugins() -> dict[str, ProfilePlugin]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel
+        if _reserved(ep.name):
+            continue  # not loaded either: a failed load would block the name
         if value is not None:
             seen.add(value)
         try:
@@ -739,6 +793,8 @@ def plugins() -> dict[str, ProfilePlugin]:
             )
             continue
         e = plugin.engine
+        if _reserved(e):
+            continue
         if e in found and not _builtin(source[e]):
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
@@ -919,10 +975,40 @@ def find(engine: Any) -> ProfilePlugin | None:
 RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
 
 
+def _installed_version(engine: str) -> str | None:
+    """`routes.installed_version`, here so `runtime` reads it without
+    importing the routes."""
+    p = find(engine)
+    if p is None or p.runtime is None or p.runtime.version is None:
+        return None
+    try:
+        return p.runtime.version()
+    except ImportError:
+        return None
+
+
+def _session_version(engine: Any) -> str | None:
+    """`routes.session_version`, here so `runtime` reads it without
+    importing the routes."""
+    v = None if isinstance(engine, str) else getattr(engine, "version", None)
+    return v if isinstance(v, str) else None
+
+
+def _package(engine: str) -> str | None:
+    """The package (`name==version`) engine `engine` comes from, None for one
+    of sverify's own. Asks the engine nothing, unlike `runtime`."""
+    return _registry().packages.get(engine.lower())
+
+
 def runtime(engine: Any) -> dict[str, str | None]:
     """The engine's name and library version, the version of sverify, and, for an
     engine that comes from another package than sverify (its facts ship with it),
-    that package as `name==version`. A field is None where it is unknown."""
+    that package as `name==version`. A field is None where it is unknown.
+
+    The engine version is the one the routes read (a session's, then
+    `Runtime.version`), and the distribution of a module it runs on only for a
+    runtime with no `version`. One that cannot tell yet (Snowflake before its
+    first connection) leaves it unknown."""
     from sverify import _meta
 
     plugin = find(engine)
@@ -931,6 +1017,10 @@ def runtime(engine: Any) -> dict[str, str | None]:
     out["engine"] = plugin.engine if plugin else (engine if isinstance(engine, str) else None)
     if plugin is None:
         return out
+    out["package"] = _package(plugin.engine)
+    out["engine_version"] = _session_version(engine) or _installed_version(plugin.engine)
+    if out["engine_version"] is not None or (plugin.runtime and plugin.runtime.version):
+        return out
     modules = plugin.runtime.modules if plugin.runtime is not None else ()
     for module in modules or (plugin.engine,):
         try:
@@ -938,7 +1028,6 @@ def runtime(engine: Any) -> dict[str, str | None]:
             break
         except PackageNotFoundError:
             continue
-    out["package"] = _registry().packages.get(plugin.engine)
     return out
 
 

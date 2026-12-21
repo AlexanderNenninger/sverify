@@ -38,30 +38,6 @@ def _check_numbers(query: str, tokens: Sequence[Any]) -> None:
             )
 
 
-def _check_regex_operators(query: str, tokens: Sequence[Any]) -> None:
-    """Refuse `s ~ p` and `s !~ p`: DuckDB's `~` matches anywhere in `s`
-    (`regexp_matches`), but SQLGlot reads it as `regexp_full_match`, so the
-    tree cannot tell them apart (docs/upstream/bugs/SG-10.json). A `~` before an
-    operand is the bitwise not."""
-    from sqlglot.tokens import TokenType
-
-    operand = {TokenType.STRING, TokenType.NUMBER, TokenType.VAR, TokenType.IDENTIFIER,
-               TokenType.R_PAREN, TokenType.R_BRACKET, TokenType.NULL, TokenType.TRUE,
-               TokenType.FALSE}  # fmt: skip
-    for k, tok in enumerate(tokens):
-        if tok.token_type != TokenType.TILDE or k == 0:
-            continue
-        before = tokens[k - 1]
-        if before.token_type == TokenType.NOT and before.text == "!" and k > 1:
-            before = tokens[k - 2]
-        if before.token_type in operand:
-            raise Unsupported(
-                "the regular expression operator ~ is not supported yet: SQLGlot reads it as "
-                "regexp_full_match, DuckDB as regexp_matches; write regexp_matches(s, p)",
-                construct="REGULAR EXPRESSION OPERATOR",
-            )
-
-
 def _check_date_bin(query: str, tokens: Sequence[Any]) -> None:
     """Refuse `date_bin(...)`: DuckDB 2.0.0 has no such function, but SQLGlot reads it as the
     node of `time_bucket`, so the tree cannot tell them apart."""
@@ -76,6 +52,33 @@ def _check_date_bin(query: str, tokens: Sequence[Any]) -> None:
             raise Unsupported(
                 "DuckDB has no function date_bin; write time_bucket(width, ts[, origin])",
                 construct="function date_bin",
+            )
+
+
+#: DuckDB's functions whose first argument is a unit, a string.
+_UNIT_FUNCTIONS = frozenset(
+    {"date_trunc", "datetrunc", "date_diff", "datediff", "date_sub", "datesub", "date_part",
+     "datepart"}
+)  # fmt: skip
+
+
+def _check_date_units(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a unit of `date_trunc`, `date_diff`, `date_sub` or `date_part`
+    that is not a string: DuckDB reads `date_diff(t.unit, a, b)` as the unit
+    in the column, and SQLGlot as the unit the column's name spells (`s`, a
+    second), so the tree cannot tell them apart (#4351, L29, L30)."""
+    from sqlglot.tokens import TokenType
+
+    for tok, paren, unit in zip(tokens, tokens[1:], tokens[2:], strict=False):
+        if (
+            tok.text.lower() in _UNIT_FUNCTIONS
+            and paren.token_type == TokenType.L_PAREN
+            and unit.token_type != TokenType.STRING
+        ):
+            raise Unsupported(
+                f"{tok.text}'s unit must be a string constant, such as 'day'; a unit read from "
+                "a column is not supported",
+                construct=f"function {tok.text.lower()}",
             )
 
 
@@ -124,11 +127,14 @@ DUCKDB_SQL = Surface(
     "DuckDB",
     DUCKDB,
     null_ordering="nulls_are_last",
+    # An offset past the key's type widens the bound to the offset's
+    # type (duckdb-range-offset-widens).
+    range_offset_widens=True,
     types=DuckDBType,
     catalog="memory",
     db="main",
     generated={"duckdb": "duckdb", "portable": "reference"},
-    checks=(_check_numbers, _check_intervals, _check_regex_operators, _check_date_bin),
+    checks=(_check_numbers, _check_intervals, _check_date_bin, _check_date_units),
     rewrites=(_builtin_schemas,),
     known=_KNOWN,
     # One value per statement, the transaction's start

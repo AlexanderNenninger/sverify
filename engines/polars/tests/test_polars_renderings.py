@@ -19,6 +19,7 @@ row 86's entry, with its fact.
 
 import json
 import math
+import re
 import struct
 
 import ibis
@@ -143,11 +144,19 @@ LISTS = [None, [], [None], [1], [1, None], [None, 2], [2, 2], [1, 2, 3]]
 def test_p10_any_all_match(quantifier, predicate, value):
     """Kleene `any_match`/`all_match` (`HoFn.apply`): Ibis writes
     `contains(v)` as `any_match(l, x -> x IS NOT DISTINCT FROM v)`; the other
-    quantifier and `=`, which is NULL on a NULL element, are its plan renamed."""
+    quantifier and `=`, which is NULL on a NULL element, are its plan renamed.
+    The producer refuses `contains(NULL)` (#4352 M22), so a NULL `v` is the
+    plan of `contains(2)` with its literal made NULL."""
     con = connect()
     put_table(con, "t", pa.table({"l": pa.array(LISTS, pa.list_(pa.int64()))}))
     t = con.table("t")
-    doc = json.loads(plan_json(con, t.select(o=t.l.contains(ibis.literal(value, "int64")))))
+    doc = json.loads(plan_json(con, t.select(o=t.l.contains(ibis.literal(2, "int64")))))
+    if value is None:
+        text = json.dumps(doc)
+        two = re.findall(r'\{"literal": \{"i64": "?2"?[^{}]*\}\}', text)
+        assert len(two) == 1, two
+        null = {"literal": {"null": {"i64": {"nullability": "NULLABILITY_NULLABLE"}}}}
+        doc = json.loads(text.replace(two[0], json.dumps(null)))
     names = {"any_match": quantifier, "is_not_distinct_from": predicate}
     for e in doc["extensions"]:
         f = e["extensionFunction"]

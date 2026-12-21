@@ -43,7 +43,7 @@
    "line": 34,
    "query": "ce96745579307fe3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_csv",
    "issue": 3499
   },
   {
@@ -56,14 +56,14 @@
    "line": 54,
    "query": "ecf46a6ae2085338",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 64,
    "query": "dbe4053b053374fe",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   }
  ]

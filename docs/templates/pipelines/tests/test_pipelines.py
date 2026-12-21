@@ -230,6 +230,22 @@ def test_data_that_breaks_the_contract_fails_the_refresh(env, tmp_path):
     assert "<code>[" in status  # the error's code and message
 
 
+def test_a_failing_check_fails_the_refresh(tmp_path, monkeypatch):
+    """A check that fails outside the refresh targets still fails the run,
+    and the alert names it."""
+    m = lake_module()
+    monkeypatch.setattr(m, "cmd_check", lambda args: 1)
+    monkeypatch.setattr(m, "config", lambda: {"pipeline": []})
+    alert = tmp_path / "alert.md"
+    args = argparse.Namespace(
+        check=str(tmp_path / "check.json"), out=str(tmp_path / "r.json"), alert=str(alert)
+    )
+    assert m.cmd_refresh(args) == 1
+    assert json.loads((tmp_path / "r.json").read_text())["exit"] == 1
+    assert "### `check`" in alert.read_text()
+    assert "`sverify check` of the pipelines exited 1" in alert.read_text()
+
+
 def test_next_run_reads_the_refresh_schedule():
     lake_py = lake_module()
     now = datetime(2026, 11, 21, 6, 0, tzinfo=UTC)  # a Saturday
@@ -256,3 +272,32 @@ def test_stored_keys_reach_only_the_store_that_needs_them():
     assert lines
     for line in lines:
         assert "vars.SVERIFY_STORE == 'r2'" in line or "vars.SVERIFY_STORE == 'minio'" in line, line
+
+
+def test_a_table_page_proves_only_what_its_commit_recorded():
+    """#4317: the check proves `x >= 0` of the code, the refresh that would
+    commit it fails, and the stored rows hold `x = -1` under a record that
+    promises nothing about `x`. The page shows the record's promises, not the
+    check's."""
+    lake = lake_module()
+    entry = {
+        "name": "t",
+        "title": "t",
+        "description": "",
+        "source": None,
+        "source_url": None,
+        "rows": 1,
+        "version": 0,
+        "updated": "now",
+        "schema": [("x", "int64")],
+        "contract": {"node": "t", "not_null": ["x"], "checks": {}, "unique": [], "sources": {}},
+        "words": {"guarantees": ["x >= 0"], "checks": ["s: x >= 0"]},
+        "files": [],
+        "chart": "",
+        "chart_label": "",
+        "preview": "",
+    }
+    page = lake.table_page(entry, ["t"], argparse.Namespace(banner=None))
+    proved = page.split("<h2>Proved about every row</h2>")[1].split("</ul>")[0]
+    assert "x is never NULL" in proved and "x &gt;= 0" not in proved
+    assert "s: x &gt;= 0" in page  # what each refresh checks

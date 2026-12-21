@@ -57,8 +57,9 @@ def _truncate(x: Exprs, op: Any) -> Json:
 # added to a date or timestamp; days added to a date may be a column's count.
 
 
-#: The units an integer cast to an interval may have (ruling 186 T1).
-_CAST_UNITS = frozenset({"W", "D", "h", "m", "s"})
+#: The units an integer cast to an interval may have (ruling 186 T1). Weeks
+#: are refused: Ibis's DuckDB compiler raises on them (#4352, M41, ruling 467).
+_CAST_UNITS = frozenset({"D", "h", "m", "s"})
 
 
 def _from_integer(op: Any) -> Any:
@@ -70,6 +71,14 @@ def _from_integer(op: Any) -> Any:
             arg.dtype.is_integer() and unit.short in _CAST_UNITS
         ):
             return ops.IntervalFromInteger(arg, unit=unit)
+        case ops.Cast(arg=arg, to=dt.Interval(unit=unit)) if (
+            arg.dtype.is_integer() and unit.short == "W"
+        ):
+            raise ProducerUnsupported(
+                "a cast of an integer to an interval of weeks, which Ibis's DuckDB "
+                'compiler refuses; use n.as_interval("W")',
+                construct="CAST",
+            )
     return op
 
 
@@ -154,8 +163,18 @@ def _date_diff(x: Exprs, op: Any) -> Json:
     return call("multiply", [days, literal(86_400_000_000, dt.int64)])
 
 
+def _delta_unit(op: Any) -> str:
+    """A delta's unit, which must be a constant (#4352, M48)."""
+    if not isinstance(op.part, ops.Literal):
+        raise ProducerUnsupported(
+            "a delta whose unit comes from a column; give the unit as a constant",
+            construct="function delta",
+        )
+    return op.part.value
+
+
 def _date_delta(x: Exprs, op: Any) -> Json:
-    if op.part.value != "day":
+    if _delta_unit(op) != "day":
         raise Unsupported(
             f"delta in {op.part.value}s is not supported; use days", construct="function delta"
         )
@@ -338,7 +357,7 @@ def _timestamp_delta(x: Exprs, op: Any) -> Json:
     """`a.delta(b, unit)` is the units crossed from `b` to `a` (D58): each
     side floored to its unit (`date_bin` from the epoch), the difference
     divided by the unit."""
-    unit = op.part.value
+    unit = _delta_unit(op)
     if unit not in _DELTA_MICROS:
         raise Unsupported(
             f"delta in {unit}s is not supported; use days or a shorter unit",

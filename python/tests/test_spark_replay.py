@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import ibis
 import pytest
@@ -230,6 +231,19 @@ def test_a_raise_agrees_only_with_its_error_classs_issue_kinds() -> None:
     assert sr._issue("Substrait.Issue.wraps") in sr.RAISES["ARITHMETIC_OVERFLOW"][1]
     assert sr._issue("Substrait.Issue.divByZero") not in sr.RAISES["ARITHMETIC_OVERFLOW"][1]
     assert sr._issue("Substrait.Issue.divByZero") in sr.RAISES["DIVIDE_BY_ZERO"][1]
+    # #4667: the run-time errors of cast.sql and decimalArithmeticOperations.sql.
+    assert sr._issue("Substrait.Issue.badCast") in sr.RAISES["CAST_OVERFLOW"][1]
+    out_of_range = sr.RAISES["NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION"][1]
+    assert sr._issue("Substrait.Issue.overflow") in out_of_range
+    assert sr._issue("Substrait.Issue.divByZero") in sr.RAISES["REMAINDER_BY_ZERO"][1]
+
+
+@needs_repo
+def test_every_raise_names_a_fact_that_exists() -> None:
+    from sverify_dev.facts import facts_dir
+
+    for error, (fact, _) in sr.RAISES.items():
+        assert (facts_dir("spark") / f"{fact}.json").is_file(), error
 
 
 def test_the_engine_side_compares_the_engines_rows_with_the_golden_ones() -> None:
@@ -261,13 +275,19 @@ def test_the_engine_gate_fails_on_a_lost_agreement_or_a_new_disagreement() -> No
     rel = "results/a.sql.out"
     was = {rel: {"1": "agree", "2": "refused: x", "3": "disagree: 1 rows, golden 2"}}
     assert sr.engine_changes({rel: {"1": "agree", "2": "refused: y"}}, was) == []
-    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == [
+        "a:1: engine agree -> gone"
+    ]
+    assert sr.engine_changes({rel: {}}, {rel: {"2": "refused: x"}}) == []
     assert sr.engine_changes({rel: {"1": "refused: x"}}, was) == ["a:1: engine agree -> refused: x"]
-    assert sr.engine_changes({rel: {"4": "disagree: 0 rows, golden 1"}}, was) == [
+    assert sr.engine_changes({rel: {"1": "agree", "4": "disagree: 0 rows, golden 1"}}, was) == [
         "a:4: engine None -> disagree: 0 rows, golden 1"
     ]
-    assert sr.engine_changes({rel: {"5": "raises: E"}}, was) == ["a:5: engine None -> raises: E"]
-    assert sr.engine_changes({rel: {"6": "refused: z"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "5": "raises: E"}}, was) == [
+        "a:5: engine None -> raises: E"
+    ]
+    assert sr.engine_changes({rel: {"1": "agree", "6": "refused: z"}}, was) == []
 
 
 def test_a_stored_engine_outcome_keeps_its_issue() -> None:
@@ -296,3 +316,91 @@ def test_sverify_sql_keeps_a_refusals_issue() -> None:
     with pytest.raises(sv.errors.UnsupportedError) as e:
         sv.sql("SELECT CAST('amount' AS BIGINT) AS n FROM t", dialect="spark", tables={"t": t})
     assert e.value.issue == 3499
+
+
+def test_a_checker_refusal_is_a_refusal_with_its_message() -> None:
+    """Ruling 481 K2: the checker's exit 1 with an `error:` line is a refusal,
+    waiting on the coverage issues as DuckDB's replay files it; any other
+    failure of the checker is not."""
+    import subprocess
+
+    refused = subprocess.CalledProcessError(1, "substrait-check", "", "error: RANGE offset type\n")
+    message = sr._checker_refusal(refused)
+    assert message is not None and "RANGE offset type" in message
+    assert "design" in sr.waits_on(message)
+    crashed = subprocess.CalledProcessError(2, "substrait-check", "", "error: out of memory\n")
+    assert sr._checker_refusal(crashed) is None
+    assert sr._checker_refusal(subprocess.CalledProcessError(1, "x", "", "panic\n")) is None
+    assert sr._checker_refusal(ValueError("x")) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "ks", "ties"),
+    [
+        # `lag` reads the order of tied rows; with keys that tie, the golden
+        # row order is one of several (ruling 481 C1).
+        ("SELECT k, lag(v) OVER (ORDER BY k) AS r FROM t", [1, 1, 2], True),
+        ("SELECT k, lag(v) OVER (ORDER BY k) AS r FROM t", [1, 2, 3], False),
+        # `cume_dist` is the same on tied rows.
+        ("SELECT k, cume_dist() OVER (ORDER BY k) AS r FROM t", [1, 1, 2], False),
+        ("SELECT k, count(*) OVER () AS n FROM t", [1, 1, 2], False),
+        # No window: the writer's reader is not asked, so a plan it refuses passes.
+        ("SELECT a.k FROM t AS a JOIN t AS b ON a.k <=> b.k", [1, 1, 2], False),
+        # The lift's own window, numbering duplicates, gives one bag.
+        ("SELECT k FROM t EXCEPT ALL SELECT k FROM t WHERE v = 0", [1, 1, 2], False),
+    ],
+)
+def test_a_window_on_tied_rows_is_skipped_for_ties(query: str, ks: list[int], ties: bool) -> None:
+    from sverify_spark.sql import lift_spark
+
+    lifted = lift_spark(query, {"t": ibis.schema({"k": "int64", "v": "int64"})})
+    rows = [(k, i) for i, k in enumerate(ks)]
+    stmt = sg.parse_one(query, read="spark")
+    assert sr._window_ties(stmt, lifted.plan, {"t": rows}) is ties
+
+
+def test_a_setting_off_what_the_profile_or_the_lift_assumes_skips_the_queries() -> None:
+    """A golden file's `SET` puts the queries after it under its value
+    (group-by-alias.sql's `groupByAliases=false`, #4667)."""
+    assert sr._off_settings({"spark.sql.groupByAliases": "false"}) == (
+        "spark.sql.groupByAliases=false"
+    )
+    assert sr._off_settings({"spark.sql.ansi.enabled": "false"}) == "spark.sql.ansi.enabled=false"
+    on = {"spark.sql.ansi.enabled": "true", "spark.sql.groupByAliases": "true"}
+    assert sr._off_settings(on) is None
+    assert sr._off_settings({"spark.sql.crossJoin.enabled": "false"}) is None
+    assert sr._set_statement("set spark.sql.groupByAliases=false") == (
+        "spark.sql.groupByAliases",
+        "false",
+    )
+    assert sr._set_statement("SET spark.sql.ansi.enabled = true;") == (
+        "spark.sql.ansi.enabled",
+        "true",
+    )
+    assert sr._set_statement("SELECT 1") is None
+
+
+def test_a_query_spark_rejects_before_it_runs_disagrees_where_the_lift_reads_it(
+    tmp_path: Path,
+) -> None:
+    """#4667: Spark's analysis or parse error, beside a query the lift reads,
+    is a disagreement, since no data makes the two agree; an error at run time
+    that `RAISES` doesn't name is skipped (G4)."""
+
+    def golden(error: str) -> str:
+        cls, java = error.split(" ")
+        body = f'{{\n  "errorClass" : "{cls}",\n  "sqlState" : "42803"\n}}'
+        head = "-- !query\nSELECT 1 AS a\n-- !query schema\nstruct<>\n-- !query output\n"
+        return f"{head}{java}\n{body}\n"
+
+    rel = "results/a.sql.out"
+    (tmp_path / "results").mkdir()
+    cases = {
+        "MISSING_AGGREGATION org.apache.spark.sql.catalyst.ExtendedAnalysisException": "disagree",
+        "PARSE_SYNTAX_ERROR org.apache.spark.sql.catalyst.parser.ParseException": "disagree",
+        "INVALID_INDEX org.apache.spark.SparkArrayIndexOutOfBoundsException": "skipped",
+    }
+    for error, cls in cases.items():
+        (tmp_path / rel).write_text(golden(error))
+        [row] = sr.replay_file(tmp_path, rel)
+        assert row["cls"] == cls, row

@@ -458,3 +458,34 @@ def test_boolean_ordering():
 def test_findings_print_a_reproduction():
     f = Finding("rows", "SELECT 1", {"t": [(1,)], "u": []}, "Lean: [] DataFusion: [(1,)]")
     assert str(f) == "[rows] SELECT 1\n  t: [(1,)]\nLean: [] DataFusion: [(1,)]"
+
+
+def test_a_replay_runs_on_the_engines_the_finding_was_recorded_with(monkeypatch):
+    q = Query("SELECT i AS c0 FROM t AS q", {"c0": fuzz.INT})
+    f = Finding("rows", q.sql, {"t": []}, "detail", case=(q, {"t": [], "u": []}))
+    record = fuzz.to_json(f, seed=5, engines=("spark",))
+    assert record["engines"] == ["spark"]
+    seen = []
+    monkeypatch.setattr(fuzz, "_findings", lambda case, engines: seen.append(engines) or [])
+    fuzz.replay(record)
+    fuzz.replay(record, ("polars",))
+    assert seen == [("spark",), ("polars",)]
+
+
+def test_a_duckdb_fuzz_ledger_holds_the_checker_memory_cases():
+    from sverify_dev import duckdb_fuzz
+
+    memory = {"sql": "SELECT 1", "detail": "memory cap", "plan": "{}"}
+    duckdb_fuzz.MEMORY[:] = [memory]
+    duckdb_fuzz.AGREE[:] = [7, 3]
+    try:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = duckdb_fuzz.write("eval_order", "x", [], 10, Path(tmp))
+            ledger = json.loads(path.read_text())
+    finally:
+        duckdb_fuzz.MEMORY.clear()
+    assert ledger["summary"]["agree"] == 7 and ledger["summary"]["disagree"] == 3
+    assert [r["cls"] for r in ledger["results"]] == ["checker_memory"]
