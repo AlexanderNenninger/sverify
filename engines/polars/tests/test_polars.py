@@ -165,6 +165,10 @@ def same_bag(a: list[tuple], b: list[tuple]) -> bool:
     return canonical(a) == canonical(b)
 
 
+#: Accepted fixtures Polars refuses: overflow SATURATE, which it doesn't run.
+POLARS_REFUSES = {"option_overflow_saturate"}
+
+
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda p: p.stem)
 @SETTINGS
 @given(data=st.data())
@@ -186,6 +190,10 @@ def test_golden_fixtures(fixture, data):
     tables = {t: data.draw(table_data(s)) for t, s in schemas.items()}
     for t, table in tables.items():
         put_table(con, t, table)
+    if fixture.stem in POLARS_REFUSES:
+        with pytest.raises(polars_engine.Unsupported, match="SATURATE"):
+            run_plan(con, plan, "polars")
+        return
     pl_rows = rows_of(run_plan(con, plan, "polars"))
     try:
         duck = rows_of(run_plan(con, plan, "duckdb"))

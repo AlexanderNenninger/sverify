@@ -183,7 +183,7 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     x = sub(node.this)
     if not x.type.is_array():
         raise SqlUnsupported(
-            f"{_shown(node)}: indexing a {x.type} is not supported yet",
+            f"{_shown_index(node)}: indexing a {x.type} is not supported yet",
             issue=348,
             construct="LIST INDEX",
         )
@@ -194,7 +194,7 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     k = sub(node.expressions[0])
     if not (k.constant and isinstance(k.value, int) and not isinstance(k.value, bool)):
         raise Unsupported(
-            f"{_shown(node)}: a list element needs a constant index", construct="LIST INDEX"
+            f"{_shown_index(node)}: a list element needs a constant index", construct="LIST INDEX"
         )
     d = k.value + 1
     elem = x.type.value_type
@@ -207,7 +207,21 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     return E(ref, elem)
 
 
-def _index(k: sge.Expression) -> sge.Expression:
+def _shown_index(node: sge.Bracket) -> str:
+    """`l[k]` as the query wrote it: SQLGlot reads a typed index `k` as
+    `k + -1` (SG-16), as `_index` writes one, and prints it back as `k + 0` or
+    `k + -1` (#4351). An `offset` of 1 prints `k` unchanged."""
+    k = node.expressions[0] if len(node.expressions) == 1 else None
+    if not (
+        isinstance(k, sge.Add)
+        and isinstance(k.expression, sge.Neg)
+        and k.expression.this == sge.Literal.number(1)
+    ):
+        return _shown(node)
+    return _shown(sge.Bracket(this=node.this.copy(), expressions=[k.this.copy()], offset=1))
+
+
+def _index(k: sge.Expr) -> sge.Expr:
     """An index as SQLGlot reads one inside brackets: less 1 (SG-16), folded
     for a constant, also in parentheses (#4351, L15), and `k + -1` otherwise,
     which `_bracket` adds 1 back to. Kept unchanged,

@@ -66,7 +66,8 @@ PUBLIC = (
 TOOLKIT_USE = {
     # `OVER` since #4637: the suffix of an aggregate over a window that
     # `Surface.values` reads (ruling 481 N2).
-    "sverify.sql_lift": 16,
+    # `parse_schemas` since #4667: the input schemas a dialect's rewrite reads.
+    "sverify.sql_lift": 17,
     "sverify.sql.core": 16,
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an

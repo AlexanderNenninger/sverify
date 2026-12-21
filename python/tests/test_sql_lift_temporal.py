@@ -121,6 +121,8 @@ QUERIES = [
     " AND TIMESTAMP '2024-03-01' - placed >= INTERVAL 1 DAY",
     "SELECT id, placed + (placed - TIMESTAMP '2024-01-01') AS twice,"
     " placed - (placed - TIMESTAMP '2024-01-01 12:00:00') AS noon FROM orders",
+    # The last month of year 9999 (#4351, L68).
+    "SELECT DATE '9999-12-20' + INTERVAL 5 DAY AS v",
     # `date_trunc` of a written DATE, which SQLGlot reads as `DateTrunc` (#4351, L56).
     "SELECT date_trunc('month', DATE '2024-03-05') AS m, date_trunc('year', CAST(day AS DATE))"
     " AS y FROM orders",
@@ -192,6 +194,15 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
         ("SELECT CAST('20240101' AS DATE) AS t", "cannot read '20240101'"),
         ("SELECT CAST('2024-W01-1' AS DATE) AS t", "cannot read '2024-W01-1'"),
+        # An offset after a bare date, which `fromisoformat` reads as an hour.
+        ("SELECT TIMESTAMP '2024-01-01+05' AS t", r"cannot read '2024-01-01\+05'"),
+        ("SELECT CAST('2024-01-01Z' AS TIMESTAMP) AS t", "cannot read '2024-01-01Z'"),
+        ("SELECT DATE '9999-12-20' + INTERVAL 20 DAY AS v", "years 1 to 9999"),
+        # A month offset of a fixed width (#4351, L28).
+        (
+            "SELECT time_bucket(INTERVAL 2 DAY, placed, INTERVAL '1 month') FROM orders",
+            "constant origin",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):

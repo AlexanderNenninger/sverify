@@ -111,6 +111,12 @@ libm functions use them.
 - `Rel.aeval_sound`: every row a well-formed plan produces is described by `Rel.aeval`.
 - `Rel.colExprs_eval`: a precondition plan (`orders.select(cond, ...)`) computes its
   conditions row by row. So "all its columns are TRUE" is the precondition.
+- `Rel.colExprs_pass_iff`, `Request.tableCheck_pass_iff`, `checked_requires_rows`
+  ([`InputChecks.lean`](../SubstraitLean/InputChecks.lean)): a result the
+  reference allows for such a plan has every value TRUE exactly when its table
+  meets its conditions. The checker gives one such plan per table, with all of
+  the table's preconditions as columns, as `input_checks`, so runs of them
+  that pass give every table's preconditions (#4641, T8).
 - `contract_sound`: suppose every input row matches its schema and satisfies its
   preconditions. If every column of the postcondition plan is certainly TRUE,
   then every output row satisfies every postcondition.
@@ -140,6 +146,10 @@ and nullability, and the JSON plumbing.
   plan is correct (DBSP's chain rule). `Rel.stack_sound` holds for any
   upstream change. `ZSet.diff_correct` shows a recomputed view's `new − old`
   is one.
+- `RowsSat.project_iff`: a condition holds on rows pruned to the columns it
+  reads, its fields moved to their new places, exactly when it holds on the
+  full rows. `Post.holdsOn_project_iff` says the same of a postcondition
+  (#4641).
 
 ## Runtime errors
 

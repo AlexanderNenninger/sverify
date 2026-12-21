@@ -23,6 +23,7 @@ import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
 import sqlglot as sg
+import sqlglot.expressions as sge
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -153,6 +154,10 @@ QUERIES = {
     " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS e,"
     " count(*) OVER (ORDER BY a ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING) AS z,"
     " max(c) OVER (ORDER BY c RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM t",
+    "RowNumber": "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t",
+    "Rank": "SELECT a, rank() OVER (ORDER BY c) AS r FROM t",
+    "DenseRank": "SELECT a, dense_rank() OVER (ORDER BY c) AS r FROM t",
+    "Ntile": "SELECT a, ntile(2) OVER (ORDER BY a) AS r FROM t",
     "PercentRank": "SELECT a, percent_rank() OVER (ORDER BY c) AS r FROM t",
     "CumeDist": "SELECT a, cume_dist() OVER (ORDER BY c) AS r FROM t",
     "Lag": "SELECT a, lag(c) OVER (ORDER BY a) AS r, lag(c, 2, 0) OVER (ORDER BY a) AS s FROM t",
@@ -1288,14 +1293,67 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
-def test_int_ranks_wait_for_a_row_bound(name: str) -> None:
+def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
-    partition; reading them waits for the checker to bound a rank by the
-    table's rows (ruling 481 amendment E, #4676)."""
+    partition; the lift reads the shared function under a `CAST` to INT, which
+    raises there too (ruling 481 amendment F)."""
     arg = "2" if name == "ntile" else ""
-    with pytest.raises(Unsupported, match="is an INT in Spark") as e:
-        lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
-    assert e.value.issue == 4676
+    lifted = lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    assert lifted.schema["r"].is_int32()
+    assert json.dumps(lifted.plan).count('"cast"') == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "ranks"),
+    [
+        ("SELECT a, lag(row_number() OVER (ORDER BY a)) OVER (ORDER BY a) AS r FROM t", 1),
+        ("SELECT a, rank() OVER (ORDER BY row_number() OVER (ORDER BY a)) AS r FROM t", 2),
+        ("SELECT rank() OVER (PARTITION BY ntile(2) OVER (ORDER BY a) ORDER BY a) AS r FROM t", 2),
+    ],
+)
+def test_a_rank_inside_another_window_keeps_its_cast_and_is_refused(query: str, ranks: int) -> None:
+    """X4 (ruling 481 amendment H): each rank keeps its cast to INT when it
+    sits inside another window, and the shared lift refuses the nesting, as
+    Spark's analysis does."""
+    tree = spark_sql_module._check_windows(sg.parse_one(query, read="spark"))
+    casts = [c for c in tree.find_all(sge.Cast) if isinstance(c.this, sge.Window)]
+    assert len(casts) == ranks
+    with pytest.raises(Unsupported, match="is not supported yet"):
+        lift_spark(query, SCHEMAS)
+
+
+def test_a_rank_is_proved_under_a_row_bound_of_at_most_2_31_minus_1() -> None:
+    """R3 (ruling 481 amendment F): the cast is proved once the table holds at
+    most 2^31 - 1 rows, and not past it (#4676)."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+
+    def verdict(rows: int) -> str:
+        body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+        return sv.verify(body, requires={"t": [sv.max_rows(rows)]}).verdict
+
+    assert verdict(2**31 - 1) == "proved"
+    assert verdict(2**31) == "unproved"
+
+
+def test_the_hint_for_a_spark_rank_names_the_row_cap() -> None:
+    """#4770: a Spark rank is an INT, and no column bound keeps it in range;
+    the hint names the row cap of its one input table, and that cap proves it."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+    body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+    [issue] = [i for i in sv.verify(body).errors if i.kind == "cast out of range"]
+    assert issue.hint == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        " reads: state `sv.max_rows(2**31 - 1)` on the table it reads"
+        " (over a join, caps whose product is at most that)"
+    )
+    capped = sv.verify(body, requires={"t": [sv.max_rows(2**31 - 1)]})
+    assert capped.verdict == "proved", capped.details()
 
 
 def test_percent_rank_and_cume_dist_are_doubles() -> None:
@@ -1325,6 +1383,10 @@ _WINDOW_CONSTRUCTS = {
     "Window": "WINDOW",
     "WindowSpec": "ROWS",
     "IgnoreNulls": "IGNORE NULLS",
+    "RowNumber": "row_number",
+    "Rank": "rank",
+    "DenseRank": "dense_rank",
+    "Ntile": "ntile",
     "PercentRank": "percent_rank",
     "CumeDist": "cume_dist",
     "Lag": "lag",
@@ -1378,3 +1440,76 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
     assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT 128Y AS r", "128Y is past its type's range"),
+        ("SELECT 32768S AS r", "32768S is past its type's range"),
+        ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
+        ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
+        ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
+        ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY ALL", "reads another alias"),
+        ("SELECT * FROM u AS w(x)", "names 1 of the table's 2 columns"),
+        # The golden file `order-by-and-having-on-top-of-aggregate-with-join`.
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING max(k) > 5 "
+            "ORDER BY max(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k + 1 HAVING 1 + min(k) > 5 "
+            "ORDER BY 1 + min(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
+    ],
+)
+def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
+    """#4667: Spark rejects each when it parses or analyses the query (the golden
+    files `literals`, `predicate-functions`, `cte`, `group-by-ordinal`,
+    `column-resolution-aggregate`, `table-aliases`), where the shared rule reads it."""
+    with pytest.raises(Unsupported, match=says) as e:
+        lift_spark(query, SCHEMAS)
+    assert "which Spark rejects" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT 1E308 AS d, -1E308 AS e",
+        "SELECT 1234567890123456789012345678901234567.0 AS r",
+        "SELECT a FROM t WHERE a IN (1, 2)",
+        "WITH r1 AS (SELECT 1 AS x), r2 AS (SELECT * FROM r1) SELECT * FROM r2",
+        # The golden file `cte-nested.sql.out` L232: t reads its own t2.
+        "WITH t AS (WITH t2 AS (SELECT 1 AS x) SELECT * FROM t2), t2 AS (SELECT 2 AS x) "
+        "SELECT * FROM t",
+        "SELECT * FROM u GROUP BY k, v",
+        "SELECT a AS l, l + 1 AS m FROM t",
+        "SELECT * FROM u AS w(x, y)",
+        # A name an input table has is the table, or its column: Spark resolves
+        # it before a later CTE or a lateral alias.
+        "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
+        "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
+        # Over a NATURAL JOIN: an output beside a HAVING, and any key without one.
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING count(v) > 5 ORDER BY s",
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k ORDER BY max(k)",
+    ],
+)
+def test_text_spark_takes_beside_those_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
+
+
+def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_spark_s():
+    """Spark reads `ORDER BY k` of a grouped `k` (the golden file's L14 row
+    agrees); the lift refuses `HAVING k` over the join's key for its own
+    reason, not as SQL Spark rejects."""
+    with pytest.raises(Unsupported) as e:
+        lift_spark(
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING k > 5 ORDER BY k",
+            SCHEMAS,
+        )
+    assert "NATURAL JOIN" not in str(e.value)

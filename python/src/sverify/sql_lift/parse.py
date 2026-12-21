@@ -163,23 +163,23 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         v is None or k == "this" for k, v in tree.args.items()
     ):
         tree = tree.this
-    # The dialect's rewrites first: they settle what a node means (Spark's
-    # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
-    for rewrite in s.rewrites:
-        tree = rewrite(tree)
-    if s.rules is not None:
-        _check_rules(s, tree)
-    # Refused before any rewrite can drop it (#4351, L31, L32: a decorrelated
-    # subquery lost its USING SAMPLE).
-    if any(n.args.get("sample") for n in tree.walk()):
-        raise SqlUnsupported(
-            "SAMPLE is not supported yet",
-            hint="sample the input before sverify reads it, or write the step in Ibis",
-            construct="SAMPLE",
-        )
-    present = {type(n) for n in tree.walk()}
     token = PARSE_SCHEMAS.set(schemas)
     try:
+        # The dialect's rewrites first: they settle what a node means (Spark's
+        # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
+        for rewrite in s.rewrites:
+            tree = rewrite(tree)
+        if s.rules is not None:
+            _check_rules(s, tree)
+        # Refused before any rewrite can drop it (#4351, L31, L32: a decorrelated
+        # subquery lost its USING SAMPLE).
+        if any(n.args.get("sample") for n in tree.walk()):
+            raise SqlUnsupported(
+                "SAMPLE is not supported yet",
+                hint="sample the input before sverify reads it, or write the step in Ibis",
+                construct="SAMPLE",
+            )
+        present = {type(n) for n in tree.walk()}
         for rewrite, on in PARSE_REWRITES:
             if on is None or any(issubclass(t, on) for t in present):
                 tree = rewrite(tree)
@@ -215,6 +215,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     _check_using(tree, schemas)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
+    _check_rejected(s, tree, schemas)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
         for name, schema in schemas.items()
@@ -773,6 +774,60 @@ def _unread_call(s: Surface, f: sge.Anonymous) -> SqlUnsupported | None:
             sql=_shown(f),
         )
     return None
+
+
+def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
+    """Refuse text that `qualify` would read and that the engines reject, or
+    read otherwise than each other (#4667):
+
+    - a WITH that defines a name twice (DuckDB's Duplicate CTE name, Spark's
+      DUPLICATED_CTE_NAMES);
+    - an integer ORDER BY key that names no output column, such as `ORDER BY
+      0` (DuckDB's ORDER term out of range, Spark's ORDER_BY_POS_OUT_OF_RANGE);
+    - a table alias's column list that names fewer columns than the table
+      has, where the dialect needs all (`Surface.alias_names_every_column`)."""
+    for with_ in tree.find_all(sge.With):
+        names = [_normalized(c.alias) for c in with_.expressions]
+        twice = next((n for n in names if names.count(n) > 1), None)
+        if twice is not None:
+            raise SqlUnsupported(
+                f"the WITH defines {twice} twice, which the engines reject",
+                hint="give each CTE its own name",
+                construct="WITH",
+            )
+    for order in tree.find_all(sge.Order):
+        query = order.parent
+        if not isinstance(query, sge.Select):
+            continue
+        n = len(query.expressions)
+        # An UNNEST of a struct, a star or COLUMNS gives more columns than it is written as.
+        expands = query.is_star or any(
+            e.find(sge.Unnest, sge.Star, sge.Columns, sge.Explode) for e in query.expressions
+        )
+        for o in order.expressions:
+            key = o.this
+            lit = key.this if isinstance(key, sge.Neg) else key
+            if not (isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit()):
+                continue
+            pos = -int(lit.this) if isinstance(key, sge.Neg) else int(lit.this)
+            if pos < 1 or (pos > n and not expands):
+                raise SqlUnsupported(
+                    f"ORDER BY {pos} names no output column, which the engines reject",
+                    hint="order by a column, or by its position in the select list",
+                    construct="ORDER BY",
+                )
+    if s.alias_names_every_column:
+        for t in tree.find_all(sge.Table):
+            alias = t.args.get("alias")
+            given = alias.columns if alias is not None else []
+            schema = schemas.get(t.name) if t.meta.get(INPUT) else None
+            if given and schema is not None and len(given) != len(schema.names):
+                raise SqlUnsupported(
+                    f"FROM {_shown(t)} names {len(given)} of the table's "
+                    f"{len(schema.names)} columns, which {s.title} rejects",
+                    hint="name every column, or none",
+                    construct="FROM",
+                )
 
 
 def _check_export_state(tree: Any) -> None:

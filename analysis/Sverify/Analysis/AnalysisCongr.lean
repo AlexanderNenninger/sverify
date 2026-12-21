@@ -124,6 +124,16 @@ theorem Rel.keys_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → 
     (F : String → List Fact) (K : TableCond) (r : Rel) : r.keys c A F K = r.keys cat A F K :=
   (Rel.keysFds_congr h A F K r).1
 
+/-- The as-of credit (`Rel.asofCredit`, #4675) reads the catalogue only
+through arities and keys. -/
+theorem Rel.asofCredit_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
+    (F : String → List Fact) (K : TableCond) (r : Rel) (m : List Nat) :
+    Rel.asofCredit c A F K r m = Rel.asofCredit cat A F K r m := by
+  rw [Bool.eq_iff_iff]
+  constructor <;> intro hc <;>
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := Rel.asofCredit_shape hc
+    simpa only [Rel.asofCredit, keys_congr h A F K, arity_congr h] using hc
+
 theorem Rel.fds_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) (r : Rel) : r.fds c A F K = r.fds cat A F K :=
   (Rel.keysFds_congr h A F K r).2
@@ -174,8 +184,12 @@ theorem Rel.detPlan_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String �
   | .fetch (.join _ _ _ _) _ _ | .fetch (.fetch _ _ _) _ _ | .fetch (.unionAll _ _) _ _
   | .fetch (.window _ _ _ _) _ _ | .fetch (.semi _ _ _ _) _ _ | .fetch (.distinct _) _ _
   | .fetch (.aggregate _ _ _) _ _ | .fetch (.unnest _ _) _ _ => rfl
-  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .unnest r _ => by
+  | .filter r _ | .project r _ | .orderBy r _ | .unnest r _ => by
       simp only [detPlan, detPlan_congr h A F K r]
+  | .emit r m => by
+      rw [detPlan_emit, detPlan_emit, detPlan_congr h A F K r,
+        Rel.asofDet_congr (Rel.asofCredit_congr h A F K r m)
+          fun x _ => detPlan_congr h A F K x]
   | .distinct r => by
       simp only [detPlan, detPlan_congr h A F K r, (aeval_congr h A F .none false r).1]
   | .aggregate r _ _ => by
@@ -186,6 +200,7 @@ theorem Rel.detPlan_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String �
   | .window r _ _ _ => by
       simp only [detPlan, windowDetAt, detPlan_congr h A F K r, keys_congr h A F K r,
         arity_congr h r, (aeval_congr h A F .none false r).1, WinFn.pickFixed_congr h A F r]
+termination_by r => sizeOf r
 
 theorem Rel.detClass_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (K : TableCond) :
@@ -193,7 +208,9 @@ theorem Rel.detClass_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String 
   | .read _ | .values _ _ => rfl
   | .filter r _ | .project r _ => by
       simp only [detClass, detClass_congr h A F K r, detPlan_congr h A F K r]
-  | .emit r _ | .orderBy r _ | .distinct r => by simp only [detClass, detClass_congr h A F K r]
+  | .emit r m => by
+      simp only [detClass, detClass_congr h A F K r, detPlan_congr h A F K (.emit r m)]
+  | .orderBy r _ | .distinct r => by simp only [detClass, detClass_congr h A F K r]
   | .unionAll a b => by simp only [detClass, detClass_congr h A F K a, detClass_congr h A F K b]
   | .window r _ _ _ => by
       simp only [detClass, windowDetAt, detPlan_congr h A F K r, keys_congr h A F K r,

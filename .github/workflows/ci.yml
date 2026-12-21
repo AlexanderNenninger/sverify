@@ -41,14 +41,15 @@ permissions:
 #
 # A pull request that changes only docs (the area `docs`), other than a page
 # a test reads (one it names as `ROOT / "docs" / "x.md"`, as
-# python/tests/test_readme.py names the pages whose examples it runs), skips
-# everything but `static`, and float-bounds runs only when its own package
+# python/tests/test_readme.py names the pages whose examples it runs), runs
+# `static` and `ledger`, and float-bounds runs only when its own package
 # changes.
 #
 # A pull request that changes only the ledgers (the area `ledger`: facts,
-# probes, replay ledgers, upstream records), plus docs,
+# probes, replay ledgers, upstream records) or docs
 # runs `static` and `ledger`: the checkers of those records and the tests
-# that read them. `duckdb-replay`'s baseline (`replay-inputs`) is code, so it
+# that read them, among them the two that walk every docs page (links and
+# retired phrases, V37). `duckdb-replay`'s baseline (`replay-inputs`) is code, so it
 # runs the tests and `duckdb-replay`.
 #
 # `polars-replay` replays Polars's own unit tests (#2615) as `duckdb-replay` replays

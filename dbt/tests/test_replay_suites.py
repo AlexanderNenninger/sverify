@@ -128,6 +128,17 @@ def test_files_are_written_as_dbt_writes_them() -> None:
     assert yaml.safe_load(files["models/schema.yml"]) == {"models": [{"name": "m"}]}
 
 
+def test_the_packages_fixture_is_the_projects_packages_yml() -> None:
+    """A project whose tests call a package's macro installs it, as dbt's suite does (Q67)."""
+    packages = {"packages": [{"git": "https://example.invalid/p.git", "revision": "1.0.0"}]}
+    files = replay_suites._files({"models": {"m.sql": "select 1"}, "packages": packages})
+    assert yaml.safe_load(files["packages.yml"]) == packages
+    assert "packages.yml" not in replay_suites._files({"models": {"m.sql": "select 1"}})
+    # A `local:` package is a directory the test's own setup writes (#4813).
+    local = {"packages": [{"local": "local_utils"}]}
+    assert "packages.yml" not in replay_suites._files({"packages": local})
+
+
 def test_a_contract_declared_in_a_models_sql_makes_a_project_to_replay() -> None:
     """`config(contract={'enforced': true})` in a model's SQL is a contract too (Q69)."""
     sql = "{{ config(contract={'enforced': true}) }} select 1 as id"

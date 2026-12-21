@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/group-by-ordinal.sql.out",
  "summary": {
-  "agree": 9,
+  "agree": 8,
   "disagree": 0,
-  "refused": 22,
+  "refused": 23,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -90,8 +90,9 @@
   {
    "line": 219,
    "query": "6b175d1cce2c7dad",
-   "cls": "skipped",
-   "reason": "error: STAR_GROUP_BY_POS"
+   "cls": "refused",
+   "construct": "GROUP BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 231,
@@ -220,7 +221,8 @@
   {
    "line": 548,
    "query": "393107cb0efe8086",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByOrdinal=false"
   }
  ]
 }

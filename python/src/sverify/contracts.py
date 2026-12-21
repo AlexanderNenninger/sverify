@@ -107,7 +107,6 @@ from sverify.conditions import (
     TextFact,
     _positions,
     condition_key,
-    condition_text,
     distinct_labels,
     expand_keys,
     freeze,
@@ -166,12 +165,12 @@ from sverify.report import (
     _read_under,
     _sum,
     _truncates,
+    checked_counts,
     column_facts,
     condition_query,
     proved_not_null,
     render_fact,
     violating_rows,
-    violation_counts,
     violations,
 )
 from sverify.report import InferredWarning as _InferredWarning
@@ -560,6 +559,15 @@ def _why_hint(why: str, show: Callable[[str], str]) -> str:
     m = re.fullmatch(r"it divides by (.+), which the inference does not look into", why)
     if m and re.fullmatch(r"-?0(\.0*)?d?", m[1]):
         return "it divides by the constant 0, so every row it reaches raises: change the divisor"
+    m = re.fullmatch(r"it reads a row number or rank, .*: a bound of (\d+) rows .*", why)
+    if m:
+        n = int(m[1])
+        cap = f"2**{n.bit_length()} - 1" if n >= 2**16 and (n + 1) & n == 0 else str(n)
+        return (
+            "it reads a row number or rank, which is at most the number of rows the window"
+            f" reads: state `sv.max_rows({cap})` on the table it reads"
+            " (over a join, caps whose product is at most that)"
+        )
     m = re.fullmatch(r"(it divides by|it reads|its base is) (.+)(, which .*)", why)
     if m:
         why = f"{m[1]} `{show(m[2])}`{m[3]}"
@@ -737,6 +745,16 @@ def default_counterexamples() -> int:
         raise ValueError(f"SVERIFY_COUNTEREXAMPLES must be an integer, not {raw!r}") from None
     if n < 0:
         raise ValueError(f"SVERIFY_COUNTEREXAMPLES must be 0 or more, not {n}")
+    return n
+
+
+def _counterexamples(n: int | None) -> int:
+    """The inputs to try per unproved postcondition: `n`, refused below 0
+    as the environment's is (#4502 Z79), else the default."""
+    if n is None:
+        return default_counterexamples()
+    if n < 0:
+        raise ValueError(f"counterexamples must be 0 or more, not {n}")
     return n
 
 
@@ -938,7 +956,7 @@ def verify(
         requires=by_input,
         ensures=ensures,
         tables=tables,
-        counterexamples=default_counterexamples() if counterexamples is None else counterexamples,
+        counterexamples=_counterexamples(counterexamples),
         params=bound,
         infer=on_inferred != "off",
         semantics=_checked_semantics(semantics),
@@ -1628,37 +1646,32 @@ def _as_arrow_gives(schemas: Mapping[str, ibis.Schema]) -> dict[str, ibis.Schema
 
 
 def _mentioned_names(
-    transform: Transform, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
+    transform: Transform,
+    requires: Mapping[str, Sequence[Condition]],
+    ensures: Sequence[Condition],
+    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
 ) -> set[str]:
-    """The column names the transformation and the conditions mention (a
-    column no one mentions is not written into any plan, `ibis_substrait.prune`),
-    or `EVERYTHING`."""
+    """The column names the transformation and the conditions read (a column
+    none reads is not written into any plan, `ibis_substrait.prune`), or
+    `EVERYTHING`. A condition reads the columns it reads bound over its
+    table's full declared schema (`_reads`), never the words of its label: a
+    column named `my s` is one column, and `_[2]` is the column at position 2
+    before any is left out (#4641, F1)."""
     from sverify.ibis_substrait.prune import EVERYTHING, mentions, sql_mentions
 
     own = sql_mentions(transform) if isinstance(transform, str) else mentions(transform)
     if own is None:
         return {EVERYTHING}
-    conditions = [*(c for cs in requires.values() for c in cs), *ensures]
-    names = [_label_names(c) for c in conditions]
-    if any(n is None for n in names):
+    if isinstance(transform, str):
+        schemas = {t: input_schema(s, SQL_DIALECT) for t, s in (tables or {}).items()}
+        output: dict[str, Any] = {}
+    else:
+        schemas, output = leaf_tables(transform), dict(transform.schema().items())
+    read = [_reads(c, dict(schemas.get(t, {}).items())) for t, cs in requires.items() for c in cs]
+    read += [_reads(c, output) for c in ensures]
+    if any(r is None for r in read):
         return {EVERYTHING}
-    return {*own, *(w for n in names for w in n or ())}
-
-
-#: A column read by its position, `_[2]`: which column that is depends on every
-#: column before it, so pruning one would move it (#4628).
-_POSITIONAL = re.compile(r"(?<!\w)_\[\s*-?\d+\s*\]")
-
-
-def _label_names(c: Condition) -> list[str] | None:
-    """The names a condition's label mentions, a superset of the columns it
-    reads, or None where they can't be read off the label: a function's label
-    is its name, and it may read any column, also by position (#4352, M10),
-    and `_[2]` reads a column by position (#4628)."""
-    label = _label(c)
-    if condition_text(c) is None or _POSITIONAL.search(label):
-        return None
-    return re.findall(r"\w+", label)
+    return {*own, *(w for r in read for w in r or ())}
 
 
 def _verify_once(
@@ -1671,7 +1684,8 @@ def _verify_once(
     """`_prove_once` with every plan written over the columns some plan mentions."""
     from sverify.ibis_substrait.prune import mentioning
 
-    with mentioning(_mentioned_names(transform, requires, ensures)):
+    tables = args[0] if args else kwargs.get("tables")
+    with mentioning(_mentioned_names(transform, requires, ensures, tables)):
         return _prove_once(transform, requires, ensures, *args, **kwargs)
 
 
@@ -2061,7 +2075,7 @@ def _prove_once(
                     else _raised(e.get("raises") or (), list(result.names)),
                 )
             )
-        checked[-1].condition = c
+        checked[-1] = replace(checked[-1], condition=c)
     # The verdict promises every result the reference allows: an open
     # measure's proof covers one (ruling 377), and so do the column facts
     # unless the checker computes them for it (`facts_allowed`, ruling 383).
@@ -2588,12 +2602,11 @@ def _confirmed_ties(
 ) -> dict[str, list[str]]:
     """`tie_keys`, where declaring them makes the result determined (#688):
     a key the checker cannot follow to the ORDER BY (through a join, say) is
-    not suggested."""
-    keys = tie_keys(transform)
-    stated = {t: {_label(c) for c in cs} for t, cs in requires.items()}
+    not suggested. The keys are labels: `report.ties` names them."""
+    stated = {t: {condition_key(c) for c in cs} for t, cs in requires.items()}
     keys = {
-        t: [k for k in ks if k not in stated.get(t, set())]
-        for t, ks in keys.items()
+        t: [k for k in ks if condition_key(k) not in stated.get(t, set())]
+        for t, ks in tie_keys(transform).items()
         if inputs is None or t in inputs
     }
     keys = {t: ks for t, ks in keys.items() if ks}
@@ -2601,19 +2614,16 @@ def _confirmed_ties(
         return {}
     widened = _widen(requires, report._inferred)
     for t, ks in keys.items():
-        for k in ks:
-            cols = re.fullmatch(r"unique\((.*)\)", k)
-            if cols:
-                widened.setdefault(t, []).append(_unique(*cols[1].split(", ")))
+        widened.setdefault(t, []).extend(ks)
     again = _infer_bounds(transform, widened, [], tables, 0, params, False, inputs, semantics)
-    return keys if again.deterministic else {}
+    return {t: [_label(k) for k in ks] for t, ks in keys.items()} if again.deterministic else {}
 
 
-def tie_keys(expr: ir.Table) -> dict[str, list[str]]:
+def tie_keys(expr: ir.Table) -> dict[str, list[Condition]]:
     """The `sv.unique(...)` per input table that leaves no ties in the
     ORDER BY of a window or of an ordered aggregate (`first`, `last`, …):
-    its partition (or grouping) and order columns, as labels."""
-    out: dict[str, list[str]] = {}
+    its partition (or grouping) and order columns."""
+    out: dict[str, list[Condition]] = {}
 
     def add(fields: Sequence[Any]) -> None:
         cols = [o for f in fields if (o := _value_origin(f)) is not None]
@@ -2621,15 +2631,21 @@ def tie_keys(expr: ir.Table) -> dict[str, list[str]]:
         if len(tables) != 1 or len(cols) != len(fields):
             return
         (t,) = tables
-        lab = _label(_unique(*dict.fromkeys(c for _t, c in cols)))
-        if lab not in out.setdefault(t, []):
-            out[t].append(lab)
+        key = _unique(*dict.fromkeys(c for _t, c in cols))
+        if key not in out.setdefault(t, []):
+            out[t].append(key)
 
     def fields_of(values: Sequence[Any]) -> list[Any]:
         found: list[Any] = []
         for v in values:
             v = getattr(v, "expr", v)
-            found += [f for f in v.find(ops.Field) if isinstance(f, ops.Field) and f not in found]
+            # The fields of this expression, not of the relations it reads
+            # (#4352, M50): a projection's other columns are no key.
+            found += [
+                f
+                for f in v.find(ops.Field, filter=ops.Value)
+                if isinstance(f, ops.Field) and f not in found
+            ]
         return found
 
     for agg in expr.op().find(ops.Aggregate):
@@ -3027,9 +3043,12 @@ def discharge(
     facts: Sequence[Fact] | None,
     what: str,
     semantics: str = "portable",
+    contract: Mapping[str, Any] | None = None,
 ) -> list[Discharged]:
     """Establish row conditions on a bound table, reported under `name`, each
     meaning what it meant under `semantics`, the one it was proved under.
+    A condition the checked request `contract` holds a plan of is checked on
+    the data by that plan (`checked_counts`, #4641).
 
     With metadata `facts`, each condition is proved from the schema alone if
     possible, else from the schema and the facts of the first sources (in
@@ -3103,7 +3122,14 @@ def discharge(
     # One plan counts them all (`violation_counts`); a condition whose check
     # raised runs alone, so the engine's own error is the one raised.
     checks = todo + again
-    for c, n, error in violation_counts(table, checks, engine, semantics) if checks else []:
+    read_as = op.name if isinstance(op := table.op(), ops.DatabaseTable) else name
+    counts = checked_counts(table, read_as, checks, contract, engine, semantics) if checks else []
+    for c, n, error, planned in counts:
+        if error is not None and planned:
+            # The checked plan raised: no other plan answers for it (ruling 482, G3).
+            # No answer breaks no condition, so no condition's policy applies:
+            # the store never holds or sets aside on it (amendment P, X1).
+            raise _PreconditionError(f"{_label(c)} raised on {name}: {error}", source=name)
         if error is not None:
             n = violations(table, c, engine, semantics)
         if n and id(c) in audited:
@@ -3175,7 +3201,12 @@ class Provenance:
     `body` is the result with every contracted or derived input replaced by a
     placeholder table; `assumptions` are what the proof of `body` assumed about
     each of its tables. The result satisfies `guarantees` whenever the base
-    tables satisfy `external`."""
+    tables satisfy `external`: what a checked proof hands on to the request
+    that reads its output, each postcondition over every result the
+    reference allows, and each selected expression as TRUE on every row
+    (`verified_holds_allowed`, `verified_selected_allowed` in
+    `SubstraitLean/Statements.lean`, #4641 T1). `report` is the proof of this
+    call alone."""
 
     transform: ContractedTransform
     body: ir.Table
@@ -3224,6 +3255,10 @@ def _lookup(op: Node) -> Provenance | None:
 
 def _register(op: Node, prov: Provenance) -> None:
     key = id(op)
+    if prov.body.op() is op:
+        # A body with no placeholder is the result itself, which the entry
+        # would keep alive (#4352, M52): an equal copy holds only its inputs.
+        prov = replace(prov, body=op.copy().to_expr())  # type: ignore[attr-defined]
     _provenance[key] = (weakref.ref(op, lambda _, reg=_provenance: reg.pop(key, None)), prov)
 
 
@@ -3451,20 +3486,6 @@ def _declared_schemas(
     return {k: v if isinstance(v, ibis.Schema) else ibis.schema(v) for k, v in schemas.items()}
 
 
-def _body_key(body: ir.Table) -> str:
-    """What `body` computes, to key a transform's proofs by: the plan the
-    producer writes, which tells apart what Ibis's SQL does not (`TO_TIMESTAMP(x)`
-    is its SQL for a cast to every timestamp precision, #4352, M6). Ibis's SQL
-    where the producer refuses the body, whose proof then fails on that
-    refusal."""
-    from sverify.ibis_substrait import to_substrait_json
-
-    try:
-        return to_substrait_json(body)
-    except _Unsupported:
-        return ibis.to_sql(body, dialect=SQL_DIALECT)
-
-
 class ContractedTransform:
     """A transformation with a contract; see `transform`.
 
@@ -3503,10 +3524,11 @@ class ContractedTransform:
         """The input schemas the decorator declares (`transform(schemas=)`),
         by parameter name; None when it declares none. `sverify check`
         proves the contract on them when the file never applies it."""
-        self.on_violation: Policy | None = check_policy(on_violation)
+        _check_options(on_unproved, on_inferred, on_violation, check_requires)
+        self.on_violation: Policy | None = on_violation
         """What a refresh does with a batch of a source that breaks this
         transform's preconditions; None: the source's setting."""
-        self.on_inferred = _checked_on_inferred(on_inferred)
+        self.on_inferred = on_inferred
         """What an inferred precondition does (`transform(on_inferred=)`)."""
         self.on_unproved, self.check_requires = on_unproved, check_requires
         self.semantics = None if semantics is None else _checked_semantics(semantics)
@@ -3527,7 +3549,6 @@ class ContractedTransform:
         """The `Report` of the proof of the postconditions in the last call,
         or None before the first call: the report of this transform, as a
         node's `report` is the node's."""
-        self._cache: dict[tuple, Report] = {}
         # The name and docstring only: a stacked transform's own attributes
         # (`ensures`, `requires`, `fn`) are not copied over this one's (#4502 Z6).
         functools.update_wrapper(self, fn, updated=())
@@ -3595,54 +3616,41 @@ class ContractedTransform:
                 "sv.verify(expr, params={param: value}), or write the values as "
                 "ibis.literal(...)"
             )
-        from sverify.ibis_substrait.relations import SQLModel
 
         inputs = frozenset(inputs)
-        budget = default_counterexamples() if counterexamples is None else counterexamples
-        semantics = self._semantics(body)
-        key = (
-            tag,
-            inputs,
-            infer,
-            self.on_inferred,
-            # The semantics the proof is under, and how each `sv.sql` step was
-            # read, which the plan below may leave out (#4472).
-            semantics,
-            tuple(
-                (m.semantics, m.dialect)
-                for m in body.op().find(SQLModel)
-                if isinstance(m, SQLModel)
-            ),
-            _body_key(body),
-            tuple(sorted((n, str(s)) for n, s in leaf_tables(body).items())),
-            tuple(
-                sorted(
-                    ((t, tuple(condition_key(c) for c in cs)) for t, cs in assumptions.items()),
-                    key=lambda tc: tc[0],
-                )
-            ),
-            tuple(condition_key(c) for c in ensures),
-            budget,
-            tuple(sorted((n, str(s)) for n, s in (unread or {}).items())),
-            # The rewrite rules the checker applies to the plan to run (#4646).
-            None if _RULES is None else tuple(_RULES),
+        budget = _counterexamples(counterexamples)
+        # No cache of its own: each call builds its request, and the checker's
+        # answers are cached by the bytes sent and the checker in use
+        # (`run_checker`), so a call sees the engines and checker of now and
+        # its report is its own (ruling 482, F2).
+        return infer_bounds(
+            body,
+            requires=assumptions,
+            ensures=ensures,
+            tables=dict(unread) if unread else None,
+            counterexamples=budget,
+            params=[],
+            infer=infer,
+            inputs=inputs,
+            semantics=self._semantics(body),
+            # Only the postconditions' proof needs the user's bounds; the
+            # links' and conditions' proofs infer as before.
+            on_inferred=self.on_inferred if tag == "ensures" else "ignore",
         )
-        if key not in self._cache:
-            self._cache[key] = infer_bounds(
-                body,
-                requires=assumptions,
-                ensures=ensures,
-                tables=dict(unread) if unread else None,
-                counterexamples=budget,
-                params=[],
-                infer=infer,
-                inputs=inputs,
-                semantics=semantics,
-                # Only the postconditions' proof needs the user's bounds; the
-                # links' and conditions' proofs infer as before.
-                on_inferred=self.on_inferred if tag == "ensures" else "ignore",
-            )
-        return self._cache[key]
+
+    def _table_inputs(self, inputs: Mapping[str, Any]) -> Iterator[tuple[str, ir.Table]]:
+        """The tables among the bound arguments, by parameter: each table of
+        a `*args` under its name, each of a `**kwargs` under its keyword, so
+        that `requires` reach them as they reach a plain parameter (#4502 Z5)."""
+        for param, value in inputs.items():
+            kind = self.signature.parameters[param].kind
+            if kind is inspect.Parameter.VAR_POSITIONAL:
+                pairs = [(param, v) for v in value]
+            elif kind is inspect.Parameter.VAR_KEYWORD:
+                pairs = list(value.items())
+            else:
+                pairs = [(param, value)]
+            yield from ((p, v) for p, v in pairs if isinstance(v, ir.Table))
 
     def _check_on_data(
         self,
@@ -3651,10 +3659,13 @@ class ContractedTransform:
         conds: Sequence[Condition],
         found: list[Discharged],
         semantics: str,
+        contract: Mapping[str, Any] | None = None,
     ) -> bool:
         """Establish preconditions on a bound input, from its metadata where
         possible (`discharge`), adding how to `found`; False if it is not bound.
-        The conditions mean what they meant under `semantics` (#4623)."""
+        The conditions mean what they meant under `semantics` (#4623). With
+        the checked request `contract`, each row precondition runs as its
+        checked plan; a link's check has none until slice 7 (ruling 482, H8)."""
         if not is_bound(table):
             return False
         found += discharge(
@@ -3665,6 +3676,7 @@ class ContractedTransform:
             table_facts(table),
             f"row(s) of {param}",
             semantics,
+            contract,
         )
         return True
 
@@ -3709,11 +3721,16 @@ class ContractedTransform:
         typed = prov is None and any(not t.nullable for t in value.schema().values())
         if not needed and not typed:
             return out
+        # Proved under the producer's observation: what it ignores of its
+        # output (doubles within a tolerance, say) is no more than the
+        # producer guarantees, so a requirement resting on it is not proved
+        # by the link (#4623).
+        seen = _observation.split(prov.transform.ensures)[0] if prov is not None else None
         try:
             report = self._verify(
                 inner.body,
                 inner.assumptions,
-                needed,
+                needed if seen is None else [seen, *needed],
                 f"link {param}",
                 counterexamples=counterexamples,
             )
@@ -3797,7 +3814,7 @@ class ContractedTransform:
         """
         if _hooks.wants_node(args, kwargs):
             return _hooks.nodes().derive(self, args, kwargs)
-        return self._build(args, kwargs, node=False)
+        return self._build(args, kwargs, node=False)[0]
 
     def verify(self, *args: Any, counterexamples: int | None = None, **kwargs: Any) -> Report:
         """Prove the contract for the input schemas, and return the report
@@ -3849,17 +3866,18 @@ class ContractedTransform:
                 )
             bound.arguments[name] = ibis.table(value, name=name)
         try:
-            self._build(
+            # This call's report, not `self.report`, which a call made at the
+            # same time may have set since (#4502 Z7).
+            return self._build(
                 bound.args,
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
                 counterexamples=counterexamples,
-            )
+            )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
-        assert self.report is not None
-        return self.report
+            return e.report
 
     def _build(
         self,
@@ -3869,7 +3887,7 @@ class ContractedTransform:
         node: bool,
         raise_unproved: bool = True,
         counterexamples: int | None = None,
-    ) -> ir.Table:
+    ) -> tuple[ir.Table, Report]:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
         at every refresh instead of now."""
@@ -3901,11 +3919,11 @@ class ContractedTransform:
         policies: Policies = {}
         unproved_links: list[str] = []
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
+        # The bound base inputs to check on the data once the proof is in.
+        on_data: list[tuple[ir.Table, str, list[Condition]]] = []
         schemas: dict[Node, ibis.Schema] = {}
         taken = set(leaf_tables(result))
-        for param, value in inputs.items():
-            if not isinstance(value, ir.Table):
-                continue
+        for param, value in self._table_inputs(inputs):
             op = value.op()
             outside = _is_base(op) and _lookup(op) is None
             read_as = op.name if outside else param  # type: ignore[attr-defined]
@@ -3914,8 +3932,8 @@ class ContractedTransform:
                 # Data from outside: checked when bound to a backend.
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
-                if self.check_requires:
-                    self._check_on_data(value, param, conds, found, self._semantics(result))
+                if self.check_requires and is_bound(value):
+                    on_data.append((value, param, conds))
                 continue
             link = self._link(param, value, conds, found, entry, counterexamples)
             _merge(external, link.external)
@@ -3954,6 +3972,13 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        # The bound inputs' preconditions, checked on the data by the plans the
+        # checker read, so after the proof, and before an unproved proof
+        # raises: data that breaks one is still the error (ruling 482, H2).
+        for value, param, conds in on_data:
+            self._check_on_data(
+                value, param, conds, found, report._verified_under, report._checked_request()
+            )
         # Inferred bounds on the inputs are preconditions like the rest:
         # checked on the data (or proved from metadata) and passed on,
         # before any check on the output reads them.
@@ -3966,8 +3991,10 @@ class ContractedTransform:
                 _merge(base, {t: conds})
                 param, value = bound_inputs[t]
             if self.check_requires:
-                self._check_on_data(value, param, conds, found, report._verified_under)
-        # The report may be cached and shared by calls: this call's copy.
+                self._check_on_data(
+                    value, param, conds, found, report._verified_under, report._checked_request()
+                )
+        # This call's report, with what the call adds to the proof's.
         report = self.report = _with_upstream_choices(
             replace(
                 report,
@@ -4032,7 +4059,7 @@ class ContractedTransform:
                 ),
             ),
         )
-        return result
+        return result, report
 
 
 def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
@@ -4075,6 +4102,21 @@ def _marked_checked(report: Report) -> Report:
     return replace(report, ensures=ensures)
 
 
+def _check_options(
+    on_unproved: Any, on_inferred: Any, on_violation: Any, check_requires: bool
+) -> None:
+    """Refuse a transform's options as `transform` and `ContractedTransform`
+    alike take them (#4502 Z32)."""
+    _checked_on_unproved(on_unproved)
+    _checked_on_inferred(on_inferred)
+    check_policy(on_violation)
+    if not check_requires and on_violation not in (None, "error"):
+        raise ValueError(
+            f"on_violation={on_violation!r} acts on the checks of the preconditions on the "
+            "data, which check_requires=False turns off"
+        )
+
+
 def transform(
     requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
@@ -4090,8 +4132,8 @@ def transform(
     """Decorate a function from Ibis tables to an Ibis table with a contract.
 
     `requires` maps parameter names to conditions on that input. On each call
-    the postconditions are proved (cached per input schema and expression) and
-    the report is kept in `.report`; see the module docstring. With
+    the postconditions are proved, the checker's answers cached by the
+    request sent, and the call's own report is kept in `.report`; see the module docstring. With
     `on_unproved="check"`, unproved postconditions are checked on the output
     data instead: on inputs bound to a connection, when the transform is
     called; on a node, at every refresh, on the rows the batch inserts, before
@@ -4240,14 +4282,7 @@ def transform(
         # could not prove: (_.total > 5) (it may be FALSE on some rows)
         ```
     """
-    on_inferred = _checked_on_inferred(on_inferred)
-    on_unproved = _checked_on_unproved(on_unproved)
-    check_policy(on_violation)
-    if not check_requires and on_violation not in (None, "error"):
-        raise ValueError(
-            f"on_violation={on_violation!r} acts on the checks of the preconditions on the "
-            "data, which check_requires=False turns off"
-        )
+    _check_options(on_unproved, on_inferred, on_violation, check_requires)
     return lambda fn: ContractedTransform(
         fn,
         requires=requires,
