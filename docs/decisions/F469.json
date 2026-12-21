@@ -1,0 +1,20 @@
+{
+  "id": "F469",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4262: the issue closes with #4377, which corrects the claim that the Polars contract theorems `polars_contract_runs` and `polars_keys_runs` support a run. Step 2 of #3811 is open again as restated work: each hypothesis of the bridge is a field of the report, a field of the request or a property of the data, and its design comes to the theory advisor as a note before it is built. Polars's `recheckRoute` goes to `false` until step 2 holds, unless another reader needs the flag.",
+  "issues": [
+    4262,
+    3811
+  ],
+  "prs": [
+    4377
+  ],
+  "amends": [
+    "F419"
+  ],
+  "source": "fable-ruling-469-4262-polars-contract-premises.md",
+  "note": "Asked by the Lean-findings session. The theorems rest on `hW`, `hb` and `hproved`, which the checker does not decide; as the issue and #4377 state them, `hW` has a counterexample for Polars's approximate table, `hb` fails for every double `SUM` or `AVG`, and `hproved` is over the uncapped relation while the verdict is over the capped one. F419's step 2 required that a bridge needing an undecided hypothesis come back before steps 1 and 3 are built, and this is that return. The restated bridge uses a keys and windows oracle sound for Polars's approximate table, or limits itself to plans whose keys do not rest on the reference's bound; takes double `SUM` and `AVG` through the approximate semantics; and takes the contract's proof over the relation the checker analyses. Steps 1 and 3 are not built on the theorems as they stand, and `routes.recheck` stays off for Polars as F418 ruled. The session checks the readers of `recheck_route` and reports them. `docs/proofs.md` and the module's header say for which plans the premises are known to fail. Restating the theorems now is declined as a separate effort and belongs to #3811's owner. The theory advisor notes for the maintainer that #3811 is in 1.0 by the maintainer's word and its step 2 is open again; nothing unsound ships either way, since the route is off."
+}

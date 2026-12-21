@@ -5,7 +5,7 @@ branding:
   color: green
 inputs:
   targets:
-    description: Files to check, one per line or separated by spaces (pipeline .py files, a .sql file or a dbt project's directory). A target may name a node, as pipelines/orders.py:paid.
+    description: Files to check, one per line or separated by spaces (pipeline .py files or a dbt project's directory; a .sql file needs `--schema`, which this action has no input for). A target may name a node, as pipelines/orders.py:paid.
     required: true
   version:
     description: The sverify version to install from PyPI, 0.10.0 or later (default, the latest).
@@ -145,9 +145,19 @@ runs:
           elif [ -f "$target/profiles.yml" ]; then
             dbt_flags+=(--profiles-dir "$target")
           fi
-          dbt --no-use-colors deps "${dbt_flags[@]}"
-          dbt --no-use-colors compile "${dbt_flags[@]}"
-          check=(--timeout "$TIMEOUT" --format sarif)
+          # A failed compile is this target's error (8, as sverify-dbt's own): the other
+          # targets are checked and the logs merged. The artifacts go to a directory of
+          # their own, so a configured `target-path` can't leave an obsolete manifest to
+          # check, and `--full-refresh` compiles an incremental model's full branch, the
+          # one sverify-dbt checks.
+          artifacts="$parts/target-$n"
+          if ! { dbt --no-use-colors deps "${dbt_flags[@]}" &&
+            dbt --no-use-colors compile --full-refresh --target-path "$artifacts" "${dbt_flags[@]}"; }; then
+            echo "::error::dbt could not compile $target"
+            [ "$worst" -lt 8 ] && worst=8
+            continue
+          fi
+          check=(--timeout "$TIMEOUT" --format sarif --target-path "$artifacts")
           [ "$SELECTORS" = "true" ] && check+=(--selectors) && selectors+=("$target/selectors.yml")
           # The project goes first: `--selectors` takes an optional file name.
           code=0

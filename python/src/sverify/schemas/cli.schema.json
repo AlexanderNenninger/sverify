@@ -82,6 +82,7 @@
           "quarantine_table": {"description": "The quarantine table the rows went to; null if none.", "type": ["string", "null"]},
           "quarantine": {"description": "Each quarantine write's record, in the format of quarantine.schema.json. Its examples are empty unless refresh ran with --examples.", "type": "array", "items": {"type": "object"}},
           "route": {"type": ["string", "null"]},
+          "credentials": {"description": "The credentials the node's stage used, by name, never a value (StageRefresh.credentials).", "type": "array", "items": {"type": "object", "required": ["table", "credential", "access"], "properties": {"table": {"type": "string"}, "credential": {"type": "string"}, "access": {"enum": ["read", "write"]}}}},
           "write": {
             "oneOf": [
               {"type": "null"},

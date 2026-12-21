@@ -15,7 +15,11 @@ The results are stated for *queries* in general (anything that turns a
 catalog into a table) and on top of `contract_sound` and `Rel.keys_sound`,
 so they need no induction over plans:
 
-* `Triple.compose`: `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`.
+* `Triple.compose`: `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`, over
+  the one result `Query.out` gives. The statement over every result the
+  reference allows, for two requests `sverify` checked, is
+  `verified_after_allowed` (`SubstraitLean/Compose.lean`); it is not an
+  instance of this rule.
 * `Triple.of_contract`, `Triple.of_keys`, `Triple.of_aeval`: what the
   checker proves (postconditions, keys, column facts) as triples.
 -/
@@ -48,9 +52,12 @@ theorem Catalog.bind_wf {cat : Catalog} {x : String} {tb : Table} (hcat : cat.WF
   · exact htb
   · exact hcat t
 
-/-- `f ∘ g`: `f` reading the output of `g` as its table `x`. (Inlining `g`'s
-plan into `f`'s at its `read x` has the same result; `sverify` does this when
-it runs the composed Ibis expression.) -/
+/-- `f ∘ g`: `f` reading the output of `g` as its table `x`. Inlining `g`'s
+plan into `f`'s at its reads of `x`, as `sverify` does when it runs the
+composed Ibis expression, has the same result under one evaluator
+(`Rel.eval_substRead`). Its allowed results are the sequence's only where
+`f` reads `x` once or `g` is bag-determined (`Rel.inline_materialized`,
+`Inline.lean`). -/
 def Query.after (f : Query) (x : String) (g : Query) : Query where
   WF cat := g.WF cat ∧ f.WF (cat.bind x (g.out cat))
   out cat := f.out (cat.bind x (g.out cat))
@@ -80,7 +87,9 @@ omit [Boxes.Ambient] in
 /-- **Composition (assume-guarantee).** If `g` guarantees, under `A`, what
 `f` assumes about its input `x` (`A' x`), and `A` implies what `f` assumes
 about its other inputs, then `f ∘ g` satisfies `f`'s postcondition under `A`:
-`{P} g {Q}`, `{Q} f {S}` ⊢ `{P} f ∘ g {S}`. -/
+`{P} g {Q}`, `{Q} f {S}` ⊢ `{P} f ∘ g {S}`. This is the rule over the
+model's one evaluation (`Query.out`); over every result the reference
+allows, for checked requests, the statement is `verified_after_allowed`. -/
 theorem Triple.compose {A A' : String → Relation → Prop} {f g : Query} {x : String}
     {B : Relation → Prop} (hg : Triple A g (A' x)) (hf : Triple A' f B)
     (hA : ∀ t, t ≠ x → ∀ rows, A t rows → A' t rows) : Triple A (f.after x g) B := by
@@ -191,18 +200,6 @@ theorem Triple.of_aeval {S : String → List AVal} {pre : String → List Expr}
   obtain ⟨T, hT, hsub⟩ := h cat hcat hsat hwf
   exact hsub i _ (Rel.aeval_sound hcat (Spec.env_sound hsat) (Spec.facts_sound hsat) hT (sz := false) hwf nofun row hrow i)
 
-/-- **Composed contracts, as `sverify` checks them.** `g` is proved to
-guarantee `f`'s whole contract on its input `x` (schema, preconditions and
-keys, from `g`'s own preconditions); `f` is proved from that contract. Then
-`f ∘ g` satisfies `f`'s postconditions whenever the base tables satisfy
-`g`'s preconditions, and `f`'s other inputs satisfy `f`'s. -/
-theorem Triple.compose_spec {S S' : String → List AVal} {pre pre' : String → List Expr}
-    {K K' : TableCond} {f g : Query} {x : String} {B : Relation → Prop}
-    (hg : Triple (Spec S pre K) g (Spec S' pre' K' x)) (hf : Triple (Spec S' pre' K') f B)
-    (hother : ∀ t, t ≠ x → ∀ rows, Spec S pre K t rows → Spec S' pre' K' t rows) :
-    Triple (Spec S pre K) (f.after x g) B :=
-  hg.compose hf hother
-
 /-! ## Preconditions under updates
 
 An incremental view keeps its base tables' preconditions true by checking
@@ -269,6 +266,34 @@ theorem Triple.maintained {S : String → List AVal} {pre : String → List Expr
   hq cat' hcat' (fun t => by
     obtain ⟨kept, del, ins, hkept, hnew, hS, hpre, hK⟩ := hbatch t
     exact Spec.update (hold t) hkept hnew hS hpre hK) hwf
+
+/-! ## Conditions under a projection
+
+Pruning keeps some columns of a table, in a new order, and drops the rest.
+A condition stated over the full rows reads the kept columns at new places
+(`g`): it holds on the kept rows exactly when it holds on the full rows,
+provided every column it reads is kept (`RowsSat.project_iff`, #4641, T4).
+This states what re-indexing a condition must do; it does not say which
+column a positional reference meant before the pruning. -/
+
+/-- **Conditions under a projection.** Conditions `es`, their fields moved by
+`g` to the places `S` keeps them at, hold on the rows projected to `S`
+exactly when `es` hold on the full rows, where `S` keeps every field `es`
+read (#4641, T4). -/
+theorem RowsSat.project_iff {S : List Nat} {g : Nat → Nat} {p : Nat → Bool} {es : List Expr}
+    {rows : Relation} (hS : ∀ i, p i = true → S[g i]? = some i)
+    (hes : ∀ e ∈ es, e.allFields p = true) :
+    RowsSat (es.map (·.mapFields g)) (rows.map (Row.project S)) ↔ RowsSat es rows := by
+  have hrow : ∀ row : Row, ∀ e ∈ es, (e.mapFields g).eval (Row.project S row) = e.eval row :=
+    fun _ e he => Expr.eval_mapFields (fun i hi => Row.project_getD (hS i hi)) (hes e he)
+  constructor
+  · intro h row hr e he
+    have := h _ (List.mem_map.2 ⟨row, hr, rfl⟩) _ (List.mem_map.2 ⟨e, he, rfl⟩)
+    rwa [hrow row e he] at this
+  · intro h row' hr' e' he'
+    obtain ⟨row, hr, rfl⟩ := List.mem_map.1 hr'
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 he'
+    rw [hrow row e he]; exact h row hr e he
 
 /-! ## Views over views
 

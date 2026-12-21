@@ -235,6 +235,15 @@ def Rel.condVal (cat : Catalog) (A : String → List AVal) (F : String → List 
   let T := Rel.keyedWindows cat A F K
   c.absD (r.aeval cat A F T) (r.facts cat F T)
 
+/-- Does condition `c` raise on no row of `r` the analysis allows
+(`Expr.mayIssues`, under `condVal`'s environment)? A rewrite that drops a
+filter refines the reference only where evaluating its condition could not
+raise (#4469, ruling 475 A1). -/
+def Rel.condSafe (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (r : Rel) (c : Expr) : Bool :=
+  let T := Rel.keyedWindows cat A F K
+  (c.mayIssues (r.aeval cat A F T) (r.facts cat F T)).isEmpty
+
 /-! ## Functional dependencies (`analysis/Sverify/Analysis/FunctionalDeps.lean`) -/
 
 def fieldsOf (es : List Expr) : List Nat := es.filterMap fun | .field j => some j | _ => none
@@ -320,8 +329,10 @@ def Rel.rule (cat : Catalog) (A : String → List AVal) (F : String → List Fac
     (K : TableCond) (R : ForeignKeys) : Rel → Option (Rule × Rel)
   | .filter r c =>
     let a := r.condVal cat A F K c
-    if a.certainlyTrue then some (.filterImplied, r)
-    else if !a.tt then some (.filterRuledOut, .values (r.arity cat) [])
+    -- Only a condition that cannot raise goes (`condSafe`).
+    let safe := r.condSafe cat A F K c
+    if a.certainlyTrue && safe then some (.filterImplied, r)
+    else if !a.tt && safe then some (.filterRuledOut, .values (r.arity cat) [])
     else match r with
       | .join x y .left on =>
         let pad := x.aeval cat A F (Rel.keyedWindows cat A F K) ++ nullRow (y.arity cat)
@@ -1484,6 +1495,8 @@ theorem Rel.rule_sound {r s : Rel} {name : Rule} (hwf : r.WF cat)
     simp only [rule] at h
     split at h
     · rename_i ht
+      simp only [Bool.and_eq_true] at ht
+      obtain ⟨ht, -⟩ := ht
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨-, rfl⟩ := h
       refine ⟨hwf.1, rfl, ?_⟩
@@ -1492,6 +1505,8 @@ theorem Rel.rule_sound {r s : Rel} {name : Rule} (hwf : r.WF cat)
       simp [AVal.certainlyTrue_mem ht (cond hwf.1 c row hrow), Value.isTrue]
     · split at h
       · rename_i hn
+        simp only [Bool.and_eq_true] at hn
+        obtain ⟨hn, -⟩ := hn
         simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨-, rfl⟩ := h
         refine ⟨by simp [WF], rfl, ?_⟩
