@@ -425,8 +425,8 @@ class Node:
             audit: Whether to compare every batch with recomputation before
                 applying it. Default False.
             route: `"auto"` (the default) chooses a route for each node
-                with a contract; `"native"`, `"translated"`, `"transfer"` or
-                `"recheck"` takes that one or refuses.
+                with a contract; `"native"`, `"translated"` or `"transfer"`
+                takes that one or refuses.
             unverified: Refresh nodes whose contract is not proved anyway;
                 their route is `"unverified"`, with what was not proved, and
                 an `UnverifiedRunWarning` says so. Default False: such a

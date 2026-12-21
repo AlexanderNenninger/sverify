@@ -2085,8 +2085,7 @@ class Report:
             engine: `"duckdb"`, `"polars"`, `"spark"`, or a
                 Spark session. Default: the connection's engine.
             route: `"auto"` (the default) chooses a route; `"native"`,
-                `"translated"`, `"transfer"` or `"recheck"` takes that one or
-                refuses.
+                `"translated"` or `"transfer"` takes that one or refuses.
             unverified: Run a plan that is not proved, or an engine version
                 outside its profile's range (D70), without a route. Default
                 False: such a run is refused.
@@ -2929,8 +2928,8 @@ class Report:
             engine: The engine's name (`"duckdb"`, `"polars"`, …) or a Spark
                 session. Default: the default engine (`sv.connect()`'s).
             route: `"auto"` (the default) tries the routes in turn; a route
-                by name (`"native"`, `"translated"`, `"transfer"`,
-                `"recheck"`) is taken or refused.
+                by name (`"native"`, `"translated"`, `"transfer"`) is taken
+                or refused.
             reproducible: What a rerun must reproduce, as `run` takes it.
 
         Returns:

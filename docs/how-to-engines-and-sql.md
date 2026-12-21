@@ -113,7 +113,7 @@ open every point where engines or Substrait differ
 An engine computes its own semantics, so running a proved plan raises a
 question: does the proof hold for what the engine computes? A route
 answers it. `report.run(con, engine, route="auto")` and
-`node.refresh(engine=..., route="auto")` pick one of four routes, and run
+`node.refresh(engine=..., route="auto")` pick one of three routes, and run
 the plan only if one applies:
 
 | Route | When |
@@ -121,7 +121,6 @@ the plan only if one applies:
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
 | `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was `reference`; that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
-| `recheck` | the checker would prove the plan again under the engine's profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)) |
 
 `report.routes[engine]` records the route with its class. The class says
 what you can rely on. A route prints its class first, then

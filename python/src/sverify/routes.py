@@ -1,7 +1,7 @@
 """How a verified plan reaches an engine: determinism, choosing the route
 and engine versions, as `docs/core-semantics.md` states them.
 
-A plan runs on the engine `E` by one of four routes, tried in this order:
+A plan runs on the engine `E` by one of three routes, tried in this order:
 
 1. `"native"`: it was verified under `Profile.E` (`verify(semantics=E)`).
 2. `"translated"`: it was verified under the portable semantics, and runs through
@@ -10,7 +10,6 @@ A plan runs on the engine `E` by one of four routes, tried in this order:
    option the plan reads, `E`'s choices are within `P`'s: the proof holds
    under `Profile.E` as it is. The checker decides it (`transferB`, proved
    sound by `Rel.transfer_of_transferB`) in its verdict on `E`.
-4. `"recheck"`: the checker proves the contract again under `Profile.E`.
 
 Otherwise the plan is refused on `E`, with the reason. A function `E` does
 not run (`sverify._support`) refuses the plan on every route.
@@ -76,24 +75,23 @@ from sverify.observation import Lenses, Within
 if TYPE_CHECKING:
     from sverify.report import Report
 
-RouteKind = Literal["native", "translated", "transfer", "recheck"]
+RouteKind = Literal["native", "translated", "transfer"]
 #: How an engine reads an input table (`Route.read_routes`): `"native"` with its
 #: own reader where the table is (Parquet files, a table it holds),
 #: `"arrow"` as an Arrow table sverify hands it, `"refused"` not at all.
 ReadRoute = Literal["native", "arrow", "refused"]
 #: A route taken, or `"unverified"`: a plan that is not proved, run with
 #: `unverified=True`.
-Taken = Literal["native", "translated", "transfer", "recheck", "unverified"]
+Taken = Literal["native", "translated", "transfer", "unverified"]
 #: Which routes run the checker's plan to run (`Report._plan_to_run`, #1787,
 #: ruling 129): the translated and transfer routes rest on the reference
 #: report, whose rewrite the checker proved to refine the plan as written. A
-#: native or re-checked run rests on a check under the engine's profile, and an
-#: unverified run runs what the user wrote: they run the plan as written.
+#: native run rests on a check under the engine's profile, and an unverified
+#: run runs what the user wrote: they run the plan as written.
 RUNS_REWRITE: dict[str, bool] = {
     "translated": True,
     "transfer": True,
     "native": False,
-    "recheck": False,
     "unverified": False,
 }
 
@@ -110,7 +108,7 @@ CLASSES: tuple[Class, ...] = ("exact", "observed", "shim", "refused")
 
 
 #: The routes, in the order `choose` tries them.
-ROUTES: tuple[RouteKind, ...] = ("native", "translated", "transfer", "recheck")
+ROUTES: tuple[RouteKind, ...] = ("native", "translated", "transfer")
 
 
 @dataclass(frozen=True)
@@ -128,7 +126,6 @@ _KIND_TEXT: Mapping[str, str] = {
     "translated": "verified under portable semantics",
     "native": "verified under the engine's own semantics",
     "transfer": "verified under another engine's semantics, which carries over",
-    "recheck": "verified again under the engine's own semantics",
     "unverified": "unverified",
 }
 
@@ -227,7 +224,7 @@ class Route:
     with `unverified=True`; None when the plan is refused."""
     semantics: str
     """The profile the run is evaluated under: the engine's own for
-    `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
+    `"native"` and `"transfer"`, `"portable"` for
     `"translated"`; for a refusal, the profile the plan was verified under.
     A transfer's proof is under the profile it transfers from, the plan's
     own `semantics`."""
@@ -972,32 +969,6 @@ def seen_by(report: Report) -> Lenses:
     return replace(report.lenses, bound=None)
 
 
-# -- the re-check -------------------------------------------------------------
-
-
-def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
-    """The re-check of the report's contract under `profile`, off for every
-    engine (ruling 418).
-
-    The checker labels a contract checked under an engine's profile with the
-    portable profile's verdict (ruling 308, V1). The verdict under the profile
-    licenses no run either: the profile keeps the portable profile's raises where
-    an unguarded run returns a value. For Polars the route returns with
-    native runs (#3811, ruling 419, which amends 418), reading the checker's
-    `meaning`.
-
-    Returns:
-        Whether it was proved, None while the route is off, and why in words.
-    """
-    if report._contract is None:
-        return None, "the report keeps no contract to check again"
-    return None, (
-        f'a contract checked under semantics="{profile}" carries the portable profile\'s verdict, '
-        f"which licenses no run on {profile} (ruling 418; native Polars runs: #3811); "
-        "verify with semantics='portable' to reach every engine"
-    )
-
-
 # -- choosing the route (D13) -------------------------------------------------
 
 
@@ -1330,20 +1301,17 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     return Route(e, "unverified", report.semantics, reason, report.deterministic)
 
 
-def _cited_profile(kind: RouteKind, engine: str, source: str) -> str | None:
+def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
     """The profile whose verdict a run on `engine` by route `kind` cites: the
     one the route realizes (ruling 375 S3), as the checker labels it
     (`Report._profile`). `translated` realizes the portable semantics, with the
     engine's realization; `native` the engine's own profile; `transfer` its
-    source's, `source`. None for `recheck`, which cites its own answer, whose
-    label `recheck` checks."""
+    source's, `source`."""
     if kind == "translated":
         return "reference"
     if kind == "native":
         return engine
-    if kind == "transfer":
-        return "reference" if source == "portable" else source
-    return None
+    return "reference" if source == "portable" else source
 
 
 def choose(
@@ -1359,8 +1327,8 @@ def choose(
     Args:
         report: A report of `sv.verify` (or a transform's `report`).
         engine: The engine's name, or a Spark session.
-        route: `"auto"` (the default) tries `"native"`, `"translated"`,
-            `"transfer"` and `"recheck"` in turn; a route by name is taken or
+        route: `"auto"` (the default) tries `"native"`, `"translated"`
+            and `"transfer"` in turn; a route by name is taken or
             refused.
         reproducible: What a rerun must reproduce, as an
             idempotent sink needs: the engine's run-to-run variation must
@@ -1461,7 +1429,7 @@ def choose(
         cited = _cited_profile(kind, e, source)
         if report._profile is None:
             return refuse("the checker's answer names no profile its verdict is under")
-        if cited is not None and report._profile != cited:
+        if report._profile != cited:
             return refuse(
                 f"the {kind} route cites the verdict under {cited}'s profile, and the "
                 f"report's verdict is under {report._profile}'s"
@@ -1565,11 +1533,6 @@ def choose(
                     "the transfer check fails on "
                     + "; ".join(_failure_text(f, source, e) for f in found)
                 )
-        elif kind == "recheck":
-            ok, why = recheck(report, e)
-            if ok:
-                return taken("recheck", e, why)
-            why_not.append(f"no re-check: {why}" if ok is None else why)
     if route == "auto" and source not in ("portable", e) and e in translated:
         # Lead with what the user can do: the reference reaches every engine.
         lead = (

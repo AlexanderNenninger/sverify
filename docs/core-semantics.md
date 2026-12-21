@@ -183,7 +183,7 @@ A report and its routes use these terms:
   elimination (#83) drops each guard whose failure the inferred bounds rule
   out.
 - A route says how a proof reaches the engine that runs the plan. The routes
-  are `native`, `translated`, `transfer` and `recheck`, each with its class
+  are `native`, `translated` and `transfer`, each with its class
   ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 - Portable (`semantics="portable"`) verifies a plan under the reference
   profile and reaches each engine through that engine's translation

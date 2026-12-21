@@ -104,11 +104,18 @@ def test_a_proved_duckdb_verdict_runs_natively():
         ("native", "duckdb", "duckdb"),
         ("transfer", "substrait", "substrait"),
         ("transfer", "portable", "reference"),
-        ("recheck", "portable", None),
     ],
 )
 def test_each_route_cites_the_verdict_of_the_profile_it_realizes(kind, source, cited):
     assert routes._cited_profile(kind, "duckdb", source) == cited
+
+
+def test_recheck_is_refused_as_an_unknown_route():
+    """#4916 (ruling 478, amendment H, R10): no proof stands behind
+    `"recheck"`, so it left the routes and is refused as any unknown name is."""
+    report = _verify("duckdb", "SELECT g, MAX(x) AS a FROM t GROUP BY g")
+    with pytest.raises(ValueError, match=r"one of native, translated, transfer, not 'recheck'"):
+        routes.choose(report, "duckdb", route="recheck")
 
 
 def test_native_is_refused_on_a_verdict_of_another_profile():

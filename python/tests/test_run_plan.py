@@ -307,7 +307,7 @@ def test_a_writer_that_refuses_the_rewrite_runs_the_plan_as_written(rules):
     assert "duckdb" not in report._run_gates
 
 
-@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "recheck", "unverified"])
+@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "unverified"])
 def test_the_route_table_decides_which_plan_runs(rules, kind):
     rules(DISTINCT)
     report = sv.verify(T.distinct(), requires=KEY)

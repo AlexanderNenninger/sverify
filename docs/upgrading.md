@@ -75,6 +75,13 @@ becomes
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
 
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

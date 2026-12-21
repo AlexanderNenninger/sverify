@@ -128,7 +128,7 @@ decides whether the rewrite can run at all:
 | Run | Plan by default |
 |---|---|
 | `run` on the translated or transfer route | the rewrite, where the run checks the preconditions |
-| `run` on the native or recheck route | as written |
+| `run` on the native route | as written |
 | `run(unverified=True)` | as written |
 | `to_sql` | as written; the rewrite with `optimize=True` |
 | a node's `refresh` and `to_sql`, and the command line | as written; they have no `optimize` option |

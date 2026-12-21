@@ -49,9 +49,7 @@ may move between engines later.
 - A run on an engine other than the one the proof is for takes the route
   `transfer`, where the other engine's choices are within this profile's at
   every option the plan reads. The checker decides this, and a Lean theorem
-  proves it sufficient. Where it doesn't apply, sverify refuses the run. The
-  route `recheck`, which would prove the plan again under the other engine's
-  profile, is off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  proves it sufficient. Where it doesn't apply, sverify refuses the run.
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
   open wherever they say nothing. Sverify proves it under the portable semantics and
   checks that Substrait allows nothing more at the options the plan reads.
@@ -81,9 +79,8 @@ node as DuckDB computes it.
 
 `report.run(con, engine)` and `node.refresh(engine=...)` choose the route
 themselves (`route="auto"`, the default). They run the plan only if a route
-applies. To ask for one route, pass `route="translated"`, `"native"`,
-`"transfer"` or `"recheck"`; sverify then says why that route fails, if it
-does.
+applies. To ask for one route, pass `route="translated"`, `"native"` or
+`"transfer"`; sverify then says why that route fails, if it does.
 
 ## What the report says
 
