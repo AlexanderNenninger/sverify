@@ -574,6 +574,34 @@ def _defined_inside(table: Any, cte: Any) -> bool:
     return False
 
 
+def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
+    """Refuse an ORDER BY key Spark cannot resolve over a NATURAL JOIN's
+    grouped rows once a HAVING filters them: only a grouped column, an output
+    alias or a position reads (the golden file
+    `order-by-and-having-on-top-of-aggregate-with-join`, #4667)."""
+    order = select.args.get("order")
+    if not (
+        order is not None
+        and select.args.get("having") is not None
+        and any(j.args.get("method") == "NATURAL" for j in select.args.get("joins") or ())
+    ):
+        return
+    grouped = {k.name.lower() for k in keys if isinstance(k, sge.Column)}
+    outputs = {e.alias.lower() for e in select.expressions if isinstance(e, sge.Alias)}
+    for o in order.expressions:
+        key = o.this
+        if isinstance(key, sge.Literal) and not key.is_string:
+            continue
+        if isinstance(key, sge.Column) and key.name.lower() in grouped | outputs:
+            continue
+        raise SqlUnsupported(
+            f"ORDER BY {key.sql(dialect='spark')} beside a HAVING over a NATURAL JOIN, "
+            "which Spark rejects",
+            hint="order by a grouped column or an output column's alias",
+            construct="ORDER BY",
+        )
+
+
 def _check_spark_rejects(tree: Any) -> Any:
     """Refuse text Spark rejects when it analyses the query, which the shared
     rule reads (#4667):
@@ -585,7 +613,11 @@ def _check_spark_rejects(tree: Any) -> Any:
     - `SELECT *` grouped by a position (STAR_GROUP_BY_POS);
     - a GROUP BY key, or `GROUP BY ALL`, over an output alias whose expression
       reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY). A name
-      an input table has as a column is that column: Spark resolves it first."""
+      an input table has as a column is that column: Spark resolves it first;
+    - after a NATURAL JOIN, an ORDER BY beside a HAVING whose key is not a
+      grouped column or an output (UNRESOLVED_COLUMN or
+      UNSUPPORTED_EXPR_FOR_OPERATOR: an aggregate or a key's expression, which
+      Spark reads without the HAVING)."""
     schemas = parse_schemas()
     tables = {name.lower() for name in schemas}
     for node in tree.find_all(sge.In):
@@ -619,6 +651,7 @@ def _check_spark_rejects(tree: Any) -> Any:
         if group is None:
             continue
         keys = group.expressions
+        _check_natural_having_order(select, keys)
         if select.is_star and any(isinstance(k, sge.Literal) and not k.is_string for k in keys):
             raise SqlUnsupported(
                 "SELECT * grouped by a position, which Spark rejects",
