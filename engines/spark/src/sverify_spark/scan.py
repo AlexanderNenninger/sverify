@@ -37,8 +37,8 @@ import pyarrow.compute as pc
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify_spark.dialect import SPARK
-from sverify_spark.engine import arrow_type, col, spark_type
+from sverify_spark.dialect import SPARK, col
+from sverify_spark.engine import arrow_type, spark_type
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession

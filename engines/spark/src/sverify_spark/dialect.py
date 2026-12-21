@@ -76,7 +76,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from sverify._plan_read import capture_groups
 from sverify.engines.plan import quantile_fraction
@@ -1033,3 +1033,11 @@ def fired_check(error: BaseException) -> str | None:
     """The message of a guard `raise_` wrote, where Spark raised it."""
     m = _FIRED.match(str(error))
     return m["message"] if m else None
+
+
+def col(name: str) -> Any:
+    """The column called `name`, taken whole: a bare name is read as a path
+    (`a.b` is field `b` of `a`) and a backtick ends a quoted one."""
+    from pyspark.sql import functions as F
+
+    return F.col(SPARK.quote(name))
