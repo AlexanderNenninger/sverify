@@ -81,7 +81,8 @@ print(per_line.run(gcon).to_pylist())
 In `(n != 0) & (total // n > 1)`, the guard protects the division after
 it: sverify's SQL and Ibis frontends read `p AND q` so that `q` runs only
 where `p` is not FALSE, and `p OR q` so that `q` runs only where `p` is not
-TRUE, for the top three levels of a nest
+TRUE, for the top three levels of a nest and, deeper, in a filter
+condition with no subquery
 ([errors under `AND` and `OR`](portable-semantics.md#null)).
 `semantics="duckdb"` keeps DuckDB's reading, which evaluates both operands. A guard in one
 column of a `SELECT` doesn't protect a division in another. The report then
