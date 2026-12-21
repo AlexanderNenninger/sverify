@@ -14750,9 +14750,9 @@
   },
   "duckdb": {
    "engine": "duckdb",
+   "exact_runs": false,
    "executes": "",
    "missing": [],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "2.0.0",
@@ -14761,6 +14761,7 @@
   },
   "polars": {
    "engine": "polars",
+   "exact_runs": false,
    "executes": "streaming",
    "missing": [
     {
@@ -14794,7 +14795,6 @@
      "function": "ilike"
     }
    ],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "2.2.0"
@@ -14805,9 +14805,9 @@
   },
   "spark": {
    "engine": "spark",
+   "exact_runs": false,
    "executes": "batch",
    "missing": [],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "4.3.0"
