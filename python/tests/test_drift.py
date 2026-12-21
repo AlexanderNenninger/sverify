@@ -121,3 +121,29 @@ def test_check_against_sink_gates_on_a_weakened_contract(tmp_path, capsys):
     # Without the flag, check opens no sink.
     assert main(["check", f"{path}:stored", "--format", "json"]) == 0
     assert "drift" not in json.loads(capsys.readouterr().out)
+
+
+def test_fix_keeps_the_sink_comparison(tmp_path, capsys):
+    """`--fix --against-sink` compares the checked-again file with its sinks
+    (#4274): a fix elsewhere in the file leaves a weakened contract weakened."""
+    sink = tmp_path / "paid"
+    committed = _transform([_.amount > 1, _.amount < 100, sv.unique("id")], [_.amount > 1])
+    _stored(sink, committed).refresh()
+    path = tmp_path / "p.py"
+    path.write_text(
+        "import pyarrow as pa\nimport sverify as sv\nfrom ibis import _\n"
+        "from sverify.io import DeltaSink, StaticSource\n"
+        "ROWS = pa.table({'id': [1, 2, 3], 'customer': [1, 1, 2], 'amount': [5, 7, 9]})\n"
+        "@sv.transform(requires={'orders': [_.amount > 0, _.amount < 100, sv.unique('id')]},"
+        " ensures=[_.amount > 0])\n"
+        "def paid(orders):\n    return orders.select('id', 'customer', 'amount')\n"
+        f"stored = StaticSource(ROWS, name='orders').pipe(paid).write(DeltaSink({str(sink)!r}))\n"
+        "@sv.transform()\n"
+        "def doubled(orders):\n    return orders.select(orders.id, doubled=orders.amount * 2)\n"
+        "d = StaticSource(ROWS, name='orders').pipe(doubled)\n"
+    )
+    code = main(["check", str(path), "--fix", "--against-sink", "--format", "json"])
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["applied"] is True
+    assert doc["drift"]["stored"]["weakened"]["checks"] == ["amount > 1"]
+    assert code == 1

@@ -1,4 +1,4 @@
-"""GDP and its main components for ten EU countries and the EU, from
+"""GDP and its main components for nine EU countries and the EU, from
 Eurostat's `nama_10_gdp`, in million euros at current prices and in chain
 linked volumes (2010).
 

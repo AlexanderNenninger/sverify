@@ -609,7 +609,15 @@ def test_contract_order_follows_the_declared_columns() -> None:
     from sverify_dbt.manifest import Relation
 
     def rel(columns: list[str], contract: bool) -> Relation:
-        return Relation("model.p.m", "model", "m", None, dict.fromkeys(columns), contract=contract)  # type: ignore[arg-type]
+        return Relation(
+            "model.p.m",
+            "model",
+            "m",
+            None,
+            dict.fromkeys(columns),  # type: ignore[arg-type]
+            contract=contract,
+            materialized="table",
+        )
 
     types = {"a": "INTEGER", "b": "INTEGER"}
     assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
