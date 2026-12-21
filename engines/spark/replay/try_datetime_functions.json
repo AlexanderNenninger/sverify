@@ -15,7 +15,7 @@
    "line": 2,
    "query": "470415a7c951ed32",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_timestamp",
    "issue": 3499
   },
   {
@@ -28,21 +28,21 @@
    "line": 18,
    "query": "c386a1c8bffd873f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_timestamp",
    "issue": 3499
   },
   {
    "line": 26,
    "query": "316982ec72a54a98",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_timestamp",
    "issue": 3499
   },
   {
    "line": 34,
    "query": "97e6d204c2abd192",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_to_timestamp",
    "issue": 3499
   },
   {

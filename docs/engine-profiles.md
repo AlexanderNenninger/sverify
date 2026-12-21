@@ -683,9 +683,9 @@ decimal quotient first rounds at a scale of its own.
 A run on Spark reads the session's settings (`sverify._engine_settings`).
 Two groups of settings refuse runs:
 
-- ANSI mode, `timestampType`, the session time zone, `caseSensitive` and
-  `escapedStringLiterals` refuse every run when they differ from
-  `SPARK_CONF`.
+- ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
+  `escapedStringLiterals` and `variable.substitute` refuse every run when
+  they differ from `SPARK_CONF`.
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.

@@ -100,17 +100,22 @@ omit [Boxes.Ambient] in
 theorem BinFn.domainSafe_logb {x y : Bound} (hs : BinFn.domainSafe .flogb (some x) (some y) = true)
     {i j : Int} (hi : x.Mem i) (hj : y.Mem j) (hci : FloatCode.canon i = i) (hcj : FloatCode.canon j = j) :
     (logb? i j).isSome = true := by
-  simp only [BinFn.domainSafe, Option.all_some, Bool.and_eq_true, Bool.or_eq_true] at hs
-  obtain ⟨h1, h2, h3⟩ := hs
+  simp only [BinFn.domainSafe, Option.all_some, Bool.and_eq_true, Bool.or_eq_true, and_assoc] at hs
+  obtain ⟨h1, h2, h3, h4⟩ := hs
   have := Bound.allGe_le h1 hi
   have := Bound.allGe_le h2 hj
   have hne : j ≠ FloatCode.one := by
     rcases h3 with h3 | h3
     · have := Bound.allGe_le h3 hj; omega
     · have := Bound.le_allLe h3 hj; omega
-  have hc : 0 < i ∧ 0 < j ∧ j ≠ FloatCode.one := ⟨by omega, by omega, hne⟩
-  unfold logb?; rw [hci, hcj]
-  simp only [hc, ne_eq, not_false_eq_true, and_self, ↓reduceIte, Option.isSome_some]
+  have hinf : ¬(i = FloatCode.posInf ∧ j = FloatCode.posInf) := by
+    rintro ⟨hi', hj'⟩
+    rcases h4 with h4 | h4
+    · have := Bound.le_allLe h4 hi; omega
+    · have := Bound.le_allLe h4 hj; omega
+  have hc : 0 < i ∧ 0 < j ∧ j ≠ FloatCode.one ∧ ¬(i = FloatCode.posInf ∧ j = FloatCode.posInf) :=
+    ⟨by omega, by omega, hne, hinf⟩
+  unfold logb?; rw [hci, hcj, ite_eq_left hc]; rfl
 
 omit [Boxes.Ambient] in
 theorem BinFn.domainSafe_bit {op : BitOp} {ox : Option Bound} {y : Bound}

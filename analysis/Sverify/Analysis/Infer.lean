@@ -91,12 +91,23 @@ def Found.within (f : Found) (env : List AVal) : Found :=
 def ceilDiv (a b : Int) : Int := -((-a) / b)
 def floorDiv (a b : Int) : Int := a / b
 
-/-- A forward bound the preconditions give, if it is finite and well inside
-64 bits (a type's own limits are no use to divide by). -/
-def usable (a : AVal) : Option (Int × Int) :=
+/-- A forward bound the preconditions give, if it is finite and inside
+`[l₀, h₀]`, the middle half of its type's range (a type's own limits are no use
+to divide by). -/
+def usableIn (l₀ h₀ : Int) (a : AVal) : Option (Int × Int) :=
   match a.int with
-  | some ⟨some l, some h⟩ =>
-    if -2 ^ 62 ≤ l ∧ h ≤ 2 ^ 62 then some (l, h) else none
+  | some ⟨some l, some h⟩ => if l₀ ≤ l ∧ h ≤ h₀ then some (l, h) else none
+  | _ => none
+
+/-- `usableIn` for 64 bits. -/
+def usable : AVal → Option (Int × Int) := usableIn (-2 ^ 62) (2 ^ 62)
+
+/-- A forward bound the preconditions give, if it is finite and at most `w` wide,
+wherever it lies: a date fixed near the calendar's end is as good a bound as one
+in its middle, and a date left anywhere in it is none. -/
+def usableWithin (w : Int) (a : AVal) : Option (Int × Int) :=
+  match a.int with
+  | some ⟨some l, some h⟩ => if h - l ≤ w then some (l, h) else none
   | _ => none
 
 /-- The largest `|x|` with `x · x ≤ m`. -/
@@ -163,12 +174,20 @@ partial def need (env : List AVal) (fs : List Fact) (lo hi : Int) : Expr → Exc
   | .un (.addMonths m time) a =>
     let d := (if time then Time.usPerDay else 1) * 31 * m.natAbs
     need env fs (lo + d) (hi - d) a
-  | .bin .add a b | .bin .dateAdd a b =>
+  | e@(.bin .add a b) | e@(.bin .dateAdd a b) =>
+    -- A date's own calendar is no more use to divide by than 64 bits are: a date
+    -- the preconditions leave anywhere in it would leave its day count `[0, 0]` (#4383).
+    -- A date they bound to at most half the calendar is used, wherever it lies.
+    let (ua, ub) : (AVal → Option (Int × Int)) × (AVal → Option (Int × Int)) :=
+      if e matches .bin .dateAdd _ _ then
+        let h := floorDiv (Time.dayMax - Time.dayMin) 4
+        (usableWithin (2 * h), usableIn (-h) h)
+      else (usable, usable)
     match a, b with
     | _, .lit (.int c) => need env fs (lo - c) (hi - c) a
     | .lit (.int c), _ => need env fs (lo - c) (hi - c) b
     | _, _ =>
-      match usable (b.absD env fs), usable (a.absD env fs) with
+      match ub (b.absD env fs), ua (a.absD env fs) with
       | some (bl, bh), _ => need env fs (lo - bl) (hi - bh) a
       | none, some (al, ah) => need env fs (lo - al) (hi - ah) b
       | none, none => do
@@ -345,10 +364,11 @@ def atIssue (env : List AVal) (fs : List Fact) : Issue × Expr → Except String
     let x ← finiteD env fs a
     let y ← finiteD env fs b
     pure { x.append y with split := true }
-  -- A logarithm of a positive number to a positive base other than 1.
+  -- A logarithm of a positive number to a finite positive base other than 1:
+  -- of `+∞` to base `+∞` it raises (`logb?`, #4441 W3).
   | (.domain, .bin .flogb x b) => do
     let fx ← needD env fs (some 1) none x
-    let fb ← needD env fs (some 1) none b
+    let fb ← needD env fs (some 1) (some (FloatCode.posInf - 1)) b
     let one ← match b.linTerm with
       | some (j, c) => pure ({ nes := [(j, FloatCode.one - c)] } : Found)
       | none => throw s!"its base is {b.render}, which the inference does not look into"
@@ -360,6 +380,9 @@ def atIssue (env : List AVal) (fs : List Fact) : Issue × Expr → Except String
   | (k, _) => throw s!"the inference does not cover this kind of {k.name}"
 
 /-! ## Down to the base tables -/
+
+/-- The reason no bound on a base column reaches a window function's value. -/
+def readsWindow : String := "it reads the value of a window function"
 
 /-- The base-table columns behind a node's input columns `f.cols`, each
 pulled down by `pull`, and whether a choice was made on the way. -/
@@ -394,9 +417,18 @@ def pullNeeds (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     let (x, s) ← pullNeeds cat A F T a i b
     let (y, s') ← pullNeeds cat A F T c i b
     pure (x ++ y, s || s')
-  | .window r _ _ _, i, b =>
+  | .window r _ _ fs, i, b =>
     if i < r.arity cat then pullNeeds cat A F T r i b
-    else throw "it reads the value of a window function"
+    else match fs[i - r.arity cat]?, b.hi with
+      -- A row number or rank is between 1 and the window input's row count:
+      -- no column bound rules out its upper end, a row bound does (#4770).
+      | some .rowNumber, some hi | some (.rank _), some hi | some (.denseRank _), some hi
+      | some (.ntile _), some hi =>
+        if decide (1 ≤ hi) && b.lo.all fun lo => decide (lo ≤ 1) then
+          throw s!"it reads a row number or rank, which is at most the window input's row \
+            count: a bound of {hi} rows on that input rules it out"
+        else throw readsWindow
+      | _, _ => throw readsWindow
   | .unnest r col, i, b =>
     if i ≠ col then pullNeeds cat A F T r i b else throw "it reads an UNNEST element"
   | .aggregate r gs ms, i, b =>
@@ -459,7 +491,7 @@ def pullNotNull (cat : Catalog) : Rel → Nat → Except String (List (String ×
     else throw "it counts a column a LEFT JOIN may leave NULL"
   | .unionAll a c, i => do pure ((← pullNotNull cat a i) ++ (← pullNotNull cat c i))
   | .window r _ _ _, i =>
-    if i < r.arity cat then pullNotNull cat r i else throw "it reads the value of a window function"
+    if i < r.arity cat then pullNotNull cat r i else throw readsWindow
   | .unnest r col, i =>
     if i ≠ col then pullNotNull cat r i else throw "it reads an UNNEST element"
   | .aggregate r gs ms, i =>
@@ -492,7 +524,7 @@ def pullText (cat : Catalog) : Rel → Nat → Except String (List (String × Na
     if i < a.arity cat then pullText cat a i else pullText cat c (i - a.arity cat)
   | .unionAll a c, i => do pure ((← pullText cat a i) ++ (← pullText cat c i))
   | .window r _ _ _, i =>
-    if i < r.arity cat then pullText cat r i else throw "it reads the value of a window function"
+    if i < r.arity cat then pullText cat r i else throw readsWindow
   | .unnest r col, i =>
     if i ≠ col then pullText cat r i else throw "it reads an UNNEST element"
   | .aggregate r gs ms, i =>
@@ -570,7 +602,7 @@ def pullNe (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     pure ((← pullNe cat A F T a i k).append (← pullNe cat A F T c i k))
   | .window r _ _ _, i, k =>
     if i < r.arity cat then pullNe cat A F T r i k
-    else throw "it reads the value of a window function"
+    else throw readsWindow
   | .unnest r col, i, k =>
     if i ≠ col then pullNe cat A F T r i k else throw "it reads an UNNEST element"
   | .aggregate r gs ms, i, k =>

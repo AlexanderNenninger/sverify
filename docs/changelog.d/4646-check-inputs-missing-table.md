@@ -1,0 +1,1 @@
+`Report.check_inputs`, and `run` with `check_requires=True`, refuse a connection that lacks a table with preconditions to check, with a `PreconditionError` that names the table and its conditions. They used to pass it, so the preconditions on that table were never checked.
