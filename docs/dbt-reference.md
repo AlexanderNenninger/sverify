@@ -31,7 +31,7 @@ A proved test rests on the theorems `contract_sound_profile` and `keys_sound_pro
 
 Only tests, and the constraints of an enforced contract that sverify proves, carry from one model to the next. A key that sverify proves of a model's result, but that neither a test nor an enforced constraint states, is unknown to the models downstream. Add the test, and the key carries.
 
-When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file.
+When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file. A test for a versioned model or another package's relation is a comment that says where it would go, since pasted as written it could land on the wrong model.
 
 ## Tests sverify-dbt reads
 
