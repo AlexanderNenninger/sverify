@@ -1790,16 +1790,23 @@ def test_an_enforced_table_has_the_contracts_column_order(make_project) -> None:
     assert statuses(res["child"]) == {"not_null(x)": "not_proved"}
 
 
-def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
+@pytest.mark.parametrize(
+    ("materialized", "as_select", "as_contract", "child"),
+    [("view", "proved", "not_proved", "proved"), ("table", "not_proved", "proved", "not_proved")],
+)
+def test_an_enforced_view_keeps_its_selects_column_order(
+    make_project, materialized: str, as_select: str, as_contract: str, child: str
+) -> None:
     """dbt checks a contracted view's column names and types only: the view has the
-    SELECT's order, `a, b`, though the contract lists `b, a` (#4526). The child reads the
-    view by position: `x` is `a`, whose `not_null` test carries over."""
+    SELECT's order, `a, b`, though the contract lists `b, a`; a table has the
+    contract's (#4526). The child reads by position, so its `x` is `a`, whose
+    `not_null` test carries over, under the view, and `b` under the table."""
     root = make_project(
         {
             **_expectations("expect_table_columns_to_match_ordered_list"),
             **_contracted(
                 "m",
-                "view",
+                materialized,
                 "select 1 as a, null::int as b",
                 "      - {name: b, data_type: integer}\n"
                 "      - {name: a, data_type: integer, data_tests: [not_null]}\n",
@@ -1817,12 +1824,13 @@ def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
         }
     )
     res = sverify_dbt.check(root, counterexamples=0)
-    assert [(t.label, t.status) for t in res["m"].tests] == [
-        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "proved"),
-        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "not_proved"),
-        ("not_null(a)", "proved"),
+    ordered = [
+        t.status
+        for t in res["m"].tests
+        if t.label == "dbt_expectations.expect_table_columns_to_match_ordered_list"
     ]
-    assert statuses(res["child"]) == {"not_null(x)": "proved"}
+    assert ordered == [as_select, as_contract]
+    assert statuses(res["child"]) == {"not_null(x)": child}
 
 
 def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
