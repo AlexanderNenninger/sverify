@@ -232,6 +232,7 @@ def test_a_foreign_key_with_a_where_is_not_assumed(kind: str) -> None:
         "oid",
         ["model.p.o", "model.p.i"],
         where="oid > 0",
+        parent="model.p.o",
     )
     got = mapping.test_conditions(test, side="requires", table_of={"model.p.o": "o"}.get)
     assert not got.conditions and "where" in (got.reason or "")

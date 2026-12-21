@@ -200,3 +200,13 @@ def test_regex_rewrites_are_the_reference(sql):
     want = lean_rows(json.dumps(inline_tables(json.loads(plan), {"r": rows})))
     got = [tuple(r.values()) for r in run_plan(con, plan, "polars").to_pylist()]
     assert got == want
+
+
+def test_repeat_of_the_empty_string_builds_no_copies() -> None:
+    """`repeat('', 3e9)` is `''` without a list of 3e9 empty strings (#4359, U24)."""
+    t = ibis.table({"s": "string"}, name="r")
+    plan = to_substrait_json(t.select(o=t.s.repeat(3_000_000_000)))
+    con = connect()
+    con.create("r", ibis.schema({"s": "string"}), [("",), (None,)])
+    out = run_plan(con, written_plan(plan), "polars")
+    assert out.column("o").to_pylist() == ["", None]

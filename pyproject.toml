@@ -282,7 +282,7 @@ cwd = "python"
 [tool.poe.groups.replay.tasks.fuzz-duckdb]
 help = "DuckDB's own SQL against Rel.eval, each of $FUZZ_TARGETS for $BUDGET seconds; ledgers to $FUZZ_OUT"
 shell = "for t in ${FUZZ_TARGETS}; do python -m sverify_dev.duckdb_fuzz $t --budget ${BUDGET} --out ${FUZZ_OUT} || exit 1; done"
-env = { BUDGET.default = "600", FUZZ_TARGETS.default = "eval_order float_special", FUZZ_OUT.default = "../engines/duckdb/" }
+env = { BUDGET.default = "600", FUZZ_TARGETS.default = "eval_order float_special", FUZZ_OUT.default = "../engines/duckdb/replay" }
 cwd = "python"
 
 [tool.poe.groups.bench]
@@ -384,6 +384,11 @@ cwd = "python"
 [tool.poe.groups.release.tasks.release-check-wheel]
 help = "The plain wheel's import check, under a budget: `poe release-check-wheel [--import-budget SECONDS]`"
 cmd = "python scripts/release/check_plain_wheel.py"
+cwd = "python"
+
+[tool.poe.groups.release.tasks.release-check-inventory]
+help = "Every file of a release's packages is in a directory: `poe release-check-inventory VERSION DIR core dbt duckdb polars spark snowflake`"
+cmd = "python scripts/release/check_inventory.py"
 cwd = "python"
 
 [tool.poe.groups.services]

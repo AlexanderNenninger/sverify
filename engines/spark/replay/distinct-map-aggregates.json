@@ -33,7 +33,7 @@
    "line": 45,
    "query": "82437082df68c6ea",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_entries",
    "issue": 3499
   },
   {

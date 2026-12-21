@@ -20,13 +20,21 @@
     }
   ],
   "constructs": [
-    "sum OVER",
+    "IGNORE NULLS",
+    "ROWS",
+    "WINDOW",
+    "avg OVER",
     "count OVER",
+    "first",
     "first_value",
-    "last_value",
     "lag",
+    "last",
+    "last_value",
     "lead",
-    "nth_value"
+    "max OVER",
+    "min OVER",
+    "nth_value",
+    "sum OVER"
   ],
   "settings": {
     "spark.sql.ansi.enabled": [
@@ -36,7 +44,10 @@
   },
   "description": [
     "Without a frame, a window with `ORDER BY` uses `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, so peers are included (`sum` over keys 1, 2, 2, 3 gives 10, 60, 60, 100, and `last_value` is the last peer); without `ORDER BY` the frame is the whole partition. `lag`, `lead` take a default; `nth_value(x, 2)` is NULL until the frame has two rows and takes `IGNORE NULLS`. A `RANGE` frame over doubles treats NaN as a peer of NaN only.",
-    "Ties in the window order get the order the rows arrive in: `row_number() OVER (ORDER BY g)` after a 3-way shuffle numbered ids 2, 10, 4, 8, 6, 0 for `g = 0`."
+    "Ties in the window order get the order the rows arrive in: `row_number() OVER (ORDER BY g)` after a 3-way shuffle numbered ids 2, 10, 4, 8, 6, 0 for `g = 0`.",
+    "A ROWS frame with literal bounds that holds no row gives NULL for `sum`, `avg`, `min`, `max`, `first_value`, `last_value` and `nth_value`, and 0 for `count`; `ROWS BETWEEN CURRENT ROW AND 1 PRECEDING` and `ROWS BETWEEN -1 PRECEDING AND CURRENT ROW` are such empty frames, while `ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING` is rejected at analysis (spark-window-analysis). Result types: `count` BIGINT, `sum` of an INT BIGINT, `avg` DOUBLE, `min`, `max`, `lag` and the value functions the argument's.",
+    "`lag(x, n, default)` and `lead` cast the default to the column's type: 1.5 for an INT column gives 1, a BIGINT 9000000000 raises CAST_OVERFLOW and 'z' raises CAST_INVALID_INPUT when the default is used. Offset 0 gives the row's own value, a negative offset reads the other direction (`lag(x, -1)` is `lead(x, 1)`), and an offset past the partition gives the default. `lag … IGNORE NULLS` skips NULLs. `nth_value(x, 0)` is rejected at analysis (DATATYPE_MISMATCH.VALUE_OUT_OF_RANGE); past the frame it is NULL.",
+    "`first_value(x, true)` and `last_value(x, true)` are the IGNORE NULLS forms; `first(x)` and `last(x)` over an ordered window give `first_value` and `last_value`. A named window is read as `OVER w` and `OVER (w)`, and may be defined from another (`WINDOW w AS (…), v AS w`); `OVER (w ORDER BY …)` and `OVER (w ROWS …)` are parse errors (PARSE_SYNTAX_ERROR), and `OVER w` without its WINDOW clause raises MISSING_WINDOW_SPECIFICATION."
   ],
   "reference": "`lag`, `lead`, `first_value` and windowed aggregates over the window's order and frame; ties in any order (`tie_order`). Spark is native.",
   "status": "no-finding",
@@ -101,6 +112,77 @@
         }
       ],
       "notes": "Spark's SQL query tests at tag v4.3.0: the golden files under results/ run with ANSI on, those under results/nonansi/ with it off."
+    },
+    {
+      "checked_at": "2026-12-20",
+      "method": "probe",
+      "checked_by": "Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/window_s1.py",
+          "note": "F2, F4, F5 and F7: python engines/spark/probes/window_s1.py; t holds (g, o, x, d) = (1, 1, 10, 1.5), (1, 2, NULL, 2.5), (1, 3, 30, NULL), (2, 1, 40, 4.5)"
+        },
+        {
+          "sql": "sum(x), avg(x), min(x), max(x), first_value(x), last_value(x), nth_value(x, 1), sum(d), avg(d) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING)",
+          "observed": "NULL on every row"
+        },
+        {
+          "sql": "count(x), count(*) OVER (… ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING)",
+          "observed": "0 on every row"
+        },
+        {
+          "sql": "sum(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)",
+          "observed": "10, 40, 30, 40"
+        },
+        {
+          "sql": "sum(x) OVER (… ROWS BETWEEN CURRENT ROW AND 1 PRECEDING), and BETWEEN -1 PRECEDING AND CURRENT ROW",
+          "observed": "NULL on every row"
+        },
+        {
+          "sql": "lag(x, 1, 1.5D) OVER (PARTITION BY g ORDER BY o)",
+          "observed": "schema int; 1, 10, NULL, 1"
+        },
+        {
+          "sql": "lag(x, 1, 9000000000) OVER (…)",
+          "observed": "raises CAST_OVERFLOW"
+        },
+        {
+          "sql": "lag(x, 0), lead(x, 0) OVER (…)",
+          "observed": "10 10, NULL NULL, 30 30, 40 40"
+        },
+        {
+          "sql": "lag(x, -1), lead(x, -1) OVER (…)",
+          "observed": "NULL NULL, 30 10, NULL NULL, NULL NULL"
+        },
+        {
+          "sql": "lag(x) IGNORE NULLS OVER (…)",
+          "observed": "NULL, 10, 10, NULL"
+        },
+        {
+          "sql": "first_value(x) IGNORE NULLS, last_value(x) IGNORE NULLS OVER (PARTITION BY g ORDER BY o), nth_value(x, 2) IGNORE NULLS OVER (… whole partition)",
+          "observed": "10 10 30, 10 10 30, 10 30 30, 40 40 NULL"
+        },
+        {
+          "sql": "first_value(x, true), last_value(x, true), first_value(x, false) OVER (…)",
+          "observed": "10 10 10, 10 10 10, 10 30 10, 40 40 40"
+        },
+        {
+          "sql": "first(x), last(x), first_value(x), last_value(x) OVER (PARTITION BY g ORDER BY o)",
+          "observed": "10 10 10 10, 10 NULL 10 NULL, 10 30 10 30, 40 40 40 40"
+        },
+        {
+          "sql": "nth_value(x, 9) OVER (… whole partition)",
+          "observed": "NULL on every row"
+        },
+        {
+          "sql": "sum(x) OVER (w ORDER BY o) … WINDOW w AS (PARTITION BY g); sum(x) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) … WINDOW w AS (…)",
+          "observed": "raises PARSE_SYNTAX_ERROR"
+        },
+        {
+          "sql": "sum(x) OVER v … WINDOW w AS (PARTITION BY g ORDER BY o), v AS w",
+          "observed": "10, 10, 40, 40"
+        }
+      ]
     }
   ]
 }
