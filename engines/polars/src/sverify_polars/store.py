@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -59,7 +59,7 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
 
 
 def _files(path: str) -> list[str]:
-    return sorted(glob.glob(os.path.join(path, "*.parquet")))
+    return sorted(glob.glob(part_glob(path)))
 
 
 class PolarsBackend(Backend):
@@ -108,7 +108,10 @@ class PolarsBackend(Backend):
             # weights, one `any()`.
             if (
                 merged
-                and pl.scan_parquet(file).select(pl.col(WEIGHT).is_null().any()).collect().item()
+                and pl.scan_parquet(file, glob=False)
+                .select(pl.col(WEIGHT).is_null().any())
+                .collect()
+                .item()
             ):
                 raise engine.SumOverflow(_OVERFLOW)
 
@@ -137,7 +140,7 @@ class PolarsBackend(Backend):
         import polars as pl
 
         files = [f for p in parts for f in _files(p.path)]
-        return pl.scan_parquet(files).select(schema.names)
+        return pl.scan_parquet(files, glob=False).select(schema.names)
 
     def run(self, plan: str, schema: pa.Schema, a: pl.LazyFrame, b: pl.LazyFrame) -> pl.LazyFrame:
         from sverify_polars import engine
@@ -161,7 +164,7 @@ class PolarsBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         import polars as pl
 
-        lf = pl.scan_parquet(_files(path))
+        lf = pl.scan_parquet(_files(path), glob=False)
         if not weighted:
             return int(lf.select(pl.len()).collect().item()), None, None
         r = lf.select(pl.len(), pl.col(WEIGHT).min(), pl.col(WEIGHT).max()).collect().row(0)
@@ -185,9 +188,10 @@ class PolarsBackend(Backend):
     def copies(self, frame: pl.LazyFrame, names: Sequence[str]) -> pl.LazyFrame:
         import polars as pl
 
+        tag = fresh("__copy", [*names, WEIGHT])
         return (
-            frame.with_columns(pl.int_ranges(0, pl.col(WEIGHT)).alias("__copy"))
-            .explode("__copy")
+            frame.with_columns(pl.int_ranges(0, pl.col(WEIGHT)).alias(tag))
+            .explode(tag)
             .select(list(names))
         )
 
@@ -204,7 +208,11 @@ class PolarsBackend(Backend):
 
         names = keys.collect_schema().names()
         types = [schema.field(c).type for c in columns]
-        lk = [f"__k{i}" for i in range(len(columns))]
+        taken = set(schema.names)
+        lk: list[str] = []
+        for i in range(len(columns)):
+            lk.append(fresh(f"__k{i}", taken))
+            taken.add(lk[-1])
         marked = left.with_columns(
             [_key(pl.col(c), t).alias(k) for c, t, k in zip(columns, types, lk, strict=True)]
         )
@@ -233,11 +241,12 @@ class PolarsBackend(Backend):
 
         # Polars groups NULLs together and every NaN as one; `_key` makes `-0.0` `0.0`.
         keys = [_key(pl.col(c), schema.field(c).type) for c in cols]
+        count = fresh("__n", cols)
         with self.sized():
             n = (
                 frame.group_by(keys)
-                .agg(pl.len().alias("__n"))
-                .select((pl.col("__n") - 1).sum())
+                .agg(pl.len().alias(count))
+                .select((pl.col(count) - 1).sum())
                 .collect()
                 .item()
             )
