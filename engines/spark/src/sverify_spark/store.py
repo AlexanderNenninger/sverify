@@ -151,16 +151,19 @@ class SparkBackend(Backend):
         return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(*schema.names)
 
     def run(self, plan: str, schema: pa.Schema, a: Any, b: Any) -> Any:
-        from sverify.engines.plan import engine_plan, rename_tables
+        from sverify.engines.plan import engine_plan
         from sverify_spark import engine
 
-        names = {MERGE_A: "__sverify_a", MERGE_B: "__sverify_b"}
         # The checker's engine plan, with the shims Spark's writer relies on
         # (`Rel.aggShims`), as every other route to the writer takes (#2902).
         p = json.loads(engine_plan(plan, "spark"))
-        rename_tables(p, names)
-        tables = {names[MERGE_A]: Lazy(a, schema, self), names[MERGE_B]: Lazy(b, schema, self)}
-        return engine.run_df(p, tables, self.spark).toDF(*schema.names)
+        tables = {MERGE_A: Lazy(a, schema, self), MERGE_B: Lazy(b, schema, self)}
+        # Not `run_df`: a merge's guards raise whatever `spark.sql.ansi.enabled`
+        # says, so the store's session is not checked.
+        df = engine._start(
+            p, tables, self.spark, deterministic=False, finite=True, issue_free=False
+        )
+        return df.toDF(*schema.names)
 
     def arrow(self, frame: Any, schema: pa.Schema, *, merged: bool = False) -> pa.Table:
         return frame.toArrow().select(schema.names).cast(schema)
