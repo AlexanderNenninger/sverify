@@ -1180,7 +1180,8 @@ class Postcondition:
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
     neighbours, and the proof covers one". The verdict covers every result the
-    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    portable semantics allows (`verdict_proved_sound`), and this proof covers the
+    orders only, so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
