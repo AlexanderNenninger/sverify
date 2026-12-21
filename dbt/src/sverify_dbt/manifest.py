@@ -147,13 +147,32 @@ class Test:
     None for a test built by hand, taken to run the macro its `kind` names."""
     fqn: list[str] = field(default_factory=list)
     """Its package, directories and name, as dbt's `fqn` selector reads them."""
+    limit: Any = None
+    """The test's `limit` config: dbt keeps that many failing rows, so `0`
+    leaves none to fail it."""
+    column_is_expression: bool = False
+    """`column` is SQL text (`lower(name)`), not a column name: dbt writes it
+    into the test's query as it is, quoted only with `quote: true`."""
+    parent: str | None = None
+    """The unique id of the relation a `relationships` test or a foreign key
+    names as its parent (`to`, `pk_table_name`), where that is a `ref` or
+    `source` of a relation the test depends on."""
+
+    @property
+    def parent_argument(self) -> Any:
+        """The parent argument as written (`ref('p')`), None where the test
+        names none: dbt_constraints' `pk_table_name` first, as its macro does,
+        then `to`."""
+        return self.kwargs.get("pk_table_name") or self.kwargs.get("to")
 
     @property
     def blocks(self) -> bool:
         """`dbt build` skips everything downstream when the test fails: it
-        has severity error and fails on any failing row."""
+        has severity error and fails on any failing row, which `limit: 0`
+        keeps it from seeing."""
         return (
             self.severity.lower() == "error"
+            and (self.limit is None or (isinstance(self.limit, int) and self.limit > 0))
             and _norm(self.error_if) == "!=0"
             and _norm(self.fail_calc) == "count(*)"
         )
@@ -414,6 +433,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
         depends = list((n.get("depends_on") or {}).get("nodes") or [])
         macros = (n.get("depends_on") or {}).get("macros") or []
         suffix = f".test_{meta_.get('name')}"
+        raw_column = kwargs.get("column_name") or n.get("column_name")
         tests[uid] = Test(
             unique_id=uid,
             name=n["name"],
@@ -421,7 +441,12 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             kwargs=kwargs,
             fqn=list(n.get("fqn") or [n["name"]]),
             on=_tested(n, kwargs, depends, relations),
-            column=_unquoted(n.get("column_name") or kwargs.get("column_name")),
+            # dbt's query reads the `column_name` argument; a YAML `column` and an
+            # `arguments: {column_name: …}` can differ.
+            column=_unquoted(raw_column),
+            column_is_expression=_is_expression(raw_column),
+            limit=config.get("limit"),
+            parent=_parent(kwargs, depends, relations),
             depends_on=depends,
             severity=config.get("severity") or "error",
             where=config.get("where"),
@@ -462,7 +487,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
 
 
 def resolve(text: str, among: list[str], relations: dict[str, Relation]) -> str | None:
-    """The relation `ref('x')` or `source('s', 't')` names, among `among`."""
+    """The relation `ref('x')` or `source('s', 't')` names, among `among`; None where
+    several carry that name and nothing tells them apart (two packages, a versioned model)."""
     m = re.search(r"source\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]\s*\)", text)
     if m:
         for uid in among:
@@ -489,6 +515,16 @@ def resolve(text: str, among: list[str], relations: dict[str, Relation]) -> str 
         ]
         # Several relations of that name and nothing to tell them apart: not this one.
         return found[0] if len(found) == 1 else None
+    return None
+
+
+def _parent(kwargs: dict[str, Any], depends: list[str], rels: dict[str, Relation]) -> str | None:
+    """The relation a test's parent argument (`to`, `pk_table_name`) names:
+    `ref(...)` or `source(...)` alone, not a literal table name or an
+    expression that merely contains one."""
+    text = kwargs.get("pk_table_name") or kwargs.get("to")
+    if isinstance(text, str) and re.fullmatch(r"\s*(?:ref|source)\(.*\)\s*", text, re.S):
+        return resolve(text, depends, rels)
     return None
 
 
@@ -524,6 +560,15 @@ def _catalog(path: Path) -> dict[str, dict[str, str]]:
         cols = sorted((entry.get("columns") or {}).values(), key=lambda c: c.get("index", 0))
         out[uid] = {c["name"]: c["type"] for c in cols}
     return out
+
+
+def _is_expression(raw: Any) -> bool:
+    """`raw`, a test's `column_name` argument, is neither a plain identifier
+    nor a quoted name: dbt writes it into the SQL as it is."""
+    return isinstance(raw, str) and not (
+        re.fullmatch(r"[A-Za-z_]\w*", raw)
+        or (len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in '"`')
+    )
 
 
 def _unquoted(name: Any) -> Any:
