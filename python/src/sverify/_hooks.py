@@ -73,29 +73,33 @@ PLANNED: ContextVar[Callable[[], None] | None] = ContextVar("sverify_planned", d
 @contextmanager
 def collecting() -> Iterator[list[Collected]]:
     """Record the proofs of contracted transforms in the list it yields."""
-    global _OPEN
     out: list[Collected] = []
     token = COLLECTING.set(out)
-    with _OPEN_LOCK:
-        _OPEN += 1
+    before = frozenset(threading.enumerate())
+    _OPEN.append(before)
     try:
         yield out
     finally:
-        with _OPEN_LOCK:
-            _OPEN -= 1
+        _OPEN.remove(before)
         COLLECTING.reset(token)
 
 
-#: How many `collecting` blocks are open in the process. `COLLECTING` is a
-#: context variable, which a worker thread does not inherit, so a `refresh`
-#: from one is refused by this count (#4502).
-_OPEN = 0
-_OPEN_LOCK = threading.Lock()
+#: For each open `collecting` block, the threads alive when it opened.
+_OPEN: list[frozenset[threading.Thread]] = []
 
 
 def is_collecting() -> bool:
-    """Whether a `collecting` block is open, in any thread."""
-    return _OPEN > 0
+    """Whether `refresh` is running for a file a `collecting` block imports:
+    in the block's own context, or in a thread started while a block is open.
+
+    A new thread does not inherit context variables, so the second test is
+    what refuses a `refresh` the file starts in a thread of its own (#4502).
+    It also refuses one in an unrelated thread started during the block;
+    threads that were already running are left alone."""
+    if COLLECTING.get() is not None:
+        return True
+    thread = threading.current_thread()
+    return any(thread not in before for before in tuple(_OPEN))
 
 
 @contextmanager

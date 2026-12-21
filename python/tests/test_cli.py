@@ -1130,6 +1130,30 @@ def test_collecting_is_seen_from_a_worker_thread():
     assert seen == [True] and not is_collecting()
 
 
+def test_a_thread_already_running_refreshes_while_another_thread_checks():
+    """A check in one thread does not refuse another thread's refresh (#4502)."""
+    import threading
+
+    from sverify._hooks import collecting, is_collecting
+
+    opened, asked = threading.Event(), threading.Event()
+    seen: list[bool] = []
+
+    def other() -> None:
+        opened.wait(10)
+        seen.append(is_collecting())
+        asked.set()
+
+    thread = threading.Thread(target=other)
+    thread.start()
+    with collecting():
+        assert is_collecting()
+        opened.set()
+        assert asked.wait(10)
+    thread.join()
+    assert seen == [False]
+
+
 def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, capsys):
     body = """
     @sv.transform(

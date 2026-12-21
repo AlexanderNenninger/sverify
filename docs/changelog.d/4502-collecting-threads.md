@@ -1,0 +1,1 @@
+- A check in one thread no longer refuses a `refresh` in a thread that was already running; the refusal covers the checked file's own thread and the threads started while it is checked (#4502).
