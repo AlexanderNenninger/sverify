@@ -336,6 +336,7 @@ reference:
       - engines.parts.PartsState
       - engines.parts.Part
       - engines.parts.Lazy
+      - engines.parts.part_glob
       - profiles.WEIGHT
       - profiles.fresh
       - profiles.MERGE_A
