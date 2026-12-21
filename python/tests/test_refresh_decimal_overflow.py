@@ -214,3 +214,43 @@ def test_a_decimal_sum_at_scale_7_keeps_its_product_at_the_state_type(engine):
     source["t"] = seven([Decimal("0.1234567"), tiny, tiny])
     node.refresh(engine=engine)
     assert node._stage.view.rows() == [(1, Decimal("0.1234569"))]
+
+
+EIGHTEEN = Decimal(10) ** 16 - 1
+"""The largest DECIMAL(18, 2), in whole units."""
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x.between(-EIGHTEEN, EIGHTEEN)]})
+def sums18(samples):
+    return samples.group_by("g").aggregate(s=samples.x.sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_state_written_before_resumes(engine, tmp_path, monkeypatch):
+    """C3, Y3: a store whose decimal sum was kept at the state's type by the
+    plans before this change resumes under the new plans, and is not
+    computed again; the next refresh equals a recompute."""
+    from sverify import _linear
+    from sverify.io import Changes, DeltaSink, StaticSource
+
+    out = str(tmp_path / "sums")
+    rows = _decs([Decimal(5), Decimal(7)], 18).cast(
+        pa.schema([("g", pa.int64()), ("x", pa.decimal128(18, 2))])
+    )
+    src = StaticSource(rows, name="samples")
+    real = _linear.decides
+    with monkeypatch.context() as m:
+        # The plans before ruling 489: a decimal sum is not decided.
+        m.setattr(
+            _linear, "decides", lambda x: real(x) and x.kind == "sum" and not x.state.is_decimal()
+        )
+        sums18(src).write(DeltaSink(out)).refresh(engine=engine)
+    later = StaticSource(rows, name="samples", version=src.version)
+    again = sums18(later).write(DeltaSink(out))
+    (entry,) = again.refresh(engine=engine).nodes
+    assert entry.started is not None and entry.started.startswith("resumed from"), entry.started
+    assert again._stage.view.assumed == []
+    more = pa.table({"g": [1], "x": pa.array([Decimal("2.50")], pa.decimal128(18, 2))})
+    later.apply(Changes(inserts=more))
+    again.refresh(engine=engine)
+    assert again._stage.view.rows() == [(1, Decimal("14.50"))]
