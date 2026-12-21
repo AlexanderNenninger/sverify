@@ -377,6 +377,9 @@ def test_report_reads(version: str, case: str) -> None:
         }
     doc = _portable(_as_format_6(_as_format_5(_as_format_4(doc))))
     assert set(doc) <= set(now), f"keys of {version}/{case} dropped: {set(doc) - set(now)}"
+    if "checker" in doc:
+        # A report written before #4961 does not say which version verified it.
+        doc["checker"] = {"sverify": None, **doc["checker"]}
     skip = {"sverify", "format", "verdict", "summary"}
     assert {k: v for k, v in now.items() if k in doc and k not in skip} == {
         k: v for k, v in doc.items() if k not in skip
@@ -536,10 +539,12 @@ def test_report_only_gains_keys() -> None:
 
 
 def test_report_of_format_1_refused() -> None:
-    """Format 1 of the report was on main before 1.0, in no release: a
-    reader says to write it again."""
-    with pytest.raises(ValueError, match="no release wrote"):
+    """sverify 0.7.0 and 0.7.1 wrote format 1 (#4963), which no reader of
+    today reads: the refusal names the release and says to verify again."""
+    with pytest.raises(ValueError, match="format 1, which sverify 0.7 wrote .* verify the plan"):
         sv.Report.from_json({"format": 1})
+    with pytest.raises(ValueError, match="format 0, which no release wrote"):
+        sv.Report.from_json({"format": 0})
 
 
 # -- the quarantine table and the refresh report (#184) ----------------------------

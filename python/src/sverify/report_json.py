@@ -32,8 +32,7 @@ if TYPE_CHECKING:
     from sverify.routes import Route
 
 #: The version of the report's JSON format (`format` in the document).
-#: Format 1 was on main between #788 and the 1.0 renames, in no release:
-#: `from_json` refuses it.
+#: Format 1 is what sverify 0.7 wrote: `from_json` refuses it.
 FORMAT = 6
 #: The oldest format `from_json` reads. Format 3 gave `verdict` the `Verdict`'s
 #: value and moved the first line of `str(report)` to `summary`; a report of
@@ -599,7 +598,10 @@ def to_json(report: Report) -> Json:
         "engines": report._engines,
         "sorted": report._sorted,
         "sequence_determined": report._sequence_determined,
-        "checker": {"generated_proofs": None, **report._checker},
+        # `sverify` is the version that verified the plan, which writing the
+        # report again keeps; null where the report read back did not say
+        # (#4961). The top-level `sverify` is the version that wrote it.
+        "checker": {"sverify": None, "generated_proofs": None, **report._checker},
         "depends": report._depends,
         # What a run checks on the data (#1863): a report read back prints the
         # same checks. `asof_max_pairs` is a key of the format that holds
@@ -631,9 +633,10 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
             f"format {FORMAT}: upgrade sverify"
         )
     if fmt < OLDEST:
+        wrote = "sverify 0.7 wrote" if fmt == 1 else "no release wrote"
         raise ValueError(
-            f"the report's JSON has format {fmt}, which no release wrote: write it again "
-            f"with this version of sverify (format {FORMAT})"
+            f"the report's JSON has format {fmt}, which {wrote} and this version does not "
+            f"read: verify the plan again with this version of sverify (format {FORMAT})"
         )
     inferred: dict[str, list[Any]] = {}
     for t, cs in (d.get("inferred") or {}).items():

@@ -89,13 +89,20 @@ The OpenLineage facet `sverify_contract` follows the same names: its format
 2 says `lenses` where format 1 said `equivalence`, and its format 3 says a
 route's `taken` where format 2 said `kind`.
 
-The report's JSON of format 1 was in no release, and `Report.from_json`
-refuses it. Format 3 replaced the key `proved` with `verdict`. The key
+The report's JSON of format 1 is what sverify 0.7 wrote, and
+`Report.from_json` refuses it: verify the plan again to get a report of
+today's format. Format 3 replaced the key `proved` with `verdict`. The key
 `verdict` holds `proved`, `proved_with_checks` or `unproved`. In format 2
 the key held the report's first line, which `summary` holds now. The JSON
 key `proved` stays until 2.0, derived from `verdict`. The Python attribute
 `Report.proved` is gone
 ([Upgrading](upgrading.md#reportverdict-replaces-reportproved)).
+
+A report's top-level `sverify` names the version that wrote it, and
+`checker.sverify` the version that verified the plan. Writing a report
+again keeps `checker.sverify`; a report written before 0.11 and written
+again since holds `null` there, since the version that verified it is
+unknown ([#4961](https://github.com/AlexanderNenninger/sverify/issues/4961)).
 
 `Report.from_json` reads format 2 as well. In format 2, a report's
 postconditions, issues and assumptions take the shape of a SARIF 2.1.0
