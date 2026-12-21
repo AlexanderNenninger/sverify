@@ -462,3 +462,31 @@ def test_a_sum_past_38_digits_stops(engine, monkeypatch):
         "spark": "raised ArithmeticException: [ARITHMETIC_OVERFLOW] Overflow in sum of decimals",
     }
     assert how.startswith(expected[engine]), how
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_state_written_at_38_digits_resumes(engine, tmp_path, monkeypatch):
+    """Reviewer B on #4760: a store whose decimal sum state was written at
+    DECIMAL(38, s), wider than its state's type now, resumes without a
+    recompute, and the next refresh equals a recompute."""
+    from types import SimpleNamespace
+
+    from sverify import _decimals, _linear
+    from sverify.io import Changes, DeltaSink, StaticSource
+
+    out = str(tmp_path / "sums")
+    rows = _decs([Decimal(5), Decimal(7)], 18)
+    src = StaticSource(rows, name="samples")
+    with monkeypatch.context() as m:
+        wide = SimpleNamespace(
+            sum_digits=lambda a: _decimals.capped(38, a[1]), avg_digits=_decimals.avg_digits
+        )
+        m.setattr(_linear, "_decimals", wide)
+        sums18(src).write(DeltaSink(out)).refresh(engine=engine)
+    later = StaticSource(rows, name="samples", version=src.version)
+    again = sums18(later).write(DeltaSink(out))
+    (entry,) = again.refresh(engine=engine).nodes
+    assert entry.started is not None and entry.started.startswith("resumed from"), entry.started
+    later.apply(Changes(inserts=_decs([Decimal(3)], 18)))
+    again.refresh(engine=engine)
+    assert again._stage.view.rows() == [(1, Decimal(15))]
