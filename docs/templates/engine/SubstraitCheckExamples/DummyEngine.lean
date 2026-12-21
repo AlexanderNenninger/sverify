@@ -63,6 +63,17 @@ def dummy : EngineEntry :=
 #guard_msgs in
 #check_engine_profiles [{ dummy with shims := [] }]
 
+-- A rerun claim of the reruns table fails the build when the theorem it
+-- cites is missing, or when it is tested and names no issue (#4277).
+/-- error: dummy's reruns table at date_range: no theorem NoSuchTheorem -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with
+  reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "NoSuchTheorem" [])] }]
+/-- error: dummy: a tested or probed row names no issue tracking its proof -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with
+  reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .tested ["fact-1"] none)] }]
+
 def entries : List EngineEntry := builtinEntries ++ [dummy]
 def engines : List EngineProfile := entries.map (·.rows)
 

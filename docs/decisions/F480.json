@@ -1,0 +1,20 @@
+{
+  "id": "F480",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4629: a window over ties is a row choice, refused as an unordered LIMIT or a pick is in a run that checks assumed issues on a runner with open rows, when a row-choosing read (a filter's, join's or semi's condition, a group key, a distinct over the column, a set operation other than `UNION ALL`) between the window and an assumed site reads a column that depends on its ties; the message names an order key declared unique or one that makes the order total, another engine, or `on_inferred=\"warn\"`, and for an as-of match `(by, on)` declared unique on both sides. On a runner that numbers its rows, a run that checks assumed issues keeps the numbering whenever the assumed check's plan holds any choice, a value-only window included. A determined report stays credited by the gate on `self.deterministic`, and the limit for two or more assumed sites with open choices is decided in the checker with ruling 482's slice 5.",
+  "issues": [
+    4629,
+    4675
+  ],
+  "prs": [
+    4666
+  ],
+  "amends": [
+    "F463"
+  ],
+  "source": "fable-ruling-480-4629-window-ties-row-choice.md",
+  "note": "Asked by the Lean-findings session from Codex's second review of #4378 (F36), with F34 answered too. It corrects ruling 463's amendment A, whose premise that a window over ties changes only values fails when an operator above it chooses rows from its value; A3's warning stands for a value-only window. `open_choices` gains its own word for the choice, a read the walk can't decide counts as row-choosing, and no Lean statement changes. Conditions: tests on Spark and DuckDB, a census before the label, `queue-alone` with a recheck against main. Amended 2026-12-19 (amendment A): `reproducible=` is no way out, since an open LIMIT or a window over ties fails its determinism check, by the session's report; this also corrects ruling 463's X2, X4 and A3. Relayed by the coordinator the same day, the maintainer answers ruling 463's A5: a value-only window is warned about, and this ruling's refusal stands. Amended 2026-12-19 (amendment B): the gate stays on `self.deterministic` with the argument in a comment; on a runner with open rows a determined report is credited only where at most one assumed site has an open choice, and ruling 482's T7 gets two legs of eligibility. The session's census: 296 reports, 6 with assumed choices, none newly refused. Amended 2026-12-20 (amendment C): the session took E3's second branch, so the two-site rule lands with ruling 482's slice 5, whose acceptance gains a fail-first test or the statement that no such report exists; `docs/trusted-base.md` states the limit. Note 2026-12-20: the Spark as-of test meets this refusal, which is the rule working as meant; the census judged it on all 296 reports without an engine and counted 0 newly refused. Amended 2026-12-20 (amendment D): on the session's DuckDB timings (13 to 15 percent on the assumed value-only shape, up to 3.48 times for `row_number` in a projection), the numbering stays for value-only windows too, in a PR of its own after #4666; Spark is unchanged and the table goes to the optimizer. Amended 2026-12-20 (amendment E): a unique right key does not credit an as-of match; the Spark test asserts this ruling's refusal, the tolerance refusal of ruling 424 G stays in the code, and crediting an as-of match is a follow-up with a design note first. Amended 2026-12-20 (amendment F): by the session's corrected cause, declaring `(by, on)` unique on both sides determines the report, so the message names it and the original test keeps its tolerance subject. Note 2026-12-20: done in #4666 by the session's account; the bounds way out fails on this shape and is dropped, and the analysis not bounding a SUM through an as-of join is a precision gap, an issue not for 1.0 by the advisor's recommendation."
+}

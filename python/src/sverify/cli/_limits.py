@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from sverify.cli._common import ExitCode
+from sverify.cli._common import ExitCode, UsageError
 
 #: The default time budget of every command, in seconds (#744).
 DEFAULT_TIMEOUT = 30.0
@@ -65,7 +65,7 @@ def memory_limit_from(arg: str | None) -> str | None:
     if limit is None:
         return None
     if not _SIZE.fullmatch(limit):
-        raise ValueError(f"memory limit {limit!r}: give a size such as 512MB or 2GB")
+        raise UsageError(f"memory limit {limit!r}: give a size such as 512MB or 2GB")
     from sverify._hooks import set_memory_limit
 
     set_memory_limit(limit)
@@ -171,7 +171,9 @@ def budget(
 
     The time budget is `timeout`, else `SVERIFY_TIMEOUT`, else
     `default_timeout`; 0 turns it off. Past it the block stops, and a process
-    that does not stop in time is ended after `on_hard_stop` runs. The memory
+    that does not stop in time is ended after `on_hard_stop` runs. Off the
+    main thread the block runs with no time budget, and no error says so:
+    the budget needs a signal, which only the main thread receives. The memory
     limit is not part of it: set `SVERIFY_MEMORY_LIMIT` (DuckDB's
     `memory_limit`, such as `"2GB"`) before the block's first DuckDB open.
 

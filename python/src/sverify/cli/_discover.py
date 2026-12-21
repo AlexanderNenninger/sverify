@@ -3,6 +3,7 @@ collect the proof of every contracted transform it applies (#744)."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import sys
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Literal
 
 from sverify._hooks import Collected, collecting
 from sverify.cli._common import UsageError
+from sverify.cli._limits import BudgetExceeded
 
 if TYPE_CHECKING:
     from sverify import ContractedTransform, Node, Report
@@ -121,7 +123,10 @@ class Discovery:
         # report: one entry.
         seen: set[tuple[int, int]] = set()
         self.checked = []
+        stopped = self.error is not None and not isinstance(self.error, BudgetExceeded)
         for c in self._collected:
+            if c.report is None and stopped:  # the transform raised: its error is the file's
+                continue
             if c.report is not None:
                 key = (id(c.transform), id(c.report))
                 if key in seen:
@@ -138,9 +143,10 @@ class Discovery:
         ]
 
 
-def load(path: str | Path, out: Discovery | None = None) -> Discovery:
+def load(path: str | Path, out: Discovery | None = None, *, quiet: bool = False) -> Discovery:
     """Import the file at `path` within `collecting`, into `out` (which
-    holds what was collected so far, should the import be stopped)."""
+    holds what was collected so far, should the import be stopped). With
+    `quiet`, what the file prints goes to stderr: stdout is a document."""
     path = Path(path)
     out = out if out is not None else Discovery(path)
     if not path.is_file():
@@ -162,7 +168,8 @@ def load(path: str | Path, out: Discovery | None = None) -> Discovery:
         with collecting() as collected:
             out._collected = collected
             try:
-                spec.loader.exec_module(module)
+                with contextlib.redirect_stdout(sys.stderr) if quiet else contextlib.nullcontext():
+                    spec.loader.exec_module(module)
                 out.module = module
             except Exception as e:  # noqa: BLE001 - reported, with what was found before it
                 out.error = e

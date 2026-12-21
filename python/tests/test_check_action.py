@@ -73,3 +73,73 @@ def test_the_summary_counts_the_proved_selector_only(tmp_path):
         encoding="utf-8",
     )
     assert proved(str(selectors)) == ["p.t1"]
+
+
+@needs_repo
+def test_the_action_counts_a_selector_only_where_this_check_wrote_it():
+    """A selectors file left by an earlier check is not summarised after a
+    check that stopped before writing one (#4270)."""
+    step = (ROOT / "distribution" / "github-action" / "action.yml").read_text()
+    checked = step.index('sverify-dbt check "$target"')
+    added = step.index('selectors+=("$target/selectors.yml")')
+    assert checked < added
+    assert '[ "$target/selectors.yml" -nt "$parts/dbt-$n.started" ]' in step[checked:added]
+
+
+@needs_repo
+def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path, monkeypatch):
+    """The check step's loop (Q60, Q61, Q62): `dbt` fails on one project, the next is
+    still checked and the logs merge, the exit is 8; each compile writes to a directory
+    of its own, with `--full-refresh`, and `sverify-dbt` reads that one."""
+    import os
+    import stat
+    import subprocess
+    import sys
+
+    yaml = pytest.importorskip("yaml")
+    steps = yaml.safe_load((ROOT / "distribution/github-action/action.yml").read_text())["runs"][
+        "steps"
+    ]
+    (run,) = (s["run"] for s in steps if s.get("id") == "check")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in {
+        "dbt": 'echo "dbt $*" >> "$CALLS"\ncase "$*" in *bad*) exit 1;; esac',
+        "sverify-dbt": 'echo "sverify-dbt $*" >> "$CALLS"\n'
+        'echo \'{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}\'',
+        "python": f'exec "{sys.executable}" "$@"',
+    }.items():
+        (bin_dir / name).write_text(f"#!/bin/bash\n{body}\n")
+        (bin_dir / name).chmod(stat.S_IRWXU)
+    for project in ("bad", "good"):
+        (tmp_path / project).mkdir()
+        (tmp_path / project / "dbt_project.yml").touch()
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "CALLS": str(tmp_path / "calls.log"),
+        "TARGETS": "bad good",
+        "TIMEOUT": "10",
+        "REQUIRE_PROVED": "false",
+        "SARIF_FILE": "out.sarif",
+        "PROFILES_DIR": "",
+        "SELECTORS": "false",
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", run],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    calls = (tmp_path / "calls.log").read_text().splitlines()
+    assert done.returncode == 8, done.stdout + done.stderr
+    assert "could not compile bad" in done.stdout
+    assert (tmp_path / "out.sarif").is_file()
+    (compile_good,) = (c for c in calls if " compile " in c and "good" in c)
+    (check_good,) = (c for c in calls if c.startswith("sverify-dbt check good"))
+    assert "--full-refresh" in compile_good
+    target = compile_good.split("--target-path ")[1].split()[0]
+    assert f"--target-path {target}" in check_good

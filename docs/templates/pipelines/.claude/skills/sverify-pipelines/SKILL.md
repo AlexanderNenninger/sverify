@@ -82,7 +82,8 @@ first = stored.refresh()  # checks preconditions, computes, writes the sink
 for p in first["big"].preconditions:
     print(p)
 # orders: unique(id) (checked on data)
-# orders: (_.amount >= 0) (source filter)
+# orders: (_.amount >= 0) (Delta constraint, trusted)
+# orders: (_.amount < 1000000000) (file stats @v1, trusted)
 ```
 
 The sink's table gets the proved guarantees as NOT NULL columns and CHECK

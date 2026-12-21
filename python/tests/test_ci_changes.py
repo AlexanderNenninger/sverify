@@ -46,7 +46,7 @@ _SETUP_CHANGE = (
 #: file for each outcome among the repository's files, and the Lean
 #: packages' configuration.
 SINGLE = [
-    (".claude/skills/add-function/SKILL.md", ""),
+    (".claude/skills/add-function/SKILL.md", "ledger"),
     (".github/ISSUE_TEMPLATE/audit.yml", "code polars spark"),
     (".github/actions/build-checker/action.yml", "code polars spark"),
     (
@@ -60,7 +60,7 @@ SINGLE = [
     ),
     (
         ".github/workflows/ci.yml",
-        " ".join(sorted([*_SETUP_CHANGE.split(), "floats"])),
+        " ".join(sorted([*_SETUP_CHANGE.split(), "floats", "proofs"])),
     ),
     (".pre-commit-hooks.yaml", "action code polars spark"),
     (".python-version", "code noduckdb polars python spark"),
@@ -83,7 +83,7 @@ SINGLE = [
         "code floats polars proofs spark",
     ),
     ("dbt/.gitignore", "code dbt dbtreplay"),
-    ("docs/comparison.md", ""),
+    ("docs/comparison.md", "ledger"),
     ("docs/decisions.md", "code"),
     ("docs/development.md", "code"),
     ("docs/how-to-dbt.md", "code dbt"),
@@ -115,6 +115,9 @@ SINGLE = [
         "code polars proofs spark",
     ),
     ("engines/polars/replay/README.md", "ledger polarsreplay"),
+    ("engines/polars/replay/expr__test_exprs.json", "ledger polarsreplay"),
+    ("engines/duckdb/replay/aggregate.json", "ledger replay"),
+    ("engines/duckdb/src/sverify_duckdb/declared.py", "code noduckdb polars python replay spark"),
     ("engines/polars/pyproject.toml", "code noduckdb polars python spark"),
     (
         "engines/polars/src/sverify_polars/__init__.py",
@@ -185,6 +188,12 @@ SINGLE = [
     ("python/tools/sverify_dev/polars_tests.py", "code polars polarsreplay spark"),
     ("python/tools/sverify_dev/probe_polars.py", "code polars"),
     ("python/tools/sverify_dev/slt.py", "code polars replay spark"),
+    ("python/tools/sverify_dev/lift.py", "code polars replay spark"),
+    ("python/tools/sverify_dev/_git.py", "code polars polarsreplay replay spark"),
+    ("catalogue/backend_semantics.py", "code notebooks"),
+    ("dbt/examples/shop/dbt_project.yml", "action code dbt dbtreplay"),
+    ("python/scripts/ci/dbt_replay_crashed.py", "code dbt dbtreplay"),
+    ("tests/contracts/int_division.json", "code polars proofs spark"),
     (
         "python/tools/sverify_dev/trusted_base.py",
         "code polars proofs spark",
@@ -208,6 +217,13 @@ def test_docs_and_ledgers_run_no_code(changes):
     out = changes.outputs("pull_request", "main", "feature", files)
     assert out["code"] == "false"
     assert out["ledger"] == "true"
+
+
+def test_a_docs_only_change_runs_the_ledger_job(changes):
+    """The tests that walk every docs page (links, retired phrases) are in the
+    `ledger` job, so a docs-only pull request or batch runs them (V37)."""
+    out = changes.outputs("pull_request", "main", "batch/1220-000000-1", ["docs/comparison.md"])
+    assert (out["code"], out["ledger"]) == ("false", "true")
 
 
 def test_a_page_a_test_reads_is_code(changes):
@@ -258,6 +274,24 @@ def test_the_lean_caches_key_on_the_lean_inputs(changes):
         text = (ROOT / ".github" / "actions" / name / "action.yml").read_text(encoding="utf-8")
         assert "changes.py --lean-hash" in text and "*.lean" not in text, name
     assert f"--lean-hash {action}" in (ROOT / action).read_text(encoding="utf-8")
+
+
+def test_lean_reads_only_lean_inputs(changes):
+    """A file a Lean source embeds is a Lean input: it keys the Lean caches and
+    starts `lean`, which a change to it can fail (#4360)."""
+    embedded = {
+        (lean.parent / m[1]).resolve().relative_to(ROOT).as_posix()
+        for lean in map(ROOT.joinpath, changes.lean_inputs())
+        if lean.suffix == ".lean"
+        for m in re.finditer(r'include_str\s+"([^"]+)"', lean.read_text(encoding="utf-8"))
+    }
+    assert embedded
+    assert all(changes.area_of(f, "lean") for f in embedded), embedded
+
+
+def test_a_release_branch_counts_as_main(changes):
+    out = changes.outputs("pull_request", "release/1.0", "feature", ["README.md"])
+    assert jobs(out) == jobs(changes.outputs("pull_request", "main", "batch/1", ["README.md"]))
 
 
 def test_a_merge_batch_runs_every_gate(changes):

@@ -54,11 +54,26 @@ def normalize(text: str, limit: int = 160) -> str:
     return text[:limit]
 
 
+#: What a stored case is now when the replay no longer gives it.
+GONE = "gone"
+#: An agreement whose engine round trip was refused (the DuckDB replay): the
+#: model's rows agree, the engine was never asked. Its own state, so one that
+#: used to run on the engine and is now refused is a lost agreement.
+ENGINE_REFUSED = "agree (engine refused)"
+#: The states of an agreement, best first.
+AGREEMENTS = ("agree", ENGINE_REFUSED)
+
+
 def fails(was: str | None, now: str) -> bool:
-    """The gate's rule: a new disagreement, or a case that agreed and no longer
-    does. Any other change only drifted, and the ledgers take it when next
-    written."""
-    return now == "disagree" or was == "agree"
+    """The gate's rule: a new disagreement, or an agreement that is lost: gone
+    (`GONE`), no longer an agreement, or one step down (`agree` to
+    `ENGINE_REFUSED`). Any other change only drifted, and the ledgers take it
+    when next written."""
+    if now == "disagree":
+        return True
+    return was in AGREEMENTS and (
+        now not in AGREEMENTS or AGREEMENTS.index(now) > AGREEMENTS.index(was)
+    )
 
 
 def changes[K: Hashable](
@@ -73,12 +88,18 @@ def changes[K: Hashable](
     """How the `fresh` ledgers (by area) differ from those stored in `ledgers`:
     what fails the gate and what only drifted. `entries` keys a ledger's
     results, `name` names one in a line, `field` holds its outcome, and
-    `finding` says why an entry fails whatever it was before."""
+    `finding` says why an entry fails whatever it was before. A stored entry
+    the fresh ledger lacks is `GONE`: a lost agreement fails."""
     failed, notes = [], []
     for area, led in fresh.items():
         path = ledgers / f"{area}.json"
         old = entries(json.loads(path.read_text())) if path.exists() else {}
-        for key, r in entries(led).items():
+        now_entries = entries(led)
+        for key in old.keys() - now_entries.keys():
+            was = old[key].get(field)
+            line = f"{name(area, key)}: {was} -> {GONE}"
+            (failed if fails(was, GONE) else notes).append(line)
+        for key, r in now_entries.items():
             was, now = old.get(key, {}).get(field), r[field]
             why = r.get("reason") or r.get("construct", "")
             line = f"{name(area, key)}: {was} -> {now} ({why})"
@@ -140,11 +161,19 @@ def run_pytest(
     runs: Iterable[tuple[list[str], str | None]], cwd: Path, env: Mapping[str, str], out: Path
 ) -> list[dict[str, Any]]:
     """Run each pytest command of `runs` (printing its note, if any, when it
-    ends) and read the records the plugin appended to `out`."""
+    ends) and read the records the plugin appended to `out`. Pytest's own
+    failures (exit 1) are the suite's business; any other exit (an interrupt,
+    an internal error, no tests, a signal) leaves records missing, so it ends
+    the replay."""
     for cmd, note in runs:
-        subprocess.run(
+        done = subprocess.run(
             cmd, cwd=cwd, env={**os.environ, **env}, check=False, stdout=subprocess.DEVNULL
         )
+        if done.returncode not in (0, 1):
+            raise SystemExit(
+                f"pytest exited {done.returncode}, so its records are partial: "
+                f"run `{' '.join(cmd)}` by hand to see why"
+            )
         if note:
             print(note, file=sys.stderr, flush=True)
     if not out.exists():
@@ -191,12 +220,25 @@ class Recorder(dict[str, Any]):
 
 def worst(replays: Sequence[Mapping[str, Any]], nothing: str) -> dict[str, Any]:
     """A test's outcome: its worst case's, or `skipped` with the first reason
-    of its skipped cases (`nothing` when it has none)."""
+    of its skipped cases (`nothing` when it has none). A case the harness
+    itself failed on (a skip whose reason starts `harness:`) holds an
+    otherwise agreeing test back, as the case went unchecked; between equal
+    cases, one a triage has not explained is worse than one it has."""
     decided = [r for r in replays if r["outcome"] != "skipped"]
+    broken = next(
+        (
+            r
+            for r in replays
+            if r["outcome"] == "skipped" and r.get("reason", "").startswith("harness:")
+        ),
+        None,
+    )
+    if broken is not None and all(r["outcome"] == "agree" for r in decided):
+        return dict(broken)
     if not decided:
         reasons = sorted({r.get("reason", "") for r in replays})
         return {"outcome": "skipped", "reason": reasons[0] if reasons else nothing}
-    return dict(min(decided, key=lambda r: RANK[r["outcome"]]))
+    return dict(min(decided, key=lambda r: (RANK[r["outcome"]], "triaged" in r)))
 
 
 def by_module(
@@ -248,6 +290,9 @@ class Suite:
         ap.add_argument("--save", type=Path, help="append the replay's records (JSONL) here")
         ap.add_argument("--load", type=Path, help="read the records a --save wrote, not replaying")
         args = ap.parse_args(argv)
+        if args.save:
+            # The child runs elsewhere, so it must not read this path relative.
+            args.save = args.save.resolve()
         if args.summary or getattr(args, "write_summary", False):
             led = self.stored()
             if getattr(args, "write_summary", False) and self.write_summary is not None:

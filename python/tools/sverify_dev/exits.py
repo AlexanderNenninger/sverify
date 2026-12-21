@@ -37,7 +37,7 @@ BASELINE = Path(__file__).resolve().parents[2] / "tests" / "exits_baseline.json"
 #: The classes every refusal derives from, by name, and the helpers that build one.
 _ROOTS = {"SverifyError", "UnsupportedError", "Unsupported", "Refused", "ProducerRefused"}
 #: Data that breaks a condition, not a refusal of sverify's input.
-_DATA = {"PreconditionError", "PostconditionError"}
+_DATA = {"PreconditionError", "PostconditionError", "CheckFired"}
 _HELPER = re.compile(r"refus|unsupported", re.I)
 #: Classes whose message always ends with an action (`SqlUnsupported` adds a
 #: rewrite, or "write this step in Ibis").

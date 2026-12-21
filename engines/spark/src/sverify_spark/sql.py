@@ -40,7 +40,8 @@ import collections
 import functools
 import itertools
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 import ibis.expr.datatypes as dt
@@ -53,6 +54,7 @@ from sverify.plan_json import decimal_dtype as _decimal
 from sverify.profiles import DECIMAL_MOD_38
 from sverify.sql_lift import (
     IS_PREDICATES,
+    OVER,
     E,
     Lifted,
     Profile,
@@ -63,9 +65,12 @@ from sverify.sql_lift import (
     _overflow,
     fn,
     generated_elementary,
+    input_names,
     lift,
     literal,
+    parse_schemas,
     read_once,
+    transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
 
@@ -186,6 +191,51 @@ RULES: Mapping[str, str] = {
     "Avg": "spark-avg-double",
     "Min": "spark-nan-order",
     "Max": "spark-nan-order",
+    # Windows (ruling 481 G1): the frame, the default one and peers
+    # (spark-window-values); `IGNORE NULLS` as the shared rule reads it, of
+    # `first_value` and `last_value`. What Spark rejects at analysis is refused
+    # (`_check_windows`), and an aggregate over a window is read only as
+    # `WINDOW_AGGREGATES` lists it.
+    "Window": "spark-window-values",
+    "WindowSpec": "spark-window-values",
+    "IgnoreNulls": "spark-window-values",
+    **dict.fromkeys(("Lag", "Lead", "NthValue", "FirstValue", "LastValue"), "spark-window-values"),
+    # The ranking functions; past 2^31 - 1 rows in a partition Spark raises where
+    # they have a value (spark-rank-row-counter), and it types the INT ones
+    # (`INT_RANKS`) INT
+    **dict.fromkeys(
+        ("RowNumber", "Rank", "DenseRank", "Ntile", "PercentRank", "CumeDist"), "spark-rank"
+    ),
+}
+
+#: The ranking functions Spark types INT (spark-rank), read as the shared
+#: function under a `CAST` to INT (ruling 481 amendment F): the checker proves
+#: the cast under a row bound of at most 2^31 - 1 on the input (#4676).
+INT_RANKS = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Ntile)
+
+#: The functions read over a window that are not aggregates: Spark rejects the
+#: ranking ones, `lag` and `lead` without an ORDER BY or with a frame of their
+#: own (spark-window-analysis).
+ORDERED_WINDOW_FUNCTIONS = (*INT_RANKS, sge.PercentRank, sge.CumeDist, sge.Lag, sge.Lead)
+WINDOW_FUNCTIONS = (*ORDERED_WINDOW_FUNCTIONS, sge.NthValue, sge.FirstValue, sge.LastValue)
+
+
+def _any(t: Any) -> bool:
+    return True
+
+
+#: The aggregates read over a window (ruling 481 G2, N3), by class: the window
+#: fact that states its value over a frame, and the argument types it is read
+#: at. `sum` and `avg` of doubles only (K3a): of an integer or a decimal Spark
+#: sums into an accumulator whose partial sums raise by the frame's order
+#: (spark-sum-int, spark-sum-decimal). `_check_windows` refuses any other
+#: function over a window, and `values` an aggregate this does not read.
+WINDOW_AGGREGATES: Mapping[str, tuple[str, Callable[[Any], bool]]] = {
+    "Count": ("spark-window-values", _any),
+    "Min": ("spark-window-values", _any),
+    "Max": ("spark-window-values", _any),
+    "Sum": ("spark-window-agg", lambda t: t.is_float64()),
+    "Avg": ("spark-window-agg", lambda t: t.is_float64()),
 }
 
 #: The node classes with no meaning of their own: names, aliases, the clauses
@@ -240,6 +290,115 @@ def _count_of_nothing(tree: Any) -> Any:
     return tree
 
 
+def _rejects(why: str, fix: str, construct: str = "WINDOW") -> SqlUnsupported:
+    """A refusal of what Spark rejects when it analyses the query
+    (spark-window-analysis)."""
+    message = f"Spark rejects the query: {why}; {fix}"
+    return SqlUnsupported(message, issue=ISSUE, construct=construct)
+
+
+def _offset(value: Any, side: Any) -> int | None:
+    """A frame bound's literal offset, signed (PRECEDING below 0), or None for
+    UNBOUNDED, CURRENT ROW or anything else."""
+    if not (isinstance(value, sge.Literal) and not value.is_string):
+        return None
+    n = int(value.this) if value.this.lstrip("-").isdigit() else None
+    if n is None:
+        return None
+    return -n if str(side).upper() == "PRECEDING" else n
+
+
+def _check_windows(tree: Any) -> Any:
+    """Refuse the window queries Spark rejects at analysis, where the shared
+    rule builds a plan (spark-window-analysis, ruling 481 L4 and N6), a
+    function over a window the lift does not read on Spark (`WINDOW_AGGREGATES`,
+    G2), and a RANGE frame with an offset (S1). Read the ranking functions
+    Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
+    raises where Spark's counter does, past 2^31 - 1 rows."""
+    ints: dict[int, sge.Window] = {}
+    for select in tree.find_all(sge.Select):
+        named = {d.this.name: d for d in select.args.get("windows") or []}
+        wins = [w for w in select.find_all(sge.Window) if w.arg_key != "windows"]
+        order = select.args.get("order")
+        if wins and select.args.get("group") and order is not None:
+            for agg in order.find_all(sge.AggFunc):
+                if agg.find_ancestor(sge.Window) is None:
+                    raise _rejects(
+                        f"{agg.sql(dialect='spark')} in the ORDER BY of a GROUP BY query with a "
+                        "window function",
+                        "give the aggregate an alias in the SELECT and order by the alias",
+                        construct="ORDER BY",
+                    )
+        for w in wins:
+            f = w.this
+            while isinstance(f, sge.IgnoreNulls | sge.RespectNulls | sge.Filter):
+                f = f.this
+            name = f.sql(dialect="spark")
+            if not isinstance(f, WINDOW_FUNCTIONS) and type(f).__name__ not in WINDOW_AGGREGATES:
+                raise SqlUnsupported(
+                    f"{name} over a window is not read in Spark SQL yet; compute it in Ibis",
+                    issue=ISSUE,
+                    construct="WINDOW",
+                )
+            spec = w.args.get("spec")
+            if (ref := w.args.get("alias")) is not None and ref.name not in named:
+                raise _rejects(
+                    f"the window {ref.name} is not defined",
+                    "define it in the query's WINDOW clause, or write OVER (…)",
+                )
+            if w.args.get("alias") is not None and (
+                w.args.get("partition_by") or w.args.get("order") or spec
+            ):
+                raise _rejects(
+                    f"OVER ({w.args['alias'].name} …) adds to a named window",
+                    "write the whole window in its WINDOW clause or its OVER (…)",
+                )
+            full = w
+            seen = set()
+            while (base := full.args.get("alias")) is not None and base.name not in seen:
+                seen.add(base.name)
+                full = named.get(base.name, full)
+                if full is w or full.args.get("alias") is None:
+                    break
+            if isinstance(f, ORDERED_WINDOW_FUNCTIONS):
+                if full.args.get("order") is None:
+                    raise _rejects(
+                        f"{name} needs an ORDER BY in its window", "add one to the OVER (…)"
+                    )
+                if full.args.get("spec") is not None:
+                    raise _rejects(
+                        f"{name} takes no window frame", "remove the ROWS or RANGE frame"
+                    )
+            if isinstance(f, INT_RANKS):
+                ints[id(w)] = w
+            spec = full.args.get("spec")
+            if spec is None:
+                continue
+            lo = _offset(spec.args.get("start"), spec.args.get("start_side"))
+            hi = _offset(spec.args.get("end"), spec.args.get("end_side"))
+            if lo is not None and hi is not None and lo > hi:
+                raise _rejects(
+                    "the frame's lower bound lies after its upper bound",
+                    "swap the two bounds",
+                    construct="WINDOW FRAME",
+                )
+            kind = str(spec.args.get("kind") or "").upper()
+            offsets = [spec.args.get("start"), spec.args.get("end")]
+            if kind == "RANGE" and any(isinstance(b, sge.Expression) for b in offsets):
+                raise SqlUnsupported(
+                    "a RANGE frame with an offset is not read in Spark SQL yet; use a ROWS "
+                    "frame, or UNBOUNDED and CURRENT ROW bounds",
+                    issue=ISSUE,
+                    construct="WINDOW FRAME",
+                )
+    for w in ints.values():
+        # Wrapped in place, not copied, so a rank inside another window keeps its cast.
+        cast = sge.Cast(to=sge.DataType.build("INT"))
+        w.replace(cast)
+        cast.set("this", w)
+    return tree
+
+
 def _lazy_coalesce(tree: Any) -> Any:
     """Read `COALESCE(a, b, c)` as `CASE WHEN a IS NOT NULL THEN a WHEN b IS NOT
     NULL THEN b ELSE c END`: Spark evaluates an argument only on the rows the
@@ -261,7 +420,8 @@ def _lazy_coalesce(tree: Any) -> Any:
         ]
         return sge.Case(ifs=ifs, default=last)
 
-    return tree.transform(lazy)
+    # Children first, so a nested COALESCE is lazy too (#4351, L60).
+    return transform_up(tree, lazy)
 
 
 def _literal_sort_names(tree: Any) -> Any:
@@ -313,6 +473,7 @@ def _comparison_chain(tree: Any) -> Any:
 #: Tokens that end an operand: a `+` after any other is a unary plus.
 _OPERAND_ENDS = frozenset(
     {"NUMBER", "STRING", "VAR", "IDENTIFIER", "R_PAREN", "R_BRACKET", "NULL", "TRUE", "FALSE"}
+    | {"END"}  # `CASE … END + 1` (#4351, L61)
 )
 
 
@@ -369,6 +530,187 @@ def _check_two_argument_log(query: str, tokens: Sequence[Any]) -> None:
                     issue=ISSUE,
                     construct="function log",
                 )
+
+
+#: The bits of an integer literal's type suffix: `128Y` is a TINYINT.
+_SUFFIX_BITS = {"Y": 8, "S": 16, "L": 64}
+
+
+def _check_literal_ranges(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a numeric literal Spark rejects as it parses the query (#4667;
+    the golden file `literals.sql.out`), which SQLGlot reads: a suffixed
+    integer past its type (`128Y`, INVALID_NUMERIC_LITERAL_RANGE, where
+    SQLGlot reads `CAST(128 AS TINYINT)`), a double past its range (`1E309`),
+    and a decimal of more than 38 digits
+    (DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION)."""
+    for i, t in enumerate(tokens):
+        if t.token_type.name != "NUMBER":
+            continue
+        text, after = t.text, tokens[i + 1 : i + 3]
+        suffix = after[1].text.upper() if len(after) == 2 else ""
+        if after and after[0].token_type.name == "DCOLON" and query[t.end + 1 : t.end + 2] != ":":
+            neg = i > 0 and tokens[i - 1].token_type.name == "DASH"
+            bits = _SUFFIX_BITS.get(suffix)
+            if bits is not None and text.isdigit() and int(text) > 2 ** (bits - 1) - (not neg):
+                raise _rejected(f"{text}{suffix}", "past its type's range")
+            continue
+        if "e" in text.lower():
+            if float(text) in (float("inf"), float("-inf")):
+                raise _rejected(text, "past the range of a DOUBLE")
+        elif len((whole := text.partition("."))[0].lstrip("0") + whole[2]) > 38:
+            raise _rejected(text, "a decimal of more than 38 digits")
+
+
+def _rejected(literal: str, why: str) -> SqlUnsupported:
+    return SqlUnsupported(
+        f"the literal {literal} is {why}, which Spark rejects",
+        hint="write a value its type holds",
+        construct="literal",
+    )
+
+
+def _defined_inside(table: Any, cte: Any) -> bool:
+    """`table`'s name is a CTE of a WITH inside `cte`, around `table`."""
+    up = table.parent
+    while up is not None and up is not cte:
+        w = up.args.get("with_")
+        name = table.name.lower()
+        if isinstance(w, sge.With) and any(c.alias.lower() == name for c in w.expressions):
+            return True
+        up = up.parent
+    return False
+
+
+def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
+    """Refuse an ORDER BY key Spark cannot resolve over a NATURAL JOIN's
+    grouped rows once a HAVING filters them: only a grouped column, an output
+    alias or a position reads (the golden file
+    `order-by-and-having-on-top-of-aggregate-with-join`, #4667)."""
+    order = select.args.get("order")
+    if not (
+        order is not None
+        and select.args.get("having") is not None
+        and any(j.args.get("method") == "NATURAL" for j in select.args.get("joins") or ())
+    ):
+        return
+    grouped = {k.name.lower() for k in keys if isinstance(k, sge.Column)}
+    outputs = {e.alias.lower() for e in select.expressions if isinstance(e, sge.Alias)}
+    for o in order.expressions:
+        key = o.this
+        if isinstance(key, sge.Literal) and not key.is_string:
+            continue
+        if isinstance(key, sge.Column) and key.name.lower() in grouped | outputs:
+            continue
+        raise SqlUnsupported(
+            f"ORDER BY {key.sql(dialect='spark')} beside a HAVING over a NATURAL JOIN, "
+            "which Spark rejects",
+            hint="order by a grouped column or an output column's alias",
+            construct="ORDER BY",
+        )
+
+
+def _check_spark_rejects(tree: Any) -> Any:
+    """Refuse text Spark rejects when it analyses the query, which the shared
+    rule reads (#4667):
+
+    - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - a CTE that reads a CTE defined after it in the same WITH
+      (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
+      an input table has that name, which the CTE then reads;
+    - `SELECT *` grouped by a position (STAR_GROUP_BY_POS);
+    - a GROUP BY key, or `GROUP BY ALL`, over an output alias whose expression
+      reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY). A name
+      an input table has as a column is that column: Spark resolves it first;
+    - after a NATURAL JOIN, an ORDER BY beside a HAVING whose key is not a
+      grouped column or an output (UNRESOLVED_COLUMN or
+      UNSUPPORTED_EXPR_FOR_OPERATOR: an aggregate or a key's expression, which
+      Spark reads without the HAVING);
+    - `GROUP BY ALL` where an input column or an output alias is named `all`:
+      Spark groups by that column; where the names can't be read, the
+      refusal waits on #3499 (MISSING_AGGREGATION in the
+      golden file `column-resolution-aggregate`)."""
+    schemas = parse_schemas()
+    tables = {name.lower() for name in schemas}
+    for node in tree.find_all(sge.In):
+        if not (node.expressions or node.args.get("query") or node.args.get("unnest")):
+            raise SqlUnsupported(
+                "IN () with no values, which Spark rejects",
+                hint="write at least one value, or drop the predicate",
+                construct="IN",
+            )
+    for with_ in tree.find_all(sge.With):
+        names = [c.alias.lower() for c in with_.expressions]
+        for i, cte in enumerate(with_.expressions):
+            later = set(names[i + 1 :]) - set(names[: i + 1]) - tables
+            read = next(
+                (
+                    t.name
+                    for t in cte.this.find_all(sge.Table)
+                    if t.name.lower() in later and not _defined_inside(t, cte)
+                ),
+                None,
+            )
+            if read is not None:
+                raise SqlUnsupported(
+                    f"the CTE {cte.alias} reads {read}, which the WITH defines after it, "
+                    "which Spark rejects",
+                    hint=f"define {read} before {cte.alias}",
+                    construct="WITH",
+                )
+    for select in tree.find_all(sge.Select):
+        group = select.args.get("group")
+        if group is None:
+            continue
+        keys = group.expressions
+        _check_natural_having_order(select, keys)
+        if select.is_star and any(isinstance(k, sge.Literal) and not k.is_string for k in keys):
+            raise SqlUnsupported(
+                "SELECT * grouped by a position, which Spark rejects",
+                hint="group by the columns' names",
+                construct="GROUP BY",
+            )
+        read = {t.name.lower() for t in select.find_all(sge.Table)}
+        columns = {
+            str(c).lower()
+            for name, schema in schemas.items()
+            if name.lower() in read
+            for c in schema
+        }
+        seen: set[str] = set()
+        lateral: set[str] = set()
+        for e in select.expressions:
+            if isinstance(e, sge.Alias):
+                if any(
+                    not c.table and c.name.lower() in seen - columns
+                    for c in e.this.find_all(sge.Column)
+                ):
+                    lateral.add(e.alias)
+                seen.add(e.alias.lower())
+        if group.args.get("all"):
+            inputs = input_names(tree, select)
+            if "all" in seen | (inputs or set()):
+                raise SqlUnsupported(
+                    "GROUP BY ALL where a column or an output alias is named all, "
+                    "which Spark reads as that column",
+                    hint="list the grouping keys, or rename the column",
+                    construct="GROUP BY",
+                )
+            if inputs is None:
+                raise SqlUnsupported(
+                    "GROUP BY ALL over a source whose column names the lift can't read, "
+                    "one of which Spark would group by if it were named all",
+                    issue=ISSUE,
+                    construct="GROUP BY",
+                )
+        grouped = {k.name for k in keys if isinstance(k, sge.Column) and not k.table}
+        if lateral and (group.args.get("all") or grouped & lateral):
+            raise SqlUnsupported(
+                f"GROUP BY over {sorted(lateral)[0]}, an alias that reads another alias of "
+                "the same SELECT, which Spark rejects",
+                hint="write the alias's expression over the input columns",
+                construct="GROUP BY",
+            )
+    return tree
 
 
 def _plain(t: Any) -> bool:
@@ -525,7 +867,13 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     `DOUBLE`, and `avg` of a `DOUBLE` or an integer (ruling 304); `sum` of an
     integer, `BIGINT` as Spark types it, with the partial sums that raise in
     Spark (`_partial_sums`, spark-sum-int). Decimals as `_decimal_values` reads
-    them."""
+    them. An aggregate over a window (its construct ends in `OVER`) only as
+    `WINDOW_AGGREGATES` lists it, then as its plain construct."""
+    if construct.endswith(OVER):
+        construct = construct.removesuffix(OVER)
+        found = WINDOW_AGGREGATES.get(construct)
+        if found is None or not all(map(found[1], operands)):
+            return False
     types = [*operands, result]
     if any(t.is_decimal() for t in types) and not any(t.is_float64() for t in types):
         return _decimal_values(construct, operands, result)
@@ -557,12 +905,18 @@ def _spark_number(text: str, negative: bool = False) -> E:
     decimal at the digits of its unscaled value, at least its scale
     (`Literal(BigDecimal)`): `0.5` is a `DECIMAL(1, 1)`, `1.50` a
     `DECIMAL(3, 2)`, where DuckDB counts the written digits."""
-    e = _number(text, negative)
-    if not e.type.is_decimal():
-        return e
-    digits, exp = e.value.as_tuple()[1:]
-    t = _decimal(max(len(digits), -exp), -exp)
-    return E(literal(e.value, t), t, e.value)
+    if re.fullmatch(r"\d*\.\d*", text) and text != ".":
+        # By its unscaled digits, not the written ones: `0.` and 38 digits
+        # is a DECIMAL(38, 38), where `_number` counts 39 and reads a DOUBLE
+        # (#4351, L20).
+        v = Decimal(("-" if negative else "") + text)
+        _, digits, exp = v.as_tuple()
+        scale = -int(exp)  # a finite literal's exponent is an int
+        p = max(len(digits), scale)
+        if p <= 38:
+            t = _decimal(p, scale)
+            return E(literal(v, t), t, v)
+    return _number(text, negative)
 
 
 def _literal(lf: Any, node: sge.Literal, sub: Any, scope: Any) -> E:
@@ -791,6 +1145,14 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
+class _SparkType(PySparkType):
+    """Ibis's Spark types, with Spark's bare `DECIMAL`, a `DECIMAL(10, 0)`
+    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333)."""
+
+    default_decimal_precision = 10
+    default_decimal_scale = 0
+
+
 @functools.cache
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
@@ -800,7 +1162,7 @@ def spark_sql() -> Surface:
         "Spark",
         spark_profile(),
         null_ordering="nulls_are_small",
-        types=PySparkType,
+        types=_SparkType,
         catalog="spark_catalog",
         db="default",
         generated={"spark": "spark", "portable": "spark-reference"},
@@ -810,6 +1172,8 @@ def spark_sql() -> Surface:
         coerces=coerces,
         orders=orders,
         case_sensitive=True,
+        where_aliases=False,
+        alias_names_every_column=True,
         loose=LOOSE,
         decimal_measure=_decimal_measure,
         partial_sums=_partial_sums,
@@ -818,11 +1182,13 @@ def spark_sql() -> Surface:
         rewrites=(
             _ansi_cast,
             _count_of_nothing,
+            _check_windows,
             _comparison_chain,
             _literal_sort_names,
             _lazy_coalesce,
+            _check_spark_rejects,
         ),
-        checks=(_check_unary_plus, _check_two_argument_log),
+        checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},

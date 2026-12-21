@@ -23,10 +23,8 @@ def snowflake : EngineEntry :=
   { (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]) with
     executes := "batch",
     reruns := Profile.snowflake.reruns,
-    shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
-      ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
-      ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
-    -- Snowflake's doubles and their bounds, as its rows state them.
+    -- Snowflake's shims, doubles and their bounds, as its rows state them.
+    shims := Profile.snowflake.rows.shims,
     alsoProbed := Profile.snowflake.rows.alsoProbed,
     sameLibm := Profile.snowflake.rows.sameLibm, recheckRoute := Profile.snowflake.rows.recheckRoute,
     elemUlps := Profile.snowflake.rows.elemUlps }

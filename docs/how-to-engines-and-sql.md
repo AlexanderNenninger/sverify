@@ -93,7 +93,8 @@ defines it. On `x = -7`, with `d = 2`:
 | SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
 A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
-and `t.ms % 1000` gets the identity only for non-negative `ms`. State
+and `t.ms % 1000` gets the identity for every non-negative `ms` and fails it for a negative
+`ms` that is not a multiple of 1000. State
 `_.ms >= 0` in `requires`, or write the plan in SQL, where both operators
 truncate. When one plan uses Ibis `//` and `%` on the same operands under the
 portable semantics or DuckDB's semantics, its report carries a hint that names the pair.
@@ -224,7 +225,7 @@ the plan is not proved. The report's `lenses:` line then gives the plan's
 bound, the reason per engine and a tolerance that would do
 ([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
 
-`zeros="exact"` reads `-0.0` apart from `0.0` and each NaN by its bits.
+`zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.
 A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member).
 `sv.equivalent` also takes:
 

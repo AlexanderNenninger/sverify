@@ -430,8 +430,69 @@ def test_refresh_runs_a_node(tmp_path, capsys):
     [node] = doc["nodes"]
     assert node["node"] == "paid"
     assert node["write"]["inserts"] == 2
+    assert node["credentials"] == []  # #4323 K53: listed, here none
     code, out = run(capsys, "refresh", f"{path}:stored", "--timeout", "0.000001")
     assert code == 5 and "budget exceeded" in out
+
+
+def test_a_failed_refresh_reports_the_nodes_it_wrote_first(tmp_path, capsys):
+    """#4323 K45: an upstream node's write stays, so the error's JSON lists it."""
+    first, second = tmp_path / "lake" / "paid", tmp_path / "lake" / "joined"
+    body = (
+        PROVED
+        + f"""
+stored = p.write(DeltaSink({str(first)!r}))
+bad = StaticSource(pa.table({{"id": [1, 1]}}), name="bad")
+
+
+@sv.transform(requires={{"bad": [sv.unique("id")]}})
+def joined(paid, bad):
+    return paid.semi_join(bad, "id")
+
+
+out = stored.pipe(joined, bad=bad).write(DeltaSink({str(second)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:out")
+    assert code != 0 and doc["error"] is not None, doc
+    assert [n["node"] for n in doc["nodes"]] == ["paid"]
+    assert doc["nodes"][0]["write"]["inserts"] == 2
+
+
+def test_a_source_errors_message_stays_out_of_the_refresh_json(tmp_path, capsys):
+    """#4323 K48: without --examples, a source's own exception shows its
+    type alone, since its message may quote the data."""
+    body = """
+class Leaky(Exception):
+    pass
+
+
+class Broken(StaticSource):
+    def snapshot(self, version=None):
+        raise Leaky("customer alice@example.com owes 42")
+
+
+broken = Broken(pa.table({"id": [1]}), name="broken")
+p = broken.pipe(sv.transform()(lambda broken: broken))
+"""
+    path = write(tmp_path, body)
+    code, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert code != 0 and doc["error"]["type"] == "Leaky"
+    assert "alice" not in json.dumps(doc)
+    code, doc = run_json(capsys, "refresh", f"{path}:p", "--examples")
+    assert "alice@example.com" in doc["error"]["message"]
+
+
+def test_console_lineage_leaves_json_stdout_one_document(tmp_path, capsys):
+    """`--format json --lineage console`: the events go to stderr, the
+    document alone to stdout (#4275)."""
+    sink = tmp_path / "lake" / "paid"
+    path = write(tmp_path, PROVED + f"\nstored = p.write(DeltaSink({str(sink)!r}))\n")
+    code = main(["refresh", f"{path}:stored", "--format", "json", "--lineage", "console"])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert json.loads(out)["nodes"][0]["node"] == "paid"
+    assert '"eventType": "COMPLETE"' in err
 
 
 def test_refresh_refuses_an_unproved_node(tmp_path, capsys):
@@ -891,3 +952,93 @@ def test_without_sigalrm_the_time_budget_raises_in_the_main_thread(monkeypatch):
     with pytest.raises(KeyboardInterrupt), Budget(60, on_hard_stop=hard_stop).armed():
         signal.raise_signal(signal.SIGINT)
     assert signal.getsignal(signal.SIGINT) is before
+
+
+# Output formats and exit codes of failed calls (#4502: R72, Z50-Z55, Z96, Z97, Z101, Z102).
+
+
+@pytest.mark.parametrize("fmt", ["sarif", "junit", "github"])
+def test_a_single_target_that_fails_early_prints_in_the_format(tmp_path, capsys, fmt):
+    """A usage error before the check (a missing file, a bad memory limit) is a
+    finding in the requested format, as with several targets (R72, Z52)."""
+    path = str(write(tmp_path, PROVED))
+    for argv in (["check", str(tmp_path / "missing.py")], ["check", path, "--memory-limit", "x"]):
+        code, out = run(capsys, *argv, "--format", fmt)
+        assert code == 2
+        if fmt == "sarif":
+            assert json.loads(out)["runs"][0]["results"][0]["level"] == "error"
+        elif fmt == "junit":
+            from xml.etree import ElementTree
+
+            assert ElementTree.fromstring(out).tag == "testsuites"
+        else:
+            assert out.startswith("::error")
+
+
+def test_a_memory_limit_error_is_a_usage_error_in_text_too(tmp_path, capsys):
+    path = str(write(tmp_path, PROVED))
+    code, out = run(capsys, "check", path, "--memory-limit", "x")
+    assert code == 2 and out.startswith("usage: ")
+
+
+@pytest.mark.parametrize("command", ["explain", "refresh"])
+def test_only_check_takes_the_ci_formats(tmp_path, capsys, command):
+    target = "may_be_false" if command == "explain" else f"{write(tmp_path, PROVED)}:p"
+    for fmt in ("github", "sarif", "junit"):
+        assert main([command, target, "--format", fmt]) == 2
+        assert capsys.readouterr().out == ""
+
+
+def test_an_argument_error_with_json_prints_json(capsys):
+    code, out = run(capsys, "check", "a.py", "--no-such-flag", "--format", "json")
+    doc = json.loads(out)
+    assert code == 2 and doc["exit"] == 2 and doc["status"] == "usage"
+    assert "--no-such-flag" in doc["error"]["message"]
+
+
+def test_a_pipelines_missing_data_file_is_an_error_not_a_usage_error(tmp_path, capsys):
+    path = write(tmp_path, "open('no-such-data.csv')\n")
+    code, doc = run_json(capsys, "check", str(path))
+    assert code == 8 and doc["error"]["code"] == "error"
+
+
+def test_a_transform_that_raised_has_no_timeout_finding(tmp_path, capsys):
+    body = """
+@sv.transform()
+def boom(orders):
+    return 1 / 0
+
+
+p = orders.pipe(boom)
+"""
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)), "--timeout", "0")
+    assert code == 8
+    assert "timeout" not in {f["code"] for f in doc["findings"]}
+    assert doc["items"] == []
+
+
+def test_a_refresh_stopped_by_an_unproved_upstream_node_exits_1(tmp_path, capsys):
+    first, sink = tmp_path / "lake" / "paid", tmp_path / "lake" / "later"
+    body = (
+        NOT_PROVED
+        + f"""
+@sv.transform()
+def later(paid):
+    return paid
+
+
+stored = p.write(DeltaSink({str(first)!r})).pipe(later).write(DeltaSink({str(sink)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:stored")
+    assert code == 1 and doc["error"]["code"] == "not_proved", doc
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "junit"])
+def test_what_a_pipeline_prints_does_not_reach_the_combined_output(tmp_path, capsys, fmt):
+    a = str(write(tmp_path, "print('hello from the pipeline')\n" + PROVED, "a.py"))
+    b = str(write(tmp_path, PROVED, "b.py"))
+    code, out = run(capsys, "check", a, b, "--format", fmt)
+    assert code == 0 and "hello" not in out
+    code, out = run(capsys, "check", a, "--format", fmt)
+    assert code == 0 and "hello" not in out
