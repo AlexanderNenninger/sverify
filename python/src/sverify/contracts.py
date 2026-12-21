@@ -791,7 +791,7 @@ def verify(
     *,
     requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
-    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
+    tables: Mapping[str, Any] | None = None,
     counterexamples: int | None = None,
     params: Mapping[ir.Scalar, Any] | None = None,
     semantics: Semantics | None = None,
@@ -937,14 +937,19 @@ def verify(
         query, tables = query._for_verify(semantics)
     transform = query
     on_inferred = _checked_on_inferred(on_inferred)
+    # A parameter is an input too: `requires` may key its conditions by
+    # it (ruling 434, C1), and they become the context's.
+    requires, by_param = _context.keyed(requires)
     bound: list[str] = []
     if params:
         if isinstance(transform, str):
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
+        # The report states the values the proof rests on: those the query or
+        # a parameter's condition reads (#4502 Z26).
+        reads = set(_context._parameters_in([transform, *by_param.values()]))
         transform = bind_params(transform, params)
-        bound = [
-            f"param{k} ({p.type()}) = {v!r}" for k, (p, v) in enumerate(params.items(), start=1)
-        ]
+        used = [(p, v) for p, v in params.items() if p.op() in reads]
+        bound = [f"param{k} ({p.type()}) = {v!r}" for k, (p, v) in enumerate(used, start=1)]
     inputs = list(tables or {})
     if not isinstance(transform, str):
         inputs += [t for t in leaf_tables(transform) if t not in inputs]
@@ -958,9 +963,6 @@ def verify(
         context = _context.of_sql(transform, semantics)
     else:
         transform, context, unbound = _context.of_ibis(transform, semantics, len(bound) + 1)
-    # A parameter is an input too: `requires` may key its conditions by
-    # it (ruling 434, C1), and they become the context's.
-    requires, by_param = _context.keyed(requires)
     stated = _context.stated(by_param, unbound, _literals(params or {}))
     _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(inputs, requires, ensures)
@@ -3940,7 +3942,12 @@ class ContractedTransform:
             return _hooks.nodes().derive(self, args, kwargs)
         return self._build(args, kwargs, node=False)[0]
 
-    def verify(self, *args: Any, counterexamples: int | None = None, **kwargs: Any) -> Report:
+    def verify(
+        self,
+        *args: Any,
+        counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Report:
         """Prove the contract for the input schemas, and return the report
         without raising and without reading data.
 
@@ -4000,7 +4007,8 @@ class ContractedTransform:
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
-                counterexamples=counterexamples,
+                # an int here: an input of that name moved to `kwargs` above
+                counterexamples=counterexamples,  # pyrefly: ignore[bad-argument-type]
             )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report

@@ -315,7 +315,8 @@ def refuse_reads(unbound: Mapping[Any, str], requires: Any, ensures: Sequence[An
             f"{what} reads the unbound parameter "
             f"{shown(unbound[found[0]], found[0].dtype, bound=False)}: a condition across two "
             "inputs is not supported yet; state the parameter's own conditions under its key, "
-            "requires={param: [...]}, or bind it at verify (params=)"
+            "requires={param: [...]}, or write its value in this condition: params= binds the "
+            "query only"
         )
 
 
