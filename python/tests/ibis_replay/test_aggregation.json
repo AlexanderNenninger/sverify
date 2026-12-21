@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_aggregation",
   "summary": {
-    "agree": 114,
+    "agree": 112,
     "disagree": 0,
-    "refused": 27,
+    "refused": 29,
     "unproved": 16,
     "skipped": 10
   },
@@ -105,10 +105,14 @@
       "design": "an approximation is each engine's own estimate; median() and quantile() are exact"
     },
     "test_approx_quantile[duckdb-True-False]": {
-      "outcome": "agree"
+      "outcome": "refused",
+      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value",
+      "design": "an approximate quantile is each engine's own estimate (#4346)"
     },
     "test_approx_quantile[duckdb-True-True]": {
-      "outcome": "agree"
+      "outcome": "refused",
+      "construct": "Unsupported: ApproxMultiQuantile is not supported: its value is each engine's own estimate; use median() or quantile() for the exact value",
+      "design": "an approximate quantile is each engine's own estimate (#4346)"
     },
     "test_arbitrary[duckdb-False]": {
       "outcome": "agree"

@@ -132,16 +132,16 @@ def test_polars_checks_the_assumed_sum_on_the_guard_free_route_too(monkeypatch):
 
 def test_a_check_with_no_engine_named_runs_the_proved_plan(monkeypatch):
     """F219 (#2342): with `check_engine=None`, a transform's `requires` on a
-    bound input run as the checker's plan on the connection's engine, all of
-    one table's conditions in one plan, and a violation still refuses it."""
+    bound input run as the checker's plan of the table on the connection's
+    engine (ruling 482, G7 and M4), and a violation still refuses it."""
     runs: list[str] = []
-    real = report_module._run_conditions
+    real = report_module.table_broken
 
-    def spy(con, table, conds, engine):
+    def spy(con, contract, table, engine):
         runs.append(engine)
-        return real(con, table, conds, engine)
+        return real(con, contract, table, engine)
 
-    monkeypatch.setattr(report_module, "_run_conditions", spy)
+    monkeypatch.setattr(report_module, "table_broken", spy)
 
     @sv.transform(requires={"t": [_.x >= 0, _.x < 100]})
     def plus_one(t):
@@ -160,9 +160,9 @@ def test_a_table_of_the_callers_own_backend_is_checked_by_ibis(monkeypatch):
     runs: list[str] = []
     real = report_module._run_conditions
 
-    def spy(con, table, conds, engine):
+    def spy(con, table, conds, engine, *rest):
         runs.append(engine)
-        return real(con, table, conds, engine)
+        return real(con, table, conds, engine, *rest)
 
     monkeypatch.setattr(report_module, "_run_conditions", spy)
 
@@ -363,3 +363,55 @@ def test_a_report_read_back_from_json_checks_no_inputs():
     report = sv.verify("SELECT x FROM t", tables={"t": {"x": "BIGINT"}}, requires=["x > 0"])
     with pytest.raises(ValueError, match="no plan to check its inputs against"):
         sv.Report.from_json(report.to_json()).check_inputs(_con([-1]))
+
+
+@pytest.mark.parametrize("on", [None, "duckdb"], ids=["ibis", "duckdb"])
+def test_a_missing_table_refuses_its_preconditions_check(on):
+    """#4646: a table with preconditions that the connection lacks is refused,
+    not passed: passing would vouch for rows nobody counted."""
+    u = ibis.table({"x": "int64", "z": "int64"}, name="u")
+    report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": [_.z > 0]})
+    with pytest.raises(PreconditionError, match=r"no table u in the connection to check"):
+        report.check_inputs(_con([1]), on)
+    # A table named with no conditions has nothing to check, so it passes.
+    report = sv.verify(T.join(u, "x").select("x", "z"), requires={"u": []})
+    report.check_inputs(_con([1]), on)
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb"])
+@pytest.mark.parametrize(
+    ("cond", "accepts"),
+    [(_.x % 2 != 1, [2]), ("x % 2 <> 1", [2, -3])],
+    ids=["ibis", "sql"],
+)
+def test_a_requirement_is_checked_as_verify_read_it(cond, accepts, engine):
+    """#4623: `-3 % 2` is 1 under Polars and -1 under the portable semantics.
+    `verify(semantics="polars")` reads an Ibis condition under Polars's, so
+    its check refuses `x = -3`, and a SQL text (DuckDB's SQL) under the
+    portable one, so its check takes it. On DuckDB, whose `%` truncates, the
+    plan is lowered to Polars's modulo, not run as DuckDB's."""
+    pytest.importorskip("polars")
+    report = sv.verify(T.select("x"), requires={"t": [cond]}, semantics="polars")
+    report.check_inputs(_con(accepts), engine)
+    rejected = [x for x in (-3,) if x not in accepts] + [1]
+    with pytest.raises(PreconditionError, match=rf"{len(rejected)} row\(s\) of t violate"):
+        report.check_inputs(_con(rejected), engine)
+
+
+@pytest.mark.parametrize("check_engine", [None, "duckdb"])
+def test_a_transforms_requirement_is_checked_as_verify_read_it(check_engine):
+    """#4623: a transform under Polars's semantics checks its input's
+    requirement under Polars's, as its proof read it, on whichever engine
+    checks it."""
+    pytest.importorskip("polars")
+
+    @sv.transform(requires=[_.x % 2 != 1], semantics="polars", check_engine=check_engine)
+    def keep(t):
+        return t.select("x")
+
+    con = sv.connect("polars")
+    con.put("t", pa.table({"x": pa.array([2], pa.int64())}))
+    keep(con.table("t"))
+    con.put("t", pa.table({"x": pa.array([-3], pa.int64())}))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
+        keep(con.table("t"))

@@ -113,7 +113,6 @@ BOUNDED = {"t": [_.a >= 1, _.b.notnull()]}
     [
         T.filter(T.a >= 0),
         T.filter(T.b.notnull(), T.a > 0).select("b"),
-        T.filter((T.a + 1) > 1),
     ],
 )
 def test_implied_filter_goes(expr):
@@ -121,6 +120,20 @@ def test_implied_filter_goes(expr):
     assert report._optimized_rules == ["filter_implied"]
     assert report._optimized is not None
     assert "WHERE" not in to_sql(report._optimized, DUCKDB).upper()
+
+
+def test_a_filter_goes_only_where_it_cannot_raise():
+    """Dropping a filter refines the reference only where its condition cannot
+    raise (#4469, ruling 475 A1): `a + 1` may overflow under `a >= 1` alone, so
+    that filter stays, and with `a` bounded it goes."""
+    expr = T.filter((T.a + 1) > 1)
+    report = sv.verify(expr, requires=BOUNDED, on_inferred="off")
+    assert report._optimized_rules == []
+    bounded = {"t": [_.a >= 1, _.a <= 100, _.b.notnull()]}
+    assert sv.verify(expr, requires=bounded)._optimized_rules == ["filter_implied"]
+    # A filter it rules out stays where it may raise too.
+    report = sv.verify(T.filter((T.a + 1) < 0), requires=BOUNDED, on_inferred="off")
+    assert report._optimized_rules == []
 
 
 def test_filter_the_contract_rules_out_is_empty():

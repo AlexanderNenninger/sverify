@@ -20,6 +20,7 @@ from ibis import _
 import sverify as sv
 from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify._unsupported import Unsupported
+from sverify.conditions import PreconditionError
 from sverify.engine import connect, written_plan
 from sverify.errors import UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
@@ -388,19 +389,92 @@ def test_a_tolerance_in_a_plan_with_a_check_left_is_refused_with_its_exits_named
             report.run(con, "spark", unverified=True)
 
 
-def test_a_tolerance_beside_an_assumed_sum_is_refused(spark):
+def _keyed(con):
+    """The bounded grid with one row per `(k, t)` on each side, so both
+    sides can declare `unique("k", "t")`."""
+    left = [r for r in LEFT if r[1] is not None and r[2] != 3]
+    lt, rt = _tables(con, left, RIGHT)
+    return left, lt, rt
+
+
+_KEYS = sv.unique("k", "t")
+
+
+@pytest.mark.parametrize("left_key", [[_KEYS], []], ids=["both keys", "right key"])
+def test_a_tolerance_beside_an_assumed_sum_is_refused(spark, left_key):
     """A `SUM` that the report assumes to fit keeps a check that is live on
     the run. Spark's writer is told one thing for the whole plan, so it takes
     the tolerance form only where nothing is assumed either (ruling 424,
-    amendment G): this plan is refused, its tolerance's range stated or not."""
+    amendment G): this plan is refused, its tolerance's range stated or not.
+    The right side declares `(k, t)` unique, so the match is determined with
+    or without the left key (ruling 488), and the tolerance is what refuses
+    it."""
     con = connect()
-    _left, lt, rt = _bounded(con)
+    _left, lt, rt = _keyed(con)
     joined = sv.asof_join(lt, rt, on="t", by="k", tolerance=2)
     expr = joined.group_by("k").aggregate(total=joined.v.sum())
-    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100]})
-    assert not report.issues and report.assumed
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100, *left_key], "r": [_KEYS]})
+    assert not report.issues and report.assumed and report.deterministic
     with pytest.raises(UnsupportedError, match=r"tolerance.*requires.*#3833"):
         report.run(con, "spark")
+
+
+def test_an_as_of_match_below_an_assumed_sum_runs_with_both_keys(spark):
+    """The way out the refusal names first: with `(k, t)` unique on both
+    sides, the match is determined, the assumed `SUM` is checked, and Spark
+    runs the plan as the model does."""
+    con = connect()
+    left, lt, rt = _keyed(con)
+    joined = sv.asof_join(lt, rt, on="t", by="k")
+    expr = joined.group_by("k").aggregate(total=joined.v.sum())
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100, _KEYS], "r": [_KEYS]})
+    assert report.assumed and report.deterministic
+    rows = _rows(report, con)
+    assert canonical(rows) == canonical(_lean(expr, {"l": left, "r": RIGHT}))
+
+
+def test_an_as_of_match_below_an_assumed_sum_runs_with_the_right_key(spark):
+    """With `(k, t)` unique on the right side alone, each left row matches one
+    right row however the left rows are numbered, so the match is determined
+    (#4675, ruling 488). The left side repeats `(1, 10)`. The assumed `SUM`
+    is checked, so the verdict is proved with checks. Spark's profile
+    allows nothing more than the reference on the options the plan reads, so
+    the meaning under it is proved with no basis, and Spark runs the plan as
+    the model does."""
+    con = connect()
+    left, lt, rt = _bounded(con)
+    joined = sv.asof_join(lt, rt, on="t", by="k")
+    expr = joined.group_by("k").aggregate(total=joined.v.sum())
+    report = sv.verify(
+        expr, requires={"l": [_.t >= 0, _.t <= 100], "r": [_KEYS]}, semantics="spark"
+    )
+    assert report.assumed and report.deterministic, str(report)
+    assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, str(report)
+    m = report.meaning
+    assert m is not None and m.semantics == "spark" and m.proved and not m.open, m
+    rows = _rows(report, con)
+    assert canonical(rows) == canonical(_lean(expr, {"l": left, "r": RIGHT}))
+
+
+@pytest.mark.parametrize("left_key", [[_KEYS], []], ids=["left key", "no key"])
+def test_an_as_of_match_below_an_assumed_sum_is_refused_without_the_right_key(spark, left_key):
+    """An as-of join's match is a window that chooses rows (ruling 480): without
+    a key on the right side, the right rows a left row may match tie on their
+    time, and a key on the left side does not close that. A `SUM` the report
+    assumes to fit above it is checked in a statement of its own, which may
+    pick other rows than the run, so Spark refuses the run. The refusal names
+    the right key and offers no order key (ruling 480, amendment E; ruling
+    488)."""
+    con = connect()
+    _left, lt, rt = _keyed(con)
+    joined = sv.asof_join(lt, rt, on="t", by="k")
+    expr = joined.group_by("k").aggregate(total=joined.v.sum())
+    report = sv.verify(expr, requires={"l": [_.t >= 0, _.t <= 100, *left_key]})
+    assert not report.issues and report.assumed and not report.deterministic
+    with pytest.raises(PreconditionError, match="window that chooses rows") as e:
+        report.run(con, "spark")
+    assert "order key" not in str(e.value)
+    assert "declare `(by, on)` unique on the right side" in str(e.value)
 
 
 def test_a_callers_session_needs_no_setting(spark):

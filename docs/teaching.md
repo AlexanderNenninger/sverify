@@ -130,7 +130,7 @@ on 2026-11-07.
 | "add of FLOAT (fp32) values is not modelled"; nanosecond times, "cast them to microseconds" | Typed values | As named: cast float32 to float64 before the arithmetic ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) |
 | `UnsupportedError`, "substrait-check --contract refuses the plan: ..." | Typed values, frontends | Lean's message, then a rewrite or the open coverage issues |
 | "cannot parse the SQL as DuckDB's", "only SELECT queries are" | SQL in sverify | Check that DuckDB runs it, or write the step in Ibis; write it as a SELECT |
-| An alias clash (SG-1), `~` (SG-10), `t.*` with USING (SG-5) | SQL in sverify | Rename, `regexp_matches`, list the columns |
+| An alias clash (SG-1), `t.*` with USING (SG-5) | SQL in sverify | Rename, list the columns |
 | Underscores in numbers (SG-4), `ago` (SG-8), EXPORT_STATE (SG-9), NULL order | SQL in sverify | The rewrite named (no underscore, a negative interval, no EXPORT_STATE), or SQLGlot's pinned release |
 | WITH RECURSIVE, DISTINCT ON, LATERAL, PIVOT, correlated subqueries other than `[NOT] EXISTS`, `[NOT] IN` conjuncts and a scalar aggregate per key, ASOF JOIN USING | SQL in sverify | The rewrite named (ROW_NUMBER in a subquery, a join, ON); [#320], [#319], [#813] |
 | A CAST that rounds in DuckDB, `mode()` ties, `median` of DECIMAL | SQL in sverify | `semantics="portable"` or `round()`, an order, a cast to DOUBLE |

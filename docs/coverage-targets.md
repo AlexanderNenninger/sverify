@@ -24,7 +24,7 @@ uv run python -m sverify_dev.coverage --targets
 
 prints the share of the in-for-1.0 constructs that sverify covers, by area,
 with the issue of each one left. On 2026-11-05 it was 27 of 60 (45 %);
-the tables below give 54 of 62 (87 %) on 2026-12-19.
+the tables below give 55 of 62 (89 %) on 2026-12-21.
 
 A construct is covered when its probe verifies: a DuckDB SQL query that the
 lift reads and the checker accepts, and, where the Ibis API has the same
@@ -105,7 +105,7 @@ is what the probe gives.
 
 ### Relations
 
-12 of 14 in for 1.0 covered.
+13 of 14 in for 1.0 covered.
 
 | Construct | 1.0 | Today | Used by | Issue |
 |---|---|---|---|---|
@@ -118,7 +118,7 @@ is what the probe gives.
 | VALUES in FROM | in | covered | dbt mapping tables; catalogue values (Ibis memtables); replay ~80 | [#803](https://github.com/AlexanderNenninger/sverify/issues/803) |
 | correlated EXISTS and NOT EXISTS | in | covered | replay 1,340 (all correlated subqueries); dbt anti-joins for new rows; `tests/test_sql_lift_relations.py`, `tests/test_correlated_exists.py` | [#345](https://github.com/AlexanderNenninger/sverify/issues/345) |
 | DISTINCT ON | in | — | dedup pattern ([#749](https://github.com/AlexanderNenninger/sverify/issues/749), [#765](https://github.com/AlexanderNenninger/sverify/issues/765)); catalogue dedup_latest 3; replay 64 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
-| GROUP BY ALL and ORDER BY ALL | in | — | DuckDB style SQL; replay 124 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
+| GROUP BY ALL and ORDER BY ALL | in | covered | DuckDB style SQL; replay 124 | [#319](https://github.com/AlexanderNenninger/sverify/issues/319) |
 | range() and generate_series() with constant bounds | in | covered | catalogue dbt-generate-date-spine; dbt_utils.date_spine; gap filling ([#749](https://github.com/AlexanderNenninger/sverify/issues/749)); replay 965 | [#321](https://github.com/AlexanderNenninger/sverify/issues/321) |
 | UNPIVOT | in | covered | catalogue dbt-unpivot-longer, unpivot 2; Eurostat's wide tables ([#771](https://github.com/AlexanderNenninger/sverify/issues/771)); dbt_utils.unpivot | [#804](https://github.com/AlexanderNenninger/sverify/issues/804) |
 | ASOF JOIN | in | covered | catalogue asof_join 2 (through sverify.asof_join); time-weighted pattern ([#765](https://github.com/AlexanderNenninger/sverify/issues/765)); replay 105 | [#805](https://github.com/AlexanderNenninger/sverify/issues/805) |
