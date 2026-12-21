@@ -1520,6 +1520,8 @@ def test_group_by_all_beside_a_column_named_all_is_refused() -> None:
         with pytest.raises(Unsupported, match="may be named all"):
             lift_spark(query, schemas)
     assert lift_spark("SELECT a, sum(b) AS s FROM v1 GROUP BY ALL", schemas).plan
+    assert lift_spark("SELECT a AS all, sum(b) AS s FROM v1 GROUP BY a", schemas).plan
+    assert lift_spark("SELECT sum(1) AS s GROUP BY ALL", schemas).plan  # no input
 
 
 def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_spark_s():

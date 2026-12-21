@@ -685,7 +685,9 @@ def _check_spark_rejects(tree: Any) -> Any:
                 ):
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
-        if group.args.get("all") and "all" in seen | (_input_names(tree, select) or {"all"}):
+        if group.args.get("all") and (
+            "all" in seen or (inputs := _input_names(tree, select)) is None or "all" in inputs
+        ):
             raise SqlUnsupported(
                 "GROUP BY ALL where a column or an output alias may be named all, "
                 "which Spark reads as that column",
