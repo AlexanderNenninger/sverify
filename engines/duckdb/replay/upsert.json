@@ -7,6 +7,7 @@
   "agree_eval_only": 0,
   "disagree_sides": {},
   "skipped_files": {"upsert/test_big_insert_no_vector_verification.test": "require vector_size 2048", "upsert/upsert_conflict_key_type_json.test": "require json", "upsert/upsert_duplicates_issue.test": "require parquet"},
+  "refreshed": {"upsert/upsert_aliased.test": "2.0.1", "upsert/upsert_basic.test": "2.0.1", "upsert/upsert_conflict_target.test": "2.0.1", "upsert/upsert_coverage.test": "2.0.1", "upsert/upsert_explicit_index.test": "2.0.1"},
   "results": [
     {"file": "upsert/concurrent_insert_or_replace.test", "line": 24, "sql": "SELECT subscriber_ids=['sub-0', 'sub-0+0'] FROM schema__test.test_table0 WHERE id='test:scope/test-worker-0:test-id-0'", "cls": "refused", "reason": "lift: SqlUnsupported: FROM schema__test.test_table0: only the inputs' tables can be read; add the table to the tables, …"},
     {"file": "upsert/concurrent_insert_or_replace.test", "line": 24, "sql": "SELECT subscriber_ids=['sub-0', 'sub-0+1'] FROM schema__test.test_table0 WHERE id='test:scope/test-worker-0:test-id-0'", "cls": "refused", "reason": "lift: SqlUnsupported: FROM schema__test.test_table0: only the inputs' tables can be read; add the table to the tables, …"},
