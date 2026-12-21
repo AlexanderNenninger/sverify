@@ -175,6 +175,38 @@ def test_a_sequence_under_an_order_by_takes_the_rewrite(rules):
     assert report.run(con()).column("id").to_pylist() == [1, 2, 3, 4]
 
 
+DOUBLES = {n: ibis.table({"x": "!float64"}, name=n) for n in ("a", "b")}
+IN_RANGE = {n: ["x >= 0", "x <= 100"] for n in DOUBLES}
+#: Doubles compared exactly, so that no `near` gate keeps the plan as written.
+EXACT = [sv.equivalent(floats="exact")]
+
+
+def test_a_ruled_out_union_branch_keeps_the_other_branchs_doubles():
+    # The filter the contract rules out leaves an empty VALUES, which the writer
+    # types as the union's other branch, so `/` reads back as a double division
+    # and the run gives the plan's 1.5, not an integer division's (#4260).
+    report = sv.verify(
+        "SELECT x / 2 AS s FROM (SELECT x FROM a WHERE x < 0 UNION ALL SELECT x FROM b)",
+        tables=DOUBLES,
+        requires=IN_RANGE,
+        ensures=EXACT,
+    )
+    assert report._run_gate is None and report.rewrites.rules == ("filter_ruled_out",)
+    c = sv.connect()
+    c.put("a", pa.table({"x": [2.5]}))
+    c.put("b", pa.table({"x": [3.0]}))
+    assert report.run(c).to_pylist() == [{"s": 1.5}]
+
+
+def test_a_rewrite_that_does_not_read_back_keeps_the_plan_as_written():
+    # Without a union nothing tells the writer the empty VALUES holds doubles:
+    # as BIGINT, `/` would read back as an integer division (#4260).
+    report = sv.verify(
+        "SELECT x / 2 AS s FROM a WHERE x < 0", tables=DOUBLES, requires=IN_RANGE, ensures=EXACT
+    )
+    assert report._run_gate == "written" and report._run_plan is None
+
+
 def test_an_issue_in_the_rewrite_keeps_the_plan_as_written(rules):
     # The SUM may overflow in both plans: an assumed issue the rewrite keeps.
     rules(DISTINCT)
@@ -365,3 +397,22 @@ def test_the_rewrites_round_trip_through_the_json():
         "runs": {"duckdb": "optimize"},
     }
     assert sv.Report.from_json(doc).rewrites == report.rewrites
+
+
+def test_a_transform_proves_again_under_other_rules(rules):
+    """#4646: turning the rewrite rules on gives the transform the rewrite a
+    fresh `verify` gives, not the plan as written: each call asks the checker
+    with the rules of now (ruling 482, F2)."""
+
+    @sv.transform(requires=KEY)
+    def distinct(t):
+        return t.distinct()
+
+    seen = []
+    rules()
+    distinct(T)
+    seen.append(distinct.report)
+    rules(DISTINCT)
+    distinct(T)
+    seen.append(distinct.report)
+    assert [r is not None and r._run_plan is not None for r in seen] == [False, True]

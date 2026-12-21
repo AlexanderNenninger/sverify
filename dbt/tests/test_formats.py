@@ -124,3 +124,66 @@ def test_json_is_sverifys_envelope() -> None:
     assert [i["status"] for i in doc["items"]] == ["proved", "not_proved", "refused"]
     assert {f["code"] for f in doc["findings"]} >= {"may_be_false", "unsupported"}
     assert doc["dbt_version"] == "unknown" and doc["adapter"] == "unknown"
+
+
+def _project_test() -> TestResult:
+    return TestResult(
+        test="test.p.reconcile",
+        name="reconcile",
+        label="reconcile",
+        kind="test",
+        status="not_checked",
+        why="a singular test of no model",
+    )
+
+
+def test_a_project_test_is_a_finding_and_a_junit_case() -> None:
+    """A singular test of no model fails `--fail-on unproved`, so every format lists it (Q56)."""
+    result = _result()
+    result.project_tests = [_project_test()]
+    (found,) = (f for f in formats.findings(result) if f["item"] == "reconcile")
+    assert found["level"] == "warning" and found["file"] == "dbt_project.yml"
+    suites = {s.get("name"): s for s in ET.fromstring(formats.junit(result))}
+    assert suites["(project)"].get("skipped") == "1"
+
+
+def test_junit_keeps_each_model_versions_suite() -> None:
+    """The versions of a model share its name; one suite overwrote the other (Q57)."""
+    result = _result()
+    v1 = ModelResult(name="dim", unique_id="model.p.dim.v1", path="d1.sql", ref="ref('dim', v=1)")
+    v2 = ModelResult(name="dim", unique_id="model.p.dim.v2", path="d2.sql", ref="ref('dim', v=2)")
+    v1.contract = [ContractIssue(column="a", problem="int vs text")]
+    result.models += [v1, v2]
+    suites = {s.get("name"): s for s in ET.fromstring(formats.junit(result))}
+    assert suites["model.p.dim.v1"].get("failures") == "1"
+    assert suites["model.p.dim.v2"].get("failures") == "0"
+
+
+def test_a_bare_name_of_several_versions_is_an_error() -> None:
+    """`result["dim"]` returned the first version silently (Q71)."""
+    result = _result()
+    result.models += [
+        ModelResult(name="dim", unique_id=f"model.p.dim.v{n}", path=None, ref=f"ref('dim', v={n})")
+        for n in (1, 2)
+    ]
+    with pytest.raises(KeyError, match="several models"):
+        result["dim"]
+    assert result["model.p.dim.v2"].ref == "ref('dim', v=2)"
+    assert result["ok"].name == "ok"
+
+
+def test_a_selector_that_cannot_be_written_is_the_only_output(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """The JSON went out and then the write failed: two outcomes for one run (Q58)."""
+    from sverify_dbt.cli import ERROR
+
+    def boom(self: CheckResult, path: object) -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr("sverify_dbt.cli.check", lambda *a, **k: _result())
+    monkeypatch.setattr(CheckResult, "write_selectors", boom)
+    assert main(["check", str(tmp_path), "--format", "json", "--selectors"]) == ERROR
+    out = capsys.readouterr()
+    assert "could not write the selectors" in out.err
+    assert json.loads(out.out)["error"]["code"] == "error"
