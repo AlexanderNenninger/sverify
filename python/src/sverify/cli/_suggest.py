@@ -10,8 +10,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sverify.proposers import _names
-
 if TYPE_CHECKING:
     from typing import Any as Needed  # `Report.needs` items
 
@@ -49,6 +47,8 @@ def condition_code(n: Needed, dialect: str) -> str:
         return repr(n.sql)
     nulls = '"' + n.column.replace('"', '""') + '" IS NULL OR '
     if n.sql.startswith(nulls) and n.op != "IS NOT NULL":
+        from sverify.proposers import _names  # deferred: it loads Ibis
+
         return f"{_names(n.column)[0]}.isnull() | ({n.code})"
     return n.code
 

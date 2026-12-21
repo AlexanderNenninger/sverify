@@ -37,7 +37,7 @@ def _file(tmp_path: Path, body: str):
 
 
 def _fn(path: Path, name: str, nth: int = 0):
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     node = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name][nth]
 
     def f(t): ...
