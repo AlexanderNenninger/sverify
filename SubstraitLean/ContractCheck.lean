@@ -72,8 +72,10 @@ preconditions by every rule (`Rel.optimize`), in Lean's written form, and
 preconditions `optimized` gives the transformation's rows (`Rel.optimize_sound`,
 `check_optimized_sound`), which says nothing of the errors it raises: it is
 for inspection. The plan an engine runs is `run_plan` (`Request.runPlanIn`,
-`check_run_plan_sound`). `input_checks` lists the precondition plans that
-check the data (`Request.inputChecks`, `checked_requires_rows`).
+`check_run_plan_sound`). `input_checks` gives, for each table with row
+preconditions, the plan that checks them on the data and the position in
+`requires` of each of its columns' plans (`Request.inputChecks`,
+`checked_requires_rows`).
 
 A postcondition is **proved** when its column of `ensures` is certainly TRUE
 under `Rel.aeval` with each table described by its schema refined by its
@@ -442,8 +444,9 @@ structure Report where
   optimized : Json := .null
   /-- The rewrites `Rel.optimize` applied. -/
   rewrites : List String := []
-  /-- The precondition check plans (`Request.inputChecks`). -/
-  inputChecks : List (Nat × String × Nat) := []
+  /-- The precondition check plans, in the writer's JSON
+  (`Request.inputChecksJson`). -/
+  inputChecks : Json := .arr #[]
   /-- The transformation's left joins that a foreign key would give every left
   row a match in (table, column, referenced table, column), and whether the
   request declares it (`references`): the proofs read the declared ones as
@@ -601,8 +604,7 @@ def Report.json (r : Report) : Json :=
     ("fk_joins", Json.arr (r.fkJoins.map fun ((t, c, s, p), used) => Json.mkObj
       [("table", Lean.toJson t), ("column", Lean.toJson c), ("to_table", Lean.toJson s),
         ("to_column", Lean.toJson p), ("declared", Lean.toJson used)]).toArray),
-    ("input_checks", Json.arr (r.inputChecks.map fun (i, t, n) => Json.mkObj
-      [("index", Lean.toJson i), ("table", Lean.toJson t), ("columns", Lean.toJson n)]).toArray)]
+    ("input_checks", r.inputChecks)]
 
 /-- Every postcondition and key proved, and every issue ruled out but the
 assumed ones (`Issue.assumed`), which the data is checked against while the
@@ -1282,17 +1284,15 @@ variable (R : Request)
 
 def cat : Catalog := tablesCatalog R.tables
 
-/-- Each precondition plan's table and conditions (`Rel.colExprs`), last
-first. `parse` refuses a plan that selects anything else. -/
-def pre : List (String × List Expr) := (R.requires.filterMap (·.root.colExprs R.cat)).reverse
+/-- Each precondition plan's position in `requires`, table and conditions
+(`Rel.colExprs`), last first. `parse` refuses a plan that selects anything
+else. -/
+def preIdx : List (Nat × String × List Expr) :=
+  (R.requires.zipIdx.filterMap fun (p, i) =>
+    (p.root.colExprs R.cat).map fun (t, cs) => (i, t, cs)).reverse
 
-/-- **The precondition check plans** (D4, ruling 482): for each precondition
-plan, its position in the request's `requires`, the table it reads and its
-number of condition columns. Data whose run of each has every value TRUE
-meets the preconditions (`checked_requires_rows`). -/
-def inputChecks : List (Nat × String × Nat) :=
-  R.requires.zipIdx.filterMap fun (p, i) =>
-    (p.root.colExprs R.cat).map fun (t, cs) => (i, t, cs.length)
+/-- Each precondition plan's table and conditions, last first. -/
+def pre : List (String × List Expr) := R.preIdx.map (·.2)
 
 /-- The postcondition plans, each built over the transformation (`Post.plan`). -/
 def ensures : List Plan := match R.transform with
@@ -1318,6 +1318,39 @@ def schemas (t : String) : List AVal :=
   | none => []
 
 def preOf (t : String) : List Expr := (R.pre.filter (·.1 == t)).flatMap (·.2)
+
+/-- For each condition of `preOf t`, in its order, the position in `requires`
+of the plan it comes from: a plan with several conditions stands on several. -/
+def preIndicesOf (t : String) : List Nat :=
+  (R.preIdx.filter (·.2.1 == t)).flatMap fun (i, _, cs) => cs.map fun _ => i
+
+/-- **A table's check plan** (D4, ruling 482 K and L): the table's read with
+its preconditions, `preOf t`, as its columns, in that order. -/
+def tableCheck (t : String) : Rel :=
+  .emit (.project (.read t) (R.preOf t))
+    ((List.range (R.preOf t).length).map ((R.cat t).arity + ·))
+
+/-- The tables with row preconditions, each once. -/
+def preTables : List String := (R.pre.map (·.1)).eraseDups
+
+/-- **The precondition check plans** (D4): for each table with row
+preconditions, its check plan and, for each of the plan's columns, the
+position in `requires` of the plan it comes from. Data on which each has a
+run with every value TRUE meets the preconditions (`checked_requires_rows`). -/
+def inputChecks : List (String × Rel × List Nat) :=
+  R.preTables.map fun t => (t, R.tableCheck t, R.preIndicesOf t)
+
+/-- `inputChecks` in the writer's JSON: each table, its plan as Substrait, its
+columns named `c0`, `c1`, …, and their positions in `requires`. -/
+def inputChecksJson : Json :=
+  let schemas : Write.Schemas := {
+    lookup := fun t n => match R.tables.lookup t with
+      | some (_, s) => s
+      | none => Write.placeholderSchema n
+    declaresProjects := R.tables.any (·.1.startsWith "$project ") }
+  Json.arr (R.inputChecks.map fun (t, q, ix) => Json.mkObj [("table", Lean.toJson t),
+    ("plan", Write.writePlan schemas R.cat q ((List.range ix.length).map (s!"c{·}"))),
+    ("indices", Lean.toJson ix)]).toArray
 
 def keysOf (t : String) : List (List Nat) :=
   natLists (((R.input.getObjVal? "keys").toOption.bind (·.getObjVal? t |>.toOption)).getD
@@ -1983,7 +2016,7 @@ def Request.check (R : Request) : Except String Report :=
         | none => []
       let raises := raises.flatten
       let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
-      .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecks }
+      .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecksJson }
 
 /-- Check a `--contract` request. -/
 def check (input : Json) : Except String Report := do
@@ -2041,7 +2074,7 @@ structure Request.CheckOk (R : Request) (rep : Report) : Prop where
   issues : rep.issues = R.issuesIn R.kenv
   guardFree : rep.guardFree = R.guardFreeIn R.kenv
   optimized : (rep.optimized, rep.rewrites) = R.optimizedJson R.kenv
-  inputChecks : rep.inputChecks = R.inputChecks
+  inputChecks : rep.inputChecks = R.inputChecksJson
 
 theorem Request.check_ok {R : Request} {rep : Report} (hc : R.check = .ok rep) :
     R.CheckOk rep := by
@@ -2080,9 +2113,10 @@ theorem check_deterministic {input : Json} {R : Request} {rep : Report}
     rep.deterministic = R.deterministicIn R.kenv :=
   (Request.check_ok (check_parse hR hc)).deterministic
 
-/-- The report's `input_checks` are `Request.inputChecks`. -/
+/-- The report's `input_checks` are `Request.inputChecks`, written. -/
 theorem check_inputChecks {input : Json} {R : Request} {rep : Report}
-    (hR : parse input = .ok R) (hc : check input = .ok rep) : rep.inputChecks = R.inputChecks :=
+    (hR : parse input = .ok R) (hc : check input = .ok rep) :
+    rep.inputChecks = R.inputChecksJson :=
   (Request.check_ok (check_parse hR hc)).inputChecks
 
 /-- The report's `closed` is `Request.closedIn`'s. -/

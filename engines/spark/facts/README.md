@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 852 agree, 0 disagree, 9204 refused, 6234 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 53, error 25; refused by what each waits on: #3499 7636, design 1106, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 808 of the 850 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 852 agree, 0 disagree, 9220 refused, 6218 skipped; skipped by reason: settings 4152, setup 1883, nondeterministic 121, ties 53, error 9; refused by what each waits on: #3499 7634, design 1124, #1725 266, #27 103, #320 34, SG-12 31, SG-15 17, #4676 11. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 808 of the 850 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -138,8 +138,8 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 852 agree, 0 disagre
 | [natural-join](../replay/natural-join.json) | 8 | 0 | 21 | 1 | #3499 10, SG-15 8, design 3 |
 | [operators](../replay/operators.json) | 13 | 0 | 57 | 7 | #3499 52, SG-12 4, design 1 |
 | [order-by](../replay/order-by.json) | 2 | 0 | 23 | 10 | #3499 19, design 4 |
-| [order-by-alias](../replay/order-by-alias.json) | 3 | 0 | 11 | 3 | #3499 10, design 1 |
-| [order-by-and-having-on-top-of-aggregate-with-join](../replay/order-by-and-having-on-top-of-aggregate-with-join.json) | 18 | 0 | 80 | 46 | design 80 |
+| [order-by-alias](../replay/order-by-alias.json) | 3 | 0 | 11 | 3 | #3499 8, design 3 |
+| [order-by-and-having-on-top-of-aggregate-with-join](../replay/order-by-and-having-on-top-of-aggregate-with-join.json) | 18 | 0 | 96 | 30 | design 96 |
 | [order-by-ordinal](../replay/order-by-ordinal.json) | 3 | 0 | 20 | 1 | design 18, #3499 2 |
 | [parse-query-correctness](../replay/parse-query-correctness.json) | 21 | 0 | 10 | 0 | design 10 |
 | [pipe-operators](../replay/pipe-operators.json) | 1 | 0 | 248 | 35 | design 219, #3499 29 |

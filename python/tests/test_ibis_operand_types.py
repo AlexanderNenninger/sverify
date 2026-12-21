@@ -22,6 +22,8 @@ INTS = ibis.table({"a": "int64"}, name="t")
 TEMPORAL = ibis.table({"ts": "timestamp", "d": "date"}, name="t")
 NUMBERS = ibis.table({"d": "decimal(5,2)", "f": "float64", "g": "float32"}, name="t")
 DECIMALS = ibis.table({"a": "decimal(5,1)", "b": "decimal(6,2)"}, name="t")
+SCALES = ibis.table({"a": "decimal(5,2)", "b": "decimal(6,1)"}, name="t")
+STAMPS = ibis.table({"xs": "array<timestamp>"}, name="t")
 
 #: (issue, table, its one row, expression)
 CASES = [
@@ -30,9 +32,19 @@ CASES = [
     ("#4340", TEMPORAL, (NOON, NOON.date()), lambda t: t.select(r=t.ts.between(t.d, t.d))),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.d == t.f)),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.f == t.d)),
-    ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.g == t.d)),
     ("#4343", DECIMALS, (D("1.0"), D("1.04")), lambda t: t.select(r=t.a.nullif(t.b))),
     ("#4343", DECIMALS, (D("1.0"), D("1.00")), lambda t: t.select(r=t.a.nullif(t.b))),
+    # #4344: a bound of the column's scale or less is rescaled exactly, to
+    # the column's exact scale, not Ibis's.
+    (
+        "#4344",
+        DECIMALS,
+        (D("2.0"), D("1.94")),
+        lambda t: t.select(r=(t.a * t.a).clip(upper=t.b) > 1.9),
+    ),
+    ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(upper=t.a + t.a))),
+    ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(lower=t.b))),
+    ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
 ]
 
 
@@ -63,6 +75,11 @@ def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
     [
         # #4340: a date to Ibis, the timestamp to its SQL.
         (lambda t: t.select(r=ibis.ifelse(t.ts.hour() > 0, t.ts, t.d)), "a date and a timestamp"),
+        # `NULLIF(a, b)` is `a` to the SQL; Ibis types it by precedence.
+        (lambda t: t.select(r=t.d.nullif(t.ts)), "a date and a timestamp"),
+        # #4341: DuckDB compares at FLOAT, which the model holds no decimal cast to (#4440).
+        (lambda t: NUMBERS.select(r=NUMBERS.g == NUMBERS.d), "float32"),
+        (lambda t: t.select(r=t.ts.nullif(t.d)), "a date and a timestamp"),
         # #4344: Ibis types the result an integer, its SQL a decimal.
         (lambda t: INTS.select(r=INTS.a.clip(upper=1.9)), "clip"),
     ],

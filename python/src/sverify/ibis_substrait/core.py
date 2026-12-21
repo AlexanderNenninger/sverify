@@ -191,23 +191,32 @@ def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _clip(x: Exprs, op: Any) -> Json:
+    """`LEAST` and `GREATEST` of the column and its bounds, in the column's
+    type: Ibis types the result so, and its SQL computes `LEAST(1.9, i)` in
+    the wider type (#4344). A bound of a wider type is refused, a decimal one
+    of a larger scale; a decimal of more integer digits is rescaled exactly."""
+    t = exact(op.arg)
     for bound in (op.lower, op.upper):
-        if bound is not None and not same_type(_common(exact(op.arg), exact(bound)), exact(op.arg)):
-            # Ibis types the result as the column, and its SQL computes
-            # `LEAST(1.9, i)` in the wider type (#4344).
+        if bound is not None and not _fits(exact(bound), t):
             raise Unsupported(
-                f"clip() of a {exact(op.arg)} column to a {exact(bound)} bound is not "
+                f"clip() of a {t} column to a {exact(bound)} bound is not "
                 "supported; cast the column to the bound's type, or the bound to the column's",
                 construct="function clip",
             )
-    arg = x(op.arg, op.dtype)
+    arg = x(op.arg, t)
     if op.upper is not None:
-        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, op.dtype), arg]))
+        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, t), arg]))
     if op.lower is not None:
-        arg = if_then(
-            [(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, op.dtype), arg])
-        )
+        arg = if_then([(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, t), arg]))
     return arg
+
+
+def _fits(bound: Any, t: Any) -> bool:
+    """Whether `LEAST` of a `t` and a `bound` is a `t`, but for a decimal's
+    integer digits."""
+    if t.is_decimal() and bound.is_decimal():
+        return bound.scale <= t.scale
+    return same_type(_common(t, bound), t)
 
 
 def _nullif(x: Exprs, op: Any) -> Json:
