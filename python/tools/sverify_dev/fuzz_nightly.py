@@ -48,6 +48,8 @@ import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -141,11 +143,25 @@ def _tree_rss_mb(root: int) -> int:
     return total // 2**20
 
 
+def _junit_failures(path: Path) -> list[ET.Element]:
+    """The failed or errored test cases of a junit file; none if it is
+    missing or unreadable."""
+    try:
+        cases = ET.parse(path).getroot().iter("testcase")
+    except (OSError, ET.ParseError):
+        return []
+    return [c for c in cases if c.find("failure") is not None or c.find("error") is not None]
+
+
 def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_mb: int) -> dict:
     """Run one batch; record and return how it ended."""
     # Absolute: the batch runs in `python/`, the caller anywhere.
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # A directory used before must not lend its findings to this batch.
+    for old in (*out.glob("progress.json*"), out / "core.json", out / "junit.xml"):
+        old.unlink(missing_ok=True)
+    shutil.rmtree(out / "duckdb", ignore_errors=True)
     argv, env = command(suite, seed, seconds, out)
     # The fuzzers and the test plugin write the case or test about to run
     # here, so a batch stopped below still names what it was on.
@@ -178,6 +194,10 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         (0, 1) if suite.startswith("hypothesis:") else (0,)
     ):
         status = f"exit {proc.returncode}"
+    # Exit 1 is a failed test, and a failed test is in the junit file: without
+    # one the run was over before it said what failed, which is a crash.
+    if status == "ok" and proc.returncode == 1 and not _junit_failures(out / "junit.xml"):
+        status = "exit 1"
     record = {
         "suite": suite,
         "seed": seed,
@@ -266,6 +286,15 @@ def stopped(batch_dir: Path, meta: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def test_node(classname: str, name: str) -> str:
+    """The pytest node id of a junit test case: `tests.test_a.TestK` and
+    `test_m[x]` are `tests/test_a.py::TestK::test_m[x]`. The classes are the
+    capitalised parts of the classname, after the module's."""
+    parts = classname.split(".")
+    cut = next((i for i, p in enumerate(parts) if p[:1].isupper()), len(parts))
+    return "::".join(["/".join(parts[:cut]) + ".py", *parts[cut:], name])
+
+
 def findings(batch_dir: Path) -> list[dict[str, Any]]:
     """The findings of one batch's directory, each with its signature and
     the command that reproduces it."""
@@ -304,26 +333,23 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
                     f"--seed {seed} --budget {seconds:g} --out /tmp/fuzz",
                 }
             )
-    if (path := batch_dir / "junit.xml").exists():
-        for case in ET.parse(path).getroot().iter("testcase"):
-            fail = case.find("failure")
-            if fail is None:
-                fail = case.find("error")
-            if fail is None:
-                continue
-            node = f"{case.get('classname', '').replace('.', '/')}.py::{case.get('name', '')}"
-            node = re.sub(r"\[.*\]$", "", node)
+    for case in _junit_failures(batch_dir / "junit.xml"):
+        if (fail := case.find("failure")) is None:
+            fail = case.find("error")
+        if fail is not None:
+            node = test_node(case.get("classname", ""), case.get("name", ""))
             message = fail.get("message") or ""
             found.append(
                 {
                     "sig": [
                         f"hypothesis:{fail.get('type') or fail.tag}",
-                        node,
+                        re.sub(r"\[.*\]$", "", node),
                         value_class(message),
                     ],
                     "example": {"node": node, "message": message[:2000]},
                     "repro": f"cd python && SVERIFY_EXAMPLES={EXAMPLES} SVERIFY_PROFILE=ci "
-                    f"uv run pytest '{node}' --hypothesis-seed={seed} -p no:cacheprovider",
+                    f"uv run pytest {shlex.quote(node)} --hypothesis-seed={seed} "
+                    "-p no:cacheprovider",
                 }
             )
     for f in found:
@@ -339,41 +365,57 @@ def findings(batch_dir: Path) -> list[dict[str, Any]]:
 
 def covered_by_verify(r: dict[str, Any]) -> bool:
     """A `duckdb_fuzz` disagreement on a query `verify` flags (its `reason`
-    lists the issues) where one side raises or the query divides by zero: the
-    reference raises or is open there, and `verify` says so, as the checker's
-    own `--raises` does for the `runtime` oracle (#2101)."""
+    lists the issues) where one side raises an error of a kind the issues
+    list (`raises`, the kinds the raise stands for): the reference raises or
+    is open there, and `verify` says so, as the checker's own `--raises` does
+    for the `runtime` oracle (#2101). The query's issues alone cover nothing,
+    and nor does a raise of another kind."""
     reason = r.get("reason") or ""
-    raised = str(r.get("lean", "")).startswith("error:") or str(r.get("duckdb", "")).startswith(
-        "error:"
-    )
-    return reason.startswith("verify:") and (raised or "division by zero" in reason)
+    if not reason.startswith("verify:"):
+        return False
+    listed = {i.split(":", 1)[0].strip() for i in reason.removeprefix("verify:").split("; ")}
+    return bool(listed & set(r.get("raises") or ()))
 
 
 def load_rules(path: Path = EXPLAINED) -> list[dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8"))["rules"] if path.exists() else []
 
 
-def rule_problems(rules: list[dict[str, Any]], repo: Path = REPO) -> list[str]:
-    """What is wrong with the rules: a missing field, a bad pattern, an
-    explanation that names no existing fact or upstream record."""
-    out = []
+def _problems(rules: list[dict[str, Any]], repo: Path) -> dict[int, list[str]]:
+    """What is wrong with each rule, by index: a missing field, a bad pattern,
+    an explanation that names no existing fact or upstream record."""
+    out: dict[int, list[str]] = {}
     for i, r in enumerate(rules):
         what = [k for k in ("issue", "fact", "upstream") if k in r]
         if len(what) != 1 or "kind" not in r or "shape" not in r:
-            out.append(f"rule {i}: needs `kind`, `shape` and one of issue, fact or upstream")
+            out[i] = [f"rule {i}: needs `kind`, `shape` and one of issue, fact or upstream"]
             continue
         try:
             re.compile(r["shape"])
         except re.error as e:
-            out.append(f"rule {i}: shape: {e}")
+            out.setdefault(i, []).append(f"rule {i}: shape: {e}")
         if "fact" in r and not list(repo.glob(f"engines/*/facts/{r['fact']}.json")):
-            out.append(f"rule {i}: no fact {r['fact']} in engines/*/facts/")
+            out.setdefault(i, []).append(f"rule {i}: no fact {r['fact']} in engines/*/facts/")
         if (
             "upstream" in r
             and not (repo / "docs" / "upstream" / "bugs" / f"{r['upstream']}.json").exists()
         ):
-            out.append(f"rule {i}: no upstream record docs/upstream/bugs/{r['upstream']}.json")
+            out.setdefault(i, []).append(
+                f"rule {i}: no upstream record docs/upstream/bugs/{r['upstream']}.json"
+            )
     return out
+
+
+def rule_problems(rules: list[dict[str, Any]], repo: Path = REPO) -> list[str]:
+    """What is wrong with the rules, one line each."""
+    return [p for ps in _problems(rules, repo).values() for p in ps]
+
+
+def usable_rules(rules: list[dict[str, Any]], repo: Path = REPO) -> list[dict[str, Any]]:
+    """The rules without a problem: one that names no fact or record explains
+    nothing."""
+    bad = _problems(rules, repo)
+    return [r for i, r in enumerate(rules) if i not in bad]
 
 
 def explanation(sig: Sequence[str], rules: list[dict[str, Any]]) -> str | None:
@@ -394,7 +436,7 @@ def merge(
     """The ledger with the batches' findings folded in, and the night's
     findings (each marked `new` when its signature is not in the ledger yet,
     and with its explanation under `rules`, or None)."""
-    rules = load_rules() if rules is None else rules
+    rules = usable_rules(load_rules() if rules is None else rules)
     entries: dict[str, Any] = dict(ledger.get("entries", {}))
     night: list[dict] = []
     batches: list[dict] = []
@@ -426,10 +468,16 @@ def merge(
     return {"version": 1, "entries": dict(sorted(entries.items())), "last_batches": batches}, night
 
 
-def report(night: list[dict], batches: list[dict], closed: Iterable[int] = ()) -> str:
+def report(
+    night: list[dict],
+    batches: list[dict],
+    closed: Iterable[int] = (),
+    caveats: Sequence[str] = (),
+) -> str:
     """The night's findings for triage, unexplained first, then new, then the
     rest, in Markdown. `closed`: issues no longer open, so a rule naming one
-    explains nothing."""
+    explains nothing. `caveats`: what makes the night incomplete (batches
+    that left no record, a missing history), each a line under `incomplete`."""
     closed_refs = {f"#{n}" for n in closed}
     by_id: dict[str, dict] = {}
     for f in night:
@@ -450,8 +498,11 @@ def report(night: list[dict], batches: list[dict], closed: Iterable[int] = ()) -
         f"unexplained: {len(unexplained)}",
         f"closed-issue rules: {len(closed_refs)}"
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
+        f"incomplete: {len(caveats)}",
         "",
     ]
+    if caveats:
+        lines += ["Incomplete night:", "", *(f"- {c}" for c in caveats), ""]
     if lost:
         lines += ["Stopped batches:", ""]
         lines += [
@@ -518,6 +569,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         help="JSON list of the open issue numbers; a rule naming another explains nothing",
     )
+    m.add_argument(
+        "--fuzz-result",
+        default="success",
+        help="the fuzz jobs' result (`needs.fuzz.result`); one that is not `success` lost a batch",
+    )
+    m.add_argument(
+        "--no-history",
+        action="store_true",
+        help="the earlier nights' ledger could not be fetched: every finding reads new",
+    )
     m.add_argument("dirs", type=Path, nargs="*")
     r = sub.add_parser("repro", help="the command that reproduces a ledger entry")
     r.add_argument("ledger", type=Path)
@@ -541,7 +602,14 @@ def main(argv: Sequence[str] | None = None) -> None:
             open_ = set(json.loads(args.open_issues.read_text()))
             closed = {r["issue"] for r in rules if "issue" in r and r["issue"] not in open_}
         args.ledger.write_text(json.dumps(new, indent=1) + "\n")
-        args.report.write_text(report(night, new["last_batches"], closed) + "\n")
+        caveats = []
+        if args.fuzz_result != "success":
+            caveats.append(
+                f"the fuzz jobs ended {args.fuzz_result}: a batch may have left no record"
+            )
+        if args.no_history:
+            caveats.append("no earlier ledger could be fetched: first_seen and counts restart")
+        args.report.write_text(report(night, new["last_batches"], closed, caveats) + "\n")
         print(args.report.read_text())
         if os.environ.get("GITHUB_ACTIONS"):
             print("\n".join(warnings(night, closed)))

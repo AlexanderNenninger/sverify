@@ -38,7 +38,7 @@ repository checkout.
 
 It is written by the `publish-notebooks` job of `.github/workflows/wheels.yml`,
 one commit per release; don't edit it by hand. The sources are in
-[`docs/notebooks/` at v{version}]({repo}/tree/v{version}/docs/notebooks).
+[`{source}/` at v{version}]({repo}/tree/v{version}/{source}).
 """
 
 _HEADER = re.compile(r"^# /// script\n(.*?)^# ///$", re.S | re.M)
@@ -114,7 +114,7 @@ def publish(version: str, src: Path, out: Path) -> list[Path]:
         meta = header(target.read_text())
         assert "sverify" not in meta.get("tool", {}).get("uv", {}).get("sources", {}), nb
         written.append(target)
-    (out / "README.md").write_text(README.format(version=version, repo=REPO))
+    (out / "README.md").write_text(README.format(version=version, repo=REPO, source=source))
     return written
 
 

@@ -8,13 +8,16 @@ from __future__ import annotations
 import functools
 import json
 import math
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Literal
 
 import ibis
 import pyarrow as pa
 import pytest
+from google.protobuf.descriptor import FieldDescriptor
 from ibis import _
 
 import sverify as sv
@@ -347,9 +350,12 @@ def test_extension_table_is_fresh() -> None:
     from sverify_dev import substrait_cases, substrait_extensions
     from sverify_dev.generated import write_or_check
 
-    ext = substrait_cases.CACHE / "extensions"
-    if not ext.is_dir():
-        pytest.skip("the Substrait YAMLs are not fetched (python -m sverify_dev.substrait_cases)")
+    try:
+        ext = substrait_cases.fetch() / "extensions"
+    except (subprocess.CalledProcessError, OSError) as e:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip(f"no checkout of the Substrait YAMLs: {e}")
     table = substrait_extensions.build(ext)
     assert (
         write_or_check(substrait_extensions.TABLE, table, check=True, indent=1, sort_keys=True) == 0
@@ -357,15 +363,37 @@ def test_extension_table_is_fresh() -> None:
 
 
 def test_proto_file_matches_the_messages() -> None:
+    """Every field of the `.proto` has its number, repetition and type in the
+    runtime descriptors, and the descriptors have no other field."""
     contract, condition = se._messages()
     text = (Path(se.__file__).parent / "substrait_contract.proto").read_text()
+    package = contract.DESCRIPTOR.file.package
     declared = {
-        (msg, name, int(num))
+        (msg, name, int(num), repeated != "", " ".join(ty.split()))
         for msg, body in re.findall(r"message (\w+) \{(.*?)\n\}", text, re.S)
-        for name, num in re.findall(r"^\s+(?:repeated )?[\w.]+ (\w+) = (\d+);", body, re.M)
+        for repeated, ty, name, num in re.findall(
+            r"^\s+(repeated )?([\w.]+) (\w+) = (\d+);", body, re.M
+        )
     }
+    scalars = {
+        getattr(FieldDescriptor, n): n.removeprefix("TYPE_").lower()
+        for n in dir(FieldDescriptor)
+        if n.startswith("TYPE_")
+    }
+
+    def type_name(f: FieldDescriptor) -> str:
+        if f.message_type is None:
+            return scalars[f.type]
+        return f.message_type.full_name.removeprefix(f"{package}.")
+
     built = {
-        (cls.DESCRIPTOR.name, f.name, f.number)
+        (
+            cls.DESCRIPTOR.name,
+            f.name,
+            f.number,
+            f.label == FieldDescriptor.LABEL_REPEATED,
+            type_name(f),
+        )
         for cls in (contract, condition)
         for f in cls.DESCRIPTOR.fields
     }

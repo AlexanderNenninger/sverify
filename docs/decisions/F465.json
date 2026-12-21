@@ -1,0 +1,19 @@
+{
+  "id": "F465",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4342: integer `+`, `-` and `*` on operands narrower than the result type Ibis infers become a listed exception under D74, by cause: Ibis on DuckDB computes at the operands' width and raises, and the reference gives the exact value. Refusing such arithmetic and computing at DuckDB's width are both declined, and only docs, tests and the ledger change.",
+  "issues": [
+    4342
+  ],
+  "prs": [
+    4379
+  ],
+  "amends": [
+    "D74"
+  ],
+  "source": "fable-ruling-465-4342-ibis-narrow-integer-arithmetic.md",
+  "note": "Asked by the coordinator through reviewer B, for the Ibis lane, which reproduced `int8_col + 100` giving 200 in sverify's plan and an INT8 overflow through Ibis's DuckDB SQL. It applies F114 (a computed integer is 64 bits in the model and the written plan) and F297, which opened this class of exception, and the row cites the fact `duckdb-coerce-int-literal-width`. Refusing is declined because it would take most integer arithmetic out of the Ibis frontend. Conditions: one direction only, so a case where Ibis on DuckDB returns another value is a bug; a test per width at the edge; the differential fuzz skips the class by its cause and counts it; an upstream entry `IB-<n>` that the maintainer files; the docs give a cast of an operand to the result type as the remedy. Ruling 466's note records that PR #4379 applies this ruling and that, by the lane's tests, the class is `+`, `-` and `*` at int8, int16 and int32, with the cast making both sides agree."
+}
