@@ -109,6 +109,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
     ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
     ("takes one argument", "a call of several arguments the hint rewrites as one"),
+    ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
