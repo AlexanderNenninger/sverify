@@ -21,6 +21,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import profiles
+from sverify.errors import PreconditionError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource, sink_from
 
@@ -97,7 +98,9 @@ def test_an_engine_error_commits_nothing(tmp_path, monkeypatch, kind):
 
     monkeypatch.setitem(profiles.plugins(), "duckdb", dataclasses.replace(duckdb, runtime=Failing))
     src.apply(Changes(inserts=_table([(2, 2.0)])))
-    with pytest.raises(RuntimeError, match="died mid-run"):
+    # The batch's checked plan is the first to run: a plan that raises refuses
+    # the batch, with the engine's error (ruling 482, G3; amendment P).
+    with pytest.raises(PreconditionError, match="died mid-run"):
         node.refresh()
     assert state() == before
 
@@ -111,4 +114,36 @@ def test_a_fired_check_commits_nothing(tmp_path, kind):
     before = state()
     src.apply(Changes(inserts=_table([(2, 1e200)])))  # overflows to infinity
     assert node.refresh().outcome == "held"
+    assert state() == before
+
+
+@pytest.mark.parametrize("policy", ["hold", "quarantine"])
+def test_an_engine_error_in_a_check_is_never_held(monkeypatch, policy):
+    """A check plan that raises is no answer: it refuses the refresh with the
+    engine's error, whatever the condition's policy, and holds or sets aside
+    nothing (ruling 482, amendment P, X1). The engine fails in the checked
+    plan of the batch, as `checked_counts` reports it."""
+    from sverify import contracts
+
+    sink, state = _custom(None)
+
+    @sv.transform(requires={"t": [_.value >= 0]}, on_violation=policy)
+    def kept(t):
+        return t.select("id", "value")
+
+    src = StaticSource(_table([(1, 1.0)]), name="t")
+    node = src.pipe(kept).write(sink)
+    assert node.refresh().outcome == "ok"
+    before = state()
+    real = contracts.checked_counts
+    died = RuntimeError("the engine died mid-run")
+
+    def fails(*args, **kwargs):
+        return [(c, None, died, True) for c, _n, _e, _p in real(*args, **kwargs)]
+
+    monkeypatch.setattr(contracts, "checked_counts", fails)
+    src.apply(Changes(inserts=_table([(2, 2.0)])))
+    with pytest.raises(PreconditionError, match="died mid-run") as e:
+        node.refresh()
+    assert e.value.condition is None
     assert state() == before

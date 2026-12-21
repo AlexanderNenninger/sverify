@@ -1180,7 +1180,8 @@ class Postcondition:
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
     neighbours, and the proof covers one". The verdict covers every result the
-    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    portable semantics allows (`verdict_proved_sound`), and this proof covers the
+    orders only, so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
@@ -1364,7 +1365,8 @@ class PreconditionError(SverifyError):
             the error is about several, an assumed `SUM` among them).
         condition: The condition as stated in `requires` (an Ibis deferred,
             a SQL string, a `unique` key, ...) or as inferred, an `Inferred`
-            whose text is its SQL; None as for `source`.
+            whose text is its SQL; None as for `source`, and where the
+            condition's check raised, which breaks no condition.
         rows: Up to `ROWS_SHOWN` (10) of the rows that break it, as an Arrow
             table with the input's columns; None where the condition is on
             the table as a whole (`max_rows`, `rows_per`) or the rows could
