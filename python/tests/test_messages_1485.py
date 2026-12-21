@@ -62,6 +62,17 @@ def test_requires_that_no_row_meets_are_flagged(requires, vacuous):
         assert "no row meets them" in flagged[0]
 
 
+def test_an_empty_input_does_not_make_every_ensures_hold():
+    """A global aggregate over no rows is still one row: `count` is 0, so `n >= 1` is not
+    proved, and the hint does not say every ensures holds (X42)."""
+    t = ORDERS.aggregate(n=ORDERS.amount.count())
+    report = sv.verify(t, requires={"orders": [_.amount > 5, _.amount < 3]}, ensures=[_.n >= 1])
+    assert report.verdict == sv.Verdict.UNPROVED, report
+    flagged = [n for n in report._all_hints() if "contradict" in n]
+    assert flagged
+    assert "every ensures holds" not in flagged[0]
+
+
 def test_contradictory_sql_requires_are_flagged():
     report = sv.verify(
         "SELECT order_id, amount AS y FROM orders",
