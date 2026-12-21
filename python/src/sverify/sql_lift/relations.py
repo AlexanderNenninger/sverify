@@ -146,12 +146,14 @@ def _declared_names(
 ) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
     here: an input table's schema, or a CTE's or a subquery's selects
-    (`_select_name`). None where the names can't be read at all
-    (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
-    (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
-    that isn't the one being read: DuckDB takes the innermost in scope)."""
+    (`_select_name`), the first ones renamed by its column list. None where
+    the names can't be read at all (a `*`, an unknown table, a `WITH
+    RECURSIVE`, a CTE read again on the way (`seen`), a CTE name in scope
+    twice, or a CTE of the name out of scope that isn't the one being read:
+    DuckDB takes the innermost in scope)."""
+    listed: list[str] = []
     if isinstance(src, sge.Subquery):
-        inner = src.this
+        inner, listed = src.this, src.alias_column_names
     elif isinstance(src, sge.Table) and not src.args.get("db"):
         if any(w.args.get("recursive") for w in tree.find_all(sge.With)):
             return None
@@ -161,6 +163,7 @@ def _declared_names(
             return None
         if scope:
             inner, seen = scope[0].this, seen | {id(scope[0])}
+            listed = scope[0].alias_column_names  # `WITH t(x, y) AS …`
         elif any(all(n is not src for n in c.this.walk()) for c in ctes):
             return None  # a CTE of this name elsewhere, out of scope
         else:
@@ -176,7 +179,9 @@ def _declared_names(
         for e in inner.expressions
     ):
         return None
-    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
+    # A column list renames the first columns, as written.
+    names = [_select_name(tree, inner, e, seen) for e in inner.expressions]
+    return [(n, True) for n in listed] + names[len(listed) :]
 
 
 def _select_name(

@@ -1512,7 +1512,12 @@ def test_group_by_all_beside_a_column_named_all_is_refused() -> None:
         "v1": ibis.schema({"a": "int32", "b": "int32"}),
         "v2": ibis.schema({"x": "int32", "all": "int32"}),
     }
-    for query in ("SELECT x FROM v2 GROUP BY all", "SELECT a AS all, b FROM v1 GROUP BY all"):
+    for query in (
+        "SELECT x FROM v2 GROUP BY all",
+        "SELECT a AS all, b FROM v1 GROUP BY all",
+        # A column list names the CTE's columns.
+        "WITH t(x, all) AS (SELECT a, b FROM v1) SELECT x FROM t GROUP BY ALL",
+    ):
         with pytest.raises(Unsupported, match="is named all") as e:
             lift_spark(query, schemas)
         assert e.value.issue is None
