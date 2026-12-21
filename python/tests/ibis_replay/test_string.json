@@ -7,8 +7,8 @@
   "summary": {
     "agree": 65,
     "disagree": 0,
-    "refused": 13,
-    "unproved": 19,
+    "refused": 14,
+    "unproved": 18,
     "skipped": 30
   },
   "results": {
@@ -434,13 +434,14 @@
       "outcome": "agree"
     },
     "test_substring[duckdb-expr_slice_begin]": {
-      "outcome": "unproved",
-      "reason": "domain error: date_string_col SUBSTRING_FOR_ALL_LEFT_OF_BEGINNING IF NOT((((LENGTH(date_string_col) - N) + N) < N)) THEN ((LENGTH(date_string_col) - N) + N) ELS"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: a string slice whose start comes from a column (Ibis's DuckDB SQL reads a NULL start as N); use a constant start, or s.substr(start); rewri",
+      "issue": 4352
     },
     "test_substring[duckdb-expr_slice_begin_end]": {
       "outcome": "refused",
-      "construct": "Unsupported: substring with a length that comes from a column is not supported: use a constant length, or write the cases you need with ifelse",
-      "design": "the length of a substring is a constant: a length read from a column is not modelled; use a constant length or ifelse over the cases"
+      "construct": "ProducerUnsupported: a string slice whose start comes from a column (Ibis's DuckDB SQL reads a NULL start as N); use a constant start, or s.substr(start); rewri",
+      "issue": 4352
     },
     "test_substring[duckdb-expr_slice_end]": {
       "outcome": "refused",

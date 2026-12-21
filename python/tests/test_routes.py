@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -258,6 +260,11 @@ def test_installed_versions_are_the_probed_ones() -> None:
     assert set(found) == {"duckdb", "polars", "spark"}
     for engine, prof in found.items():
         installed = routes.installed_version(engine)
+        # The engine release canary (#2053) installs the release under test.
+        canary = os.environ.get("WHEEL_TESTS_ENGINE", "")
+        if canary.partition("==")[0] == ("pyspark" if engine == "spark" else engine):
+            assert installed == canary.partition("==")[2], engine
+            continue
         # DuckDB 2.0.1 is locked, with facts probed; its `alsoProbed` follows C2′ (#2045).
         assert installed in prof.versions or installed == UNPROBED.get(engine), engine
 
@@ -550,6 +557,24 @@ def test_a_postcondition_that_reads_an_unbounded_double_is_refused_as_for_a_boun
             sv.verify(s, requires=uncapped, ensures=[_.avg <= 100], on_inferred="warn"), "duckdb"
         ).why
     )
+
+
+@pytest.mark.parametrize("spelling", ["a", "A"])
+def test_a_sql_postcondition_reads_its_column_in_any_case(spelling: str) -> None:
+    """#4473: SQL resolves `A` to the output `a`, and so do the reads the route
+    judges by. They dropped the name, and the route ran a mean that DuckDB
+    computes above the proved bound (three rows of 0.1 average to
+    0.10000000000000002)."""
+    report = sv.verify(
+        "SELECT g, AVG(x) AS a FROM t GROUP BY g",
+        tables={"t": {"g": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL"}},
+        requires=["x >= 0", "x <= 0.1"],
+        ensures=[f"{spelling} <= 0.1"],
+        counterexamples=0,
+    )
+    assert report.ensures[0].reads == ("a",) and report.ensures[0].nullable == ()
+    r = routes.choose(report, "duckdb")
+    assert r.refused and "reads a," in r.why, r.why
 
 
 def test_what_the_engine_keeps_of_an_unbounded_double_still_runs() -> None:

@@ -23,7 +23,7 @@ import sqlglot as sg
 import sverify as sv
 
 from sverify_dbt.adapters import CONDITIONS
-from sverify_dbt.manifest import Test, _norm
+from sverify_dbt.manifest import Test, _norm, _unquoted
 from sverify_dbt.mapping_tables import TABLE_LEVEL, _as_list, table_level
 
 Condition = Any
@@ -34,6 +34,9 @@ Condition = Any
 #: The exit of a test or constraint sverify-dbt does not map: dbt still runs
 #: it, and the mapped form sverify proves.
 _RUNS = "dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it"
+#: Why a foreign key of an input has no condition: its parent is none of the
+#: relations the model reads.
+NOT_READ = "the model does not read the referenced relation"
 #: A relationships test or foreign key on a model's result.
 _NO_FOREIGN_KEYS = (
     "sverify proves no foreign keys of a model's result; dbt still runs it, and the same "
@@ -109,15 +112,29 @@ _RESERVED = {
 }
 
 
-def literal(v: Any, quote: bool = True) -> str:
+def literal(v: Any, quote: bool = True, dialect: str = CONDITIONS) -> str:
     """A value of `accepted_values` as SQL: quoted strings unless `quote`
-    is false, as dbt writes them."""
+    is false, as dbt writes them.
+
+    dbt writes `'{{ value }}'` as it is, escaping nothing, so a value with a
+    quote is another string, or no SQL, in dbt's query, and in a dialect with
+    backslash escapes (Spark's) so is one with a backslash.
+
+    Raises:
+        ValueError: The value is a string dbt's query reads as something else.
+    """
     if isinstance(v, bool):
         return "TRUE" if v else "FALSE"
     if isinstance(v, int | float):
         return repr(v)
     s = str(v)
-    return "'" + s.replace("'", "''") + "'" if quote else s
+    if not quote:
+        return _fragment(s, dialect)
+    if "'" in s or ("\\" in s and dialect != CONDITIONS):
+        raise ValueError(
+            f"the value {s!r} has a quote or a backslash, which dbt writes into its query unescaped"
+        )
+    return "'" + s + "'"
 
 
 #: The SQL of a test's arguments in another adapter's dialect that sverify-dbt
@@ -172,6 +189,24 @@ def _fragment(sql: Any, dialect: str) -> Any:
             "columns, literals, comparisons, AND, OR, NOT, IS, IN, BETWEEN, +, -, * and coalesce"
         )
     return tree.sql(CONDITIONS)
+
+
+def _column_expression(col: str, rest: Any, is_expression: bool, dialect: str) -> Any:
+    """`rest`, the text after a column in a test's query (`> 0`), with `col`
+    in front of it as condition SQL. A column name is quoted as DuckDB reads
+    it, after the text is read in `dialect` with a plain name in its place."""
+    if not isinstance(rest, str):
+        return rest
+    if is_expression:
+        return _fragment(f"{col} {rest}", dialect)
+    if dialect == CONDITIONS:
+        return f"{ident(col)} {rest}"
+    if _PLACEHOLDER in rest:
+        raise ValueError(f"{rest!r} names {_PLACEHOLDER}")
+    return _fragment(f"{_PLACEHOLDER} {rest}", dialect).replace(_PLACEHOLDER, ident(col))
+
+
+_PLACEHOLDER = "sverify_column"
 
 
 def _null_passes(col: str, cond: str) -> str:
@@ -255,28 +290,27 @@ def test_conditions(
         return Mapped([], f"sverify cannot read it: {e}; dbt still runs it")
     if (got.conditions or got.schema) and other:
         return Mapped([], f"dbt runs {other} for it, not a test sverify-dbt reads; {_RUNS}")
-    if side == "ensures" and got.conditions and not test.strict:
+    if side == "ensures" and (got.conditions or got.schema) and not test.strict:
         # A test with thresholds holds when no row fails it, so its strict
         # conditions prove it, if dbt passes it then. dbt compares
         # `fail_calc` over the failing rows with each threshold
         # (`default__get_test_sql`, dbt-adapters 1.24.5): `count(*)` of no
-        # rows is 0, any other aggregate of no rows NULL, whatever the size
-        # of the model, an empty one included. It is assumed downstream only
-        # once proved (`_Checker._holds`).
-        calc = _norm(test.fail_calc)
-        if re.fullmatch(r"count\([^()]*\)", calc):
-            none: float | None = 0
-        elif re.fullmatch(r"(sum|avg|min|max)\([^()]*\)", calc):
-            none = None
-        else:
+        # rows is 0, whatever the size of the model, an empty one included.
+        # Any other aggregate of no rows is NULL, which dbt reports as an
+        # error, not a pass, and a column of `count` may not be one of the
+        # failing rows'. It is assumed downstream only once proved
+        # (`_Checker._holds`).
+        if _norm(test.fail_calc) not in ("count(*)", "count(1)"):
             return Mapped(
                 [],
-                f"fail_calc {test.fail_calc!r}: sverify reads count(...) and a bare sum, avg, "
-                "min or max, whose value over no failing rows it knows; dbt still runs it",
+                f"fail_calc {test.fail_calc!r}: sverify reads count(*) and count(1), whose value "
+                "over no failing rows it knows; dbt still runs it",
             )
         try:
-            for c in got.conditions:
-                sv.threshold(c, fails=test.fails_if, none_failing=none, empty=none)
+            # A test of column names has no condition: its failing rows are none
+            # when the names match.
+            for c in got.conditions or ["TRUE"]:
+                sv.threshold(c, fails=test.fails_if, none_failing=0, empty=0)
         except ValueError as e:
             return Mapped([], f"{str(e).removeprefix('threshold: ')}; dbt still runs it")
     return got
@@ -338,7 +372,7 @@ def _jinja_argument(test: Test) -> str | None:
 
 
 def _in_values(
-    col: str, kw: dict[str, Any], negate: bool, nulls_pass: bool = True
+    col: str, kw: dict[str, Any], negate: bool, dialect: str, nulls_pass: bool = True
 ) -> str | Mapped | None:
     """`col` is (`negate`: is not) one of the values of an `accepted_values`
     test (`values`, or dbt-expectations' `value_set`); None with no values.
@@ -357,7 +391,7 @@ def _in_values(
     if not isinstance(values, list | tuple):
         return Mapped([], "its values are no list")
     quote = kw.get("quote", kw.get("quote_values", True))
-    items = [literal(v, quote) for v in values]
+    items = [literal(v, quote, dialect) for v in values]
     plain = [i for i in items if i.strip().upper() != "NULL"]
     # With `accepted_values`, a NULL in the list is what lets every row pass.
     keep = len(plain) < len(items) and not negate and nulls_pass
@@ -384,9 +418,15 @@ def _test_conditions(
         return Mapped([], "a singular test: sverify-dbt reads generic tests only")
     base = k.split(".")[-1]
     ns = k.split(".")[0] if "." in k else None
-    # The arguments that are SQL, as condition SQL.
+    if test.column_is_expression and base != "expression_is_true":
+        return Mapped([], f"its column_name {col!r} is no column name; dbt still runs it")
+    # The arguments that are SQL, as condition SQL. A column test's `expression`
+    # is the rest of a comparison: it is read with the column in front of it.
     kw = {
-        a: _fragment(v, test.dialect) if a in _SQL_ARGUMENTS else v for a, v in test.kwargs.items()
+        a: _fragment(v, test.dialect)
+        if a in _SQL_ARGUMENTS and (a != "expression" or not col)
+        else v
+        for a, v in test.kwargs.items()
     }
     row_filter = _fragment(test.where, test.dialect)
     if ns == "dbt_expectations" and kw.get("row_condition"):
@@ -410,7 +450,7 @@ def _test_conditions(
         nulls_ignored = ns == "dbt_expectations" and ignore != "never"
         return _unique(test, tuple(cols), side, not_null, row_filter, nulls_ignored)
     elif base in ("accepted_values", "expect_column_values_to_be_in_set") and col:
-        made = _in_values(col, kw, negate=False, nulls_pass=base == "accepted_values")
+        made = _in_values(col, kw, False, test.dialect, nulls_pass=base == "accepted_values")
         if isinstance(made, Mapped):
             return made
         cond = made
@@ -429,7 +469,7 @@ def _test_conditions(
         if not expr:
             return Mapped([], "the test has no expression")
         if col:
-            expr = f"{ident(col)} {expr}"
+            expr = _column_expression(col, expr, test.column_is_expression, test.dialect)
         cond = f"coalesce(({expr}), TRUE)"
     elif base == "relationships" and col:
         return _references(test, (col,), (kw.get("field"),), side, table_of)
@@ -490,12 +530,12 @@ def _match(
             )
         if flags:
             return Mapped([], f"sverify reads no regex flags ({flags!r}); dbt still runs it")
-        atoms = [f"regexp_matches({ident(col)}, {literal(p)})" for p in patterns]
+        atoms = [f"regexp_matches({ident(col)}, {literal(p, dialect=dialect)})" for p in patterns]
     else:
         if dialect != CONDITIONS and any("\\" in p for p in patterns):
             # Spark's LIKE, for one, escapes with a backslash by default; DuckDB's has no escape.
             return Mapped([], f"a {dialect} LIKE pattern with a backslash; dbt still runs it")
-        atoms = [f"{ident(col)} LIKE {literal(p)}" for p in patterns]
+        atoms = [f"{ident(col)} LIKE {literal(p, dialect=dialect)}" for p in patterns]
     if match_on not in ("any", "all"):
         return Mapped([], f"match_on: {match_on} is not any or all")
     if negate:
@@ -526,11 +566,21 @@ def _row_test(base: str, col: str | None, kw: dict[str, Any], dialect: str) -> A
         if base in regex:
             kind, negate, many = regex[base]
             key = f"{'regex' if kind == 'regex' else 'like_pattern'}{'_list' if many else ''}"
-            return _match(col, kind, _as_list(kw.get(key)), flags, match_on, negate, dialect)
+            raw = kw.get(key)
+            # dbt-expectations loops over a list, and writes a lone pattern into a
+            # string: a string where it loops reads each character as a pattern.
+            if raw is not None and many != isinstance(raw, list | tuple):
+                return Mapped([], f"its {key} is {'no list' if many else 'a list'}")
+            patterns = _as_list(raw)
+            if not all(isinstance(p, str) for p in patterns):
+                return Mapped([], f"its {key} holds no strings")
+            return _match(col, kind, patterns, flags, match_on, negate, dialect)
         if base in ("not_accepted_values", "expect_column_values_to_not_be_in_set"):
-            return _in_values(col, kw, negate=True)
+            return _in_values(col, kw, True, dialect)
         if base == "not_empty_string":
-            trim = kw.get("trim_whitespace", True)
+            # The macro trims where `trim_whitespace == true`, which 1 meets and
+            # the string "true" does not.
+            trim = kw.get("trim_whitespace", True) == 1
             return _null_passes(col, f"{'trim(' + c + ')' if trim else c} <> ''")
         if base == "expect_column_value_lengths_to_equal":
             return _null_passes(col, f"length({c}) = {kw['value']}") if "value" in kw else None
@@ -555,7 +605,7 @@ def _cols(test: Test) -> tuple[str, ...]:
     pair = tuple(test.kwargs[k] for k in ("column_A", "column_B") if test.kwargs.get(k))
     if pair:
         return pair
-    return (test.column,) if test.column else ()
+    return (test.column,) if test.column and not test.column_is_expression else ()
 
 
 def _unique(
@@ -611,12 +661,19 @@ def _references(
         return Mapped([], _NO_FOREIGN_KEYS, cols)
     if test.where:
         return Mapped([], "a foreign key with a where filter has no sverify condition", cols)
-    others = [d for d in test.depends_on if d != test.on] or test.depends_on
-    target = next((t for d in others if (t := table_of(d)) is not None), None)
+    if test.parent is None:
+        return Mapped(
+            [],
+            f"its parent {test.parent_argument!r} is not a ref or a source of the project; "
+            "dbt still runs it",
+            cols,
+        )
+    target = table_of(test.parent)
     if target is None or not all(fields):
-        return Mapped([], "the model does not read the referenced relation", cols)
+        return Mapped([], NOT_READ, cols)
     if len(fields) != len(cols) or not all(isinstance(f, str) for f in fields):
         return Mapped([], "its field is not one column name per column; dbt still runs it", cols)
+    fields = tuple(_unquoted(f) for f in fields)
     to = (target, fields[0] if len(fields) == 1 else list(fields))
     return Mapped([sv.references(*cols, to=to)], columns=cols)
 
@@ -659,6 +716,13 @@ def _ranges(test: Test, side: str, siblings: Sequence[Test]) -> Mapped:
         return Mapped(
             [cond, f"{ident(hi)} IS NOT NULL", f"{ident(lo)} {op} {ident(hi)}"], columns=cols
         )
+    if end is not None and not _constant(end):
+        return Mapped(
+            [],
+            f"an open end written coalesce({hi}, {end.sql(CONDITIONS)}) is assumed only where "
+            "the value is a constant: two open rows with different values may overlap",
+            cols,
+        )
     if end is not None:
         below = sg.exp.LT(this=sg.exp.column(lo), expression=end.copy()).sql(CONDITIONS)
         if not any(below in _row_conditions(t, lo) for t in siblings):
@@ -669,6 +733,24 @@ def _ranges(test: Test, side: str, siblings: Sequence[Test]) -> Mapped:
                 cols,
             )
     return Mapped([cond], columns=cols)
+
+
+#: What a constant is made of: literals, signs, arithmetic and casts of them.
+_CONSTANT = (
+    sg.exp.Literal,
+    sg.exp.Neg,
+    sg.exp.Paren,
+    sg.exp.Add,
+    sg.exp.Sub,
+    sg.exp.Mul,
+    sg.exp.Cast,
+    sg.exp.DataType,
+    sg.exp.DataTypeParam,
+)
+
+
+def _constant(tree: sg.exp.Expr) -> bool:
+    return all(isinstance(n, _CONSTANT) for n in tree.walk())
 
 
 def _parse(sql: Any) -> sg.exp.Expr | None:

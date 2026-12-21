@@ -1,0 +1,21 @@
+{
+  "id": "F466",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4347 and #4348: the Ibis frontend reads `epoch_seconds` as an integer truncated toward zero and a decimal `mean` as the reference's exact mean at four more places than Ibis declares, wherever it is read, and D74 gains a row for each. `epoch_seconds` differs from Ibis on DuckDB inside an expression only, for a timestamp with a fractional second; the decimal mean differs inside an expression and at the result, since Ibis's DuckDB SQL has a double `AVG` that `execute` rounds to the declared scale. Refusing the read and computing the mean as a double are both declined, and no plan, result or sink changes.",
+  "issues": [
+    4347,
+    4348
+  ],
+  "prs": [
+    4379
+  ],
+  "amends": [
+    "D74",
+    "F425"
+  ],
+  "source": "fable-ruling-466-4347-4348-ibis-declared-types.md",
+  "note": "Asked by the coordinator for the Ibis lane, which reproduced both issues from Codex's review; the ruling found one cause with #4342 (F465): Ibis declares one type and its DuckDB SQL carries the intermediate at another. It reads D74, F294, F421 and F425. Refusing would take out a mean compared with a threshold (TPC-DS Q89's shape) and ruling 436's test; a double mean would leave Ibis's typing, change the column type of existing pipelines and reach into the store's `_linear.py`. F425's amendment A is narrowed: `epoch_seconds` needs no row at the result and has this one inside an expression. Conditions: a test per row on Ibis and DuckDB at the pinned versions, oracle skips by cause naming their row, an upstream entry per row that the maintainer files, docs listing each row with a remedy checked by its test, and the lane's output-only refusal patch not applied. Amended 2026-12-19 (amendment A): from the lane's tests in #4379 (Ibis 12.0.0, DuckDB 2.0.1), the mean's remedy is a cast to `decimal(p + 4, s + 4)`, since Ibis drops a cast to the declared type, and the mean differs at the result too, as the summary states. The lane reports that rounding the frontend's mean to Ibis's scale gives Ibis's value except at ties, so the row claims nothing about rounding. A restatement of D74 from Ibis's declared types is noted for after 1.0 and not acted on."
+}

@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from _backends import CI_TESTS
+
 shard_durations = pytest.importorskip("sverify_dev.shard_durations")
 duckdb_replay = pytest.importorskip("sverify_dev.duckdb_replay")
 
@@ -40,6 +42,7 @@ def test_the_committed_tables_split_the_way_ci_does():
     tests = json.loads((shard_durations.TESTS).read_text())
     files = json.loads((shard_durations.DUCKDB_REPLAY).read_text())
     spark = json.loads((shard_durations.SPARK).read_text())
-    assert tests["n"] == 3 and set(tests["shard"].values()) == {1, 2, 3}
-    assert spark["n"] == 2 and set(spark["shard"].values()) == {1, 2}
+    ways = dict(CI_TESTS)
+    assert tests["n"] == ways["core"] and set(tests["shard"].values()) == {1, 2, 3}
+    assert spark["n"] == ways["spark"] and set(spark["shard"].values()) == {1, 2, 3}
     assert files["n"] == 2 and set(files["shard"].values()) == {1, 2}

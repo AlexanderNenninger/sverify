@@ -29,21 +29,21 @@
    "line": 41,
    "query": "9a7901130e6ff406",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 49,
    "query": "7844981f613d715f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 64,
    "query": "31cbdb667ffee505",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
@@ -125,7 +125,7 @@
    "line": 223,
    "query": "1400b063c32c38c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function weekday",
    "issue": 3499
   },
   {
@@ -1001,7 +1001,7 @@
    "line": 1674,
    "query": "918417d617f2e94e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
@@ -1020,35 +1020,35 @@
    "line": 1698,
    "query": "228269d7ed6dec86",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
    "line": 1706,
    "query": "f9044bdd7de652b6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
    "line": 1714,
    "query": "2bb2b20b2227ea84",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
    "line": 1722,
    "query": "46a4980c509fe5f5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
    "line": 1748,
    "query": "69c0fefac1edb684",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp",
    "issue": 3499
   },
   {
@@ -1079,28 +1079,28 @@
    "line": 1806,
    "query": "7f20405e6758f2be",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timestamp_seconds",
    "issue": 3499
   },
   {
    "line": 1821,
    "query": "01e876401d45da76",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timestamp_seconds",
    "issue": 3499
   },
   {
    "line": 1836,
    "query": "3c9c315cffd01211",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timestamp_millis",
    "issue": 3499
   },
   {
    "line": 1851,
    "query": "001ccaf2117779ad",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timestamp_millis",
    "issue": 3499
   },
   {
@@ -1596,42 +1596,42 @@
    "line": 2779,
    "query": "ee5480864b0efa3b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   },
   {
    "line": 2787,
    "query": "5aaa1db220b3da24",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   },
   {
    "line": 2795,
    "query": "81f0d43312ebd0de",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   },
   {
    "line": 2803,
    "query": "d5ff9b3d9c457f09",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   },
   {
    "line": 2811,
    "query": "6ab2efc50edb5d32",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   },
   {
    "line": 2835,
    "query": "4fa15898e73bff18",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function timediff",
    "issue": 3499
   }
  ]

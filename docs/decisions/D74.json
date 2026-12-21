@@ -13,8 +13,11 @@
     "F297",
     "F294",
     "F421",
-    "F425"
+    "F425",
+    "F465",
+    "F466",
+    "F467"
   ],
   "source": "docs/decisions.md",
-  "note": "Rulings 293 (2026-11-28), 294 and 297 (2026-11-29), on the lift audit's Ibis fuzz. Ruling 297 adds the third exception, an input where Ibis on DuckDB raises and the reference gives a value: decimal +, - and * past Ibis's type (IB-6) or past DuckDB's 18-digit product. Related: D54 and D73, the same rule for a dialect's SQL text."
+  "note": "Rulings 293 (2026-11-28), 294 and 297 (2026-11-29), on the lift audit's Ibis fuzz. Ruling 297 adds the third exception, an input where Ibis on DuckDB raises and the reference gives a value: decimal +, - and * past Ibis's type (IB-6) or past DuckDB's 18-digit product. Related: D54 and D73, the same rule for a dialect's SQL text. Amended 2026-12-19 (F465, F466, F467): rows for narrow integer arithmetic, `epoch_seconds` and a decimal `mean` inside an expression, and the cases of #4352."
 }
