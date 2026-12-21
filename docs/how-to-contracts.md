@@ -244,14 +244,13 @@ Where several ranges would do, the report shows one of them. For
   Spark as a union and a window
   ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
   On Spark, sverify refuses an as-of join below a value the report assumes, such
-  as a `SUM` it can't bound, unless both sides declare `(by, on)` unique: the
-  check of that value and the run may otherwise match other rows
-  ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). Declare
-  `sv.unique(*by, on)` on both sides, or run on DuckDB or Polars. A left table
-  with two rows of one `by` and `on` can't declare that key: on Spark, such a
-  query runs only with `on_inferred="warn"`, which warns that the check and
-  the run may match other rows
-  ([#4675](https://github.com/AlexanderNenninger/sverify/issues/4675)).
+  as a `SUM` it can't bound, unless the right side declares `(by, on)` unique:
+  the check of that value and the run may otherwise match other rows
+  ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). With
+  the right key, each left row matches one right row, and the report is
+  deterministic
+  ([#4675](https://github.com/AlexanderNenninger/sverify/issues/4675)). Declare
+  `sv.unique(*by, on)` on the right side, or run on DuckDB or Polars.
 
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
