@@ -64,6 +64,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
@@ -81,6 +82,7 @@ from sverify import (
     profiles,
 )
 from sverify._fired import fired_check
+from sverify._parts import Lazy
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1685,11 +1687,27 @@ class IncrementalView:
         (ruling 483, C7, D1, D3, D5): the view keeps a state per group, its
         plan has one aggregate and no window, so an issue at a column alone
         (`$i`, or `$i PAIR $j`) is at that aggregate, and the issue is
-        - a SUM that leaves 64 bits, of an integer SUM the state holds: no
-          build and no refresh commits a group whose sum left 64 bits (E1).
-          The state's plans add up at 38 digits and narrow the group's sum to
-          BIGINT, which raises exactly where it left 64 bits (`_linear.WIDE`,
-          ruling 485), and the refresh holds on that check (`_sums_checked`);
+        - a sum that leaves its type, where the state decides it (ruling 489
+          B5): the issue is at a sum of the one aggregate, and it is decided
+          where the state decides every sum it can be at, or where it is at
+          an integer `SUM`'s column by name. The state decides an integer
+          `SUM` and a decimal `SUM` or `AVG` whose state has fewer than 38
+          digits (`_linear.decides`). No build and no refresh commits a group
+          whose sum left the state's type (E1), because
+          - the state's plans compute the sum at 38 digits (`_linear._at`),
+            and on every engine a product or a `SUM` at DECIMAL(38, s) is
+            exact or stops the statement, never wraps or rounds (the engines'
+            facts);
+          - where the sum becomes the state, in `init`, `merge` and
+            `regroup`, an integer `SUM` is narrowed to BIGINT, which raises
+            exactly where it left 64 bits (`_linear.WIDE`, ruling 485), and a
+            decimal sum is tested against its state's type by the store
+            (`_linear.fitted`), on every path that makes a state; the refresh
+            holds on either check (`_sums_checked`, `CheckFired`);
+          - a changed row's value times its weight is below 10^(p + 19) in
+            magnitude, so below 20 digits it cannot leave 38 digits at all;
+            from 20 to 27 digits it needs a weight of 10^(38 - p) or more,
+            which ends the statement on the engine (ruling 489 B6);
           or
         - an overflow to ±∞ of a measure the state finishes exactly
           (`_exact_sum.attach`), which gives the model's value under every
@@ -1697,8 +1715,10 @@ class IncrementalView:
         spec = self.linear
         if spec is None or not _one_aggregate(self.plan):
             return False
-        if issue.kind == SUM_OVERFLOW and re.fullmatch(r"\$\d+", issue.expr):
-            return issue.column is not None and issue.column in spec.int_sums
+        if issue.kind == SUM_OVERFLOW:
+            if re.fullmatch(r"\$\d+", issue.expr) and issue.column in spec.decided:
+                return True
+            return bool(spec.sums) and all(c in spec.wide for c in spec.sums)
         if issue.kind == INFINITE and re.fullmatch(r"\$\d+|\(\$\d+ PAIR \$\d+\)", issue.expr):
             return _shown_args(issue.shown) in {e.args for e in spec.exact}
         return False
@@ -1984,11 +2004,31 @@ class IncrementalView:
                 rows=self.lens_rows,
                 keep=self.store.keep,
             )
+        if self.linear is not None and any(
+            isinstance(t, dt.Decimal) for t in self.linear.wide.values()
+        ):
+            # A decided decimal sum is wide in `init`'s result: the store tests
+            # it against the state's type, here over every group (ruling 489 B3).
+            if isinstance(init, Lazy):
+                rows = init.backend.arrow(init.frame, init.schema)
+            else:
+                rows = arrow_of(init)
+            init = _linear.fitted(rows, self.linear, self._state_schema(rows.schema))
         self._group_schema = schema = init.schema
         self._group_merge = Merger(
             self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
         )
         return self._group_merge(self.store.weighted(init), keep=self.store.keep)
+
+    def _state_schema(self, at: pa.Schema) -> pa.Schema:
+        """The state's schema from `init`'s result `at`: each decided
+        decimal sum at the state's type (ruling 489 Y6)."""
+        spec = self.linear
+        assert spec is not None
+        held = {c: t for c, t in spec.wide.items() if isinstance(t, dt.Decimal)}
+        return pa.schema(
+            [f.with_type(held[f.name].to_pyarrow()) if f.name in held else f for f in at]
+        )
 
     def _groups_of(self, full: State, keys: pa.Table) -> pa.Table:
         """The rows of the state per group whose keys are among `keys`, from
@@ -2030,9 +2070,13 @@ class IncrementalView:
         try:
             put_table(con, tables["in"], rows)
             contrib = _run(con, spec.contrib, self.engine, rows=self.lens_rows)
-            # An integer SUM's contributions are wide (`_linear.WIDE`).
+            # An integer SUM's contributions, and a decided decimal sum's, are
+            # wide (`_linear.Linear.wide`).
             wide = pa.schema(
-                [f.with_type(pa.decimal128(38, 0)) if f.name in spec.wide else f for f in schema]
+                [
+                    f.with_type(_linear.wide_type(spec.wide[f.name])) if f.name in spec.wide else f
+                    for f in schema
+                ]
             )
             contrib = contrib.rename_columns(schema.names).cast(wide)
             # With retention, the final buckets stay as they are: a source's
@@ -2044,7 +2088,7 @@ class IncrementalView:
             put_table(con, tables["contrib"], contrib)
             with _sums_checked(spec):
                 new = _run(con, spec.merge, self.engine, rows=self.lens_rows)
-            new = new.rename_columns(schema.names).cast(schema)
+            new = _linear.fitted(new.rename_columns(schema.names), spec, schema)
             least = _call("min", new.column(_linear.COUNT)).as_py()
             if least is not None and least < 0:
                 raise ValueError(f"changes delete rows that are not in the inputs of {self.name}")
@@ -2063,7 +2107,7 @@ class IncrementalView:
                             self.tables,
                             rows=self.lens_rows,
                         )
-                    again = again.rename_columns(schema.names).cast(schema)
+                    again = _linear.fitted(again.rename_columns(schema.names), spec, schema)
                     kept = by_keys(new, spec.keys, gone, keep=False)
                     new = pa.concat_tables([kept, self._kept_groups(again)])
             new = _exact_sum.attach(
@@ -2339,7 +2383,7 @@ def _sums_checked(spec: _linear.Linear | None) -> Iterator[None]:
     except Exception as e:
         if spec is None or not spec.sums or fired_check(e) is None:
             raise
-        raise CheckFired(SUM_OVERFLOW, ", ".join(spec.sums)) from e
+        raise CheckFired(SUM_OVERFLOW, ", ".join(dict.fromkeys(spec.sums.values()))) from e
 
 
 @dataclass

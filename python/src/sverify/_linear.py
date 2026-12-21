@@ -75,7 +75,7 @@ assumed preconditions, whose decimal `SUM` overflows on a partial sum.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
@@ -83,6 +83,7 @@ import ibis
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
+import pyarrow as pa
 
 from sverify import _decimals, _exact_sum
 from sverify._retention import _aggregate, _own_tree, _row_local, _under
@@ -124,20 +125,28 @@ class Linear:
     """The `SUM`s, `AVG`s and statistical aggregates of doubles: their exact
     moments are limb rows of the state (`sverify._exact_sum`), and their
     `__s` is the finished value."""
-    int_sums: frozenset[str] = frozenset()
-    """The columns of the integer `SUM`s the state holds at 64 bits, which
-    `merge` and the first build guard: by name."""
-    wide: frozenset[str] = frozenset()
-    """The state's `__s` columns that `contrib` gives at `WIDE` (an integer
-    `SUM`'s): the state holds them as BIGINT."""
-    sums: tuple[str, ...] = ()
-    """What the state's integer and decimal sums assume, as a report names
-    it: `sum(x) fits 64 bits in every group`. A check that fires while
-    `init`, `merge` or `regroup` runs breaks one of them (ruling 485)."""
+    decided: frozenset[str] = frozenset()
+    """The columns of the sums whose type the state decides (`decides`): an
+    integer `SUM`'s, and a decimal `SUM` or `AVG`'s below 38 digits. By
+    name; a view whose every sum is among them takes no whole-input check
+    for a sum's overflow (ruling 489 B5)."""
+    wide: dict[str, dt.DataType] = field(default_factory=dict)
+    """The state's `__s` columns that `contrib`, `merge` and `regroup` give
+    at a wider type than the state holds (`_at`), by the state's type: an
+    integer `SUM`'s, which the plans narrow to BIGINT, and a decided decimal
+    sum's, which the store tests and narrows (`fitted`, ruling 489 B3)."""
+    sums: dict[str, str] = field(default_factory=dict)
+    """What each integer and decimal sum the state keeps assumes, as a report
+    names it (`sum(x) fits 64 bits in every group`), by its `__s` column. A
+    check that fires while `init`, `merge` or `regroup` runs breaks one of
+    them (ruling 485)."""
 
 
 WIDE = dt.Decimal(38, 0)
 """The type an integer `SUM`'s contributions and sums are computed in."""
+
+MAX_DIGITS = 38
+"""The most digits a decimal has on every engine."""
 
 
 #: Why a view has no state per group when it is not one this module keeps:
@@ -215,7 +224,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                     second = ibis.ifelse(cond, own(m.arg2).cast(m.state), ibis.null(m.state))
                     cols[f"__t{i}"] = second
             else:
-                t = WIDE if _wide(m) else m.state
+                t = _at(m)
                 v = own(m.arg).cast(t)
                 v = v if weight is None else v * weight
                 value = ibis.ifelse(cond, v, ibis.literal(0, t))
@@ -274,7 +283,7 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
             elif m.kind in ("max", *EXACT_KINDS):
                 sums[f"__s{i}"] = s.max()
             elif m.state is not None and m.state.is_decimal():
-                sums[f"__s{i}"] = s.sum().cast(m.state)
+                sums[f"__s{i}"] = s.sum().cast(_at(m))
             else:
                 sums[f"__s{i}"] = s.sum()
             if m.arg2 is not None:
@@ -289,12 +298,14 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         out = out.filter(out[_exact_sum.CODE].isnull() | (out[_exact_sum.VALUE] != 0))
         return out.select(*rows.columns)
 
-    wide = [f"__s{i}" for i, m in enumerate(measures) if _wide(m)]
+    wide = {f"__s{i}": m.state for i, m in enumerate(measures) if _at(m) != m.state}
+    ints = [c for c, t in wide.items() if t == dt.int64]
 
     def narrowed(rows: ir.Table) -> ir.Table:
         """`rows` with each integer `SUM` narrowed to the state's BIGINT,
-        which raises where a group's sum left 64 bits."""
-        return rows.mutate(**{c: rows[c].cast("int64") for c in wide}) if wide else rows
+        which raises where a group's sum left 64 bits. A decided decimal
+        sum stays wide: the store tests it (`fitted`, ruling 489 B4)."""
+        return rows.mutate(**{c: rows[c].cast("int64") for c in ints}) if ints else rows
 
     init = narrowed(added(contributions(parent)))
     changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
@@ -303,11 +314,17 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         # Added up per group and limb in the engine: what reaches the driver
         # is bounded by the touched groups, not the changed rows (#1447).
         contrib = added(contrib)
-    # The state's schema: the contributions', with each integer SUM as BIGINT.
-    held = {c: dt.int64 if c in wide else t for c, t in contrib.schema().items()}
+    if wide:
+        # Each wide sum at its own type, as the store gives it (`wide_type`):
+        # Ibis types a decimal's SUM wider than the plan does.
+        widened = {c: dt.Decimal(MAX_DIGITS, getattr(t, "scale", 0) or 0) for c, t in wide.items()}
+        contrib = contrib.mutate(**{c: contrib[c].cast(t) for c, t in widened.items()})
+    # The state's schema: the contributions', each wide sum at its state's type.
+    at = contrib.schema()
+    held = {c: wide.get(c, t) for c, t in at.items()}
     old = ibis.table(held, name=f"{name}$old")
-    new = ibis.table(contrib.schema(), name=f"{name}$contrib")
-    old = old.mutate(**{c: old[c].cast(WIDE) for c in wide}) if wide else old
+    new = ibis.table(at, name=f"{name}$contrib")
+    old = old.mutate(**{c: old[c].cast(at[c]) for c in wide}) if wide else old
     merge = write(narrowed(added(old.union(new, distinct=False))))
     regroup = None
     if any(m.kind in ("min", "max") for m in measures):
@@ -358,10 +375,36 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         finish=write(view),
         regroup=regroup,
         exact=exact,
-        int_sums=frozenset(name for m in measures if _wide(m) and (name := _arg_names(m)[0])),
-        wide=frozenset(wide),
-        sums=tuple(dict.fromkeys(_sum_label(m) for m in measures if m.kind in ("sum", "avg"))),
+        decided=frozenset(name for m in measures if decides(m) and (name := _arg_names(m)[0])),
+        wide=wide,
+        sums={f"__s{i}": _sum_label(m) for i, m in enumerate(measures) if m.kind in ("sum", "avg")},
     )
+
+
+def wide_type(t: dt.DataType) -> pa.DataType:
+    """The Arrow type a state column of type `t` in `Linear.wide` is
+    computed at (`_at`)."""
+    return pa.decimal128(MAX_DIGITS, (t.scale or 0) if isinstance(t, dt.Decimal) else 0)
+
+
+def fitted(rows: pa.Table, spec: Linear, schema: pa.Schema) -> pa.Table:
+    """`rows`, a result of `init`, `merge` or `regroup` whose decided decimal
+    sums are wide (`Linear.wide`), at the state's `schema`: the store's test
+    that each group's sum fits the state's type, where it becomes the state
+    (ruling 489 B3). A sum that does not raises the store's own check, named
+    as the report names the assumption; nothing else narrows it."""
+    from sverify._unsupported import CheckFired
+    from sverify._weighted import _call
+    from sverify.report import SUM_OVERFLOW
+
+    for c, t in spec.wide.items():
+        if not isinstance(t, dt.Decimal) or t.precision is None:
+            continue
+        col = rows.column(c)
+        bound = pa.scalar(Decimal(10) ** (t.precision - (t.scale or 0)), col.type)
+        if _call("any", _call("greater_equal", _call("abs_checked", col), bound)).as_py():
+            raise CheckFired(SUM_OVERFLOW, spec.sums[c])
+    return rows.cast(schema)
 
 
 def _sum_label(m: _Measure) -> str:
@@ -375,6 +418,32 @@ def _sum_label(m: _Measure) -> str:
 def _wide(m: _Measure) -> bool:
     """An integer `SUM`: computed at `WIDE`, held as BIGINT."""
     return m.kind == "sum" and m.state == dt.int64
+
+
+def decides(m: _Measure) -> bool:
+    """Whether the state decides `m`'s sum leaving its type: an integer
+    `SUM`, or a decimal `SUM` or `AVG` whose state has fewer than 38 digits
+    and so room above it (ruling 489 B1). A 38-digit sum has none."""
+    if _wide(m):
+        return True
+    t = m.state
+    return (
+        m.kind in ("sum", "avg")
+        and isinstance(t, dt.Decimal)
+        and t.precision is not None
+        and t.precision < MAX_DIGITS
+    )
+
+
+def _at(m: _Measure) -> dt.DataType | None:
+    """The type `m`'s contributions and sums are computed at: `WIDE` for an
+    integer `SUM`, DECIMAL(38, s) for a decimal sum the state decides,
+    else the state's."""
+    if _wide(m):
+        return WIDE
+    if decides(m) and isinstance(m.state, dt.Decimal):
+        return dt.Decimal(MAX_DIGITS, m.state.scale)
+    return m.state
 
 
 @dataclass(frozen=True)
