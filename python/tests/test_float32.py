@@ -106,6 +106,15 @@ def test_a_width_dependent_use_of_float32_is_refused(name):
         sv.verify(build(T))
 
 
+def test_a_decimal_cast_to_float32_is_refused():
+    """#4440: the cast of a decimal column to float32 was read as one to a
+    double, so `DECIMAL(9, 0)` 16777219 stayed 16777219.0, which float32 does
+    not hold (it rounds to 16777220)."""
+    t = ibis.table({"c": "decimal(9, 0)"}, name="t")
+    with pytest.raises(Unsupported, match=r"FLOAT \(fp32\)"):
+        sv.verify(t.select(x=t.c.cast("float32")))
+
+
 #: Constants each engine must hold bit for bit (ruling 186 P4).
 CONSTANTS = [
     0.1,

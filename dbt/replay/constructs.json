@@ -14,10 +14,6 @@
       "design": "a random value differs on every run, so no proof covers the model"
     },
     {
-      "match": "NOW() gives another value",
-      "design": "the time differs on every run, so no proof covers the model"
-    },
-    {
       "match": "no compiled SQL in the manifest",
       "design": "dbt itself fails to build the model on DuckDB"
     },
@@ -30,15 +26,15 @@
       "design": "sverify-dbt reads generic tests (dbt/README.md, Limits)"
     },
     {
-      "match": "dbt runs no test on an ephemeral model",
-      "design": "dbt does not run the test"
+      "match": "a test on an ephemeral model is left to dbt",
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     {
       "match": "casts to FLOAT (fp32) are not modelled",
       "issue": 417
     },
     {
-      "match": "round of a DECIMAL",
+      "match": "cannot read function round",
       "issue": 27
     },
     {
@@ -46,7 +42,7 @@
       "design": "a regex flag changes what the pattern matches; sverify's regexp functions take no flags, and dbt still runs the test"
     },
     {
-      "match": "of float32",
+      "match": "cannot read function sum",
       "issue": 417
     },
     {
@@ -54,7 +50,7 @@
       "issue": 348
     },
     {
-      "match": "multiply of int64 and interval",
+      "match": "cannot read INTERVAL yet (write",
       "issue": 83
     },
     {
@@ -86,7 +82,7 @@
       "design": "a column list with a null or a bare string names no columns to check; dbt itself fails such a test, so sverify-dbt does not read it"
     },
     {
-      "match": "with JOIN … USING or NATURAL JOIN",
+      "match": "cannot read JOIN USING",
       "design": "SQLGlot's qualify drops a USING or NATURAL join's key columns from such a star, so the lift refuses it (docs/upstream/bugs/SG-15.json); the model can list its columns"
     },
     {
@@ -96,6 +92,18 @@
     {
       "match": "metric of another dataset (",
       "issue": 3198
+    },
+    {
+      "match": "the check fails when every row meets it",
+      "design": "the check's strict condition does not hold when every row meets it (its measure is a count of rows that fail), so no proof covers it; dbt still runs it"
+    },
+    {
+      "match": "is Jinja, which dbt renders only when it runs the test",
+      "design": "an argument written in Jinja is rendered by dbt at run time; sverify-dbt reads the manifest's static arguments"
+    },
+    {
+      "match": "not a test sverify-dbt reads",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     }
   ]
 }

@@ -11,10 +11,202 @@ import sverify as sv
 from sverify_dbt import mapping
 from sverify_dbt.check import _parse, _rewrite, _Unreadable
 from sverify_dbt.manifest import Test
+from sverify_dbt.result import CheckResult
 
 
 def t(kind: str, column: str | None = "c", **kwargs) -> Test:
     return Test("test.p.x", "x", kind, kwargs, "model.p.m", column, ["model.p.m"])
+
+
+def test_a_source_located_in_its_config_is_read_from_files(tmp_path) -> None:
+    """dbt-duckdb takes `external_location` from the source's `meta` and its
+    `config`; sverify-dbt saw only `meta` and left the files' types undiscovered (Q52)."""
+    import json
+
+    from sverify_dbt.manifest import load
+
+    def source(**extra):
+        return {
+            "resource_type": "source",
+            "name": "t",
+            "source_name": "s",
+            "relation_name": "'f.csv'",
+            "columns": {},
+            **extra,
+        }
+
+    manifest = {
+        "metadata": {
+            "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+            "adapter_type": "duckdb",
+            "project_name": "p",
+        },
+        "nodes": {},
+        "sources": {
+            "source.p.s.meta": source(meta={"external_location": "f.csv"}),
+            "source.p.s.config": source(config={"external_location": "f.csv"}),
+            "source.p.s.none": source(),
+        },
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest))
+    rel = load(tmp_path).relations
+    assert [rel[f"source.p.s.{k}"].external for k in ("meta", "config", "none")] == [
+        True,
+        True,
+        False,
+    ]
+
+
+def test_the_generated_input_names_are_unique() -> None:
+    """A model `dim_v2` beside `dim` version 2, or a model `s__t` beside source `s.t`,
+    shared one table name, and the reader of both was refused (Q53)."""
+    from sverify_dbt.check import _input_names
+    from sverify_dbt.manifest import Relation
+
+    def rel(uid: str, kind: str, name: str, **kw) -> Relation:
+        return Relation(
+            unique_id=uid, resource_type=kind, name=name, relation_name=None, columns={}, **kw
+        )
+
+    rels = [
+        rel("model.p.dim_v2", "model", "dim_v2"),
+        rel("model.p.dim", "model", "dim", version=2),
+        rel("model.p.s__t", "model", "s__t"),
+        rel("source.p.s.t", "source", "t", source_name="s"),
+        rel("model.p.plain", "model", "plain"),
+    ]
+    names = _input_names(rels)
+    assert len(set(names.values())) == len(rels)
+    assert names["model.p.plain"] == "plain"
+
+
+def test_a_test_that_stores_its_failures_is_known_to_do_so(tmp_path) -> None:
+    """Skipped, such a test leaves its failure table as the last run wrote it, so
+    `check` marks it not skippable (Q39)."""
+    import json
+
+    from sverify_dbt.manifest import load
+
+    def node(name: str, **config):
+        return {
+            "resource_type": "test",
+            "name": name,
+            "config": config,
+            "test_metadata": {"name": "not_null", "kwargs": {"column_name": "a"}},
+            "depends_on": {"nodes": ["model.p.m"], "macros": []},
+        }
+
+    manifest = {
+        "metadata": {
+            "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+            "adapter_type": "duckdb",
+            "project_name": "p",
+        },
+        "nodes": {
+            "model.p.m": {"resource_type": "model", "name": "m", "columns": {}},
+            "test.p.plain": node("plain"),
+            "test.p.flag": node("flag", store_failures=True),
+            "test.p.as_table": node("as_table", store_failures_as="table"),
+        },
+        "sources": {},
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest))
+    tests = load(tmp_path).tests
+    assert {k.split(".")[-1]: t.store_failures for k, t in tests.items()} == {
+        "plain": False,
+        "flag": True,
+        "as_table": True,
+    }
+
+
+def test_a_ref_with_a_package_or_version_picks_that_relation() -> None:
+    """`resolve` took the first relation of the name, whichever package or version
+    the `ref` named (Q54); with several and no way to tell them apart it names none."""
+    from sverify_dbt.manifest import Relation, resolve
+
+    def model(uid: str, **kw) -> Relation:
+        name = uid.split(".")[2]
+        return Relation(
+            unique_id=uid, resource_type="model", name=name, relation_name=None, columns={}, **kw
+        )
+
+    rels = {
+        u: model(u, **kw)
+        for u, kw in {
+            "model.a.dim": {},
+            "model.b.dim": {},
+            "model.a.fact.v1": {"version": 1},
+            "model.a.fact.v2": {"version": 2},
+        }.items()
+    }
+    among = list(rels)
+    assert resolve("ref('b', 'dim')", among, rels) == "model.b.dim"
+    assert resolve("ref('fact', v=2)", among, rels) == "model.a.fact.v2"
+    assert resolve("ref('dim')", among, rels) is None
+    assert resolve("ref('dim')", ["model.a.dim"], rels) == "model.a.dim"
+
+
+def _suggestion_project() -> CheckResult:
+    """Two packages' models named `dim`, a versioned `dv2` and one model that reads all of
+    them, each needing a test (Q72)."""
+    from sverify_dbt.manifest import Relation
+    from sverify_dbt.result import ModelResult, NeededTest
+
+    def rel(uid: str, name: str, version: int | None = None, reads: list[str] | None = None):
+        kind = uid.split(".")[0]
+        return Relation(uid, kind, name, None, {}, version=version, depends_on=reads or [])
+
+    dim_mine, dim_other = "model.mine.dim", "model.other.dim"
+    versioned = "model.mine.dv.v2"
+    top = "model.mine.top"
+    relations = {
+        dim_mine: rel(dim_mine, "dim"),
+        dim_other: rel(dim_other, "dim"),
+        versioned: rel(versioned, "dv", 2),
+        top: rel(top, "top", reads=[dim_other, versioned]),
+        "model.mine.other_top": rel("model.mine.other_top", "other_top", reads=[dim_mine]),
+    }
+
+    def need(on: str) -> NeededTest:
+        return NeededTest(on=on, column="id", test="not_null", why=None, condition="")
+
+    models = [
+        ModelResult(
+            name="top", unique_id=top, path=None, ref="ref('top')",
+            needed=[need("ref('dim')"), need("ref('dv', v=2)")],
+        ),
+        ModelResult(
+            name="other_top", unique_id="model.mine.other_top", path=None, ref="ref('other_top')",
+            needed=[need("ref('dim')")],
+        ),
+    ]  # fmt: skip
+    return CheckResult(project="mine", root="/p", models=models, _relations=relations)
+
+
+def test_a_suggestion_goes_to_the_relation_the_model_reads() -> None:
+    """`ref('dim')` is `other`'s in `top` and `mine`'s in `other_top` (Q72)."""
+    found = {
+        (s.why[0].split()[0].rstrip(":"), s.relation.unique_id)
+        for s in _suggestion_project().suggestions()
+    }
+    assert found == {
+        ("top", "model.other.dim"),
+        ("top", "model.mine.dv.v2"),
+        ("other_top", "model.mine.dim"),
+    }
+
+
+def test_a_versioned_or_another_packages_relation_gets_a_comment_not_yaml() -> None:
+    import yaml
+
+    text = _suggestion_project().suggestions_yaml()
+    assert "# Not written as YAML: ref('dv', v=2) (package mine), column id, not_null" in text
+    assert "under version 2" in text
+    assert "in the package other" in text
+    data = yaml.safe_load(text)
+    assert [m["name"] for m in data["models"]] == ["dim"]  # only the project's own, unversioned
 
 
 def conds(test: Test, side: str = "ensures", **kw) -> list:
@@ -395,6 +587,57 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
         )
 
 
+@pytest.mark.parametrize(
+    ("sql", "what"),
+    [
+        ("select id from orders unpivot (v for k in (a, b))", "PIVOT or UNPIVOT"),
+        ("select * from orders as o pivot (sum(a) for k in ('x', 'y'))", "PIVOT or UNPIVOT"),
+        ("select * from orders at (timestamp => '2020-01-01')", "a historical read"),
+        ("select * from orders tablesample (10 percent)", "TABLESAMPLE"),
+    ],
+)
+def test_rewrite_refuses_a_table_with_a_modifier_it_would_drop(sql: str, what: str) -> None:
+    """A table the rewrite rebuilds from its name and alias lost its `UNPIVOT`, historical
+    read or sample before the lift saw it: `unpivot` turned one row into several and a
+    uniqueness proof held on the one (#4520)."""
+    with pytest.raises(_Unreadable, match=what):
+        _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "orders"}, dialect="duckdb")
+
+
+def test_contract_order_follows_the_declared_columns() -> None:
+    from sverify_dbt.check import _contract_order
+    from sverify_dbt.manifest import Relation
+
+    def rel(columns: list[str], contract: bool) -> Relation:
+        return Relation("model.p.m", "model", "m", None, dict.fromkeys(columns), contract=contract)  # type: ignore[arg-type]
+
+    types = {"a": "INTEGER", "b": "INTEGER"}
+    assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
+    assert list(_contract_order(types, rel(["b", "a"], False))) == ["a", "b"]  # no contract
+    assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
+
+
+def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to` to a
+    snapshot: with one column declared, a wildcard read of it was planned with one (#4527).
+    Only the catalog knows its columns."""
+    from sverify_dbt.manifest import Column, Relation
+
+    def snapshot(catalog: dict[str, str] | None) -> Relation:
+        return Relation(
+            "snapshot.p.snap",
+            "snapshot",
+            "snap",
+            None,
+            {"id": Column("id", "integer", [])},
+            catalog=catalog,
+        )
+
+    assert snapshot(None).declared_types() is None
+    full = {"id": "INTEGER", "dbt_scd_id": "VARCHAR"}
+    assert snapshot(full).declared_types() == full
+
+
 def test_rewrite_reads_a_series_function() -> None:
     tree = _parse("select i from range(3) t(i)", "duckdb")
     assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
@@ -699,3 +942,14 @@ def test_dbts_default_thresholds_are_strict() -> None:
     assert _thresholds().strict and conds(_thresholds()) == ["c IS NOT NULL"]
     # Under severity warn, error_if is never compared.
     assert _thresholds(severity="warn", error_if="< 5").strict
+
+
+def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
+    """Q73: `on`, `1e3`, `a: b` and `#x` are not plain YAML strings; `orders` stays plain."""
+    import yaml
+
+    from sverify_dbt.result import _scalar
+
+    for name in ("orders", "on", "yes", "1e3", "a: b", "#x", "- x", "it's", 'say "hi"'):
+        assert yaml.safe_load(f"- name: {_scalar(name)}")[0]["name"] == name, name
+    assert _scalar("orders") == "orders"

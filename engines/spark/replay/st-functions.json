@@ -15,70 +15,70 @@
    "line": 28,
    "query": "273cdaed30fa1f94",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 36,
    "query": "012a720ae521f116",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 44,
    "query": "9e42783376c7ea8d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_setsrid",
    "issue": 3499
   },
   {
    "line": 52,
    "query": "27cf6ebf31955019",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
    "line": 60,
    "query": "c1c610e35387ead1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
    "line": 68,
    "query": "a7a6c60db900390f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 76,
    "query": "fcf935adf5d7c1b7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 84,
    "query": "5dac06b9718b50cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_setsrid",
    "issue": 3499
   },
   {
    "line": 92,
    "query": "43cdbf65aabb3bbb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
    "line": 100,
    "query": "d54d0a265e515aa2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
@@ -154,7 +154,7 @@
    "line": 204,
    "query": "bb5367d612fd440e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
@@ -217,14 +217,14 @@
    "line": 356,
    "query": "9ade63f40c248ad9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 380,
    "query": "c7263c15215e66cc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
@@ -371,7 +371,7 @@
    "line": 574,
    "query": "7eb86ee97f9873df",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
@@ -385,7 +385,7 @@
    "line": 590,
    "query": "e5c931568d664411",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geogfromwkb",
    "issue": 3499
   },
   {
@@ -404,7 +404,7 @@
    "line": 622,
    "query": "4e6f7a60ef5769d8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
@@ -439,28 +439,28 @@
    "line": 662,
    "query": "04c8036abece5cf1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 677,
    "query": "2713d3f256937df3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 692,
    "query": "17bd0f40d2aeeec0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
    "line": 708,
    "query": "f9b9c3aeba7b3a15",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_geomfromwkb",
    "issue": 3499
   },
   {
@@ -497,7 +497,7 @@
    "line": 771,
    "query": "ea8f7a2bb053cbf2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
@@ -546,21 +546,21 @@
    "line": 827,
    "query": "5ad425c59848a1f2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
    "line": 842,
    "query": "df1acb419ecfe8ff",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
    "line": 857,
    "query": "ccaf81c8586f07dc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_asbinary",
    "issue": 3499
   },
   {
@@ -621,21 +621,21 @@
    "line": 965,
    "query": "3b89542bba038448",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
    "line": 973,
    "query": "ffb583c1ec557c48",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
    "line": 981,
    "query": "9955aa467921aa68",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
@@ -654,28 +654,28 @@
    "line": 1005,
    "query": "fb45c6544fae190b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
    "line": 1013,
    "query": "debbb62ce9cbfcb5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
    "line": 1021,
    "query": "aa3b87c8bde83019",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {
    "line": 1036,
    "query": "8575011648fde76a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function st_srid",
    "issue": 3499
   },
   {

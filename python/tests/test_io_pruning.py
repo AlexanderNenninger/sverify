@@ -372,18 +372,52 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     con = sv.connect()
     con.put("t", pa.table({"a": [1, 2], "c": ["1234", "5678"], "b": [0, 1]}))
     t = con.table("t")
-    regex = "c ~ '^[0-9]{4}$'"
-    facts = [Fact("a >= 0", "Delta constraint"), Fact(regex, "Delta constraint")]
+    # `translate` is not modelled (a regular expression is read since #4351 L62).
+    unread = "translate(c, '0', '1') <> c"
+    facts = [Fact("a >= 0", "Delta constraint"), Fact(unread, "Delta constraint")]
     calls = []
     verify = contracts.verify
     monkeypatch.setattr(contracts, "verify", lambda *a, **k: calls.append(1) or verify(*a, **k))
     a, b = discharge(t, "t", [_.a >= 0, _.b >= 0], None, facts, "rows")
     assert (a.source, a.trusted) == ("Delta constraint", True)
-    assert b.source == f"checked on data; unread: {regex} (Delta constraint)"
-    assert list(contracts._unread) == [(str(t.schema()), regex)]
+    assert b.source == f"checked on data; unread: {unread} (Delta constraint)"
+    assert list(contracts._unread) == [(str(t.schema()), unread)]
     # The schema stage, then the constraints: read, then again without it.
     assert len(calls) == 3
     calls.clear()
     discharge(t, "t", [_.a > -1], None, facts, "rows")
     # The unread fact is not tried again: one call per stage.
     assert len(calls) == 2
+
+
+def test_no_implied_predicate_on_a_source_whose_conditions_read_it_whole(tmp_path):
+    """#4296: `unique("id")` with quarantine decides on every row of orders; a
+    2025 order the implied predicate would skip still clashes with a 2026
+    order of the same id, so both are set aside."""
+    orders_path, customers_path, order = lake(tmp_path)
+    write_deltalake(orders_path, order([(3, 1, T0, 99)]), mode="append")
+
+    @sv.transform(
+        requires={
+            "customers": [_.since >= datetime(2026, 1, 1)],
+            "orders": [sv.unique("id")],
+        },
+        on_violation="quarantine",
+    )
+    def keyed(orders, customers):
+        joined = orders.join(customers, orders.cid == customers.cid)
+        return joined.filter(orders.ts >= customers.since).select(orders.id, orders.amount)
+
+    node = keyed(DeltaSource(str(orders_path)), DeltaSource(str(customers_path)))
+    node.refresh()
+    assert rows(node) == []
+    assert node._stage.pipe.sources["orders"].implied is None
+
+
+def test_a_nested_field_is_not_pruned_by_a_top_level_columns_bounds(tmp_path):
+    """#4311: `s.x` is the struct's field, not the top-level `x`: the file's
+    bounds of `x` say nothing about it, and the matching row stays."""
+    path = str(tmp_path / "t")
+    st = pa.struct([("x", pa.string())])
+    write_deltalake(path, pa.table({"x": ["z"], "s": pa.array([{"x": "a"}], st)}))
+    assert DeltaSource(path, where="s.x = 'a'").snapshot().table.num_rows == 1

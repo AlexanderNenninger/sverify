@@ -115,3 +115,48 @@ def test_the_check_it_runs_takes_its_arguments(monkeypatch, tmp_path, capsys) ->
         assert e.code != 2, capsys.readouterr().err  # 2: argparse refused an argument
     except Exception:  # noqa: BLE001 - past the parser: there is no project at tmp_path
         pass
+
+
+def _manifest(tmp_path: Path, models: list[str]) -> None:
+    nodes = {
+        f"model.p.{m}": {"resource_type": "model", "name": m, "original_file_path": f"{m}.sql"}
+        for m in models
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps({"nodes": nodes}))
+
+
+def test_a_chunk_whose_check_printed_an_error_is_killed(monkeypatch, tmp_path) -> None:
+    """A failed `sverify-dbt check --format json` still prints an envelope, with no
+    items: its models were counted as nothing, not as killed (Q63)."""
+    rp = _script(monkeypatch)
+    monkeypatch.setattr(rp, "CHUNK", 1)
+    _manifest(tmp_path, ["a", "b"])
+    envelope = {"error": {"code": "usage", "message": "no manifest"}, "items": []}
+    good = {"items": [{"name": "b", "unique_id": "model.p.b", "status": "proved"}]}
+    chunks = iter([(envelope, ""), (good, "")])
+    monkeypatch.setattr(rp, "_check_chunk", lambda *a: next(chunks))
+    monkeypatch.setattr(rp, "_step", lambda *a: None)
+    result = rp.check(tmp_path, [0.0])
+    assert {(i["name"], i["status"]) for i in result["items"]} == {("a", "killed"), ("b", "proved")}
+    assert "usage: no manifest" in result["error"]
+
+
+def test_the_lists_of_every_chunk_are_merged(monkeypatch, tmp_path) -> None:
+    """The findings and the tests of no model came from the first chunk only (Q64);
+    one a chunk repeats counts once."""
+    rp = _script(monkeypatch)
+    monkeypatch.setattr(rp, "CHUNK", 1)
+    _manifest(tmp_path, ["a", "b"])
+    shared = {"test": "test.p.reconcile", "name": "reconcile"}
+    chunks = iter(
+        [
+            ({"items": [], "findings": [{"item": "a"}], "project_tests": [shared]}, ""),
+            ({"items": [], "findings": [{"item": "b"}], "project_tests": [shared]}, ""),
+        ]
+    )
+    monkeypatch.setattr(rp, "_check_chunk", lambda *a: next(chunks))
+    monkeypatch.setattr(rp, "_step", lambda *a: None)
+    result = rp.check(tmp_path, [0.0])
+    assert [f["item"] for f in result["findings"]] == ["a", "b"]
+    assert result["project_tests"] == [shared]
