@@ -19,7 +19,7 @@ CALLED = [
     "--assumed", "--build", "--contract", "--delta", "--dependencies", "--eval-choices",
     "--functions", "--lift-table", "--lowering-table", "--may-raise", "--options", "--outcomes",
     "--outcomes-duckdb-stopgap", "--profile-diff", "--raises", "--realizability", "--rows",
-    "--rows-exact",
+    "--rows-codes",
     "--serve", "--shard", "--transfer", "--version", "--write", "--write-sorts",
 ]  # fmt: skip
 
@@ -90,10 +90,10 @@ def test_a_checker_without_may_raise_fails_loudly(monkeypatch: pytest.MonkeyPatc
 DOUBLES = [0.1, 0.30000000000000004, 1e-7, 5e-324, -0.0, math.inf, math.nan, 1e300]
 
 
-def test_rows_exact_prints_doubles_as_codes_and_rows_prints_them_as_before(
+def test_rows_codes_prints_doubles_as_codes_and_rows_prints_them_as_before(
     tmp_path: Path,
 ) -> None:
-    """`--rows-exact` is `--rows` with each double as its integer code, so a
+    """`--rows-codes` is `--rows` with each double as its integer code, so a
     test reads every bit; `--rows` itself prints six decimals and a `d`."""
     plan = {
         "relations": [
@@ -118,7 +118,7 @@ def test_rows_exact_prints_doubles_as_codes_and_rows_prints_them_as_before(
     assert default.returncode == 0, default.stderr
     printed = [line for line in default.stdout.splitlines() if line.startswith("  (")]
     assert printed[:2] == ["  (0.100000d)", "  (0.300000d)"]
-    exact = run("--rows-exact", str(file))
+    codes = run("--rows-codes", str(file))
     assert exact.returncode == 0, exact.stderr
     got = [decode_double(code) for (code,) in parse_rows(exact.stdout)]
     assert [(math.copysign(1, g), g) if not math.isnan(g) else "nan" for g in got] == [

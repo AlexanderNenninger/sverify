@@ -306,10 +306,10 @@ def lean_may_raise(plan_json: str) -> str | None:
     return _checked(plan_json, ("--may-raise",)).strip() or None
 
 
-def lean_values(plan_json: str, rows_only: bool = False, exact: bool = False) -> list[tuple]:
+def lean_values(plan_json: str, rows_only: bool = False, codes: bool = False) -> list[tuple]:
     """Like `lean_rows`, but reads doubles too, which Lean prints with six
-    decimals and a `d` (so only approximately). With `exact`, the checker
-    prints each double as its integer code instead (`--rows-exact`), as
+    decimals and a `d` (so only approximately). With `codes`, the checker
+    prints each double as its integer code instead (`--rows-codes`), as
     `lean_rows` reads them: decode one with `decode_double`, and nothing is
     lost. The rows are `Rel.eval`'s,
     which has a value where the portable semantics raises: that raises `LeanRaised`
@@ -321,8 +321,8 @@ def lean_values(plan_json: str, rows_only: bool = False, exact: bool = False) ->
     (`--rows`), without the plan's other facts and without that check."""
     if not rows_only and (err := _raised(plan_json)) is not None:
         raise LeanRaised(err)
-    flags = ("--rows-exact",) if exact else ("--rows",) if rows_only else ()
-    return parse_rows(_checked(plan_json, flags), doubles=not exact)
+    flags = ("--rows-codes",) if codes else ("--rows",) if rows_only else ()
+    return parse_rows(_checked(plan_json, flags), doubles=not codes)
 
 
 def lean_choices(plan_json: str) -> list[list[tuple]] | None:

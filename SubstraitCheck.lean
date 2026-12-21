@@ -142,7 +142,7 @@ model, so `MAX + 1` is a value) exactly, doubles as doubles, and the values
 in a list or struct by their own kinds (a decimal in a list with its scale,
 #628). A column of unknown kind falls back to `Value.render`. With `codes`, a
 double is its code, as `valueJson` writes it, so the text keeps every bit
-(`--rows-exact`). -/
+(`--rows-codes`). -/
 partial def renderCellWith (codes : Bool) : Kind → Value → String
   | _, .float c => if codes then toString c else s!"{FloatCode.toFloat c}d"
   | _, .dec s i => decimalString s i
@@ -329,7 +329,7 @@ def assumed (may : Bool) (plan : Plan) : IO UInt32 := do
 /-- `spec`: evaluate with `Rel.eval`, the specification, in place of
 `Rel.evalFast` (equal by `Rel.evalFast_eq`; `--eval-spec`, for tests).
 `full := false` prints only the well-formedness verdict and the rows
-(`--rows`); `codes` prints doubles as their codes (`--rows-exact`). -/
+(`--rows`); `codes` prints doubles as their codes (`--rows-codes`). -/
 def check (plan : Plan) (spec : Bool := false) (full : Bool := true) (codes : Bool := false) :
     IO UInt32 := do
   let cat := plan.catalog
@@ -834,7 +834,7 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (check · true),
   planMode "--rows" .check "the well-formedness verdict and the rows only (#825)"
     (check · false false),
-  planMode "--rows-exact" .diagnostics
+  planMode "--rows-codes" .diagnostics
     "--rows with each double as its integer code, every bit kept; for sverify's tests only"
     (check · false false true),
   planMode "--eval-choices" .check "the rows with every value the ties allow, as JSON"

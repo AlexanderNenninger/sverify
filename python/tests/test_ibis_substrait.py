@@ -80,7 +80,7 @@ l_rows = st.lists(st.tuples(small, st.one_of(st.none(), st.lists(small, max_size
 def normalize(rows: list[tuple], schema: ibis.Schema, lean: bool) -> list[tuple]:
     """Values as Python values of the expression's Ibis types, doubles exact
     but for the one zero and the one NaN the reference makes at an output
-    (`lean_values(exact=True)` gives Lean's doubles as codes). Lean writes
+    (`lean_values(codes=True)` gives Lean's doubles as codes). Lean writes
     doubles, timestamps and dates as integer codes; an engine may return
     other types than Ibis
     declares (an integer `POW`, a timestamp for `ts.date()`, decimals)."""
@@ -278,7 +278,7 @@ def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
     rows = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
     expected = normalize(rows, schema, lean=False)
     try:
-        got = normalize(lean_values(json.dumps(plan), exact=True), schema, lean=True)
+        got = normalize(lean_values(json.dumps(plan), codes=True), schema, lean=True)
     except LeanRaised as lean:
         non_finite = any(isinstance(v, float) and not math.isfinite(v) for r in rows for v in r)
         nan = any(isinstance(v, float) and math.isnan(v) for r in rows for v in r)
