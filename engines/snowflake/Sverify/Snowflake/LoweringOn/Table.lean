@@ -9,7 +9,6 @@ import Sverify.Core.Profile
 import Sverify.Snowflake.LoweringTemplates
 import Sverify.Snowflake.LoweringOn.Native
 import Sverify.Snowflake.LoweringOn.Other
-import Sverify.Snowflake.LoweringOn.Math
 import Sverify.Snowflake.LoweringOn.Arith
 
 /-!
@@ -44,7 +43,7 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.UnFn.ffloor  => some (Substrait.snowflakeOn.ffloor )
     | Substrait.UnFn.fceil  => some (Substrait.snowflakeOn.fceil )
     | Substrait.UnFn.fround  => some (Substrait.snowflakeOn.fround )
-    | Substrait.UnFn.froundEven  => some (Substrait.snowflakeOn.froundEven )
+    | Substrait.UnFn.froundEven  => none
     | Substrait.UnFn.froundTo a0 => some (Substrait.snowflakeOn.froundTo a0)
     | Substrait.UnFn.ftoi  => none
     | Substrait.UnFn.narrow a0 => some (Substrait.snowflakeOn.narrow a0)
@@ -52,11 +51,12 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.UnFn.narrowOrNull a0 => some (Substrait.snowflakeOn.narrowOrNull a0)
     | Substrait.UnFn.wrap a0 => some (Substrait.snowflakeOn.wrap a0)
     | Substrait.UnFn.itos  => some (Substrait.snowflakeOn.itos )
-    | Substrait.UnFn.dtext  => some (Substrait.snowflakeOn.dtext )
-    | Substrait.UnFn.dtextFull  => some (Substrait.snowflakeOn.dtextFull )
-    | Substrait.UnFn.dwiden  => some (Substrait.snowflakeOn.dwiden )
+    | Substrait.UnFn.dtext  => none
+    | Substrait.UnFn.dtextFull  => none
+    | Substrait.UnFn.dwiden  => none
     | Substrait.UnFn.widen  => some (Substrait.snowflakeOn.widen )
-    | Substrait.UnFn.atUtc a0 => some (Substrait.snowflakeOn.atUtc a0)
+    | Substrait.UnFn.atUtc Bool.false => none
+    | Substrait.UnFn.atUtc Bool.true => none
     | Substrait.UnFn.upper  => some (Substrait.snowflakeOn.upper )
     | Substrait.UnFn.lower  => some (Substrait.snowflakeOn.lower )
     | Substrait.UnFn.length  => some (Substrait.snowflakeOn.length )
@@ -64,10 +64,10 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.UnFn.ascii  => some (Substrait.snowflakeOn.ascii )
     | Substrait.UnFn.replace a0 a1 => some (Substrait.snowflakeOn.replace a0 a1)
     | Substrait.UnFn.regexMatch a0 => some (Substrait.snowflakeOn.regexMatch a0)
-    | Substrait.UnFn.regexExtract a0 a1 => some (Substrait.snowflakeOn.regexExtract a0 a1)
-    | Substrait.UnFn.regexReplace a0 a1 a2 => some (Substrait.snowflakeOn.regexReplace a0 a1 a2)
-    | Substrait.UnFn.md5  => some (Substrait.snowflakeOn.md5 )
-    | Substrait.UnFn.sha256  => some (Substrait.snowflakeOn.sha256 )
+    | Substrait.UnFn.regexExtract _ _ => none
+    | Substrait.UnFn.regexReplace _ _ _ => none
+    | Substrait.UnFn.md5  => none
+    | Substrait.UnFn.sha256  => none
     | Substrait.UnFn.datePart a0 => some (Substrait.snowflakeOn.datePart a0)
     | Substrait.UnFn.dateTrunc a0 => some (Substrait.snowflakeOn.dateTrunc a0)
     | Substrait.UnFn.toDate  => some (Substrait.snowflakeOn.toDate )
@@ -76,35 +76,42 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.UnFn.addMonths a0 a1 => some (Substrait.snowflakeOn.addMonths a0 a1)
     | Substrait.UnFn.timeOfDay  => some (Substrait.snowflakeOn.timeOfDay )
     | Substrait.UnFn.asTime  => some (Substrait.snowflakeOn.asTime )
-    | Substrait.UnFn.dateTime  => some (Substrait.snowflakeOn.dateTime )
-    | Substrait.UnFn.epochUs  => some (Substrait.snowflakeOn.epochUs )
+    | Substrait.UnFn.dateTime  => none
+    | Substrait.UnFn.epochUs  => none
     | Substrait.UnFn.strftime a0 => some (Substrait.snowflakeOn.strftime a0)
     | Substrait.UnFn.bucket a0 a1 => some (Substrait.snowflakeOn.bucket a0 a1)
-    | Substrait.UnFn.fmath Substrait.FMath.sqrt => some Substrait.snowflakeOn.fmath_sqrt
-    | Substrait.UnFn.fmath Substrait.FMath.exp => some Substrait.snowflakeOn.fmath_exp
-    | Substrait.UnFn.fmath Substrait.FMath.ln => some Substrait.snowflakeOn.fmath_ln
-    | Substrait.UnFn.fmath Substrait.FMath.log10 => some Substrait.snowflakeOn.fmath_log10
-    | Substrait.UnFn.fmath Substrait.FMath.log2 => some Substrait.snowflakeOn.fmath_log2
-    | Substrait.UnFn.fmath Substrait.FMath.sin => some Substrait.snowflakeOn.fmath_sin
-    | Substrait.UnFn.fmath Substrait.FMath.cos => some Substrait.snowflakeOn.fmath_cos
-    | Substrait.UnFn.fmath Substrait.FMath.tan => some Substrait.snowflakeOn.fmath_tan
-    | Substrait.UnFn.fmath Substrait.FMath.asin => some Substrait.snowflakeOn.fmath_asin
-    | Substrait.UnFn.fmath Substrait.FMath.acos => some Substrait.snowflakeOn.fmath_acos
-    | Substrait.UnFn.fmath Substrait.FMath.atan => some Substrait.snowflakeOn.fmath_atan
+    | Substrait.UnFn.fmath Substrait.FMath.sqrt => none
+    | Substrait.UnFn.fmath Substrait.FMath.exp => none
+    | Substrait.UnFn.fmath Substrait.FMath.ln => none
+    | Substrait.UnFn.fmath Substrait.FMath.log10 => none
+    | Substrait.UnFn.fmath Substrait.FMath.log2 => none
+    | Substrait.UnFn.fmath Substrait.FMath.sin => none
+    | Substrait.UnFn.fmath Substrait.FMath.cos => none
+    | Substrait.UnFn.fmath Substrait.FMath.tan => none
+    | Substrait.UnFn.fmath Substrait.FMath.asin => none
+    | Substrait.UnFn.fmath Substrait.FMath.acos => none
+    | Substrait.UnFn.fmath Substrait.FMath.atan => none
     | Substrait.UnFn.decimal a0 a1 => some (Substrait.snowflakeOn.decimal a0 a1)
     | Substrait.UnFn.dkind a0 a1 => some (Substrait.snowflakeOn.dkind a0 a1)
-    | Substrait.UnFn.dround a0 => some (Substrait.snowflakeOn.dround a0)
+    | Substrait.UnFn.dround _ => none
     | Substrait.UnFn.dtrunc a0 => some (Substrait.snowflakeOn.dtrunc a0)
     | Substrait.UnFn.ftod _ => none
     | Substrait.UnFn.dtof a0 => some (Substrait.snowflakeOn.dtof a0)
     | Substrait.UnFn.structField a0 => some (Substrait.snowflakeOn.structField a0)
-    | Substrait.UnFn.listElement a0 => some (Substrait.snowflakeOn.listElement a0)
-    | Substrait.UnFn.cardinality  => some (Substrait.snowflakeOn.cardinality )
+    | Substrait.UnFn.listElement _ => none
+    | Substrait.UnFn.cardinality  => none
     | Substrait.UnFn.raise a0 => some (Substrait.snowflakeOn.raise a0)
-    | Substrait.UnFn.fit a0 a1 => some (Substrait.snowflakeOn.fit a0 a1)
+    | Substrait.UnFn.fit Substrait.OverflowMode.silent Substrait.IntWidth.i8 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.silent Substrait.IntWidth.i16 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.silent Substrait.IntWidth.i32 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.silent Substrait.IntWidth.i64 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.saturate Substrait.IntWidth.i8 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.saturate Substrait.IntWidth.i16 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.saturate Substrait.IntWidth.i32 => none
+    | Substrait.UnFn.fit Substrait.OverflowMode.saturate Substrait.IntWidth.i64 => none
     | Substrait.UnFn.isNum a0 => some (Substrait.snowflakeOn.isNum a0)
-    | Substrait.UnFn.bbox a0 => some (Substrait.snowflakeOn.bbox a0)
-    | Substrait.UnFn.flatten  => some (Substrait.snowflakeOn.flatten )
+    | Substrait.UnFn.bbox _ => none
+    | Substrait.UnFn.flatten  => none
     | Substrait.UnFn.approx a0 => some (Substrait.snowflakeOn.approx a0),
    fun f => match f with
     | Substrait.BinFn.add  => some (Substrait.snowflakeOn.add )
@@ -137,7 +144,7 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.BinFn.dateAdd  => none
     | Substrait.BinFn.dateDiff  => some (Substrait.snowflakeOn.dateDiff )
     | Substrait.BinFn.fatan2  => none
-    | Substrait.BinFn.flogb  => some (Substrait.snowflakeOn.flogb )
+    | Substrait.BinFn.flogb  => none
     | Substrait.BinFn.bit Substrait.BitOp.and => none
     | Substrait.BinFn.bit Substrait.BitOp.or => none
     | Substrait.BinFn.bit Substrait.BitOp.xor => none
@@ -152,8 +159,11 @@ def Substrait.snowflakeOn : Substrait.Lowering (Substrait.Profile.snowflake) :=
     | Substrait.BinFn.pair  => some (Substrait.snowflakeOn.pair )
     | Substrait.BinFn.greatest  => some (Substrait.snowflakeOn.greatest )
     | Substrait.BinFn.least  => some (Substrait.snowflakeOn.least )
-    | Substrait.BinFn.bbox2 a0 => some (Substrait.snowflakeOn.bbox2 a0)
-    | Substrait.BinFn.listFn a0 => some (Substrait.snowflakeOn.listFn a0)⟩
+    | Substrait.BinFn.bbox2 _ => none
+    | Substrait.BinFn.listFn Substrait.ListOp.prepend => none
+    | Substrait.BinFn.listFn Substrait.ListOp.concat => none
+    | Substrait.BinFn.listFn Substrait.ListOp.contains => none
+    | Substrait.BinFn.listFn Substrait.ListOp.position => none⟩
 
 /-- How each construct is lowered (`--lowering-coverage`). -/
 def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
@@ -165,7 +175,7 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("UnFn.ffloor", "native", 0),
   ("UnFn.fceil", "native", 0),
   ("UnFn.fround", "native", 0),
-  ("UnFn.froundEven", "native", 0),
+  ("UnFn.froundEven", "refused", 0),
   ("UnFn.froundTo", "native", 0),
   ("UnFn.ftoi", "refused", 0),
   ("UnFn.narrow", "native", 0),
@@ -173,11 +183,12 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("UnFn.narrowOrNull", "native", 0),
   ("UnFn.wrap", "native", 0),
   ("UnFn.itos", "native", 0),
-  ("UnFn.dtext", "native", 0),
-  ("UnFn.dtextFull", "native", 0),
-  ("UnFn.dwiden", "native", 0),
+  ("UnFn.dtext", "refused", 0),
+  ("UnFn.dtextFull", "refused", 0),
+  ("UnFn.dwiden", "refused", 0),
   ("UnFn.widen", "native", 0),
-  ("UnFn.atUtc", "native", 0),
+  ("UnFn.atUtc .false", "refused", 0),
+  ("UnFn.atUtc .true", "refused", 0),
   ("UnFn.upper", "native", 0),
   ("UnFn.lower", "native", 0),
   ("UnFn.length", "native", 0),
@@ -185,10 +196,10 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("UnFn.ascii", "native", 0),
   ("UnFn.replace", "native", 0),
   ("UnFn.regexMatch", "native", 0),
-  ("UnFn.regexExtract", "native", 0),
-  ("UnFn.regexReplace", "native", 0),
-  ("UnFn.md5", "native", 0),
-  ("UnFn.sha256", "native", 0),
+  ("UnFn.regexExtract", "refused", 0),
+  ("UnFn.regexReplace", "refused", 0),
+  ("UnFn.md5", "refused", 0),
+  ("UnFn.sha256", "refused", 0),
   ("UnFn.datePart", "native", 0),
   ("UnFn.dateTrunc", "native", 0),
   ("UnFn.toDate", "native", 0),
@@ -197,35 +208,42 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("UnFn.addMonths", "native", 0),
   ("UnFn.timeOfDay", "native", 0),
   ("UnFn.asTime", "native", 0),
-  ("UnFn.dateTime", "native", 0),
-  ("UnFn.epochUs", "native", 0),
+  ("UnFn.dateTime", "refused", 0),
+  ("UnFn.epochUs", "refused", 0),
   ("UnFn.strftime", "native", 0),
   ("UnFn.bucket", "native", 0),
-  ("UnFn.fmath .sqrt", "hand-written schema: CASE WHEN #0 < lo(sqrt) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .exp", "fmath(#0)", 0),
-  ("UnFn.fmath .ln", "fmath(#0)", 0),
-  ("UnFn.fmath .log10", "fmath(#0)", 0),
-  ("UnFn.fmath .log2", "fmath(#0)", 0),
-  ("UnFn.fmath .sin", "hand-written schema: CASE WHEN (#0 < lo(sin) OR (hi(sin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .cos", "hand-written schema: CASE WHEN (#0 < lo(cos) OR (hi(cos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .tan", "hand-written schema: CASE WHEN (#0 < lo(tan) OR (hi(tan) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .asin", "hand-written schema: CASE WHEN (#0 < lo(asin) OR (hi(asin) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .acos", "hand-written schema: CASE WHEN (#0 < lo(acos) OR (hi(acos) < #0 AND NOT (#0 = 'nan'))) THEN error('domain error', #0) ELSE fmath(#0) END", 0),
-  ("UnFn.fmath .atan", "fmath(#0)", 0),
+  ("UnFn.fmath .sqrt", "refused", 0),
+  ("UnFn.fmath .exp", "refused", 0),
+  ("UnFn.fmath .ln", "refused", 0),
+  ("UnFn.fmath .log10", "refused", 0),
+  ("UnFn.fmath .log2", "refused", 0),
+  ("UnFn.fmath .sin", "refused", 0),
+  ("UnFn.fmath .cos", "refused", 0),
+  ("UnFn.fmath .tan", "refused", 0),
+  ("UnFn.fmath .asin", "refused", 0),
+  ("UnFn.fmath .acos", "refused", 0),
+  ("UnFn.fmath .atan", "refused", 0),
   ("UnFn.decimal", "native", 0),
   ("UnFn.dkind", "native", 0),
-  ("UnFn.dround", "native", 0),
+  ("UnFn.dround", "refused", 0),
   ("UnFn.dtrunc", "native", 0),
   ("UnFn.ftod", "refused", 0),
   ("UnFn.dtof", "native", 0),
   ("UnFn.structField", "native", 0),
-  ("UnFn.listElement", "native", 0),
-  ("UnFn.cardinality", "native", 0),
+  ("UnFn.listElement", "refused", 0),
+  ("UnFn.cardinality", "refused", 0),
   ("UnFn.raise", "native", 0),
-  ("UnFn.fit", "native", 0),
+  ("UnFn.fit .silent .i8", "refused", 0),
+  ("UnFn.fit .silent .i16", "refused", 0),
+  ("UnFn.fit .silent .i32", "refused", 0),
+  ("UnFn.fit .silent .i64", "refused", 0),
+  ("UnFn.fit .saturate .i8", "refused", 0),
+  ("UnFn.fit .saturate .i16", "refused", 0),
+  ("UnFn.fit .saturate .i32", "refused", 0),
+  ("UnFn.fit .saturate .i64", "refused", 0),
   ("UnFn.isNum", "native", 0),
-  ("UnFn.bbox", "native", 0),
-  ("UnFn.flatten", "native", 0),
+  ("UnFn.bbox", "refused", 0),
+  ("UnFn.flatten", "refused", 0),
   ("UnFn.approx", "native", 0),
   ("BinFn.add", "hand-written schema: int_range_check: #0 + #1, raising outside 64 bits", 0),
   ("BinFn.sub", "hand-written schema: int_range_check: #0 - #1, raising outside 64 bits", 0),
@@ -257,7 +275,7 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("BinFn.dateAdd", "refused", 0),
   ("BinFn.dateDiff", "native", 0),
   ("BinFn.fatan2", "refused", 0),
-  ("BinFn.flogb", "native", 0),
+  ("BinFn.flogb", "refused", 0),
   ("BinFn.bit .and", "refused", 0),
   ("BinFn.bit .or", "refused", 0),
   ("BinFn.bit .xor", "refused", 0),
@@ -272,5 +290,8 @@ def Substrait.snowflakeOn.coverage : List (String × String × Nat) := [
   ("BinFn.pair", "native", 0),
   ("BinFn.greatest", "native", 0),
   ("BinFn.least", "native", 0),
-  ("BinFn.bbox2", "native", 0),
-  ("BinFn.listFn", "native", 0)]
+  ("BinFn.bbox2", "refused", 0),
+  ("BinFn.listFn .prepend", "refused", 0),
+  ("BinFn.listFn .concat", "refused", 0),
+  ("BinFn.listFn .contains", "refused", 0),
+  ("BinFn.listFn .position", "refused", 0)]
