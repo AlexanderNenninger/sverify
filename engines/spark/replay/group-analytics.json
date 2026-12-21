@@ -606,8 +606,8 @@
    "line": 2087,
    "query": "245e2b4c8bc5a40b",
    "cls": "refused",
-   "construct": "function row_number",
-   "issue": 4676
+   "construct": "SUBQUERY",
+   "issue": 3499
   },
   {
    "line": 2122,

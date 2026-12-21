@@ -382,8 +382,8 @@
    "line": 1464,
    "query": "45648831854e51ca",
    "cls": "refused",
-   "construct": "function dense_rank",
-   "issue": 4676
+   "construct": "SUBQUERY",
+   "issue": 3499
   },
   {
    "line": 1475,
