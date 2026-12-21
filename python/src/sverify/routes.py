@@ -226,9 +226,11 @@ class Route:
     """The route taken; `"unverified"` for a plan that is not proved, run
     with `unverified=True`; None when the plan is refused."""
     semantics: str
-    """The profile the proof the run relies on is under: the engine's own
-    for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
-    `"translated"`; for a refusal, the profile the plan was verified under."""
+    """The profile the run is evaluated under: the engine's own for
+    `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
+    `"translated"`; for a refusal, the profile the plan was verified under.
+    A transfer's proof is under the profile it transfers from, the plan's
+    own `semantics`."""
     why: str
     """Why this route, or why none, in words: `Postcondition.reason` is a code, `why` is words."""
     deterministic: bool = True
@@ -252,7 +254,8 @@ class Route:
     evidence: Evidence | None = None
     """`"proved"` where every option's class is proved in Lean, `"tested"`
     where one rests on anything else: a test, a probe, a row without
-    evidence. None where no class applies (a refusal, an unverified run).
+    evidence. None where no class applies (a refusal, an unverified run),
+    and for a `"native"` or `"transfer"` route, which records none.
     It speaks of the options alone: the writer that prints the lowered plan
     (its joins, windows, row numbering and reused inputs) is tested on every
     route (`docs/trusted-base.md`, "What a proved engine run covers")."""
