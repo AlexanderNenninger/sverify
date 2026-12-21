@@ -24,7 +24,7 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 ## What sverify proves on Spark
 
-Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles ([what is proved](proved-theorems.md)). The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## The profile in plain words
 
@@ -42,7 +42,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the portable profile's value:
+Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|

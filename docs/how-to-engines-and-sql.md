@@ -224,7 +224,7 @@ the plan is not proved. The report's `lenses:` line then gives the plan's
 bound, the reason per engine and a tolerance that would do
 ([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
 
-`zeros="exact"` reads `-0.0` apart from `0.0` and each NaN by its bits.
+`zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.
 A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member).
 `sv.equivalent` also takes:
 

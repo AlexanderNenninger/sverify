@@ -18,9 +18,9 @@ docstring names the sharper theorem.
 * `Verified input R rep T k p`: checked, and the report marks every column of
   the `k`-th postcondition `p` proved.
 * `Verified.DuckDB rep R`, `Verified.GuardFree rep`: the report's engine
-  conditions. DuckDB's: the transformation is closed (no open measure), the
-  request is under the reference, the report lists no issues, and it is
-  guard-free. Polars's and Spark's: closed and guard-free.
+  conditions. DuckDB's: the request is under the reference, the report lists
+  no issues, and it is guard-free. Polars's and Spark's: guard-free. Neither
+  asks for a closed transformation (ruling 490).
 * `DataMeets R data`: the data meets the request (schemas, preconditions,
   keys, caps). `DataAssumed R data T` adds its bounds on rows per key
   (`rows_per`) and the size hypothesis on every order (`Rel.SmallAll`,
@@ -78,13 +78,12 @@ structure Verified (input : Json) (R : Request) (rep : Report) (T : Plan) (k : N
   post : R.posts[k]? = some p
   proved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true
 
-/-- DuckDB's report condition: closed (no open measure), under the reference,
-no issues, guard-free. -/
+/-- DuckDB's report condition: under the reference, no issues, guard-free. -/
 def Verified.DuckDB (rep : Report) (R : Request) : Prop :=
-  rep.closed = true ∧ R.underReference = true ∧ rep.issues = [] ∧ rep.guardFree = true
+  R.underReference = true ∧ rep.issues = [] ∧ rep.guardFree = true
 
-/-- Polars's and Spark's report condition: closed and guard-free. -/
-def Verified.GuardFree (rep : Report) : Prop := rep.closed = true ∧ rep.guardFree = true
+/-- Polars's and Spark's report condition: guard-free. -/
+def Verified.GuardFree (rep : Report) : Prop := rep.guardFree = true
 
 /-- The data a contract's engine statements speak of: it meets the request,
 its bounds on rows per key (`rows_per`) and the size hypothesis on every order
@@ -239,21 +238,17 @@ theorem verified_selected_allowed {input : Json} {R : Request} {rep : Report} {T
 def Report.AllProved (rep : Report) : Prop := ∀ k, ∀ e ∈ rep.ensures.getD k [], e.2.1 = true
 
 /-- **`Verdict.PROVED`: every postcondition holds on every result the reference
-allows** (#2010). Checked, every postcondition proved and the report closed
-(no open measure, so every result is one of an order's: `Rel.allowed_orderAllowed`),
-on any data that meets the request. On an engine the statement is its
+allows** (#2010). Checked and every postcondition proved, on any data that
+meets the request, whether or not the report is closed (`verified_holds_allowed`,
+ruling 490). On an engine the statement is its
 evidence line: `verified_holds_duckdb`, `verified_holds_polars`,
 `verified_holds_spark`. -/
 theorem verdict_proved_sound {input : Json} {R : Request} {rep : Report} {T : Plan}
-    (h : Checked input R rep T) (hp : rep.AllProved) (hclosed : rep.closed = true)
-    {data : Catalog} (hD : DataMeets R data) :
+    (h : Checked input R rep T) (hp : rep.AllProved) {data : Catalog} (hD : DataMeets R data) :
     ∀ out, T.root.Allowed data out →
-      ∀ (k : Nat) (p : Post), R.posts[k]? = some p → p.HoldsOn out := by
-  intro out hout k p hk
-  rw [check_closed h.parsed h.checked] at hclosed
-  simp only [Request.closedIn, h.transform, Option.any_some] at hclosed
-  exact verified_holds { toChecked := h, post := hk, proved := hp k } hD out
-    (Rel.allowed_orderAllowed hclosed hout)
+      ∀ (k : Nat) (p : Post), R.posts[k]? = some p → p.HoldsOn out :=
+  fun out hout k _ hk =>
+    verified_holds_allowed { toChecked := h, post := hk, proved := hp k } hD out hout
 
 /-- **A verified postcondition holds on DuckDB's model** (default route:
 verified under the reference, lowered by `Lowering.duckdb`, default
@@ -262,8 +257,8 @@ theorem verified_holds_duckdb {input : Json} {R : Request} {rep : Report} {T : P
     {p : Post} (h : Verified input R rep T k p) (hE : Verified.DuckDB rep R) {data : Catalog}
     (hD : DataAssumed R data T) :
     p.HoldsOn ((Lowering.duckdb.lowerRel T.root).eval data (Engine.duckdb {} rfl).impl) :=
-  check_proved_on_duckdb h.parsed h.checked hD.meets h.transform h.post h.proved hE.1 hD.rowsPer
-    hD.small hE.2.1 hE.2.2.1 hE.2.2.2
+  check_proved_on_duckdb h.parsed h.checked hD.meets h.transform h.post h.proved hD.rowsPer
+    hD.small hE.1 hE.2.1 hE.2.2
 
 /-- **A verified postcondition holds on Polars's model**, under its report
 condition. `DataAssumed` asks for the bounds on rows per key, which the
@@ -273,8 +268,8 @@ theorem verified_holds_polars {input : Json} {R : Request} {rep : Report} {T : P
     (hD : DataAssumed R data T) (hx : T.root.ExactOnB Lowering.polars = true) {r' : Rel}
     (hr : Engine.polars.lower T.root = some r') :
     p.HoldsOn (r'.eval data Engine.polars.impl) :=
-  check_proved_on_polars h.parsed h.checked hD.meets h.transform h.post h.proved hE.1 hD.small hE.2
-    hx hr
+  check_proved_on_polars h.parsed h.checked hD.meets h.transform h.post h.proved hD.small hE hx
+    hr
 
 /-- **A verified postcondition holds on Spark's model**, under its report
 condition. The sharper form is `check_proved_on_spark`, without the bounds
@@ -284,7 +279,7 @@ theorem verified_holds_spark {input : Json} {R : Request} {rep : Report} {T : Pl
     (hD : DataAssumed R data T) (hdbl : data.Dbl) (hcd : T.root.constsDblB = true)
     (hx : T.root.ExactOnB Lowering.spark = true) {r' : Rel}
     (hr : Lowering.spark.lowerRel? T.root = .ok r') : p.HoldsOn (r'.eval data Engine.spark.impl) :=
-  check_proved_on_spark h.parsed h.checked hD.meets h.transform h.post h.proved hE.1 hD.small hE.2
+  check_proved_on_spark h.parsed h.checked hD.meets h.transform h.post h.proved hD.small hE
     hdbl hcd hx hr
 
 /-- What a postcondition says of a result holds of it in any order. -/
@@ -344,7 +339,7 @@ theorem verified_holds_run_plan_duckdb {input : Json} {R : Request} {rep : Repor
     p.HoldsOn ((Lowering.duckdb.lowerRel s).eval data (Engine.duckdb {} rfl).impl) :=
   verified_holds_run_plan h hD.meets hs Engine.duckdb_sound rfl
     (run_plan_noRaise_duckdb h.parsed h.checked hD.meets h.transform hs hD.rowsPer hD.small
-      hE.2.1 hE.2.2.2)
+      hE.1 hE.2.2)
 
 /-- **Polars's and Spark's side condition for the plan to run, from the
 report** (#2007): where the transformation is guard-free, so is the plan to
@@ -370,7 +365,7 @@ theorem verified_holds_run_plan_polars {input : Json} {R : Request} {rep : Repor
     (hr : Engine.polars.lower s = some s') :
     p.HoldsOn (s'.eval data Engine.polars.impl) :=
   verified_holds_run_plan h hD.meets hs Engine.polars_sound hr
-    (Engine.polarsSide_of (.inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE.2⟩))
+    (Engine.polarsSide_of (.inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE⟩))
 
 /-- **A verified postcondition holds on Spark's model of the plan to run**
 (#2007), as `verified_holds_run_plan_polars`. -/
@@ -383,7 +378,7 @@ theorem verified_holds_run_plan_spark {input : Json} {R : Request} {rep : Report
   verified_holds_run_plan h hD.meets hs Engine.spark_sound
     (by simp [Engine.spark, hr, Except.toOption])
     ⟨hdbl, Rel.constsDbl_of_constsDblB hcd,
-      .inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE.2⟩⟩
+      .inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE⟩⟩
 
 /-- **A deterministic report means one result up to row order**
 (`check_deterministic_sound`). -/
@@ -468,13 +463,33 @@ def intDivisionChecked : Except String (Request × Report) :=
   | .ok j => do return (← parse j, ← check j)
   | .error e => .error e
 
--- Checked, a transformation and postcondition 0, proved, closed, under the
+-- Checked, a transformation and postcondition 0, proved, under the
 -- reference (no `profile`), no issues, guard-free: `Verified` and both report
 -- conditions, so `verified_holds_duckdb`, `verified_holds_polars` and
 -- `verified_holds_spark` speak of it.
 #guard match intDivisionChecked with
   | .ok (R, rep) => R.transform.isSome && R.posts[0]?.isSome && R.underReference &&
-      (rep.ensures.getD 0 []).all (·.2.1) && rep.closed && rep.issues.isEmpty && rep.guardFree
+      (rep.ensures.getD 0 []).all (·.2.1) && rep.issues.isEmpty && rep.guardFree
+  | .error _ => false
+
+/-- `tests/contracts/open_measure.json`: a `QUANTILE_CONT` of `x` beside a group
+key, on a table whose preconditions are `k >= 0` and `0 <= x <= 100`, whose
+postcondition `k >= 0` on the key the checker proves (ruling 490, A9). -/
+def openMeasure : String := include_str "../tests/contracts/open_measure.json"
+
+/-- The request and the report on `openMeasure`, by the compiled checker. -/
+def openMeasureChecked : Except String (Request × Report) :=
+  letI : Boxes.Ambient := Boxes.Ambient.none
+  match Json.parse openMeasure with
+  | .ok j => do return (← parse j, ← check j)
+  | .error e => .error e
+
+-- Checked and proved, with an open measure (not closed), under the reference,
+-- no issues, guard-free: `verdict_proved_sound` and the engine statements speak
+-- of a report that is not closed (ruling 490).
+#guard match openMeasureChecked with
+  | .ok (R, rep) => R.transform.isSome && R.posts[0]?.isSome && R.underReference &&
+      (rep.ensures.getD 0 []).all (·.2.1) && !rep.closed && rep.issues.isEmpty && rep.guardFree
   | .error _ => false
 
 end Substrait.ContractCheck.Worked

@@ -163,16 +163,18 @@ class Lenses:
     exact value under `"plan"` (`sv.approx` allows for the bound)."""
     zeros: Exactness = "exact"
     """`"canon"`: `-0.0` equals `0.0`, and every NaN equals every other.
-    `"exact"`: the bits, which a plan meets only where it fixes the member of
+    `"exact"`: `-0.0` differs from `0.0`, and `equal` still takes every NaN
+    as equal to every other. A plan meets it only where it fixes the member of
     each zero and NaN ([fixing a member](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member))."""
     timestamps: Precision = "ns"
     """The finest precision observed: `"us"` ignores nanoseconds, `"ms"`
     microseconds, `"s"` milliseconds."""
     strings: Strings = "exact"
     """`"nfc"`: strings equal after Unicode normalisation (NFC); `"casefold"`:
-    also after case folding (`string_key`); `"ascii"`: also with every code
-    point above U+007F dropped, so `søren` equals `sren` and two strings in a
-    non-Latin script equal each other. The keys follow the running Python's
+    also after case folding (`string_key`); `"ascii"`: also after
+    compatibility folding (`ﬁ` equals `fi`, `ｆ` equals `f`) and with every
+    code point above U+007F dropped, so `søren` equals `sren` and two strings
+    in a non-Latin script equal each other. The keys follow the running Python's
     `unicodedata.unidata_version`."""
     decimals: Decimals = "exact"
     """`"value"`: `1.50` equals `1.5`; the scale is ignored."""
@@ -236,8 +238,9 @@ class Lenses:
         """Whether this observation reads the members of a class of doubles
         (D31, D48): exact doubles and exact zeros, so `-0.0` differs from
         `0.0`. `floats="plan"` and a tolerance read one zero and one NaN, as
-        `zeros="canon"` does. Every NaN equals every other under each
-        observation. `equal` and the rerun's class picks read this predicate;
+        `zeros="canon"` does. `equal` takes every NaN as equal to every other
+        under each observation, `zeros="exact"` too. `equal` and the rerun's
+        class picks read this predicate;
         the refinement order (`coarser_than`), which D18's check and the
         engines' rerun rows use, still compares `zeros` as a component of its
         own, which is stricter than `equal` under `floats="plan"` or a
@@ -318,6 +321,10 @@ class Lenses:
             return f"columns {a.column_names} and {b.column_names}"
         if a.num_rows != b.num_rows:
             return f"{a.num_rows} and {b.num_rows} rows"
+        for name in a.column_names:
+            ta, tb = a.schema.field(name).type, b.schema.field(name).type
+            if _kind(ta) != _kind(tb):
+                return f"column {name}: types {ta} and {tb}"
         if self.decimals == "exact":
             for name in a.column_names:
                 ta, tb = a.schema.field(name).type, b.schema.field(name).type
@@ -383,6 +390,42 @@ class Lenses:
         """The observation in one line, `equivalent(...)` with each component
         that is not exact; `str()` gives the same."""
         return str(self)
+
+
+def _is(t: pa.DataType, *names: str) -> bool:
+    """Whether `t` passes one of these `pa.types` tests. A name an older
+    pyarrow lacks passes nothing."""
+    return any(getattr(pa.types, f"is_{n}", lambda _: False)(t) for n in names)
+
+
+def _kind(t: pa.DataType) -> Any:
+    """What a column's values are, up to the widths Arrow gives them: `1` of a
+    `bool` and of an `int64` are Python-equal and different values. Integers
+    of any width are one kind, as are doubles, the layouts of strings, of binaries
+    and of lists, and a dictionary and its values; decimals, temporal types and the
+    rest keep their type."""
+    if pa.types.is_dictionary(t):
+        return _kind(t.value_type)
+    if pa.types.is_integer(t):
+        return "integer"
+    if pa.types.is_floating(t):
+        return "floating"
+    if _is(t, "string", "large_string", "string_view"):
+        return "string"
+    if _is(t, "binary", "large_binary", "binary_view"):
+        return "binary"
+    if _is(t, "list", "large_list", "fixed_size_list", "list_view", "large_list_view"):
+        return ("list", _kind(t.value_type))
+    if pa.types.is_struct(t):
+        return (
+            "struct",
+            tuple((t.field(i).name, _kind(t.field(i).type)) for i in range(t.num_fields)),
+        )
+    if pa.types.is_decimal(t):
+        return "decimal"
+    if pa.types.is_timestamp(t):
+        return ("timestamp", t.tz is not None)
+    return str(t)
 
 
 def _holds_floats(t: pa.DataType) -> bool:
