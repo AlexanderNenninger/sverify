@@ -272,6 +272,58 @@ def test_a_scan_outside_the_range_fails_the_read(tmp_path):
     assert "bad" not in con._tables
 
 
+def test_a_scan_with_a_nested_date_outside_the_range_is_refused(tmp_path):
+    """A list's or struct's dates in a table read where it lies: the checker
+    takes them in range by their type (`typeEnv`), and no engine checks
+    nested values at its read, so the Parquet statistics must show the range
+    (#4475). Before, `t.l[0].year()` proved `<= 9999` and the run gave 10000."""
+    import pyarrow.parquet as pq
+
+    from sverify._scan import Scan
+
+    def nested(days: list[int]) -> pa.Table:
+        d = pa.array(days, pa.int32()).cast(pa.date32())
+        return pa.table(
+            {
+                "l": pa.array([[x] for x in days], pa.list_(pa.int32())).cast(
+                    pa.list_(pa.date32())
+                ),
+                "s": pa.StructArray.from_arrays([d], ["at"]),
+            }
+        )
+
+    ok, bad = tmp_path / "ok.parquet", tmp_path / "bad.parquet"
+    pq.write_table(nested([0, DAY_MAX]), ok)
+    pq.write_table(nested([0, DAY_MAX + 1]), bad)
+    con = connect()
+    con.put("ok", Scan(files=(str(ok),), schema=nested([0]).schema))
+    assert con.rows("ok")[1][0] == [date(9999, 12, 31)]
+    with pytest.raises(UnsupportedError, match=r"dates or timestamps inside l, s"):
+        con.put("bad", Scan(files=(str(bad),), schema=nested([0]).schema))
+    assert "bad" not in con._tables
+
+
+def test_a_refused_replacement_keeps_the_table_it_would_replace(tmp_path):
+    """`put` refuses a table out of the calendar whether it reads the rows
+    (Arrow) or the engine does (a `Scan`), and the table already under that
+    name stays as it was (#4502, Z36)."""
+    import pyarrow.parquet as pq
+
+    from sverify._scan import Scan
+
+    bad = tmp_path / "bad.parquet"
+    pq.write_table(pa.table({"d": pa.array([DAY_MAX + 1], pa.int32()).cast(pa.date32())}), bad)
+    con = connect()
+    kept = pa.table({"d": pa.array([0], pa.int32()).cast(pa.date32())})
+    con.put("t", kept)
+    with pytest.raises(UnsupportedError, match="outside 0001–9999"):
+        con.put("t", pa.table({"d": pa.array([DAY_MAX + 1], pa.int32()).cast(pa.date32())}))
+    assert con.rows("t") == [(date(1970, 1, 1),)]
+    with pytest.raises(UnsupportedError, match="outside 0001–9999"):
+        con.put("t", Scan(files=(str(bad),), schema=kept.schema))
+    assert con.rows("t") == [(date(1970, 1, 1),)]
+
+
 def test_calendar_truncation_of_a_computed_timestamp_outside_the_range_fails():
     """`Issue.overflow`: a computed timestamp past 9999-12-31 raises when it
     is truncated (D32); a column read is in range by its type."""
@@ -491,11 +543,44 @@ def test_the_need_on_a_count_of_seconds_is_as_before_d82(minus, lo, hi):
     assert sv.verify(expr, requires=r.suggested_requires).verdict == sv.Verdict.PROVED
 
 
-@pytest.mark.parametrize("unit", ["W", "D", "h", "m", "s"])
+def test_a_date_plus_a_day_count_runs_on_a_date_in_the_calendar():
+    """A date the preconditions leave anywhere in the calendar is no bound to
+    split `d + n` by: it left `n` only `[0, 0]`, and the run refused `n = 2`
+    (#4383). The suggested bound now admits it, and proves the plan."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval("D"))
+    r = sv.verify(expr, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(2024, 1, 1)], "n": [2]}))
+    # The run checks the suggested bound on the data: `n = 2` meets it.
+    got = report.run(con, "duckdb").column("x").to_pylist()
+    assert got == [date(2024, 1, 3)]
+
+
+def test_a_date_fixed_near_the_calendars_end_bounds_the_day_count():
+    """A date the preconditions fix is used to bound `n` in `d + n` wherever it
+    lies: 9000-01-01 is outside the calendar's middle half, and the run of
+    `(9000-01-01, 2)` goes ahead under the suggested bound (#4388 review)."""
+    D = ibis.table({"d": "date", "n": "int64"}, name="t")
+    expr = D.select(x=D.d + D.n.as_interval("D"))
+    fixed = {"t": [_.d == date(9000, 1, 1)]}
+    r = sv.verify(expr, requires=fixed, on_inferred="ignore")
+    report = sv.verify(expr, requires=r.suggested_requires)
+    assert report.verdict == sv.Verdict.PROVED
+    con = sv.connect()
+    con.put("t", pa.table({"d": [date(9000, 1, 1)], "n": [2]}))
+    assert report.run(con, "duckdb").column("x").to_pylist() == [date(9000, 1, 3)]
+
+
+@pytest.mark.parametrize("unit", ["D", "h", "m", "s"])
 def test_an_integer_cast_to_an_interval_is_its_count(unit):
     """An integer cast to an interval is the integer's count of the unit (#1926,
     Ibis's own `test_interval_add_cast_column`): the plan of
-    `n.as_interval(unit)`, whose multiplication is checked."""
+    `n.as_interval(unit)`, whose multiplication is checked. Weeks are refused,
+    since Ibis's DuckDB compiler raises on them (ruling 467,
+    `test_ibis_window_temporal_forms.py`)."""
     expected = to_substrait(T.select(x=T.ts + T.n.as_interval(unit)))
     assert to_substrait(T.select(x=T.ts + T.n.cast(f"interval('{unit}')"))) == expected
 

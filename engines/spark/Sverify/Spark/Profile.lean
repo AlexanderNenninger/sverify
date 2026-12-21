@@ -12,8 +12,10 @@ fact, a sibling of the reference: no profile refines another
 
 Where Spark differs, by its facts:
 
-* `∞ - ∞`, `0 · ∞`, `∞ / ∞` and `fmod(±∞, y)` are NaN, where the reference
-  raises (spark-double-arith, spark-double-divide, spark-double-modulus).
+* `∞ - ∞`, `0 · ∞`, `∞ / ∞` and `fmod(±∞, y)` for a nonzero `y` are NaN, where
+  the reference raises (spark-double-arith, spark-double-divide,
+  spark-double-modulus). `fmod(±∞, ±0.0)` raises `REMAINDER_BY_ZERO`, as the
+  reference does: ANSI checks the divisor first.
 * `/` by a zero raises `DIVIDE_BY_ZERO` under ANSI, also where a plan asks
   for IEEE division (spark-double-divide), as the reference does (D76).
 * `power` is `StrictMath.pow`: a negative finite base to a finite power that

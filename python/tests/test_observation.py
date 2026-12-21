@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unicodedata
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 import ibis
 import pyarrow as pa
@@ -157,6 +157,58 @@ def test_equal_up_to_the_observation() -> None:
     assert "row" in (
         sv.equivalent(rows="sequence", floats=sv.within(rel=1e-12)).difference(a, b) or ""
     )
+
+
+@pytest.mark.parametrize(
+    ("x", "y"),
+    [
+        (pa.array([1, 0], pa.int64()), pa.array([True, False])),
+        (pa.array([1, 0], pa.int64()), pa.array([1.0, 0.0])),
+        (pa.array(["1"]), pa.array([1], pa.int64())),
+        (pa.array([[1]], pa.list_(pa.int64())), pa.array([[True]], pa.list_(pa.bool_()))),
+    ],
+)
+def test_columns_of_another_kind_differ(x: pa.Array, y: pa.Array) -> None:
+    """`1 == True == 1.0` in Python, so a comparison of the values alone took an integer
+    column for a Boolean one (#4502, Z44): the kinds of the columns are compared too."""
+    a, b = pa.table({"c": x}), pa.table({"c": y})
+    q = sv.equivalent()
+    assert not q.equal(a, b)
+    assert "types" in (q.difference(a, b) or "")
+
+
+def test_widths_and_dictionaries_are_one_kind() -> None:
+    a = pa.table({"i": pa.array([1], pa.int32()), "s": pa.array(["a"]).dictionary_encode()})
+    b = pa.table({"i": pa.array([1], pa.int64()), "s": pa.array(["a"], pa.large_string())})
+    assert sv.equivalent().equal(a, b)
+
+
+@pytest.mark.parametrize(
+    "one, other, value",
+    [
+        (pa.string(), pa.string_view(), "a"),
+        (pa.binary(), pa.large_binary(), b"a"),
+        (pa.binary(), pa.binary_view(), b"a"),
+        (pa.list_(pa.int64()), pa.list_view(pa.int64()), [1]),
+        (pa.list_(pa.int64()), pa.large_list_view(pa.int64()), [1]),
+    ],
+)
+def test_layouts_of_one_type_are_one_kind(one, other, value) -> None:
+    """Polars' `to_arrow()` gives view layouts; they hold the same values."""
+    a = pa.table({"c": pa.array([value], one)})
+    b = pa.table({"c": pa.array([value], other)})
+    for q in (sv.equivalent(), sv.equivalent(rows="sequence", elements="multiset")):
+        assert q.equal(a, b)
+
+
+def test_casefold_reads_a_view_column_as_a_string_column() -> None:
+    """A Polars view column folds as a DuckDB string column does, nested too."""
+    q = sv.equivalent(strings="casefold")
+    a = pa.table({"s": pa.array(["A"], pa.string_view()), "l": [["B"]]})
+    b = pa.table({"s": ["a"], "l": pa.array([["b"]], pa.list_(pa.string_view()))})
+    assert q.equal(a, b)
+    assert q.equal(b, a)
+    assert not q.equal(a, pa.table({"s": ["c"], "l": [["b"]]}))
 
 
 def test_canonical_truncates_and_normalises() -> None:
@@ -419,3 +471,109 @@ def test_a_zero_tolerance_is_written_in_the_within_text() -> None:
     """`Within(abs=0.0)` prints its zero, not `within()` (#4502 Z83)."""
     assert str(Within(abs=0.0)) == "within(abs=0.0)"
     assert str(Within(abs=0.0, ulps=0)) == "within(abs=0.0, ulps=0)"
+
+
+# -- nested values and the ordering of rows (#4502) ----------------------------
+
+
+def _col(values: list, typ: pa.DataType) -> pa.Table:
+    return pa.table({"c": pa.array(values, type=typ)})
+
+
+def test_multiset_elements_of_large_lists_and_structs_sort() -> None:
+    """R24: `elements="multiset"` reads a `large_list`, and structs among its
+    elements order without a crash."""
+    q = sv.equivalent(elements="multiset")
+    big = pa.large_list(pa.int64())
+    assert q.equal(_col([[2, 1]], big), _col([[1, 2]], big))
+    st_ = pa.list_(pa.struct([("a", pa.int64()), ("b", pa.string())]))
+    one = _col([[{"a": 2, "b": "x"}, {"a": 1, "b": "y"}]], st_)
+    two = _col([[{"a": 1, "b": "y"}, {"a": 2, "b": "x"}]], st_)
+    assert q.equal(one, two)
+    assert not q.equal(one, _col([[{"a": 1, "b": "y"}, {"a": 3, "b": "x"}]], st_))
+
+
+@pytest.mark.parametrize("level", ["nfc", "casefold"])
+def test_strings_level_reads_strings_in_lists_and_structs(
+    level: Literal["nfc", "casefold"],
+) -> None:
+    """R23, Z43: the strings level reaches into nested values."""
+    q = sv.equivalent(strings=level)
+    lst = pa.list_(pa.string())
+    assert q.equal(_col([["é"]], lst), _col([["é"]], lst))
+    stt = pa.struct([("s", pa.string())])
+    assert q.equal(_col([{"s": "é"}], stt), _col([{"s": "é"}], stt))
+    if level == "casefold":
+        assert q.equal(_col([["ABC"]], lst), _col([["abc"]], lst))
+    assert not q.equal(_col([["a"]], lst), _col([["b"]], lst))
+
+
+def test_exact_decimals_compare_nested_scales() -> None:
+    """R25: `list<decimal(5,2)>` and `list<decimal(5,1)>` differ in scale."""
+    from decimal import Decimal
+
+    a = _col([[Decimal("1.50")]], pa.list_(pa.decimal128(5, 2)))
+    b = _col([[Decimal("1.5")]], pa.list_(pa.decimal128(5, 1)))
+    assert not sv.equivalent().equal(a, b)
+    assert sv.equivalent(decimals="value").equal(a, b)
+
+
+def test_multiset_rows_of_only_nested_columns_sort() -> None:
+    """Z41: reordered rows of list or struct columns are equal as a multiset."""
+    lst = pa.list_(pa.int64())
+    assert sv.equivalent().equal(_col([[1], [2]], lst), _col([[2], [1]], lst))
+    assert not sv.equivalent().equal(_col([[1], [2]], lst), _col([[2], [3]], lst))
+
+
+def test_multiset_rows_tied_on_scalar_keys_sort_by_nested_columns() -> None:
+    """R21: rows with equal scalar keys order by their nested columns."""
+    t = pa.struct([("v", pa.int64())])
+    a = pa.table({"k": [1, 1], "n": pa.array([{"v": 1}, {"v": 2}], type=t)})
+    b = pa.table({"k": [1, 1], "n": pa.array([{"v": 2}, {"v": 1}], type=t)})
+    assert sv.equivalent().equal(a, b)
+
+
+def test_tolerant_multiset_pairs_rows_by_matching() -> None:
+    """Z42, R22: a perturbed float key does not make a valid pairing unequal."""
+    q = sv.equivalent(floats=sv.within(abs=0.05))
+    a = pa.table({"x": [1.00, 1.01], "y": [0.0, 9.0]})
+    b = pa.table({"x": [1.03, 1.02], "y": [0.0, 9.0]})
+    assert q.equal(a, b)
+    c = pa.table({"x": [1.00, 1.01], "y": [0.0, 9.0]})
+    d = pa.table({"x": [1.02, 1.03], "y": [9.0, 0.0]})
+    assert q.equal(c, d)
+    assert not q.equal(c, pa.table({"x": [1.02, 1.03], "y": [9.0, 0.5]}))
+
+
+def test_the_plans_bound_is_no_part_of_the_level() -> None:
+    """R26: `bound` plays no part in `refines`; `Within.refines` compares two."""
+    tight = Lenses(floats="plan", bound=sv.within(abs=1e-9))
+    loose = Lenses(floats="plan", bound=sv.within(abs=1e-6))
+    assert tight.refines(loose) and loose.refines(tight)
+    t, u = tight.bound, loose.bound
+    assert t is not None and u is not None
+    assert t.refines(u) and not u.refines(t)
+
+
+_bounds = st.sampled_from([None, sv.within(abs=1e-9), sv.within(abs=1e-6), sv.within(rel=1e-6)])
+_lenses = st.builds(
+    lambda floats, bound, rows: Lenses(rows=rows, floats=floats, bound=bound),
+    st.sampled_from(["exact", "plan", sv.within(abs=1e-9), sv.within(abs=1e-6)]),
+    _bounds,
+    st.sampled_from(["sequence", "multiset"]),
+)
+
+
+@given(_lenses, _lenses, _lenses)
+def test_refines_is_a_preorder_on_lenses(a: Lenses, b: Lenses, c: Lenses) -> None:
+    """R26: transitive, and equal lenses refine each other."""
+    if a.refines(b) and b.refines(c):
+        assert a.refines(c)
+    if a == b:
+        assert a.refines(b) and b.refines(a)
+
+
+def test_a_plan_lens_without_a_bound_is_the_level_of_one_with() -> None:
+    bare = Lenses(floats="plan")
+    bounded = Lenses(floats="plan", bound=sv.within(abs=1e-9))
+    assert bare.refines(bounded) and bounded.refines(bare)

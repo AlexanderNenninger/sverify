@@ -75,7 +75,7 @@ def paid_node(**kwargs):
             _.status.isin(["paid", "open"]),
             sv.max_rows(10_000),
             sv.unique("customer", "status", "id"),
-            "amount + id > 0",
+            "amount > 10 OR id IS NULL",
         ],
         **kwargs,
     )
@@ -125,7 +125,7 @@ def test_export_validates_and_maps_the_contract():
     kinds = {r.get("metric") or r["type"]: r for r in obj["quality"]}
     assert kinds["rowCount"]["mustBeLessOrEqualTo"] == 10_000
     assert kinds["duplicateValues"]["arguments"] == {"properties": ["customer", "status", "id"]}
-    assert "amount + id > 0" in kinds["sql"]["query"]
+    assert "amount > 10 OR id IS NULL" in kinds["sql"]["query"]
     top = status(doc)
     assert top["node"] == "paid" and top["proved"] is True and len(top["plan"]) == 64
 
@@ -1016,3 +1016,120 @@ def test_an_unanchored_pattern_is_a_search():
         c = odcs.read(_fk_doc())
     cond = [x for x in c.tables["orders"] if isinstance(x, str) and "ACC" in x]
     assert cond and "REGEXP_MATCHES" in cond[0].upper() and "FULL" not in cond[0].upper()
+
+
+def _one_object(quality: list[dict], properties: list[dict] | None = None) -> dict:
+    return {
+        "apiVersion": "v3.2.0",
+        "kind": "DataContract",
+        "id": "t",
+        "version": "1.0.0",
+        "status": "active",
+        "schema": [
+            {
+                "name": "t",
+                "properties": properties
+                or [
+                    {"name": "id", "logicalType": "integer"},
+                    {"name": "active", "logicalType": "boolean"},
+                ],
+                "quality": quality,
+            }
+        ],
+    }
+
+
+def test_a_percentage_under_one_is_a_threshold_not_a_precondition():
+    """Fewer than 1 % NULLs lets one NULL in 200 rows through (#4273): proved
+    by no NULL, never assumed."""
+
+    def read(rule: dict) -> str:
+        column = {"name": "id", "logicalType": "integer", "quality": [rule]}
+        (cond,) = odcs.read(_one_object([], [column]), strict=True).conditions()
+        return label(cond)
+
+    rule = {"metric": "nullValues", "unit": "percent", "mustBeLessThan": 1}
+    assert read(rule) == 'threshold(NOT "id" IS NULL, < 1)'
+    # Under one row is none.
+    assert read({**rule, "unit": "rows"}) == 'NOT "id" IS NULL'
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} WHERE active GROUP BY id "
+        "HAVING COUNT(*) > 1) AS g",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(id) > 1)",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} JOIN u USING (id) GROUP BY id "
+        "HAVING COUNT(*) > 1)",
+        "SELECT COUNT(*) FROM (SELECT id FROM other GROUP BY id HAVING COUNT(*) > 1)",
+        "SELECT SUM(1) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1)",
+    ],
+)
+def test_only_sverifys_rows_per_query_reads_as_rows_per(query):
+    """A filtered, joined or otherwise different query is not a key (#4273)."""
+    doc = _one_object([{"type": "sql", "query": query, "mustBe": 0}])
+    with pytest.warns(odcs.UnreadRuleWarning):
+        c = odcs.read(doc)
+    assert not any(isinstance(x, RowsPer) for x in c.conditions())
+    assert len(c.unread) == 1
+
+
+def test_export_writes_an_empty_unique_as_at_most_one_row():
+    """`sv.unique()` is at most one row (#4273)."""
+
+    @sv.transform(requires={"orders": REQUIRES}, ensures=[sv.unique()])
+    def total(orders):
+        return orders.aggregate(n=orders.count())
+
+    doc = valid(odcs.export(orders().pipe(total)))
+    back = odcs.read(doc, strict=True).conditions()
+    assert [x.n for x in back if isinstance(x, MaxRows)] == [1]
+
+
+def _object_doc(*objects: dict) -> dict:
+    return {
+        "apiVersion": "v3.0.2",
+        "kind": "DataContract",
+        "id": "x",
+        "version": "1",
+        "status": "active",
+        "schema": list(objects),
+    }
+
+
+def _int(name: str, **flags: object) -> dict:
+    return {"name": name, "logicalType": "integer", "physicalType": "BIGINT", **flags}
+
+
+@pytest.mark.parametrize(
+    ("objects", "match"),
+    [
+        (
+            [{"name": "t", "properties": [_int("a")]}, {"name": "t", "properties": [_int("b")]}],
+            "two schema objects 't'",
+        ),
+        ([{"name": "t", "properties": [_int("a", required=True), _int("a")]}], "two properties"),
+        ([{"name": "t", "properties": [_int("a", required="false")]}], "required is 'false'"),
+        ([{"name": "t", "properties": [_int("a", unique="false")]}], "unique is 'false'"),
+    ],
+)
+def test_names_given_twice_and_quoted_flags_raise(objects, match):
+    """The first object's schema with the last one's conditions, a property's
+    conditions dropped by its namesake, or `"false"` read as true would state
+    conditions the contract does not (#4354)."""
+    with pytest.raises(ValueError, match=match):
+        odcs.read(_object_doc(*objects))
+
+
+def test_a_placeholder_inside_a_string_value_stays_as_written():
+    """`{object}` and `{property}` stand for names in the query's code, not in
+    a quoted value (#4354)."""
+    rule = {
+        "type": "sql",
+        "query": "SELECT COUNT(*) FROM {object} WHERE {property} = 'x{object}{property}'",
+        "mustBe": 0,
+    }
+    prop = {"name": "s", "logicalType": "string", "physicalType": "VARCHAR", "quality": [rule]}
+    c = odcs.read(_object_doc({"name": "t", "properties": [prop]}), strict=True)
+    assert c.conditions() == ["""NOT COALESCE(("s" = 'x{object}{property}'), FALSE)"""]

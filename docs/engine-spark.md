@@ -24,7 +24,7 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 ## What sverify proves on Spark
 
-Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
+Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles ([what is proved](proved-theorems.md)). The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## The profile in plain words
 
@@ -42,7 +42,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the portable profile's value:
+Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -65,7 +65,7 @@ The counts and each option's class are in the [realizability table](realizabilit
 ## Known engine differences
 
 - A `BIGINT` `SUM` raises as soon as a partial sum leaves 64 bits, which depends on row order ([sum-int](../engines/spark/facts/spark-sum-int.json)).
-- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(0.145 AS DECIMAL(10,2))` is 0.15 where the portable semantics gives 0.14 ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](engine-profiles.md#spark-as-a-profile)).
+- Spark's cast of a double to a decimal rounds the double's shortest text, so `CAST(1.005D AS DECIMAL(10,2))` is 1.01 where the portable semantics gives 1.00 ([double-to-decimal](../engines/spark/facts/spark-double-to-decimal.json), [Engine profiles](engine-profiles.md#spark-as-a-profile)).
 - Past 38 digits Spark cuts a decimal's scale to no less than 6 ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)).
 - `TIME` casts and arithmetic need `spark.sql.timeType.enabled`, which `SPARK_CONF` sets and Spark 4.3 leaves off ([time-type](../engines/spark/facts/spark-time-type.json)).
 - The parser refuses a statement nested about 80 levels deep ([exec-parser-depth](../engines/spark/facts/spark-exec-parser-depth.json)); sverify then raises `Unsupported` naming the fact.
@@ -74,7 +74,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive` and `spark.sql.parser.escapedStringLiterals`. These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
 ## Reading tables in object stores
 
@@ -97,9 +97,9 @@ hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta t
 
 ## Limits
 
-- Spark refuses `rows="sequence"`, since its tables have no row order.
-- Spark refuses a double `POWER` and a double `atan2`: `power(±1, ±∞)` is NaN there and `atan2` reads -0.0 as 0.0 (`pow_one_inf`, `round_zero_sign`).
-- A decimal sum or product whose type would pass 38 digits at a scale above 6 is refused, as is division of a decimal by an integer (an `AVG` of decimals) and a double-to-decimal cast to more than 18 digits.
+- Spark refuses `rows="sequence"` when the plan does not fix the row order, since its tables have no row order. A result sorted on a key of its input runs, with `rows="multiset"`.
+- Spark refuses a double `POWER` and a double `atan2`: `POWER`'s rounding is not the model's `pow` and `power(±1, ±∞)` is NaN there, and `atan2` reads -0.0 as 0.0 (`pow_one_inf`, `round_zero_sign`).
+- A decimal sum or product whose type would pass 38 digits at a scale above 6 is refused, as is division of a decimal by an integer (an `AVG` of decimals) whose result passes 12 decimal places, 32 integer digits, or 37 digits at a scale above 6, and a double-to-decimal cast to more than 18 digits.
 - String columns must use the default `UTF8_BINARY` collation.
 - The soundness theorem covers plans without guards.
 - The SQL writer and the session are tested and trusted.

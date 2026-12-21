@@ -74,8 +74,13 @@ jobs:
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
        startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
+    outputs:
+      # The commit of docs-versions this build started from, which the deploy
+      # checks is still its tip (#4259).
+      base: ${{ steps.base.outputs.sha }}
     env:
       # Pinned so the cache below has a key; bump it to update Quarto.
       QUARTO_VERSION: "1.11.9"
@@ -114,11 +119,13 @@ jobs:
           exit 1
       - run: sudo dpkg -i ~/quarto-deb/quarto.deb && quarto --version
       # The built versions so far, if the branch exists yet.
-      - run: |
+      - id: base
+        run: |
           mkdir -p ~/docs-store
           if git rev-parse -q --verify origin/docs-versions; then
             git archive origin/docs-versions | tar -x -C ~/docs-store
           fi
+          echo "sha=$(git rev-parse -q --verify origin/docs-versions || true)" >> "$GITHUB_OUTPUT"
       # Each version installs sverify with a stand-in for substrait-check, which
       # no page runs, so no Lean build is needed.
       # A deploying run lists only the releases PyPI serves.
@@ -148,7 +155,8 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
+    # By hand only from main: a feature branch's `dev` is no site (#4259).
+    if: github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     # One deploy at a time, so each commit to docs-versions follows the last.
     concurrency:
@@ -168,6 +176,17 @@ jobs:
           fetch-depth: 0
       # The built versions become one new commit on docs-versions, which keeps
       # its history and is never force-pushed.
+      # A deploy that started after this build's snapshot would be replaced by
+      # it: rerun the build instead.
+      - working-directory: store
+        env:
+          BASE: ${{ needs.build.outputs.base }}
+        run: |
+          tip=$(git rev-parse -q --verify origin/docs-versions || true)
+          if [ "$tip" != "$BASE" ]; then
+            echo "::error::docs-versions moved from ${BASE:-nothing} to ${tip:-nothing} while this run built; run it again"
+            exit 1
+          fi
       - working-directory: store
         run: |
           if git rev-parse -q --verify origin/docs-versions; then

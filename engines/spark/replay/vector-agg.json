@@ -15,56 +15,56 @@
    "line": 2,
    "query": "276143667012cf7a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 10,
    "query": "de73b7787918a3f5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   },
   {
    "line": 18,
    "query": "8f25dd1aff19775d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 35,
    "query": "14f930e4780fc824",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   },
   {
    "line": 52,
    "query": "04a7821296640fd3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 63,
    "query": "aec4b9c4b7fc89da",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   },
   {
    "line": 74,
    "query": "be783bc725ecea03",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 84,
    "query": "a65a2e416f3467ad",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
@@ -85,42 +85,42 @@
    "line": 126,
    "query": "d737e534851d3cfa",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 145,
    "query": "9ccf4ccf6df20b40",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   },
   {
    "line": 164,
    "query": "888c5067615eb685",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 190,
    "query": "85a8448d83ffb06b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   },
   {
    "line": 216,
    "query": "bf3dcf3f54688dbd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_sum",
    "issue": 3499
   },
   {
    "line": 242,
    "query": "9306ff0afafc95c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function vector_avg",
    "issue": 3499
   }
  ]
