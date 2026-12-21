@@ -1,0 +1,14 @@
+{
+  "id": "F479",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4537: where two lenses with `floats=\"plan\"` both carry a bound, `Lenses.refines` compares the bounds with `Within.refines`, and the docstrings of `bound`, `refines` and `equal` say how the bound and exact comparison work. `equal` under `rows=\"ties permuted\"` keeps comparing as a sequence, the stricter reading, and the page says it tolerates another order of tied rows only where the lens carries the plan's sort keys. Carrying the sort keys on the lens waits until after 1.0, since no path of sverify's own compares two results under that lens.",
+  "issues": [
+    4537,
+    4502
+  ],
+  "source": "fable-ruling-479-4537-lenses-refines-and-ties.md",
+  "note": "Asked by the docs-accuracy session from Codex's docs review (R26 and R20), routed by the coordinator. It rests on D18: a lens is a level in the observation order, and where `equal` lacks what a level needs it reads the stricter way. The bound stays outside the lens's identity, so a stated plan lens and the report's refine each other both ways; a lens with no bound keeps today's behaviour. Tests: one-way order for different bounds, both ways for equal bounds and for a lens with and without one. `_rows` in `report.py` is right as it is. Refusing the component in `equal` is declined. The page and docstrings are the docs lane's PR; the `refines` change is a small 1.0 change the coordinator assigns. #4502's Z45 is the same item by the session's account. Answered 2026-12-19 (B4): by the session's grep and the theory advisor's on main 270b46cac, the one call is `equal` calling `difference`, so the sort-key field (B3) is noted for after 1.0, to be built when a caller of sverify's own needs it or a user asks."
+}

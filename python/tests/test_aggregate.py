@@ -27,7 +27,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
-from sverify._lean_eval import inline_tables, lean_values
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.engines import ENGINES
@@ -1066,18 +1066,47 @@ def test_quantiles_mode_and_arg_min_agree_with_duckdb(rows):
 
 def test_quantile_cont_between_infinities_raises():
     """DuckDB's `lo·(1−d) + hi·d` is NaN between -inf and +inf, a NaN created
-    from numbers: the reference raises there (#561, D21). `Rel.eval` keeps its
-    clamped `+inf`, a value no verified plan sees, and the written SQL
-    raises."""
+    from numbers: the reference raises there (#561, D21), as `--raises` says
+    (#4441 W26). `Rel.eval` keeps its clamped `+inf`, a value no verified plan
+    sees, and the written SQL raises."""
     rows = [(1, 1, -math.inf, "a"), (1, 2, math.inf, "b")]
     plan = to_substrait_json(Q.group_by("k").aggregate(q=Q.x.quantile(0.5)))
-    lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"t": rows})))
+    data = json.dumps(inline_tables(json.loads(plan), {"t": rows}))
+    with pytest.raises(LeanRaised, match="domain"):
+        lean_values(data)
+    lean = lean_values(data, rows_only=True)
     assert [decode_double(v) if isinstance(v, int) else v for _, v in lean] == [math.inf]
     con = connect()
     con.create("t", Q.schema(), rows)
     assert math.isnan(duckdb_sql(con, "SELECT quantile_cont(x, 0.5) FROM t").column(0)[0].as_py())
     with pytest.raises(Exception, match="domain error"):
         run_plan(con, written_plan(plan), "duckdb")
+
+
+def test_quantile_cont_between_infinities_raises_beside_a_nan():
+    """A NaN elsewhere in the group does not explain the NaN between the
+    position's neighbours -inf and +inf (`quantileOpposite`, #4492 Y13)."""
+    rows = [(1, 1, -math.inf, "a"), (1, 2, math.inf, "b"), (1, 3, math.nan, "c")]
+    plan = to_substrait_json(Q.group_by("k").aggregate(q=Q.x.quantile(0.25)))
+    con = connect()
+    con.create("t", Q.schema(), rows)
+    with pytest.raises(Exception, match="domain error"):
+        run_plan(con, written_plan(plan), "duckdb")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+@pytest.mark.parametrize("fn", ["sum", "mean"])
+def test_a_window_sum_of_both_infinities_raises(engine, fn, request):
+    """+inf and -inf in one frame sum to NaN, which no operation creates
+    (#257): the window raises as the grouped aggregate does (#4492 Y6)."""
+    t = ibis.table({"i": "int64", "x": "float64"}, name="t")
+    w = ibis.window(order_by="i", preceding=None, following=0)
+    expr = t.mutate(s=getattr(t.x, fn)().over(w))
+    con = connect()
+    con.create("t", t.schema(), [(1, math.inf), (2, -math.inf)])
+    target = request.getfixturevalue("spark") if engine == "spark" else engine
+    with pytest.raises(Exception, match="domain error"):
+        run_plan(con, written_plan(to_substrait_json(expr)), target, tie_free=False)
 
 
 def test_quantiles_lie_between_the_smallest_and_largest_value():

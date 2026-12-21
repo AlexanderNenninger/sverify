@@ -60,8 +60,8 @@ def valueKey : Value → String
 where
   intKey (i : Int) : String := s!"{if i < 0 then "-" else ""}{natKey i.natAbs};"
 
-/-- The entry of a virtual table in `Tables`; no table name starts with `$`
-in a plan the parser reads. -/
+/-- The entry of a virtual table in `Tables`; the parser refuses a plan's
+table named so (`isInternalKey`). -/
 def valuesKey (n : Nat) (rows : Relation) : String :=
   s!"$values {n} {rows.length}:" ++
     String.join (rows.map fun row => s!"{row.length}:" ++ String.join (row.map valueKey))
@@ -88,8 +88,12 @@ where
     | .hof f l b => "h" ++ fnKey (reprStr f) ++ exprKey l ++ exprKey b
   fnKey (s : String) : String := s!"{s.length}:{s}"
 
-/-- An entry of `Tables` that is not a named table. -/
-def isInternalKey (t : String) : Bool := t.startsWith "$"
+/-- An entry of `Tables` that is not a named table: the keys `valuesKey`,
+`projectKey` and `projectBitsKey` write, each a word after `$` and then a
+space. The parser refuses a plan's table named so; sverify's own plans name
+tables `$merge_a` and the like, which stay plain names. -/
+def isInternalKey (t : String) : Bool :=
+  ["$values ", "$project ", "$projectBits "].any fun (p : String) => t.startsWith p
 
 abbrev P := StateT Tables J
 
@@ -524,14 +528,19 @@ def parseInt? (s : String) : Option Int :=
     let n : Nat := ds.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
     some (if neg then -(n : Int) else n)
 
+/-- A double truncated toward zero; NaN, ±∞ and doubles outside 64 bits have none. -/
+def floatToInt? (f : Float) : Option Int :=
+  if f.isNaN || f < -9223372036854775808.0 || f ≥ 9223372036854775808.0 then none
+  else some f.toInt64.toInt
+
 /-- `CAST(c AS BIGINT)` of a constant, as the reference casts a column
 (`FloatCode.toInt?`), so a constant and a column holding it cast alike: doubles and decimals truncate toward zero, and NaN, ±∞
 and doubles outside 64 bits have no value. -/
 def Const.toInt? : Const → Option Int
   | .int i => some i
-  | .flt f =>
-    if f.isNaN || f < -9223372036854775808.0 || f ≥ 9223372036854775808.0 then none
-    else some f.toInt64.toInt
+  | .flt f => floatToInt? f
+  -- A folded negation of a double is its code (#4441, W44).
+  | .code c => floatToInt? (FloatCode.toFloat c)
   | .dec m _ s =>
     let q : Int := (m.natAbs / 10 ^ s : Nat)
     some (if m < 0 then -q else q)
@@ -1062,8 +1071,20 @@ partial def constOf? (fns : List (Nat × String)) (j : Json) : J (Option Const) 
     -- A cast to an instant keeps its kind: `parseExpr` reads it as the conversion.
     if typeKind (← field c "type") == .timeTz then return none
     let some x ← constOf? fns (← field c "input") | return none
-    if keepsDecimalText (← field c "type") x then return none
-    return some (← castConst (← field c "type") x)
+    let ty ← field c "type"
+    if keepsDecimalText ty x then return none
+    -- An integer outside the calendar (D32) is the cast's overflow, as of a
+    -- column: `parseExpr` reads it (#4441, W13).
+    if let (.time, .int us) := (typeKind ty, x) then
+      if us < Time.tsMin || Time.tsMax < us then return none
+    -- A `TRY_CAST` of a number the fold has no value for is read as of a
+    -- column, by `parseExpr`: NULL, or its own refusal (W35). Of any other
+    -- constant the fold's refusal stands: a column's cast of a timestamp is
+    -- `CAST`'s, not `TRY_CAST`'s NULL.
+    if field? c "failureBehavior" == some (.str "FAILURE_BEHAVIOR_RETURN_NULL") &&
+        (x matches .int _ | .flt _ | .code _ | .dec ..) then
+      return (castConst ty x).toOption
+    return some (← castConst ty x)
   if let some f := field? j "scalarFunction" then
     let anchor ← natD f "functionReference"
     let some name := fns.lookup anchor | return none
@@ -1074,10 +1095,15 @@ partial def constOf? (fns : List (Nat × String)) (j : Json) : J (Option Const) 
     let args ← (← arrD f "arguments").mapM fun a => do constOf? fns (← field a "value")
     let some cs := args.mapM id | return none
     -- `negate` of the least integer of its width does not fit it: the call
-    -- reads it, by its `overflow` (#241).
+    -- reads it, by its `overflow` (#241). The width is a literal's or a cast's;
+    -- of any other constant the call reads it too (#4441, W12).
     if let ("negate", [.int i], [aj]) := (baseName name, cs, ← (← arrD f "arguments").mapM (field · "value")) then
-      if let some l := field? aj "literal" then
-        if i == -(2 ^ (intBits l - 1) : Int) then return none
+      let width? := match field? aj "literal", field? aj "cast" with
+        | some l, _ => some (intBits l)
+        | none, some c => (field? c "type").map intBits
+        | none, none => none
+      let some w := width? | return none
+      if i == -(2 ^ (w - 1) : Int) then return none
     return fold cs
   return none
 
@@ -2301,10 +2327,16 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
           pure (.un (.ftod s) e)
         | _ => throw s!"unsupported cast from {repr k} to DECIMAL({p}, {s})"
       return .un (.decimal p s) e'
+    -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
+    -- which changes nothing. Checked before a decimal's cast to a double (#4440).
+    let ty ← field c "type"
+    if (ty.getObjVal? "fp32").toOption.isSome then
+      if k == .float && argBits bits input e == 32 then return e
+      throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     if let .dec p₀ s₀ := k then
       match target with
       | .int =>
-        let bits := intBits (← field c "type")
+        let bits := intBits ty
         -- A `DECIMAL(p, s)` with `p - s ≤ 18` integer digits always fits a `BIGINT`.
         if bits == 64 && p₀ - s₀ ≤ 18 then return .un (.dtrunc s₀) e
         if orNull then throw "TRY_CAST of a DECIMAL to an integer is not supported yet"
@@ -2316,14 +2348,8 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- A duration (`ts - ts`) compared with an interval compares as
     -- microseconds; comparisons with intervals of days or months are refused
     -- (`calendarInterval`), so the order is the duration's.
-    let ty ← field c "type"
     if k == .time && ["intervalDayToSecond", "intervalCompound"].any
         fun t => (ty.getObjVal? t).toOption.isSome then return e
-    -- A cast to `FLOAT` rounds to 32 bits (#208): only one from a `FLOAT`,
-    -- which changes nothing.
-    if (ty.getObjVal? "fp32").toOption.isSome then
-      if k == .float && argBits bits input e == 32 then return e
-      throw "casts to FLOAT (fp32) are not modelled; they round to 32 bits"
     -- A boolean is 1 or 0, and NULL stays NULL (#1911); a narrower integer
     -- keeps its width through a `narrow` mark, as a projected constant does.
     if k == .bool && (target == .int || target == .float) then
@@ -2338,14 +2364,18 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     if typeHasStruct (← field c "type") then
       throw "casts of structs are not supported: sverify cannot build a struct value yet; cast its fields"
     -- A list casts element by element (#1919): `transform(l, x -> CAST(x AS t))`.
+    -- Also where the kinds agree: `array<int64>` to `array<int8>` is `.list .int` on
+    -- both sides, and each element narrows as the scalar cast does (#4382). Only
+    -- an element cast that changes nothing keeps the list.
     if let .list ek := k then
-      if target != k then
-        if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
-          let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
-            ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
-          let body ← parseExpr fns (ek :: cols) (64 :: bits)
-            (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
-          return .hof .transform e body
+      if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
+        let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
+          ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
+        let body ← parseExpr fns (ek :: cols) (64 :: bits)
+          (Json.mkObj [("cast", (c.setObjVal! "type" et).setObjVal! "input" x)])
+        return match body with
+          | .field 0 => e
+          | _ => .hof .transform e body
     -- A struct casts field by field, which needs a struct the core cannot build
     -- (ruling 186: refused by design for 1.0, D66 reserved).
     if k matches .struct _ then
@@ -2717,6 +2747,14 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
   let anchor ← natD w "functionReference"
   let some name := fns.lookup anchor
     | throw s!"function reference {anchor} is not declared in extensions"
+  -- No window function is evaluated over distinct values: the measure below is
+  -- rebuilt without the invocation, so it is read here, for every function (#4438).
+  match field? w "invocation" with
+    | none | some (.str "AGGREGATION_INVOCATION_ALL")
+    | some (.str "AGGREGATION_INVOCATION_UNSPECIFIED") => pure ()
+    | some (.str "AGGREGATION_INVOCATION_DISTINCT") =>
+      throw "DISTINCT window aggregates are not supported"
+    | some i => throw s!"unsupported aggregate invocation: {i.compress}"
   let part ← (← arrD w "partitions").mapM (parseColumn fns cols "partitions")
   let sort ← (← arrD w "sorts").mapM (parseSortKey fns cols)
   -- A variance's distribution may be a leading enum argument (`parseMeasure`).
@@ -2796,7 +2834,6 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
         ("arguments", (field? w "arguments").getD (.arr #[])),
         ("outputType", (field? w "outputType").getD .null),
         ("options", Json.arr (wopts.filter (!isNH ·)).toArray)])])
-      if m.distinct then throw "DISTINCT window aggregates are not supported"
       -- A decimal `SUM` (and the `SUM` of a decimal `AVG`) takes its column
       -- bare: the sum of the unscaled values is the decimal's (#27).
       let m := match m.fn, m.arg with
@@ -2918,9 +2955,15 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   -- (the next column), as `decimalAvgs` computes it.
   let avgs := uses.zipIdx.filterMap fun ((_, _, _, d), k) =>
     d.map fun (p, s, dbl) => (column k, p, s, dbl)
-  -- An `AVG` with a double result is a double in the expressions over it.
-  let wcols := avgs.foldl (init := cols ++ hoisted.map (·.kind cols) ++ (windowed.kinds []).drop n')
-    fun ks (c, _, _, dbl) => if dbl then ks.set c .float else ks
+  -- The kinds over the windows, from the input's (`cols`): `windowed.kinds`
+  -- has no table metadata here, so a `LAG` of a read column was `.other`
+  -- (#4439, W32). An `AVG` is the kind of its quotient in the expressions
+  -- over it, not its `SUM`'s: a double, or a decimal at four more places
+  -- (W8, as `withAvgs` computes it).
+  let wcols := groups.foldl (init := cols ++ hoisted.map (·.kind cols))
+    fun ks (_, _, fs) => ks ++ fs.map (WinFn.kind ks)
+  let wcols := avgs.foldl (init := wcols) fun ks (c, p, s, dbl) =>
+    ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))
   let wbits := bits ++ hoisted.map (·.colBits bits) ++ (windowed.bits []).drop n'
   let withAvgs (e : Expr) : Expr := avgs.foldl (init := e) fun e (c, p, s, dbl) =>
     let (total, count) := (Expr.field c, Expr.field (c + 1))
@@ -3060,6 +3103,11 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
     | ("namedTable", t) =>
       let names ← (← arrD t "names").mapM (·.getStr?)
       let name := ".".intercalate names
+      -- The parser's own entries (`isInternalKey`) are no plan's table: its
+      -- reads would be merged without the schema check.
+      if isInternalKey name then
+        throw s!"table {name}: a name starting with `$values `, `$project ` or \
+          `$projectBits ` is reserved for the parser's own tables"
       modify ((name, arity, ← field r "baseSchema") :: ·)
       pure (Rel.read name)
     | (_, v) =>

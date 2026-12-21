@@ -34,6 +34,7 @@ READMES = tuple(
         "engines/duckdb/README.md",
         "engines/polars/README.md",
         "engines/spark/README.md",
+        "engines/snowflake/README.md",
     )
 )
 _LINK = re.compile(re.escape(REPO) + r"/(blob|tree)/(main|v[0-9][^/\s]*)/")
