@@ -64,19 +64,36 @@ def _substring(x: Exprs, op: Any) -> Json:
             "use a constant length, or write the cases you need with ifelse",
             construct="function substr",
         )
+    # Ibis's DuckDB SQL: a start still below 1 after adding the length counts
+    # from the end again, as DuckDB's `substring` does (`WRAP_FROM_END`, the
+    # option omitted): `substr(-10, 3)` of 'hello' is 'ell' (#4352, M31).
     start = call("add", [x(op.start, dt.int64), literal(1, dt.int64)])
     start = if_then(
         [(call("gte", [start, literal(1, dt.int64)]), start)],
         call("add", [start, call("character_length", [x(op.arg)])]),
     )
     args = [x(op.arg), start] + ([] if op.length is None else [x(op.length, dt.int64)])
-    return substring_left(args)
+    return call("substring", args)
+
+
+def _given(bound: Any) -> bool:
+    """Whether a slice bound is given: not omitted, and not a NULL constant."""
+    return bound is not None and not (isinstance(bound, ops.Literal) and bound.value is None)
 
 
 def _string_slice(x: Exprs, op: Any) -> Json:
     # Ibis's rewrite: `end - start` characters from `start` (0 if omitted).
-    start = ops.Literal(0, dt.int64) if op.start is None else op.start
-    if op.end is None:
+    # Its DuckDB SQL, `array_slice(s, ifnull(start + 1, 1), ifnull(end, -1))`,
+    # takes a NULL bound as omitted (#4352, M32, M49): so does a NULL constant
+    # here, and a bound from a column, which may be NULL, is refused.
+    if op.start is not None and op.start.find(ops.Field):
+        raise ProducerUnsupported(
+            "a string slice whose start comes from a column (Ibis's DuckDB SQL reads a "
+            "NULL start as 0); use a constant start, or s.substr(start)",
+            construct="function substr",
+        )
+    start = op.start if _given(op.start) else ops.Literal(0, dt.int64)
+    if not _given(op.end):
         length = None
     elif isinstance(start, ops.Literal) and isinstance(op.end, ops.Literal):
         length = ops.Literal(op.end.value - start.value, dt.int64)

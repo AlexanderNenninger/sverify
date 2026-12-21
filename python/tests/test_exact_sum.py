@@ -282,10 +282,23 @@ def test_finish_rounds_once():
     assert both is not None and math.isnan(both)
     assert f("favg", [0, 0, 1, 0], 2) == math.inf
     assert f("fsum", [2**2200, 0, 0, 0], 1) == math.inf
-    assert _exact_sum.raises("fsum", [2**2200, 0, 0, 0], math.inf) is not None
-    assert _exact_sum.raises("fsum", [0, 0, 1, 1], math.nan) is not None
-    assert _exact_sum.raises("fsum", [0, 1, 1, 1], math.nan) is None
-    assert _exact_sum.raises("var", [0, 0, 0, 1, 0], math.nan) is not None
+    assert _exact_sum.raises("fsum", [0, 0, 1, 1]) is not None
+    assert _exact_sum.raises("fsum", [0, 1, 1, 1]) is None
+    assert _exact_sum.raises("var", [0, 0, 0, 1, 0]) is not None
+    # An overflow is ±inf from finite values only (ruling 483, A5): an
+    # infinity among the values keeps its value.
+    assert _exact_sum.overflows("fsum", [2**2200, 0, 0, 0], math.inf)
+    assert not _exact_sum.overflows("fsum", [0, 0, 1, 0], math.inf)
+
+
+def test_an_avg_of_finite_doubles_whose_sum_overflows_is_finite():
+    """Ruling 483, A5: AVG divides the exact sum once, never a double sum
+    past the largest double, so three of 1.7e308 average to 1.7e308."""
+    big = _exact_sum.scaled(1.7e308)
+    assert _exact_sum.finish("fsum", [3 * big, 0, 0, 0], 3) == math.inf
+    avg = _exact_sum.finish("favg", [3 * big, 0, 0, 0], 3)
+    assert avg == 1.7e308
+    assert not _exact_sum.overflows("favg", [3 * big, 0, 0, 0], avg)
 
 
 def _ours(kind: str, xs, ys=None, sample: bool = False, sqrt: bool = False):

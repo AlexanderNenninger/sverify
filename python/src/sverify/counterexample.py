@@ -309,7 +309,9 @@ def search(
     )
     rng = random.Random(seed)
     for n in (1, 2, 3):
-        for _ in range(budget // 3):
+        # The budget spread over the three sizes, the smallest first: a budget
+        # below three still tries (#4502 Z78).
+        for _ in range(budget // 3 + (n <= budget % 3)):
             tables = {
                 name: [tuple(rng.choice(d) for d in doms) for _ in range(rows.get(name, n))]
                 for name, doms in domains.items()

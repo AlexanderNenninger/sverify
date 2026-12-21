@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/postgreSQL/select_having.sql.out",
  "summary": {
-  "agree": 2,
+  "agree": 5,
   "disagree": 0,
-  "refused": 8,
+  "refused": 5,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -53,29 +53,24 @@
    "line": 156,
    "query": "254512afa73c0318",
    "cls": "refused",
-   "construct": "HAVING",
-   "design": "a HAVING the user gives a GROUP BY"
+   "construct": "GROUP BY",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 179,
    "query": "0bdc38cf725fe70a",
-   "cls": "refused",
-   "construct": "HAVING",
-   "design": "a HAVING the user gives a GROUP BY"
+   "cls": "agree"
   },
   {
    "line": 187,
    "query": "58870b234c4252a7",
-   "cls": "refused",
-   "construct": "HAVING",
-   "design": "a HAVING the user gives a GROUP BY"
+   "cls": "agree"
   },
   {
    "line": 195,
    "query": "b3b729cc1ffcf948",
-   "cls": "refused",
-   "construct": "HAVING",
-   "design": "a HAVING the user gives a GROUP BY"
+   "cls": "agree",
+   "reason": "raises: Substrait.Issue.divByZero"
   }
  ]
 }
