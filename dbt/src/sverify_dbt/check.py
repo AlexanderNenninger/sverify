@@ -234,6 +234,13 @@ class _Checker:
                     self.file_typed.add(r.unique_id)
             if types is None:
                 untyped = r.untyped()
+                if r.resource_type == "snapshot":
+                    why = why or (
+                        f"{r.ref} is a snapshot, and dbt adds columns to its table "
+                        "(dbt_scd_id, dbt_updated_at, dbt_valid_from and dbt_valid_to, under the "
+                        "configured names): run `dbt snapshot` and then `dbt docs generate`, so "
+                        "that target/catalog.json has all of its columns"
+                    )
                 some = untyped and any(c.data_type for c in r.columns.values())
                 what = f"no column type for {', '.join(untyped)}" if some else "no column types"
                 why = why or (
@@ -370,7 +377,7 @@ class _Checker:
             return self._refuse(res, m, str(e))
         names = [self.names[r.unique_id] for r in inputs]
         try:
-            res.types = self.engine.plan(res.sql, names)
+            res.types = _contract_order(self.engine.plan(res.sql, names), m)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
@@ -816,6 +823,12 @@ def _rewrite(
             )
         if id(t) in ctes:
             continue
+        if modifiers := _modifiers(t):
+            raise _Unreadable(
+                f"it reads {t.sql(dialect)} with {modifiers}, which the rewrite to the input's "
+                "name would drop: sverify-dbt does not read it yet; select from a model or "
+                "source that does it"
+            )
         name = find(t)
         if name is None and own_parts and _parts(t) == own_parts:
             raise _Unreadable(
@@ -846,6 +859,37 @@ def _rewrite(
         )
     _rename_ctes(tree, ctes, {n.lower() for n in inputs.values()})
     return tree.sql(dialect)
+
+
+def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
+    """The model's columns in the order dbt creates its table. An enforced contract's table
+    is created with the declared columns, in declaration order, and the model's rows
+    inserted by name, so a schema test, or a model that reads the table by position, sees
+    that order and not the SELECT's (#4526). A model whose columns the contract does not
+    match stays as it is: the mismatch is reported as a contract issue."""
+    if not m.contract or set(m.columns) != set(types):
+        return types
+    return {c: types[c] for c in m.columns}
+
+
+#: What a table of a query says beside its name, schema and alias (sqlglot's
+#: `Table` arguments), in words.
+_MODIFIERS = {
+    "pivots": "PIVOT or UNPIVOT",
+    "when": "a historical read",
+    "version": "a historical read",
+    "system_time": "a historical read",
+    "sample": "TABLESAMPLE",
+}
+_PLAIN = {"this", "db", "catalog", "alias"}
+
+
+def _modifiers(t: sg.exp.Table) -> str:
+    """What the query asks of table `t` beyond reading it, which a table rebuilt from its
+    name and alias would lose (#4520): `UNPIVOT` turns one row into several, a historical
+    read or a sample reads other rows. Empty for a plain read."""
+    found = [k for k, v in t.args.items() if v and k not in _PLAIN]
+    return ", ".join(dict.fromkeys(_MODIFIERS.get(k, f"`{k}`") for k in found))
 
 
 def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
