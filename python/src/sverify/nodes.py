@@ -1849,14 +1849,24 @@ def _stage_route(
     # The stage's rerun evidence is "proved" only where its whole chain's is (B6).
     if tested and own.rerun_evidence == "proved":
         own = replace(own, rerun_evidence="tested")
-    return own if own.cls is None else _with_chain(own, fused)
+    if own.cls is None or not fused:
+        return own
+    from sverify import routes
+
+    e = routes.engine_name(engine)
+    return _with_chain(own, fused, [routes.verdict(p.report, e) for p in chain])
 
 
-def _with_chain(own: Route, fused: Sequence[tuple[str, Route]]) -> Route:
+def _with_chain(
+    own: Route,
+    fused: Sequence[tuple[str, Route]],
+    verdicts: Sequence[Mapping[str, Any] | None],
+) -> Route:
     """The stage's route `own` with its fused reports' routes (ruling 492
-    amendment B): the worst class over the chain, its evidence and
-    `bound_proved` where every report's holds, its shims, facts and
-    warnings each once. Where a fused report is observed, the coarsest
+    amendments B and C): the worst class over the chain; `bound_proved`
+    where every report with a bound has it proved; the shims, facts and
+    warnings each once. The evidence is the checker's rule over the chain's
+    `verdicts`, as for one plan (`_evidence`). Where a fused report is observed, the coarsest
     lenses over the chain and no bound: a fused report's bound is its own
     plan's, and the steps after it read that value (D3)."""
     from sverify.routes import CLASSES
@@ -1879,7 +1889,7 @@ def _with_chain(own: Route, fused: Sequence[tuple[str, Route]]) -> Route:
     out = replace(
         own,
         cls=max((r.cls for r in routes if r.cls), key=CLASSES.index),
-        evidence="tested" if any(r.evidence == "tested" for r in routes) else own.evidence,
+        evidence=own.evidence and _evidence([own, *(r for _, r in fused)], verdicts),
         bound_proved=all(proved) if proved else None,
         shims=tuple(shims),
         shim_texts=tuple(shims.values()),
@@ -1893,6 +1903,25 @@ def _with_chain(own: Route, fused: Sequence[tuple[str, Route]]) -> Route:
             lenses = _coarsest(lenses, other)
         out = replace(out, lenses=replace(lenses, bound=None))
     return out
+
+
+def _evidence(routes: Sequence[Route], verdicts: Sequence[Mapping[str, Any] | None]) -> Evidence:
+    """The evidence of a stage's chain, as the checker gives one plan's
+    (`planProved` in `SubstraitLean/Realize.lean`, ruling 492 E3): "proved"
+    where some report has rows and every report's route is "proved" or its
+    report has nothing to prove (no rows, no option without a row, no
+    exception, nothing resting on a test); else "tested". `routes` and
+    `verdicts` are the chain's, in order; a report without a verdict on the
+    engine is "tested"."""
+
+    def empty(v: Mapping[str, Any]) -> bool:
+        return not any(v.get(k) for k in ("rows", "without_row", "exceptions", "tested_because"))
+
+    if any(v is None for v in verdicts):
+        return "tested"
+    vs = [v for v in verdicts if v is not None]
+    every = all(r.evidence == "proved" or empty(v) for r, v in zip(routes, vs, strict=True))
+    return "proved" if every and any(v.get("rows") for v in vs) else "tested"
 
 
 def _coarsest(a: Lenses, b: Lenses) -> Lenses:

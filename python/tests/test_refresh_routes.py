@@ -270,3 +270,22 @@ def test_a_fused_transform_without_doubles_runs_fused(tmp_path) -> None:
         out = minus_one(doubled(orders)).refresh(engine=engine)["minus_one"].route
         assert out is not None and (out.cls, out.evidence) == ("exact", "proved"), out
         assert DeltaTable(str(tmp_path / engine)).to_pyarrow_table().num_rows == 2
+
+
+@sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000]})
+def top(orders):
+    return orders.group_by("customer").aggregate(m=orders.amount.max())
+
+
+def test_a_stages_evidence_is_its_chains_as_one_plan(tmp_path) -> None:
+    """E7 (ruling 492 amendment C): the evidence is the checker's rule over
+    the chain as one plan. `paid` has no rows and `doubled` a proved one, so
+    the stage is "proved"; DuckDB's `max` has a row resting on a test, so a
+    stage fusing it is "tested"; a chain without rows is "tested"."""
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])
+    r = doubled(paid(orders)).refresh(engine="duckdb")["doubled"].route
+    assert r is not None and (r.cls, r.evidence) == ("exact", "proved"), r
+    r = plain(top(orders)).refresh(engine="duckdb")["plain"].route
+    assert r is not None and r.evidence == "tested", r
+    r = plain(paid(orders)).refresh(engine="duckdb")["plain"].route
+    assert r is not None and r.evidence == "tested", r
