@@ -8,8 +8,10 @@ DuckDB, Snowflake or Spark SQL.
 [Stability in 1.x](stability.md#engines) lists the engines, with each
 engine's profile, proof and extra.
 
-- `node.refresh(engine=...)`, `report.run(con, engine)` and
-  `sv.connect(engine=...)` pick the engine that runs a plan. A route says
+- `node.refresh(engine=...)` and `report.run(con, engine)` pick the engine
+  that runs a plan, and `sv.connect(engine=...)` opens a connection to an
+  engine that runs in your process, DuckDB or Polars. Spark runs through a
+  Spark session you pass in place of the engine's name. A route says
   how the proof reaches that engine
   ([Verifying: the two paths](verifying.md)).
 - `node.to_sql(dialect)`, `report.to_sql(dialect)` and

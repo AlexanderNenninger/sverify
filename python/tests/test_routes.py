@@ -593,6 +593,22 @@ def test_what_the_engine_keeps_of_an_unbounded_double_still_runs() -> None:
     assert not routes.choose(stated, "duckdb").refused
 
 
+@pytest.mark.parametrize("tolerance", [{"rel": None, "abs": 0.0}, {"rel": None, "abs": 1e-300}])
+def test_an_approx_that_moves_no_bound_is_held_as_exact(tolerance) -> None:
+    """#4475 X12: an `approx` whose tolerance moves no bound (zero, or below the
+    doubles' spacing at 100) is the exact `avg <= 100`, which the route refuses
+    as it refuses the comparison written without `approx`."""
+    s, uncapped, _capped = _unbounded_means()
+
+    def refused(ensures) -> bool:
+        report = sv.verify(s, requires=uncapped, ensures=ensures, on_inferred="warn")
+        return routes.choose(report, "duckdb").refused
+
+    assert refused([_.avg <= 100])
+    assert refused([sv.approx(_.avg <= 100, **tolerance)])
+    assert not refused([sv.approx(_.avg <= 100)])
+
+
 def test_an_unbounded_double_under_exact_doubles_is_a_problem_like_a_bound_above_zero(con) -> None:
     """#2486: with no bound at all a plan is no better off than with one above zero, which
     an exact observation does not meet. The message names the exits."""

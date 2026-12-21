@@ -192,11 +192,12 @@ The other fix is a rewrite under which no row needs the precondition. Put
 `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred
 preconditions and checks them on the data, as it does declared ones.
 
-An `AND` or `OR` evaluates both operands, as DuckDB and Polars do
-([`AND` and `OR` raise eagerly](portable-semantics.md#null)). So
-`(qty != 0) & (total // qty > 1)` still needs the precondition. A guard on
-the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`, is
-proved without it.
+A guard before the operation in the same `AND` or `OR` counts too: sverify's
+frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so
+`(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a
+guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
+`semantics="duckdb"` evaluates both operands, and the guard no longer counts
+([errors under `AND` and `OR`](portable-semantics.md#null)).
 
 ## 4. The same plan on Polars, by a route
 

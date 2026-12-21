@@ -46,7 +46,8 @@ is applied. The error is a `VerificationError`, with the report as
   `NOT proved:` and what is missing, counted.
 - The assumptions. `report.requires` lists the preconditions per input
   table: the ones you stated and the ones sverify inferred and assumed.
-  `report.assumed` lists the `SUM`s assumed to fit their type, which the run
+  `report.assumed` lists the `SUM`s assumed to fit their type and the
+  operations on finite doubles assumed to stay finite, which the run
   checks on the data. `report.needs` lists the preconditions the proof needs
   and you have not stated, each with the condition ready for `requires=`.
 - The postconditions. `report.ensures` has one entry per postcondition: its
@@ -89,8 +90,9 @@ search:
   execution and the facts.
 - An assumption is named in the report, and checked on the data before
   each run.
-- For each engine, `report.details()` prints one `evidence:` line, after
-  the `semantics:` line. `str(report)` is the contract in plain words, and
+- For each engine that no run has taken the plan to, and that has evidence
+  and no problem with the plan, `report.details()` prints one `evidence:`
+  line, after the `semantics:` line. `str(report)` is the contract in plain words, and
   leaves both out, so log `details()` where an audit needs them. The line
   gives the plan's class on that engine and what it rests on: a proof
   (`proved by …`) or tests at a pinned engine version (`tested at 2.0.0`).
@@ -124,8 +126,10 @@ in four steps:
 An entry in `report.routes` says which route a run took, not that its
 input passed: a batch refused in step 2 or 3 leaves its route recorded.
 
-`report.run` refuses a report that is not proved (`UnverifiedRunError`),
-unless `unverified=True` says otherwise. `report.to_json()` writes the
+`report.run` refuses a plan that is not proved (`UnverifiedRunError`),
+unless `unverified=True` says otherwise. A plan whose only unproved
+postconditions are `on_unproved="check"` runs without it: the run checks
+them on the output. `report.to_json()` writes the
 report for another tool, and `report.to_substrait()` exports the proved
 plan with its contract.
 
