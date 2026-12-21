@@ -165,7 +165,16 @@ def _common(*types: Any) -> Any:
         return dt.highest_precedence(stamps)
     floats = [t for t in types if t.is_floating()]
     if floats and any(t.is_decimal() for t in types):
-        return dt.highest_precedence(floats)
+        f = dt.highest_precedence(floats)
+        if f.is_float32():
+            # DuckDB compares at FLOAT, and the model holds no decimal cast to
+            # FLOAT (#4440).
+            raise Unsupported(
+                "a decimal and a float32 are compared or combined; DuckDB computes at FLOAT, "
+                'which the model does not hold: cast the float32 with .cast("float64")',
+                construct="CAST",
+            )
+        return f
     return dt.highest_precedence([t for t in types if not t.is_null()] or [dt.null])
 
 

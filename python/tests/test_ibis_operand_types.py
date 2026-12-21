@@ -32,7 +32,6 @@ CASES = [
     ("#4340", TEMPORAL, (NOON, NOON.date()), lambda t: t.select(r=t.ts.between(t.d, t.d))),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.d == t.f)),
     ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.f == t.d)),
-    ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.g == t.d)),
     ("#4343", DECIMALS, (D("1.0"), D("1.04")), lambda t: t.select(r=t.a.nullif(t.b))),
     ("#4343", DECIMALS, (D("1.0"), D("1.00")), lambda t: t.select(r=t.a.nullif(t.b))),
     # #4344: a bound of the column's scale or less is rescaled exactly, to
@@ -78,6 +77,8 @@ def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
         (lambda t: t.select(r=ibis.ifelse(t.ts.hour() > 0, t.ts, t.d)), "a date and a timestamp"),
         # `NULLIF(a, b)` is `a` to the SQL; Ibis types it by precedence.
         (lambda t: t.select(r=t.d.nullif(t.ts)), "a date and a timestamp"),
+        # #4341: DuckDB compares at FLOAT, which the model holds no decimal cast to (#4440).
+        (lambda t: NUMBERS.select(r=NUMBERS.g == NUMBERS.d), "float32"),
         (lambda t: t.select(r=t.ts.nullif(t.d)), "a date and a timestamp"),
         # #4344: Ibis types the result an integer, its SQL a decimal.
         (lambda t: INTS.select(r=INTS.a.clip(upper=1.9)), "clip"),
