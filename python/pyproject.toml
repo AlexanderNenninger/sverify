@@ -156,9 +156,13 @@ exclude = ["build", "src/sverify/_bin", "assets", "great-docs.yml"]
 "../docs/templates/engine/SubstraitCheckExamples" = "lean/docs/templates/engine/SubstraitCheckExamples"
 "../SubstraitLean.lean" = "lean/SubstraitLean.lean"
 "../SubstraitLean" = "lean/SubstraitLean"
-# `SubstraitLean/Statements.lean` reads it with `include_str`;
+# `SubstraitLean/Statements.lean` and `Compose.lean` read these with `include_str`;
 # `tests/test_sdist_inputs.py` checks every such file is here.
+"../tests/compose/consumer.json" = "lean/tests/compose/consumer.json"
+"../tests/compose/consumer_reordered.json" = "lean/tests/compose/consumer_reordered.json"
+"../tests/compose/producer.json" = "lean/tests/compose/producer.json"
 "../tests/contracts/int_division.json" = "lean/tests/contracts/int_division.json"
+"../tests/contracts/open_measure.json" = "lean/tests/contracts/open_measure.json"
 "../core/lakefile.toml" = "lean/core/lakefile.toml"
 "../core/lake-manifest.json" = "lean/core/lake-manifest.json"
 "../core/lean-toolchain" = "lean/core/lean-toolchain"

@@ -12,11 +12,12 @@ import time
 
 import pyarrow as pa
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_checker, substrait_json
+from sverify.errors import UnsupportedError
 
 T = pa.schema([("i", pa.int64()), ("j", pa.int64()), ("s", pa.string())])
 U = pa.schema([("k", pa.int64()), ("v", pa.string())])
@@ -86,8 +87,9 @@ def test_fast_evaluator_agrees_with_spec(sql, rows):
     con.create("u", U)
     try:
         plan = substrait_json(con, sql, semantics="duckdb")
-    except Exception:  # noqa: BLE001 - outside the lift
-        return
+    except UnsupportedError:
+        # Outside the lift; Hypothesis fails the test if this is most examples.
+        assume(False)
     inlined = json.dumps(inline_tables(json.loads(plan), rows))
     fast, spec = both(inlined)
     assert fast == spec, sql

@@ -168,6 +168,15 @@ def test_split_keys_are_checked_on_the_data():
         run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]})
 
 
+def test_a_shard_with_its_columns_reordered_is_read_by_name():
+    """#4310: the schema check matches columns by name, so the engine reads
+    them by name too, also where the shard is as wide as the plan's table."""
+    t = arrow([(1, 2, 3)])
+    shard = {"r": t.select(["c", "b", "a"])}
+    got = run_sharded(plan_of("SELECT a, b FROM r"), [shard], sharded=["r"])
+    assert got.to_pylist() == [{"a": 1, "b": 2}]
+
+
 @pytest.mark.parametrize("sql", FLOATS)
 @SETTINGS
 @given(data=rows_and_shards)

@@ -700,7 +700,7 @@ theorem check_issues_sound_all {input : Json} {R : Request} {rep : Report}
   have htw := hok.transformWF
   simp only [hT, Option.all_some] at htw
   rw [hok.issues]
-  simp only [Request.issuesIn, hT, htw, ↓reduceIte, List.mem_filter, List.mem_eraseDups,
+  simp only [Request.issuesIn, Request.keepIssue, hT, htw, ↓reduceIte, List.mem_filter, List.mem_eraseDups,
     List.mem_append, KnowledgeEnv.windows, ← Rel.keyedWindows_congr hD.arity]
   by_cases hinf : p.1 = .infinite ∧ R.underReference = false ∧ p.2 ∉ T.root.aggArgs
   · exact .inr hinf

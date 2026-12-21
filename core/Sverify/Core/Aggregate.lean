@@ -592,9 +592,14 @@ neighbours, else a double between the neighbours of the exact position. -/
 def contAllowed (num scale : Nat) (s : List Value) (v : Value) : Prop :=
   contAllowedOf (contNeighbours num scale s) v
 
-/-- The most frequent of `vs`, the first of those that tie. -/
+/-- How many of `vs` are `a`, as comparisons read values (`Value.canonV`): the
+two zeros are one value (D31). -/
+def countCanon (a : Value) (vs : List Value) : Nat := vs.countP (·.canonV == a.canonV)
+
+/-- The most frequent of `vs`, counted by `countCanon` (#4441 W2), the first of
+those that tie. -/
 def modeOf (v : Value) (vs : List Value) : Value :=
-  pickFold (fun a b => (v :: vs).count a < (v :: vs).count b) v (dedup (v :: vs))
+  pickFold (fun a b => countCanon a (v :: vs) < countCanon b (v :: vs)) v (dedup (v :: vs))
 
 def AggFn.apply : AggFn → List Value → Value
   | .count, vs => .int vs.length

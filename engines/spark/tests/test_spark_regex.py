@@ -10,7 +10,8 @@ import pytest
 from sverify._lean_eval import inline_tables, lean_rows
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 
-TEXTS = ["abc", "bab", "", "aXbY", "a\nb", "a\r\nb", "ab\n", "aaa", "bbb", " \x0b\t", "ab ab",
+TEXTS = ["abc", "bab", "", "aXbY", "a\nb", "a\r\nb", "ab\n", "\r", "a\rb", "aaa", "bbb",
+         " \x0b\t", "ab ab",
          "xay", "cab", "a$1\\", "é日", None]  # fmt: skip
 SCHEMA = ibis.schema({"i": "int64", "s": "string"})
 CALLS = [
@@ -30,10 +31,19 @@ CALLS = [
     "regexp_replace(s, '.', '.')",
     "regexp_replace(s, 'b+', '-', 'g')",
     "regexp_replace(s, '^', '>')",
+    # A search as an `RLIKE`, in Java's syntax as the rest (#4491): Java's `$`
+    # also matches before a final `\n`, its `.` stops at `\r`.
+    "regexp_matches(s, 'b$')",
+    "regexp_matches(s, '^a.b$')",
+    "regexp_matches(s, '^.$')",
     "md5(s)",
     "sha256(s)",
 ]
-ASCII_CALLS = ["regexp_replace(s, '\\s+', '_', 'g')", "regexp_extract(s, '[^\\s]+', 0)"]
+ASCII_CALLS = [
+    "regexp_replace(s, '\\s+', '_', 'g')",
+    "regexp_extract(s, '[^\\s]+', 0)",
+    "regexp_matches(s, 'a\\sb')",
+]
 
 
 def check(spark, call: str, texts: list) -> None:

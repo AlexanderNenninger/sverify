@@ -262,7 +262,8 @@ def problems(fresh: dict[str, Any], stored: dict[str, Any]) -> tuple[list[str], 
         now = fresh["results"].get(key, {}).get("outcome")
         if was == now:
             continue
-        if was == "agree" and now == "disagree":
+        if was == "agree" and now in ("disagree", "refused", "skipped"):
+            # A plan that validated and is no longer exported does not validate.
             fails.append(f"{key}: validated, now {now}")
         else:
             notes.append(f"{key}: {was} -> {now}")
@@ -279,6 +280,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="compare with the ledger")
     ap.add_argument("--only", help="plans whose id contains this")
     args = ap.parse_args(argv)
+    if args.write and args.only:
+        # The slice would replace the ledger's other plans and findings.
+        ap.error("--write needs every plan: drop --only")
+    # Read before --write: a ledger compared with itself fails nothing.
+    stored = json.loads(LEDGER.read_text()) if args.check else {}
     fresh = ledger(args.python or python(), args.only)
     print(json.dumps(fresh["summary"]))
     for f, e in fresh["findings"].items():
@@ -289,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.write:
         LEDGER.write_text(text)
     if args.check:
-        fails, notes = problems(fresh, json.loads(LEDGER.read_text()))
+        fails, notes = problems(fresh, stored)
         if notes:
             print(f"{len(notes)} change(s) the ledger takes when rewritten:")
             print("\n".join(f"  {n}" for n in notes[:20]))

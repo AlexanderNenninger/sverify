@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/table-aliases.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 2,
   "disagree": 0,
-  "refused": 13,
+  "refused": 11,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -14,30 +14,26 @@
   {
    "line": 10,
    "query": "fc5185434790a51f",
-   "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "cls": "agree"
   },
   {
    "line": 19,
    "query": "eb7a4a6f8f3ae78a",
-   "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "cls": "agree"
   },
   {
    "line": 27,
    "query": "aa42660021cb6a5c",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "FROM",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 50,
    "query": "dcec94740bf0f6b0",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "FROM",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 73,
