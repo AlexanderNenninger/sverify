@@ -160,3 +160,23 @@ def test_a_condition_no_plan_checks_is_split_as_proposed(bad):
     assert bag(_quarantine.rows_of(out.ok)) == Counter({(1, 30): 1})
     assert len(out.bad) == 2
     assert check.certified == (bad[1] < 0)
+
+
+def test_the_overlay_reads_a_base_table_duckdb_holds():
+    """X4: a base table held as a table DuckDB keeps (`Resident`) reaches the
+    overlay connection a request's own name binds; the overlay reads it where
+    it is, in the process's database."""
+    pytest.importorskip("sverify_duckdb")
+    from sverify._scan import Resident
+    from sverify._state import Merger
+    from sverify_duckdb import DuckDBStore
+
+    con = sv.connect("duckdb")
+    rows = table([(1, 30), (2, 7)])
+    z = _quarantine.weighted(rows, 1)
+    held = Merger(con, z.schema, DuckDBStore())(z, z.slice(0, 0), keep=True)
+    assert isinstance(held, Resident)
+    con.put("orders", held)
+    pipe = Pipeline(con, "duckdb")
+    with pipe._bound("orders", "o") as t:
+        assert bag(t.select("id", "amount").to_pyarrow()) == bag(rows)
