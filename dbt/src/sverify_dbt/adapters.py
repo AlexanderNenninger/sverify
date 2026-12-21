@@ -123,7 +123,7 @@ class DuckDBEngine(Engine):
 
     def __init__(self, plugin: ProfilePlugin):
         super().__init__(plugin)
-        self.con = duckdb.connect(config=_limits())
+        self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
 
     def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
