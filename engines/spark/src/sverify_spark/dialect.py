@@ -19,7 +19,9 @@ result is the Lean value, checked on a local Spark session by
   `CAST(x AS BIGINT)` truncates, raises on NaN and ±inf, but saturates at
   2⁶³: the range is checked first. `FLOOR` and `CEIL` return `BIGINT`, so
   they keep NaN, ±inf and large values as they are. `POWER` is Java's
-  `Math.pow`, which is only within 1 ulp, so double powers are refused.
+  `StrictMath.pow`, whose rounding is not the model's `pow`, and
+  `power(±1, ±inf)` is NaN there where C's `pow` gives 1 (`pow_one_inf`), so
+  double powers are refused.
 * **Zero and NaN**: `=` and `<` are the model's: NaN equals itself and is
   largest, and -0.0 equals 0.0. `GROUP BY`, `DISTINCT` and window
   partitions treat them the same way (`NormalizeFloatingNumbers`).
@@ -266,6 +268,9 @@ SPARK_CONF: dict[str, str] = {
     "spark.sql.caseSensitive": "true",
     # Backslash escapes in string literals, as `str_lit` writes them.
     "spark.sql.parser.escapedStringLiterals": "false",
+    # No `${name}` substitution in the SQL text: on by default, it rewrites a
+    # string literal or a name that holds one (#4492, Y17).
+    "spark.sql.variable.substitute": "false",
     # A time of day: off by default at 4.3, Spark refuses a cast to TIME and
     # TIME arithmetic (spark-time-type). A plan without one reads nothing it
     # changes (spark-exec-settings, F287).
@@ -480,9 +485,20 @@ class SparkDialect(Dialect):
         within = f" WITHIN GROUP (ORDER BY {', '.join(order)})" if order else ""
         return f"string_agg({v}, {sep}){within}"
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         # Spark refuses `WITHIN GROUP` over a window; the frame's rows come in
-        # the window's order, which is `order` (spark-string-agg).
+        # the window's order (spark-string-agg), which must be `order`. A RANGE
+        # frame's order is the sort keys alone, beside an order that fixes the
+        # ties (ruling 476 B).
+        if not in_order:
+            raise Unsupported(
+                "string_agg over a RANGE frame whose sort keys can tie, beside a function "
+                'that reads the order of the ties or under rows="sequence", on Spark: it '
+                "joins tied rows in its own order; use a ROWS frame, or sort by keys that are "
+                "unique together"
+            )
         return f"string_agg({v}, {sep}) {w}"
 
     def collect(self, v: str, order: Sequence[str], keep: str | None = None) -> str:
@@ -597,7 +613,7 @@ class SparkDialect(Dialect):
         return render(
             fn,
             args,
-            lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
+            lambda message, dep: self.raise_always(message, dep, kind, raised_issue(message)),
             self.float_lit,
             self.int_lit,
             self.guards,
@@ -649,8 +665,9 @@ class SparkDialect(Dialect):
 
     def float_pow(self, a: str, b: str) -> str:
         raise self.to_duckdb(
-            "Spark's POWER is Java's Math.pow, within 1 ulp of the C pow the Lean model uses "
-            "(spark-elem-rounding)"
+            "Spark's POWER calls StrictMath.pow (fdlibm), whose rounding is not the Lean "
+            "model's pow (spark-elem-rounding), and power(±1, ±inf) is NaN there where the "
+            "model's C pow gives 1 (pow_one_inf, spark-math-domain)"
         )
 
     def float_to_int(self, x: str) -> str:
@@ -874,6 +891,16 @@ class SparkDialect(Dialect):
         # Truncates toward zero; ANSI raises outside 64 bits.
         return f"CAST({a} AS BIGINT)"
 
+    def decimal_to_wide(self, a: str) -> str | None:
+        # `dtrunc` at 38 digits, so `narrow` tests the 64-bit range before the cast
+        # to BIGINT, which then cannot fail: a bare cast raises Spark's own error
+        # first (spark-decimal-trunc-wide, ruling 485). `floor` and `ceil` are
+        # exact at every scale; the sign is tested on `floor`, at scale 0, since
+        # `x < 0` rounds a decimal past 38 digits of common type
+        # (spark-decimal-compare-scale).
+        down = f"floor({a})"
+        return f"CAST(CASE WHEN {down} < 0 THEN ceil({a}) ELSE {down} END AS DECIMAL(38,0))"
+
     def decimal_to_float(self, a: str) -> str:
         # Correctly rounded (spark-decimal-to-double).
         return self.cast(a, "float")
@@ -922,16 +949,37 @@ class SparkDialect(Dialect):
         return f"{fn}({v}) {over}" if over else f"{fn}({v})"
 
     def like_pattern(self, p: str) -> str:
-        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\$')})"
+        # `core.like_pattern`'s form (#4492): Spark rejects an escape before any
+        # character but `%`, `_` and itself (Y48), so those keep theirs and the
+        # rest lose it; a newline too (DOTALL). `\z`, since Java's `$` also
+        # matches before a final line break (Y49).
+        kept = self.str_lit(r"(?s)(\\[%_\\])|\\(.)")
+        p = f"regexp_replace({p}, {kept}, '$1$2')"
+        odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
-    def substring(self, s: str, start: str, length: str | None) -> str:
+    @staticmethod
+    def _int(x: str) -> str:
+        """`x`, a BIGINT, as the INT Spark's `substring` takes: past the INT
+        range it is cut to it, which no string reaches (spark-substring-range),
+        where a cast would raise. NULL stays NULL (`GREATEST` and `LEAST` would
+        skip it)."""
         return (
-            f"substring({s}, {start})" if length is None else f"substring({s}, {start}, {length})"
+            f"(CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE CAST(LEAST(GREATEST({x}, -2147483648), 2147483647) AS INT) END)"
         )
 
+    def substring(self, s: str, start: str, length: str | None) -> str:
+        start = self._int(start)
+        if length is None:
+            return f"substring({s}, {start})"
+        return f"substring({s}, {start}, {self._int(length)})"
+
     def regex_search(self, s: str, pattern: str) -> str:
-        return f"({s} RLIKE {self.str_lit(pattern)})"
+        # The portable pattern in Java's syntax, as for extract and replace:
+        # Java's `$` also matches before a final `\n`, its `.` stops at `\r`
+        # (spark-regex, #4491).
+        return f"({s} RLIKE {self.str_lit(java_regex(pattern))})"
 
     def regex_extract(self, s: str, pattern: str, group: int) -> str:
         # `''` without a match or for a group that took no part, as the
@@ -972,6 +1020,13 @@ class SparkDialect(Dialect):
         if not order:
             raise self.to_duckdb("Spark window functions need an ORDER BY")
         return super().over(partition, order)
+
+    def range_key(self, x: str, kind: Kind) -> str | None:
+        # Spark casts a RANGE offset to the key's type and computes the bound
+        # there: an offset past a narrow key's range raises on every input
+        # (spark-range-offset-cast). As a BIGINT the key keeps its order and
+        # takes any offset a plan holds, with DuckDB's raises at the edge rows.
+        return f"CAST({x} AS BIGINT)" if kind == "int" else None
 
     def over_frame(self, partition: Sequence[str], order: Sequence[str], frame: str) -> str:
         # An aggregate over the whole partition needs no ORDER BY: Spark

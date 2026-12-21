@@ -61,12 +61,12 @@ _RELEASE = re.compile(r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?")
 _VERSION = re.compile(
     r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.dev[0-9]+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?"
 )
-_OWN = re.compile(r'(?m)^version = "([^"]*)"')
+_OWN = re.compile(r"""(?m)^version = (["'])([^"']*)\1""")
 
 
 def rewrite(text: str, version: str, pins: list[str]) -> str:
     """`text` with its own version and `pins` at `version`."""
-    text, n = re.subn(r'(?m)^(version = ")[^"]*(")', rf"\g<1>{version}\g<2>", text, count=1)
+    text, n = _OWN.subn(rf"version = \g<1>{version}\g<1>", text, count=1)
     if n != 1:
         raise ValueError("no version line")
     for pin in pins:
@@ -82,7 +82,7 @@ def versions(root: Path = ROOT) -> dict[str, set[str]]:
     for name, pins in PINS.items():
         text = (root / name).read_text(encoding="utf-8")
         own = _OWN.search(text)
-        found[name] = {own[1]} if own else set()
+        found[name] = {own[2]} if own else {"no version"}
         for pin in pins:
             pinned = {m["v"] for m in re.finditer(rf'{pin}(?P<v>[^"]*)"', text)}
             found[name] |= pinned or {f"no {pin}"}
@@ -122,7 +122,7 @@ def check(version: str | None = None, root: Path = ROOT) -> list[str]:
     and for a release the files that name the action at another tag."""
     if version is None:
         own = _OWN.search((root / "python" / "pyproject.toml").read_text(encoding="utf-8"))
-        version = own[1] if own else "(none)"
+        version = own[2] if own else "(none)"
     found = versions(root)
     if _RELEASE.fullmatch(version):
         found |= action_tags(root)
@@ -137,11 +137,14 @@ def check(version: str | None = None, root: Path = ROOT) -> list[str]:
 
 
 def set_version(version: str, root: Path = ROOT) -> None:
+    """Move every place to `version`. Every new text is computed before any file
+    is written, so a place that fails leaves the checkout as it was."""
     if not _VERSION.fullmatch(version):
         sys.exit(f"not a version: {version!r}")
+    new: dict[Path, str] = {}
     for name, pins in PINS.items():
         path = root / name
-        path.write_text(rewrite(path.read_text(), version, pins))
+        new[path] = rewrite(path.read_text(encoding="utf-8"), version, pins)
     for name in MINOR:
         path = root / name
         text, n = _MINOR_PIN.subn(
@@ -149,14 +152,16 @@ def set_version(version: str, root: Path = ROOT) -> None:
         )
         if not n:
             raise ValueError(f"{name}: no minor pin")
-        path.write_text(text, encoding="utf-8")
+        new[path] = text
     if _RELEASE.fullmatch(version):
         for name in ACTION:
             path = root / name
             text, n = _ACTION_TAG.subn(rf"\g<1>{version}", path.read_text(encoding="utf-8"))
             if not n:
                 raise ValueError(f"{name}: no action tag")
-            path.write_text(text, encoding="utf-8")
+            new[path] = text
+    for path, text in new.items():
+        path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

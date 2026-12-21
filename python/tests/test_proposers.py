@@ -135,6 +135,29 @@ def test_a_rule_at_its_node_is_confirmed_by_replay():
     ]
 
 
+def test_a_confirmed_plan_reads_back_as_the_plan_replayed():
+    # The rewrite empties the union's first branch; the plan `--confirm`
+    # answers types it as the other branch's doubles, so the SUM stays a
+    # double SUM (#4260).
+    import pyarrow as pa
+
+    import sverify as sv
+
+    tables = {n: ibis.table({"x": "!float64"}, name=n) for n in ("a", "b")}
+    report = sv.verify(
+        "SELECT SUM(x) AS s FROM (SELECT x FROM a WHERE x < 0 UNION ALL SELECT x FROM b)",
+        tables=tables,
+        requires={n: ["x >= 0", "x <= 100"] for n in tables},
+    )
+    script = Script((Step((0, 0), "filter the contract rules out"),))
+    verdict, plan = proposers.confirm(report, script)
+    assert verdict.ok, verdict.reason
+    con = sv.connect()
+    con.put("a", pa.table({"x": [2.5]}))
+    con.put("b", pa.table({"x": [1.5]}))
+    assert sv.engine.run_plan(con, json.dumps(plan)).to_pylist() == [{"s": 1.5}]
+
+
 def test_a_script_that_does_not_apply_is_refused_with_the_plan_as_written():
     report = _keyed()
     path = _distinct_path(report)
@@ -274,3 +297,17 @@ def test_a_report_writes_its_proposals_only_where_it_has_some():
     back = sv.Report.from_json(doc)
     assert back.rewrites.proposals == (Proposal("a", None, refused), Proposal("b", None, confirmed))
     assert json.loads(back.to_json())["rewrites"] == doc["rewrites"]
+
+
+def test_a_timestamp_bound_in_the_last_year_keeps_its_microseconds():
+    """The Ibis text states the bound the SQL does, to the microsecond (X45)."""
+    from datetime import datetime, timedelta
+
+    from sverify.conditions import label
+    from sverify.proposers import _EPOCH, _bound_conditions
+
+    last = datetime(9999, 12, 31, 23, 59, 59, 500_000)
+    lo = (last - _EPOCH) // timedelta(microseconds=1)
+    (c,) = _bound_conditions("ts", ibis.dtype("timestamp"), lo, None)
+    assert "9999-12-31 23:59:59.500000" in str(c)
+    assert label(c) == "(_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"

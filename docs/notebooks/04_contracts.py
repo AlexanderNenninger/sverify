@@ -802,7 +802,9 @@ def _(mo):
     mo.md(r"""
     `Report.errors` lists the issues a proof has to rule out. `Report.verdict`
     is `proved` when every postcondition is proved and the report's
-    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. It is
+    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. Under
+    `semantics="substrait"` the portable profile's proof must also carry
+    over. It is
     `proved_with_checks` when the proof also rests on the issues in
     `Report.assumed`, which a run checks on the data first.
 
@@ -1112,7 +1114,10 @@ def _(mo):
 
     > `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`
 
-    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`.
+    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`,
+    over one evaluation of each step. `verified_after_allowed` states the
+    rule over every result the reference allows, for a link the checker
+    decides; sverify doesn't ask the checker for that link yet (#4641).
 
     ### When the link breaks
 

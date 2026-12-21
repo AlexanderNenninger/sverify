@@ -109,6 +109,24 @@ def _run(
     return engine.run(plan_json, tables, session, deterministic=tie_free, finite=finite)
 
 
+_own_version: tuple[Any, str | None] | None = None
+"""This package's connection and the server version read on it."""
+
+
+def _run_version(session: Any) -> str | None:
+    """The server's version on the connection a run uses: `session`, or this
+    package's, opened here so the run reuses it, and read once (#4276)."""
+    global _own_version
+    from sverify_snowflake import engine
+
+    if session is not None:
+        return _server_version(session)
+    conn = engine.connection()
+    if _own_version is None or _own_version[0] is not conn:
+        _own_version = (conn, _server_version(conn))
+    return _own_version[1]
+
+
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     from sverify_snowflake import engine
 
@@ -131,7 +149,12 @@ def _version() -> str | None:
 
     if engine.connection.cache_info().currsize == 0:
         return None
-    row = engine.connection().cursor().execute("SELECT CURRENT_VERSION()").fetchone()
+    return _server_version(engine.connection())
+
+
+def _server_version(conn: Any) -> str | None:
+    """`CURRENT_VERSION()` on `conn`."""
+    row = conn.cursor().execute("SELECT CURRENT_VERSION()").fetchone()
     return str(row[0]) if row else None
 
 
@@ -157,6 +180,7 @@ class SnowflakeRuntime(Runtime[Any]):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    run_version = staticmethod(_run_version)
     session = staticmethod(_is_session)
     modules = ("snowflake.connector",)
     read_settings = staticmethod(_read_settings)
@@ -170,12 +194,22 @@ def _dialect() -> Any:
 
 #: Snowflake's error for `raise_`'s guard, a failed cast that quotes the
 #: string (`sverify_snowflake.dialect`), within the first line of its text:
-#: the guard writes `sverify: <message>: <value>`. The value is data, so only
-#: the message is kept.
-_FIRED = re.compile(r"\A[^\n]{0,120}?\bvalue 'sverify: (?P<message>[^:\n']+): ")
+#: the guard writes `sverify: <message>: <value>`. Only the cast's own error
+#: counts, named by the type the guard casts to (NUMBER and FLOAT read as
+#: numeric), with no quote before it: another error that quotes the same text,
+#: such as one about a value or one quoting the SQL, is not a guard (#4605).
+#: The value is data, so only the message is kept.
+_FIRED = re.compile(
+    r"\A[^\n']{0,120}?\b(?:Numeric value|Boolean value|Date|Time|Timestamp) "
+    r"'sverify: (?P<message>[^:\n']+): "
+)
 
 
 def _fired_check(error: BaseException) -> str | None:
+    # Only an error Snowflake's own packages raise (the connector's, Snowpark's):
+    # another engine's error may quote the same text (#4278).
+    if not any(c.__module__.partition(".")[0] == "snowflake" for c in type(error).__mro__):
+        return None
     m = _FIRED.match(str(error))
     return m["message"] if m else None
 

@@ -35,18 +35,46 @@ def test_one_ledger_per_source(ledgers) -> None:
 
 
 def test_no_proved_test_fails_in_dbt(ledgers) -> None:
-    """A test sverify-dbt proves passes in dbt's own run of the project, or
-    dbt could not run it (`error`: a macro the suite's project does not
-    install); it never fails or warns there, which would make it `unsound`. A
-    constraint it proves is on a model dbt builds (`success`)."""
+    """A test sverify-dbt proves passes in dbt's own run of the project; it never fails,
+    warns or errors there, which would make it `unsound`. A constraint it proves is on a
+    model dbt builds (`success`)."""
     for name, led in ledgers.items():
         assert led["unsound"] == 0, name
         for key, r in led["results"].items():
-            if r["outcome"] != "proved":
-                continue
-            assert not r.get("unsound"), f"{name}: {key}"
-            ok = ("success",) if r.get("kind") == "constraint" else ("pass", "error")
-            assert r["dbt"] in ok, f"{name}: {key}"
+            if r["outcome"] == "proved":
+                ok = "success" if r.get("kind") == "constraint" else "pass"
+                assert not r.get("unsound") and r["dbt"] == ok, f"{name}: {key}: {r}"
+
+
+def test_the_summary_says_how_many_proofs_dbt_confirmed(ledgers) -> None:
+    """Any figure quoted from the replay is the confirmed count (ruling 486)."""
+    for led in ledgers.values():
+        proved = [r for r in led["results"].values() if r["outcome"] == "proved"]
+        assert led["proved_confirmed_by_dbt"] == sum(
+            r["dbt"] in ("pass", "success") for r in proved
+        )
+
+
+def test_two_constraints_of_one_label_keep_their_records() -> None:
+    """Two checks on one column are both `check(col)`; the second overwrote the first (Q65)."""
+    from types import SimpleNamespace as NS
+
+    def c(status: str) -> NS:
+        return NS(label="check(a)", status=status, why=None)
+
+    model = NS(
+        enforced=True,
+        refused=None,
+        unique_id="model.p.m",
+        name="m",
+        tests=[],
+        constraints=[c("proved"), c("not_proved")],
+    )
+    records = replay._records(NS(tests={}, relations={}), NS(models=[model]), {})
+    assert {k: r["outcome"] for k, r in records.items()} == {
+        "m::check(a)": "proved",
+        "m::check(a)#2": "not proved",
+    }
 
 
 def test_summaries_count_the_results(ledgers) -> None:
@@ -103,8 +131,12 @@ def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) ->
     ]
     assert held, "the shop proves a constraint of an enforced contract"
     model, label = held[0]
-    broken = replay._records(proj, result, {model: "error"})
-    assert broken[f"{model.split('.', 2)[-1]}::{label}"].get("unsound") is True
+    broken = replay._records(proj, result, {model: "error"}, {model: "Database Error: x"})
+    record = broken[f"{model.split('.', 2)[-1]}::{label}"]
+    assert record.get("unsound") is True
+    # A failed build ends in `error` however it failed; the message is what a maintainer reads.
+    assert record["dbt_error"] == "Database Error: x"
+    assert replay._unsound("k", record) == f"k: {record['test']} (dbt said: Database Error: x)"
 
 
 def test_an_entry_waiting_on_a_closed_issue_is_found() -> None:
@@ -145,6 +177,35 @@ def test_an_unsound_entry_fails_however_the_ledger_reads(monkeypatch, tmp_path) 
     fresh["results"]["t"].pop("unsound")
     assert replay.main(["dbt-utils", "--check"]) == 1  # the outcome changed: a warning
     assert source.name == "dbt-utils"
+
+
+def test_a_crashed_project_fails_the_replay_check(monkeypatch, tmp_path) -> None:
+    """#4360: a project that crashes leaves no records, so no loss shows in the
+    ledger; the replay exits 3 on it, which CI fails."""
+    fresh = {
+        "packages": [],
+        "results": {},
+        "unextracted": {
+            "p": "crashed: KeyError: 'x'",
+            "q": "dbt refuses the project: Parsing Error",
+        },
+    }
+    monkeypatch.setattr(replay, "run", lambda s: fresh)
+    monkeypatch.setattr(replay, "LEDGERS", tmp_path)
+    monkeypatch.setattr(replay, "closed_issues", lambda *a, **k: [])
+    assert replay.main(["dbt-utils", "--write"]) == 3
+    fresh["unextracted"].pop("p")
+    assert replay.main(["dbt-utils", "--check"]) == 0
+
+
+def test_a_build_with_no_run_results_is_refused(monkeypatch, tmp_path) -> None:
+    """#4360: a build that stops before running a node would record every test
+    as "not run", and no proof could be checked against dbt."""
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text("{}")
+    monkeypatch.setattr(replay, "_dbt", lambda *a, **k: "12:00:01  Compilation Error\n  boom\n")
+    with pytest.raises(replay.DbtRefused, match="no run results"):
+        replay._replay(tmp_path)
 
 
 def test_a_project_dbt_refuses_names_dbt_s_error_without_its_path(tmp_path) -> None:

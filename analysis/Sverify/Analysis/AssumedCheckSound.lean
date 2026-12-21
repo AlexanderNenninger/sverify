@@ -28,6 +28,24 @@ A window's frames show why they stay out. A window `SUM` over a frame of tied
 rows sums the rows of one tie order, and another order's frame may hold other
 rows. The check sees the frames of the order it runs in, and the run's own
 `sumWraps` guard (on Spark, ANSI) stops an overflow under another.
+
+The check speaks of the reference evaluator's choices: `assumedCheck_sound`'s
+`hpass` is about `q.eval cat`, and its conclusion about `r`'s own evaluation.
+Where the plan leaves rows open below a site (a `FETCH` without a total order,
+a pick, a window over ties), an engine's run of the check and its run of the
+plan choose apart, and the check may pass on rows the run does not keep
+(#4261, ruling 463). The run's guard against `±∞` still stops an overflow in a
+value the run reads; it does not see one in a value nothing reads, which an
+engine skips. `SELECT y FROM (SELECT x * x AS z, y FROM (SELECT * FROM t LIMIT 1))`
+over `(1e308, 7)` and `(1.0, 5)` is such a plan: the multiplication is above the `LIMIT`,
+so the check sees only the row its own run of the `LIMIT` keeps, and the reference
+allows `[5]` only.
+So a run refuses such a check on a runner whose rows are open
+(`Report._refuse_open_rows`), as it does the margin check, below a `FETCH` or a
+pick. A window over ties leaves the rows a site evaluates the same under every
+tie order, and only values on tied rows differ: the gap is a value nothing reads
+that overflows under one tie order alone, a stated limit, and the run warns
+(ruling 463, amendment A).
 -/
 
 namespace Substrait

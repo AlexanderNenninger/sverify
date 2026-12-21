@@ -32,11 +32,12 @@ uri() { local p; p=$(abs "$1"); echo "file:///${p#/}"; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
 #: The engine packages whose tests run here (`python/pyproject.toml`'s `testpaths`).
 engines=(polars spark duckdb snowflake)
-#: Snowflake's package installs from the source, editable, in both modes: its
-#: wheel needs a Lean build of its own checker, which the Wheels workflow does
-#: not make yet (#3872). Without a lake build there, it installs no checker, as
-#: in the development environment, and its profile tests skip.
-install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= engine_wheels=() sources=()
+#: Snowflake's package installs from the source, editable, in both modes: the
+#: tests need its sources. The Wheels workflow builds and checks its wheel
+#: apart (`check_packages.py snowflake`, #4256). Without a lake build there,
+#: the editable install has no checker, as in the development environment, and
+#: its profile tests skip.
+install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= editable= engine_wheels=() sources=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --wheel)
@@ -44,7 +45,7 @@ while [ $# -gt 0 ]; do
       sources=(--no-sources-package=sverify); shift 2 ;;
     --engine-wheel) install+=(--with "$(abs "$2")"); engine_wheels+=(--with "$(abs "$2")"); shift 2 ;;
     --editable)
-      install+=(--with-editable "$(cd "$2" && pwd)[all]")
+      editable=1; install+=(--with-editable "$(cd "$2" && pwd)[all]")
       for e in polars spark duckdb; do install+=(--with-editable "$here/../engines/$e"); done
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
@@ -52,7 +53,15 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-[ ${#install[@]} -gt 1 ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
+[ -n "$wheel$editable" ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
+
+# The editable Snowflake package links a checker it finds in `.lake/build/bin`,
+# and the tests then run against that one, with a profile the wheel's lacks
+# (#4687). Build its wheel after this script, not before.
+if [ -n "$wheel" ] && compgen -G "$here/../engines/snowflake/.lake/build/bin/*" > /dev/null; then
+  echo "wheel_tests.sh: engines/snowflake/.lake/build/bin holds a checker, which the editable install would use instead of the wheel's (#4687); remove it or build Snowflake's wheel after the tests" >&2
+  exit 2
+fi
 
 # A built wheel's checker checked the generated proofs (`substrait-check
 # --build`, #3550): a build hook or lakefile that dropped
@@ -116,7 +125,16 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 # requirement would resolve to the workspace's `python/` (the root
 # `[tool.uv.sources]`) and clash with `--wheel`'s: `sources` drops sverify's
 # source there. `--editable` installs that same `python/` and keeps it.
-uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
+# `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests, and
+# in `--wheel` mode an exported `SVERIFY_CHECKER` (the checker action sets it)
+# would replace the wheel's own checker: both are dropped.
+# Spark's JVM gets a 2 GB heap, as in CI's test jobs (`ci.yml`'s `PYSPARK_SUBMIT_ARGS`):
+# its default 1 GB ran out parsing the nested CASE SQL of an exact sum's limb state,
+# and failed the 12-21 nightly's three wheel tests with OutOfMemoryError (#4238).
+export PYSPARK_SUBMIT_ARGS="${PYSPARK_SUBMIT_ARGS:---driver-memory 2g pyspark-shell}"
+unset=(-u SVERIFY_SHARD)
+[ -z "$wheel" ] || unset+=(-u SVERIFY_CHECKER)
+env "${unset[@]}" uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
   "${pins[@]}" --with pytest --with pytest-xdist --with pyyaml --with mpmath \
   --with "pyiceberg[sql-sqlite]" \
   pytest -p no:cacheprovider -W "ignore:The 'future.infer_string' option is deprecated" \
