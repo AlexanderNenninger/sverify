@@ -469,9 +469,10 @@ class References(TableCondition):
             b = schemas[self.table][o] if o in schemas[self.table].names else None
             if a is not None and b is not None and _value_kind(a) != _value_kind(b):
                 raise TypeError(
-                    f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}; "
-                    "a reference holds between values of one kind (integers, or decimals "
-                    "of one scale, …): cast one column to the other's type first"
+                    f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
+                    "which do not compare: a reference holds between values of one kind "
+                    "(integers, or decimals of one scale, …); cast one column to the other's "
+                    "type first"
                 )
 
     def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
