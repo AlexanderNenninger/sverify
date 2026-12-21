@@ -71,6 +71,16 @@ Still open:
 | 15 | [substrait-lean#707](https://github.com/AlexanderNenninger/sverify/issues/707) | `sv.unique(*cols, nulls="distinct")`, a key that lets NULLs repeat (needs a key kind in Lean's `Rel.keys`) |
 | 20 | [substrait-lean#709](https://github.com/AlexanderNenninger/sverify/issues/709) | `sverify.sql_schema(query, tables, semantics="portable") -> ibis.Schema`, the lift's output schema without a proof (a new top-level name) |
 
+### Names taken from outside the public API
+
+`test_public_api.py` records them in `PRIVATE`; the check also reads the Python of the check action
+(`distribution/github-action/action.yml`).
+
+| Name | Used by | Wanted |
+|---|---|---|
+| `sverify.cli._formats.merge_sarif` | the check action, to merge the SARIF logs of its targets into one run | A public `sverify.cli.merge_sarif`, or `sverify check` taking dbt projects (#4530, Q77) |
+| `Condition._violating` (a method) | `dbt/tests/test_dbt_constraints.py`, to count the rows that break a key or a foreign key | A public check of rows against a condition (#4530, Q78); a test only, so no name is recorded in `PRIVATE` |
+
 ## Errors
 
 ### 1. `sverify.engines.Unsupported` is not what `verify` raises

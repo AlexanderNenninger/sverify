@@ -13,6 +13,7 @@ with EXTRA one of:
     polars       sverify[polars] (brings DuckDB)
     spark        sverify[spark] (brings DuckDB)
     spark-light  sverify[duckdb] and sverify-spark, no PySpark
+    snowflake    sverify[snowflake]: its checker and its SQL writer
     dbt          sverify and sverify-dbt
     delta        sverify[delta], and each other extra in EXTRAS alone (#183)
 
@@ -34,7 +35,13 @@ from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 
 #: The distributions released at sverify's version.
-DISTRIBUTIONS = ("sverify-duckdb", "sverify-polars", "sverify-spark", "sverify-dbt")
+DISTRIBUTIONS = (
+    "sverify-duckdb",
+    "sverify-polars",
+    "sverify-spark",
+    "sverify-snowflake",
+    "sverify-dbt",
+)
 
 
 def pinned() -> list[str]:
@@ -136,6 +143,27 @@ def spark_light() -> None:
         assert "sverify[spark]" in str(e), e
     else:
         raise AssertionError("a run on Spark without PySpark did not refuse")
+
+
+def snowflake() -> None:
+    """sverify[snowflake]: the wheel carries its checker, the profile is
+    found, and a verified plan is written as Snowflake SQL (#4256)."""
+    import ibis
+
+    import sverify as sv
+    import sverify_snowflake
+    from sverify import profiles
+
+    assert "snowflake" in profiles.plugins(), sorted(profiles.plugins())
+    checker = sverify_snowflake.checker()
+    assert checker is not None and checker.is_file(), "the wheel carries no checker"
+    t = ibis.table({"a": "int64"}, name="t")
+    report = sv.verify(
+        t.filter(t.a > 2), requires={"t": [sv.unique("a")]}, ensures=[sv.unique("a")]
+    )
+    assert report.verdict == "proved", report
+    assert "SELECT" in report.to_sql("snowflake").upper()
+    print(f"engines {sorted(profiles.plugins())}; wrote Snowflake SQL; pinned {pinned()}")
 
 
 def _delta(tmp: str) -> None:
@@ -252,7 +280,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "combination",
-        choices=["base", "duckdb", "polars", "spark", "spark-light", "dbt", *EXTRAS],
+        choices=["base", "duckdb", "polars", "spark", "spark-light", "snowflake", "dbt", *EXTRAS],
     )
     which = parser.parse_args().combination
     if which == "base":
@@ -267,6 +295,8 @@ def main() -> None:
         check({"duckdb", "spark"}, absent=("polars",))
     elif which == "spark-light":
         spark_light()
+    elif which == "snowflake":
+        snowflake()
     elif which in EXTRAS:
         extra(which)
     else:

@@ -63,7 +63,7 @@ def test_other_links_stay(script):
 def test_the_script_pins_every_package_readme(script):
     """The packages the Wheels workflow publishes are sverify, sverify-dbt
     and the engines of `publish-engines`; each one's `readme` is pinned.
-    An engine package no workflow publishes yet (Fabric, Snowflake) isn't."""
+    An engine package no workflow publishes yet (Fabric) isn't."""
     wheels = yaml.safe_load((ROOT / ".github/workflows/wheels.yml").read_text(encoding="utf-8"))
     engines = wheels["jobs"]["publish-engines"]["strategy"]["matrix"]["engine"]
     declared = set()
