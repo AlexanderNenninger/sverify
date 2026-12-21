@@ -18,6 +18,7 @@ engine gives for the SQL as the front-end reads it.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 import duckdb
@@ -104,18 +105,33 @@ class Engine:
         raise NotImplementedError
 
 
+def _limits() -> dict[str, str]:
+    """DuckDB's settings for the memory budget, as sverify's own connections
+    take it (`SVERIFY_MEMORY_LIMIT`, `--memory-limit`): the limit, and where
+    to spill past it where `SVERIFY_TEMP_DIRECTORY` says (#4270)."""
+    limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
+    if not limit:
+        return {}
+    spill = os.environ.get("SVERIFY_TEMP_DIRECTORY")
+    return {"memory_limit": limit, **({"temp_directory": spill} if spill else {})}
+
+
 class DuckDBEngine(Engine):
-    """DuckDB in process: a scratch database of empty tables."""
+    """DuckDB in process: a scratch database of empty tables, under the
+    memory budget. Running out of memory is the budget's error, never a
+    model DuckDB cannot read."""
 
     def __init__(self, plugin: ProfilePlugin):
         super().__init__(plugin)
-        self.con = duckdb.connect()
+        self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
 
     def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
         cols = ", ".join(f"{_q(c)} {t}" for c, t in types.items())
         try:
             self.con.execute(f"CREATE TABLE {_q(name)} ({cols})")
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             return f"{failure}: {first_line(e)}"
         return None
@@ -131,11 +147,17 @@ class DuckDBEngine(Engine):
             )
         # No extension loads, so no URL scheme (httpfs, S3) can be read.
         con = duckdb.connect(
-            config={"autoload_known_extensions": False, "autoinstall_known_extensions": False}
+            config={
+                "autoload_known_extensions": False,
+                "autoinstall_known_extensions": False,
+                **_limits(),
+            }
         )
         try:
             con.execute("SET file_search_path = ?", [str(root)])
             rows = con.execute(f"DESCRIBE SELECT * FROM {path}").fetchall()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             return None, (
                 f"{r.ref} is read from {path}, whose columns DuckDB cannot read: "
@@ -148,6 +170,8 @@ class DuckDBEngine(Engine):
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
         try:
             out = self.con.execute(f"DESCRIBE {sql}").fetchall()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             raise Unplannable(f"DuckDB cannot plan the compiled SQL: {first_line(e)}") from e
         return {row[0]: row[1] for row in out}
@@ -168,6 +192,8 @@ class DuckDBEngine(Engine):
         try:
             row = self.con.execute(f"SELECT typeof(CAST(NULL AS {t}))").fetchone()
             return str(row[0]) if row else t.upper()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error:
             return t.upper()
 

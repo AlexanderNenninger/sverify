@@ -137,3 +137,23 @@ def test_a_plan_with_a_black_box_needs_its_condition_end_to_end(sql, fact, bad, 
         report.run(con, "duckdb")
     put_table(con, "t", pa.table({"s": ["ab", good, None]}))
     report.run(con, "duckdb")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "facts"),
+    [
+        (r"[^\x00-\x7f]", ["ascii"]),
+        (r"[^\x00-\x7f]|\x0b", ["plain"]),
+        # A space inside the pattern is a character: these admit other texts.
+        (r"[^\x00-\x7f] ", []),
+        (r"[^\x00-\x7f]| \x0b", []),
+    ],
+)
+def test_a_space_inside_the_regex_is_not_squeezed_into_an_ascii_fact(pattern, facts):
+    """X10: the declared text fact is read from the pattern as written."""
+    from ibis import _
+
+    from sverify.contracts import _declared_text
+
+    got = _declared_text(["s"], [~_.s.re_search(pattern)])
+    assert got == ({"0": facts} if facts else {})

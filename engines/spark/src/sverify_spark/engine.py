@@ -22,6 +22,8 @@ import json
 import os
 import re
 import sys
+import threading
+import uuid
 import weakref
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
@@ -180,41 +182,84 @@ def arrow_type(t: pa.DataType) -> pa.DataType:
     return t
 
 
-#: The views sverify registered under its own names (`__sverify_<i>`, which
-#: `sverify.engine.run_plan` gives a plan's tables), per session: the Arrow
-#: table each holds. A run over the same table does not send it again.
-_VIEWS: weakref.WeakKeyDictionary[Any, dict[str, Any]] = weakref.WeakKeyDictionary()
+#: The views sverify keeps for Arrow tables, per session: the table's `id` to
+#: its view's name and a weak reference to it. A run over the same table does
+#: not send it again, no other table takes its view (#4492, Y8, Y9), and the
+#: view of a table that is gone is dropped by the next run.
+_VIEWS: weakref.WeakKeyDictionary[Any, dict[int, tuple[str, weakref.ref[pa.Table]]]] = (
+    weakref.WeakKeyDictionary()
+)
+_VIEWS_LOCK = threading.Lock()
+#: The views of runs whose frames are gone, per Spark Connect session, for
+#: the next run to drop (`_start`).
+_DEAD: weakref.WeakKeyDictionary[Any, list[str]] = weakref.WeakKeyDictionary()
+
+
+def _frame(table: Any, spark: SparkSession) -> Any:
+    """The `DataFrame` of a table a run reads: an Arrow table's columns go to
+    Spark as Arrow, cast to the types `spark_type` names, so NULL and NaN stay
+    apart, and no Python worker runs (a table of 100,000 rows takes a quarter
+    of the time it took as Python values); a `Scan` of local files is read by
+    the session itself (`sverify_spark.scan`); a state's files
+    (`PartsState`) are its own view."""
+    if isinstance(table, pa.Table):
+        return arrow_frame(table, spark)
+    from sverify.engines import Scan
+
+    if isinstance(table, Scan):
+        from sverify_spark.scan import spark_scan
+
+        return spark_scan(spark, table)
+    return table.view(spark)
 
 
 def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> None:
-    """Register each table as a temporary view of that name. A `Scan` of
-    local files is read by the session itself (`sverify_spark.scan`); the other
-    tables' columns go
-    to Spark as Arrow, cast to the types `spark_type` names, so NULL and NaN
-    stay apart, and no Python worker runs (a table of 100,000 rows takes a
-    quarter of the time it took as Python values). A view of sverify's own
-    names that holds the same Arrow table already is kept as it is."""
+    """Register each table as a temporary view of that name, replacing any
+    view of the same name (`_frame` says how each is read)."""
     spark = spark or session()
-    held = _VIEWS.setdefault(spark, {})
     for name, table in tables.items():
-        own = name.startswith("__sverify_")
-        if own and held.get(name) is table:
-            continue
-        if not isinstance(table, pa.Table):
-            from sverify.engines import Scan
-            from sverify_spark.scan import spark_scan
+        _frame(table, spark).createOrReplaceTempView(name)
 
-            if not isinstance(table, Scan):  # a state's files (`PartsState`)
-                table.view(spark).createOrReplaceTempView(name)
-                held.pop(name, None)  # the view no longer holds the Arrow table sent last
-                continue
-            spark_scan(spark, table).createOrReplaceTempView(name)
-            if own:
-                held[name] = table
-            continue
-        arrow_frame(table, spark).createOrReplaceTempView(name)
-        if own:
-            held[name] = table
+
+def _view_name(table: Any, spark: SparkSession) -> str:
+    """The name of a temporary view for `table`: the one the session keeps for
+    this Arrow table, whose rows never change, or one no other run uses."""
+    with _VIEWS_LOCK:
+        entry = _VIEWS.setdefault(spark, {}).get(id(table))
+    return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
+
+
+def _sweep(spark: SparkSession) -> None:
+    """Drop the views nothing reads any more: those of Arrow tables that are
+    gone, and those of runs whose frames are."""
+    with _VIEWS_LOCK:
+        held, dead = _VIEWS.setdefault(spark, {}), _DEAD.setdefault(spark, [])
+        for key, (name, ref) in list(held.items()):
+            if ref() is None:
+                spark.catalog.dropTempView(name)
+                del held[key]
+        while dead:
+            spark.catalog.dropTempView(dead.pop())
+
+
+def _register(view: str, table: Any, spark: SparkSession) -> bool:
+    """Register `table` as `view` (`_view_name`), unless the session holds it
+    already; whether the view is this run's own, to drop after it. Any table
+    but an Arrow one (a `Scan`'s files may change) gets a
+    view each run."""
+    if not isinstance(table, pa.Table):
+        put_tables({view: table}, spark)
+        return True
+    with _VIEWS_LOCK:
+        held = _VIEWS.setdefault(spark, {})
+        entry = held.get(id(table))
+        if entry and entry[0] == view:
+            return False
+        put_tables({view: table}, spark)
+        if entry:  # a run beside this one sent the table first
+            return True
+        held[id(table)] = (view, weakref.ref(table))
+    return False
 
 
 #: Arrow tables of more bytes than this reach Spark as rows its executors build,
@@ -316,11 +361,94 @@ def run_df(
     """`run`, but the result stays a Spark `DataFrame`: nothing is collected.
     A table is an Arrow table or a handle on files (`sverify_spark.store`)."""
     spark = spark or session()
+    check_session(spark)
+    return _start(
+        plan,
+        tables,
+        spark,
+        deterministic=deterministic,
+        finite=finite,
+        issue_free=issue_free,
+    )
+
+
+def _start(
+    plan: str | dict,
+    tables: Mapping[str, Any],
+    spark: SparkSession,
+    *,
+    deterministic: bool,
+    finite: Finite,
+    issue_free: bool,
+) -> Any:
+    """The plan's `DataFrame`, which keeps what its views held. The plan reads
+    each table through a view that only this run and runs of the same table
+    share: Spark's temporary views are the session's, and a view of a fixed
+    name would be replaced by a run beside it (#4492, Y8, Y9). Spark's views
+    take plain names, not the delta plans' `t$delta`."""
+    from sverify.engines.plan import read_tables, rename_tables
+
     check_time_type(plan, spark)
+    # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
+    parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
+    names = [n for n in read_tables(parsed) if n in tables]
+    _sweep(spark)
+    views = {name: _view_name(tables[name], spark) for name in names}
+    rename_tables(parsed, views)
     dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
-    sql = to_sql(plan, dialect, deterministic=deterministic, finite=finite)
-    put_tables(tables, spark)
-    return parse_sql(spark, sql)
+    sql = to_sql(parsed, dialect, deterministic=deterministic, finite=finite)
+    # Only a plan the writer takes has its tables sent.
+    fresh = [view for name, view in views.items() if _register(view, tables[name], spark)]
+    connect = type(spark).__module__.startswith("pyspark.sql.connect")
+    try:
+        df = parse_sql(spark, sql)
+    except BaseException:
+        for view in fresh:
+            spark.catalog.dropTempView(view)
+        raise
+    if not connect:
+        # Spark has analysed the statement, so the views it alone uses can go.
+        for view in fresh:
+            spark.catalog.dropTempView(view)
+        return df
+    # A Spark Connect frame resolves its views when it runs: they, and the
+    # Arrow tables they were made from, live as long as its plan, which every
+    # frame derived from it holds. The finalizer only queues the names: no
+    # call to the server from the garbage collector.
+    df._plan._sverify_tables = [tables[name] for name in views]
+    with _VIEWS_LOCK:
+        dead = _DEAD.setdefault(spark, [])
+    weakref.finalize(df._plan, dead.extend, fresh)
+    return df
+
+
+def check_session(spark: Any) -> None:
+    """Refuse a run on a session whose settings the written SQL assumes
+    otherwise (`SETTINGS`, the ones every plan relies on): `run` and `run_df`
+    take any session, where a report's run checked only its own (#4492, Y10).
+
+    Raises:
+        EngineSettingsError: A setting differs; the message says how to restore it.
+    """
+    from sverify.errors import EngineSettingsError
+    from sverify_spark import SETTINGS, _read_settings, _restore
+
+    # The settings every plan relies on (`Setting.options` empty).
+    needed = [s for s in SETTINGS if s.action == "refuse" and not s.options]
+    found = _read_settings([s.name for s in needed], spark)
+    off = []
+    for s in needed:
+        value = found.get(s.name)
+        if value is None or str(value).strip().lower() in [str(e).lower() for e in s.expected]:
+            continue
+        want = " or ".join(repr(e) for e in s.expected)
+        off.append(
+            f"spark's {s.name} is {value!r}, and the facts of "
+            f'semantics="spark" hold under {want}: it changes {s.affects}: '
+            f"restore it with `{_restore(s)}`"
+        )
+    if off:
+        raise EngineSettingsError("; ".join(off))
 
 
 #: The setting a plan with a time of day needs (spark-time-type, F287).

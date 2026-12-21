@@ -497,13 +497,17 @@ class Issue:
     "domain error", "SUM overflow" (a `SUM` leaving its type: 64 bits for
     integers, the result's precision for decimals), "overflow to infinity"
     (an operation on finite doubles, or their `SUM` or `AVG`, giving
-    `±∞`), or "source_threshold" (a decision on DuckDB's `AVG` of integers,
-    which DuckDB may take the other way, #1735)."""
+    `±∞`), "non-ASCII text" or "invalid regular expression" (an operation on
+    text the reference does not evaluate), "source_threshold" (a decision on
+    DuckDB's `AVG` of integers, which DuckDB may take the other way, #1735),
+    or "a NULL result" (a postcondition that may be NULL, which a `needs`
+    condition rules out; not an error)."""
     expr: str
     """The operation, in Lean's notation (`$i` is the operation's i-th input
     column)."""
     error: bool
-    """True if a proof must rule it out. Every issue is one; a "SUM overflow"
+    """True if a proof must rule it out. Every issue in `Report.issues` is
+    one; "a NULL result" is not. A "SUM overflow"
     or an "overflow to infinity" is also checked on the data before the job
     runs, by a plan whose result is the verdict (`Report._check_assumed`),
     and the transformation's SQL raises too where an engine evaluates it."""
@@ -2216,7 +2220,13 @@ class Report:
             )
         else:
             try:
-                chosen = routes.choose(self, target, route, reproducible=reproducible)
+                chosen = routes.choose(
+                    self,
+                    target,
+                    route,
+                    reproducible=reproducible,
+                    version=routes.run_version(target),
+                )
             except routes.EngineVersionError as err:
                 if not unverified:
                     raise
@@ -2806,6 +2816,8 @@ class Report:
         ready to pass to `verify` or to paste into a contract."""
         out: dict[str, list[Condition]] = {}
         for t, cs in self._conditions.items():
+            if t == _context.CONTEXT:
+                continue  # no contract names the context (keyed by the parameter)
             # The clock's range is verify's own, never the caller's (ruling 448).
             out[t] = [c for c in cs if not isinstance(c, (Inferred, _context.ClockRange))]
         # The bounds a hint names, which a proof confirmed (`_confirm_hints`).
@@ -2873,8 +2885,9 @@ class Report:
     @property
     def notes(self) -> list[str]:
         """What the report notes about the result as a whole, as `str(report)`
-        prints them after "note: ": that rows may tie in an `ORDER BY`
-        (`deterministic` is False, `ties` says which keys would help), that
+        prints them in its "Notes:" block and `details()` after "note: ":
+        that rows may tie in an `ORDER BY` (`deterministic` is False, `ties`
+        says which keys would help), that
         the proof holds for the `params` given only, and where the portable semantics
         reads the SQL differently from DuckDB (`dialect_differences`)."""
         out = [] if self.deterministic else [self._ties_hint()]
@@ -2921,9 +2934,9 @@ class Report:
             reproducible: What a rerun must reproduce, as `run` takes it.
 
         Returns:
-            The `Route`: its `kind`, `cls` (`"exact"`, `"observed"`, `"shim"`
-            or `"refused"`), `observation` and `reason`. A plan that is not
-            proved is refused, with `reason` saying so.
+            The `Route`: its `taken` (the route, None for a refusal), `cls`
+            (`"exact"`, `"observed"`, `"shim"` or `"refused"`), `lenses` and
+            `why`. A plan that is not proved is refused, with `why` saying so.
 
         Raises:
             EngineVersionError: The engine's version is outside its
@@ -3348,7 +3361,7 @@ class UnverifiedRunError(VerificationError, RouteError):
 
     Attributes:
         report: The `Report` that is not proved.
-        route: The refused `Route`, whose `reason` says what was not proved.
+        route: The refused `Route`, whose `why` says what was not proved.
     """
 
     code = "unverified_run"

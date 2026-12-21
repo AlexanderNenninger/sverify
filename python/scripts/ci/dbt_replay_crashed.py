@@ -18,7 +18,7 @@ from collections.abc import Iterable
 TRACEBACK = "Traceback (most recent call last)"
 IGNORED = "Exception ignored"  # "… in", and newer CPython's "… while …"
 #: A proved test whose record the run lost: `name: proved/pass -> None/None`.
-LOST = re.compile(r": proved/\S* -> None/None$")
+LOST = re.compile(r": proved/.+ -> None/None$")
 
 
 def crashed(lines: Iterable[str]) -> bool:

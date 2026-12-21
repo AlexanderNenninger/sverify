@@ -5,6 +5,9 @@ A toolkit for engine packages, documented and outside the 1.x promise
 returns, `Lifted`, is `sverify.profiles.Lifted`, part of the plugin interface.
 Users reach the lift through `sv.sql(query, dialect="duckdb", semantics=...)`.
 
+    import ibis
+    from sverify_duckdb.sql import lift_duckdb
+
     plan = lift_duckdb("SELECT region, sum(amount) AS total FROM orders GROUP BY region",
                        {"orders": ibis.schema({"region": "string", "amount": "float64"})},
                        semantics="duckdb")
@@ -23,8 +26,8 @@ end passes to `lift` (DuckDB's is `sverify_duckdb.sql.DUCKDB_SQL`; #866): the
 lift reads every dialect fact from it and from its profiles, never a dialect's
 name. DuckDB's text reads the
 same in both modes (`engines/duckdb/facts/`, F1–F3): `/` divides as doubles,
-`//` divides integers, NULLs sort last, an integer literal has the narrowest
-type that holds it, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
+`//` divides integers, NULLs sort last, an integer literal is an `INTEGER`, or a
+`BIGINT` where it does not fit, `1.5` is a `DECIMAL(2, 1)`. The **semantics** (`Profile`) is
 what the functions then do where DuckDB and the portable semantics (#185, #209) differ:
 
 * `semantics="duckdb"` (`DUCKDB`): DuckDB's own, wherever the portable semantics gives a
@@ -77,7 +80,8 @@ from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_o
 # expression, `fn` a call, `literal` a constant, `RULES` the rule of each
 # SQLGlot node type, `IS_PREDICATES` the `IS` predicates, `read_once` a
 # rule's operands read once, `transform_up` a rewrite of each node after its
-# children, and `SqlUnsupported` a refusal with its hint.
+# children, `input_names` the column names a select's sources declare, and
+# `SqlUnsupported` a refusal with its hint.
 __all__ = [
     "DUCKDB",
     "IS_PREDICATES",
@@ -90,6 +94,7 @@ __all__ = [
     "SqlUnsupported",
     "Surface",
     "fn",
+    "input_names",
     "lift",
     "literal",
     "parse",
@@ -111,4 +116,5 @@ for _area in AREAS:
 # options of exact arithmetic and an elementary function as the generated
 # table lifts it.
 from sverify.sql_lift.core import _number, generated_elementary, modulus  # noqa: E402, F401
+from sverify.sql_lift.relations import input_names  # noqa: E402, F401
 from sverify.sql_lift.toolkit import _option, _overflow  # noqa: E402, F401
