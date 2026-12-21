@@ -106,6 +106,13 @@ QUERIES = [
     "SELECT customer, amount FROM orders QUALIFY count(*) OVER (PARTITION BY customer) = 1"
     " ORDER BY ALL",
     "FROM orders QUALIFY row_number() OVER (ORDER BY amount DESC NULLS LAST) <= 1 ORDER BY ALL",
+    # #4351 L11: a QUALIFY name that only an output column has reads that column.
+    "SELECT -id AS k FROM orders QUALIFY row_number() OVER (ORDER BY k) = 1",
+    "SELECT -id AS k FROM orders QUALIFY row_number() OVER (ORDER BY amount) <= 3 AND k < -1",
+    "SELECT o.id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id DESC) = 1",
+    "SELECT i, lag(i, 1) OVER (ORDER BY i) AS i1 FROM range(6) t(i) QUALIFY i1 <> i - 1",
+    "SELECT x, row_number() OVER (PARTITION BY x ORDER BY y) AS n"
+    " FROM (VALUES (1, 10), (2, 20), (2, 5)) t(x, y) QUALIFY n = 1",
     # #4329: a qualified name reads the input, not the CTE of its name.
     "WITH orders AS (SELECT 1 AS id) SELECT id FROM main.orders",
     "TABLE customers EXCEPT ALL SELECT name, region FROM customers WHERE region = 'eu'",
@@ -476,6 +483,25 @@ def test_sorts_put_nulls_last_unless_told():
         (
             "SELECT id FROM orders QUALIFY row_number() OVER (ORDER BY id) > 1 ORDER BY amount + 1",
             "with QUALIFY: order by an output column",
+        ),
+        # #4351 L11: DuckDB reads a QUALIFY name as the input column first.
+        (
+            "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
+            "QUALIFY reads id",
+        ),
+        (
+            "SELECT -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY amount) <= 3"
+            " AND id > 1",
+            "QUALIFY reads id",
+        ),
+        (
+            "SELECT amount AS id, id AS amount FROM orders"
+            " QUALIFY row_number() OVER (ORDER BY amount) = 1",
+            "QUALIFY reads amount",
         ),
     ],
 )
