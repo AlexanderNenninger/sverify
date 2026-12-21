@@ -76,14 +76,14 @@
    "line": 324,
    "query": "b338202e94af1e5c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_bigint",
    "issue": 3499
   },
   {
    "line": 343,
    "query": "65f4e769853a7e5b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_bigint",
    "issue": 3499
   },
   {
@@ -165,14 +165,14 @@
    "line": 569,
    "query": "b7ec6372aa445632",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_quantile_bigint",
    "issue": 3499
   },
   {
    "line": 577,
    "query": "90f555a9782bbdb4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_rank_float",
    "issue": 3499
   },
   {
@@ -233,7 +233,7 @@
    "line": 666,
    "query": "e49067ec4ae70b49",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_bigint",
    "issue": 3499
   },
   {
@@ -282,7 +282,7 @@
    "line": 825,
    "query": "5642b58d3d5a7350",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_agg_float",
    "issue": 3499
   },
   {
@@ -307,7 +307,7 @@
    "line": 933,
    "query": "bfe7d168c5e7c93a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_agg_double",
    "issue": 3499
   },
   {
@@ -356,7 +356,7 @@
    "line": 1110,
    "query": "aae86be0a086d79c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_quantile_bigint",
    "issue": 3499
   },
   {
@@ -429,21 +429,21 @@
    "line": 1376,
    "query": "c61539248e916999",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_merge_agg_bigint",
    "issue": 3499
   },
   {
    "line": 1394,
    "query": "e892fc63a6676746",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_merge_agg_float",
    "issue": 3499
   },
   {
    "line": 1412,
    "query": "2199571197dd8a87",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_merge_agg_double",
    "issue": 3499
   },
   {
@@ -474,42 +474,42 @@
    "line": 1542,
    "query": "41a67e8e18ce01cd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_bigint",
    "issue": 3499
   },
   {
    "line": 1557,
    "query": "59e15e0f4df162f0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_float",
    "issue": 3499
   },
   {
    "line": 1572,
    "query": "0933abb605c2a32b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_double",
    "issue": 3499
   },
   {
    "line": 1587,
    "query": "65a43a292b3b5d67",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_bigint",
    "issue": 3499
   },
   {
    "line": 1613,
    "query": "ada3560336894ad6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_float",
    "issue": 3499
   },
   {
    "line": 1639,
    "query": "12073e1221d4f5e0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function kll_sketch_get_n_double",
    "issue": 3499
   },
   {

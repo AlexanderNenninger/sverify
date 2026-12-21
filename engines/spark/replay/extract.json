@@ -628,7 +628,7 @@
    "line": 918,
    "query": "0ed7ccea50108de6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -649,7 +649,7 @@
    "line": 942,
    "query": "d314a60d292a62f9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -663,7 +663,7 @@
    "line": 958,
    "query": "cb8923843c383e85",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -677,14 +677,14 @@
    "line": 989,
    "query": "ffeb8a499170c66a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
    "line": 1012,
    "query": "e6598600d0faa7d4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -698,7 +698,7 @@
    "line": 1043,
    "query": "46784b711286e46e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -719,7 +719,7 @@
    "line": 1067,
    "query": "3337f822957dbbb2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -740,7 +740,7 @@
    "line": 1091,
    "query": "b79e11d55637abcf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -761,7 +761,7 @@
    "line": 1115,
    "query": "34ce2faad1c4909d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -775,7 +775,7 @@
    "line": 1131,
    "query": "757c180fb24ec210",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -789,7 +789,7 @@
    "line": 1162,
    "query": "f015ec83bddc0d28",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function date_part",
    "issue": 3499
   },
   {
@@ -802,7 +802,7 @@
    "line": 1193,
    "query": "20916a784715be17",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function datepart",
    "issue": 3499
   }
  ]

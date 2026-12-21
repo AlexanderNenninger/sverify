@@ -1,2 +1,11 @@
-error: subtract: overflow SATURATE is only modelled for integers
-[exit 1]
+Emit [10, 11, 12, 9]
+  Project +[$3, SATURATE64(($7 - 1)), SATURATE64(($3 - $8))]
+    Window +[ROW_NUMBER(), LAG($3, 1, NULL), ROW_NUMBER()] PARTITION BY [$4] ORDER BY [$3]
+      Read events
+tables: events(7)
+arity: 4
+well-formed: yes
+incremental: no
+roundtrip: ok
+rows (0):
+[exit 0]
