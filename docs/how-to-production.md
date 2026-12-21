@@ -103,8 +103,10 @@ pinned version (DuckDB 2.0.0, Polars 2.2.0). Before a routed run, sverify
 reads the settings the plan runs under and compares them:
 
 - DuckDB: a change to one of these settings refuses the run with the
-  setting named (`sverify.errors.EngineSettingsError`), since a choice the
-  route relies on depends on each: `default_null_order`, `default_order`,
+  setting named (`sverify.errors.EngineSettingsError`) where the plan
+  relies on a choice that depends on it, and otherwise only warns
+  (`EngineSettingsWarning`, "this plan does not rely on it"). The
+  settings are `default_null_order`, `default_order`,
   `integer_division`, `error_on_division_by_zero`,
   `ieee_floating_point_ops`, `default_collation`,
   `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` and
@@ -186,13 +188,15 @@ transforms without a conftest. Your tests can use these:
   checks the preconditions and postconditions on them, and diffs the output
   against the expected rows.
 - `assert_engines_agree(node, data)` runs the node on every installed
-  engine and diffs their results.
+  engine that runs in your process (DuckDB and Polars, not Spark) and
+  diffs their results.
 - `cases(node)` is a Hypothesis strategy of inputs that meet the
   preconditions. It checks them on an engine, so it needs
   `pip install 'sverify[testing]'` beside an engine's extra, such as
   `sverify[testing,duckdb]`.
 - The fixture `sv_source(rows, schema, name=...)` is an in-memory source.
-- The fixture `sv_engine` runs a test once per installed engine
+- The fixture `sv_engine` runs a test once per installed engine that runs
+  in your process, as `assert_engines_agree` does
   (`--sv-engines=duckdb,polars` picks them).
 
 [`python/tests/test_plugin_example.py`](../python/tests/test_plugin_example.py)
