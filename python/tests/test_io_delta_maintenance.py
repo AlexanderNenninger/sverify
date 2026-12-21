@@ -154,6 +154,30 @@ def test_compact_every_compacts_with_the_contract(tmp_path, engine):
     assert rows(again) == recomputed(doubled(paid(src)), src)
 
 
+def written(tmp_path) -> int | None:
+    """The write count the sink's record keeps (`Contract.writes`)."""
+    contract = DeltaSource(str(tmp_path / "big")).contract()
+    return None if contract is None else contract.writes
+
+
+def test_the_write_count_outlives_the_process(tmp_path):
+    """#4323 K43: a job that writes once a day, each run a new process, still
+    compacts every `compact_every` writes: the count is in the record."""
+    src, first = job(tmp_path, compact_every=2)
+    first.refresh()
+    assert "OPTIMIZE" not in ops(str(tmp_path / "big"))
+    assert written(tmp_path) == 1
+    grow(src, 1)
+    _, second = job(tmp_path, src, compact_every=2)  # a new process
+    second.refresh()
+    assert ops(str(tmp_path / "big")).count("OPTIMIZE") == 1
+    grow(src, 1)
+    _, third = job(tmp_path, src, compact_every=2)
+    third.refresh()
+    assert ops(str(tmp_path / "big")).count("OPTIMIZE") == 1  # counting starts over
+    assert written(tmp_path) == 1
+
+
 def test_a_node_reading_the_sink_reads_past_a_compaction(tmp_path):
     src, stored = job(tmp_path, compact_every=1)
     reader = ids(stored)
