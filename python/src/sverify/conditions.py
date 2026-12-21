@@ -428,6 +428,19 @@ def threshold(
     return Threshold(cond, passes, fails)
 
 
+def _value_kind(t: Any) -> Any:
+    """The kind of value a column of type `t` holds in the model
+    (`Value`): every integer width is one, a decimal one per scale. A
+    reference is value equality, so it holds only within one kind (#4475)."""
+    if t.is_integer():
+        return "int"
+    if t.is_decimal():
+        return ("decimal", t.scale)
+    if t.is_timestamp():
+        return "timestamp"
+    return t.copy(nullable=True)
+
+
 @dataclass(frozen=True)
 class References(TableCondition):
     """A foreign key: every row whose `cols` are all non-NULL has a row of
@@ -479,17 +492,17 @@ class References(TableCondition):
     def check_types(self, t: str, schemas: Mapping[str, Any]) -> None:
         """Refuse a pair of columns that do not compare, on which the data
         check's join would fail."""
-        import ibis.expr.datatypes as dt
 
         if t not in schemas or self.table not in schemas:
             return
         for c, o in zip(self.cols, self.others, strict=True):
             a = schemas[t][c] if c in schemas[t].names else None
             b = schemas[self.table][o] if o in schemas[self.table].names else None
-            if a is not None and b is not None and not (dt.castable(a, b) or dt.castable(b, a)):
+            if a is not None and b is not None and _value_kind(a) != _value_kind(b):
                 raise TypeError(
-                    f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
-                    "which do not compare"
+                    f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}; "
+                    "a reference holds between values of one kind (integers, or decimals "
+                    "of one scale, …): cast one column to the other's type first"
                 )
 
     def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
@@ -835,21 +848,37 @@ class NonOverlapping(TableCondition):
         by = f", by=[{', '.join(self.by)}]" if self.by else ""
         return f"non_overlapping({self.lo}, {self.hi}{by})"
 
-    def violations(self, table: ir.Table) -> int:
-        """How many rows break it: one query over the ranges ordered by start,
-        NULLs last, in each group (`by`, NULLs equal). A row is flagged when its
-        start is NULL, its end is before its start, or it has a next row and its
-        end is NULL or after that row's start. Zero flagged rows is exactly the
-        condition: sorted so, each end is at or before the next start, and each
-        start is at or before its end."""
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+        """The rows that break it, with no window (the producer writes none,
+        #60): a row whose start is NULL or whose end is before its start, and
+        a row whose range overlaps another row's in its group (`by`, NULLs
+        equal). The ranges are joined as distinct values, each with its
+        number of rows `m`: a row's partners are the rows of every range it
+        overlaps, itself among them where its range is not empty, so it
+        overlaps another row exactly where its partners outnumber that."""
         lo, hi = table[self.lo], table[self.hi]
-        w = ibis.window(
-            group_by=[table[c] for c in self.by],
-            order_by=[lo.asc(nulls_first=False), hi.asc(nulls_first=False)],
+        bad = table.filter(lo.isnull() | (hi < lo))
+        cols = [*self.by, self.lo, self.hi]
+        ranges = table.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
+        a = ranges.group_by(cols).aggregate(__sverify_m=ibis._.count())
+        other = {f"__sverify_b{i}": c for i, c in enumerate([*cols, "__sverify_m"])}
+        b = a.rename(other)
+        b_lo, b_hi, b_m = (b[f"__sverify_b{len(self.by) + i}"] for i in range(3))
+        apart = (a[self.hi].notnull() & (a[self.hi] <= b_lo)) | (
+            b_hi.notnull() & (b_hi <= a[self.lo])
         )
-        next_lo = lo.lead().over(w)
-        flagged = lo.isnull() | (hi < lo) | (next_lo.notnull() & (hi.isnull() | (hi > next_lo)))
-        return _count(table.filter(flagged).count())
+        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)] + [~apart]
+        partners = a.join(b, on).group_by([*cols, "__sverify_m"]).aggregate(__sverify_p=b_m.sum())
+        itself = (partners[self.hi].isnull() | (partners[self.hi] > partners[self.lo])).cast(
+            "int64"
+        )
+        overlapping = partners.filter(partners["__sverify_p"] > itself)
+        counts = ibis.union(
+            bad.aggregate(v=bad.count().cast("int64")),
+            overlapping.aggregate(v=overlapping["__sverify_m"].sum().cast("int64")),
+            distinct=False,
+        )
+        return counts.aggregate(v=counts.v.sum())
 
     def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         def before(a: dict, b: dict) -> bool:
