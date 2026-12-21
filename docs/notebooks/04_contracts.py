@@ -1112,7 +1112,10 @@ def _(mo):
 
     > `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`
 
-    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`.
+    is theorem `Triple.compose` in `analysis/Sverify/Analysis/Compose.lean`,
+    over one evaluation of each step. `verified_after_allowed` states the
+    rule over every result the reference allows, for a link the checker
+    decides; sverify doesn't ask the checker for that link yet (#4641).
 
     ### When the link breaks
 

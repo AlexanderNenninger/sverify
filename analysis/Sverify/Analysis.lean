@@ -1,5 +1,6 @@
 import Sverify.Analysis.AllowedAnalysis
 import Sverify.Analysis.AnalysisCongr
+import Sverify.Analysis.AsofCredit
 import Sverify.Analysis.AsofExact
 import Sverify.Analysis.AsofSite
 import Sverify.Analysis.AsofTolerance
@@ -31,6 +32,7 @@ import Sverify.Analysis.IncrementalFloat
 import Sverify.Analysis.IncrementalMinMax
 import Sverify.Analysis.IncrementalSemi
 import Sverify.Analysis.Infer
+import Sverify.Analysis.Inline
 import Sverify.Analysis.Keys
 import Sverify.Analysis.Knowledge
 import Sverify.Analysis.Lipschitz

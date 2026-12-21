@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import re
 from pathlib import Path
 
 SRC = Path(__file__).parent.parent / "src" / "sverify_dbt"
@@ -21,7 +22,11 @@ PUBLIC = (
 )
 #: What it still takes from outside the public API. It takes none; a name
 #: added here needs an entry in API-NOTES.md.
-PRIVATE: set[tuple[str, str]] = set()
+PRIVATE: set[tuple[str, str]] = {
+    # The check action's SARIF merge (distribution/github-action/action.yml, Q77).
+    ("sverify.cli._formats", "merge_sarif"),
+}
+ACTION = Path(__file__).parents[2] / "distribution" / "github-action" / "action.yml"
 
 
 def _used() -> set[tuple[str, str]]:
@@ -39,6 +44,10 @@ def _used() -> set[tuple[str, str]]:
                 and node.value.id == "sv"
             ):
                 out.add(("sverify", node.attr))
+    # The action's Python takes names from sverify too (Q77).
+    if ACTION.is_file():
+        for m in re.finditer(r"^\s*from (sverify[\w.]*) import (\w+)", ACTION.read_text(), re.M):
+            out.add((m.group(1), m.group(2)))
     return out
 
 

@@ -4,6 +4,7 @@ gate's rule, the comparison with stored ledgers and the summary table."""
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,27 @@ def test_every_replay_lists_its_outcomes_in_one_order() -> None:
     ],
 )
 def test_the_gate_fails_on_a_new_disagreement_or_a_lost_agreement(
+    was: str | None, now: str, fails: bool
+) -> None:
+    assert rl.fails(was, now) is fails
+
+
+@pytest.mark.parametrize(
+    ("was", "now", "fails"),
+    [
+        (rl.ENGINE_REFUSED, "refused", True),
+        (rl.ENGINE_REFUSED, "skipped", True),
+        (rl.ENGINE_REFUSED, rl.GONE, True),
+        (rl.ENGINE_REFUSED, "disagree", True),
+        (rl.ENGINE_REFUSED, rl.ENGINE_REFUSED, False),
+        (rl.ENGINE_REFUSED, "agree", False),
+        ("agree", rl.ENGINE_REFUSED, True),
+        ("agree", rl.GONE, True),
+        ("refused", rl.GONE, False),
+        (None, rl.ENGINE_REFUSED, False),
+    ],
+)
+def test_an_engine_refused_agreement_is_an_agreement_for_the_gate(
     was: str | None, now: str, fails: bool
 ) -> None:
     assert rl.fails(was, now) is fails
@@ -68,6 +90,29 @@ def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
     )
     assert failed == ["m::a: agree -> refused (x)", "m::c: None -> unattributed (r) [untriaged]"]
     assert notes == ["m::b: refused -> agree ()"]
+
+
+def test_changes_fail_on_a_stored_agreement_the_replay_lost(tmp_path: Path) -> None:
+    stored = {"results": {"a": {"outcome": "agree"}, "b": {"outcome": "refused"}}}
+    (tmp_path / "m.json").write_text(json.dumps(stored))
+    failed, notes = rl.changes(
+        {"m": {"results": {}}},
+        tmp_path,
+        entries=lambda led: led["results"],
+        name=lambda m, t: f"{m}::{t}",
+    )
+    assert failed == ["m::a: agree -> gone"]
+    assert notes == ["m::b: refused -> gone"]
+
+
+def test_a_pytest_run_that_does_not_exit_0_or_1_ends_the_replay(tmp_path: Path) -> None:
+    out = tmp_path / "out.jsonl"
+    out.write_text('{"test": "t"}\n')
+    ok = [sys.executable, "-c", "raise SystemExit(1)"]
+    assert rl.run_pytest([(ok, None)], tmp_path, {}, out) == [{"test": "t"}]
+    crash = [sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"]
+    with pytest.raises(SystemExit, match="partial"):
+        rl.run_pytest([(crash, None)], tmp_path, {}, out)
 
 
 def test_a_test_takes_its_worst_case() -> None:

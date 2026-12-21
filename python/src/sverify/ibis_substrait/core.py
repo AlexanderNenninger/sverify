@@ -19,7 +19,7 @@ from sverify.ibis_substrait._base import (
     Exprs,
     _common,
     _common_exact,
-    _decimal_args,
+    _compared_as_decimals,
     _unary,
     exact,
     register,
@@ -119,7 +119,7 @@ def _modulus(x: Exprs, op: Any) -> Json:
 
 def _compare(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
-        if _decimal_args(op.left, op.right):
+        if _compared_as_decimals(op.left, op.right):
             return call(name, [x.operand(op.left), x.operand(op.right)])
         t = _common(exact(op.left), exact(op.right))
         return call(name, [x(op.left, t), x(op.right, t)])
@@ -191,18 +191,45 @@ def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _clip(x: Exprs, op: Any) -> Json:
-    arg = x(op.arg, op.dtype)
+    """`LEAST` and `GREATEST` of the column and its bounds, in the column's
+    type: Ibis types the result so, and its SQL computes `LEAST(1.9, i)` in
+    the wider type (#4344). A bound of a wider type is refused, a decimal one
+    of a larger scale; a decimal of more integer digits is rescaled exactly."""
+    t = exact(op.arg)
+    for bound in (op.lower, op.upper):
+        if bound is not None and not _fits(exact(bound), t):
+            raise Unsupported(
+                f"clip() of a {t} column to a {exact(bound)} bound is not "
+                "supported; cast the column to the bound's type, or the bound to the column's",
+                construct="function clip",
+            )
+    arg = x(op.arg, t)
     if op.upper is not None:
-        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, op.dtype), arg]))
+        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, t), arg]))
     if op.lower is not None:
-        arg = if_then(
-            [(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, op.dtype), arg])
-        )
+        arg = if_then([(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, t), arg]))
     return arg
 
 
+def _fits(bound: Any, t: Any) -> bool:
+    """Whether `LEAST` of a `t` and a `bound` is a `t`, but for a decimal's
+    integer digits."""
+    if t.is_decimal() and bound.is_decimal():
+        return bound.scale <= t.scale
+    return same_type(_common(t, bound), t)
+
+
+def _nullif(x: Exprs, op: Any) -> Json:
+    """DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`: it
+    compares at the common type and returns `a` itself (#4343)."""
+    if same_type(exact(op.arg), exact(op.null_if_expr)):
+        return call("nullif", [x(op.arg), x(op.null_if_expr)])
+    same = x(ops.Equals(op.arg, op.null_if_expr))
+    return if_then([(same, literal(None, exact(op)))], x(op.arg))
+
+
 def _between(x: Exprs, op: Any) -> Json:
-    if _decimal_args(op.arg, op.lower_bound, op.upper_bound):
+    if _compared_as_decimals(op.arg, op.lower_bound, op.upper_bound):
         a, lo, hi = x.operand(op.arg), x.operand(op.lower_bound), x.operand(op.upper_bound)
     else:
         t = _common(exact(op.arg), exact(op.lower_bound), exact(op.upper_bound))
@@ -212,7 +239,7 @@ def _between(x: Exprs, op: Any) -> Json:
 
 def _in_values(x: Exprs, op: Any) -> Json:
     args = [op.value, *op.options]
-    t = _common_exact(args, _common(*(exact(a) for a in args)))
+    t = _common_exact(args, _common(*(exact(a) for a in args)), compared=True)
     lits = [o.value if isinstance(o, ops.Literal) else None for o in op.options]
     ints = lits if op.value.dtype.is_integer() else None
     return in_values(x(op.value, t), [x(o, t) for o in op.options], ints)
@@ -230,13 +257,15 @@ def _searched_case(x: Exprs, op: Any) -> Json:
 
 
 def _simple_case(x: Exprs, op: Any) -> Json:
-    args = [op.base, *op.cases]
-    t = _common_exact(args, _common(*(exact(a) for a in args)))
+    # DuckDB reads `CASE b WHEN c` as `b = c`, one comparison for each case:
+    # an integer against `9007199254740992.0` compares exactly (M16).
     r_t = exact(op)
-    ifs = [
-        (call("equal", [x(op.base, t), x(c, t)]), x(r, r_t))
-        for c, r in zip(op.cases, op.results, strict=True)
-    ]
+
+    def equal(c: Any) -> Json:
+        t = _common_exact([op.base, c], _common(exact(op.base), exact(c)), compared=True)
+        return call("equal", [x(op.base, t), x(c, t)])
+
+    ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))
 
 
@@ -255,7 +284,8 @@ def _log(x: Exprs, op: Any) -> Json:
     arg = x(op.arg, dt.float64)
     if op.base is None:
         return call("ln", [arg])
-    if isinstance(op.base, ops.Literal) and op.base.value in (2, 10):
+    # A float base, `2.0`, is `LN(x) / LN(2.0)` in Ibis's SQL (#4352, M47).
+    if isinstance(op.base, ops.Literal) and op.base.dtype.is_integer() and op.base.value in (2, 10):
         return call(f"log{op.base.value}", [arg])
     return call("logb", [arg, x(op.base, dt.float64)])
 
@@ -358,9 +388,7 @@ register(
         ops.Coalesce: _variadic("coalesce"),
         ops.Greatest: _variadic("greatest"),
         ops.Least: _variadic("least"),
-        ops.NullIf: lambda x, op: call(
-            "nullif", [x(op.arg, exact(op)), x(op.null_if_expr, exact(op))]
-        ),
+        ops.NullIf: _nullif,
         ops.Clip: _clip,
         ops.IsNan: _is_nan,
         # Elementary functions of doubles (an integer argument is converted) and
