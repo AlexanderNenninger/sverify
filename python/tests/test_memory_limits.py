@@ -4,6 +4,12 @@ refresh; the CLI exits 4 with code `memory` for both."""
 
 from __future__ import annotations
 
+import os
+import shutil
+import signal
+import subprocess
+import sys
+
 import pytest
 
 from sverify import _duckdb
@@ -19,6 +25,22 @@ def test_the_checkers_cap_is_a_memory_limit_error():
     assert (e.stage, e.limit, e.setting) == ("proof", "100 MB", "SVERIFY_CHECKER_MEMORY_MB")
     assert e.code == "memory_limit"
     assert _classify(e) == (ExitCode.BUDGET, "memory_limit")
+
+
+def test_the_counterexample_search_stops_at_the_checkers_cap(monkeypatch):
+    """#4502 Z34: a candidate whose evaluation takes the checker over its cap
+    ends the search with that error: it is not a candidate to skip."""
+    import ibis
+
+    from sverify import counterexample
+
+    def capped(_plan, _tables):
+        raise CheckerMemoryError("substrait-check used 5000 MB", 100)
+
+    monkeypatch.setattr(counterexample, "evaluate", capped)
+    transform = {"relations": [{"root": {"names": ["a"]}}]}
+    with pytest.raises(CheckerMemoryError):
+        counterexample.search({"t": ibis.schema({"a": "int64"})}, [], {}, transform, [0])
 
 
 def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
@@ -38,8 +60,8 @@ def test_duckdb_out_of_memory_becomes_a_memory_limit_error():
 
 FAKE_CHECKER = """\
 import sys, time
-if "--version" in sys.argv:
-    print("substrait-check protocol PROTOCOL")
+if "--serve" not in sys.argv:
+    print("substrait-check protocol PROTOCOL")  # asked for with --version
     sys.exit(0)
 sys.stdin.buffer.readline()
 grow = bytearray(400 << 20)
@@ -93,6 +115,49 @@ def test_the_cli_exits_4_on_the_checkers_memory_cap(tmp_path):
     assert "SVERIFY_CHECKER_MEMORY_MB" in error["message"]
 
 
+# Answers each request after as many seconds as it reads.
+SLOW_CHECKER = """\
+import sys, time
+while header := sys.stdin.buffer.readline():
+    time.sleep(float(sys.stdin.buffer.read(int(header.split()[-1]))))
+    sys.stdout.buffer.write(b"0 0 0\\n")
+    sys.stdout.buffer.flush()
+"""
+
+
+def test_a_memory_sample_does_not_outlive_its_request(monkeypatch, tmp_path):
+    """#4502 Z35: a sample over the cap, read while one request runs and
+    returned after its answer, does not stop the next request."""
+    import sys
+    import time
+
+    from sverify import _checker
+
+    fake = tmp_path / "substrait-check"
+    fake.write_text(f"#!{sys.executable}\n{SLOW_CHECKER}")
+    fake.chmod(0o755)
+    armed = []
+
+    def rss(_pid):
+        if not armed:
+            return 0
+        armed.clear()
+        time.sleep(0.8)
+        return 2 << 30
+
+    monkeypatch.setenv("SVERIFY_CHECKER_MEMORY_MB", "1024")
+    monkeypatch.setattr(_checker, "_RSS", rss)
+    monkeypatch.setattr(_checker, "_checked", lambda: (str(fake), None))
+    checker = _checker._Checker()
+    try:
+        assert checker.ask((), "0")[0] == 0  # the process is up
+        armed.append(True)
+        assert checker.ask((), "0.4")[0] == 0
+        assert checker.ask((), "1.2")[0] == 0
+    finally:
+        checker.close()
+
+
 def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
     """Without `SVERIFY_TEMP_DIRECTORY`, DuckDB spills to a directory this
     process made for itself, not to a name another user can create first (#3709)."""
@@ -109,5 +174,42 @@ def test_the_spill_directory_is_private_and_not_guessable(monkeypatch):
     assert stat.S_IMODE(os.stat(spill).st_mode) == 0o700
     assert _duckdb.limits()["temp_directory"] == spill  # one per process
     # A forked child inherits the exit handler and leaves this directory alone.
-    _duckdb._remove_spill(os.getpid() + 1, spill)
+    _duckdb.in_process(os.getpid() + 1, shutil.rmtree, spill)
     assert os.path.isdir(spill)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+def test_a_fork_while_a_thread_holds_a_cursor_does_not_block_the_child():
+    """#4502 Z13: the child of a fork taken while another thread is inside
+    `shared_cursor` runs its own query on that owner's cursor."""
+    code = """
+import os, sys, threading
+from sverify import _duckdb
+
+held, done = threading.Event(), threading.Event()
+
+def use():
+    with _duckdb.shared_cursor("x"):
+        held.set()
+        done.wait()
+
+thread = threading.Thread(target=use)
+thread.start()
+held.wait()
+pid = os.fork()
+if pid == 0:
+    with _duckdb.shared_cursor("x", sweep=True) as db:
+        assert db.execute("SELECT 1").fetchone() == (1,)
+    sys.exit(0)
+_, status = os.waitpid(pid, 0)
+done.set()
+thread.join()
+sys.exit(status != 0)
+"""
+    proc = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+    try:
+        assert proc.wait(timeout=30) == 0
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)  # the blocked child too
+            proc.wait()

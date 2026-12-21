@@ -31,6 +31,7 @@ import ibis.expr.datatypes as dt_types
 
 from sverify._lean_eval import lean_values, with_tables
 from sverify._plan_read import objects
+from sverify._unsupported import MemoryLimitError
 from sverify.plan_json import is_utc
 
 EPOCH = dt.datetime(1970, 1, 1)
@@ -217,6 +218,8 @@ class _Search:
     def counterexample(self, tables: dict[str, list[tuple]]) -> bool:
         try:
             return self.admissible(tables) and self.violated(tables)
+        except MemoryLimitError:
+            raise  # the checker was stopped: not about this candidate (#1074)
         except Exception:  # noqa: BLE001 - a value Lean or the reader can't handle: skip it
             return False
 
