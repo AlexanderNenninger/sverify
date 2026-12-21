@@ -149,7 +149,7 @@ def test_only_the_store_and_a_links_check_reach_discharge_without_the_checked_re
 
 
 THREE = [_.x >= 0, _.x < 100, _.x != 7]
-LABELS = ["x >= 0", "x < 100", "x != 7"]
+LABELS = ["(_.x >= 0)", "(_.x < 100)", "(_.x != 7)"]
 
 
 @pytest.mark.parametrize("k", range(3))
@@ -195,7 +195,7 @@ def _read_nothing(checks: list) -> None:
         (lambda c: c[0]["indices"].pop(), r"leaves out \[\d\]: no answer"),
         (lambda c: c[0]["indices"].__setitem__(0, 9), r"names \[9\], not a precondition of t"),
         (lambda c: c[0]["indices"].append(0), r"gave 3 column\(s\), not 4: no answer"),
-        (_read_nothing, r"x >= 0 raised on t: the check plan of t raised"),
+        (_read_nothing, r"\(_\.x >= 0\) raised on t: the check plan of t raised"),
     ],
     ids=["no-plan", "index-left-out", "foreign-index", "column-count", "plan-raises"],
 )
