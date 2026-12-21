@@ -1393,6 +1393,17 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
         ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
         ("SELECT a AS l, l + 1 AS m FROM t GROUP BY ALL", "reads another alias"),
         ("SELECT * FROM u AS w(x)", "names 1 of the table's 2 columns"),
+        # The golden file `order-by-and-having-on-top-of-aggregate-with-join`.
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING max(k) > 5 "
+            "ORDER BY max(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k + 1 HAVING 1 + min(k) > 5 "
+            "ORDER BY 1 + min(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
     ],
 )
 def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
@@ -1421,7 +1432,22 @@ def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
         # it before a later CTE or a lateral alias.
         "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
         "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
+        # Over a NATURAL JOIN: an output beside a HAVING, and any key without one.
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING count(v) > 5 ORDER BY s",
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k ORDER BY max(k)",
     ],
 )
 def test_text_spark_takes_beside_those_is_read(query: str) -> None:
     lift_spark(query, SCHEMAS)
+
+
+def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_spark_s():
+    """Spark reads `ORDER BY k` of a grouped `k` (the golden file's L14 row
+    agrees); the lift refuses `HAVING k` over the join's key for its own
+    reason, not as SQL Spark rejects."""
+    with pytest.raises(Unsupported) as e:
+        lift_spark(
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING k > 5 ORDER BY k",
+            SCHEMAS,
+        )
+    assert "NATURAL JOIN" not in str(e.value)
