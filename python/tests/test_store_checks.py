@@ -130,3 +130,33 @@ def test_each_view_checks_a_batch_by_its_own_request(monkeypatch):
     broken = r"1 inserted row\(s\) of orders violate \(_\.amount != 13\)"
     with pytest.raises(PreconditionError, match=broken):
         pipe.apply({"orders": Changes(inserts=table([(3, 13)]))})
+
+
+class _Plans:
+    """A `RowCheck` whose plans check `LOW` only, and pass where it holds."""
+
+    def __init__(self) -> None:
+        self.certified = 0
+
+    def covers(self, label: str) -> bool:
+        return label == LOW
+
+    def clean(self, rows: pa.Table) -> bool:
+        return all(a >= 0 for a in rows.column("amount").to_pylist())
+
+    def certify(self, kept, aside, conditions) -> None:
+        self.certified += 1
+
+
+@pytest.mark.parametrize("bad", [(2, 500), (2, -5)], ids=["plans-pass", "plans-fail"])
+def test_a_condition_no_plan_checks_is_split_as_proposed(bad):
+    """A store condition that no checked request plans (`HIGH` here) is split
+    on `row_failures`' word, as without the plans: where the plans pass, it is
+    the only one proposed and nothing is certified; where they fail, its
+    rows are set aside without a group to certify them in."""
+    check = _Plans()
+    rows = _quarantine.weighted(table([(1, 30), (3, 200), bad]), 1)
+    out = _quarantine.split_rows(sv.connect(), rows, [_.amount >= 0, _.amount < 100], check)
+    assert bag(_quarantine.rows_of(out.ok)) == Counter({(1, 30): 1})
+    assert len(out.bad) == 2
+    assert check.certified == (bad[1] < 0)

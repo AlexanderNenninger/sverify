@@ -278,6 +278,10 @@ class RowCheck(Protocol):
     (ruling 482, amendment P): they decide a split that `row_failures`
     proposes."""
 
+    def covers(self, label: str) -> bool:
+        """Whether a plan checks the row condition labelled `label`."""
+        ...
+
     def clean(self, rows: pa.Table) -> bool:
         """Whether every plan is TRUE on every row of `rows`."""
         ...
@@ -293,14 +297,21 @@ def split_rows(
 ) -> _Split:
     """The consolidated weighted table `rows` split by the row conditions.
 
-    With `check`, the checker's plans decide (ruling 482, amendment P, U5 to
-    U7): rows they pass in full are kept without a proposal; else
-    `row_failures` proposes the split and `check` certifies it."""
-    if check is not None and check.clean(rows_of(rows)):
-        return _Split(rows, rows.slice(0, 0), [], [])
-    fails = row_failures(con, rows_of(rows), row_conds)
+    With `check`, the checker's plans decide the conditions they check
+    (`check.covers`; ruling 482, amendment P, U5 to U7): where they pass on
+    every row, only the other conditions are proposed and nothing needs
+    certifying; else `row_failures` proposes the split over every condition
+    and `check` certifies it. A condition no plan checks is split on
+    `row_failures`' word, as without `check`."""
+    from sverify.conditions import label
+
+    clean = check is not None and check.clean(rows_of(rows))
+    if clean:
+        assert check is not None
+        row_conds = [c for c in row_conds if not check.covers(label(c))]
+    fails = row_failures(con, rows_of(rows), row_conds) if row_conds else []
     if not fails:
-        if check is not None:
+        if check is not None and not clean:
             check.certify(rows_of(rows), rows_of(rows).slice(0, 0), [])
         return _Split(rows, rows.slice(0, 0), [], [])
     failing = _call("unique", pa.concat_arrays([hit for _, hit in fails]))
@@ -318,7 +329,7 @@ def split_rows(
         bad_fails,
         [_row_reason(f) for f in bad_fails],
     )
-    if check is not None:
+    if check is not None and not clean:
         check.certify(rows_of(out.ok), rows_of(out.bad), bad_fails)
     return out
 

@@ -2342,10 +2342,20 @@ def _requests_of(
 
 def _stated(request: dict | None, name: str) -> set[str]:
     """The preconditions `request` states on the table it reads as `name`,
-    as `name: label`: its `requires` plans and the text facts it declares."""
+    as `name: label`: its `requires` plans and the text facts it declares
+    (both labelled with the table already, `contracts._labels`)."""
     labels = (request or {}).get("labels") or {}
-    text = (labels.get("text") or {}).get(name) or ()
-    return {*(labels.get("requires") or ()), *(f"{name}: {x}" for x in text)}
+    return {*(labels.get("requires") or ()), *((labels.get("text") or {}).get(name) or ())}
+
+
+def _planned(request: dict, name: str) -> list[str]:
+    """The preconditions `request` checks with a plan on the table it reads as
+    `name` (its `requires` labels), without the table's name."""
+    return [
+        x.removeprefix(f"{name}: ")
+        for x in request["labels"]["requires"]
+        if x.startswith(f"{name}: ")
+    ]
 
 
 @dataclass
@@ -2374,6 +2384,10 @@ class _RowCheck:
             except Exception as e:  # noqa: BLE001 - the engine's own error, named
                 raise self._no_answer(f"the check plan of {name} raised: {e}") from e
 
+    def covers(self, label: str) -> bool:
+        requests = self.pipeline.checks[self.t]
+        return any(label in _planned(request, name) for name, request in requests)
+
     def clean(self, rows: pa.Table) -> bool:
         if not rows.num_rows:
             return True
@@ -2393,19 +2407,17 @@ class _RowCheck:
         # Each row set aside, in the group of a request it is said to break,
         # breaks one of that request's preconditions (U5 (2)), as many rows
         # each as the proposal says (U7).
+        # A row set aside only for conditions no plan checks stands on
+        # `row_failures`' word, as the store's other conditions do.
         groups: dict[int, list[int]] = {}
         for j, labels in enumerate(conditions):
             stated = [
                 k
                 for k, (name, request) in enumerate(requests)
-                if any(f"{name}: {x}" in _stated(request, name) for x in labels)
+                if any(x in _planned(request, name) for x in labels)
             ]
-            if not stated:
-                raise self._no_answer(
-                    f"a row is set aside for {', '.join(labels)}, a precondition "
-                    "no checked request states"
-                )
-            groups.setdefault(stated[0], []).append(j)
+            if stated:
+                groups.setdefault(stated[0], []).append(j)
         for k, rows in groups.items():
             name, request = requests[k]
             holds = self._holds(name, request, aside.take(rows))
