@@ -982,7 +982,7 @@ def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
         f"exact run: covered end to end by {', '.join(theorems)}, on the reference's "
-        f"verdict, for a plan {engine}'s table changes nothing for; it trusts that {engine} "
+        f"verdict, for a plan whose result {engine}'s table cannot change; it trusts that {engine} "
         "runs the plan the checker writes, lowered (Engine.RunsWritten, docs/trusted-base.md)"
     )
 
