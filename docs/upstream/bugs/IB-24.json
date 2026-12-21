@@ -1,0 +1,34 @@
+{
+  "id": "IB-24",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "duplicate",
+  "status_note": "Covered by [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) (open, no fix yet), which reports it on BigQuery. The cause is in the shared rewrite, so DuckDB and every SQL backend have it; that is worth a comment there. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1, and Ibis main (faa3de85) has the same rewrite.",
+  "title": "`first` and `last` with `include_null=False` keep NULLs over a window",
+  "summary": "`x.last(include_null=False).over(w)` and `x.first(include_null=False).over(w)` give NULL where the frame's last (first) value is NULL, as with `include_null=True`. The SQL rewrite `first_to_firstvalue` (`ibis/backends/sql/rewrites.py`) turns the window's `First` or `Last` into `FirstValue(arg)` or `LastValue(arg)` and drops `include_null`, so the SQL has no `IGNORE NULLS`. Outside a window, the DuckDB compiler (`visit_First`, `visit_Last`) filters the NULLs out.",
+  "repro": "```python\nimport ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'i': [1, 2, 3], 'x': pa.array([10, None, None], pa.int64())}))\nexpr = t.select(t.i, v=t.x.last(include_null=False).over(ibis.cumulative_window(order_by=t.i)))\nibis.duckdb.connect().execute(expr.order_by('i'))['v'].tolist()  # [10.0, nan, nan]; expected [10, 10, 10]\nibis.to_sql(expr, dialect='duckdb')  # LAST_VALUE(\"t0\".\"x\") OVER (...), no IGNORE NULLS\n```",
+  "handling": "The frontend reads a window's `first` and `last` as Ibis's SQL computes them, keeping NULLs, whatever `include_null` says (D74: Ibis on DuckDB is the anchor, and the two agree). Outside a window it skips NULLs, as Ibis does.",
+  "found_by": "The SQL-lift lane, comparing a lifted `LAST_VALUE` with Ibis on DuckDB (2026-12-19)",
+  "issues": [
+    4352
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md"
+  ],
+  "upstream": [
+    "https://github.com/ibis-project/ibis/issues/11726"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "ibis main": "faa3de85",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above (test_ibis_d74_rows.py::test_first_and_last_over_a_window_keep_nulls); ibis/backends/sql/rewrites.py on main drops include_null in first_to_firstvalue. Issues searched for include_null, first_value and IGNORE NULLS."
+    }
+  ]
+}
