@@ -386,6 +386,11 @@ help = "The plain wheel's import check, under a budget: `poe release-check-wheel
 cmd = "python scripts/release/check_plain_wheel.py"
 cwd = "python"
 
+[tool.poe.groups.release.tasks.release-check-inventory]
+help = "Every file of a release's packages is in a directory: `poe release-check-inventory VERSION DIR core dbt duckdb polars spark snowflake`"
+cmd = "python scripts/release/check_inventory.py"
+cwd = "python"
+
 [tool.poe.groups.services]
 heading = "Services and homelab"
 

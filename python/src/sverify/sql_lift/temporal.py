@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt_
 import re
 from collections.abc import Callable
@@ -26,7 +27,14 @@ from sverify.plan_json import (
 )
 from sverify.sql_lift._base import _Lift
 from sverify.sql_lift.strings import _ANONYMOUS_STRINGS
-from sverify.sql_lift.surface import _KNOWN, CONSTANT_FIX, _shown, _sql
+from sverify.sql_lift.surface import (
+    _INTERVAL_UNITS,
+    _KNOWN,
+    CONSTANT_FIX,
+    _shown,
+    _sql,
+    interval_terms,
+)
 from sverify.sql_lift.toolkit import ANONYMOUS, Column, E, Sub, _overflow, fn, register
 
 
@@ -85,9 +93,9 @@ def _time(e: E, issue: int | None) -> E:
 #: rest, `fromisoformat` reads some that DuckDB rejects (`2024-01-01x10:00`,
 #: `20240101`, an hour alone, a week date) (#4599).
 _DATE = r"\d{4}-\d{2}-\d{2}"
-_TIMESTAMP = (
-    _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?" + r"(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?"
-)
+#: An offset only after a time: DuckDB raises on `2024-01-01+05`, which
+#: `fromisoformat` reads as 05:00.
+_TIMESTAMP = _DATE + r"(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2}){0,2})?)?"
 
 
 def read_temporal(text: Any, t: Any, issue: int | None) -> Any:
@@ -181,21 +189,6 @@ def _date_trunc(
     return E(fn("date_trunc", [literal(name, dt.string), lf.to(a, ts).json], ts), ts)
 
 
-#: An interval unit as (months, microseconds) per unit.
-_INTERVAL_UNITS = {
-    "microsecond": (0, 1),
-    "millisecond": (0, 1_000),
-    "second": (0, 1_000_000),
-    "minute": (0, 60_000_000),
-    "hour": (0, 3_600_000_000),
-    "day": (0, 86_400_000_000),
-    "week": (0, 7 * 86_400_000_000),
-    "month": (1, 0),
-    "quarter": (3, 0),
-    "year": (12, 0),
-}
-
-
 def _at_time_zone(lf: _Lift, node: sge.AtTimeZone, sub: Sub, scope: list[Column]) -> E:
     """`x AT TIME ZONE 'UTC'` (D53): a timestamp as the instant at that wall clock in UTC,
     an instant as its UTC wall clock; the same microseconds. No other zone is read."""
@@ -237,23 +230,10 @@ def _interval(lf: _Lift, node: sge.Interval, sub: Sub, scope: list[Column]) -> E
         # `INTERVAL (n) DAY`, dbt's `dateadd` on DuckDB: n of the unit.
         one = _interval(lf, sge.Interval(this=sge.Literal.string("1"), unit=unit), sub, scope)
         return _count_times(lf, sub(value.unnest()), one)
-    text = value.this if isinstance(value, sge.Literal) else None
-    if isinstance(unit, sge.Var) and text is not None:
-        text = f"{text} {unit.name}"
-    # `INTERVAL '1 month 2 days'`: integers, each with a unit.
-    pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
-    rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
-    units = [u.removesuffix("s") for _, u in pairs]
-    if not pairs or rest or any(u not in _INTERVAL_UNITS for u in units):
-        raise SqlUnsupported(
-            f"{_shown(node)} is not supported yet; an interval is integers, each with a "
-            f"unit ({', '.join(_INTERVAL_UNITS)})",
-            construct="INTERVAL",
-        )
     parts = (0, 0)
-    for (n, _), u in zip(pairs, units, strict=True):
+    for n, u in interval_terms(node):
         months, micros = _INTERVAL_UNITS[u]
-        parts = (parts[0] + int(n) * months, parts[1] + int(n) * micros)
+        parts = (parts[0] + n * months, parts[1] + n * micros)
     return E(interval_json(*parts), dt.Interval(unit=IntervalUnit.MICROSECOND), parts)
 
 
@@ -297,8 +277,7 @@ def _add_months(d: dt_.date, months: int) -> dt_.date:
     """`d` plus `months`, clamped to the month's last day, as DuckDB adds
     (`DATE '2024-01-31' + INTERVAL 1 MONTH` is February 29)."""
     y, m = divmod(d.year * 12 + d.month - 1 + months, 12)
-    last = (dt_.date(y + (m + 1) // 12, (m + 1) % 12 + 1, 1) - dt_.timedelta(days=1)).day
-    return dt_.date(y, m + 1, min(d.day, last))
+    return dt_.date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
 
 
 def _microseconds(*xs: E) -> None:
@@ -374,11 +353,17 @@ def _temporal_plus(name: str, a: E, b: E) -> E:
         if a.constant:
             if a.value is None:
                 return E(literal(None, ts), ts, None)
-            d = _add_months(a.value, months)
-            if micros % _DAY == 0:
-                d += dt_.timedelta(days=micros // _DAY)
-                return E(literal(d, dt.date), dt.date, d, midnight=True)
-            v = dt_.datetime.combine(d, dt_.time()) + dt_.timedelta(microseconds=micros)
+            try:
+                d = _add_months(a.value, months)
+                if micros % _DAY == 0:
+                    d += dt_.timedelta(days=micros // _DAY)
+                    return E(literal(d, dt.date), dt.date, d, midnight=True)
+                v = dt_.datetime.combine(d, dt_.time()) + dt_.timedelta(microseconds=micros)
+            except (ValueError, OverflowError) as e:  # #4351, L68
+                raise SqlUnsupported(
+                    "a date outside the years 1 to 9999 is not supported",
+                    construct="INTERVAL",
+                ) from e
             return E(literal(v, ts), ts, v)
         if micros % _DAY != 0:
             # A TIMESTAMP: the date's midnight plus the interval (#807).
@@ -432,7 +417,7 @@ def _date_part(lf: _Lift, part: str, a: E) -> E:
         raise SqlUnsupported(
             f"the date part {part} is not supported yet", construct="function date_part"
         )
-    if a.type.is_date() and not a.midnight and p in _TIME_PARTS:
+    if a.type.is_date() and p in _TIME_PARTS:
         raise SqlUnsupported(f"the {p} of a DATE is not supported", construct="function date_part")
     if not (a.type.is_date() or a.type.is_timestamp() or a.type.is_null()):
         raise SqlUnsupported(
@@ -442,8 +427,6 @@ def _date_part(lf: _Lift, part: str, a: E) -> E:
         raise SqlUnsupported(
             "timestamps with a time zone are not supported", construct="TIMESTAMP WITH TIME ZONE"
         )
-    if a.type.is_date() and p in _TIME_PARTS:
-        return E(literal(0, dt.int64), dt.int64, 0)  # a DATE at midnight
     return E(fn("date_part", [literal(p, dt.string), a.json], dt.int64), dt.int64)
 
 
@@ -742,12 +725,14 @@ def _time_bucket(lf: _Lift, node: sge.DateBin, sub: Sub, scope: list[Column]) ->
     o = None
     if (o_node := node.args.get("unit")) is not None:
         o = sub(o_node)
-        if not (
-            o.constant and (_origin_micros(o) is not None or o.type.is_interval() and not months)
-        ):
+        # An offset of months shifts by a calendar, not a width's multiple:
+        # DuckDB buckets `ts - offset` and adds it back (#4351, L28).
+        fixed_offset = o.constant and o.type.is_interval() and not months and not o.value[0]
+        if not (o.constant and (_origin_micros(o) is not None or fixed_offset)):
             raise SqlUnsupported(
                 f"{_shown(node)}: time_bucket needs a constant origin",
-                hint="give a constant timestamp or date as the origin, or leave it out",
+                hint="give a constant timestamp or date as the origin, or an offset of days "
+                "or less, or leave it out",
                 construct="function time_bucket",
             )
     if months:
@@ -770,16 +755,20 @@ def _time_bucket(lf: _Lift, node: sge.DateBin, sub: Sub, scope: list[Column]) ->
 def _month_bucket(lf: _Lift, months: int, ts: E, origin: E | None) -> E:
     """The first of the month, `months` wide, counted from the origin's month: with the month
     count `t` since year 0 and the origin's `c`, `c + ⌊(t - c) / months⌋ · months`. A year
-    outside 1 to 9999 raises, where DuckDB goes below year 1."""
+    outside 1 to 9999 raises, where DuckDB goes below year 1. Each step is a column of its
+    own where the SELECT list binds one (`_Lift.share`): `make_date_json` names the year and
+    month many times."""
     c = 2000 * 12
     if origin is not None:
         c = _origin_date(origin).year * 12 + _origin_date(origin).month - 1
     d = _day(lf, ts)
     t = call("add", [call("multiply", [_part("year", d), _i64(12)]), _part("month", d)])
-    t = call("subtract", [t, _i64(1 + c)])
-    b = call("add", [call("multiply", [_floor_div(t, months), _i64(months)]), _i64(c)])
-    year = _floor_div(b, 12)
-    month = call("add", [call("subtract", [b, call("multiply", [year, _i64(12)])]), _i64(1)])
+    t = lf.share(call("subtract", [t, _i64(1 + c)]))
+    b = lf.share(call("add", [call("multiply", [_floor_div(t, months), _i64(months)]), _i64(c)]))
+    year = lf.share(_floor_div(b, 12))
+    month = lf.share(
+        call("add", [call("subtract", [b, call("multiply", [year, _i64(12)])]), _i64(1)])
+    )
     first = make_date_json(year, month, _i64(1))
     if ts.type.is_date() and not (origin is not None and origin.type.is_timestamp()):
         return E(first, dt.date)

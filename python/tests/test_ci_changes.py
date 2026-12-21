@@ -46,7 +46,7 @@ _SETUP_CHANGE = (
 #: file for each outcome among the repository's files, and the Lean
 #: packages' configuration.
 SINGLE = [
-    (".claude/skills/add-function/SKILL.md", ""),
+    (".claude/skills/add-function/SKILL.md", "ledger"),
     (".github/ISSUE_TEMPLATE/audit.yml", "code polars spark"),
     (".github/actions/build-checker/action.yml", "code polars spark"),
     (
@@ -83,7 +83,7 @@ SINGLE = [
         "code floats polars proofs spark",
     ),
     ("dbt/.gitignore", "code dbt dbtreplay"),
-    ("docs/comparison.md", ""),
+    ("docs/comparison.md", "ledger"),
     ("docs/decisions.md", "code"),
     ("docs/development.md", "code"),
     ("docs/how-to-dbt.md", "code dbt"),
@@ -217,6 +217,13 @@ def test_docs_and_ledgers_run_no_code(changes):
     out = changes.outputs("pull_request", "main", "feature", files)
     assert out["code"] == "false"
     assert out["ledger"] == "true"
+
+
+def test_a_docs_only_change_runs_the_ledger_job(changes):
+    """The tests that walk every docs page (links, retired phrases) are in the
+    `ledger` job, so a docs-only pull request or batch runs them (V37)."""
+    out = changes.outputs("pull_request", "main", "batch/1220-000000-1", ["docs/comparison.md"])
+    assert (out["code"], out["ledger"]) == ("false", "true")
 
 
 def test_a_page_a_test_reads_is_code(changes):

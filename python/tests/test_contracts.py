@@ -222,9 +222,9 @@ def test_report_run_checks_the_postconditions_left_to_the_output():
 
 
 def test_a_function_condition_is_proved_again_when_its_state_changes():
-    """#4325: a transform's proof is cached per condition. A function
-    condition whose captured state changed since states another condition,
-    so it is proved again, not checked under the old proof."""
+    """#4325: a function condition whose captured state changed since states
+    another condition, so it is proved again, not checked under the old
+    proof."""
     pa = pytest.importorskip("pyarrow")
     low = {"a": 0}
 
@@ -245,7 +245,6 @@ def test_a_function_condition_is_proved_again_when_its_state_changes():
     low["a"] = 0  # the first state again: its proof is the cached one
     con.put("t", pa.table({"a": [7]}))
     assert keep(con.table("t")).to_pyarrow().column("a").to_pylist() == [7]
-    assert len(keep._cache) == 2  # one proof per condition stated, not per call
 
 
 def test_a_consumer_assumes_what_its_producer_proved_not_what_its_function_says_now():
@@ -487,6 +486,34 @@ def test_a_postcondition_resting_on_ignored_floats_is_no_guarantee():
         out = means(t)
     prov = provenance(out)
     assert prov is not None and prov.guarantees == []
+
+
+def test_a_link_does_not_prove_what_the_producers_observation_ignores():
+    """#4623: `means` guarantees its output only within 1e-3, so `a <= 0.1`
+    on it is not proved by the link, and `use` checks it on the data. DuckDB
+    gives a mean of three 0.1s as 0.10000000000000002."""
+    import pyarrow as pa
+
+    from sverify.contracts import UnprovedWarning
+
+    @sv.transform(
+        requires=[_.x.between(0, 0.1), _.x.notnull(), sv.max_rows(10)],
+        ensures=[sv.equivalent(floats=sv.within(abs=1e-3)), _.a <= 0.1],
+        on_unproved="warn",
+    )
+    def means(t):
+        return t.group_by("g").aggregate(a=t.x.mean())
+
+    @sv.transform(requires={"m": [_.a <= 0.1]}, on_unproved="check")
+    def use(m):
+        return m.select("a")
+
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 1], "x": [0.1, 0.1, 0.1]}))
+    with pytest.warns(UnprovedWarning):
+        m = means(con.table("t"))
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of m violate"):
+        use(m)
 
 
 def test_checks_on_data_do_not_warn_through_pandas():
@@ -801,6 +828,77 @@ def test_contracts_re_exports_no_public_name():
             exec(f"from sverify.contracts import {name}")
 
 
+def test_a_variadic_parameter_checks_its_tables_preconditions() -> None:
+    """#4502 Z5: each table of a `*args` takes the parameter's `requires`."""
+    pa = pytest.importorskip("pyarrow")
+    con = sv.connect()
+    con.put("t", pa.table({"x": [-1, 2]}))
+
+    @sv.transform(requires={"ts": [_.x > 0]})
+    def first(*ts):
+        return ts[0]
+
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of ts violate"):
+        first(con.table("t"))
+
+
+def test_a_contracted_transform_checks_its_options_as_the_decorator_does() -> None:
+    """#4502 Z32: `ContractedTransform` refuses what `sv.transform` refuses."""
+    from sverify.contracts import ContractedTransform
+
+    with pytest.raises(ValueError, match="on_unproved must be"):
+        ContractedTransform(lambda t: t, on_unproved="sometimes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="check_requires=False turns off"):
+        ContractedTransform(lambda t: t, check_requires=False, on_violation="quarantine")
+
+
+def test_a_negative_counterexamples_budget_is_refused() -> None:
+    """#4502 Z79: as `SVERIFY_COUNTEREXAMPLES` is."""
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(ValueError, match="counterexamples must be 0 or more"):
+        sv.verify(t, counterexamples=-1)
+
+
+def test_a_budget_below_three_still_searches() -> None:
+    """#4502 Z78: the budget is spread over the three input sizes."""
+    t = ibis.table({"x": "!int64"}, name="t")  # every row breaks the postcondition
+    report = sv.verify(t, ensures=[_.x.isnull()], counterexamples=1)
+    assert report.ensures[0].counterexample is not None
+
+
+def test_two_identity_transforms_keep_their_own_proofs() -> None:
+    """#4498 Z3: each identity transform's result is its own, so the second
+    does not replace the first's proof."""
+    pa = pytest.importorskip("pyarrow")
+    from sverify.contracts import provenance
+    from sverify.io import StaticSource
+
+    bad = sv.transform(ensures=["x > 0"], on_unproved="warn")(lambda t: t)
+    ok = sv.transform()(lambda t: t)
+    src = StaticSource(pa.table({"x": [-1]}), name="t")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a, b = src.pipe(bad), src.pipe(ok)
+        assert [n.report and n.report.verdict for n in (a, b)] == ["unproved", "proved"]
+        t = ibis.table({"x": "int64"}, name="t")
+        first, second = bad(t), ok(t)
+    assert [p and p.transform for p in map(provenance, (first, second))] == [bad, ok]
+    assert provenance(t) is None  # the input itself carries no proof
+
+
+def test_a_stacked_transform_keeps_and_proves_its_own_contract() -> None:
+    """#4502 Z6: the outer `ensures` are not replaced by the inner's."""
+
+    @sv.transform(ensures=[_.x >= 5])
+    @sv.transform(ensures=[_.x >= 0])
+    def f(t):
+        return t.filter(t.x >= 0)
+
+    assert [str(c) for c in f.ensures] == ["(_.x >= 5)"]
+    with pytest.raises(VerificationError):
+        f(ibis.table({"x": "int64"}, name="t"))
+
+
 #: One BIGINT the preconditions pin to its largest value.
 _AT_MAX = ["x = 9223372036854775807"]
 
@@ -866,3 +964,36 @@ def test_an_overflowing_predicate_discharges_no_precondition():
         False,
         True,
     )
+
+
+def test_concurrent_verify_calls_return_their_own_reports(monkeypatch) -> None:
+    """#4502 Z7: two `verify` calls on one transform, run at once, each return
+    the report of their own inputs. Each call waits for the other just before
+    it returns, after both have proved."""
+    import contextlib
+    import threading
+
+    @sv.transform(ensures=[_.a.notnull()])
+    def keep(t):
+        return t
+
+    meet = threading.Barrier(2)
+    real = contracts._register
+
+    def waits(*args, **kwargs):
+        real(*args, **kwargs)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            meet.wait(timeout=2)
+
+    monkeypatch.setattr(contracts, "_register", waits)
+    got: dict[str, object] = {}
+
+    def verify(dtype: str) -> None:
+        got[dtype] = keep.verify({"a": dtype}).inputs["t"]["a"]
+
+    threads = [threading.Thread(target=verify, args=(d,)) for d in ("int64", "float64")]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert {d: str(t) for d, t in got.items()} == {"int64": "int64", "float64": "float64"}

@@ -57,12 +57,13 @@ import json
 import math
 import re
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
 
+import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
@@ -121,7 +122,6 @@ from sverify.conditions import (
 )
 from sverify.contracts import (
     Fact,
-    _label_names,
     _mentioned_names,
     audited,
     discharge,
@@ -129,6 +129,9 @@ from sverify.contracts import (
     register_view,
     table_facts,
     view_contract,
+)
+from sverify.contracts import (
+    _reads as _condition_reads,
 )
 from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: re-exported)
     Connection,
@@ -1741,7 +1744,10 @@ class IncrementalView:
         """The state changed by `delta` (None: replaced). The change is kept
         for the sinks that have not written it yet."""
         self.serial += 1
-        written = [s._written for s in self._sinks if s._written is not None]
+        # A write whose acknowledgement was lost may have landed: its sink
+        # writes on from it, as from one it wrote (#4322).
+        pending = [s._pending[0] for s in self._sinks if s._pending is not None]
+        written = [*(s._written for s in self._sinks if s._written is not None), *pending]
         if written:
             self._log.append((self.serial, delta))
             self._log = [(n, d) for n, d in self._log if n > min(written)]
@@ -2459,11 +2465,11 @@ class Pipeline:
         """The columns of source `t` its views and conditions read, where that
         is fewer than all (#1329, reduction 2): each view's by the checker
         (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
-        by the names its label mentions, as `contracts._mentioned_names` reads
-        them. None where some view reads every column (a plan outside the
-        incremental fragment), a condition is a function, nothing is left out,
-        or `t` sets rows aside: quarantine tells rows apart by every column
-        (#4297)."""
+        by the columns it reads bound over the table's schema, as
+        `contracts._mentioned_names` reads them (#4641, F1). None where some
+        view reads every column (a plan outside the incremental fragment), a
+        condition's columns can't be read, nothing is left out, or `t` sets
+        rows aside: quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
         keep: set[str] = set()
@@ -2473,10 +2479,11 @@ class Pipeline:
             if (cols := _reads(v, t, names)) is None:
                 return None
             keep.update(cols)
+        schema = dict(ibis.Schema.from_pyarrow(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
-            if (ws := _label_names(c)) is None:
+            if (ws := _condition_reads(c, schema)) is None:
                 return None
-            keep.update(w for w in ws if w in names)
+            keep.update(ws)
         return frozenset(keep) if len(keep) < len(names) else None
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
@@ -2797,10 +2804,11 @@ class Pipeline:
                         condition=c,
                         rows=_rows(_retention.late_rows, ch, c.col, bad.watermark, ROWS_SHOWN),
                     )
+                mark = _retention._back(before, c.lateness)
                 wm = (
                     "no watermark yet"
-                    if before is None
-                    else (f"watermark {_retention.show_time(before - c.lateness)}")
+                    if mark is None
+                    else f"watermark {_retention.show_time(mark)}"
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
@@ -2936,6 +2944,8 @@ class Pipeline:
         once its sink has written."""
         self.seal()
         changes: dict[str, pa.Table] = {}
+        summed: set[str] = set()
+        """The tables whose change is consolidated already."""
         facts: dict[str, list[Fact]] = {}
         versions: dict[str, int] = {}
         snapshot_facts: dict[str, list[Fact]] = {}
@@ -3029,6 +3039,7 @@ class Pipeline:
                     recompute.add(t)
             else:
                 ch = self.runtime.consolidated(change_table(batch.changes, schema))
+                summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
                 if native is not None and not audit:
@@ -3056,6 +3067,7 @@ class Pipeline:
             if self._quarantining(t):
                 moves = self._split_batch(t, ch, batch.end)
                 ch, moved[t] = moves.kept, moves
+                summed.discard(t)
                 # Facts about the batch's files say nothing of released rows.
                 facts[t] = []
             changes[t], versions[t] = ch, batch.end
@@ -3104,6 +3116,7 @@ class Pipeline:
                 versions=incremental,
                 whole=whole,
                 audit=audit,
+                summed=summed,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
@@ -3318,13 +3331,15 @@ class Pipeline:
         versions: Mapping[str, int] | None = None,
         whole: Mapping[str, pa.Table | Native] | None = None,
         audit: bool = False,
+        summed: Collection[str] = (),
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
         in `recompute` (directly or through other views) are recomputed and
         diffed; `versions` are recorded with the commit. A table in `whole`
         (its source's snapshot at the new version) becomes that table; the
-        caller checked that the change's deletes exist.
+        caller checked that the change's deletes exist. A change of a table
+        in `summed` is consolidated already, and is not added up again.
 
         A view whose state DuckDB holds is updated in place at the commit,
         at the cost of its change (`Runtime.apply`), unless its new
@@ -3346,7 +3361,9 @@ class Pipeline:
             if given is not None:
                 new_tables[t] = given
         runtime = self.runtime
-        deltas: dict[str, pa.Table] = {t: runtime.consolidated(ch) for t, ch in changes.items()}
+        deltas: dict[str, pa.Table] = {
+            t: ch if t in summed else runtime.consolidated(ch) for t, ch in changes.items()
+        }
         stale = set(recompute or ())
         checked: list[Discharged] = []
         states: dict[str, State] = {}

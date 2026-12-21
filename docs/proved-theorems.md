@@ -111,6 +111,11 @@ libm functions use them.
 - `Rel.aeval_sound`: every row a well-formed plan produces is described by `Rel.aeval`.
 - `Rel.colExprs_eval`: a precondition plan (`orders.select(cond, ...)`) computes its
   conditions row by row. So "all its columns are TRUE" is the precondition.
+- `Rel.colExprs_pass_iff`, `checked_requires_rows`
+  ([`InputChecks.lean`](../SubstraitLean/InputChecks.lean)): a result the
+  reference allows for such a plan has every value TRUE exactly when its table
+  meets its conditions. The checker lists these plans as `input_checks`, so
+  runs of them that pass give every table's preconditions (#4641, T8).
 - `contract_sound`: suppose every input row matches its schema and satisfies its
   preconditions. If every column of the postcondition plan is certainly TRUE,
   then every output row satisfies every postcondition.
@@ -126,8 +131,11 @@ and nullability, and the JSON plumbing.
 - `Triple.compose`: Hoare triples over queries compose. `{P} g {Q}` and
   `{Q} f {S}` give `{P} f ∘ g {S}`, where `f ∘ g` reads `g`'s output as one of
   its tables. `Triple.of_contract`, `Triple.of_keys` and `Triple.of_aeval` turn
-  what the checker proves into triples. `Triple.compose_spec` is the rule as
-  `sverify` applies it.
+  what the checker proves into triples. Triples speak of one evaluation
+  (`Query.out`) of each step. `verified_after_allowed` in
+  [`SubstraitLean/Compose.lean`](../SubstraitLean/Compose.lean) states the
+  rule over every result the reference allows: where the link `linkB` holds,
+  a postcondition verified for the consumer holds after the producer.
 - `RowsSat.update`, `KeyOn.update`, `Spec.update`: a table's contract survives a
   batch if two things hold. The inserted rows satisfy the row conditions, and
   their keys clash with neither each other nor the kept rows.
@@ -137,6 +145,10 @@ and nullability, and the JSON plumbing.
   plan is correct (DBSP's chain rule). `Rel.stack_sound` holds for any
   upstream change. `ZSet.diff_correct` shows a recomputed view's `new − old`
   is one.
+- `RowsSat.project_iff`: a condition holds on rows pruned to the columns it
+  reads, its fields moved to their new places, exactly when it holds on the
+  full rows. `Post.holdsOn_project_iff` says the same of a postcondition
+  (#4641).
 
 ## Runtime errors
 

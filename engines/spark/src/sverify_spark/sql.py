@@ -67,6 +67,7 @@ from sverify.sql_lift import (
     generated_elementary,
     lift,
     literal,
+    parse_schemas,
     read_once,
     transform_up,
 )
@@ -524,6 +525,134 @@ def _check_two_argument_log(query: str, tokens: Sequence[Any]) -> None:
                 )
 
 
+#: The bits of an integer literal's type suffix: `128Y` is a TINYINT.
+_SUFFIX_BITS = {"Y": 8, "S": 16, "L": 64}
+
+
+def _check_literal_ranges(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a numeric literal Spark rejects as it parses the query (#4667;
+    the golden file `literals.sql.out`), which SQLGlot reads: a suffixed
+    integer past its type (`128Y`, INVALID_NUMERIC_LITERAL_RANGE, where
+    SQLGlot reads `CAST(128 AS TINYINT)`), a double past its range (`1E309`),
+    and a decimal of more than 38 digits
+    (DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION)."""
+    for i, t in enumerate(tokens):
+        if t.token_type.name != "NUMBER":
+            continue
+        text, after = t.text, tokens[i + 1 : i + 3]
+        suffix = after[1].text.upper() if len(after) == 2 else ""
+        if after and after[0].token_type.name == "DCOLON" and query[t.end + 1 : t.end + 2] != ":":
+            neg = i > 0 and tokens[i - 1].token_type.name == "DASH"
+            bits = _SUFFIX_BITS.get(suffix)
+            if bits is not None and text.isdigit() and int(text) > 2 ** (bits - 1) - (not neg):
+                raise _rejected(f"{text}{suffix}", "past its type's range")
+            continue
+        if "e" in text.lower():
+            if float(text) in (float("inf"), float("-inf")):
+                raise _rejected(text, "past the range of a DOUBLE")
+        elif len((whole := text.partition("."))[0].lstrip("0") + whole[2]) > 38:
+            raise _rejected(text, "a decimal of more than 38 digits")
+
+
+def _rejected(literal: str, why: str) -> SqlUnsupported:
+    return SqlUnsupported(
+        f"the literal {literal} is {why}, which Spark rejects",
+        hint="write a value its type holds",
+        construct="literal",
+    )
+
+
+def _defined_inside(table: Any, cte: Any) -> bool:
+    """`table`'s name is a CTE of a WITH inside `cte`, around `table`."""
+    up = table.parent
+    while up is not None and up is not cte:
+        w = up.args.get("with_")
+        name = table.name.lower()
+        if isinstance(w, sge.With) and any(c.alias.lower() == name for c in w.expressions):
+            return True
+        up = up.parent
+    return False
+
+
+def _check_spark_rejects(tree: Any) -> Any:
+    """Refuse text Spark rejects when it analyses the query, which the shared
+    rule reads (#4667):
+
+    - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - a CTE that reads a CTE defined after it in the same WITH
+      (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
+      an input table has that name, which the CTE then reads;
+    - `SELECT *` grouped by a position (STAR_GROUP_BY_POS);
+    - a GROUP BY key, or `GROUP BY ALL`, over an output alias whose expression
+      reads another output alias (LATERAL_COLUMN_ALIAS_IN_GROUP_BY). A name
+      an input table has as a column is that column: Spark resolves it first."""
+    schemas = parse_schemas()
+    tables = {name.lower() for name in schemas}
+    for node in tree.find_all(sge.In):
+        if not (node.expressions or node.args.get("query") or node.args.get("unnest")):
+            raise SqlUnsupported(
+                "IN () with no values, which Spark rejects",
+                hint="write at least one value, or drop the predicate",
+                construct="IN",
+            )
+    for with_ in tree.find_all(sge.With):
+        names = [c.alias.lower() for c in with_.expressions]
+        for i, cte in enumerate(with_.expressions):
+            later = set(names[i + 1 :]) - set(names[: i + 1]) - tables
+            read = next(
+                (
+                    t.name
+                    for t in cte.this.find_all(sge.Table)
+                    if t.name.lower() in later and not _defined_inside(t, cte)
+                ),
+                None,
+            )
+            if read is not None:
+                raise SqlUnsupported(
+                    f"the CTE {cte.alias} reads {read}, which the WITH defines after it, "
+                    "which Spark rejects",
+                    hint=f"define {read} before {cte.alias}",
+                    construct="WITH",
+                )
+    for select in tree.find_all(sge.Select):
+        group = select.args.get("group")
+        if group is None:
+            continue
+        keys = group.expressions
+        if select.is_star and any(isinstance(k, sge.Literal) and not k.is_string for k in keys):
+            raise SqlUnsupported(
+                "SELECT * grouped by a position, which Spark rejects",
+                hint="group by the columns' names",
+                construct="GROUP BY",
+            )
+        read = {t.name.lower() for t in select.find_all(sge.Table)}
+        columns = {
+            str(c).lower()
+            for name, schema in schemas.items()
+            if name.lower() in read
+            for c in schema
+        }
+        seen: set[str] = set()
+        lateral: set[str] = set()
+        for e in select.expressions:
+            if isinstance(e, sge.Alias):
+                if any(
+                    not c.table and c.name.lower() in seen - columns
+                    for c in e.this.find_all(sge.Column)
+                ):
+                    lateral.add(e.alias)
+                seen.add(e.alias.lower())
+        grouped = {k.name for k in keys if isinstance(k, sge.Column) and not k.table}
+        if lateral and (group.args.get("all") or grouped & lateral):
+            raise SqlUnsupported(
+                f"GROUP BY over {sorted(lateral)[0]}, an alias that reads another alias of "
+                "the same SELECT, which Spark rejects",
+                hint="write the alias's expression over the input columns",
+                construct="GROUP BY",
+            )
+    return tree
+
+
 def _plain(t: Any) -> bool:
     """`INT`, `BIGINT`, booleans and strings (and NULL). A narrower integer is
     refused: the lift types an integer literal beside one as DuckDB does
@@ -956,6 +1085,14 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
+class _SparkType(PySparkType):
+    """Ibis's Spark types, with Spark's bare `DECIMAL`, a `DECIMAL(10, 0)`
+    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333)."""
+
+    default_decimal_precision = 10
+    default_decimal_scale = 0
+
+
 @functools.cache
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
@@ -965,7 +1102,7 @@ def spark_sql() -> Surface:
         "Spark",
         spark_profile(),
         null_ordering="nulls_are_small",
-        types=PySparkType,
+        types=_SparkType,
         catalog="spark_catalog",
         db="default",
         generated={"spark": "spark", "portable": "spark-reference"},
@@ -976,6 +1113,7 @@ def spark_sql() -> Surface:
         orders=orders,
         case_sensitive=True,
         where_aliases=False,
+        alias_names_every_column=True,
         loose=LOOSE,
         decimal_measure=_decimal_measure,
         partial_sums=_partial_sums,
@@ -988,8 +1126,9 @@ def spark_sql() -> Surface:
             _comparison_chain,
             _literal_sort_names,
             _lazy_coalesce,
+            _check_spark_rejects,
         ),
-        checks=(_check_unary_plus, _check_two_argument_log),
+        checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},

@@ -45,6 +45,8 @@ import Sverify.Engines.Rewrite
 import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
 import SubstraitLean.Statements
+import SubstraitLean.Compose
+import SubstraitLean.InputChecks
 import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
@@ -239,6 +241,10 @@ elab "#print_axioms_of_module " m:ident : command => do
 -- that `docs/trusted-base.md` does not list.
 -- The statements a reviewer reads (`docs/review-guide.md`), every one of them.
 #print_axioms_of_module SubstraitLean.Statements
+-- Two checked requests, one reading the other's output (#4641, T2).
+#print_axioms_of_module SubstraitLean.Compose
+-- The preconditions, checked by the request's own plans (#4641, T8).
+#print_axioms_of_module SubstraitLean.InputChecks
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts
@@ -374,7 +380,6 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.ratioSharpen_sound
 #print axioms Substrait.aggregateEval_key
 #print axioms Substrait.Triple.compose
-#print axioms Substrait.Triple.compose_spec
 #print axioms Substrait.Triple.of_contract
 #print axioms Substrait.Triple.of_keys
 #print axioms Substrait.Triple.of_aeval
@@ -385,6 +390,7 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.stack_sound
 #print axioms Substrait.Rel.chain_sound
 #print axioms Substrait.ZSet.diff_correct
+#print axioms Substrait.RowsSat.project_iff
 #print axioms Substrait.Rel.zeval_weight_congr
 #print axioms Substrait.ChangeFeed.of_diff
 #print axioms Substrait.Rel.cdf_sound

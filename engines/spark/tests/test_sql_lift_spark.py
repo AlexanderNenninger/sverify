@@ -96,6 +96,8 @@ QUERIES = {
     "Group": "SELECT b, max(a) AS m FROM t GROUP BY b",
     "Join": "SELECT t.a, u.v FROM t JOIN u ON t.a = u.k",
     "Join left": "SELECT t.a, u.v FROM t LEFT JOIN u ON t.a = u.k",
+    # Spark's CROSS JOIN with ON is the inner join (#4331).
+    "Join cross on": "SELECT t.a, u.v FROM t CROSS JOIN u ON t.a = u.k",
     "Order": "SELECT a, b FROM t ORDER BY a",
     "Ordered": "SELECT a, c FROM t ORDER BY c DESC, a",
     # An integer literal's column is named by its digits (order-by-alias.sql.out).
@@ -276,6 +278,8 @@ DECIMAL_RAISES = {
     "sum cast back": "SELECT k, CAST(sum(x) AS DECIMAL(18,2)) AS c FROM w GROUP BY k",
     "narrower precision": "SELECT CAST(y AS DECIMAL(18,2)) AS n FROM w",
     "integer": "SELECT CAST(i AS DECIMAL(18,2)) AS n FROM m",
+    # A bare DECIMAL is Spark's DECIMAL(10, 0) (#4333).
+    "bare": "SELECT CAST(i AS DECIMAL) AS n FROM m",
 }
 
 
@@ -452,6 +456,8 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(x AS DECIMAL(18,1)) AS r FROM m",
         "SELECT CAST(x AS DOUBLE) AS r FROM m",
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
+        # Spark counts the rows where every argument is non-NULL (#4332).
+        "SELECT count(a, c) AS n FROM t",
         # Spark's WHERE reads no output alias: UNRESOLVED_COLUMN (#4599).
         "SELECT a AS z FROM t WHERE z > 0",
         # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
@@ -835,6 +841,9 @@ DECIMAL_ARITH_RAISES = {
         ("SELECT f % i AS r FROM n", (20, 10)),
         # A literal at its unscaled digits.
         ("SELECT 0.5 AS r FROM n", (1, 1)),
+        # A bare DECIMAL is a DECIMAL(10, 0), and DECIMAL(p) a DECIMAL(p, 0) (#4333).
+        ("SELECT CAST(i AS DECIMAL) AS r FROM n", (10, 0)),
+        ("SELECT CAST(i AS DECIMAL(5)) AS r FROM n", (5, 0)),
         ("SELECT -1.50 AS r FROM n", (3, 2)),
         ("SELECT sum(d) AS r FROM n", (20, 2)),
     ],
@@ -1369,3 +1378,50 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
     assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT 128Y AS r", "128Y is past its type's range"),
+        ("SELECT 32768S AS r", "32768S is past its type's range"),
+        ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
+        ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
+        ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
+        ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY ALL", "reads another alias"),
+        ("SELECT * FROM u AS w(x)", "names 1 of the table's 2 columns"),
+    ],
+)
+def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
+    """#4667: Spark rejects each when it parses or analyses the query (the golden
+    files `literals`, `predicate-functions`, `cte`, `group-by-ordinal`,
+    `column-resolution-aggregate`, `table-aliases`), where the shared rule reads it."""
+    with pytest.raises(Unsupported, match=says) as e:
+        lift_spark(query, SCHEMAS)
+    assert "which Spark rejects" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT 1E308 AS d, -1E308 AS e",
+        "SELECT 1234567890123456789012345678901234567.0 AS r",
+        "SELECT a FROM t WHERE a IN (1, 2)",
+        "WITH r1 AS (SELECT 1 AS x), r2 AS (SELECT * FROM r1) SELECT * FROM r2",
+        # The golden file `cte-nested.sql.out` L232: t reads its own t2.
+        "WITH t AS (WITH t2 AS (SELECT 1 AS x) SELECT * FROM t2), t2 AS (SELECT 2 AS x) "
+        "SELECT * FROM t",
+        "SELECT * FROM u GROUP BY k, v",
+        "SELECT a AS l, l + 1 AS m FROM t",
+        "SELECT * FROM u AS w(x, y)",
+        # A name an input table has is the table, or its column: Spark resolves
+        # it before a later CTE or a lateral alias.
+        "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
+        "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
+    ],
+)
+def test_text_spark_takes_beside_those_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
