@@ -256,11 +256,11 @@ PLUGIN = ProfilePlugin(
             "regexp_replace",
         }
     ),
-    # Polars has no digests, and engine paths compute nothing in Python.
+    # Polars has no digests or edit distance, and engine paths compute nothing in Python.
     refuses={
         **{
             fn: (f"Polars has no {fn} (polars-string-functions-missing)", _NO_STRING_FN)
-            for fn in ("md5", "sha256")
+            for fn in ("md5", "sha256", "levenshtein")
         },
         # As on Spark: the date guard is the plan's expanded arithmetic, 27-30 KB of
         # nested CASEs, and Polars computes every copy of a nested operand (#2210):

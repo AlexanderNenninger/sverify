@@ -31,7 +31,12 @@ def data():
     )
 
 
-def run_types(report, engine):
+#: The (case, engine) pairs whose plan the engine does not run (#271); any other
+#: refusal fails.
+UNSUPPORTED = {("abs(a)", "polars")}
+
+
+def run_types(report, engine, case=None):
     if engine == "spark":
         from spark_session import session
 
@@ -40,8 +45,8 @@ def run_types(report, engine):
     con.put("t", data())
     try:
         out = report.run(con, engine, unverified=True)
-    except Exception as e:  # noqa: BLE001 - a plan an engine does not run (#271)
-        if "Unsupported" in type(e).__name__:
+    except Exception as e:  # noqa: BLE001 - re-raised unless listed in UNSUPPORTED
+        if (case, engine) in UNSUPPORTED and "Unsupported" in type(e).__name__:
             pytest.skip(str(e))
         raise
     return {f.name: dt.dtype(ibis.formats.pyarrow.PyArrowType.to_ibis(f.type)) for f in out.schema}
@@ -65,7 +70,7 @@ def test_a_computed_integer_is_int64_in_the_report_and_the_run(name, engine):
     report = sv.verify(t.select(a=t.a, b=t.b, x=COMPUTED[name](t)), on_inferred="ignore")
     assert report.output["x"] == dt.int64
     assert report.output["a"] == dt.int8 and report.output["b"] == dt.int16
-    assert dict(report.output) == run_types(report, engine)
+    assert dict(report.output) == run_types(report, engine, name)
 
 
 @pytest.mark.parametrize("engine", PROFILED)

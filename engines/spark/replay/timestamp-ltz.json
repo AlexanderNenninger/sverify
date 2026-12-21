@@ -22,28 +22,28 @@
    "line": 10,
    "query": "a4d21b26e0c546db",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 18,
    "query": "26127676bc7b4304",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 26,
    "query": "e711419a13d4552b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 34,
    "query": "1a71b9c9a2f54035",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
@@ -56,7 +56,7 @@
    "line": 50,
    "query": "3885e3457adb474c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
@@ -69,28 +69,28 @@
    "line": 73,
    "query": "f9fb238717dd229d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 81,
    "query": "b3575b37aaef3a10",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 89,
    "query": "66eeb1c109753655",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 115,
    "query": "97485d5580c8729a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_timestamp_ltz",
    "issue": 3499
   },
   {
@@ -122,28 +122,28 @@
    "line": 173,
    "query": "ba80fbd23c4fa9d0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 181,
    "query": "0fdec7ae3e3ceb79",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 189,
    "query": "285e7339a1778110",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp_ltz",
    "issue": 3499
   },
   {
    "line": 215,
    "query": "7bda33b0cd854d65",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function try_make_timestamp_ltz",
    "issue": 3499
   },
   {

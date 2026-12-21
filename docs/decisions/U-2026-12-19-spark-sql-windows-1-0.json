@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-19-spark-sql-windows-1-0",
+  "date": "2026-12-19",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "Spark SQL window functions are 1.0 work: the Spark SQL lift reads window functions (#4637).",
+  "issues": [
+    4637
+  ],
+  "source": "The maintainer's answer of 2026-12-19, relayed by the coordinator to the theory advisor (fable-maintainer-answers-1219.md, answer 2).",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. #4637 is split from the window part of #3499. The design is the theory advisor's (F481), and the SQL-lift lane builds it."
+}

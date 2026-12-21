@@ -55,6 +55,19 @@ def three_ways(rows: list[tuple], build) -> tuple[list, list, list]:
     )
 
 
+@pytest.mark.parametrize(
+    "pattern", ["(|a)?", "(|a){0,2}", "(|a)*", "(|a)+", "(a*){0,2}", "(a*)*", "(a|)?"]
+)
+def test_an_empty_iteration_ends_a_repetition(pattern):
+    """#4441 W42: beyond its minimum, a repetition ends at an empty iteration,
+    as in RE2. Lean skipped `(|a)?`'s empty alternative and matched `a`."""
+    lean, duck, native = three_ways(
+        [("ab",), ("aab",), ("b",)],
+        lambda r: r.select(m=r.s.re_extract(pattern, 0), g=r.s.re_extract(pattern, 1)),
+    )
+    assert lean == duck == native
+
+
 def test_duckdb_edge_cases():
     rows = [("abc",), ("aaa",), ("",), (None,), ("a\nb",), ("xay",)]
     lean, duck, native = three_ways(
