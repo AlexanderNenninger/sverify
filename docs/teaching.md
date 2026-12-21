@@ -99,7 +99,7 @@ on 2026-11-07.
 | `RouteError`, "verify with semantics='portable' to run on E" | Routes | `semantics="portable"` |
 | `RouteError` for an explicit `route=` that does not apply | Routes | `semantics="portable"`, or `route="auto"` |
 | "a contract checked under semantics=E carries the reference's verdict" | Routes | `semantics="portable"`; lifted by [#3811] |
-| An option of class `refused` in an engine's table | Routes | The facts; no table row is `refused` today |
+| An option of class `refused` in an engine's table | Routes | The facts; some rows are `refused` (Spark's `atan2` and `power`, and Polars's list null order, among others) |
 | "E agrees with the reference only up to q" | Lenses | State it in `sv.equivalent(...)` |
 | "the postcondition X reads c, which is within ..." | Tolerance | `sv.approx(X)` or `sv.equivalent(floats=...)` |
 | "c is within ...", a stated `within` the bound does not meet | Tolerance | A looser tolerance, or `sv.max_rows(N)` |
@@ -115,7 +115,7 @@ on 2026-11-07.
 | "Polars's evaluation of the date guards outgrows memory", "Spark's SQL of the date guards exhausts its JVM's heap", "Snowflake's SQL of the date guards grows past what it runs": a date built from columns (`ibis.date(y, m, d)`, `make_date`), a date plus a column of months, or a `RANGE` frame with offsets over an integer | Engines | `engine="duckdb"`; lifted by [#2849] |
 | "string_agg over a frame that grows with its partition (an unbounded end, or RANGE offsets) is not supported on Polars", and the same for a window variance | Polars | A `ROWS` frame with an offset at both ends, or one over the whole partition; or `engine="duckdb"` |
 | "run on polars only; E truncates" | Profiles | `semantics="portable"` |
-| A DuckDB-only construct on another writer (TRY_CAST, lists, black boxes, ...) | SQL for an engine | `engine="duckdb"`; see the [open coverage issues] |
+| A DuckDB-only construct on another writer (`TRY_CAST` of a string, a digest such as `hexdigest`, `group_concat` over a window, ...) | SQL for an engine | `engine="duckdb"`; see the [open coverage issues] |
 | "the E writer does not write integer division yet" and other writer hooks | SQL for an engine | `engine="duckdb"`; see the [open coverage issues] |
 | "the E writer does not write overflow = X yet" | SQL for an engine | `engine="duckdb"`; lifted by [#241] |
 | "tables have no row order" on Spark | SQL for an engine with `rows="sequence"` | the default `rows="multiset"`, or sort the result on a key of its input |
@@ -132,7 +132,7 @@ on 2026-11-07.
 | "cannot parse the SQL as DuckDB's", "only SELECT queries are" | SQL in sverify | Check that DuckDB runs it, or write the step in Ibis; write it as a SELECT |
 | An alias clash (SG-1), `t.*` with USING (SG-5) | SQL in sverify | Rename, list the columns |
 | Underscores in numbers (SG-4), `ago` (SG-8), EXPORT_STATE (SG-9), NULL order | SQL in sverify | The rewrite named (no underscore, a negative interval, no EXPORT_STATE), or SQLGlot's pinned release |
-| WITH RECURSIVE, DISTINCT ON, QUALIFY, named windows, LATERAL, PIVOT, correlated subqueries, JOIN USING | SQL in sverify | The rewrite named (ROW_NUMBER in a subquery, OVER (…), a join, ON); [#320], [#319], [#813] |
+| WITH RECURSIVE, DISTINCT ON, LATERAL, PIVOT, correlated subqueries other than `[NOT] EXISTS`, `[NOT] IN` conjuncts and a scalar aggregate per key, ASOF JOIN USING | SQL in sverify | The rewrite named (ROW_NUMBER in a subquery, a join, ON); [#320], [#319], [#813] |
 | A CAST that rounds in DuckDB, `mode()` ties, `median` of DECIMAL | SQL in sverify | `semantics="portable"` or `round()`, an order, a cast to DOUBLE |
 | An aggregate of a DATE at midnight | SQL in sverify | CAST it to DATE first |
 | "interval of days or months is not modelled yet" | Timestamps | Write it in hours or seconds; lifted by [#342] |
@@ -151,8 +151,8 @@ on 2026-11-07.
 | `ExportError`, "refused for Substrait" | Export | `shims="annotate"` |
 | `ExportError`, a relation kind or a function outside Substrait's YAMLs | Export | `report.to_sql(dialect)`, and the gap id |
 | `NotShardable` for a SUM or AVG of doubles | Sharding | `reproducible=sv.equivalent(floats="plan")` |
-| sverify-dbt: not a DuckDB project; no manifest | sverify-dbt | [#866]; `dbt compile` |
-| sverify-dbt: an unmapped test, a foreign key of a result, a Python model, a table that is no ref or source, unplannable SQL | sverify-dbt | dbt still runs the test; `dbt_utils.expression_is_true`; `{{ ref() }}` or `{{ source() }}`; a DuckDB project ([#866]) |
+| sverify-dbt: no installed profile plugin reads the adapter's SQL (`ProjectError`; DuckDB's and Spark's ship); no manifest | sverify-dbt | An installed plugin ([#866]); `dbt compile` |
+| sverify-dbt: an unmapped test, a foreign key of a result, a Python model, a table that is no ref or source, unplannable SQL | sverify-dbt | dbt still runs the test; `dbt_utils.expression_is_true`; `{{ ref() }}` or `{{ source() }}`; an adapter a plugin reads ([#866]) |
 | `sverify check`: "time budget exceeded" | The `sverify` command | None; `SVERIFY_TIMEOUT` is not named: [#1056] |
 
 [#27]: https://github.com/AlexanderNenninger/sverify/issues/27

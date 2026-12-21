@@ -397,10 +397,11 @@ Sverify's inputs rest on the same evidence whichever engine runs the plan:
 
 - Ibis expressions: the producer that turns them into a plan is trusted and
   tested; Ibis's own backend tests replay through it ([#860](https://github.com/AlexanderNenninger/sverify/issues/860)).
-- DuckDB's SQL: each function the lift reads is proved to mean what DuckDB
-  computes (`liftReference_refines_duckdb`, [the proof map](proofs.md)).
+- DuckDB's SQL: each function of the generated lift table is proved to mean
+  what DuckDB computes (`liftReference_refines_duckdb`, [the proof map](proofs.md));
+  rules written by hand in Python, such as the casts and nested values, are tested only.
   SQLGlot's parse and the lift's walk are tested by DuckDB's sqllogictests.
-- Spark's SQL: each function the lift reads is proved the same way
+- Spark's SQL: each function of its generated lift table is proved the same way
   (`liftSparkReference_refines_spark`), and Spark's golden files test the rest
   ([#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)).
 - Snowflake's SQL and T-SQL as input are outside the 1.x promise.
