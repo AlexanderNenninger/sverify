@@ -163,3 +163,9 @@ def test_each_dialect_verifies_the_query_as_its_own(tmp_path, capsys, dialect: s
         assert code == 3 and "CAST([amount] AS BIGINT)" in out and "3016" in out
     else:
         assert code == 0 and "proved" in out
+
+
+def test_a_malformed_yaml_schema_file_is_a_usage_error(tmp_path, capsys) -> None:
+    """As a malformed JSON one is (Z57)."""
+    q, s = _files(tmp_path, "SELECT id FROM orders", "orders: [unclosed\n")
+    assert _run(capsys, "check", q, "--schema", s)[0] == 2

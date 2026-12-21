@@ -320,6 +320,10 @@ class Runtime[S](ABC):
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
+    - `run_version(session)`: the engine version on the connection a run
+      uses, `session` or with None this package's own, for an engine whose
+      version only a connection tells. A verified run or refresh checks it
+      against the profile before anything runs (D70, #4276).
     - `read_settings(names, session)`: the values of the named settings in
       `session` (None: the session the next run uses); empty where it cannot
       tell yet. None: they are read where the engine runs.
@@ -361,6 +365,12 @@ class Runtime[S](ABC):
     take a form it writes only for such a plan: an as-of join with a
     tolerance as the engine's own join and a condition on the matched pair
     (ruling 424, amendment G)."""
+    run_version: ClassVar[Callable[[Any], str | None] | None] = None
+    """The engine's version on the connection a run uses: the caller's
+    session it is given, or with None this package's own, which it opens.
+    For an engine whose version only a connection tells (`version` is None
+    before): a verified run or refresh reads it before anything runs
+    (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None

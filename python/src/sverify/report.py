@@ -2220,7 +2220,13 @@ class Report:
             )
         else:
             try:
-                chosen = routes.choose(self, target, route, reproducible=reproducible)
+                chosen = routes.choose(
+                    self,
+                    target,
+                    route,
+                    reproducible=reproducible,
+                    version=routes.run_version(target),
+                )
             except routes.EngineVersionError as err:
                 if not unverified:
                     raise
