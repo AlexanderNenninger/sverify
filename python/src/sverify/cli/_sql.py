@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +15,26 @@ from sverify.cli._discover import Checked, Discovery
 
 if TYPE_CHECKING:
     import ibis
+
+
+def _loader(yaml: Any) -> Any:
+    """PyYAML's safe loader reading booleans as YAML 1.2 does: only `true` and
+    `false`. YAML 1.1 also takes `on`, `yes`, `no` and `off`, so the columns
+    `on` and `yes` of a table would be one key, `True`, and read as the name
+    "True" (#4502, Z58)."""
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    bool_tag = "tag:yaml.org,2002:bool"
+    Loader.yaml_implicit_resolvers = {
+        first: [(tag, rx) for tag, rx in rules if tag != bool_tag]
+        for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+    Loader.add_implicit_resolver(
+        bool_tag, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+    )
+    return Loader
 
 
 def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
@@ -35,7 +56,7 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
                     "a .json schema file needs nothing"
                 ) from None
             try:
-                raw = yaml.safe_load(text)
+                raw = yaml.load(text, Loader=_loader(yaml))  # noqa: S506 (a safe loader)
             except yaml.YAMLError as e:  # not a ValueError
                 raise ValueError(e) from e
     except (ValueError, OSError) as e:

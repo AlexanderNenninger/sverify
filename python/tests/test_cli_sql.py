@@ -38,6 +38,18 @@ def test_a_query_that_can_raise_exits_1_naming_the_precondition(tmp_path, capsys
     assert code == 1 and "overflow" in out
 
 
+def test_yaml_one_one_booleans_are_names_in_a_schema(tmp_path) -> None:
+    """`on`, `yes`, `no` and `off` name columns and tables: PyYAML reads them as
+    booleans, which merged `on` and `yes` into one column called `True` (#4502, Z58)."""
+    from sverify.cli._sql import read_schemas
+
+    path = tmp_path / "s.yaml"
+    path.write_text("off:\n  on: BIGINT\n  yes: VARCHAR\n  no: BIGINT\n  n: BIGINT\n")
+    schema = read_schemas(path, "duckdb")
+    assert list(schema) == ["off"]
+    assert list(schema["off"]) == ["on", "yes", "no", "n"]
+
+
 def test_json_schema_file_and_the_json_document(tmp_path, capsys) -> None:
     q, s = _files(
         tmp_path,
