@@ -398,7 +398,8 @@ Sverify's words claim no more than these theorems give
     the check and the run take the same rows and the same tie order
     ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A check
     whose plan the checker finds free of choices (`standalone`, above) is
-    exempt by that theorem. A plan whose result is determined at the class
+    exempt: by that theorem for an overflow to ±∞ at a scalar site under the
+    reference, and by tests for a `SUM`'s site or an engine's profile. A plan whose result is determined at the class
     level is exempt by an argument: every choice free of the issue gives its
     one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
