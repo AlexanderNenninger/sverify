@@ -93,3 +93,36 @@ def test_the_writers_entry_points_take_the_engine_plan(monkeypatch):
         engine_plan = False
 
     assert calls(lambda: to_sql(plan, Stated("duckdb"))) == []
+
+
+def test_engine_plan_finds_an_aggregate_whatever_its_key_spelling(monkeypatch):
+    """A plan whose JSON spells `"aggregate"` with a `\\u` escape still reaches
+    the checker (#4492, Y4); one whose only escape is in a string skips it."""
+    import json
+
+    import ibis
+
+    import sverify.engine as eng
+    from sverify.ibis_substrait import to_substrait_json
+
+    asked: list[str] = []
+
+    def checker(args, request):
+        asked.append(json.loads(request)["engine"])
+        return 0, json.dumps(json.loads(request)["plan"]), ""
+
+    monkeypatch.setattr(eng, "_shims_open", lambda engine: True)
+    monkeypatch.setattr(eng, "run_checker", checker)
+    t = ibis.table({"k": "int64", "s": "string"}, name="t")
+    total = to_substrait_json(t.aggregate(n=t.k.sum()))
+    escaped = total.replace('"aggregate"', '"aggreg\\u0061te"')
+    assert '"aggregate"' not in escaped and json.loads(escaped) == json.loads(total)
+    accented = json.dumps(json.loads(to_substrait_json(t.filter(t.s == "é"))))
+    assert "\\u00e9" in accented
+    eng.engine_plan.cache_clear()
+    try:
+        eng.engine_plan(escaped, "duckdb")
+        eng.engine_plan(accented, "duckdb")
+    finally:
+        eng.engine_plan.cache_clear()
+    assert asked == ["duckdb"]

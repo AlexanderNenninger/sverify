@@ -81,28 +81,28 @@
    "line": 124,
    "query": "a07dade2030ade2e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function nullifzero",
    "issue": 3499
   },
   {
    "line": 138,
    "query": "0772ddd65e1737d0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function nullifzero",
    "issue": 3499
   },
   {
    "line": 163,
    "query": "c389df365a7ab354",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zeroifnull",
    "issue": 3499
   },
   {
    "line": 174,
    "query": "5adcee4116fd1f9b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zeroifnull",
    "issue": 3499
   }
  ]

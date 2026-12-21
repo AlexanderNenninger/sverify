@@ -105,8 +105,11 @@ that raises (polars-double-modulus): it floors where `fmod` truncates (`5.5 % -2
 `fmod` gives `1.5`), rounds twice where `fmod` is exact (`1e20 % 3.0` is `0.0`, `fmod` gives
 `2.0`), and gives `0.0` where `fmod` keeps the dividend's `-0.0`; and a finite `x % ±∞`
 is NaN, where the profile's template raises and `fmod` gives `x`. These inputs are the
-smallest set (P5): everywhere else the reference's value is Polars's own
-(`Polars.impl_fmod_of_not_excepted`). The fact shows Polars's `%` returns at every input,
+smallest set where the reference's value differs from the profile's (P5): everywhere else
+it is the profile's `%` (`Polars.impl_fmod_of_not_excepted`). The profile is Polars's
+column-by-column kernel. With a literal divisor on two rows or more Polars multiplies by the
+reciprocal (polars-double-scalar-divisor): `49.0 % 49.0` is `49.0` there, which neither
+model gives and this set does not name (#4265). The fact shows Polars's `%` returns at every input,
 NaN for a zero divisor and for a finite `x % ±∞`, `±∞` where an intermediate overflows (P6),
 and the lowering never calls it (`Lowering.polars_no_fmod`, P1). -/
 def Polars.fmodExcepted (x y : Value) : Bool :=
@@ -119,14 +122,17 @@ def Polars.fmodExcepted (x y : Value) : Bool :=
 one, Polars's own (`Polars.errImpl`) where it raises (ruling 255). The value
 side is stated once, in the profile. At `Polars.implExceptions` the value is
 the reference's, for a call no lowered plan makes (ruling 259), and it differs from
-Polars's own only at `Polars.fmodExcepted` (ruling 290). -/
+the profile's only at `Polars.fmodExcepted` (ruling 290). The profile's `%` is Polars's
+column-by-column kernel; with a literal divisor on two rows or more Polars runs another,
+which neither gives (`Polars.fmodExcepted`, #4265). -/
 def Polars.impl : Impl :=
   ⟨(Profile.polars.okImplOr Polars.errImpl).un, fun f v w =>
     if f ∈ Polars.implExceptions then f.apply v w
     else (Profile.polars.okImplOr Polars.errImpl).bin f v w⟩
 
-/-- **P5 (ruling 290)**: off `Polars.fmodExcepted`, `Polars.impl`'s `%` of doubles is Polars's
-own, so the exception covers only the inputs where Polars's value differs. -/
+/-- **P5 (ruling 290)**: off `Polars.fmodExcepted`, `Polars.impl`'s `%` of doubles is the
+profile's, Polars's column-by-column kernel, so the exception covers only the inputs where
+that kernel's value differs. Polars's literal-divisor kernel is outside both (#4265). -/
 theorem Polars.impl_fmod_of_not_excepted {x y : Value} (h : Polars.fmodExcepted x y = false) :
     Polars.impl.bin .fmod x y = (Profile.polars.okImplOr Polars.errImpl).bin .fmod x y := by
   have hm : BinFn.fmod ∈ Polars.implExceptions := by simp [Polars.implExceptions]

@@ -220,12 +220,7 @@ def quantile(x: Exprs, op: Any) -> Json:
     writes them: `QUANTILE_CONT(x, q)` of numbers (a double), `QUANTILE_DISC`
     of other ordered values. The fraction is the decimal Python prints for
     it, which DuckDB reads exactly; approximate quantiles are refused."""
-    if isinstance(op, ops.ApproxMedian | ops.ApproxQuantile):
-        raise Unsupported(
-            f"{type(op).__name__} is not supported: its value is each engine's own estimate; "
-            "use median() or quantile() for the exact value",
-            construct=op_construct(op),
-        )
+    _refuse_approximate(op)
     if isinstance(op, ops.MultiQuantile):
         raise ProducerUnsupported(
             "quantile() of several fractions outside an aggregation is not supported",
@@ -275,12 +270,25 @@ def quantile(x: Exprs, op: Any) -> Json:
     return out
 
 
+def _refuse_approximate(op: Any) -> None:
+    """Refuse an approximate quantile: its value is each engine's estimate."""
+    if isinstance(op, ops.ApproxMedian | ops.ApproxQuantile | ops.ApproxMultiQuantile):
+        raise Unsupported(
+            f"{type(op).__name__} is not supported: its value is each engine's own estimate; "
+            "use median() or quantile() for the exact value",
+            construct=op_construct(op),
+        )
+
+
 def split_multi_quantiles(metric: Any) -> Any:
     """`metric` with each `quantile([q1, q2])` as the array of its quantiles,
     `[quantile(q1), quantile(q2)]` (#1910): one measure per fraction, which
-    `quantile` reads."""
+    `quantile` reads. Only `metric`'s own values: a quantile of the relation
+    a column comes from is that relation's (#4352, M44)."""
     swap = {}
-    for m in metric.find(ops.MultiQuantile):
+    for m in metric.find(ops.MultiQuantile, filter=ops.Value):
+        # Before the split, which would make it exact (#4346).
+        _refuse_approximate(m)
         qs = m.quantile
         if not (isinstance(qs, ops.Literal) and isinstance(qs.value, tuple | list)):
             raise ProducerUnsupported(
@@ -295,7 +303,7 @@ def split_multi_quantiles(metric: Any) -> Any:
         # DuckDB's list is NULL, not a list of NULLs, for a group with no value.
         empty = ops.Equals(ops.Count(m.arg, m.where), ops.Literal(0, dt.int64))
         swap[m] = ops.IfElse(empty, ops.Literal(None, m.dtype), ops.Array(tuple(one)))
-    return metric.replace(swap) if swap else metric
+    return metric.replace(swap, filter=ops.Value) if swap else metric
 
 
 def mode(x: Exprs, op: Any) -> Json:

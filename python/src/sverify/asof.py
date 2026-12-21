@@ -103,15 +103,25 @@ def asof_join(
 
     """
     by = [by] if isinstance(by, str) else list(by)
+    # Names neither input has, so no user column is replaced or dropped (#4271).
+    taken = {*left.columns, *right.columns}
+    row, rank = _fresh(ROW, taken), _fresh(RANK, taken)
     # The number is an identity only, ordered by `by` and `on` so that a left
     # table keyed on them has no tie there and the report can stay deterministic.
-    left = left.mutate(**{ROW: ibis.row_number().over(order_by=[left[c] for c in (*by, on)])})
+    left = left.mutate(**{row: ibis.row_number().over(order_by=[left[c] for c in (*by, on)])})
     preds = [left[c] == right[c] for c in by] + [right[on] <= left[on]]
     if tolerance is not None:
         preds.append(right[on] >= left[on] - tolerance)
     joined = left.join(right, preds, how=how)
     # Ibis renames the right side's clashing columns to `<name>_right`.
-    latest = ibis.window(group_by=[joined[ROW]], order_by=ibis.desc(joined[f"{on}_right"]))
-    ranked = joined.mutate(**{RANK: ibis.row_number().over(latest)})
-    first = ranked.filter(ranked[RANK] == 0)
-    return first.drop(ROW, RANK, *[f"{c}_right" for c in by if f"{c}_right" in first.columns])
+    latest = ibis.window(group_by=[joined[row]], order_by=ibis.desc(joined[f"{on}_right"]))
+    ranked = joined.mutate(**{rank: ibis.row_number().over(latest)})
+    first = ranked.filter(ranked[rank] == 0)
+    return first.drop(row, rank, *[f"{c}_right" for c in by if f"{c}_right" in first.columns])
+
+
+def _fresh(name: str, taken: set[str]) -> str:
+    """`name`, with `_` appended until no column in `taken` has it."""
+    while name in taken:
+        name += "_"
+    return name
