@@ -602,13 +602,14 @@ class _Checker:
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
-        cols = set(res.types)
+        # DuckDB and Spark resolve a column name in any case, so `Amount` is `amount` (#4530).
+        cols = {c.lower() for c in res.types}
         out: list[tuple[Any, list]] = []
         for t in self.tests_by.get(m.unique_id, []):
             tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
             res.tests.append(tr)
             got = mapping.test_conditions(t, side="ensures", table_of=lambda _: None)
-            missing = [c for c in got.columns if c not in cols]
+            missing = [c for c in got.columns if c.lower() not in cols]
             if got.schema:
                 try:
                     bad = got.schema(list(res.types))
@@ -633,7 +634,7 @@ class _Checker:
                 )
                 res.constraints.append(tr)
                 got = mapping.constraint_conditions(k, col, self.dialect)
-                missing = [c for c in got.columns if c not in cols]
+                missing = [c for c in got.columns if c.lower() not in cols]
                 if missing:
                     tr.skip(f"the model has no column {', '.join(missing)}")
                 elif not got.conditions:

@@ -423,6 +423,25 @@ def test_a_foreign_key_to_an_ephemeral_parent_is_listed_as_not_assumed(make_proj
     assert any("is ephemeral" in n for n in reader.not_assumed)
 
 
+def test_a_column_named_in_another_case_is_the_models_column(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so the test is checked, not skipped as
+    naming no column (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [not_null]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    assert [(t.status, t.why) for t in res.tests] == [("proved", None)]
+
+
 def test_model_tests_are_inputs_downstream(make_project) -> None:
     """A test on a model is a precondition of the models that read it, when
     it blocks `dbt build`; a warning is not. Only tests carry over: `b`

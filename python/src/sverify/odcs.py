@@ -74,6 +74,7 @@ ODCS_VERSION = "v3.2.0"
 _READS = ("v3.0.0", "v3.0.1", "v3.0.2", "v3.1.0", "v3.2.0")
 _VENDOR = "sverify"
 _ZERO = ({"mustBe": 0}, {"mustBeLessThan": 1}, {"mustBeLessOrEqualTo": 0})
+_ZERO_SHARE = ({"mustBe": 0}, {"mustBeLessOrEqualTo": 0})
 
 
 class UnreadRuleWarning(SverifyWarning):
@@ -241,16 +242,16 @@ def export(
             continue
         meta = _sverify({"status": st, "label": lab})
         rule_id = _rule_id(lab)
-        if isinstance(cond, Unique):
+        if isinstance(cond, Unique) and cond.cols:
             uniques.append((tuple(cond.cols), st))
             continue
-        if isinstance(cond, MaxRows):
+        if isinstance(cond, MaxRows | Unique):  # `unique()` of no column: one row at most
             rules[None].append(
                 {
                     "id": rule_id,
                     "name": lab,
                     "metric": "rowCount",
-                    "mustBeLessOrEqualTo": cond.n,
+                    "mustBeLessOrEqualTo": cond.n if isinstance(cond, MaxRows) else 1,
                     "customProperties": meta,
                 }
             )
@@ -591,7 +592,9 @@ def _load(source: str | Path | Mapping[str, Any]) -> dict[str, Any]:
         import yaml
     except ImportError as e:  # pragma: no cover - the extra installs it
         raise ImportError("reading ODCS YAML needs PyYAML: pip install 'sverify[odcs]'") from e
-    return yaml.safe_load(text)
+    # libyaml's parser where PyYAML has it (its wheels do): the same
+    # documents, read about ten times as fast.
+    return yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # noqa: S506
 
 
 def _ident(col: str) -> sg.exp.Expr:
@@ -615,7 +618,10 @@ def _or_null(col: str, e: sg.exp.Expr, required: bool) -> str:
 
 
 def _is_zero(rule: Mapping[str, Any]) -> bool:
-    return any(all(rule.get(k) == v for k, v in z.items()) for z in _ZERO)
+    """Whether the rule lets no row fail. Under one is none only for a count
+    of rows: under 1 % lets some through (#4273)."""
+    zero = _ZERO if rule.get("unit") != "percent" else _ZERO_SHARE
+    return any(all(rule.get(k) == v for k, v in z.items()) for z in zero)
 
 
 #: ODCS's threshold keys, as datacontract-cli writes them for Soda
@@ -667,10 +673,26 @@ _COUNT_SHAPE = "sverify reads SELECT COUNT(*) FROM {object} WHERE <rows that bre
 """The shape of the SQL rules `_Reader.sql` reads, for its unread reasons."""
 
 
+_STRING = re.compile(r"'(?:[^']|'')*'")
+"""A SQL string literal, its quotes doubled inside."""
+
+
+def _outside_strings(query: str, f: Callable[[str], str]) -> str:
+    """`query` with `f` applied to its text outside string literals: a
+    placeholder or the object's name inside a quoted value stays as written,
+    since it is data (#4354)."""
+    out, at = [], 0
+    for m in _STRING.finditer(query):
+        out += [f(query[at : m.start()]), m.group()]
+        at = m.end()
+    return "".join([*out, f(query[at:])])
+
+
 def _parse(query: str) -> sg.exp.Expr | None:
     """A SQL rule's query, `{object}` as a table; None where it does not parse."""
     try:
-        return sg.parse_one(query.replace("{object}", "__object__"), read=SQL_DIALECT)
+        text = _outside_strings(query, lambda t: t.replace("{object}", "__object__"))
+        return sg.parse_one(text, read=SQL_DIALECT)
     except sg.errors.ParseError:
         return None
 
@@ -687,41 +709,60 @@ def _aggregate(e: sg.exp.Expr | None) -> str | None:
     return None
 
 
+def _count_star(e: Any) -> bool:
+    return isinstance(e, sg.exp.Count) and isinstance(e.this, sg.exp.Star)
+
+
+def _only(e: sg.exp.Expr, *clauses: str) -> bool:
+    """Whether `e` sets no clause but `clauses`."""
+    return not {k for k, v in e.args.items() if v} - set(clauses)
+
+
 def _where(e: sg.exp.Expr | None) -> sg.exp.Expr | None:
     """W of a parsed `SELECT COUNT(*) FROM {object} WHERE W` with no other
     clause, so the rule's WHERE is not parsed a second time; None otherwise."""
     if not isinstance(e, sg.exp.Select) or e.args.get("where") is None:
         return None
-    if {k for k, v in e.args.items() if v} - {"expressions", "from_", "where"}:
+    if not _only(e, "expressions", "from_", "where"):
         return None
     return e.args["where"].this
 
 
 def _rows_per(e: sg.exp.Expr | None, cols: set[str]) -> Any | None:
     """`rows_per` of `SELECT COUNT(*) FROM (SELECT k FROM {object} GROUP BY k
-    HAVING COUNT(*) > n)`, parsed."""
+    HAVING COUNT(*) > n)`, parsed, as `export` writes it and nothing more: a
+    filter, a join or another count states something else (#4273)."""
     from sverify.conditions import rows_per
 
-    if e is None:
+    if not isinstance(e, sg.exp.Select) or not _only(e, "expressions", "from_"):
         return None
-    sub = e.args.get("from_") or e.args.get("from")
-    inner = getattr(sub, "this", None)
-    if isinstance(inner, sg.exp.Subquery):
-        inner = inner.this
+    if len(e.expressions) != 1 or not _count_star(e.expressions[0].unalias()):
+        return None
+    sub = e.args["from_"].this
+    inner = sub.this if isinstance(sub, sg.exp.Subquery) else None
     if not isinstance(inner, sg.exp.Select):
+        return None
+    if not _only(inner, "expressions", "from_", "group", "having"):
+        return None
+    source = inner.args["from_"].this
+    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and not source.db):
         return None
     group, having = inner.args.get("group"), inner.args.get("having")
     if group is None or having is None:
         return None
     keys = [k.name for k in group.expressions if isinstance(k, sg.exp.Column)]
+    picked = [k.name for k in inner.expressions if isinstance(k, sg.exp.Column)]
     cond = having.this
     if (
         len(keys) != len(group.expressions)
+        or picked != keys
+        or len(picked) != len(inner.expressions)
         or not keys
         or not set(keys) <= cols
         or not isinstance(cond, sg.exp.GT)
-        or not isinstance(cond.this, sg.exp.Count)
+        or not _count_star(cond.this)
         or not isinstance(cond.expression, sg.exp.Literal)
+        or not cond.expression.is_int
     ):
         return None
     return rows_per(*keys, at_most=int(cond.expression.this))
@@ -803,20 +844,24 @@ class _Reader:
         return col is not None and bool(self.cols.get(col, {}).get("required"))
 
     def sql(self, column: str | None, rule: Mapping[str, Any]) -> None:
-        query = str(rule.get("query", ""))
-        if column is not None:
-            query = query.replace("{property}", _quote(column))
-        # The object by its own name, as ODCS's examples write it (#864).
-        # A quoted name matches with its case, a bare one without (DuckDB's).
-        query = re.sub(
-            rf"(\b(?i:FROM)\s+){re.escape(_quote(self.table))}(?=\s|;|$)", r"\1{object}", query
-        )
-        query = re.sub(
-            rf"(\bFROM\s+){re.escape(self.table)}(?=\s|;|$)",
-            r"\1{object}",
-            query,
-            flags=re.IGNORECASE,
-        )
+        def code(text: str) -> str:
+            if column is not None:
+                text = text.replace("{property}", _quote(column))
+            # The object by its own name, as ODCS's examples write it (#864).
+            # A quoted name matches with its case, a bare one without (DuckDB's).
+            text = re.sub(
+                rf"(\b(?i:FROM)\s+){re.escape(_quote(self.table))}(?=\s|;|$)",
+                r"\1{object}",
+                text,
+            )
+            return re.sub(
+                rf"(\bFROM\s+){re.escape(self.table)}(?=\s|;|$)",
+                r"\1{object}",
+                text,
+                flags=re.IGNORECASE,
+            )
+
+        query = _outside_strings(str(rule.get("query", "")), code)
         parsed = _parse(query)
         if (agg := _aggregate(parsed)) is not None:
             if agg.upper().startswith(("MAX(", "MIN(")):
@@ -1104,8 +1149,10 @@ def read(
         An `ODCSContract`.
 
     Raises:
-        ValueError: The document is no ODCS 3.x contract, or with `strict`,
-            some rule is unread.
+        ValueError: The document is no ODCS 3.x contract; it names a schema
+            object, or an object's property, twice; a `required`, `unique` or
+            `primaryKey` is not true or false; or, with `strict`, some rule is
+            unread.
     """
     doc = _load(source)
     if not isinstance(doc, dict) or doc.get("kind", "DataContract") != "DataContract":
@@ -1121,7 +1168,9 @@ def read(
     resolve = _resolver(doc)
     for obj in doc.get("schema") or []:
         name = obj.get("name")
-        props = {p["name"]: p for p in obj.get("properties") or [] if "name" in p}
+        if name in out.tables:
+            raise ValueError(f"the contract names two schema objects {name!r}")
+        props = _properties(name, obj)
         r = _Reader(name, props, resolve)
         pk = sorted(
             (p for p in props.values() if p.get("primaryKey")),
@@ -1147,6 +1196,29 @@ def read(
             stacklevel=2,
         )
     return out
+
+
+_FLAGS = ("required", "unique", "primaryKey")
+"""The properties' flags that make a condition, Booleans in ODCS's schema."""
+
+
+def _properties(table: str, obj: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Schema object `table`'s properties by name. Two properties of one name,
+    or a flag that is not a Boolean (`required: "false"`), raise: either
+    would make conditions the contract does not state (#4354)."""
+    props: dict[str, dict[str, Any]] = {}
+    for p in obj.get("properties") or []:
+        if "name" not in p:
+            continue
+        if p["name"] in props:
+            raise ValueError(f"schema object {table!r} names two properties {p['name']!r}")
+        for f in _FLAGS:
+            if f in p and not isinstance(p[f], bool):
+                raise ValueError(
+                    f"{table}.{p['name']}: {f} is {p[f]!r}; ODCS gives it as true or false"
+                )
+        props[p["name"]] = p
+    return props
 
 
 def _dedupe(conds: Sequence[Any]) -> list[Any]:
