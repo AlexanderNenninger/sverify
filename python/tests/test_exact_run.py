@@ -28,7 +28,9 @@ def con() -> sv.engine.Connection:
 
 def _plain(con) -> sv.Report:
     t = con.table("t")
-    return sv.verify(t.select("k", "x"), ensures=[t.k.notnull()], requires={"t": [t.k.notnull()]})
+    return sv.verify(
+        t.select("k", "x"), ensures=["k IS NOT NULL"], requires={"t": ["k IS NOT NULL"]}
+    )
 
 
 def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
