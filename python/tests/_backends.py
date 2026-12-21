@@ -11,7 +11,7 @@ CI_TESTS: tuple[tuple[str, int], ...] = (
     ("core", 3),
     ("duckdb", 1),
     ("polars snowflake", 1),
-    ("spark", 2),
+    ("spark", 3),
 )
 
 #: Every backend, each also a pytest mark.

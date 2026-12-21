@@ -1,0 +1,20 @@
+{
+  "id": "F478",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3811: the first cut of native Polars runs is the exact route only, for plans with no double SUM or AVG, certified by the general `ContractCheck.runs_exact_allowed` with `verified_polars_runs_exact` as Polars's corollary, whose hypotheses are `DataMeets`, `DataKinds`, `SmallAllI` at Polars's approximate table, the report's proved columns, the decision `Request.exactRoute` and `RunsWritten`. A native run rests on the reference's verdict for a plan the engine's table changes nothing for; the verdict under the engine's own profile (`meaning`) is reported beside it and licenses no run. By the maintainer's relayed answer that cut is not enough for 1.0, and the next steps are ordered: a table by option, the Python route, the moved options largest first, the assumed issue below open rows, double SUM, then double AVG.",
+  "issues": [
+    3811,
+    4469
+  ],
+  "prs": [
+    4377
+  ],
+  "amends": [
+    "F419"
+  ],
+  "source": "fable-ruling-478-3811-step2-design.md",
+  "note": "Asked by the Lean-findings session under ruling 469's G2, on its design note for the bridge theorem; it rests on D16 and D77 (`RunsWritten` as the trusted claim about the engine), and rulings 463 and 475 apply to the run's check of assumed issues. `WindowKeys.none` is accepted, and no new kind of trust enters: the bound on Polars's double sum follows from its table's `sum_order` row by `Measure.sumNear_of_tol`, as the session's derivation showed, so `RunsWritten` gains no clause. Conditions: the report's field carries no engine's name; `recheckRoute` stays false for Polars until the theorem is named; no theorem on main changes its statement; Codex's second opinion before the proof. Amended 2026-12-19 (amendment A): after Codex's review, which found that the native-run decision already rejects every double SUM and AVG through `float_overflow`, the first cut is the exact route by a chain of theorems on main, data kinds are stated as a property of the data, and the size hypothesis stays `Rel.Small`. Amended 2026-12-19 (amendment B): the second version of the note is approved for building; a plan with an assumed issue in a window or below open rows has no native run; until #4469 is on main each column must be free of issues of its own; double SUM and AVG's tolerance lemma each need a design note first; F419's note is amended to say this theorem is the narrower, sound bridge in place of one from `meaning`. Amended 2026-12-19 (amendment C): by the session's census, Polars gets a native run on 52 plans and 15 of 57 postcondition columns; `Request.exactRoute` as a function of the request is accepted in place of a typed field; one general theorem with Polars's as a corollary; DuckDB's and Spark's counts are stated as what the route would cover; `recheckRoute` is true for Polars again only in the Python route's PR, naming `verified_polars_runs_exact`. Amended 2026-12-19 (amendment D): relayed by the coordinator, the maintainer rules that 52 plans and 15 of 57 columns are not enough for 1.0 and that the next steps are 1.0 work; the theory advisor orders them H1 to H6 and steers by Polars coming near the census's counts for DuckDB and Spark (77 and 76 plans), when the question of enough goes back to the maintainer."
+}

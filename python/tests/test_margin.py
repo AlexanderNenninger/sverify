@@ -439,7 +439,9 @@ def test_a_margin_site_over_a_limit_is_refused_where_the_runner_leaves_ties_open
         pytest.skip("Spark is not installed")
     r = _open_site("spark")
     con = _con([1], [1.0])
-    with pytest.raises(PreconditionError, match=r"each evaluate a LIMIT.*reproducible="):
+    with pytest.raises(
+        PreconditionError, match=r"each evaluate a LIMIT.*declare an order key unique"
+    ):
         r._check_margins(con, None, "spark")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"k": [0]}))
     r._on_inferred = "warn"
