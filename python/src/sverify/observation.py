@@ -35,6 +35,7 @@ import struct
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Any, Literal
 
 import pyarrow as pa
@@ -112,7 +113,7 @@ class Within:
         d = abs(x - y)
         if self.abs is not None and d <= self.abs:
             return True
-        if self.rel is not None and d <= self.rel * max(abs(x), abs(y)):
+        if self.rel is not None and _within_rel(self.rel, x, y, d):
             return True
         return self.ulps is not None and _ulp_distance(x, y) <= self.ulps
 
@@ -123,6 +124,17 @@ class Within:
             if getattr(self, n) is not None
         ]
         return f"within({', '.join(parts)})"
+
+
+def _within_rel(rel: float, x: float, y: float, d: float) -> bool:
+    """`|x - y| <= rel · max(|x|, |y|)`, exactly where either side overflows a
+    double: `1e308` and `-1e308` are 2e308 apart."""
+    bound = rel * max(abs(x), abs(y))
+    if math.isinf(d) or math.isinf(bound):
+        return abs(Fraction(x) - Fraction(y)) <= Fraction(rel) * max(
+            abs(Fraction(x)), abs(Fraction(y))
+        )
+    return d <= bound
 
 
 def _ordered_bits(x: float) -> int:
