@@ -1,0 +1,2 @@
+- An incremental view checks its base tables, at registration and on every batch, with the plans the checker proved each transform's preconditions from ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)).
+- Under `on_violation="quarantine"`, a split stands only where those plans pass on the rows kept and find a broken precondition in every row set aside; a refresh whose split they contradict refuses, naming the table ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)).

@@ -15,9 +15,10 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
+from sverify._meta import WEIGHT
 from sverify._state import arrow_of
-from sverify.errors import PreconditionError
-from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
+from sverify.errors import PostconditionError, PreconditionError
+from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
@@ -119,8 +120,9 @@ def test_the_report_counts_open_and_retired_buckets():
     node = src.pipe(rollup())
     entry = node.refresh()["hourly"]
     (report,) = entry.retention
-    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final.
-    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 3)
+    # Latest 4:30, watermark 2:30: buckets 0:00 and 1:00 are final. Rows: the
+    # three open buckets, in the state and in the state per group.
+    assert (report.open, report.retired, report.bound, report.rows) == (3, 2, 3, 6)
     assert report.watermark == T0 + timedelta(hours=2, minutes=30)
     assert "3 bucket(s) open (bound 3), 2 retired" in str(entry)
     assert [
@@ -505,6 +507,166 @@ def test_a_flight_log_that_expires_batches():
         log.shutdown()
 
 
+def test_the_open_bucket_bound_is_counted_in_integers():
+    """`⌈lateness / width⌉ + 1` divides the spans exactly: a float quotient of
+    two long spans rounds, and the bound came out wrong (#4322)."""
+    from sverify._retention import Retention
+
+    def bound(lateness: timedelta, width: timedelta) -> int:
+        return Retention("t", "ts", lateness, "b", width).bound
+
+    assert bound(timedelta(minutes=15), timedelta(minutes=5)) == 4
+    assert bound(timedelta(minutes=16), timedelta(minutes=5)) == 5
+    assert bound(timedelta(days=999_999_999), timedelta(microseconds=7)) == 12342857130514285716
+
+
+def test_a_watermark_before_the_calendar_is_none():
+    """A time near 0001-01-01 less the lateness falls before the calendar: no row
+    is before that watermark and no bucket is final, so the watermark is None
+    and nothing raises after a sink's commit (#4322)."""
+    from sverify._retention import Retention
+
+    r = Retention("t", "ts", timedelta(hours=1), "b", timedelta(hours=1))
+    early = datetime(1, 1, 1, 0, 30)
+    assert r.watermark(early) is None
+    assert r.cutoff(early) is None
+    assert r.watermark(T0) == T0 - timedelta(hours=1)
+    assert r.cutoff(T0) == T0 - timedelta(hours=2)
+
+
+def _arrivals_at(
+    latest, change_ts, weights, views=1, width=timedelta(hours=1), origin=timedelta(0)
+):
+    """`Pipeline._arrivals` for one batch of source `t` whose largest `ts` so far is
+    `latest`, with `views` views retiring hourly buckets of it."""
+    from types import SimpleNamespace
+
+    from sverify._retention import Retention
+    from sverify.incremental import Pipeline
+
+    cond = sv.arrives_within("ts", timedelta(hours=1))
+    spec = Retention("t", "ts", cond.lateness, "b", width, origin)
+    pipe = SimpleNamespace(
+        requires={"t": [cond]},
+        latest={("t", "ts"): latest},
+        _views=[SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)],
+    )
+    batch = pa.table(
+        {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
+    )
+    # A stand-in with the attributes `_arrivals` reads, not a `Pipeline`.
+    return Pipeline._arrivals(pipe, {"t": batch})  # pyrefly: ignore[bad-argument-type]
+
+
+def test_a_batch_near_the_calendars_first_day_is_checked_without_raising():
+    """The watermark and the cutoff before 0001-01-01 are none: an on-time insert
+    passes, with one view or two, and the report says there is no watermark (#4322)."""
+    early = datetime(1, 1, 1, 0, 30)
+    for views in (1, 2):
+        (found,), _ = _arrivals_at(early, [datetime(1, 1, 1, 0, 40)], [1], views)
+        assert "no watermark yet" in found.source
+
+
+def test_an_old_delete_in_an_open_bucket_is_rejected_near_the_calendars_first_day():
+    """At 01:30 with an hour's lateness the watermark is 00:30 and no hourly bucket
+    is final: a delete at 00:10 is in an open bucket, not an expiry (#4322)."""
+    with pytest.raises(PreconditionError, match="not final yet"):
+        _arrivals_at(datetime(1, 1, 1, 1, 30), [datetime(1, 1, 1, 0, 10)], [-1])
+
+
+def test_an_offset_bucket_before_the_calendars_first_day_is_not_final():
+    from sverify._retention import Retention
+
+    r = Retention("t", "ts", timedelta(0), "b", timedelta(minutes=15), timedelta(minutes=5))
+    assert r.final_before(datetime(1, 1, 1, 0, 16)) == datetime.min
+
+
+def test_the_bound_of_the_largest_lateness():
+    """`arrives_within` takes `timedelta.max`; its bucket bound is computed without
+    leaving timedelta's range (#4322)."""
+    from sverify._retention import Retention
+
+    lateness = sv.arrives_within("ts", timedelta.max).lateness
+    assert Retention("t", "ts", lateness, "b", timedelta(hours=1)).bound == 24000000001
+
+
+def test_a_recompute_keeps_the_state_per_group_bounded(monkeypatch):
+    """#4424: a source that serves a whole snapshot makes the view recompute,
+    which reads every group, the final ones too. The state per group keeps
+    only the open buckets, though the watermark doesn't move."""
+    from sverify.io._source import SourceBatch
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum()
+        )
+
+    src = StaticSource(samples([("a", m, 1) for m in range(0, 600, 10)]), name="samples")
+    sink = Recorder()
+    node = src.pipe(hourly).write(sink)
+    node.refresh()
+    v = view(node)
+    assert v.linear is not None and v.groups is not None
+    assert arrow_of(v.groups).num_rows == 3
+    src.apply(Changes(inserts=samples([("a", 590, 2)])))  # an open hour; the latest stays
+    with monkeypatch.context() as m:
+        m.setattr(
+            src,
+            "changes",
+            lambda since, until=None: SourceBatch.from_snapshot(
+                since, src.version, src.snapshot().table, why="a whole snapshot"
+            ),
+        )
+        (report,) = node.refresh()["rollup"].retention
+    assert arrow_of(v.groups).num_rows == 3
+    assert report.rows == 3 + 3  # the state, and the state per group
+    assert sink.sorted() == full(node, src)
+    src.apply(Changes(inserts=samples([("a", 595, 1)])))
+    node.refresh()
+    assert sink.sorted() == full(node, src)
+
+
+def test_each_node_decides_its_own_expiry():
+    """#4422: at watermark 02:30, deleting the 02:05 row is an expiry for a
+    15-minute view and a delete in an open bucket for an hourly one. Each
+    node decides for its own view: the 15-minute node applies the batch and
+    keeps its final bucket, the hourly node rejects it."""
+    lateness = timedelta(minutes=30)
+    rows = [("a", m, 1) for m in range(0, 185, 5)]
+    src = StaticSource(samples(rows), name="samples")
+    quarter, hour = Recorder(), Recorder()
+    by_quarter = src.pipe(rollup(lateness, lambda ts: ts.bucket(minutes=15))).write(quarter)
+    hourly = src.pipe(rollup(lateness)).write(hour)
+    both = sv.group(by_quarter, hourly)
+    both.refresh()
+    before = quarter.sorted(), hour.sorted()
+    src.apply(Changes(deletes=samples([("a", 125, 1)])))
+    with pytest.raises(PreconditionError, match="not final yet"):
+        both.refresh()
+    assert (quarter.sorted(), hour.sorted()) == before
+    assert view(by_quarter).versions == {"samples": src.version}
+    assert view(hourly).versions == {"samples": src.version - 1}
+
+
+def test_a_batch_counts_each_copy_of_a_row():
+    """#4423: two identical rows arrive as one entry of weight 2 (or -2);
+    the expired, late and NULL counts are of rows, not entries."""
+    from sverify._retention import check_batch
+    from sverify._weighted import weighted
+
+    cond = sv.arrives_within("ts", timedelta(hours=1))
+    latest = T0 + timedelta(hours=5)
+
+    def batch(rows, weight):
+        return weighted(samples(rows), weight)
+
+    _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
+    assert expired == 2
+    found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
+    assert found is not None and found.late == 3
+
+
 def _stored(out):
     return sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
 
@@ -558,7 +720,6 @@ def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
 def test_a_checked_condition_on_the_whole_state_keeps_every_bucket(tmp_path):
     """#4304: `max_rows` checked at run time counts the sink's rows, retired
     buckets included, so the view retires nothing and the check sees them."""
-    from sverify.errors import PostconditionError
 
     @sv.transform(
         requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]},
@@ -578,3 +739,145 @@ def test_a_checked_condition_on_the_whole_state_keeps_every_bucket(tmp_path):
     src.apply(Changes(inserts=samples([("a", 360, 1)])))
     with pytest.raises(PostconditionError):
         node.refresh()
+
+
+# -- a resume under a changed contract (#4421, ruling 474) ---------------------
+
+
+def _capped(cap, ensures):
+    """Rows per host and hour, over a source of at most `cap` rows."""
+
+    @sv.transform(requires={"samples": [LATE_2H, *BOUNDS, sv.max_rows(cap)]}, ensures=ensures)
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count()
+        )
+
+    return hourly
+
+
+LATE_2H = sv.arrives_within("ts", timedelta(hours=2))
+
+
+class KeepingSink(Sink):
+    """A sink of its own that keeps final buckets and records its contract,
+    with no CHECK constraints: it applies each change's inserts and deletes
+    to the rows it holds."""
+
+    keeps_retired = True
+    writes_atomically = True
+
+    def __init__(self, held):
+        super().__init__("hourly")
+        self.held = held  # {"rows": Counter, "record": json}
+
+    def contract(self, version=None):
+        record = self.held.get("record")
+        return None if record is None else Contract.from_json(record)
+
+    def source(self):
+        if "rows" not in self.held:
+            return None
+        rows = [r for r, n in self.held["rows"].items() for _ in range(n)]
+        names = self.held["names"]
+        table = [dict(zip(names, r, strict=True)) for r in rows]
+        return StaticSource(pa.Table.from_pylist(table, self.held["schema"]), name=self.name)
+
+    def write(self, change):
+        names = change.schema.names
+        if change.replace:
+            held = Counter(tuple(r.values()) for r in change.table.to_pylist())
+        else:
+            held = self.held["rows"]
+            for r in change.change.to_pylist():
+                w = r.pop(WEIGHT)
+                held[tuple(r[c] for c in names)] += w
+        self.held.update(rows=+held, names=names, schema=change.schema)
+        self.held["record"] = change.contract.to_json()
+
+
+def _sink(kind, tmp_path):
+    if kind == "delta":
+        return lambda: DeltaSink(str(tmp_path / "hourly"))
+    held: dict = {}
+    return lambda: KeepingSink(held)
+
+
+@pytest.mark.parametrize("kind", ["delta", "own"])
+def test_a_resume_checks_a_new_guarantee_on_the_stored_rows(kind, tmp_path):
+    """#4421: the stored rows keep hour 0 (n = 2) after the source expires
+    it. A job restarted under `max_rows(1)` proves `n <= 1` of the live
+    source only; the record doesn't carry it, so the resume checks it on the
+    stored rows and refuses, on a Delta sink (a CHECK) and a sink of its own
+    (none). Nothing is written."""
+    sink = _sink(kind, tmp_path)
+    rows = [("a", 0, 1), ("a", 10, 1), ("a", 300, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    node = src.pipe(_capped(3, [])).write(sink())
+    node.refresh()
+    src.apply(Changes(deletes=samples(rows[:2])))
+    node.refresh()
+    again = StaticSource(samples(rows[2:]), name="samples", version=src.version)
+    with pytest.raises(PostconditionError, match=r"n <= 1.*'n': 2"):
+        again.pipe(_capped(1, [_.n <= 1])).write(sink()).refresh()
+    resumed = again.pipe(_capped(3, [])).write(sink())
+    entry = resumed.refresh()[resumed.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+
+
+def _totals(cap, extra, ensures):
+    @sv.transform(
+        requires={"t": [_.x <= cap, _.x >= 0, _.x.notnull(), _.g.notnull(), *extra]},
+        ensures=ensures,
+    )
+    def totals(t):
+        return t.group_by("g").aggregate(total=t.x.sum())
+
+    return totals
+
+
+def _xs(xs):
+    return pa.table({"g": pa.array(["a"] * len(xs)), "x": pa.array(xs, pa.int64())})
+
+
+def test_a_resume_checks_the_live_source_under_new_preconditions(tmp_path):
+    """Ruling 474, N2: a live row `x = 500` stored under `x <= 1000` breaks
+    the restarted job's `x <= 10`, so the resume raises before 60 rows of
+    `x = 10` could take the total past the `total <= 1000` it proves.
+    Guards the existing check (`Pipeline._check_new_requires` on every view
+    build): the whole live source is checked under the current
+    preconditions before a resume uses the stored state."""
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([500]), name="t")
+    src.pipe(_totals(1000, [], [])).write(DeltaSink(out)).refresh()
+    again = StaticSource(_xs([500]), name="t", version=src.version)
+    node = again.pipe(_totals(10, [sv.max_rows(100)], [_.total <= 1000])).write(DeltaSink(out))
+    with pytest.raises(PreconditionError, match=r"x <= 10"):
+        node.refresh()
+    assert DeltaSource(out).snapshot().table.to_pylist() == [{"g": "a", "total": 500}]
+
+
+def test_a_resume_under_a_looser_precondition_goes_on(tmp_path):
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([5]), name="t")
+    src.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out)).refresh()
+    again = StaticSource(_xs([5]), name="t", version=src.version)
+    node = again.pipe(_totals(1000, [], [_.total >= 0])).write(DeltaSink(out))
+    entry = node.refresh()[node.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+
+
+def test_a_resume_under_the_same_contract_checks_no_stored_row(tmp_path, monkeypatch):
+    import sverify.incremental as inc
+
+    out = str(tmp_path / "totals")
+    src = StaticSource(_xs([5]), name="t")
+    src.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out)).refresh()
+    checked = []
+    real = inc.violations
+    monkeypatch.setattr(inc, "violations", lambda *a, **k: checked.append(a) or real(*a, **k))
+    again = StaticSource(_xs([5]), name="t", version=src.version)
+    node = again.pipe(_totals(10, [], [_.total >= 0])).write(DeltaSink(out))
+    entry = node.refresh()[node.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    assert checked == []
