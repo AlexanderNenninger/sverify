@@ -1017,7 +1017,9 @@ def _exact_request(contract: str) -> Mapping[str, Any]:
 def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) -> Route:
     """`route` with the theorems that cover its run end to end, where they do
     (ruling 478 amendment H): a run by `"translated"` on an engine whose entry
-    states `exact_runs`, of a plan on its exact route (`exact_route`), whose
+    states `exact_runs`, of a proved plan (every postcondition proved, which
+    the theorem's `Verified` needs: not one only checked on the output data,
+    `on_unproved="check"`) on its exact route (`exact_route`), whose
     preconditions were checked on the data (`checked`), and where the plan
     that runs (`plan`) is the transformation the decision was made for, the
     plan as written. Nothing else about the route changes: its kind, the plan
@@ -1027,6 +1029,8 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
 
     e = route.engine
     if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
+        return route
+    if report.verdict == "unproved" or not all(c.proved for c in report.ensures):
         return route
     # Asked whenever the run is on such an engine, once per report (R5).
     if not exact_route(report, e) or not checked or report.internal_plan is None:

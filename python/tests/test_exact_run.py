@@ -10,6 +10,8 @@ import pytest
 
 import sverify as sv
 from sverify import routes
+from sverify.engine import written_plan
+from sverify.io import StaticSource
 
 POST, KEYS = routes.EXACT_RUN_THEOREMS["polars"]
 
@@ -110,3 +112,31 @@ def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> N
     route = routes.Route(engine, "translated", "portable", "")
     assert routes.with_exact_run(report, route, report.internal_plan or "", checked=True) is route
     assert asked == []
+
+
+def _translated(report: sv.Report) -> routes.Route:
+    return routes.Route("polars", "translated", "portable", "")
+
+
+def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -> None:
+    """The theorem needs every postcondition proved (`Verified`): a report whose
+    postcondition is only checked on the output data (`on_unproved="check"`) runs
+    by the translated route, and names no exact run."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+
+    @sv.transform(ensures=["x > 4"], on_unproved="check", on_inferred="off")
+    def ident(t):
+        return t
+
+    node = StaticSource(pa.table({"x": pa.array([5, 6], pa.int64())}), name="t").pipe(ident)
+    report = node.report
+    assert report is not None and report.internal_plan is not None
+    assert not all(c.proved for c in report.ensures)
+    plan = written_plan(report.internal_plan)
+    assert not routes.with_exact_run(report, _translated(report), plan, checked=True).exact_run
+    proved = _plain(con)
+    assert proved.internal_plan is not None
+    named = routes.with_exact_run(
+        proved, _translated(proved), written_plan(proved.internal_plan), checked=True
+    )
+    assert named.exact_run == (POST,)
