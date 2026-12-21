@@ -159,6 +159,48 @@ def test_equal_up_to_the_observation() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("x", "y"),
+    [
+        (pa.array([1, 0], pa.int64()), pa.array([True, False])),
+        (pa.array([1, 0], pa.int64()), pa.array([1.0, 0.0])),
+        (pa.array(["1"]), pa.array([1], pa.int64())),
+        (pa.array([[1]], pa.list_(pa.int64())), pa.array([[True]], pa.list_(pa.bool_()))),
+    ],
+)
+def test_columns_of_another_kind_differ(x: pa.Array, y: pa.Array) -> None:
+    """`1 == True == 1.0` in Python, so a comparison of the values alone took an integer
+    column for a Boolean one (#4502, Z44): the kinds of the columns are compared too."""
+    a, b = pa.table({"c": x}), pa.table({"c": y})
+    q = sv.equivalent()
+    assert not q.equal(a, b)
+    assert "types" in (q.difference(a, b) or "")
+
+
+def test_widths_and_dictionaries_are_one_kind() -> None:
+    a = pa.table({"i": pa.array([1], pa.int32()), "s": pa.array(["a"]).dictionary_encode()})
+    b = pa.table({"i": pa.array([1], pa.int64()), "s": pa.array(["a"], pa.large_string())})
+    assert sv.equivalent().equal(a, b)
+
+
+@pytest.mark.parametrize(
+    "one, other, value",
+    [
+        (pa.string(), pa.string_view(), "a"),
+        (pa.binary(), pa.large_binary(), b"a"),
+        (pa.binary(), pa.binary_view(), b"a"),
+        (pa.list_(pa.int64()), pa.list_view(pa.int64()), [1]),
+        (pa.list_(pa.int64()), pa.large_list_view(pa.int64()), [1]),
+    ],
+)
+def test_layouts_of_one_type_are_one_kind(one, other, value) -> None:
+    """Polars' `to_arrow()` gives view layouts; they hold the same values."""
+    a = pa.table({"c": pa.array([value], one)})
+    b = pa.table({"c": pa.array([value], other)})
+    for q in (sv.equivalent(), sv.equivalent(rows="sequence", elements="multiset")):
+        assert q.equal(a, b)
+
+
 def test_canonical_truncates_and_normalises() -> None:
     a = pa.table(
         {
