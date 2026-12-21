@@ -513,8 +513,8 @@
    "line": 2141,
    "query": "daf40bef3f67786f",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "WITH RECURSIVE",
+   "issue": 320
   },
   {
    "line": 2159,

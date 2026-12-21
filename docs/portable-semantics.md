@@ -346,7 +346,9 @@ cases and what rules each out. On a row where an error issue fires,
 A `SUM` overflow is an assumption, checked at run time. A group's integer
 sum may leave 64 bits, and a decimal sum its precision
 (`DECIMAL(min(38, p + 10), s)`). The portable semantics raises there, and so does
-DuckDB past 38 digits.
+DuckDB past 38 digits. A window's decimal `SUM` is checked at 64 bits of its
+unscaled value, a limit of sverify
+([#4441](https://github.com/AlexanderNenninger/sverify/issues/4441)).
 
 The overflow is ruled out where the plan bounds a group's rows and the
 argument's range bounds each value (`Measure.sumFits`). A `VALUES` list, a
@@ -486,7 +488,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | Matching | Case-sensitive only (`case_sensitivity` = `CASE_SENSITIVE`); `LIKE` has `%`, `_` and a backslash escape. | ✓ |
 | Black boxes | `ilike`, regular expressions and the digests `md5` and `sha256` are opaque to the proofs: no proof depends on what they compute, only on their types, that NULL in gives NULL out, and that equal inputs give equal outputs. Their meaning is Rust's (the `regex` crate). Lean's evaluator evaluates `ilike` on ASCII text only, and regular expressions with RE2's meaning (`core/Sverify/Core/Regex.lean`) where it agrees with Rust's, which is everywhere but `\d`, `\w`, `\s` and `\b` on non-ASCII text (and `\s` on `\v`). The portable semantics raises the issue `nonAscii` on those texts ([D43](decisions.md#d43-text-the-engines-map-differently-is-an-issue-nonascii)), so a proof needs the column declared ASCII, and `substrait-check` prints an error instead of rows. | ✓ |
 | `regexp_extract`, `regexp_replace` | A constant pattern that `Text.simpleRegex` accepts, or the plan is refused. `regexp_extract(s, p, g)` is group `g` (0 to 9; DuckDB raises past 9) of the leftmost-first match, `''` where nothing matches, the group took no part, or `p` has fewer groups. `regexp_replace` replaces the first match, or every match with the flag `'g'` (an empty match right after the previous one is skipped); in the replacement, `\0` … `\9` are groups and `\\` a backslash, and other escapes are refused. On DuckDB, Polars ([polars-regex](../engines/polars/facts/polars-regex.json)) and Spark ([spark-regex](../engines/spark/facts/spark-regex.json)), where Spark refuses a repeated group that can match `''` around a capture, and a global replace whose pattern can match `''`. | ✓ |
-| `regexp_matches`, `regexp_full_match` | Whether a constant pattern matches somewhere in the string, or all of it (the pattern in `^(?:…)$`); NULL for a NULL string. Both are `array_length(regexp_match(s, p)) > 0`. Options, and patterns outside `Text.simpleRegex`, are refused, and so is the operator `~`: SQLGlot reads it as a full match, DuckDB as a match anywhere ([SG-10](upstream/bugs/SG-10.json)). | ✓ |
+| `regexp_matches`, `regexp_full_match` | Whether a constant pattern matches somewhere in the string, or all of it (the pattern in `^(?:…)$`); NULL for a NULL string. Both are `array_length(regexp_match(s, p)) > 0`. DuckDB's operators `~` and `!~` are `regexp_matches` and its negation. Options, and patterns outside `Text.simpleRegex`, are refused. | ✓ |
 | `right`, `lpad`, `rpad` | DuckDB-defined. Of a constant count, in characters. `right(s, n)` is the last `n` characters, or all but the first `-n` for a negative `n`. `lpad(s, n, p)` and `rpad(s, n, p)` are the first `n` characters of `s`, or `s` filled to `n` with the constant `p` repeated and cut, as DuckDB pads; `''` for `n ≤ 0`. An empty `p` is refused, as DuckDB raises where `s` is shorter. | ✓ |
 | `split_part`, `concat_ws` | `split_part(s, sep, n)` of a constant `n` is piece `n` of `string_split(s, sep)` (a black box): from 1, from the end for a negative `n`, `''` for `0` and past the pieces, NULL if `s` or `sep` is. `string_split(s, sep)[n]` is the list element. `concat_ws(sep, …)` joins the strings that are not NULL with `sep`: `''` if all are NULL, NULL if `sep` is. | ✓ |
 | `md5`, `sha256` | Lowercase hex of the UTF-8 bytes' digest; never NULL for a string. DuckDB's `hash()` is refused: it is the engine's own and changes between versions. | ✓ |
@@ -863,7 +865,22 @@ reads is backed by a Spark fact (`RULES` in
   `DISTINCT`, CTEs and the set operations;
 - logic, `IN` lists, arithmetic, `abs`, `CAST`, the elementary functions,
   `power`, `sign` and `||`;
-- `count`, `sum`, `avg`, `min` and `max`.
+- `count`, `sum`, `avg`, `min` and `max`;
+- windows: `PARTITION BY`, `ORDER BY`, `ROWS` frames with integer bounds,
+  `RANGE` frames bounded by `UNBOUNDED` or `CURRENT ROW`, and `WINDOW w AS
+  (…)`. The functions are `percent_rank`, `cume_dist`, `lag`, `lead`,
+  `first_value`, `last_value` (also `IGNORE NULLS`), `nth_value`, and `count`,
+  `min`, `max`, and `sum` and `avg` of doubles over a frame
+  ([spark-window-values](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json),
+  [spark-rank](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json)).
+  `row_number`, `rank`, `dense_rank` and `ntile` are INT in Spark, which
+  raises past 2^31 - 1 rows in a partition, so sverify reads them under a
+  cast to `INT`. The cast is proved when the window's input table has at
+  most 2^31 - 1 rows: declare it with `sv.max_rows`, since sverify doesn't
+  infer it. The bound is on the table's rows, not on each partition's
+  ([#4676](https://github.com/AlexanderNenninger/sverify/issues/4676)). A
+  window query Spark rejects is refused, saying so
+  ([spark-window-analysis](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-analysis.json)).
 
 The Spark frontend refuses the rest, naming
 [#3499](https://github.com/AlexanderNenninger/sverify/issues/3499).
@@ -898,6 +915,15 @@ meaning.
 | `ts.cast("timestamp(3)")`, `"timestamp(0)"` | floors to the unit: `00:00:00.0005` is `00:00:00` | rounds a timestamp or a string to the nearest unit, keeps a double's microseconds | floors, except to `timestamp(0)`: keeps a timestamp's microseconds, refuses a string |
 | `ts.time().truncate("h")` | the time truncated to the unit: `13:45:01` is `13:00:00` | error: DuckDB has no `date_trunc` of a `TIME` ([IB-2](upstream/bugs/IB-2.json)) | error: no translation |
 | `ts.date() - d > ibis.interval(days=3)` | compares the interval between the dates | error: compares a day count with an interval ([IB-15](upstream/bugs/IB-15.json)) | same |
+| `a + 1`, `a - 1`, `a * 2` with `a` an `int8`, `int16` or `int32` | the exact value at the wider type Ibis infers: `127 + 1` is `128` | error past the operands' width ([IB-18](upstream/bugs/IB-18.json)); cast an operand to the result type to get the value | wraps: `-128` |
+| `ts.epoch_seconds()` inside an expression | whole seconds, truncated toward zero: `00:00:00.5` is `0` | keeps the fraction ([IB-19](upstream/bugs/IB-19.json)); truncate first, `ts.truncate("s").epoch_seconds()` | same |
+| `d.mean()` of a `decimal(10, 2)` | the mean at four more places, `decimal(14, 6)`: `0.333333` | a double inside an expression, `0.33` at the result ([IB-20](upstream/bugs/IB-20.json)); cast the mean to `decimal(14, 6)` | a double inside an expression, `0.33` at the result |
+| `x.round(2)` of a double | the double product rounded half away from zero: `2.675` is `2.68` | the exact product decides: `2.67`; `semantics="duckdb"` refuses these digits | half to even: `2.68`, and `0.125` is `0.12` |
+| `d * f`, a decimal and a double | the double: `0.75 * 0.5` is `0.375`, typed `float64` | the double rounded to the decimal Ibis declares: `0.38` ([IB-21](upstream/bugs/IB-21.json)) | same as DuckDB |
+| `v.corr(w)` with the default `how="sample"` | the correlation | error: only `how="pop"` is implemented | the correlation |
+| `n.cast("interval('s')")` with `n` past 32 bits | the interval | error: the count is cast to a 32-bit integer ([IB-22](upstream/bugs/IB-22.json)) | the interval |
+| `e.as_timestamp("us")` | the instant | error: the unit is refused ([IB-23](upstream/bugs/IB-23.json)) | the instant |
+| `rows_window(preceding=3, following=-1)` | the offset on the other side: `3 PRECEDING` to `1 PRECEDING` | error: a negative `FOLLOWING` ([IB-4](upstream/bugs/IB-4.json)); write `preceding=(3, 1)` | error: no translation of a window function |
 | `x << 1` with `x = -3` | `-6`: the bits shifted out are dropped | error: a left shift of a negative number | same |
 | `v.corr(w)` of one pair, or a side with no spread | NULL | NaN | NaN |
 | `v.sign()` with `v = NaN` | NaN | `0` | NaN |

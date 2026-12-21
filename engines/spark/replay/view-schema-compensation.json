@@ -4,70 +4,72 @@
  "license": "Apache-2.0",
  "file": "results/view-schema-compensation.sql.out",
  "summary": {
-  "agree": 2,
+  "agree": 0,
   "disagree": 0,
   "refused": 0,
-  "skipped": 8
+  "skipped": 10
  },
  "agree_ambiguous": 0,
  "results": [
   {
    "line": 34,
    "query": "69ad825bdb361237",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 88,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 142,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 180,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 221,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 299,
    "query": "69ad825bdb361237",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 346,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 404,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 524,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 572,
    "query": "69ad825bdb361237",
    "cls": "skipped",
-   "reason": "setup: v not read"
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   }
  ]
 }
