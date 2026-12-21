@@ -19,7 +19,7 @@ from sverify.ibis_substrait._base import (
     Exprs,
     _common,
     _common_exact,
-    _decimal_args,
+    _compared_as_decimals,
     _unary,
     exact,
     register,
@@ -119,7 +119,7 @@ def _modulus(x: Exprs, op: Any) -> Json:
 
 def _compare(name: str) -> Callable[[Exprs, Any], Json]:
     def rule(x: Exprs, op: Any) -> Json:
-        if _decimal_args(op.left, op.right):
+        if _compared_as_decimals(op.left, op.right):
             return call(name, [x.operand(op.left), x.operand(op.right)])
         t = _common(exact(op.left), exact(op.right))
         return call(name, [x(op.left, t), x(op.right, t)])
@@ -229,7 +229,7 @@ def _nullif(x: Exprs, op: Any) -> Json:
 
 
 def _between(x: Exprs, op: Any) -> Json:
-    if _decimal_args(op.arg, op.lower_bound, op.upper_bound):
+    if _compared_as_decimals(op.arg, op.lower_bound, op.upper_bound):
         a, lo, hi = x.operand(op.arg), x.operand(op.lower_bound), x.operand(op.upper_bound)
     else:
         t = _common(exact(op.arg), exact(op.lower_bound), exact(op.upper_bound))
@@ -239,7 +239,7 @@ def _between(x: Exprs, op: Any) -> Json:
 
 def _in_values(x: Exprs, op: Any) -> Json:
     args = [op.value, *op.options]
-    t = _common_exact(args, _common(*(exact(a) for a in args)))
+    t = _common_exact(args, _common(*(exact(a) for a in args)), compared=True)
     lits = [o.value if isinstance(o, ops.Literal) else None for o in op.options]
     ints = lits if op.value.dtype.is_integer() else None
     return in_values(x(op.value, t), [x(o, t) for o in op.options], ints)
@@ -257,13 +257,15 @@ def _searched_case(x: Exprs, op: Any) -> Json:
 
 
 def _simple_case(x: Exprs, op: Any) -> Json:
-    args = [op.base, *op.cases]
-    t = _common_exact(args, _common(*(exact(a) for a in args)))
+    # DuckDB reads `CASE b WHEN c` as `b = c`, one comparison for each case:
+    # an integer against `9007199254740992.0` compares exactly (M16).
     r_t = exact(op)
-    ifs = [
-        (call("equal", [x(op.base, t), x(c, t)]), x(r, r_t))
-        for c, r in zip(op.cases, op.results, strict=True)
-    ]
+
+    def equal(c: Any) -> Json:
+        t = _common_exact([op.base, c], _common(exact(op.base), exact(c)), compared=True)
+        return call("equal", [x(op.base, t), x(c, t)])
+
+    ifs = [(equal(c), x(r, r_t)) for c, r in zip(op.cases, op.results, strict=True)]
     return if_then(ifs, x(op.default, r_t))
 
 
