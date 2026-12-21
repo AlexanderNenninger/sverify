@@ -51,7 +51,12 @@ def case(engine, rows, groups, batch, repeat, decimal, q):
         )
         return pa.table({"id": ids, "g": ids % groups, "x": col})
 
-    @sv.transform(requires={"t": [_.x.notnull(), _.x.between(-top, top)]})
+    # A decimal column takes no bound: with one, 2^63 rows of it fit the
+    # SUM's DECIMAL(28, 2), the report assumes nothing, and there is no
+    # whole-input check to drop.
+    bounds = [_.x.notnull()] if decimal else [_.x.notnull(), _.x.between(-top, top)]
+
+    @sv.transform(requires={"t": bounds})
     def sums(t):
         return t.group_by("g").aggregate(s=t.x.sum(), n=t.count())
 
@@ -59,6 +64,7 @@ def case(engine, rows, groups, batch, repeat, decimal, q):
     node = src.pipe(sums)
     node.refresh(engine=engine)
     times = []
+    checked = 0
     start = rows
     for _i in range(repeat):
         src.apply(Changes(inserts=table(batch, start)))
@@ -67,9 +73,10 @@ def case(engine, rows, groups, batch, repeat, decimal, q):
         r = node.refresh(engine=engine)
         times.append(time.perf_counter() - t0)
         assert r.outcome != "held", str(r)
+        checked += "every input row checked" in str(r)
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     rss_mb = rss / 1024 if sys.platform != "darwin" else rss / 2**20
-    q.put((statistics.median(times), min(times), max(times), rss_mb))
+    q.put((statistics.median(times), min(times), max(times), rss_mb, checked))
 
 
 def main():
@@ -85,8 +92,8 @@ def main():
     print(
         f"label={os.environ.get('LABEL', '')} rows={a.rows} groups={a.groups} decimal={a.decimal}"
     )
-    print("| engine | batch | median s | min s | max s | peak RSS MB |")
-    print("|---|---|---|---|---|---|")
+    print("| engine | batch | median s | min s | max s | peak RSS MB | whole-input checks |")
+    print("|---|---|---|---|---|---|---|")
     for engine in a.engines.split(","):
         for batch in map(int, a.batches.split(",")):
             q = ctx.Queue()
@@ -95,9 +102,10 @@ def main():
             )
             pr.start()
             pr.join()
-            med, lo, hi, rss = q.get() if pr.exitcode == 0 else (float("nan"),) * 4
+            med, lo, hi, rss, checked = q.get() if pr.exitcode == 0 else (float("nan"),) * 5
             print(
-                f"| {engine} | {batch:,} | {med:.3f} | {lo:.3f} | {hi:.3f} | {rss:.0f} |",
+                f"| {engine} | {batch:,} | {med:.3f} | {lo:.3f} | {hi:.3f} | {rss:.0f} "
+                f"| {checked} of {a.repeat} |",
                 flush=True,
             )
 
