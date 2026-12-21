@@ -17,9 +17,9 @@ orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now 
 
 ## Checking without running
 
-`check` checks a transform on input schemas without running it. A tool
+`verify` checks a transform on input schemas without running it. A tool
 that reads a contract's proof, such as an editor, a CI step or dbt, uses
-`check`. It returns the report without raising and reads no data, so
+`verify`. It returns the report without raising and reads no data, so
 `requires` is not checked on a bound table:
 
 ```python
@@ -266,8 +266,10 @@ request has no token to upload with. The action imports the targets, which
 runs their top-level code, as `check` does ([The command line](#the-command-line)).
 For a fork, run it under `pull_request` and never under `pull_request_target`.
 
-The codes are snake case (`may_be_false`), as the report's `reason` and
-issue `kind` write them; `explain` reads kebab case too. The exit codes
+The codes are snake case (`may_be_false`). A report's `reason` writes
+them so; an issue's `kind` is prose ("division by zero"), and `explain`
+turns it into its code (`division_by_zero`). `explain` reads kebab case
+too. The exit codes
 (`sverify.cli.ExitCode`) run from the best to the worst, so the worst of
 several runs is their maximum:
 
@@ -289,7 +291,9 @@ JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md#bad-rows-qua
 of your data that otherwise stay out of CI artifacts and issues.
 
 `--timeout` bounds proof, planning and checking. Its default is 30 s, or
-`SVERIFY_TIMEOUT`, and 0 turns it off.
+`SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default
+timeout: `sverify check` hands it to sverify-dbt, which sets a limit only
+when you pass `--timeout`.
 
 A refresh moving data has no time limit. `--memory-limit` (or
 `SVERIFY_MEMORY_LIMIT`, such as `2GB`) bounds it. On DuckDB the limit is
@@ -313,7 +317,9 @@ commits. The command stops with the budget's exit code (5) and
 reports what was proved before it
 ([test_memory_limits.py](../python/tests/test_memory_limits.py)).
 
-`sverify.cli.discover(path)` does what `check` does from Python.
+`sverify.cli.discover(path)` does what `check` does for one Python file,
+from Python. It raises `UsageError` for a SQL file or a dbt project, and
+it has no multi-target form, `--require-proved` or output format.
 
 ## In pre-commit
 
