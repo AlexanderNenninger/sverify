@@ -1,5 +1,6 @@
 """`SverifyError`, the base of every exception sverify raises on purpose,
-`UnsupportedError`, the class of every refusal of an input,
+`UnsupportedError`, the class of every refusal of an input, `CheckFired`,
+sverify's own run-time check that fired,
 `SverifyWarning`, the base of every warning sverify issues, and
 `warn_deprecated`, the one place a deprecation warns.
 
@@ -95,6 +96,18 @@ class SverifyError(Exception):
     """
 
     code: ClassVar[str] = "error"
+
+
+class CheckFired(SverifyError, ArithmeticError):
+    """A run-time check of sverify's own fired on a refresh's batch, as an
+    engine's guard does (`sverify._fired`, ruling 483): the node holds and
+    commits nothing. `check` says which, as an engine's guard does, and
+    `broken` the assumed preconditions the batch breaks, as a report names
+    them: neither holds the data it fired on."""
+
+    def __init__(self, check: str, broken: str = ""):
+        self.check, self.broken = check, broken
+        super().__init__(f"{check}: {broken}" if broken else check)
 
 
 #: The constructs of the functions that read the clock (`CURRENT_TIMESTAMP`,

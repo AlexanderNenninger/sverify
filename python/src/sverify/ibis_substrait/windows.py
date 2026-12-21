@@ -61,9 +61,15 @@ def _frame_offset(op: Any, b: Any) -> int:
     (microseconds of a timestamp, days of a date)."""
     v = b.value
     if v.dtype.is_interval():
-        micros = _interval_offset(v)
         key = op.order_by[0].arg.dtype if len(op.order_by) == 1 else None
-        if key is not None and key.is_date():
+        if key is None or not key.is_temporal():
+            # DuckDB can't subtract an interval from a number (#4352, M37).
+            raise ProducerUnsupported(
+                "an interval bound of a RANGE frame needs one date or timestamp sort key",
+                construct="FRAME",
+            )
+        micros = _interval_offset(v)
+        if key.is_date():
             if micros % _US_PER_DAY:
                 raise ProducerUnsupported(
                     "a RANGE frame over a date needs whole days", construct="FRAME"
@@ -171,11 +177,18 @@ def window(x: Exprs, op: Any) -> Json:
                 f"{name} of an expression is not supported; use a column",
                 construct=f"function {name}",
             )
-        args = [x(func.arg)]
         offset = 1 if func.offset is None else func.offset
-        if isinstance(offset, ops.Literal):
+        if isinstance(offset, ops.Literal) and offset.dtype.is_integer():
             offset = offset.value
-        args.append(literal(offset, dt.int64))
+        if not isinstance(offset, int):
+            # A column's offset or an interval (#4352, M36, M46): Ibis on
+            # DuckDB refuses the interval, and the plan states a constant.
+            raise ProducerUnsupported(
+                f"{name} by an offset that is not an integer constant",
+                CONSTANT_FIX,
+                construct=f"function {name}",
+            )
+        args = [x(func.arg), literal(offset, dt.int64)]
         if func.default is not None:
             args.append(x(func.default, func.dtype))
     elif isinstance(func, ops.First | ops.Last | ops.NthValue):

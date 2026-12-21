@@ -31,7 +31,7 @@ Every engine runs the plans of the 207 verified operations, except:
 |---|---|---|
 | DuckDB | 207 | — |
 | Polars | 201 | group_concat over a window · levenshtein · hexdigest · date + column months · date from columns · try_cast string |
-| Snowflake | 163 | non-equi join · first, last ordered · group_concat ordered · group_concat · distinct(on=) · cov, corr · collect · collect ordered · unnest · median, quantile · mode · mode of an expression · arbitrary · argmin, argmax · quantile of several · unnest column · unnest keep_empty · list literal · group_concat over a window · stddev over group · rolling variance (rows) · decimal mod · cast date → string · sqrt · exp · ln · log10, log2 · log(base) · trigonometry · atan2 · shifts · upper · capitalize · re_extract · re_replace · hexdigest · timestamp + column interval · date + column months · timestamp delta · date from columns · time + interval · time truncate · try_cast · try_cast string |
+| Snowflake | 164 | non-equi join · first, last ordered · group_concat ordered · group_concat · distinct(on=) · cov, corr · collect · collect ordered · unnest · median, quantile · mode · mode of an expression · arbitrary · argmin, argmax · quantile of several · unnest column · unnest keep_empty · list literal · group_concat over a window · stddev over group · rolling variance (rows) · decimal mod · cast date → string · sqrt · exp · ln · log10, log2 · log(base) · trigonometry · atan2 · shifts · upper · capitalize · re_extract · re_replace · hexdigest · timestamp + column interval · date + column months · date from columns · time + interval · time truncate · try_cast · try_cast string |
 | Spark | 203 | atan2 · date + column months · date from columns · try_cast string |
 <!-- coverage:end -->
 
