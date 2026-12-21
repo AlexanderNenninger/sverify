@@ -29,7 +29,21 @@ from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
 from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
-from sverify_spark.dialect import SPARK, col
+
+
+def col(name: str) -> Any:
+    """`sverify_spark.dialect.col`, imported where used: the dialect imports the
+    SQL writers, which cannot load while sverify is loading this plugin."""
+    from sverify_spark.dialect import col as whole
+
+    return whole(name)
+
+
+def _quote(name: str) -> str:
+    from sverify_spark.dialect import SPARK
+
+    return SPARK.quote(name)
+
 
 #: The bytes of state one shuffle partition of a consolidation holds.
 PARTITION_BYTES = 128 * 2**20
@@ -206,7 +220,7 @@ class SparkBackend(Backend):
         right = keys.toDF(*[f"__k{i}" for i in range(len(columns))])
         on = None
         for i, c in enumerate(columns):
-            cond = left[SPARK.quote(c)].eqNullSafe(right[f"__k{i}"])
+            cond = left[_quote(c)].eqNullSafe(right[f"__k{i}"])
             on = cond if on is None else on & cond
         return left.join(right.dropDuplicates(), on, "left_anti" if anti else "left_semi")
 
