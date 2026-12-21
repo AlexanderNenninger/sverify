@@ -83,7 +83,7 @@ A run reads DuckDB's settings and refuses when one differs from what the facts a
 ## Limits
 
 - The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the portable semantics does, and the guard is checked on the data.
-- A plan's timestamp conversions and calendar functions on UTC-zoned instants are refused, since the written SQL never reads `TimeZone` ([time-zones](../engines/duckdb/facts/duckdb-time-zones.json), [the plugin's settings note](../engines/duckdb/src/sverify_duckdb/__init__.py)).
+- A plan's timestamp conversions on UTC-zoned instants are refused, and so are calendar functions of one in SQL, interval arithmetic and differences of instants, since the written SQL never reads `TimeZone`. The Ibis producer writes a calendar function of an instant over its UTC wall clock, a cast to a naive timestamp ([D69](decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock)) ([time-zones](../engines/duckdb/facts/duckdb-time-zones.json), [the plugin's settings note](../engines/duckdb/src/sverify_duckdb/__init__.py)).
 - Sums of doubles are within the plan's float bound of the portable profile's correctly rounded sum and can differ from it in the last bits ([float bounds](float-bounds.md)).
 - The writer and the code that runs it are tested and trusted.
 
