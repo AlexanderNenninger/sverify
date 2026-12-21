@@ -24,11 +24,13 @@ allows, not necessarily `Rel.eval`'s.
   where the report lists every issue the plan may raise
   (`check_issues_sound`). This is the premise `contract_sound_profile_assumed`
   takes (`hok`).
+* `assumed_pass_standalone`: the same with the check plan's premises read
+  from the report's `assumed_check.standalone` (`Request.assumedStandaloneIn`,
+  D3), which the checker decides: the plan well-formed and without choices.
 
-Not here: the checker's field that decides the check may run as its own
-statement (D3, `assumed_check.standalone`), and the form over each site's own
-choice (ruling 482 amendment A, `assumed_pass_determined`), which needs a
-choice-indexed `Rel.HasIssue` and is left after 1.0 (amendment Q).
+Not here: the form over each site's own choice (ruling 482 amendment A,
+`assumed_pass_determined`), which needs a choice-indexed `Rel.HasIssue` and
+is left after 1.0 (amendment Q).
 -/
 
 namespace Substrait
@@ -116,6 +118,58 @@ theorem assumed_pass_reference {input : Json} {R : Request} {rep : Report} {T : 
   rcases check_issues_sound h.parsed h.checked hD h.transform hP hsm p hi with hm | ⟨-, hr, -⟩
   · exact hm
   · simp [href] at hr
+
+/-- **The report's `standalone` gives the assumptions under the reference**
+(#4641, T7, D3 of ruling 482, amendment Q W2 and W4): `assumed_pass_reference`
+with the check plan's premises decided by the checker. Where the report's
+`assumed_check` is the plan `q` (`Request.assumedCheckIn`) and its
+`standalone` is true (`Request.assumedStandaloneIn`: `q` well-formed and
+without choices), any result the reference allows for `q` with no `1` gives
+`Rel.AssumedHold`. The other premises are `assumed_pass_reference`'s. -/
+theorem assumed_pass_standalone {input : Json} {R : Request} {rep : Report} {T : Plan}
+    (h : Checked input R rep T) {data : Catalog} (hD : DataMeets R data)
+    (hP : ∀ t, ∀ kn ∈ R.perKeyOf t, RowsPer kn.1 kn.2 (data t).rows)
+    (hsm : T.root.Small data) (href : R.underReference = true)
+    (hinf : ∀ p ∈ rep.issues, p.1.assumed = true → p.1 = .infinite ∧ p.2 ∉ T.root.aggArgs)
+    {q : Rel} {idx : List Nat} (hq : R.assumedCheckIn R.kenv = some (q, idx))
+    (hst : R.assumedStandaloneIn R.kenv = true)
+    {u : Relation} (hu : q.Allowed data u) (hpass : ∀ row ∈ u, Value.int 1 ∉ row) :
+    T.root.AssumedHold data := by
+  simp only [Request.assumedStandaloneIn, hq, Bool.and_eq_true] at hst
+  have hiss : rep.issues = R.issuesIn R.kenv :=
+    (Request.check_ok (check_parse h.parsed h.checked)).issues
+  have hq' : assumedCheck R.cat T.root rep.issues = some (q, idx) := by
+    simp only [Request.assumedCheckIn, h.transform] at hq
+    rw [hiss]
+    split at hq
+    · exact hq
+    · cases hq
+  exact assumed_pass_reference h hD hP hsm href hinf hq'
+    (Rel.wf_congr hD.arity (Rel.checkWF_iff.mp hst.1)) hst.2 hu hpass
+
+/-- `tests/contracts/overflow_to_infinity.json`: a product of doubles whose
+overflow to `±∞` is assumed (W9). -/
+def overflowToInfinity : String := include_str "../tests/contracts/overflow_to_infinity.json"
+
+/-- `tests/contracts/row_number_choice.json`: ruling 480's plan, a filter
+`ROW_NUMBER() OVER (ORDER BY k) = 1` over ties with a product of doubles
+above it, whose overflow is assumed (W9). -/
+def rowNumberChoice : String := include_str "../tests/contracts/row_number_choice.json"
+
+/-- A request's check of the assumed issues and its `standalone`, by the
+compiled checker. -/
+def standaloneOf (s : String) : Except String (Bool × Bool) :=
+  letI : Boxes.Ambient := Boxes.Ambient.none
+  match Lean.Json.parse s with
+  | .ok j => do
+    let R ← parse j
+    return ((R.assumedCheckIn R.kenv).isSome, R.assumedStandaloneIn R.kenv)
+  | .error e => .error e
+
+-- A scalar product with no choice: the check runs as its own statement.
+#guard match standaloneOf overflowToInfinity with | .ok (c, st) => c && st | .error _ => false
+-- A row choice below the site: the check is there, and not standalone.
+#guard match standaloneOf rowNumberChoice with | .ok (c, st) => c && !st | .error _ => false
 
 end ContractCheck
 

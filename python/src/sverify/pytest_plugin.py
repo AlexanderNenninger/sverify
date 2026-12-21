@@ -15,16 +15,27 @@ does not use it.
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 
+def _names(value: str) -> list[str]:
+    """The engines of `--sv-engines`. A value that names none would give an
+    empty parameter set, which skips every `sv_engine` test."""
+    names = [n.strip() for n in value.split(",") if n.strip()]
+    if value and not names:
+        raise argparse.ArgumentTypeError(f"names no engine: {value!r}")
+    return names
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     group = parser.getgroup("sverify")
     group.addoption(
         "--sv-engines",
+        type=_names,
         default=None,
         metavar="NAMES",
         help="comma-separated engines for the sv_engine fixture "
@@ -33,9 +44,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def _engines(config: pytest.Config) -> list[str]:
-    names = config.getoption("--sv-engines")
-    if names:
-        return [n.strip() for n in names.split(",") if n.strip()]
+    if names := config.getoption("--sv-engines"):
+        return names
     from sverify.testing import installed_engines
 
     return list(installed_engines())

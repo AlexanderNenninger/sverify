@@ -3029,6 +3029,15 @@ class _Parser:
                         raise Unsupported(
                             f"{name} of a DECIMAL and a double is not supported; cast one of them"
                         )
+                    if name == "modulus" and (
+                        _option(v, "division_type", "TRUNCATE") != "TRUNCATE"
+                        or _div_by_zero_mode(v) != "ERROR"
+                    ):
+                        # `DecOp("mod")` is the truncated remainder and a zero divisor is an error.
+                        raise WriterUnsupported(
+                            "modulus of a DECIMAL with division_type FLOOR or "
+                            "on_division_by_zero NULL is not supported in SQL"
+                        )
                     dec = self.decimal_call(name, parsed, _field(v, "outputType"), cols)
                     if dec is not None:
                         return dec
@@ -4297,9 +4306,11 @@ def register(
 ) -> None:
     """Add an area's `mkCall` cases, writer cases and the kinds of its
     operations (`UN_KINDS`, `BIN_KINDS`); each operation has one kind."""
-    for table, kinds_ in ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds)):
+    tables = ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds))
+    for table, kinds_ in tables:  # all checked first: a refusal adds nothing
         if dup := table.keys() & kinds_.keys():
             raise ValueError(f"kinds registered twice: {sorted(dup)}")
+    for table, kinds_ in tables:
         table.update(kinds_)
     CALLS.append(call)
     EXPRS.append(expr)

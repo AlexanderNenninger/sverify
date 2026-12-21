@@ -76,6 +76,24 @@ def test_one_ulp_apart(x: float) -> None:
     assert not sv.within(ulps=0).close(x, y) or x == y
 
 
+@pytest.mark.parametrize(
+    ("rel", "x", "y", "close"),
+    [
+        (1.9, 1e308, -1e308, False),  # the gap is 2e308, the bound 1.9e308: both overflow
+        (2.0, 1e308, -1e308, True),  # a gap of exactly rel · max
+        (1.9, sys.float_info.max, -sys.float_info.max, False),
+        (0.5, 1e308, 5e307, True),  # no overflow: the gap is 5e307, the bound 5e307
+    ],
+)
+def test_a_relative_tolerance_does_not_overflow(
+    rel: float, x: float, y: float, close: bool
+) -> None:
+    """`rel · max(|x|, |y|)` and `|x - y|` are computed exactly: values of opposite
+    sign near the largest double must not both become an infinity (#4502, Z40)."""
+    assert sv.within(rel=rel).close(x, y) is close
+    assert sv.within(rel=rel).close(y, x) is close
+
+
 @pytest.mark.parametrize("big", [sys.float_info.max, -sys.float_info.max])
 def test_a_finite_value_is_never_close_to_an_infinity(big: float) -> None:
     """One ulp past the largest double is an infinity, and no tolerance
@@ -465,6 +483,12 @@ def test_the_ascii_level_hides_every_case_mapping_difference() -> None:
             if len({string_key("ascii", v) for v in values}) > 1:
                 odd.add(f"{c:04X}")
         assert odd == _ASCII_KEY_EXCEPTIONS[d], (d, sorted(odd))
+
+
+def test_a_zero_tolerance_is_written_in_the_within_text() -> None:
+    """`Within(abs=0.0)` prints its zero, not `within()` (#4502 Z83)."""
+    assert str(Within(abs=0.0)) == "within(abs=0.0)"
+    assert str(Within(abs=0.0, ulps=0)) == "within(abs=0.0, ulps=0)"
 
 
 # -- nested values and the ordering of rows (#4502) ----------------------------

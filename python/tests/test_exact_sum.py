@@ -25,8 +25,8 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import rows
 from sverify import _exact_sum
+from sverify._lean_eval import lean_values, with_tables
 from sverify._state import arrow_of
-from sverify.counterexample import evaluate
 from sverify.engine import plan_json
 from sverify.io import Changes, StaticSource
 
@@ -348,7 +348,8 @@ def _agree(groups: dict[int, list[tuple]], names: list[str]) -> list[tuple]:
         expected.append((g, *(MEASURES[n][1](xs, ys) for n in names)))
     data = [(g, x, y) for g, ps in groups.items() for x, y in ps]
     plan = json.loads(plan_json(None, q))  # pyrefly: ignore[bad-argument-type]
-    return evaluate(plan, {"t": data, "e": expected})
+    # `Rel.eval`'s rows, a value where the portable semantics raises (NaN, ±∞).
+    return lean_values(json.dumps(with_tables(plan, {"t": data, "e": expected})), rows_only=True)
 
 
 def _groups(seed: int, gen) -> dict[int, list[tuple]]:

@@ -1741,16 +1741,16 @@ class Report:
         before anything runs: a batch that breaks one is refused before the
         run, with the schema difference or the precondition as the message.
 
-        With an `engine`, each table's conditions run there, as one plan the
-        checker wrote (`condition_query`): a result that is not TRUE, or a
-        plan that raises, is a violation, and a condition the engine's writer
-        refuses refuses the check. Without one, Ibis counts on the table's own
-        backend. The assumed issues are checked by a plan of their own
-        (`_check_assumed`), on `engine` or the connection's.
+        Each table's conditions run on `engine`, or on the connection's
+        engine (`con.engine`) without one, as plans: a result that is not
+        TRUE, or a plan that raises, is a violation, and a condition the
+        engine's writer refuses refuses the check. The assumed issues are
+        checked by a plan of their own (`_check_assumed`), on the same engine.
 
         Args:
             con: The connection holding the tables.
-            engine: The engine to check the conditions on.
+            engine: The engine to check the conditions on. Default None, the
+                connection's.
 
         Each condition reads the table's columns in the order the plan was
         verified for, whatever their order in `con`: a positional condition,
