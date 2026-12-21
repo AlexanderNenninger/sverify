@@ -156,7 +156,7 @@ An engine's plugin names the fact this rests on, `ProfilePlugin.context_fact`.
 
 ### Docs: adding a SQL dialect from outside
 
-[Add a SQL dialect from outside](how-to-sql-dialect-plugin.md) shows how a package of your own teaches sverify to read another dialect's SQL: the `SQLFrontEnd` of a `ProfilePlugin`, its lift, what sverify and the lift each guarantee, writing plans back as SQL, and the tests a front-end needs, through a toy dialect whose examples run ([#1362](https://github.com/AlexanderNenninger/sverify/issues/1362)).
+[Add a SQL dialect from outside](build-an-engine-plugin.md#reading-the-dialect) shows how a package of your own teaches sverify to read another dialect's SQL: the `SQLFrontEnd` of a `ProfilePlugin`, its lift, what sverify and the lift each guarantee, writing plans back as SQL, and the tests a front-end needs, through a toy dialect whose examples run ([#1362](https://github.com/AlexanderNenninger/sverify/issues/1362)).
 
 ### sverify-dbt counts the tests of a refused model
 
@@ -918,7 +918,7 @@ The docs site has a "Packages" section: the reference of `sverify-dbt`, `sverify
 
 ### A guide to adding an engine from outside
 
-[Add an engine from outside](how-to-engine-from-outside.md) shows how a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`: the `PLUGIN_API` check, the runner, dialect and profile, and the facts and tests. The API reference gets a "Plugin API" section for `ProfilePlugin`, `Setting`, `SQLFrontEnd` and `plugins` ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
+[Add an engine from outside](build-an-engine-plugin.md) shows how a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`: the `PLUGIN_API` check, the runner, dialect and profile, and the facts and tests. The API reference gets a "Plugin API" section for `ProfilePlugin`, `Setting`, `SQLFrontEnd` and `plugins` ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
 
 ### The READMEs and PyPI pages carry the sverify brand
 
@@ -1681,7 +1681,7 @@ The checks of a plan cost about as much as the plan without them
 
 ### Docs: what a SQL front-end's lift returns
 
-The API reference of `SQLFrontEnd` now lists every attribute of the lifted query that sverify reads (`context` and `partial_sums` beside `plan`, `schema` and `differences`) and says that `read` names a dialect SQLGlot knows. [Add an engine from outside](how-to-engine-from-outside.md) checks `sverify.profiles.PLUGIN_API`, as the engine packages do ([#3842](https://github.com/AlexanderNenninger/sverify/issues/3842)).
+The API reference of `SQLFrontEnd` now lists every attribute of the lifted query that sverify reads (`context` and `partial_sums` beside `plan`, `schema` and `differences`) and says that `read` names a dialect SQLGlot knows. [Add an engine from outside](build-an-engine-plugin.md#registering-the-plugin) checks `sverify.profiles.PLUGIN_API`, as the engine packages do ([#3842](https://github.com/AlexanderNenninger/sverify/issues/3842)).
 
 ### A checker older than sverify is refused instead of misread
 
