@@ -1,0 +1,31 @@
+{
+  "id": "IB-19",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "unverified",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "title": "Ibis's DuckDB SQL for `epoch_seconds` is a double, not the integer Ibis declares",
+  "summary": "Ibis declares `ts.epoch_seconds()` as `int32`, and `execute` converts a result to it, truncating toward zero. Its DuckDB SQL, `EPOCH(CAST(ts AS TIMESTAMP))`, is a double, so inside an expression the fraction of the second stays: a filter on `epoch_seconds() == 0` drops a timestamp half a second past the epoch.",
+  "repro": "```python\nimport datetime as dt, ibis\nt = ibis.memtable({'ts': [dt.datetime(1970, 1, 1, 0, 0, 0, 500000)]})\nibis.duckdb.connect().execute(t.select(x=t.ts.epoch_seconds()))  # 0\nibis.duckdb.connect().execute(t.filter(t.ts.epoch_seconds() == 0))  # no rows\n```",
+  "handling": "The frontend reads `epoch_seconds` as the integer Ibis declares, truncated toward zero, inside an expression as at the result; D74 lists the difference inside an expression (ruling 466). Truncating the timestamp to seconds first makes both agree.",
+  "found_by": "Codex's review of the Ibis producer (2026-12)",
+  "issues": [
+    4347
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md",
+    "docs/portable-semantics.md"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above (test_row_12)"
+    }
+  ]
+}

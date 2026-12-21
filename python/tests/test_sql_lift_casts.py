@@ -53,6 +53,8 @@ QUERIES = [
     "SELECT CAST(TRUE AS VARCHAR) AS t, CAST(FALSE AS VARCHAR) AS f,"
     " CAST(DATE '0001-01-01' AS VARCHAR) AS lo, CAST(DATE '9999-12-31' AS VARCHAR) AS hi,"
     " CAST(DATE '1970-01-01' AS VARCHAR) AS epoch",
+    # A typed NULL string (#4351, L70).
+    "SELECT id, CAST(CAST(NULL AS VARCHAR) AS DECIMAL(10, 2)) AS v FROM orders",
 ]
 
 
@@ -96,6 +98,9 @@ def test_a_narrower_integer_cast_of_a_double_is_refused_with_its_spellings(seman
         ("SELECT '_12.12'::DECIMAL(4,2)", "not supported"),
         ("SELECT '12_.12'::DECIMAL(4,2)", "not supported"),
         ("SELECT '1e-9999999999'::DECIMAL", "not supported"),
+        # Python's Decimal reads any script's digits, DuckDB only ASCII (#4599).
+        ("SELECT '١٢'::DECIMAL(5,1)", "not supported"),
+        ("SELECT '１２'::DECIMAL(5,1)", "not supported"),
         ('SELECT 42::TINYINT::"null"', "CAST to"),
         ("SELECT TRY_CAST(id AS INT) FROM orders", "TRY_CAST"),
         ("SELECT CAST(customer AS DECIMAL(10, 2)) AS d FROM orders", "#27"),

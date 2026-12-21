@@ -1468,16 +1468,18 @@ def _(mo):
     and the SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
-      raises on a zero divisor, as the portable semantics does. A plan that asks for
-      IEEE gets ±inf or NaN from a `CASE`.
-    * `CAST(9.3e18 AS BIGINT)` saturates, and `FLOOR` and `CEIL` return
-      integers. Each is range-checked or repaired.
+      raises on a zero divisor, as the portable semantics does, and so does
+      a plan that asks for IEEE division: it gets no ±inf or NaN there.
+    * `CAST(9.3e18 AS BIGINT)` raises under ANSI and saturates without it,
+      and the cast admits 2⁶³ itself. `FLOOR` and `CEIL` return integers.
+      Each is range-checked or repaired.
     * `SUM` of `BIGINT` raises on an overflowing partial sum even when the
       total fits, so the SQL adds in `DECIMAL(38,0)`.
     * `TIMESTAMP` is in the session time zone, and so is what `date_trunc`
       returns. The SQL stays in `TIMESTAMP_NTZ`.
-    * `POWER` of doubles is Java's `Math.pow` (within 1 ulp of C's) and is
-      refused.
+    * `POWER` of doubles is Java's `StrictMath.pow`, and is refused. It rounds
+      differently from the model's `pow`, and `power(±1, ±inf)` is NaN where
+      C's gives 1.
 
     Spark runs locally, unlike Snowflake. The tests run every coverage case
     and every query of the Snowflake suite on a local Spark session
@@ -1728,8 +1730,9 @@ def _(mo):
     `ts1 - ts0` and joins on time are tracked like integers. The calendar
     functions are computed exactly on the Gregorian calendar
     ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Time.lean)).
-    Lean proves they grow with the timestamp, so a range of timestamps
-    gives a range of years and of truncated months. Pick a time window and
+    Lean proves that `year` and the truncations grow with the timestamp,
+    so a range of timestamps gives a range of years and of truncated
+    months. Pick a time window and
     see what Lean derives:
     """)
     return
@@ -1771,10 +1774,12 @@ def _(mo):
     Within one calendar year, `year` is that exact integer. Truncations
     stay inside the window's range, rounded down. `hour` is in `[0, 23]`, a
     proved range that doesn't grow with the timestamp. Without the filter,
-    truncating to a month may fail near the ends of the timestamp range.
-    The plan then needs `ts` between 1678 and 2262, the range of nanosecond
-    timestamps. Sverify works out that bound and asks you to declare it
-    (chapter 4 shows how inferred bounds work):
+    truncating the column to a month still proves with no bound, since the
+    column's type holds `ts` to the years 0001 to 9999. A computed
+    timestamp such as `ts + 1 day` can leave that range, and truncating it
+    may fail near the end; sverify then asks you to declare a bound
+    (chapter 4 shows how inferred bounds work). Truncating the column as
+    read:
     """)
     return
 

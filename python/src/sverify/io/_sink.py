@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
-from sverify._weighted import ChangeLog, expanded, split, weighted
+from sverify._weighted import ChangeLog, after, expanded, split, weighted
 from sverify.incremental import Snapshot, SourceBatch, Stored, VersionedSource, first_line
 from sverify.io._common import (
     ConcurrentWriteError,
@@ -371,6 +371,12 @@ class Sink:
                 f"{cls.__name__} sets _keeps_retired, which sverify no longer reads: "
                 "set the class attribute keeps_retired = True"
             )
+        if "committed" in vars(cls) and "contract" not in vars(cls):
+            # 0.10's spelling: nothing calls it, so the sink would write twice (#4271).
+            raise TypeError(
+                f"{cls.__name__} defines committed(), which sverify no longer calls: "
+                "override contract(self, version=None) -> Contract | None instead"
+            )
 
     def __init__(
         self,
@@ -518,14 +524,15 @@ class Sink:
             # that state, as a restarted job finds it. Write on from there.
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
-        other = done is not None and bool(other_tables(done, contract))
+        other = done is not None and bool(other_tables(done, contract, _snapshot_sources(view)))
+        foreign = self._foreign()
         if done is not None and done.plan == contract.plan and not other:
-            contract = _align(view, done, contract)
+            contract = _align(view, done, contract, kept=not foreign)
         if done is not None and (
             done.plan != contract.plan
             or done.conditions != contract.conditions
             or other
-            or self._foreign()
+            or foreign
             or view.context is not None
         ):
             # Another plan's rows, rows kept by other conditions (#3688),
@@ -537,7 +544,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
-            done.epoch >= contract.epoch or _same_contents(view, done, contract)
+            _at_or_after(done, contract) or _same_contents(view, done, contract)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
@@ -547,7 +554,12 @@ class Sink:
             same = done.sources == contract.sources or _same_contents(view, done, contract)
             self._written = view.serial if same else None
             self._synced = _state_key(done) if self._written is not None else None
-            self._keep(view, contract, None)
+            if same:
+                self._keep(view, contract, None)
+            elif self._kept is not None:
+                # Another writer's rows, which this process cannot read: its
+                # own would be older ones (#4322).
+                self._kept.ahead(self.location)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         elif self._written is not None and (done is None or _state_key(done) != self._synced):
             # Another commit than the one this process wrote, skipped to or
@@ -557,6 +569,8 @@ class Sink:
             # of a crashed one). Replace the rows (#963).
             self._written = None
         since = None if self._written is None else view.changes_since(self._written)
+        if since is None and view.retired_through is not None:
+            since = self._onto_retired(view)
         change = SinkChange(
             view=view,
             contract=contract,
@@ -590,11 +604,38 @@ class Sink:
         self._keep(view, contract, change)
         return out
 
+    def _onto_retired(self, view: IncrementalView) -> pa.Table:
+        """The change from the sink's rows in the open buckets to the state,
+        where the sink's rows must be replaced but the view retired buckets:
+        the state no longer holds them, and the sink keeps them (#4302)."""
+        spec, cutoff = view.retention, view.retired_through
+        assert spec is not None
+        source = self.source()
+        if source is None:
+            raise ValueError(
+                f"{self.location}: the sink must be rewritten, and {view.name} retired the "
+                f"buckets through {cutoff}, which only the sink holds and it cannot be read"
+            )
+        rows = source.snapshot(source.latest()).table
+        stored = after(rows.select(view.schema.names).cast(view.schema), spec.column, cutoff)
+        state = expanded(arrow_of(view.state)).cast(view.schema)
+        return arrow_of(view._merge(weighted(state, 1), weighted(stored, -1)))
+
     def _keep(self, view: IncrementalView, contract: Contract, change: SinkChange | None) -> None:
         """Hand the written state to the nodes reading the stored node, when
         they read it from this process."""
         kept = self._kept
-        if kept is None or (kept.table is not None and kept.epoch == contract.epoch):
+        if kept is None:
+            return
+        rewritten = change is not None and change.replace
+        if (
+            kept.table is not None
+            and kept.other is None
+            and kept.epoch == contract.epoch
+            and not rewritten
+        ):
+            # The same state; a rewrite at the same epoch (a view that reads
+            # the context, D80) can hold other rows (#4301).
             return
         table = view.con._arrow[view.name]
         before = kept.table
@@ -643,7 +684,8 @@ class _TableSink[T](Sink, ABC):
             raise ValueError(f"compact_every must be at least 1, got {compact_every}")
         self.compact_every = compact_every
         self._writes = 0
-        """Writes of this process since the last compaction."""
+        """Writes since the last compaction, read back from the record
+        (`Contract.writes`) so that the count outlives the process (#4323)."""
         self._read: int | None | object = _UNREAD
         """The epoch of this sink's `app_id` that `committed` read last: a
         write commits only on top of it (#517, #534)."""
@@ -730,6 +772,7 @@ class _TableSink[T](Sink, ABC):
         table = self._open()
         done, contract, kept = (None, None, True) if table is None else self._head_of(table)
         self._read, self._read_kept, self._read_table = done, kept, table
+        self._writes = (contract.writes or 0) if contract is not None else 0
         if done is None or contract is None:
             return None
         return replace(contract, epoch=done)
@@ -777,7 +820,15 @@ class _TableSink[T](Sink, ABC):
         if now != then:
             raise self._conflict(contract, f"the table now has epoch {now}")
 
+    def _counted(self) -> int | None:
+        """This write's place since the last compaction (`Contract.writes`):
+        the first after a compaction is 1, and the `compact_every`th compacts."""
+        if self.compact_every is None:
+            return None
+        return 1 if self._writes >= self.compact_every else self._writes + 1
+
     def _write(self, change: SinkChange) -> SinkWrite:
+        change.contract = replace(change.contract, writes=self._counted())
         contract, read = change.contract, self._read
         table, self._read_table = self._read_table, None
         if table is None:
@@ -810,9 +861,8 @@ class _TableSink[T](Sink, ABC):
         out = super()._commit()
         if out.mode == "skipped" or self.compact_every is None:
             return out
-        self._writes += 1
+        self._writes = self._counted() or 0
         if self._writes >= self.compact_every:
-            self._writes = 0
             try:
                 self._maintain()
             except Exception as e:  # noqa: BLE001 - the write is committed
@@ -855,6 +905,16 @@ def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     }
 
 
+def _at_or_after(done: Contract, contract: Contract) -> bool:
+    """Whether the record `done` is the state `contract` describes or a later
+    one: every source at the version this state read or later. The epoch, a
+    sum of versions, doesn't tell two states of several sources apart
+    (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
+    return done.sources.keys() == contract.sources.keys() and all(
+        done.sources[t] >= n for t, n in contract.sources.items()
+    )
+
+
 def _same_contents(view: IncrementalView, done: Contract, contract: Contract) -> bool:
     """Whether `done` names the state `contract` does: the same versions,
     or for a source that cannot restore, the same content digest."""
@@ -872,25 +932,32 @@ def _same_contents(view: IncrementalView, done: Contract, contract: Contract) ->
     )
 
 
-def _align(view: IncrementalView, done: Contract, contract: Contract) -> Contract:
+def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: bool) -> Contract:
     """Number a source that cannot restore above the version `done`
     records, where `done` records other contents at a version not below
     this process's: two processes number their reads independently, so an
     equal or higher version says nothing about which contents are newer
     (#965). The renumbered version changes nothing (`Source._above`); the
-    contract to write is then above `done`'s."""
+    contract to write is then above `done`'s. Where `done` records the same
+    contents at a higher version, the process takes that version, as
+    `RefreshSnap.next`'s skip does (ruling 470, #4322); a lower one it keeps,
+    since the source's change log is numbered for every reader. Where
+    another writer changed the rows since the record (not `kept`), there is
+    no skip: the process replaces them at its own version, as `next` does."""
     moved = False
     versions = view.pipeline.versions
     for t, src in _snapshot_sources(view).items():
         theirs, ours = done.sources.get(t), contract.sources.get(t)
         if theirs is None or ours is None or theirs < ours:
             continue
-        if done.digests.get(t) == contract.digests.get(t):
+        digest = contract.digests.get(t)
+        same = digest is not None and digest == done.digests.get(t)
+        if same and (theirs == ours or not kept):
             continue
         st = src._state
         if st is None or st.version != ours or versions.get(t) != ours:
             continue
-        src._above(theirs)
+        src._above(theirs - 1 if same else theirs)
         versions[t] = st.version
         moved = True
     return view_contract_record(view) if moved else contract
@@ -913,12 +980,15 @@ class _Kept:
         """The epoch of the state it holds."""
         self.table: pa.Table | None = None
         self.log: ChangeLog[_Write] = ChangeLog(KEEP)
+        self.other: str | None = None
+        """Where another writer's rows are, ahead of this process's: read
+        from nowhere until this process writes again."""
 
     def put(self, epoch: int, table: pa.Table, change: tuple[pa.Table, pa.Table] | None) -> None:
         """The next version: `table`, which `change` (inserts, deletes) made
         from the last, or which replaces it (None)."""
         self.version += 1
-        self.epoch, self.table = epoch, table
+        self.epoch, self.table, self.other = epoch, table, None
         if change is None:
             self.log.reset(self.version)
         else:
@@ -936,7 +1006,18 @@ class _Kept:
             self.version = version + 1
             self.log.add(self.version, _Write(None, None))
 
+    def ahead(self, location: str) -> None:
+        """Another writer committed newer rows to `location` than this
+        process computed: the nodes reading this one have no rows to read."""
+        self.other = location
+
     def _table(self) -> pa.Table:
+        if self.other is not None:
+            raise RuntimeError(
+                f"{self.name}: another writer is ahead of this process in {self.other}, "
+                "and the sink has no reader for its rows (`Sink.source`); "
+                "refresh the node again once its sources reach that writer's versions"
+            )
         if self.table is None:
             raise RuntimeError(f"{self.name} has not been written yet")
         return self.table

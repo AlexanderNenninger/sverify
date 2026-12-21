@@ -36,6 +36,8 @@ LIST_QUERIES = [
     "SELECT [[1], [2, 3]] AS x",
     "SELECT [1, NULL] AS x",
     "SELECT [10, 20, 30][2] AS x",
+    # list_extract's index is read as brackets read it: less 1, added back (#4598).
+    "SELECT list_extract([10, 20, 30], 2) AS x, list_extract(l, -1) AS z FROM t",
     "SELECT a, l[1] AS f, l[-1] AS z, l[0] AS n, l[3] AS t3, l[-3] AS m FROM t",
     "SELECT a, UNNEST(l) AS e FROM t",
     "SELECT UNNEST([1, 2, 3]) AS e",
@@ -62,6 +64,13 @@ LIST_QUERIES = [
     # A bare alias names the column too, and `u` binds to it before the table.
     "SELECT a, u FROM t, UNNEST(l) AS u",
     "SELECT a, u + 1 AS v FROM t CROSS JOIN UNNEST(l) AS u WHERE u > 1",
+    # A parenthesised index is 1-based too (#4351, L15).
+    "SELECT a, list_extract(l, (1)) AS f FROM t",
+    # A scalar subquery's UNNEST is its own, not the outer SELECT's (#4351, L12, L13).
+    "SELECT a, (SELECT max(u) FROM (SELECT unnest([1, 2, 3]) AS u)) AS m FROM t",
+    "SELECT a, (SELECT unnest([7, 8]) LIMIT 1) AS m FROM t",
+    "SELECT unnest([a, a + 1]) AS u, (SELECT max(v) FROM (SELECT unnest([10, 20]) AS v)) AS m"
+    " FROM t",
 ]
 
 
@@ -104,6 +113,9 @@ def test_lists_lift_as_duckdb_reads_them(sql):
         ("SELECT ['nan'::DOUBLE] AS x", "DOUBLE constants"),
         ("SELECT l[1:2] AS x FROM t", "slices"),
         ("SELECT l[a] AS x FROM t", "constant index"),
+        # A cast index was read one past the element (#4598); refused as l[CAST(…)] is.
+        ("SELECT list_extract([10, 20], CAST(1 AS INT)) AS x", "constant index"),
+        ("SELECT list_extract(l, a) AS x FROM t", "constant index"),
         ("SELECT [1, 2.5] AS x", "decimal"),
         ("SELECT UNNEST(l) AS x, UNNEST([1, 2]) AS y FROM t", "more than one UNNEST"),
         ("SELECT 'abc'[1] AS x", "indexing a string"),
@@ -117,6 +129,24 @@ def test_lists_lift_as_duckdb_reads_them(sql):
 def test_list_refusals_say_why(sql, why):
     with pytest.raises(Refused, match=why):
         lift(sql, {"t": LISTS}, "duckdb")
+
+
+@pytest.mark.parametrize(
+    ("sql", "shown"),
+    [
+        ("SELECT [10, 20][CAST(1 AS INT)] AS x", "[10, 20][CAST(1 AS INT)]: "),
+        ("SELECT list_extract([10, 20], CAST(1 AS INT)) AS x", "[10, 20][CAST(1 AS INT)]: "),
+        ("SELECT list_extract(l, a) AS x FROM t", "t.l[t.a]: "),
+        ("SELECT l[a] AS x FROM t", "t.l[t.a]: "),
+        ("SELECT 'abc'[CAST(1 AS INT)] AS x", "'abc'[CAST(1 AS INT)]: "),
+    ],
+)
+def test_a_refused_index_is_shown_as_written(sql, shown):
+    """SQLGlot reads `l[k]` as `k + -1` (SG-16) and prints it back as `k + 0`;
+    a refusal shows the index the query wrote (#4351)."""
+    with pytest.raises(Refused) as e:
+        lift(sql, {"t": LISTS}, "duckdb")
+    assert str(e.value).startswith(shown), str(e.value)
 
 
 def test_decimals_in_lists_and_structs_keep_their_scale():

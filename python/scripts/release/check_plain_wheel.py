@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -108,19 +110,23 @@ def main() -> int:
     else:
         raise AssertionError("a refresh with no engine installed did not refuse")
 
-    # The command line on a file of the plain install.
+    # The command line on a file of the plain install: the `sverify` script of
+    # this environment, asked to refuse what is not proved (`unproved` also
+    # contains `proved`, and exit 0 alone admits postconditions checked on data).
+    script = shutil.which("sverify", path=str(Path(sys.executable).parent))
+    assert script is not None, "no `sverify` console script beside the interpreter"
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "pipeline.py"
         path.write_text(PIPELINE)
         out = subprocess.run(
-            [sys.executable, "-m", "sverify.cli", "check", str(path)],
+            [script, "check", "--require-proved", str(path)],
             capture_output=True,
             text=True,
         )
         assert out.returncode == 0, (
             f"sverify check exited {out.returncode}:\n{out.stdout}{out.stderr}"
         )
-        assert "proved" in out.stdout, out.stdout
+        assert re.search(r"\bproved\b", out.stdout), out.stdout
 
     took = import_seconds()
     print(f"import sverify: {took * 1000:.0f} ms (median of 5; budget {args.import_budget:g} s)")

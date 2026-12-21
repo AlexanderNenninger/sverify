@@ -173,7 +173,7 @@
    "line": 455,
    "query": "ca793ee735d7b899",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function arrays_overlap",
    "issue": 3499
   },
   {
@@ -187,7 +187,7 @@
    "line": 471,
    "query": "ca1c6050e2ef8e89",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function array_union",
    "issue": 3499
   },
   {
@@ -447,7 +447,7 @@
    "line": 1315,
    "query": "2646ecd8eb63cedf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function luhn_check",
    "issue": 3499
   },
   {

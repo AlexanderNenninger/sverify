@@ -99,6 +99,17 @@ INT32_MAX = 2**31 - 1
 NAN = "CAST('NaN' AS FLOAT)"
 EPOCH = dt.datetime(1970, 1, 1)
 
+
+def _int_root(n: int, k: int) -> int:
+    """The greatest `r ≥ 0` with `r ** k ≤ n`."""
+    r = round(n ** (1 / k))
+    while r**k > n:
+        r -= 1
+    while (r + 1) ** k <= n:
+        r += 1
+    return r
+
+
 _TYPES: dict[str, str] = {
     "int": "NUMBER(38,0)",
     "float": "FLOAT",
@@ -218,10 +229,10 @@ class SnowflakeDialect(Dialect):
     def interval_lit(self, micros: int) -> str:
         return str(micros)
 
-    def range_time_key(self, x: str) -> str:
+    def range_key(self, x: str, kind: Kind) -> str | None:
         # A RANGE offset over a timestamp: the key as microseconds since the
         # epoch takes any offset exactly.
-        return f"DATE_PART(EPOCH_MICROSECOND, {x})"
+        return f"DATE_PART(EPOCH_MICROSECOND, {x})" if kind == "time" else None
 
     # Integers: exact NUMBER(38,0) arithmetic, then the i64 range check.
 
@@ -239,6 +250,23 @@ class SnowflakeDialect(Dialect):
         if value is not None and I64_MIN <= value <= I64_MAX:
             return self.int_lit(value)
         return self.checked(r)
+
+    def int_pow(self, a: str, b: int) -> str:
+        # The base checked once, against the range whose powers fit; then the
+        # product is exact in NUMBER(38,0). A check per partial product writes
+        # `checked`'s three copies at each step, 3^(b-1) in all: 14 MB of
+        # SQL for `x ^ 12` (#4492, Y42).
+        if not 2 <= b <= 64 or _int_value(a) is not None:
+            return super().int_pow(a, b)
+        product = "(" + " * ".join([a] * b) + ")"
+        if not self.guards:
+            return product
+        hi = _int_root(I64_MAX, b)
+        # An odd power of -(hi + 1) is I64_MIN when b divides 63.
+        lo = -(hi + 1) if b % 2 and (hi + 1) ** b == 2**63 else -hi
+        fail = self.raise_("integer overflow", a, "int", "wraps")
+        # `raise_` is NULL where `a` is.
+        return f"(CASE WHEN {a} BETWEEN {lo} AND {hi} THEN {product} ELSE {fail} END)"
 
     def int_add(self, a: str, b: str) -> str:
         x, y = _int_value(a), _int_value(b)
@@ -299,6 +327,11 @@ class SnowflakeDialect(Dialect):
         return f"({a} < {b})"
 
     # Temporal
+
+    def interval_micros(self, iv: str) -> str:
+        # An interval is its NUMBER of microseconds already, so the D82 check
+        # of `ts ± iv` is written (#4492, Y15).
+        return iv
 
     def time_add_interval(self, ts: str, iv: str) -> str:
         return f"DATEADD(MICROSECOND, {iv}, {ts})"

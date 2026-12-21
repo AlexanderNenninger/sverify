@@ -9,6 +9,7 @@ reach a later read unchecked, and a `date_part` on them would give a year past
 before anything is applied."""
 
 import datetime as dt
+import re
 
 import ibis
 import pyarrow as pa
@@ -52,3 +53,28 @@ def test_a_row_past_9999_an_in_place_update_inserts_is_refused_and_nothing_chang
     v = con.table("v")
     got = sv.verify(v.select(y=v.m.year())).run(con, "duckdb")
     assert got.column("y").to_pylist() == [2024]
+
+
+@pytest.mark.parametrize(
+    ("wrap", "path"),
+    [
+        (lambda ts: pa.ListArray.from_arrays([0, 1], ts), "c[]"),
+        (lambda ts: pa.StructArray.from_arrays([ts], ["at"]), "c.at"),
+        (
+            lambda ts: pa.ListArray.from_arrays([0, 1], pa.StructArray.from_arrays([ts], ["at"])),
+            "c[].at",
+        ),
+    ],
+)
+def test_a_nested_timestamp_outside_the_calendar_is_refused(wrap, path):
+    """#4475 X23: the checker takes a list's elements and a struct's fields
+    to lie in the calendar too (`typeEnv`)."""
+    ts = pa.array([-70_000_000_000_000_000], pa.int64()).cast(pa.timestamp("us"))
+    with pytest.raises(Unsupported, match=rf"{re.escape(path)} holds timestamps outside 0001–9999"):
+        sv.connect().put("t", pa.table({"c": wrap(ts)}))
+
+
+def test_a_map_value_is_not_read_as_in_the_calendar():
+    """The checker assumes nothing of a map's values, so the read leaves them."""
+    ts = pa.array([-70_000_000_000_000_000], pa.int64()).cast(pa.timestamp("us"))
+    sv.connect().put("t", pa.table({"c": pa.MapArray.from_arrays([0, 1], pa.array(["k"]), ts)}))
