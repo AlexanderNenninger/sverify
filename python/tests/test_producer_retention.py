@@ -30,6 +30,7 @@ def test_a_transforms_result_is_released_with_its_caller() -> None:
     def keep_a(t):
         return t.select("a")
 
+    gc.collect()  # earlier tests' dead entries, which a later collect would drop
     before = len(contracts._provenance)
     result = keep_a(ibis.table({"a": "int64"}, name="t"))
     assert len(contracts._provenance) == before + 1
