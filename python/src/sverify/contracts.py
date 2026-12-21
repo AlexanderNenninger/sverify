@@ -739,6 +739,16 @@ def default_counterexamples() -> int:
     return n
 
 
+def _counterexamples(n: int | None) -> int:
+    """The inputs to try per unproved postcondition: `n`, refused below 0
+    as the environment's is (#4502 Z79), else the default."""
+    if n is None:
+        return default_counterexamples()
+    if n < 0:
+        raise ValueError(f"counterexamples must be 0 or more, not {n}")
+    return n
+
+
 def verify(
     query: Transform | Query,
     /,
@@ -937,7 +947,7 @@ def verify(
         requires=by_input,
         ensures=ensures,
         tables=tables,
-        counterexamples=default_counterexamples() if counterexamples is None else counterexamples,
+        counterexamples=_counterexamples(counterexamples),
         params=bound,
         infer=on_inferred != "off",
         semantics=_checked_semantics(semantics),
@@ -2056,7 +2066,7 @@ def _prove_once(
                     else _raised(e.get("raises") or (), list(result.names)),
                 )
             )
-        checked[-1].condition = c
+        checked[-1] = replace(checked[-1], condition=c)
     # The verdict promises every result the reference allows: an open
     # measure's proof covers one (ruling 377), and so do the column facts
     # unless the checker computes them for it (`facts_allowed`, ruling 383).
@@ -3499,10 +3509,11 @@ class ContractedTransform:
         """The input schemas the decorator declares (`transform(schemas=)`),
         by parameter name; None when it declares none. `sverify check`
         proves the contract on them when the file never applies it."""
-        self.on_violation: Policy | None = check_policy(on_violation)
+        _check_options(on_unproved, on_inferred, on_violation, check_requires)
+        self.on_violation: Policy | None = on_violation
         """What a refresh does with a batch of a source that breaks this
         transform's preconditions; None: the source's setting."""
-        self.on_inferred = _checked_on_inferred(on_inferred)
+        self.on_inferred = on_inferred
         """What an inferred precondition does (`transform(on_inferred=)`)."""
         self.on_unproved, self.check_requires = on_unproved, check_requires
         self.semantics = None if semantics is None else _checked_semantics(semantics)
@@ -3592,7 +3603,7 @@ class ContractedTransform:
             )
 
         inputs = frozenset(inputs)
-        budget = default_counterexamples() if counterexamples is None else counterexamples
+        budget = _counterexamples(counterexamples)
         # No cache of its own: each call builds its request, and the checker's
         # answers are cached by the bytes sent and the checker in use
         # (`run_checker`), so a call sees the engines and checker of now and
@@ -3611,6 +3622,20 @@ class ContractedTransform:
             # links' and conditions' proofs infer as before.
             on_inferred=self.on_inferred if tag == "ensures" else "ignore",
         )
+
+    def _table_inputs(self, inputs: Mapping[str, Any]) -> Iterator[tuple[str, ir.Table]]:
+        """The tables among the bound arguments, by parameter: each table of
+        a `*args` under its name, each of a `**kwargs` under its keyword, so
+        that `requires` reach them as they reach a plain parameter (#4502 Z5)."""
+        for param, value in inputs.items():
+            kind = self.signature.parameters[param].kind
+            if kind is inspect.Parameter.VAR_POSITIONAL:
+                pairs = [(param, v) for v in value]
+            elif kind is inspect.Parameter.VAR_KEYWORD:
+                pairs = list(value.items())
+            else:
+                pairs = [(param, value)]
+            yield from ((p, v) for p, v in pairs if isinstance(v, ir.Table))
 
     def _check_on_data(
         self,
@@ -3774,7 +3799,7 @@ class ContractedTransform:
         """
         if _hooks.wants_node(args, kwargs):
             return _hooks.nodes().derive(self, args, kwargs)
-        return self._build(args, kwargs, node=False)
+        return self._build(args, kwargs, node=False)[0]
 
     def verify(self, *args: Any, counterexamples: int | None = None, **kwargs: Any) -> Report:
         """Prove the contract for the input schemas, and return the report
@@ -3826,17 +3851,18 @@ class ContractedTransform:
                 )
             bound.arguments[name] = ibis.table(value, name=name)
         try:
-            self._build(
+            # This call's report, not `self.report`, which a call made at the
+            # same time may have set since (#4502 Z7).
+            return self._build(
                 bound.args,
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
                 counterexamples=counterexamples,
-            )
+            )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
-        assert self.report is not None
-        return self.report
+            return e.report
 
     def _build(
         self,
@@ -3846,7 +3872,7 @@ class ContractedTransform:
         node: bool,
         raise_unproved: bool = True,
         counterexamples: int | None = None,
-    ) -> ir.Table:
+    ) -> tuple[ir.Table, Report]:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
         at every refresh instead of now."""
@@ -3882,9 +3908,7 @@ class ContractedTransform:
         on_data: list[tuple[ir.Table, str, list[Condition]]] = []
         schemas: dict[Node, ibis.Schema] = {}
         taken = set(leaf_tables(result))
-        for param, value in inputs.items():
-            if not isinstance(value, ir.Table):
-                continue
+        for param, value in self._table_inputs(inputs):
             op = value.op()
             outside = _is_base(op) and _lookup(op) is None
             read_as = op.name if outside else param  # type: ignore[attr-defined]
@@ -4020,7 +4044,7 @@ class ContractedTransform:
                 ),
             ),
         )
-        return result
+        return result, report
 
 
 def _with_upstream_choices(report: Report, result: ir.Table) -> Report:
@@ -4061,6 +4085,21 @@ def _marked_checked(report: Report) -> Report:
     marked as checked on data."""
     ensures = [c if report._holds(c) else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
+
+
+def _check_options(
+    on_unproved: Any, on_inferred: Any, on_violation: Any, check_requires: bool
+) -> None:
+    """Refuse a transform's options as `transform` and `ContractedTransform`
+    alike take them (#4502 Z32)."""
+    _checked_on_unproved(on_unproved)
+    _checked_on_inferred(on_inferred)
+    check_policy(on_violation)
+    if not check_requires and on_violation not in (None, "error"):
+        raise ValueError(
+            f"on_violation={on_violation!r} acts on the checks of the preconditions on the "
+            "data, which check_requires=False turns off"
+        )
 
 
 def transform(
@@ -4228,14 +4267,7 @@ def transform(
         # could not prove: (_.total > 5) (it may be FALSE on some rows)
         ```
     """
-    on_inferred = _checked_on_inferred(on_inferred)
-    on_unproved = _checked_on_unproved(on_unproved)
-    check_policy(on_violation)
-    if not check_requires and on_violation not in (None, "error"):
-        raise ValueError(
-            f"on_violation={on_violation!r} acts on the checks of the preconditions on the "
-            "data, which check_requires=False turns off"
-        )
+    _check_options(on_unproved, on_inferred, on_violation, check_requires)
     return lambda fn: ContractedTransform(
         fn,
         requires=requires,

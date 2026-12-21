@@ -2191,6 +2191,7 @@ class Report:
             raise missing
         chosen = None
         if unverified and not routes.verified(self):
+            routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
             kind = chosen.taken

@@ -66,6 +66,7 @@ from sverify.sql_lift.surface import (  # noqa: F401
     Profile,
     Surface,
     full_name,
+    parse_schemas,
     reading,
     transform_up,
 )
@@ -92,6 +93,7 @@ __all__ = [
     "lift",
     "literal",
     "parse",
+    "parse_schemas",
     "read_once",
     "reading",
     "transform_up",

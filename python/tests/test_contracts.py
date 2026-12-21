@@ -828,6 +828,44 @@ def test_contracts_re_exports_no_public_name():
             exec(f"from sverify.contracts import {name}")
 
 
+def test_a_variadic_parameter_checks_its_tables_preconditions() -> None:
+    """#4502 Z5: each table of a `*args` takes the parameter's `requires`."""
+    pa = pytest.importorskip("pyarrow")
+    con = sv.connect()
+    con.put("t", pa.table({"x": [-1, 2]}))
+
+    @sv.transform(requires={"ts": [_.x > 0]})
+    def first(*ts):
+        return ts[0]
+
+    with pytest.raises(PreconditionError, match=r"1 row\(s\) of ts violate"):
+        first(con.table("t"))
+
+
+def test_a_contracted_transform_checks_its_options_as_the_decorator_does() -> None:
+    """#4502 Z32: `ContractedTransform` refuses what `sv.transform` refuses."""
+    from sverify.contracts import ContractedTransform
+
+    with pytest.raises(ValueError, match="on_unproved must be"):
+        ContractedTransform(lambda t: t, on_unproved="sometimes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="check_requires=False turns off"):
+        ContractedTransform(lambda t: t, check_requires=False, on_violation="quarantine")
+
+
+def test_a_negative_counterexamples_budget_is_refused() -> None:
+    """#4502 Z79: as `SVERIFY_COUNTEREXAMPLES` is."""
+    t = ibis.table({"x": "int64"}, name="t")
+    with pytest.raises(ValueError, match="counterexamples must be 0 or more"):
+        sv.verify(t, counterexamples=-1)
+
+
+def test_a_budget_below_three_still_searches() -> None:
+    """#4502 Z78: the budget is spread over the three input sizes."""
+    t = ibis.table({"x": "!int64"}, name="t")  # every row breaks the postcondition
+    report = sv.verify(t, ensures=[_.x.isnull()], counterexamples=1)
+    assert report.ensures[0].counterexample is not None
+
+
 def test_two_identity_transforms_keep_their_own_proofs() -> None:
     """#4498 Z3: each identity transform's result is its own, so the second
     does not replace the first's proof."""
@@ -926,3 +964,36 @@ def test_an_overflowing_predicate_discharges_no_precondition():
         False,
         True,
     )
+
+
+def test_concurrent_verify_calls_return_their_own_reports(monkeypatch) -> None:
+    """#4502 Z7: two `verify` calls on one transform, run at once, each return
+    the report of their own inputs. Each call waits for the other just before
+    it returns, after both have proved."""
+    import contextlib
+    import threading
+
+    @sv.transform(ensures=[_.a.notnull()])
+    def keep(t):
+        return t
+
+    meet = threading.Barrier(2)
+    real = contracts._register
+
+    def waits(*args, **kwargs):
+        real(*args, **kwargs)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            meet.wait(timeout=2)
+
+    monkeypatch.setattr(contracts, "_register", waits)
+    got: dict[str, object] = {}
+
+    def verify(dtype: str) -> None:
+        got[dtype] = keep.verify({"a": dtype}).inputs["t"]["a"]
+
+    threads = [threading.Thread(target=verify, args=(d,)) for d in ("int64", "float64")]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert {d: str(t) for d, t in got.items()} == {"int64": "int64", "float64": "float64"}

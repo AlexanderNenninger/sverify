@@ -6,8 +6,8 @@
  "summary": {
   "agree": 2,
   "disagree": 0,
-  "refused": 10,
-  "skipped": 1
+  "refused": 11,
+  "skipped": 0
  },
  "agree_ambiguous": 0,
  "results": [
@@ -26,13 +26,14 @@
    "query": "aa42660021cb6a5c",
    "cls": "refused",
    "construct": "FROM",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 50,
    "query": "dcec94740bf0f6b0",
-   "cls": "skipped",
-   "reason": "error: ASSIGNMENT_ARITY_MISMATCH"
+   "cls": "refused",
+   "construct": "FROM",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 73,

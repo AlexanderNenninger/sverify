@@ -46,6 +46,7 @@ import SubstraitLean.RunPlan
 import Sverify.Analysis.Replay
 import SubstraitLean.Statements
 import SubstraitLean.Compose
+import SubstraitLean.InputChecks
 import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
@@ -242,6 +243,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print_axioms_of_module SubstraitLean.Statements
 -- Two checked requests, one reading the other's output (#4641, T2).
 #print_axioms_of_module SubstraitLean.Compose
+-- The preconditions, checked by the request's own plans (#4641, T8).
+#print_axioms_of_module SubstraitLean.InputChecks
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts

@@ -6,8 +6,8 @@
  "summary": {
   "agree": 9,
   "disagree": 0,
-  "refused": 22,
-  "skipped": 2
+  "refused": 23,
+  "skipped": 1
  },
  "agree_ambiguous": 0,
  "results": [
@@ -90,8 +90,9 @@
   {
    "line": 219,
    "query": "6b175d1cce2c7dad",
-   "cls": "skipped",
-   "reason": "error: STAR_GROUP_BY_POS"
+   "cls": "refused",
+   "construct": "GROUP BY",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 231,
