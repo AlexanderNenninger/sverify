@@ -349,8 +349,14 @@ class CheckResult:
                 ]
             }
             if names
-            # dbt has no empty selector: select a name no node has.
-            else {"method": "fqn", "value": "sverify_dbt_nothing_proved"}
+            # dbt has no empty selector: select a test no node is named like,
+            # so a model of that name is left in the build (#4530).
+            else {
+                "intersection": [
+                    {"method": "resource_type", "value": "test"},
+                    {"method": "fqn", "value": "sverify_dbt_nothing_proved"},
+                ]
+            }
         )
         return {
             "name": name,
