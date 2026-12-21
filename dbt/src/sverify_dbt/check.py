@@ -302,6 +302,14 @@ class _Checker:
                     out.update(k.get("columns") or [])
         return out
 
+    def _ephemeral_parents(self, t: Test) -> list[str]:
+        """The ephemeral models a foreign key refers to: they have no table."""
+        return [
+            r.ref
+            for d in t.depends_on
+            if d != t.on and (r := self.p.relations.get(d)) and r.materialized == "ephemeral"
+        ]
+
     def _holds(self, t: Test) -> bool:
         """The test holds when the model downstream runs: `dbt build` stops
         on its failure, or it is proved. A test with thresholds never blocks,
@@ -341,6 +349,11 @@ class _Checker:
                     conds += got.conditions
                 elif got.reason and got.reason != mapping.NOT_READ:
                     skipped.append(f"{r.ref}: {t.short}: {got.reason}")
+                elif eph := self._ephemeral_parents(t):
+                    skipped.append(
+                        f"{r.ref}: {t.short}: its parent {', '.join(eph)} is ephemeral, which "
+                        "dbt inlines: no table of it to refer to (#4530)"
+                    )
             if r.is_model and r.contract:
                 res = self.results.get(r.unique_id)
                 for c in res.constraints if res else []:
@@ -473,9 +486,11 @@ class _Checker:
         if m.materialized == "incremental":
             key = m.unique_key or []
             return (
-                "an incremental model, checked as its full refresh (its "
-                "`is_incremental()` block only filters it): its tests hold for the full "
-                f"refresh; an incremental run ({m.incremental_strategy or 'default strategy'}"
+                "an incremental model, checked as the SQL was compiled (its "
+                "`is_incremental()` block only filters it; sverify-dbt cannot see a filter that "
+                "does not read `{{ this }}`, so compile with `dbt compile --full-refresh`): its "
+                "tests hold for the full refresh then; an incremental run "
+                f"({m.incremental_strategy or 'default strategy'}"
                 + (f" on {', '.join(sorted(key))}" if key else "")
                 + f") can still break them, {keeps} (proving the incremental branch is a "
                 "follow-up)"

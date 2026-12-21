@@ -391,6 +391,36 @@ def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) ->
     assert list(result["m"].types) == ["b", "a"]
 
 
+def test_a_foreign_key_to_an_ephemeral_parent_is_listed_as_not_assumed(make_project) -> None:
+    """dbt inlines an ephemeral model, so a `relationships` test to it has no table to
+    refer to: the downstream model's report says the assumption is left out (#4530, Q47)."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/parent.sql": (
+                "{{ config(materialized='ephemeral') }}\n"
+                "select id from {{ source('raw', 'payments') }}\n"
+            ),
+            "models/child.sql": "select id from {{ source('raw', 'payments') }}\n",
+            "models/reader.sql": "select id from {{ ref('child') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: id
+                    data_tests:
+                      - relationships: {to: ref('parent'), field: id}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [not_null]}
+        """,
+        }
+    )
+    reader = sverify_dbt.check(root, counterexamples=0)["reader"]
+    assert any("is ephemeral" in n for n in reader.not_assumed)
+
+
 def test_model_tests_are_inputs_downstream(make_project) -> None:
     """A test on a model is a precondition of the models that read it, when
     it blocks `dbt build`; a warning is not. Only tests carry over: `b`
