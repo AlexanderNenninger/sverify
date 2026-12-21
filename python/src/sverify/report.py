@@ -2810,6 +2810,8 @@ class Report:
         ready to pass to `verify` or to paste into a contract."""
         out: dict[str, list[Condition]] = {}
         for t, cs in self._conditions.items():
+            if t == _context.CONTEXT:
+                continue  # no contract names the context (keyed by the parameter)
             # The clock's range is verify's own, never the caller's (ruling 448).
             out[t] = [c for c in cs if not isinstance(c, (Inferred, _context.ClockRange))]
         # The bounds a hint names, which a proof confirmed (`_confirm_hints`).

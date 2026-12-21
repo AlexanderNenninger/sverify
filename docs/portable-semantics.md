@@ -158,6 +158,15 @@ filter's condition may equate a pair of columns, and a key on one column of
 the pair is a key on the other (`KeyOn.eqVariants`). So a key breaks ties
 through a join from either side.
 
+A CTE the query reads twice, and each grouping set of a `ROLLUP`, `CUBE` or
+`GROUPING SETS`, are separate reads of their input, and each read may order
+its ties on its own. Where that input leaves ties open, such as a `LIMIT`
+over tied rows, `Report.deterministic` is false, also for a result that
+relates the two reads, such as a self-join of the CTE. A sort key that makes
+the input's order total, such as the key column added to its `ORDER BY`,
+closes the choice (`test_reads_of_an_input_with_ties_choose_separately` in
+`python/tests/test_sql_lift_relations.py`).
+
 Under the default `rows="multiset"`, ties in a sort, window or `LIMIT` are
 left to the engine, whose pick the portable semantics allows. Under
 `rows="sequence"` the writers refuse a window over ties (`RouteError` on
