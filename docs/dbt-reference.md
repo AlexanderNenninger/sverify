@@ -38,16 +38,18 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | Test | Condition on each row |
 |---|---|
 | `not_null`, `dbt_expectations.expect_column_values_to_not_be_null` | `c IS NOT NULL` |
+| `dbt_expectations.expect_column_values_to_be_null` | `c IS NULL` |
 | `accepted_values` | `c IS NULL OR c IN (...)` |
 | `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''` |
-| `dbt_expectations.expect_column_values_to_[not_]match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any or all) |
-| `dbt_expectations.expect_column_values_to_[not_]match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined by `match_on` |
-| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …` |
-| `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)` |
+| `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
+| `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
+| `dbt_expectations.expect_column_values_to_match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined the same way |
+| `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
+| `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
 | `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)` |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |
 | `dbt_utils.unique_combination_of_columns`, `dbt_expectations.expect_compound_columns_to_be_unique` | a key over the columns |
@@ -56,7 +58,7 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_constraints.unique_key` | a key over the columns |
 | `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
 
-NULLs pass each test, as they do in dbt, except in dbt-expectations' set test. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-expectations' set test, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
