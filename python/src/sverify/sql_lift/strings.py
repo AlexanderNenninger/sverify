@@ -104,7 +104,14 @@ def _substring(lf: _Lift, node: sge.Substring, sub: Sub, scope: list[Column]) ->
                 f"substring with a {e.type} position is not supported",
                 construct="function substring",
             )
-        if a is length and e.constant and e.value is not None and e.value < 0:
+        if a is length and not (e.constant and e.value is not None):
+            # The model's substring has a constant length (#4351, L72).
+            raise SqlUnsupported(
+                "substring with a length that is not a constant integer is not supported yet",
+                hint="write the length as a number",
+                construct="function substring",
+            )
+        if a is length and e.value < 0:
             raise SqlUnsupported(
                 "substring with a negative length is not supported yet",
                 construct="function substring",

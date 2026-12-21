@@ -4,10 +4,10 @@
  "license": "Apache-2.0",
  "file": "results/decimalArithmeticOperations.sql.out",
  "summary": {
-  "agree": 10,
+  "agree": 9,
   "disagree": 0,
-  "refused": 33,
-  "skipped": 7
+  "refused": 15,
+  "skipped": 26
  },
  "agree_ambiguous": 0,
  "results": [
@@ -21,14 +21,14 @@
   {
    "line": 32,
    "query": "37c059320c0a910a",
-   "cls": "skipped",
-   "reason": "error: REMAINDER_BY_ZERO"
+   "cls": "agree",
+   "reason": "raises: Substrait.Issue.divByZero"
   },
   {
    "line": 54,
    "query": "5577c7cd293a0b20",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function pmod",
    "issue": 3499
   },
   {
@@ -96,8 +96,8 @@
   {
    "line": 213,
    "query": "1c969d4d5b814fe1",
-   "cls": "skipped",
-   "reason": "error: NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION"
+   "cls": "agree",
+   "reason": "raises: Substrait.Issue.overflow"
   },
   {
    "line": 238,
@@ -165,7 +165,7 @@
    "line": 367,
    "query": "ef4d0e7aaa2471a7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function pmod",
    "issue": 3499
   },
   {
@@ -179,160 +179,145 @@
    "line": 397,
    "query": "b9c3e3ea866463ad",
    "cls": "skipped",
-   "reason": "setup: decimals_test not read"
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 422,
    "query": "ead9a7c0a1561a31",
    "cls": "skipped",
-   "reason": "setup: decimals_test not read"
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 433,
    "query": "b6d812b8728b3072",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 441,
    "query": "53088d16c44f6f13",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 449,
    "query": "f733fddc4cfd6a9c",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 457,
    "query": "e918fb42cabacfa0",
-   "cls": "refused",
-   "construct": "MULTIPLY",
-   "issue": 27
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 465,
    "query": "97a47fe0c5b59bbe",
-   "cls": "refused",
-   "construct": "MULTIPLY",
-   "issue": 27
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 490,
    "query": "d6e4d908b33a2d50",
-   "cls": "refused",
-   "construct": "IMPLICIT CAST",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 498,
    "query": "0efd17ff50100553",
-   "cls": "refused",
-   "construct": "unary +",
-   "upstream": "SG-12"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 523,
    "query": "ecbc0de2d25577c1",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 548,
    "query": "1c969d4d5b814fe1",
    "cls": "skipped",
-   "reason": "error: NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION"
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 573,
    "query": "9422b4522dc8b01f",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 598,
    "query": "246a7440733cdfed",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 623,
    "query": "91b9fe40ca1ac750",
-   "cls": "refused",
-   "construct": "ADD",
-   "issue": 27
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 648,
    "query": "12e5b3805179a8da",
-   "cls": "refused",
-   "construct": "MULTIPLY",
-   "issue": 27
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 673,
    "query": "98848df4ab64c4b8",
-   "cls": "refused",
-   "construct": "DIVISION",
-   "issue": 27
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 698,
    "query": "72d476143028ef79",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 723,
    "query": "eb998188b9c654c3",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 748,
    "query": "d41bf5519848a545",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 756,
    "query": "bebe0c9479080eee",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 764,
    "query": "4c07f2f58810d5c5",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 772,
    "query": "c76cace83e4a1b43",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 780,
    "query": "dcb34eaf8ef89616",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   },
   {
    "line": 805,
    "query": "b022ace1ab86bd7e",
-   "cls": "refused",
-   "construct": "function cast",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.decimalOperations.allowPrecisionLoss=false"
   }
  ]
 }

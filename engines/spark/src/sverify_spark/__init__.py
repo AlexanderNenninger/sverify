@@ -85,6 +85,13 @@ SETTINGS: tuple[Setting, ...] = (
         affects="how a backslash in a string literal reads",
     ),
     Setting(
+        "spark.sql.variable.substitute",
+        (False,),
+        "refuse",
+        affects="whether `${name}` in a string literal or a name of the written SQL is "
+        "replaced by a setting's value",
+    ),
+    Setting(
         "spark.sql.legacy.statisticalAggregate",
         (False,),
         "refuse",
@@ -114,6 +121,7 @@ DEFAULTS: Mapping[str, str] = {
     "spark.sql.timestampType": "TIMESTAMP_LTZ",
     "spark.sql.caseSensitive": "false",
     "spark.sql.parser.escapedStringLiterals": "false",
+    "spark.sql.variable.substitute": "true",
     "spark.sql.legacy.statisticalAggregate": "false",
     "spark.sql.decimalOperations.allowPrecisionLoss": "true",
     "spark.sql.legacy.percentileDiscCalculation": "false",

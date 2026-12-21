@@ -29,21 +29,21 @@
    "line": 41,
    "query": "9a7901130e6ff406",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 49,
    "query": "7844981f613d715f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 64,
    "query": "31cbdb667ffee505",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
@@ -125,7 +125,7 @@
    "line": 223,
    "query": "1400b063c32c38c7",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function weekday",
    "issue": 3499
   },
   {
@@ -545,7 +545,7 @@
    "line": 947,
    "query": "23136948b86b8907",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_csv",
    "issue": 3499
   },
   {
