@@ -47,6 +47,7 @@ import Sverify.Analysis.Replay
 import SubstraitLean.Statements
 import SubstraitLean.Compose
 import SubstraitLean.InputChecks
+import SubstraitLean.Assumed
 import SubstraitLean.Engine
 import SubstraitLean.ContractCheck
 import SubstraitLean.ProvedOn
@@ -245,6 +246,8 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print_axioms_of_module SubstraitLean.Compose
 -- The preconditions, checked by the request's own plans (#4641, T8).
 #print_axioms_of_module SubstraitLean.InputChecks
+-- The assumed check beside the run (#4641, T7).
+#print_axioms_of_module SubstraitLean.Assumed
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts
