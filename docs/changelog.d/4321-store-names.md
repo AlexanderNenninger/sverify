@@ -5,7 +5,7 @@
   versions, and so skipped a state of other versions with the same sum.
 - The Polars and Spark stores name their helper columns apart from the
   user's. A column named `__copy`, `__k0` or `__n` is no longer overwritten
-  or dropped.
+  or dropped, and Spark checks a unique key named `count`.
 - A state location whose path holds `[`, `*`, `?` or `{` is read as a path,
   not a pattern. Its parts no longer count as empty and get dropped.
 
