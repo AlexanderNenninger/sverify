@@ -1,0 +1,22 @@
+{
+  "id": "F476",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4492: where a window node's arrangement is fixed (under `rows=\"sequence\"`, or by the writer's tie number `w` under `multiset`) and its order can tie and is not `tie_free`, the SQL writer refuses `first`, `last` and `nth` over a RANGE frame, the default frame included, and on Spark `string_agg` over a RANGE frame. `FIRST_VALUE` without `IGNORE NULLS` over a RANGE frame from `UNBOUNDED PRECEDING` to `CURRENT ROW` or later is written exactly as a ROWS frame over the tie order. F49 binds under `multiset` too, its first condition holds by construction through `w`, and the exact form for `LAST_VALUE` (#4584) is After 1.0, taken up when a user meets the refusal or when the Spark SQL lift reads window functions (#4637).",
+  "issues": [
+    4492,
+    4584,
+    4588,
+    4637
+  ],
+  "prs": [
+    4566
+  ],
+  "amends": [
+    "F49"
+  ],
+  "source": "fable-ruling-476-4492-range-value-functions-tie-order.md",
+  "note": "Asked by the SQL-lift session on a finding of Codex's review in the SQL writer: under `sequence`, `ROW_NUMBER` was ordered by `(k, ordinal)` and `FIRST_VALUE` by `k` alone, so among tied peers the engine could pick another row than Lean's stable sort. The refusal message names a ROWS frame or a total order. `last` and `nth` over peer bounds are not built (Q3). Conditions: tests under `sequence` with tied keys, a census of newly refused plans, `queue-alone` with the recheck and a changelog fragment. Amended 2026-12-19 (amendment A): the same rule applies under `multiset` where the writer adds `w`; F49's first condition holds by construction through `w`, and no engine fact about shared sorts is needed. The session reported Q2's rewrite matching Lean on DuckDB (80 cases) and Spark (30 cases) and 0 of 240 plans newly refused. Amended 2026-12-19 (amendment B): on Spark, `string_agg` over a RANGE frame takes the same refusal, and any other order-dependent aggregate Spark can write over a window takes it too. Amended 2026-12-19 (amendment C): the exact two-level form for `LAST_VALUE` over the default frame is declined for #4566; the refusal stands, its hint names a fill-forward's ROWS frame, the two affected tests keep the default frame over a declared total order with a refusal test beside each, and the exact form is filed as #4584 for After 1.0. Amended 2026-12-19 (amendment D): on the session's static count of 43 matching queries, the exact form was moved before 1.0. Amended 2026-12-19 (amendment E): amendment D's move is withdrawn, since by the session's matching none of the 43 reaches the refusal today and #4566 changes no replay row. Amended 2026-12-19 (amendment F): the trigger is restated as the Spark SQL lift reading window functions; the named WINDOW clause as a trigger and the count of 20 Spark rows as a fact are withdrawn, and what becomes of #4588 is the coordinator's. Relayed by the coordinator the same day: #4588 is closed, the maintainer rules Spark SQL window functions 1.0 work, filed as #4637, and #4584 follows #4637 with a recount of the replay rows."
+}
