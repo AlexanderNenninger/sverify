@@ -679,6 +679,7 @@ def _memory_note(engine: str | None) -> str | None:
 def cmd_refresh(args: argparse.Namespace) -> int:
     from sverify._hooks import planned
     from sverify.errors import RouteError, UnverifiedRunError
+    from sverify.nodes import _refreshed
 
     path, target = split_target(args.target)
     if target is None:
@@ -718,33 +719,15 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             code, kind = (
                 (ExitCode.NOT_PROVED, "not_proved") if unproved else (ExitCode.REFUSED, "refused")
             )
-        result["error"] = _error(kind, e)
+        result["error"] = _error(kind, _shown(e, args.examples))
+        result["error"]["type"] = type(e).__name__
         result["items"] = [_item(c) for c in d.select(target)]
-        message = f"{kind}: {e}  [{kind}]"
+        # The nodes refreshed before the error stay written (K45).
+        if (before := _refreshed(e)) is not None:
+            result["nodes"] = [_node_json(s, args.examples) for s in before.nodes]
+        message = f"{kind}: {result['error']['message']}  [{kind}]"
         return _emit(args, code, result, lambda: message)
-    for s in done.nodes:
-        w = s.write
-        result["nodes"].append(
-            {
-                "node": s.node,
-                "summary": s.summary(),
-                "started": s.started,
-                "outcome": s.outcome,
-                "held": s.held,
-                "quarantined": s.quarantined,
-                "quarantine_table": s.quarantine_table,
-                "quarantine": [q.to_dict(examples=args.examples) for q in s.quarantine],
-                "route": str(s.route) if s.route is not None else None,
-                "write": None
-                if w is None
-                else {
-                    "mode": w.mode,
-                    "version": w.version,
-                    "inserts": w.inserts,
-                    "deletes": w.deletes,
-                },
-            }
-        )
+    result["nodes"] = [_node_json(s, args.examples) for s in done.nodes]
     outcome = done.outcome
     code = _outcome_code(outcome)
     result["outcome"] = outcome
@@ -758,6 +741,28 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         return done.summary() + ("" if alert is None else "\n\n" + alert)
 
     return _emit(args, code, result, human)
+
+
+def _shown(e: BaseException, examples: bool) -> str:
+    """What a refresh's error says in its JSON and output. Without
+    `--examples` (no rows of your data), an exception from outside sverify,
+    such as a source's own, shows its type alone: its message may quote the
+    data (K48). sverify's own messages (its packages' exceptions, an
+    engine's too) name counts and conditions."""
+    if examples or type(e).__module__.split(".")[0].startswith("sverify"):
+        return str(e)
+    return (
+        f"{type(e).__name__} raised during the refresh; its message is not shown, since it "
+        "may hold rows of your data (run with --examples to show it)"
+    )
+
+
+def _node_json(s: Any, examples: bool) -> dict[str, Any]:
+    """A node's entry of a refresh (`StageRefresh`) in `refresh.json`: its
+    own JSON (`StageRefresh.to_dict`, the credentials it used among it) with
+    its one-line summary and route."""
+    route = str(s.route) if s.route is not None else None
+    return {**s.to_dict(examples=examples), "summary": s.summary(), "route": route}
 
 
 def cmd_explain(args: argparse.Namespace) -> int:
@@ -803,7 +808,7 @@ def _common(formats: Sequence[str], help: str) -> _Parser:
         type=seconds,
         default=None,
         help="seconds for proof, planning and checking, never for moving data "
-        "(default: $SVERIFY_TIMEOUT or 30; 0 turns it off)",
+        "(default: $SVERIFY_TIMEOUT or 30, none for a dbt project; 0 turns it off)",
     )
     common.add_argument(
         "--memory-limit",
