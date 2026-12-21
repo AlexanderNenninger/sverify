@@ -225,8 +225,9 @@ def shims_block(name: str, e: dict[str, Any]) -> str:
     native = counts(e["rows"])["native"]
     out = [
         f"{title} gives the portable profile's value natively for {native} options. For the rest, "
-        f"the translation applies {len(e['shims'])} shims, each proved to give the "
-        "portable profile's value:",
+        f"the translation applies {len(e['shims'])} shims, each giving the "
+        "portable profile's value, by a theorem or by tests (the "
+        "[realizability table](realizability.md#shims) says which, row by row):",
         "",
         "| Shim | What it does | Cost | Options |",
         "|---|---|---|---|",

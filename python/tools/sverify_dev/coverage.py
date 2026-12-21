@@ -169,7 +169,7 @@ def table(rs: list[Result]) -> str:
     n = sum(r.status == "verified" for r in rs)
     lines = [
         f"{n} of {len(rs)} probed Ibis operations reach the checker "
-        "(✓ verified, ✗ rejected by the checker, – fails in Ibis; "
+        "(✓ verified, ✗ rejected, by the Ibis producer or the checker, – fails in Ibis; "
         "*inc.* marks incremental maintenance).",
         "",
         "| Area | Operations |",
@@ -185,9 +185,10 @@ def table(rs: list[Result]) -> str:
     verified = [r for r in rs if r.status == "verified"]
     lines += [
         "",
-        f"Every engine runs the plans of the {len(verified)} verified operations, except:",
+        f"Each engine accepts the plans of the {len(verified)} verified operations "
+        "(its dialect writes the SQL, or its runner runs them on empty tables), except:",
         "",
-        "| Engine | Runs | Refuses |",
+        "| Engine | Accepts | Refuses |",
         "|---|---|---|",
     ]
     for e in ENGINES:

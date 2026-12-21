@@ -24,7 +24,7 @@ uv run python -m sverify_dev.coverage --targets
 
 prints the share of the in-for-1.0 constructs that sverify covers, by area,
 with the issue of each one left. On 2026-11-05 it was 27 of 60 (45 %);
-the tables below give 54 of 62 (87 %) on 2026-12-19.
+the tables below give 55 of 62 (89 %) on 2026-12-21.
 
 A construct is covered when its probe verifies: a DuckDB SQL query that the
 lift reads and the checker accepts, and, where the Ibis API has the same
@@ -91,11 +91,11 @@ Real queries decide what is in. The sources, measured on 2026-11-05:
   ([#1916](https://github.com/AlexanderNenninger/sverify/issues/1916),
   136).
 
-The measurement found one thing worth stating on its own: the SQL lift
-trails the Ibis producer. Regex functions, `right`, `lpad`, `string_agg`,
+The first measurement found one thing worth stating on its own: the SQL lift
+trailed the Ibis producer. Regex functions, `right`, `lpad`, `string_agg`,
 `bool_or`, ordered `first` and `last`, `epoch`, `make_date` and RANGE frames
-over intervals verify from Ibis and are refused from SQL. Closing that gap is
-most of the cheap work left, and it matters to dbt users, who write SQL.
+over intervals verified from Ibis and were refused from SQL. The tables below
+mark each of them covered now. The gap mattered to dbt users, who write SQL.
 
 ## Targets by area
 
