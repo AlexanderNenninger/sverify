@@ -467,6 +467,12 @@ def test_the_ascii_level_hides_every_case_mapping_difference() -> None:
         assert odd == _ASCII_KEY_EXCEPTIONS[d], (d, sorted(odd))
 
 
+def test_a_zero_tolerance_is_written_in_the_within_text() -> None:
+    """`Within(abs=0.0)` prints its zero, not `within()` (#4502 Z83)."""
+    assert str(Within(abs=0.0)) == "within(abs=0.0)"
+    assert str(Within(abs=0.0, ulps=0)) == "within(abs=0.0, ulps=0)"
+
+
 # -- nested values and the ordering of rows (#4502) ----------------------------
 
 
