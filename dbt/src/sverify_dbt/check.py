@@ -256,15 +256,15 @@ class _Checker:
                 types, why = self.engine.file_types(r, self.p.root)
                 if types is not None:
                     self.file_typed.add(r.unique_id)
-            if types is None:
+            if types is None and r.resource_type == "snapshot":
+                why = (
+                    f"{r.ref} is a snapshot, whose columns include some dbt adds and no YAML "
+                    "lists (dbt_scd_id, dbt_updated_at, dbt_valid_from, dbt_valid_to, under "
+                    "the names its config gives): run `dbt snapshot` and then `dbt docs "
+                    "generate`, so that target/catalog.json has the columns of the loaded table"
+                )
+            elif types is None:
                 untyped = r.untyped()
-                if r.resource_type == "snapshot":
-                    why = why or (
-                        f"{r.ref} is a snapshot, and dbt adds columns to its table "
-                        "(dbt_scd_id, dbt_updated_at, dbt_valid_from and dbt_valid_to, under the "
-                        "configured names): run `dbt snapshot` and then `dbt docs generate`, so "
-                        "that target/catalog.json has all of its columns"
-                    )
                 some = untyped and any(c.data_type for c in r.columns.values())
                 what = f"no column type for {', '.join(untyped)}" if some else "no column types"
                 why = why or (
@@ -292,7 +292,9 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if r.contract:
+        if r.is_model and r.contract and r.materialized == "table":
+            # The table's DDL enforces them (a view's DDL, an incremental
+            # model's older table, do not).
             for c in r.columns.values():
                 for k in c.constraints:
                     if k.get("type") in ("not_null", "primary_key"):
@@ -300,7 +302,21 @@ class _Checker:
             for k in r.constraints:
                 if k.get("type") in ("not_null", "primary_key"):
                     out.update(k.get("columns") or [])
+        else:
+            kept = self._constraint_conditions(r)
+            out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
         return out
+
+    def _constraint_conditions(self, r: Relation) -> list:
+        """The conditions of `r`'s contract constraints that hold of the
+        relation downstream: proved of its SELECT, which is the built relation
+        only for a table or view without a hook. An incremental run appends to
+        a table its SELECT's proof does not cover, and a hook may change it
+        (#4518)."""
+        res = self.results.get(r.unique_id)
+        if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
+            return []
+        return [k for c in res.constraints if c.status == "proved" for k in c.conditions]
 
     def _ephemeral_parents(self, t: Test) -> list[str]:
         """The ephemeral models a foreign key refers to: they have no table."""
@@ -347,18 +363,16 @@ class _Checker:
                 )
                 if got.conditions:
                     conds += got.conditions
-                elif got.reason and got.reason != mapping.NOT_READ:
-                    skipped.append(f"{r.ref}: {t.short}: {got.reason}")
-                elif eph := self._ephemeral_parents(t):
+                elif t.kind in ("relationships", "dbt_constraints.foreign_key") and (
+                    eph := self._ephemeral_parents(t)
+                ):
                     skipped.append(
                         f"{r.ref}: {t.short}: its parent {', '.join(eph)} is ephemeral, which "
                         "dbt inlines: no table of it to refer to (#4530)"
                     )
-            if r.is_model and r.contract:
-                res = self.results.get(r.unique_id)
-                for c in res.constraints if res else []:
-                    if c.status == "proved":
-                        conds += c.conditions
+                elif got.reason and got.reason != mapping.NOT_READ:
+                    skipped.append(f"{r.ref}: {t.short}: {got.reason}")
+            conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
 
@@ -950,14 +964,19 @@ def _rewrite(
 
 
 def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
-    """The model's columns in the order dbt creates its table. An enforced contract's table
-    is created with the declared columns, in declaration order, and the model's rows
-    inserted by name, so a schema test, or a model that reads the table by position, sees
-    that order and not the SELECT's (#4526). A model whose columns the contract does not
-    match stays as it is: the mismatch is reported as a contract issue."""
+    """The columns in the order of the table dbt builds. It creates an enforced contract's
+    table (an incremental model's first one too) with the contract's columns in the
+    contract's order and inserts the model's rows by name, so a schema test, or a model
+    that reads the table by position, sees that order. A view, or a table without a
+    contract, has its SELECT's order, and a model whose columns the contract does not
+    match stays as it is: the mismatch is a contract issue (#4526)."""
     by_lower = {c.lower(): c for c in types}
     declared = [c.lower() for c in m.columns]
-    if not m.contract or sorted(declared) != sorted(by_lower):
+    if (
+        not m.contract
+        or m.materialized not in ("table", "incremental")
+        or sorted(declared) != sorted(by_lower)
+    ):
         return types
     return {by_lower[c]: types[by_lower[c]] for c in declared}
 
