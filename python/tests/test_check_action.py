@@ -76,6 +76,17 @@ def test_the_summary_counts_the_proved_selector_only(tmp_path):
 
 
 @needs_repo
+def test_the_action_counts_a_selector_only_where_this_check_wrote_it():
+    """A selectors file left by an earlier check is not summarised after a
+    check that stopped before writing one (#4270)."""
+    step = (ROOT / "distribution" / "github-action" / "action.yml").read_text()
+    checked = step.index('sverify-dbt check "$target"')
+    added = step.index('selectors+=("$target/selectors.yml")')
+    assert checked < added
+    assert '[ "$target/selectors.yml" -nt "$parts/dbt-$n.started" ]' in step[checked:added]
+
+
+@needs_repo
 def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path, monkeypatch):
     """The check step's loop (Q60, Q61, Q62): `dbt` fails on one project, the next is
     still checked and the logs merge, the exit is 8; each compile writes to a directory

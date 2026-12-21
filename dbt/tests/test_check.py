@@ -7,10 +7,12 @@ import json
 from pathlib import Path
 
 import pytest
+import sqlglot as sg
 import sverify
 import yaml
 
 import sverify_dbt
+from sverify_dbt.check import _rewrite, _Unreadable
 from sverify_dbt.cli import main
 from sverify_dbt.mapping import _RUNS
 
@@ -1697,3 +1699,24 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert not res.skippable
     assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
     assert "    2 nodes, such as model.tiny." in str(res)
+
+
+def _rewritten(sql: str, inputs: dict[str, str]) -> str:
+    return _rewrite(sg.parse_one(sql, read="duckdb"), inputs, dialect="duckdb")
+
+
+def test_an_unqualified_read_is_no_qualified_input() -> None:
+    """A bare `t` reads the default schema's table, which no relation of the
+    model is: a unique suffix match must not bind it to `raw.t` (#4521)."""
+    inputs = {'"wh"."raw"."t"': "raw__t"}
+    with pytest.raises(_Unreadable, match="no ref or source"):
+        _rewritten('select b.id from "wh"."raw"."t" a cross join t b', inputs)
+
+
+def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
+    """DuckDB reads `t` as the CTE `T`; the input `t` must not replace it
+    (#4522)."""
+    sql = _rewritten(
+        'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
+    )
+    assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'

@@ -120,7 +120,9 @@ def table_level(test: Test, base: str, side: str, row_filter: str | None) -> Map
             # dbt adds a bound only when its value is truthy, so 0 is dropped.
             ok = (not n_min or len(cols) >= n_min) and (not n_max or len(cols) <= n_max)
         else:  # expect_column_to_exist
-            name = fold(str(test.column or kw.get("column_name") or ""))
+            # The macro compares the argument as dbt passes it, quotes of a
+            # `quote: true` column included, with the adapter's raw names.
+            name = fold(str(kw.get("column_name") or test.column or ""))
             idx = kw.get("column_index")
             # dbt checks the position only for a truthy index, and reads one
             # below 1 as the first column.
