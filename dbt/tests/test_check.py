@@ -1951,6 +1951,31 @@ def test_an_enforced_view_keeps_its_selects_column_order(
     assert statuses(res["child"]) == {"not_null(x)": child}
 
 
+@pytest.mark.parametrize("field", ["id", "ID", '"ID"'])
+def test_a_foreign_key_names_the_parents_column_in_any_case(make_project, field: str) -> None:
+    """DuckDB reads `ID` and `"ID"` as the parent's `id`, so the foreign key a reader
+    assumes is kept, not dropped as naming an unknown column (#4530, Q46)."""
+    root = make_project(
+        {
+            "models/parent.sql": "select 1 as id\n",
+            "models/child.sql": "select 1 as id\n",
+            "models/reader.sql": (
+                "select c.id from {{ ref('child') }} c join {{ ref('parent') }} p on c.id = p.id\n"
+            ),
+            "models/_models.yml": f"""\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: ID
+                    data_tests:
+                      - relationships: {{to: ref('parent'), field: '{field}'}}
+        """,
+        }
+    )
+    assert sverify_dbt.check(root, counterexamples=0)["reader"].not_assumed == []
+
+
 def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
     """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and
     `dbt_valid_to` (under configurable names) to a snapshot, so its YAML is
