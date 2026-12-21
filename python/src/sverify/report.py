@@ -3993,22 +3993,21 @@ def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int
     """
     from sverify.engine import read_tables
 
-    def refuse(why: str) -> PreconditionError:
-        return PreconditionError(
-            f"the check of {table}'s preconditions {why}: no answer, refused before the run",
-            source=table,
-        )
-
     own = {i for i, p in enumerate(contract.get("requires") or ()) if read_tables(p)[:1] == [table]}
     entries = [e for e in contract.get("input_checks") or () if e.get("table") == table]
+    plan, indices = (entries[0]["plan"], list(entries[0]["indices"])) if entries else ({}, [])
     if len(entries) != 1:
-        raise refuse(f"has {len(entries)} plan(s), not one")
-    plan, indices = entries[0]["plan"], list(entries[0]["indices"])
-    if not set(indices) <= own:
-        raise refuse(f"names {sorted(set(indices) - own)}, not a precondition of {table}")
-    if own - set(indices):
-        raise refuse(f"leaves out {sorted(own - set(indices))}")
-    return plan, indices
+        why = f"has {len(entries)} plan(s), not one"
+    elif not set(indices) <= own:
+        why = f"names {sorted(set(indices) - own)}, not a precondition of {table}"
+    elif own - set(indices):
+        why = f"leaves out {sorted(own - set(indices))}"
+    else:
+        return plan, indices
+    raise PreconditionError(
+        f"the check of {table}'s preconditions {why}: no answer, refused before the run",
+        source=table,
+    )
 
 
 def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
