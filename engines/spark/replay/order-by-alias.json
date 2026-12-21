@@ -27,15 +27,13 @@
    "line": 44,
    "query": "71e630ff5763dc22",
    "cls": "refused",
-   "construct": "ORDERED",
-   "issue": 3499
+   "construct": "ORDER BY"
   },
   {
    "line": 60,
    "query": "27efa873b3996423",
    "cls": "refused",
-   "construct": "ORDERED",
-   "issue": 3499
+   "construct": "ORDER BY"
   },
   {
    "line": 76,
