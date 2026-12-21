@@ -1,0 +1,1 @@
+-- Unsupported: unsupported expression: {"windowFunction":{"functionReference":2,"partitions":[{"selection":{"directRefe…; the plan is malformed or outside what this writer reads; build it with sverify, or fix it

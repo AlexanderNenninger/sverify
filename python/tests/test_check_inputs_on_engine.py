@@ -132,16 +132,16 @@ def test_polars_checks_the_assumed_sum_on_the_guard_free_route_too(monkeypatch):
 
 def test_a_check_with_no_engine_named_runs_the_proved_plan(monkeypatch):
     """F219 (#2342): with `check_engine=None`, a transform's `requires` on a
-    bound input run as the checker's plan on the connection's engine, all of
-    one table's conditions in one plan, and a violation still refuses it."""
+    bound input run as the checker's plan of the table on the connection's
+    engine (ruling 482, G7 and M4), and a violation still refuses it."""
     runs: list[str] = []
-    real = report_module._run_conditions
+    real = report_module.table_broken
 
-    def spy(con, table, conds, engine, *rest):
+    def spy(con, contract, table, engine):
         runs.append(engine)
-        return real(con, table, conds, engine, *rest)
+        return real(con, contract, table, engine)
 
-    monkeypatch.setattr(report_module, "_run_conditions", spy)
+    monkeypatch.setattr(report_module, "table_broken", spy)
 
     @sv.transform(requires={"t": [_.x >= 0, _.x < 100]})
     def plus_one(t):

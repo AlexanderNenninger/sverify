@@ -495,7 +495,7 @@ def test_batches_are_checked_without_reading_the_tables(monkeypatch):
     src = static_orders([(1, "ada", 5), (2, "bob", 7)])
     node = doubled(paid(src))
     node.refresh()
-    checked = spy_on(monkeypatch, "sverify.contracts.violation_counts", lambda t, *a: t.get_name())
+    checked = spy_on(monkeypatch, "sverify.contracts.checked_counts", lambda t, *a: t.get_name())
     src.apply(Changes(inserts=[(3, "cy", 1)]))
     node.refresh()
     # The preconditions are checked on the inserted rows, none on the tables.

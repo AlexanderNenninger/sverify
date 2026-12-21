@@ -230,6 +230,19 @@ def test_a_raise_agrees_only_with_its_error_classs_issue_kinds() -> None:
     assert sr._issue("Substrait.Issue.wraps") in sr.RAISES["ARITHMETIC_OVERFLOW"][1]
     assert sr._issue("Substrait.Issue.divByZero") not in sr.RAISES["ARITHMETIC_OVERFLOW"][1]
     assert sr._issue("Substrait.Issue.divByZero") in sr.RAISES["DIVIDE_BY_ZERO"][1]
+    # #4667: the run-time errors of cast.sql and decimalArithmeticOperations.sql.
+    assert sr._issue("Substrait.Issue.badCast") in sr.RAISES["CAST_OVERFLOW"][1]
+    out_of_range = sr.RAISES["NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION"][1]
+    assert sr._issue("Substrait.Issue.overflow") in out_of_range
+    assert sr._issue("Substrait.Issue.divByZero") in sr.RAISES["REMAINDER_BY_ZERO"][1]
+
+
+@needs_repo
+def test_every_raise_names_a_fact_that_exists() -> None:
+    from sverify_dev.facts import facts_dir
+
+    for error, (fact, _) in sr.RAISES.items():
+        assert (facts_dir("spark") / f"{fact}.json").is_file(), error
 
 
 def test_the_engine_side_compares_the_engines_rows_with_the_golden_ones() -> None:
@@ -261,13 +274,19 @@ def test_the_engine_gate_fails_on_a_lost_agreement_or_a_new_disagreement() -> No
     rel = "results/a.sql.out"
     was = {rel: {"1": "agree", "2": "refused: x", "3": "disagree: 1 rows, golden 2"}}
     assert sr.engine_changes({rel: {"1": "agree", "2": "refused: y"}}, was) == []
-    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == [
+        "a:1: engine agree -> gone"
+    ]
+    assert sr.engine_changes({rel: {}}, {rel: {"2": "refused: x"}}) == []
     assert sr.engine_changes({rel: {"1": "refused: x"}}, was) == ["a:1: engine agree -> refused: x"]
-    assert sr.engine_changes({rel: {"4": "disagree: 0 rows, golden 1"}}, was) == [
+    assert sr.engine_changes({rel: {"1": "agree", "4": "disagree: 0 rows, golden 1"}}, was) == [
         "a:4: engine None -> disagree: 0 rows, golden 1"
     ]
-    assert sr.engine_changes({rel: {"5": "raises: E"}}, was) == ["a:5: engine None -> raises: E"]
-    assert sr.engine_changes({rel: {"6": "refused: z"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "5": "raises: E"}}, was) == [
+        "a:5: engine None -> raises: E"
+    ]
+    assert sr.engine_changes({rel: {"1": "agree", "6": "refused: z"}}, was) == []
 
 
 def test_a_stored_engine_outcome_keeps_its_issue() -> None:
@@ -337,3 +356,24 @@ def test_a_window_on_tied_rows_is_skipped_for_ties(query: str, ks: list[int], ti
     rows = [(k, i) for i, k in enumerate(ks)]
     stmt = sg.parse_one(query, read="spark")
     assert sr._window_ties(stmt, lifted.plan, {"t": rows}) is ties
+
+
+def test_a_setting_off_what_the_profile_or_the_lift_assumes_skips_the_queries() -> None:
+    """A golden file's `SET` puts the queries after it under its value
+    (group-by-alias.sql's `groupByAliases=false`, #4667)."""
+    assert sr._off_settings({"spark.sql.groupByAliases": "false"}) == (
+        "spark.sql.groupByAliases=false"
+    )
+    assert sr._off_settings({"spark.sql.ansi.enabled": "false"}) == "spark.sql.ansi.enabled=false"
+    on = {"spark.sql.ansi.enabled": "true", "spark.sql.groupByAliases": "true"}
+    assert sr._off_settings(on) is None
+    assert sr._off_settings({"spark.sql.crossJoin.enabled": "false"}) is None
+    assert sr._set_statement("set spark.sql.groupByAliases=false") == (
+        "spark.sql.groupByAliases",
+        "false",
+    )
+    assert sr._set_statement("SET spark.sql.ansi.enabled = true;") == (
+        "spark.sql.ansi.enabled",
+        "true",
+    )
+    assert sr._set_statement("SELECT 1") is None

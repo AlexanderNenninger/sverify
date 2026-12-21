@@ -96,6 +96,25 @@ QUERIES = [
     "SELECT * FROM orders QUALIFY rank() OVER (ORDER BY amount, id) <= 2"
     " AND row_number() OVER (ORDER BY id) = 1",
     "SELECT o.* FROM orders o QUALIFY rank() OVER (PARTITION BY customer ORDER BY amount, id) = 1",
+    # #4330: DISTINCT, ORDER BY, LIMIT and OFFSET come after QUALIFY.
+    "SELECT customer FROM orders QUALIFY row_number() OVER (ORDER BY id) >= 2 ORDER BY id LIMIT 2",
+    "SELECT DISTINCT customer FROM orders QUALIFY row_number() OVER (ORDER BY id) <= 3"
+    " ORDER BY customer",
+    "SELECT id AS k, amount FROM orders QUALIFY rank() OVER (ORDER BY amount) > 1"
+    " ORDER BY 2 DESC LIMIT 2 OFFSET 1",
+    "SELECT * FROM orders QUALIFY row_number() OVER (ORDER BY id) > 1 ORDER BY amount DESC LIMIT 2",
+    "SELECT customer, amount FROM orders QUALIFY count(*) OVER (PARTITION BY customer) = 1"
+    " ORDER BY ALL",
+    "FROM orders QUALIFY row_number() OVER (ORDER BY amount DESC NULLS LAST) <= 1 ORDER BY ALL",
+    # #4351 L11: a QUALIFY name that only an output column has reads that column.
+    "SELECT -id AS k FROM orders QUALIFY row_number() OVER (ORDER BY k) = 1",
+    "SELECT -id AS k FROM orders QUALIFY row_number() OVER (ORDER BY amount) <= 3 AND k < -1",
+    "SELECT o.id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id DESC) = 1",
+    "SELECT i, lag(i, 1) OVER (ORDER BY i) AS i1 FROM range(6) t(i) QUALIFY i1 <> i - 1",
+    "SELECT x, row_number() OVER (PARTITION BY x ORDER BY y) AS n"
+    " FROM (VALUES (1, 10), (2, 20), (2, 5)) t(x, y) QUALIFY n = 1",
+    # #4329: a qualified name reads the input, not the CTE of its name.
+    "WITH orders AS (SELECT 1 AS id) SELECT id FROM main.orders",
     "TABLE customers EXCEPT ALL SELECT name, region FROM customers WHERE region = 'eu'",
     # #803: VALUES in FROM and as a CTE, typed across rows.
     "SELECT * FROM (VALUES (1, 'a'), (2, 'b'), (NULL, 'c')) v(k, s)",
@@ -205,6 +224,8 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # The step past 9999-12-31 ends the series (#4351, L69).
+    "SELECT * FROM generate_series(DATE '9999-12-30', DATE '9999-12-31', INTERVAL 1 DAY)",
     # FETCH FIRST takes its count, or one row (#4351, L52).
     "SELECT id FROM orders ORDER BY id FETCH FIRST 2 ROWS ONLY",
     "SELECT id FROM orders ORDER BY id DESC FETCH FIRST ROW ONLY",
@@ -446,6 +467,41 @@ def test_sorts_put_nulls_last_unless_told():
         (
             "SELECT customer, sum(amount) OVER () AS s FROM orders GROUP BY ALL",
             "GROUP BY ALL with a window function",
+        ),
+        # Not an ordinal: DuckDB refuses it (#4351, L38).
+        ("SELECT id FROM orders ORDER BY 'abc'", "sorts by nothing"),
+        # #4331: a join modifier the lift doesn't read.
+        (
+            "SELECT o.id FROM orders o JOIN customers c NEAREST 1 BY DISTANCE o.amount",
+            "JOIN with nearest",
+        ),
+        (
+            "SELECT DISTINCT ON (customer) id FROM orders"
+            " QUALIFY row_number() OVER (ORDER BY id) > 1",
+            "DISTINCT ON with QUALIFY",
+        ),
+        (
+            "SELECT id FROM orders QUALIFY row_number() OVER (ORDER BY id) > 1 ORDER BY amount + 1",
+            "with QUALIFY: order by an output column",
+        ),
+        # #4351 L11: DuckDB reads a QUALIFY name as the input column first.
+        (
+            "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
+            "QUALIFY reads id",
+        ),
+        (
+            "SELECT -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY amount) <= 3"
+            " AND id > 1",
+            "QUALIFY reads id",
+        ),
+        (
+            "SELECT amount AS id, id AS amount FROM orders"
+            " QUALIFY row_number() OVER (ORDER BY amount) = 1",
+            "QUALIFY reads amount",
         ),
     ],
 )

@@ -111,6 +111,45 @@ def test_an_assumed_issue_the_output_does_not_need_refuses_the_run(engine, shape
         report.run(_con(BAD), engine, optimize=False)
 
 
+def _flags(n: int, col: pa.Array) -> pa.Table:
+    return pa.table({f"c{i}": col for i in range(n)})
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        pytest.param(lambda n: pa.table({}), id="no-columns"),
+        pytest.param(lambda n: _flags(n, pa.array([], pa.int64())), id="no-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0, 0] for i in range(n)}), id="two-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0] for i in range(n + 1)}), id="extra-column"),
+        pytest.param(lambda n: pa.table({f"c{i}": [2] for i in range(n)}), id="value-two"),
+    ],
+)
+def test_an_assumed_check_that_gives_no_answer_refuses_before_the_run(monkeypatch, result):
+    """The assumed check is read strictly (ruling 482, F5, amendment J): one
+    row, one column per issue, each 1, 0 or NULL. Anything else is no answer,
+    never a pass, and never a broken assumption."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    assert report._assumed_check is not None
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: result(n))
+    with pytest.raises(PreconditionError, match="no answer, refused before the run"):
+        report._assumed_broken(_con(GOOD), "duckdb")
+
+
+def test_a_null_flag_is_no_issue(monkeypatch):
+    """NULL is a site with no rows (`Site.verdict`): no issue (amendment J, L2)."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    assert report._assumed_check is not None
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: _flags(n, pa.array([None], pa.int64())))
+    assert report._assumed_broken(_con(GOOD), "duckdb") == []
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_assumed_issue_in_a_branch_no_row_takes_runs(engine):
     # The product is in the branch for a > 0, and only row 2 (a = -1) would
@@ -394,19 +433,23 @@ def _limit_over_groups(**kw) -> sv.Report:
     return sv.verify(g.select(z=g.x * 2.0, y=g.y).select("y"), **kw)
 
 
-def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_row_choice():
+def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_choice():
     """On a runner that numbers the rows (DuckDB), the run keeps the numbering
-    where the assumed check's plan holds a row choice, so the check and the run
-    take one row, and the route says why (ruling 480 C1); a value-only window
-    does not keep it (C2)."""
+    where the assumed check's plan holds an open choice, so the check and the
+    run take one row and one tie order, and the route says why and how to drop
+    it. A window whose value is only a value keeps it too, and an order key
+    declared unique drops it (ruling 480, amendment D, #4672)."""
     r = _limit_over_groups(on_inferred="warn")
     assert r.assumed and "a LIMIT" in r._assumed_choices()
     rows, why = r._run_rows("duckdb", checked=True, reproducible=None)
     assert rows is None and why is not None and "assumed preconditions" in why
-    assert _over_a_window()._run_rows("duckdb", checked=True, reproducible=None) == (
-        "multiset",
-        None,
-    )
+    window = _over_a_window()
+    assert window.assumed and window._assumed_choices() == ["a window"]
+    rows, why = window._run_rows("duckdb", checked=True, reproducible=None)
+    assert rows is None and why is not None
+    assert "a window" in why and "declare an order key unique" in why
+    unique = _over_a_window(requires={"t": [sv.unique("k")]})
+    assert unique._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
     con = connect()
     for x, y in (([1.0, 1e308], [5, 7]), ([1e308, 1.0], [7, 5])):
         con.put("t", pa.table({"x": x, "y": y}))

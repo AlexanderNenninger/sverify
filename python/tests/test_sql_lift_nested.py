@@ -124,6 +124,24 @@ def test_list_refusals_say_why(sql, why):
         lift(sql, {"t": LISTS}, "duckdb")
 
 
+@pytest.mark.parametrize(
+    ("sql", "shown"),
+    [
+        ("SELECT [10, 20][CAST(1 AS INT)] AS x", "[10, 20][CAST(1 AS INT)]: "),
+        ("SELECT list_extract([10, 20], CAST(1 AS INT)) AS x", "[10, 20][CAST(1 AS INT)]: "),
+        ("SELECT list_extract(l, a) AS x FROM t", "t.l[t.a]: "),
+        ("SELECT l[a] AS x FROM t", "t.l[t.a]: "),
+        ("SELECT 'abc'[CAST(1 AS INT)] AS x", "'abc'[CAST(1 AS INT)]: "),
+    ],
+)
+def test_a_refused_index_is_shown_as_written(sql, shown):
+    """SQLGlot reads `l[k]` as `k + -1` (SG-16) and prints it back as `k + 0`;
+    a refusal shows the index the query wrote (#4351)."""
+    with pytest.raises(Refused) as e:
+        lift(sql, {"t": LISTS}, "duckdb")
+    assert str(e.value).startswith(shown), str(e.value)
+
+
 def test_decimals_in_lists_and_structs_keep_their_scale():
     """Lean prints a decimal inside a list or struct with its scale; it
     printed the unscaled integer (`[10, 25]` for `[1.0, 2.5]`), which reached

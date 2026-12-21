@@ -400,15 +400,19 @@ def test_the_rewrites_round_trip_through_the_json():
 
 
 def test_a_transform_proves_again_under_other_rules(rules):
-    """#4646: the transform's proof cache keys on the rewrite rules, so turning
-    them on gives the rewrite a fresh `verify` gives, not the plan as written."""
+    """#4646: turning the rewrite rules on gives the transform the rewrite a
+    fresh `verify` gives, not the plan as written: each call asks the checker
+    with the rules of now (ruling 482, F2)."""
 
     @sv.transform(requires=KEY)
     def distinct(t):
         return t.distinct()
 
+    seen = []
     rules()
     distinct(T)
+    seen.append(distinct.report)
     rules(DISTINCT)
     distinct(T)
-    assert [r._run_plan is not None for r in distinct._cache.values()] == [False, True]
+    seen.append(distinct.report)
+    assert [r is not None and r._run_plan is not None for r in seen] == [False, True]

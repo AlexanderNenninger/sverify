@@ -44,7 +44,7 @@ from sverify.plan_json import (
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
 from sverify.profiles import Lifted
-from sverify.sql_lift.parse import _names_output, _shown_name, parse
+from sverify.sql_lift.parse import INPUT, _names_output, _shown_name, parse
 from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     CONTEXT,
@@ -62,6 +62,7 @@ from sverify.sql_lift.toolkit import (
     _AGGREGATES,
     _CLAUSES,
     _HOLISTIC,
+    _JOIN_ARGS,
     _JOIN_TYPES,
     _LITERAL_TYPED,
     _NO_VALUE,
@@ -467,6 +468,14 @@ class _Lift:
             return [(i, keys[0]) for i in range(len(names))]
         out: list[tuple[int | None, sge.Ordered]] = []
         for o in keys:
+            if isinstance(o.this, sge.Literal):
+                # Not an ordinal: DuckDB refuses it, others sort by nothing (#4351, L38).
+                raise SqlUnsupported(
+                    f"ORDER BY {_shown(o.this)}: a constant that is not a column's "
+                    "position sorts by nothing",
+                    hint="order by a column or its position, or drop the key",
+                    construct="ORDER BY",
+                )
             written = o.this.meta.get("written", False)
             out.append(
                 (self.output_index(o.this, by_name if written else names, node.expressions), o)
@@ -544,6 +553,13 @@ class _Lift:
             return one, [Column(None, "", dt.int32)]
         rel, scope = self.source(node.args["from_"].this)
         for join in node.args.get("joins") or []:
+            # A join modifier the rules below don't read (DuckDB's NEAREST,
+            # #4331) would be dropped silently.
+            extra = sorted(k for k, v in join.args.items() if v and k not in _JOIN_ARGS)
+            if extra:
+                raise SqlUnsupported(
+                    f"JOIN with {', '.join(extra)} is not supported yet", construct="JOIN"
+                )
             if method := join.args.get("method"):
                 # Not the inner join of its ON: an ASOF join keeps each left
                 # row's latest match, a POSITIONAL join pairs rows by position.
@@ -557,6 +573,8 @@ class _Lift:
                 continue
             side, kind = (join.side or "").upper(), (join.kind or "").upper()
             on = join.args.get("on")
+            if kind == "CROSS" and on is not None:
+                kind = ""  # Spark's CROSS JOIN … ON is the inner join (#4331)
             if isinstance(join.this, sge.Unnest) and (
                 kind == "CROSS" or (not side and not kind and on is None)
             ):
@@ -596,7 +614,12 @@ class _Lift:
                 construct="FROM",
             )
         alias = node.alias_or_name
-        if isinstance(node, sge.Table) and not node.args.get("db") and node.name in self.ctes:
+        if (
+            isinstance(node, sge.Table)
+            and not node.meta.get(INPUT)
+            and not node.args.get("db")
+            and node.name in self.ctes
+        ):
             body, visible = self.ctes[node.name]
             saved, self.ctes = self.ctes, visible
             try:
@@ -738,7 +761,7 @@ class _Lift:
             )
 
         def arg(n: sge.Expression) -> E:
-            return self.expr(n, scope, bound)
+            return self.operand(n, scope, bound)
 
         args: list[Json] = []
         if type(f) in _RANKING:
@@ -1084,6 +1107,13 @@ class _Lift:
                 self.keyed(g.type, group)
         measures = [self.measure(a, scope) for a in aggs]
         parts = [p for ms, _ in measures for p in ms]
+        if not keys and not parts:
+            # The model's aggregate without keys needs a measure (#4351, L55).
+            raise SqlUnsupported(
+                "GROUP BY () without an aggregate is not supported yet",
+                hint="add an aggregate such as count(*), or drop the GROUP BY",
+                construct="GROUP BY",
+            )
         if len(sets) == 1 and not groupings:
             body: Json = {
                 "input": rel,
@@ -1200,10 +1230,13 @@ class _Lift:
             out = dt.float64
         else:
             # DuckDB's `min(x, n)`: SQLGlot from 30.35 puts `n` in `count`.
-            if not isinstance(node, sge.Count) and (more or node.args.get("count") is not None):
+            # Spark's `count(a, b)` counts the rows where all are non-NULL (#4332).
+            if more or node.args.get("count") is not None:
                 raise SqlUnsupported(
                     f"{_shown(node)} takes one argument",
-                    hint="call it with one argument",
+                    hint="count(*) FILTER (WHERE a IS NOT NULL AND b IS NOT NULL)"
+                    if isinstance(node, sge.Count)
+                    else "call it with one argument",
                     construct=_function(node),
                 )
             a = self.expr(arg, scope, bound)
@@ -1652,7 +1685,7 @@ class _Lift:
         operands: list[Any] = []
 
         def sub(n: sge.Expression) -> E:
-            e = self.expr(n, scope, bound)
+            e = self.operand(n, scope, bound)
             operands.append(e.type)
             return e
 
@@ -1662,6 +1695,18 @@ class _Lift:
             if e.sql is None:  # the innermost node being read is the fragment (#700)
                 e.sql = _shown(node)
             raise
+
+    def operand(
+        self,
+        node: sge.Expression,
+        scope: list[Column],
+        bound: Mapping[sge.Expression, E] | None = None,
+    ) -> E:
+        """`node` as an operand of a function or operator: a date at midnight
+        (`E.midnight`) as the timestamp it stands for, so no rule reads it as
+        a DATE (#4334, #4335)."""
+        e = self.expr(node, scope, bound)
+        return self.timestamp_of(e) if e.midnight else e
 
     def read(self, e: E, node: sge.Expression, operands: Sequence[Any]) -> E:
         """`e`, the value of `node` of operands of the types `operands`, where

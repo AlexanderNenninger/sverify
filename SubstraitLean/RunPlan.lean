@@ -596,7 +596,6 @@ def PreEntry.ofJson? (j : Json) : Option PreEntry :=
 entries at the positions `ds` does not name, counted in `R`'s list. The plans
 and tables stay, so only the description of the inputs shrinks. -/
 def withoutEntries (ds : List PreEntry) : Request :=
-  let n := R.requires.length
   let gone (i : Nat) : Bool := ds.contains ⟨"requires", "", some i⟩
   let input := ds.foldl (init := R.input) fun inp e =>
     match R.input.getObjVal? e.kind, inp.getObjVal? e.kind with
@@ -611,9 +610,7 @@ def withoutEntries (ds : List PreEntry) : Request :=
     | _, _ => inp
   { R with
     input := input
-    requires := (R.requires.zipIdx.filter fun (_, i) => !gone i).map (·.1)
-    -- `pre` lists the precondition plans last first.
-    pre := (R.pre.zipIdx.filter fun (_, k) => !gone (n - 1 - k)).map (·.1) }
+    requires := (R.requires.zipIdx.filter fun (_, i) => !gone i).map (·.1) }
 
 /-- The plan to run (`Request.runPlanLogIn`'s), or none where a gate keeps the plan as
 written. -/

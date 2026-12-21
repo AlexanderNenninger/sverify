@@ -81,8 +81,8 @@ def test_obligation_may_follow_from_more_than_the_ensures():
 def test_links_are_not_checked_on_data(monkeypatch):
     checked = spy_on(
         monkeypatch,
-        "sverify.contracts.violation_counts",
-        lambda t, conds, *a: [label(c) for c in conds],
+        "sverify.contracts.checked_counts",
+        lambda t, name, conds, *a: [label(c) for c in conds],
     )
     data = bound_orders([(1, "ada", 5), (2, "bob", 7)])
     result = doubled(paid(data))
@@ -245,3 +245,57 @@ def test_two_tables_of_one_name_are_refused():
     west = ibis.table({"id": "int64"}, name="orders", database="west")
     with pytest.raises(sv.errors.UnsupportedError, match="two tables named 'orders'"):
         sv.verify(east.union(west))
+
+
+# -- a choice left open upstream (#4474) ---------------------------------------
+
+
+@sv.transform(on_unproved="warn")
+def _top(t):
+    return t.order_by(_.amount.desc()).limit(1)
+
+
+@sv.transform(on_unproved="warn")
+def _large(t):
+    return t.filter(_.amount > 10)
+
+
+@sv.transform()
+def _ids(u):
+    return u.select("id")
+
+
+def _amounts():
+    import pyarrow as pa
+
+    from sverify.io import StaticSource
+
+    return StaticSource(pa.table({"id": [1, 2], "amount": [30, 30]}), name="t")
+
+
+def test_a_projection_over_an_open_limit_is_not_determined():
+    """#4474: `_ids` is proved over a placeholder for `_top`, one fixed
+    table, but `_top`'s LIMIT picks between two rows that tie. The node's
+    report says so, and its view keeps the row ordinal for the choice."""
+    node = _amounts().pipe(_top).pipe(_ids)
+    node.refresh()
+    assert node.report is not None and not node.report.deterministic
+    stage = node._stage
+    assert stage is not None
+    assert not stage.view.deterministic
+    assert stage.view.lens_rows == "sequence"
+
+
+def test_a_projection_over_a_determined_input_stays_determined():
+    node = _amounts().pipe(_large).pipe(_ids)
+    assert node.report is not None and node.report.deterministic
+
+
+def test_a_projection_over_a_stored_choice_stays_determined(tmp_path):
+    """The stored node's rows are data: the choice was made when they were
+    written."""
+    from sverify.io import DeltaSink
+
+    stored = _amounts().pipe(_top).write(DeltaSink(str(tmp_path / "top")))
+    node = stored.pipe(_ids)
+    assert node.report is not None and node.report.deterministic

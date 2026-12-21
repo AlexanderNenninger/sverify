@@ -10,6 +10,7 @@ import contextvars
 import dataclasses
 import functools
 import re
+import types
 from collections.abc import Callable, Iterator, Mapping, MutableSet, Sequence
 from typing import Any
 
@@ -18,6 +19,7 @@ import sqlglot.expressions as sge
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 
 from sverify import _functions
+from sverify.plan_json import SqlUnsupported
 
 #: DuckDB's functions SQLGlot parses as `Anonymous`, which the lift reads
 #: (`sverify_duckdb.sql.DUCKDB_SQL.known`; the areas add theirs).
@@ -192,6 +194,10 @@ class Surface:
             BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
             offset is refused: Spark raises casting it to the key's type
             (spark-range-offset-cast).
+        alias_names_every_column: Whether a table alias's column list
+            must name every column of the table, as Spark's does
+            (ASSIGNMENT_ARITY_MISMATCH, #4667). DuckDB's renames the first
+            columns and keeps the others' names (#3773).
         loose: The predicates, by SQLGlot node class, that the dialect binds
             looser than a comparison and SQLGlot tighter: `a = b IS NULL` is
             `(a = b) IS NULL` to DuckDB and `a = (b IS NULL)` to SQLGlot
@@ -250,6 +256,7 @@ class Surface:
     case_sensitive: bool = False
     where_aliases: bool = True
     range_offset_widens: bool = False
+    alias_names_every_column: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (
         (38, d[1]) if name == "sum" else None
@@ -282,11 +289,19 @@ _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
     "sverify_sql_surface", default=None
 )
 
-#: The tables `parse` resolves names against, for the parse rewrites that need
-#: a column's name as its table declares it (`relations._unpivot`, #4076).
+#: The tables `parse` resolves names against, for the dialect's rewrites and
+#: the parse rewrites that need a table's or column's name as declared
+#: (`relations._unpivot`, #4076; Spark's `_check_spark_rejects`, #4667).
 PARSE_SCHEMAS: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
     "sverify_sql_parse_schemas", default=None
 )
+
+
+def parse_schemas() -> Mapping[str, Any]:
+    """The schemas `parse` was given (Ibis schemas by table name), read only,
+    or `{}` outside a parse. A dialect's `Surface.rewrites` read them to tell
+    an input table or column from a name the query defines (#4667)."""
+    return types.MappingProxyType(dict(PARSE_SCHEMAS.get() or {}))
 
 
 def _current() -> Surface:
@@ -461,3 +476,37 @@ def _normalized(name: str) -> str:
 def _normalized_in(name: str, dialect: str) -> str:
     """`_normalized`, once per name and dialect: a scan reads every column's."""
     return normalize_identifiers(sge.to_identifier(name), dialect=dialect).name
+
+
+#: An interval unit as (months, microseconds) per unit.
+_INTERVAL_UNITS = {
+    "microsecond": (0, 1),
+    "millisecond": (0, 1_000),
+    "second": (0, 1_000_000),
+    "minute": (0, 60_000_000),
+    "hour": (0, 3_600_000_000),
+    "day": (0, 86_400_000_000),
+    "week": (0, 7 * 86_400_000_000),
+    "month": (1, 0),
+    "quarter": (3, 0),
+    "year": (12, 0),
+}
+
+
+def interval_terms(node: sge.Interval) -> list[tuple[int, str]]:
+    """A constant interval's terms, each an integer and a unit of
+    `_INTERVAL_UNITS`: `INTERVAL '1 month 2 days'` is `[(1, "month"), (2, "day")]`."""
+    unit, value = node.args.get("unit"), node.this
+    text = value.this if isinstance(value, sge.Literal) else None
+    if isinstance(unit, sge.Var) and text is not None:
+        text = f"{text} {unit.name}"
+    pairs = re.findall(r"(-?\d+)\s*([a-z]+)", (text or "").lower())
+    rest = re.sub(r"(-?\d+)\s*([a-z]+)", "", (text or "").lower()).strip()
+    units = [u.removesuffix("s") for _, u in pairs]
+    if not pairs or rest or any(u not in _INTERVAL_UNITS for u in units):
+        raise SqlUnsupported(
+            f"{_shown(node)} is not supported yet; an interval is integers, each with a "
+            f"unit ({', '.join(_INTERVAL_UNITS)})",
+            construct="INTERVAL",
+        )
+    return [(int(n), u) for (n, _), u in zip(pairs, units, strict=True)]
