@@ -72,7 +72,6 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
-from sverify.sql_lift.relations import _input_names
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -609,6 +608,34 @@ def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
         )
 
 
+def _source_names(tree: Any, select: Any, schemas: Mapping[str, Any]) -> set[str] | None:
+    """The column names of `select`'s sources, lowercased: those an alias
+    lists, an input table's, or a CTE's or a subquery's selects. None where a
+    source's names can't be read: a `*`, a set operation, `VALUES` without a
+    column list, or a name read two ways."""
+    src = select.args.get("from_")
+    sources = [src.this] if isinstance(src, sge.From) else []
+    names: set[str] = set()
+    for s in [*sources, *(j.this for j in select.args.get("joins") or ())]:
+        if listed := s.alias_column_names:
+            names |= {n.lower() for n in listed}
+            continue
+        inner = s.this if isinstance(s, sge.Subquery) else None
+        if isinstance(s, sge.Table) and not s.args.get("db"):
+            ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == s.name.lower()]
+            found = [v for k, v in schemas.items() if k.lower() == s.name.lower()]
+            if len(ctes) + len(found) != 1:
+                return None
+            if found:
+                names |= {str(c).lower() for c in found[0]}
+                continue
+            inner = ctes[0].this
+        if not isinstance(inner, sge.Select) or inner.is_star:
+            return None
+        names |= {n.lower() for n in inner.named_selects}
+    return names
+
+
 def _check_spark_rejects(tree: Any) -> Any:
     """Refuse text Spark rejects when it analyses the query, which the shared
     rule reads (#4667):
@@ -687,7 +714,7 @@ def _check_spark_rejects(tree: Any) -> Any:
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
         if group.args.get("all"):
-            inputs = _input_names(tree, select)
+            inputs = _source_names(tree, select, schemas)
             if "all" in seen | (inputs or set()):
                 raise SqlUnsupported(
                     "GROUP BY ALL where a column or an output alias is named all, "
