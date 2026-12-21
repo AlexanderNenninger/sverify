@@ -72,6 +72,7 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify.sql_lift.relations import _input_names
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -623,7 +624,10 @@ def _check_spark_rejects(tree: Any) -> Any:
     - after a NATURAL JOIN, an ORDER BY beside a HAVING whose key is not a
       grouped column or an output (UNRESOLVED_COLUMN or
       UNSUPPORTED_EXPR_FOR_OPERATOR: an aggregate or a key's expression, which
-      Spark reads without the HAVING)."""
+      Spark reads without the HAVING);
+    - `GROUP BY ALL` where an input column or an output alias is named `all`,
+      or may be: Spark groups by that column (MISSING_AGGREGATION in the
+      golden file `column-resolution-aggregate`)."""
     schemas = parse_schemas()
     tables = {name.lower() for name in schemas}
     for node in tree.find_all(sge.In):
@@ -681,6 +685,13 @@ def _check_spark_rejects(tree: Any) -> Any:
                 ):
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
+        if group.args.get("all") and "all" in seen | (_input_names(tree, select) or {"all"}):
+            raise SqlUnsupported(
+                "GROUP BY ALL where a column or an output alias may be named all, "
+                "which Spark reads as that column",
+                hint="list the grouping keys, or rename the column",
+                construct="GROUP BY",
+            )
         grouped = {k.name for k in keys if isinstance(k, sge.Column) and not k.table}
         if lateral and (group.args.get("all") or grouped & lateral):
             raise SqlUnsupported(
