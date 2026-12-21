@@ -1258,6 +1258,17 @@ class IncrementalView:
             # bucket keeps only in the sink (#4304).
             self.retention = None
             self.retention_off = f"{label(whole[0])} is checked on every row it has written"
+        if self.retention is not None and isinstance(query, ir.Table):
+            history = _retention.history_unproved(
+                query, self.requires, self.guarantees, self.semantics
+            )
+            if history is not None:
+                # The final buckets the sink keeps need not meet it (ruling 468).
+                self.retention = None
+                self.retention_off = (
+                    f"{label(history)} rests on a precondition about the whole source, which "
+                    "the buckets the sink keeps need not meet together"
+                )
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""

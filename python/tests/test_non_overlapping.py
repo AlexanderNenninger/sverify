@@ -127,6 +127,12 @@ ROWS = st.lists(
 SCHEMA = pa.schema([("k", pa.string()), ("lo", pa.int64()), ("hi", pa.int64())])
 
 
+def _flagged(cond: NonOverlapping, data: pa.Table) -> int:
+    """The rows the data check flags, counted by Ibis's own backend."""
+    count = cond._count_query(ibis.memtable(data), lambda name: ibis.table({}, name=name))
+    return count.to_pyarrow().column(0)[0].as_py()
+
+
 @settings(max_examples=60, deadline=None, suppress_health_check=list(HealthCheck))
 @given(rows=ROWS)
 def test_the_data_check_agrees_with_the_definition(rows):
@@ -135,7 +141,7 @@ def test_the_data_check_agrees_with_the_definition(rows):
         {c: [r[i] for r in rows] for i, c in enumerate(["k", "lo", "hi"])}, schema=SCHEMA
     )
     # One window query where the table is bound (Ibis's Polars backend has no windows).
-    assert (cond.violations(ibis.memtable(data)) == 0) == holds(rows), rows
+    assert (_flagged(cond, data) == 0) == holds(rows), rows
     assert (
         cond._violating(
             [dict(zip(["k", "lo", "hi"], r, strict=True)) for r in rows], lambda k: k, lambda _: []
@@ -149,8 +155,8 @@ def test_a_table_with_no_by_is_one_group():
     assert isinstance(cond, NonOverlapping) and cond.by == ()
     ok = pa.table({"lo": [1, 5], "hi": [5, None]})
     bad = pa.table({"lo": [1, 4], "hi": [5, None]})
-    assert cond.violations(ibis.memtable(ok)) == 0
-    assert cond.violations(ibis.memtable(bad)) > 0
+    assert _flagged(cond, ok) == 0
+    assert _flagged(cond, bad) > 0
 
 
 def test_incremental_views_refuse_it():
