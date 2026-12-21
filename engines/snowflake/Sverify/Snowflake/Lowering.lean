@@ -55,9 +55,12 @@ theorem Lowering.snowflake_refuses :
       (∀ p g, Lowering.snowflake.un (.regexExtract p g) = none) ∧
       (∀ p r g, Lowering.snowflake.un (.regexReplace p r g) = none) ∧
       (∀ n, Lowering.snowflake.un (.bbox n) = none) ∧ (∀ n, Lowering.snowflake.bin (.bbox2 n) = none) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, fun _ _ => rfl,
-    fun _ => rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl,
-    rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  -- The table refuses some functions one argument at a time (each `FMath`, …).
+  by and_intros <;> first
+    | rfl
+    | (intro a; cases a <;> rfl)
+    | (intro a b; cases a <;> cases b <;> rfl)
+    | (intros; rfl)
 
 /-- **The lowered plan runs correctly on Snowflake, or raises**: a plan the
 table lowers gives `Rel.eval`'s rows under Snowflake's functions, on a catalog
