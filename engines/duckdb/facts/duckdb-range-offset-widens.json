@@ -1,0 +1,42 @@
+{
+  "id": "duckdb-range-offset-widens",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A RANGE frame's integer offset past the key's type widens the bound to the offset's type",
+  "verdict": "The bound is computed in the key's type when the offset fits it, else in the literal's type (INTEGER, BIGINT, HUGEINT)",
+  "area": "windows",
+  "layer": "frontend",
+  "constructs": [
+    "OVER",
+    "RANGE"
+  ],
+  "settings": {},
+  "description": [
+    "A RANGE frame's bounds over an integer key are `k - n` (PRECEDING, ascending) and `k + n` (FOLLOWING, ascending), the other way under DESC. When the offset `n` fits the key's type, DuckDB computes them in the key's type and raises `Out of Range Error: Overflow` on the rows whose bound leaves it: `-128 - 127` over a TINYINT key raises.",
+    "When `n` does not fit the key's type, DuckDB computes the bound in the type it gives the literal: INTEGER below 2^31, BIGINT below 2^63, HUGEINT above. So `128 PRECEDING` over a TINYINT key never overflows, and `9223372036854775807 PRECEDING` over a TINYINT key overflows the BIGINT arithmetic for keys below -1.",
+    "A NULL key never raises, and an empty input neither."
+  ],
+  "reference": "The SQL lift reads DuckDB's SQL as DuckDB's value (D54): the overflow guard of a RANGE frame (`_bound_guard`) computes the edge in the widened type where the surface says so (`Surface.range_offset_widens`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    4351
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-19",
+      "method": "probe",
+      "checked_by": "#4351 L47 session, duckdb 2.0.1, Python, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT count(*) OVER (ORDER BY k[ DESC] RANGE BETWEEN n PRECEDING AND CURRENT ROW | CURRENT ROW AND n FOLLOWING) FROM (VALUES (CAST(x AS T))) v(k), for T in TINYINT, SMALLINT, INTEGER, BIGINT; n in 1, max(T), max(T)+1, 2^31, 2^63-1, 2^63; x in min(T), max(T), 0, NULL",
+          "observed": "n = 1 or max(T): min(T) raises for ASC PRECEDING and DESC FOLLOWING, max(T) for ASC FOLLOWING and DESC PRECEDING; n = max(T)+1 and 2^31 (below BIGINT): no row raises; n = 2^63-1 (BIGINT): the min(T) or max(T) row raises; n = 2^63 (HUGEINT): no row raises; NULL never raises"
+        },
+        {
+          "test": "python/tests/test_sql_lift_windows.py::test_a_range_offset_past_the_key_type_widens_as_in_duckdb"
+        }
+      ],
+      "notes": "A differential run of 672 cases (4 key types, 7 offsets, both sides, both directions, 7 inputs including empty and NULL) agrees with Lean's evaluation of the lifted plan, values and raises."
+    }
+  ]
+}
