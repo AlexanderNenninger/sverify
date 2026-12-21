@@ -21,6 +21,7 @@ from _arrow_store import ArrowStore
 from sverify import _checker, _engine_settings, profiles, routes
 from sverify.cli import _sql
 from sverify.cli._common import UsageError
+from sverify.errors import PluginConflictError
 from sverify.profiles import Profile, ProfilePlugin, Setting, SQLFrontEnd
 from sverify.routes import EngineSettingsError, EngineVersionError
 
@@ -834,3 +835,89 @@ def test_the_runtime_names_every_keyword_the_core_passes_its_runners():
     doc = inspect.getsource(Runtime)
     assert {k for k in passed if f"`{k}`" not in doc} == set()
     assert "put(name, table, calendar)" in doc
+
+
+# -- the registry's own consistency (#4502) --------------------------------------
+
+
+def test_the_registry_is_read_only() -> None:
+    """Z69: the front-ends and the engine lists are derived from it once, so an
+    edit would leave a lookup by name disagreeing with them."""
+    found = profiles.plugins()
+    record = found["duckdb"]
+    edits: tuple[Callable[[], object], ...] = (
+        lambda: found.__setitem__("x", record),
+        lambda: found.__delitem__("duckdb"),
+        lambda: found.__ior__({"x": record}),
+        lambda: found.pop("duckdb"),
+        found.popitem,
+        found.clear,
+        lambda: found.setdefault("x", record),
+        lambda: found.update(x=record),
+    )
+    for edit in edits:
+        with pytest.raises(TypeError, match="registry is read-only"):
+            edit()
+    assert found["duckdb"] is record and "x" not in found
+
+
+def test_a_runtimes_default_credentials_cannot_be_edited() -> None:
+    """Z70: one mapping shared by every runtime that names none."""
+    with pytest.raises(TypeError):
+        DummyRuntime.credentials["token"] = "x"  # type: ignore[index]
+
+
+class _LocalWithoutRun(ArrowStore):
+    local = True
+
+
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [
+        (ProfilePlugin("MyDB"), "an engine's name is lower case"),
+        (ProfilePlugin("norun", runtime=_LocalWithoutRun), "`local` and has no `run`"),
+    ],
+    ids=["mixed case", "local without run"],
+)
+def test_a_record_sverify_cannot_use_is_skipped(
+    install_plugins: Callable[..., None], record: ProfilePlugin, reason: str
+) -> None:
+    """Z71, Z73: a mixed-case name is unreachable by a connection's lookup, and
+    a local runtime with no `run` could become the default engine."""
+    install_plugins((record.engine, record))
+    with pytest.warns(profiles.ProfilePluginWarning, match=reason):
+        found = profiles.plugins()
+    assert record.engine not in found and profiles.find(record.engine) is None
+
+
+def test_a_session_two_engines_recognise_is_refused(
+    install_plugins: Callable[..., None],
+) -> None:
+    """Z72: neither is picked by its place in the registry."""
+
+    class Session:
+        acme = True
+
+    twin = ProfilePlugin("twin", runtime=_AcmeRuntime)
+    install_plugins(("acme", ACME), ("twin", twin))
+    with pytest.raises(PluginConflictError, match="'acme', 'twin' each recognise this Session"):
+        profiles.find(Session())
+    assert profiles.find("twin") is twin and profiles.find(object()) is None
+
+
+def test_a_refused_writer_registration_adds_nothing() -> None:
+    """Z77: the unary kinds must not stay where the binary ones are refused."""
+    from sverify.sql import core
+
+    unary, binary = dict(core.UN_KINDS), dict(core.BIN_KINDS)
+    cases = len(core.CALLS), len(core.EXPRS)
+    taken = next(iter(binary))
+    with pytest.raises(ValueError, match="kinds registered twice"):
+        core.register(
+            lambda *_: None,
+            lambda *_: None,
+            un_kinds={"z77_probe": "int"},
+            bin_kinds={taken: binary[taken]},
+        )
+    assert (unary, binary) == (core.UN_KINDS, core.BIN_KINDS)
+    assert (len(core.CALLS), len(core.EXPRS)) == cases
