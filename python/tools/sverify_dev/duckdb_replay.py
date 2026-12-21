@@ -116,7 +116,7 @@ def compare(before: Mapping[Any, str], after: Mapping[Any, str]) -> tuple[list[s
     worse, better = [], []
     for q in sorted(before.keys() | after.keys(), key=str):
         b, a = before.get(q), after.get(q, replay_ledger.GONE)
-        if a == b or a == TIMED_OUT:
+        if a in (b, TIMED_OUT):
             continue
         name = q if isinstance(q, str) else f"{q[0]}:{q[1]}"
         if replay_ledger.fails(b, a) or a == "eval":
