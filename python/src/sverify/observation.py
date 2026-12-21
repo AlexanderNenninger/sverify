@@ -163,16 +163,18 @@ class Lenses:
     exact value under `"plan"` (`sv.approx` allows for the bound)."""
     zeros: Exactness = "exact"
     """`"canon"`: `-0.0` equals `0.0`, and every NaN equals every other.
-    `"exact"`: the bits, which a plan meets only where it fixes the member of
+    `"exact"`: `-0.0` differs from `0.0`, and `equal` still takes every NaN
+    as equal to every other. A plan meets it only where it fixes the member of
     each zero and NaN ([fixing a member](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member))."""
     timestamps: Precision = "ns"
     """The finest precision observed: `"us"` ignores nanoseconds, `"ms"`
     microseconds, `"s"` milliseconds."""
     strings: Strings = "exact"
     """`"nfc"`: strings equal after Unicode normalisation (NFC); `"casefold"`:
-    also after case folding (`string_key`); `"ascii"`: also with every code
-    point above U+007F dropped, so `søren` equals `sren` and two strings in a
-    non-Latin script equal each other. The keys follow the running Python's
+    also after case folding (`string_key`); `"ascii"`: also after
+    compatibility folding (`ﬁ` equals `fi`, `ｆ` equals `f`) and with every
+    code point above U+007F dropped, so `søren` equals `sren` and two strings
+    in a non-Latin script equal each other. The keys follow the running Python's
     `unicodedata.unidata_version`."""
     decimals: Decimals = "exact"
     """`"value"`: `1.50` equals `1.5`; the scale is ignored."""
@@ -236,8 +238,9 @@ class Lenses:
         """Whether this observation reads the members of a class of doubles
         (D31, D48): exact doubles and exact zeros, so `-0.0` differs from
         `0.0`. `floats="plan"` and a tolerance read one zero and one NaN, as
-        `zeros="canon"` does. Every NaN equals every other under each
-        observation. `equal` and the rerun's class picks read this predicate;
+        `zeros="canon"` does. `equal` takes every NaN as equal to every other
+        under each observation, `zeros="exact"` too. `equal` and the rerun's
+        class picks read this predicate;
         the refinement order (`coarser_than`), which D18's check and the
         engines' rerun rows use, still compares `zeros` as a component of its
         own, which is stricter than `equal` under `floats="plan"` or a
