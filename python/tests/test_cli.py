@@ -982,7 +982,7 @@ stored = p.pipe(later).write(DeltaSink({str(sink)!r}))
 """
     )
     code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:stored")
-    assert code == 1 and doc["error"]["code"] == "not_proved"
+    assert code == 1 and doc["error"]["code"] == "not_proved", json.dumps(doc, default=str)
 
 
 @pytest.mark.parametrize("fmt", ["json", "sarif", "junit"])
