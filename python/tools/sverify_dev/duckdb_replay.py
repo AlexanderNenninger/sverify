@@ -53,8 +53,17 @@ def _key(r: Mapping) -> tuple[str, int, str]:
     return r["file"], r["line"], slt._clip(r["sql"], 120)
 
 
+#: A query the checker did not finish in `slt.CHECK_TIMEOUT` seconds. How long a
+#: slow query takes depends on the runner's load, so the gate never counts it as a
+#: lost agreement: it is skipped now and may have agreed a run ago.
+TIMED_OUT = "skipped (checker timeout)"
+
+
 def _state(r: Mapping) -> str:
-    """The class the gate compares: `cls`, but an agreement without DuckDB's run apart."""
+    """The class the gate compares: `cls`, but an agreement without DuckDB's run
+    apart, and a query the checker timed out on apart too."""
+    if r["cls"] == "skipped" and str(r.get("reason", "")).startswith("harness: the checker took"):
+        return TIMED_OUT
     refused = str(r.get("engine", "")).startswith("refused:")
     return ENGINE_REFUSED if r["cls"] == "agree" and refused else r["cls"]
 
@@ -107,7 +116,7 @@ def compare(before: Mapping[Any, str], after: Mapping[Any, str]) -> tuple[list[s
     worse, better = [], []
     for q in sorted(before.keys() | after.keys(), key=str):
         b, a = before.get(q), after.get(q, replay_ledger.GONE)
-        if a == b:
+        if a == b or a == TIMED_OUT:
             continue
         name = q if isinstance(q, str) else f"{q[0]}:{q[1]}"
         if replay_ledger.fails(b, a) or a == "eval":

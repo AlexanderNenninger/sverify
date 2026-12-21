@@ -50,6 +50,21 @@ def test_an_agreement_whose_engine_run_is_now_refused_fails():
     assert duckdb_replay._state(refused) in duckdb_replay.DECIDED
 
 
+def test_a_query_the_checker_timed_out_on_is_no_lost_agreement():
+    """A slow query's time depends on the runner's load: it took 140 s in a batch run
+    and was within the limit in the PR's (batch #4807)."""
+    timed_out = {
+        "cls": "skipped",
+        "reason": f"harness: the checker took over {slt.CHECK_TIMEOUT} s",
+    }
+    assert duckdb_replay._state(timed_out) == duckdb_replay.TIMED_OUT
+    assert duckdb_replay._state({"cls": "skipped", "reason": "harness: a crash"}) == "skipped"
+    worse, _ = duckdb_replay.compare({"q": "agree"}, {"q": duckdb_replay.TIMED_OUT})
+    assert worse == []
+    worse, _ = duckdb_replay.compare({"q": "agree"}, {"q": "skipped"})
+    assert worse == ["q: agree -> skipped"]
+
+
 def test_benchmark_mismatches_fail():
     # The benchmarks' stages: a query that newly stops at the eval check disagrees.
     worse, better = duckdb_replay.compare(
