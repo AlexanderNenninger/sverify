@@ -12,6 +12,11 @@ set -euo pipefail
 
 message=$1
 squash_after=${2:-0}
+if [ "$squash_after" -gt 100 ]; then
+  # The count below reads at most 100 commits.
+  echo "data: squash-after above 100 counts as 100"
+  squash_after=100
+fi
 cd _data
 
 git add -A
