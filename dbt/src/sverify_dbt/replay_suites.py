@@ -5,7 +5,7 @@ sverify-dbt's API and not in its wheel.
 
 dbt's test suites (`dbt-tests-adapter`, and dbt-core's `tests/functional`)
 define each case as a pytest class whose fixtures `models`, `seeds`,
-`snapshots`, `macros`, `tests`, `analyses` and `project_config_update` are
+`snapshots`, `macros`, `tests`, `analyses`, `packages` and `project_config_update` are
 the files of a small dbt project. `projects(root, package)` imports the test
 modules under `root`, evaluates those fixtures without running pytest and
 yields one project per distinct set of files: a `Base*` class and the `Test*`
@@ -37,7 +37,7 @@ DIRECTORIES = {
     "analyses": "analyses",
     "functions": "functions",
 }
-_FIXTURES = (*DIRECTORIES, "project_config_update")
+_FIXTURES = (*DIRECTORIES, "project_config_update", "packages")
 #: Pytest's own fixtures the project fixtures may ask for, with a stand-in.
 _STAND_INS = {
     "unique_schema": "replay",
@@ -64,18 +64,21 @@ class Case:
     def has_tests(self) -> bool:
         """Whether the project can hold a test or an enforced contract: a file
         under `tests/`, a YAML file or project config that says `tests`,
-        `data_tests`, `unit_tests` or `enforced`, or a file under a
-        `test-paths` the config sets. A project without one has nothing to
-        build and check."""
+        `data_tests`, `unit_tests` or `enforced`, a model's SQL that says
+        `enforced`, or a file under a `test-paths` the config sets. A project
+        without one has nothing to build and check."""
         paths = self.config.get("test-paths") or ["tests"]
         if any(rel.startswith(f"{p.rstrip('/')}/") for rel in self.files for p in paths):
             return True
         texts = [t for rel, t in self.files.items() if rel.endswith((".yml", ".yaml"))]
         texts.append(json.dumps(self.config, default=str))
-        return any(_TESTS_KEY.search(t) for t in texts)
+        # A model's SQL can declare its contract in `config(contract={...})` (Q69).
+        sql = [t for rel, t in self.files.items() if rel.endswith(".sql")]
+        return any(_TESTS_KEY.search(t) for t in texts) or any(_ENFORCED.search(t) for t in sql)
 
 
 _TESTS_KEY = re.compile(r"\b((data_|unit_)?tests|enforced)\b")
+_ENFORCED = re.compile(r"\benforced\b")
 
 
 def _function(value: Any) -> Any:
@@ -110,16 +113,41 @@ def _evaluate(cls: type, name: str, seen: tuple[str, ...] = ()) -> Any:
     return fn(cls(), **args)
 
 
+_TEXT = (".sql", ".csv", ".md", ".txt", ".py", ".js", ".j2")
+
+
 def _files(fixtures: dict[str, Any]) -> dict[str, str]:
-    out = {}
+    """The project's files, as dbt's `write_project_files_recursively` writes them: a
+    YAML file's value is its text or the data to dump, a text file's is its text, and
+    any other name is a directory of the same shape (Q68)."""
+    out: dict[str, str] = {}
+
+    def add(prefix: str, files: Any) -> None:
+        if not isinstance(files, dict):
+            return
+        for name, value in files.items():
+            path = f"{prefix}/{name}"
+            if name.endswith((".yml", ".yaml")):
+                out[path] = value if isinstance(value, str) else yaml.safe_dump(value)
+            elif name.endswith(_TEXT):
+                if isinstance(value, str):
+                    out[path] = value
+            else:
+                add(path, value)
+
     for kind, directory in DIRECTORIES.items():
-        value = fixtures.get(kind)
-        if not isinstance(value, dict):
-            continue
-        for name, text in value.items():
-            if isinstance(text, str):
-                out[f"{directory}/{name}"] = text
+        add(directory, fixtures.get(kind))
+    # The `packages` fixture is `packages.yml`: the project installs what its tests call.
+    # A package of the suite's own directories (`local:`) is written by the test's setup,
+    # which this extractor does not run, so `dbt deps` could not install it.
+    if isinstance(packages := fixtures.get("packages"), dict) and not _all_local(packages):
+        out["packages.yml"] = yaml.safe_dump(packages)
     return out
+
+
+def _all_local(packages: dict[str, Any]) -> bool:
+    """Whether every package is a `local:` directory."""
+    return all("local" in p for p in packages.get("packages") or [])
 
 
 def _config(value: Any) -> dict[str, Any]:

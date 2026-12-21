@@ -1,0 +1,17 @@
+{
+  "id": "F472",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4351: two reads of one CTE and the expanded branches of `GROUPING SETS` or `ROLLUP` each choose separately among tied rows under `Rel.Allowed`, which is a sound over-approximation of an engine that computes the input once. The cost is precision only, and one choice per shared input in the core goes to epic #4029, after 1.0. No text says that engines choose once without an engine fact for each.",
+  "issues": [
+    4351,
+    4029
+  ],
+  "prs": [
+    4460
+  ],
+  "source": "fable-ruling-472-4351-shared-reads-independent-choices.md",
+  "note": "Asked by the SQL-lift session on findings L35 and L36 of Codex's review. The ruling rests on what `Allowed` and `Engine.Sound` state, with nothing read in the code: the results where both reads choose alike are in `Allowed`, so `Engine.Sound` is untouched. The opposite model would be unsound on an engine that computes the input twice, and whether engines compute a CTE once is not recorded as a fact. Conditions: a test pins today's reading; one sentence where the lift's differences are listed for users; a comment on #4029 with the cases, pasted by the coordinator; a lift rule that relies on two reads being equal row for row comes back to the theory advisor. Built 2026-12-19, as the session reports: #4460 adds `test_reads_of_an_input_with_ties_choose_separately` and a paragraph in `portable-semantics.md`, and found no rule that relies on equal reads. UNPIVOT and UNNEST of a written-out list are the same sound over-approximation and go into #4029's comment."
+}

@@ -74,7 +74,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive` and `spark.sql.parser.escapedStringLiterals`. These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
+A run reads the session's `spark.conf`. These settings refuse every run when they differ from `SPARK_CONF` (`sverify_spark.dialect`): `spark.sql.ansi.enabled`, `spark.sql.timestampType` (`TIMESTAMP_NTZ`), `spark.sql.session.timeZone` (UTC), `spark.sql.caseSensitive`, `spark.sql.parser.escapedStringLiterals` and `spark.sql.variable.substitute` (false). These refuse only the plans whose options they change: `spark.sql.legacy.statisticalAggregate`, `spark.sql.decimalOperations.allowPrecisionLoss` and `spark.sql.legacy.percentileDiscCalculation` ([`SETTINGS`](../engines/spark/src/sverify_spark/__init__.py)). Sverify's local session starts with `SPARK_CONF`; a session you pass in is checked as it is.
 
 ## Reading tables in object stores
 
