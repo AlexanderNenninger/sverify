@@ -1364,7 +1364,8 @@ class PreconditionError(SverifyError):
             the error is about several, an assumed `SUM` among them).
         condition: The condition as stated in `requires` (an Ibis deferred,
             a SQL string, a `unique` key, ...) or as inferred, an `Inferred`
-            whose text is its SQL; None as for `source`.
+            whose text is its SQL; None as for `source`, and where the
+            condition's check raised, which breaks no condition.
         rows: Up to `ROWS_SHOWN` (10) of the rows that break it, as an Arrow
             table with the input's columns; None where the condition is on
             the table as a whole (`max_rows`, `rows_per`) or the rows could

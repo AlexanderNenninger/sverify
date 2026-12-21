@@ -3118,9 +3118,9 @@ def discharge(
     for c, n, error, planned in counts:
         if error is not None and planned:
             # The checked plan raised: no other plan answers for it (ruling 482, G3).
-            raise _PreconditionError(
-                f"{_label(c)} raised on {name}: {error}", source=name, condition=c
-            )
+            # No answer breaks no condition, so no condition's policy applies:
+            # the store never holds or sets aside on it (amendment P, X1).
+            raise _PreconditionError(f"{_label(c)} raised on {name}: {error}", source=name)
         if error is not None:
             n = violations(table, c, engine, semantics)
         if n and id(c) in audited:
