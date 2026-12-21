@@ -1,0 +1,18 @@
+{
+  "id": "F468",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4305: a view with retention keeps every bucket, with the report's reason, where its contract has a table-wide postcondition that a second verification at build, with the sources' table-wide preconditions left out, does not prove; every other view keeps its retention and expiries, and rejecting a delete in a final bucket is declined. A view whose aggregate has a metric that reads beyond its group also keeps every bucket, and the watermark never moves back across a restart.",
+  "issues": [
+    4305,
+    4465
+  ],
+  "prs": [
+    4442,
+    4467
+  ],
+  "source": "fable-ruling-468-4305-expiry-table-wide-postconditions.md",
+  "note": "Asked by the store lane, which reproduced the case on main 36c570db9: a source with `arrives_within` and `max_rows(2)`, an hourly count proved to keep `max_rows(2)`, and a sink holding three rows after an expiry and an insert. The ruling rests on an argument of the theory advisor's that is not a Lean theorem (T1): each bucket's rows in the sink are the plan's result on the source when that bucket became final, so postconditions about each row hold of the sink and table-wide ones need not. Conditions: tests of the issue's case and of retention kept for row-wise and for keyed `unique` postconditions; the lane confirms the view's shape; `docs/how-to-time-buckets.md` states what a contract on a view with retention claims and `docs/trusted-base.md` lists T1; the Lean lemma for T1 is filed for after 1.0; a downstream node takes from the upstream contract only what holds of the sink; the PR is queued alone with the recheck and a changelog fragment. A coarser rule was allowed for 1.0 if the second verification was not cheap. Amended 2026-12-19 (amendment A), after Codex's second opinion: T1 needs every metric to read only its group's rows, which the eligibility did not check, so that check becomes a 1.0 bug fix of its own; the watermark resumes from `final_through`; Codex's other findings go to the coordinator as unreproduced; keeping a precondition on a key that determines the bucket is optional. Built 2026-12-19, as the store lane reports: #4442 builds the second verification, keeping `arrives_within`; the test of a `unique` on a column the grouping does not fix cannot be built, since the checker proves no such guarantee today, and the theory advisor accepted that. The metric case reproduced with no expiry at all and is #4465, fixed by a `_group_local` check in #4467, which was closed and folded into #4442 by that PR's closing comment; the watermark floor on resume is in #4386."
+}

@@ -62,3 +62,53 @@ def test_row_number_without_an_order_stays_refused(spark):
     con, plan = written({"t": ROWS}, T.mutate(o=ibis.row_number().over(group_by="k")))
     with pytest.raises(UnsupportedError, match="ORDER BY"):
         run_plan(con, plan, spark, tie_free=False)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "spark_type", "rows", "preceding", "following"),
+    [("int8", "TINYINT", [-128, 0, 127, None], 0, 128),
+     ("int8", "TINYINT", [-128, 0, 127, None], 128, 0),
+     ("int32", "INT", [-(2**31), 0, 2**31 - 1, None], 0, 2**31),
+     ("int8", "TINYINT", [-1, 0, 5], 2**63 - 1, 0)],
+)  # fmt: skip
+def test_a_range_offset_past_a_narrow_key_runs_as_in_duckdb(
+    spark, dtype, spark_type, rows, preceding, following
+):
+    """Spark computes a RANGE bound in the key's own type: an offset past it
+    raises CAST_OVERFLOW on every input, and an edge row overflows where the
+    plan's bound does not (spark-range-offset-cast). The writer orders by the
+    key as a BIGINT, where any plan's offset fits, and agrees with DuckDB over
+    a table whose column has the narrow type."""
+    import json
+
+    from sverify.sql import dialect_of, to_sql
+
+    t = ibis.table({"r": dtype, "i": "!int64"}, name="t")
+    data = pa.table({"r": pa.array(rows, getattr(pa, dtype)()), "i": range(len(rows))})
+    w = ibis.range_window(preceding=preceding, following=following, order_by="r")
+    expr = t.mutate(n=t.i.count().over(w))
+    con, plan = written({"t": data}, expr)
+    duck = sorted(run_plan(con, plan, "duckdb").to_pylist(), key=lambda r: r["i"])
+    values = ", ".join(f"({'NULL' if r is None else r}, {i})" for i, r in enumerate(rows))
+    spark.sql(
+        f"SELECT CAST(r AS {spark_type}) AS r, CAST(i AS BIGINT) AS i "
+        f"FROM VALUES {values} AS v(r, i)"
+    ).createOrReplaceTempView("t")
+    got = spark.sql(to_sql(json.loads(plan), dialect_of("spark"), deterministic=True)).collect()
+    assert sorted((r.asDict() for r in got), key=lambda r: r["i"]) == duck
+
+
+def test_a_bigint_range_key_overflows_where_duckdb_does(spark):
+    """A BIGINT key stays a BIGINT: the bound below its minimum overflows on
+    Spark at the row DuckDB raises on, and nowhere else."""
+    t = ibis.table({"r": "int64", "i": "!int64"}, name="t")
+    w = ibis.range_window(preceding=1, following=0, order_by="r")
+    expr = t.mutate(n=t.i.count().over(w))
+    edge = pa.table({"r": [-(2**63), 0], "i": [0, 1]})
+    for e in ("duckdb", spark):
+        con, plan = written({"t": edge}, expr)
+        with pytest.raises(Exception, match="(?i)overflow"):
+            run_plan(con, plan, e)
+    inner = pa.table({"r": [-(2**63) + 1, 0, 2**63 - 1], "i": [0, 1, 2]})
+    duck, got = engine_rows({"t": inner}, expr, ("duckdb", spark), key=lambda r: r[1])
+    assert got == duck
