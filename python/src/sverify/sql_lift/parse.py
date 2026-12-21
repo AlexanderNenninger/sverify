@@ -165,20 +165,20 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         tree = tree.this
     token = PARSE_SCHEMAS.set(schemas)
     try:
-        # The dialect's rewrites first: they settle what a node means (Spark's
-        # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
-        for rewrite in s.rewrites:
-            tree = rewrite(tree)
-        if s.rules is not None:
-            _check_rules(s, tree)
-        # Refused before any rewrite can drop it (#4351, L31, L32: a decorrelated
-        # subquery lost its USING SAMPLE).
+        # Refused before any rewrite, the dialect's too, can drop it (#4351,
+        # L31, L32: a decorrelated subquery lost its USING SAMPLE).
         if any(n.args.get("sample") for n in tree.walk()):
             raise SqlUnsupported(
                 "SAMPLE is not supported yet",
                 hint="sample the input before sverify reads it, or write the step in Ibis",
                 construct="SAMPLE",
             )
+        # The dialect's rewrites first: they settle what a node means (Spark's
+        # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
+        for rewrite in s.rewrites:
+            tree = rewrite(tree)
+        if s.rules is not None:
+            _check_rules(s, tree)
         present = {type(n) for n in tree.walk()}
         for rewrite, on in PARSE_REWRITES:
             if on is None or any(issubclass(t, on) for t in present):
