@@ -17,7 +17,6 @@ sort orders its result.
 from __future__ import annotations
 
 import contextlib
-import copy
 import functools
 import json
 import os
@@ -219,22 +218,28 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
         _frame(table, spark).createOrReplaceTempView(name)
 
 
-def _view(table: Any, spark: SparkSession) -> tuple[str, bool]:
-    """The name of a temporary view of `table` no other run uses, and whether
-    it is new for this run (to drop afterwards). An Arrow table keeps its view
-    for the session; its rows never change, so a run that reads it again reads
-    the same rows. Any other table (a `Scan`'s files may change) gets a view
-    of its own each run."""
-    name = f"__sverify_{uuid.uuid4().hex}"
+def _view_name(table: Any, spark: SparkSession) -> str:
+    """The name of a temporary view of `table` no other run uses. An Arrow
+    table keeps its view for the session; its rows never change, so a run that
+    reads it again reads the same rows."""
+    with _VIEWS_LOCK:
+        entry = _VIEWS.setdefault(spark, {}).get(id(table))
+    return entry[0] if entry else f"__sverify_{uuid.uuid4().hex}"
+
+
+def _register(view: str, table: Any, spark: SparkSession) -> bool:
+    """Register `table` as `view` (`_view_name`), unless the session holds it
+    already; whether the view is this run's own, to drop afterwards. Any table
+    but an Arrow one (a `Scan`'s files may change) gets a view each run."""
     if not isinstance(table, pa.Table):
-        put_tables({name: table}, spark)
-        return name, True
+        put_tables({view: table}, spark)
+        return True
     with _VIEWS_LOCK:
         held = _VIEWS.setdefault(spark, {})
-        if (entry := held.get(id(table))) is None:
-            put_tables({name: table}, spark)
-            held[id(table)] = entry = (name, table)
-    return entry[0], False
+        if held.get(id(table), ("",))[0] != view:
+            put_tables({view: table}, spark)
+            held[id(table)] = (view, table)
+    return False
 
 
 #: Arrow tables of more bytes than this reach Spark as rows its executors build,
@@ -320,6 +325,7 @@ def run(
             timestamp with a time zone.
     """
     spark = spark or session()
+    check_session(spark)
     df, fresh = _start(
         plan, tables, spark, deterministic=deterministic, finite=finite, issue_free=issue_free
     )
@@ -342,10 +348,12 @@ def run_df(
     """`run`, but the result stays a Spark `DataFrame`: nothing is collected,
     and the views of tables that are not Arrow stay until the session ends.
     A table is an Arrow table or a handle on files (`sverify_spark.store`)."""
+    spark = spark or session()
+    check_session(spark)
     return _start(
         plan,
         tables,
-        spark or session(),
+        spark,
         deterministic=deterministic,
         finite=finite,
         issue_free=issue_free,
@@ -368,14 +376,17 @@ def _start(
     Y9). Spark's views take plain names, not the delta plans' `t$delta`."""
     from sverify.engines.plan import read_tables, rename_tables
 
-    check_session(spark)
     check_time_type(plan, spark)
-    parsed = json.loads(plan) if isinstance(plan, str) else copy.deepcopy(plan)
-    views = {name: _view(tables[name], spark) for name in read_tables(parsed) if name in tables}
-    rename_tables(parsed, {name: view for name, (view, _) in views.items()})
+    # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
+    parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
+    names = [n for n in read_tables(parsed) if n in tables]
+    views = {name: _view_name(tables[name], spark) for name in names}
+    rename_tables(parsed, views)
     dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
     sql = to_sql(parsed, dialect, deterministic=deterministic, finite=finite)
-    return parse_sql(spark, sql), [view for view, new in views.values() if new]
+    # Only a plan the writer takes has its tables sent.
+    fresh = [view for name, view in views.items() if _register(view, tables[name], spark)]
+    return parse_sql(spark, sql), fresh
 
 
 def check_session(spark: Any) -> None:
@@ -386,19 +397,25 @@ def check_session(spark: Any) -> None:
     Raises:
         EngineSettingsError: A setting differs; the message says how to restore it.
     """
-    from sverify import _engine_settings as es
     from sverify.errors import EngineSettingsError
-    from sverify_spark import SETTINGS, _read_settings
+    from sverify_spark import SETTINGS, _read_settings, _restore
 
-    found = es.differences("spark", _read_settings([s.name for s in SETTINGS], spark))
-    off = [(s, v) for s, v in found if s.action == "refuse" and es.relies(s, [])]
-    if off:
-        raise EngineSettingsError(
-            "; ".join(
-                f"{es.describe('spark', s, v)}: restore it with `{es.restore('spark', s)}`"
-                for s, v in off
-            )
+    # The settings every plan relies on (`Setting.options` empty).
+    needed = [s for s in SETTINGS if s.action == "refuse" and not s.options]
+    found = _read_settings([s.name for s in needed], spark)
+    off = []
+    for s in needed:
+        value = found.get(s.name)
+        if value is None or str(value).strip().lower() in [str(e).lower() for e in s.expected]:
+            continue
+        want = " or ".join(repr(e) for e in s.expected)
+        off.append(
+            f"spark's {s.name} is {value!r}, and the facts of "
+            f'semantics="spark" hold under {want}: it changes {s.affects}: '
+            f"restore it with `{_restore(s)}`"
         )
+    if off:
+        raise EngineSettingsError("; ".join(off))
 
 
 #: The setting a plan with a time of day needs (spark-time-type, F287).
