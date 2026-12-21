@@ -162,6 +162,7 @@ exclude = ["build", "src/sverify/_bin", "assets", "great-docs.yml"]
 "../tests/compose/consumer_reordered.json" = "lean/tests/compose/consumer_reordered.json"
 "../tests/compose/producer.json" = "lean/tests/compose/producer.json"
 "../tests/contracts/int_division.json" = "lean/tests/contracts/int_division.json"
+"../tests/contracts/open_measure.json" = "lean/tests/contracts/open_measure.json"
 "../core/lakefile.toml" = "lean/core/lakefile.toml"
 "../core/lake-manifest.json" = "lean/core/lake-manifest.json"
 "../core/lean-toolchain" = "lean/core/lean-toolchain"

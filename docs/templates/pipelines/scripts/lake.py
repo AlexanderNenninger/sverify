@@ -304,14 +304,26 @@ def alert(runs: list[dict[str, Any]]) -> str:
 
 
 def cmd_refresh(args: argparse.Namespace) -> int:
+    runs, codes = [], []
     if args.check:
-        # The check first, in this process: the refresh reuses its proofs.
-        cmd_check(
+        # The check first, in this process: the refresh reuses its proofs. A
+        # failing check fails the refresh, whatever the targets do (K46).
+        check = cmd_check(
             argparse.Namespace(
                 out=args.check, comment=None, plans=None, require_proved=False, annotate=True
             )
         )
-    runs, codes = [], []
+        if check:
+            error = {
+                "code": STATUS.get(check, "error"),
+                "type": "check",
+                "message": f"`sverify check` of the pipelines exited {check}; its "
+                f"annotations and {args.check} name the failures",
+            }
+            runs.append(
+                {"target": "check", "exit": check, "result": {"status": "check", "error": error}}
+            )
+            codes.append(check)
     for p in config().get("pipeline", []):
         for node in p.get("refresh", []):
             target = f"{p['file']}:{node}"
