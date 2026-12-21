@@ -169,15 +169,19 @@ def cursor() -> duckdb.DuckDBPyConnection:
 
 def apply_limits() -> None:
     """Set `limits` on the process's database if it is open already (a
-    new one reads them when it opens); with none, back to DuckDB's own."""
+    new one reads them when it opens); with none, back to DuckDB's own
+    `memory_limit`. DuckDB keeps a temporary directory it has spilled to."""
     with _LOCK:
         if _DB is None:
             return
         if not (now := limits()):
-            for name in ("memory_limit", "temp_directory"):
-                _DB.execute(f"RESET {name}")
+            _DB.execute("RESET memory_limit")
         for name, value in now.items():
-            _DB.execute(f"SET {name} = '{value}'")
+            try:
+                _DB.execute(f"SET {name} = '{value}'")
+            except module().NotImplementedException:
+                if name != "temp_directory":  # which cannot change once used
+                    raise
 
 
 @contextmanager

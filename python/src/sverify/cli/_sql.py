@@ -77,7 +77,8 @@ def _by_query_name(schemas: dict[str, ibis.Schema], tables: list[str]) -> dict[s
         if t not in out:
             same = [s for name, s in schemas.items() if name.lower() == t]
             if len(same) == 1:
-                out[t] = same[0]
+                # Renamed, not copied: two names of one table are refused.
+                out[t] = out.pop(next(n for n in schemas if n.lower() == t))
     return out
 
 

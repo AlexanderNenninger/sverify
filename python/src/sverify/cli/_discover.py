@@ -9,6 +9,7 @@ import inspect
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from types import ModuleType
 from typing import TYPE_CHECKING, Literal
 
@@ -211,7 +212,7 @@ def _check_declared(out: Discovery) -> None:
                 for p, v in t.signature.parameters.items()
                 if v.kind is inspect.Parameter.POSITIONAL_ONLY
             ]
-            named = {
+            named: dict[str, Any] = {
                 p: t.schemas[p]
                 for p, v in t.signature.parameters.items()
                 if v.kind is not inspect.Parameter.POSITIONAL_ONLY

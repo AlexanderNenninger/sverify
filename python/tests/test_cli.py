@@ -1085,7 +1085,7 @@ def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, ca
     body = """
     @sv.transform(
         ensures=[_.amount >= 0],
-        requires=[_.amount >= 0, _.amount < 2**62],
+        requires={"orders": [_.amount >= 0, _.amount < 2**62]},
         schemas={"orders": {"id": "int64", "amount": "int64"}, "other": {"id": "int64"}},
     )
     def paid(orders, *, other):
