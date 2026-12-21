@@ -8,10 +8,10 @@ ibis-substrait (Apache License 2.0); `__init__.py` notes the changes.
 
 from __future__ import annotations
 
-import functools
 import json
 import math
 from collections.abc import Callable, Iterable, Mapping
+from contextvars import ContextVar
 from decimal import Decimal, localcontext
 from typing import Any
 
@@ -244,9 +244,20 @@ def _field_exact(rel: Any, name: str) -> Any:
     return schema[name]
 
 
+#: `exact`'s memo for the plan being built, None outside one: a memo across
+#: plans would keep every expression's tables alive, in-memory data included
+#: (#4352, M51).
+_EXACT: ContextVar[dict[Any, Any] | None] = ContextVar("_EXACT", default=None)
+
+
 def exact(op: Any) -> Any:
     """The type of `op`'s value in the plan: Ibis's, except for decimals."""
-    return _exact(op)
+    memo = _EXACT.get()
+    if memo is None:
+        return _exact(op)
+    if op not in memo:
+        memo[op] = _exact(op)
+    return memo[op]
 
 
 def _branches(op: Any) -> list[Any]:
@@ -264,7 +275,6 @@ def _branches(op: Any) -> list[Any]:
     return []
 
 
-@functools.cache
 def _exact(op: Any) -> Any:
     t = op.dtype
     _common(*(b.dtype for b in _branches(op)))  # refuses an instant mixed with a timestamp
@@ -396,9 +406,13 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     from sverify.ibis_substrait.prune import prune_unmentioned
 
     expr = prune_unmentioned(expr)
-    with compiling(semantics) as compiler:
-        op: Any = expr.op()
-        return plan(compiler, rel(op), list(op.schema.names))
+    memo = _EXACT.set({})
+    try:
+        with compiling(semantics) as compiler:
+            op: Any = expr.op()
+            return plan(compiler, rel(op), list(op.schema.names))
+    finally:
+        _EXACT.reset(memo)
 
 
 def to_substrait_json(expr: ir.Table, semantics: str = "portable") -> str:
