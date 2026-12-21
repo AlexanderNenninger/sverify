@@ -59,11 +59,20 @@ of more than about 1.08 * 10^19 (more than 2^63): two rows of weight near
 2^63 reach it.
 
 A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
-s), in every plan that reads or writes it. `finish` still casts the sum to
+s), in every plan that reads or writes it. Where that type has fewer than 38
+digits (p of 27 or fewer), the state decides the sum's overflow, as for an
+integer `SUM` (ruling 489): `contrib`, `merge` and `regroup` compute at
+DECIMAL(38, s), and the store tests each group's sum against the state's
+type where it becomes the state (`fitted`), so the view takes no whole-input
+check for it. A product with a weight is below 10^(p + 19), so below 20
+digits it cannot leave 38 digits; from 20 to 27 it needs a weight of
+10^(38 - p) or more, which stops the statement on the engine. `finish` still casts the sum to
 Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
 aggregate reads it: where the scale is below 2 and the state has more than 36
 integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
-and nothing is committed (#4759).
+and nothing is committed (#4759). One decided case is under that limit,
+DECIMAL(27, 0): its state, DECIMAL(37, 0), can hold a sum the store's test
+accepts and `finish` stops.
 
 A decimal `SUM` whose state is already 38 digits has no wider type: a batch
 whose product with a weight, or whose sum of terms, passes 38 digits stops

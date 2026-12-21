@@ -70,3 +70,124 @@ def test_a_decimal_batch_with_headroom_commits(engine):
     source["t"] = _decs([-half, half, half], 28)
     assert node.refresh(engine=engine).outcome != "held"
     assert node._stage.view.rows() == [(1, half)]
+
+
+# -- a decimal SUM below 38 state digits is decided by the state (#4756, ruling 489)
+
+NINE = Decimal(10) ** 9 - 1
+"""The largest DECIMAL(9, 0)."""
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x.between(-NINE, NINE)]})
+def nine_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.sum(), m=samples.x.max())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("p", [10, 18, 27])
+def test_a_decimal_sum_below_38_digits_takes_no_whole_input_check(engine, p):
+    """B1, C3: the state decides the sum's overflow, so a refresh reads only
+    the batch, and the view equals a recompute."""
+    top = Decimal(10) ** (p - 2) - 1
+
+    @sv.transform(requires={"samples": [_.x.notnull(), _.x.between(-top, top)]})
+    def sums(samples):
+        return samples.group_by("g").aggregate(s=samples.x.sum(), a=samples.x.mean())
+
+    source = {"t": _decs([Decimal(5), Decimal(-7)], p)}
+    node = sums(from_frame(lambda: source["t"], name="samples"))
+    node.refresh(engine=engine)
+    view = node._stage.view
+    assert view.assumed == []
+    source["t"] = _decs([Decimal(5), top, top], p)
+    out = node.refresh(engine=engine)
+    assert "every input row checked" not in str(out), str(out)
+    fresh = sums(from_frame(lambda: source["t"], name="samples"))
+    fresh.refresh(engine=engine)
+    assert view.rows() == fresh._stage.view.rows()
+
+
+def _narrow(monkeypatch):
+    """A decimal SUM's state one digit wider than its column, in place of
+    ten, so a few rows leave it: the store's test on each path, without
+    10^10 rows. Only the state's type changes; the report's text does not."""
+    from types import SimpleNamespace
+
+    from sverify import _decimals, _linear
+
+    narrow = SimpleNamespace(
+        sum_digits=lambda a: _decimals.capped(a[0] + 1, a[1]),
+        avg_digits=_decimals.avg_digits,
+    )
+    monkeypatch.setattr(_linear, "_decimals", narrow)
+
+
+def _held(r):
+    assert r.outcome == "held", str(r)
+    held = r.nodes[0].held
+    assert held.startswith("a run-time check fired"), held
+    assert "sum(x) fits DECIMAL(10, 0) in every group" in held, held
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_decimal_sum_past_its_state_holds_in_init(engine, monkeypatch):
+    """B3, C3: the first build tests the state, and holds."""
+    _narrow(monkeypatch)
+    node = nine_sums(from_frame(lambda: _decs([NINE] * 11, 9), name="samples"))
+    _held(node.refresh(engine=engine))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("delete", [False, True])
+def test_a_decimal_sum_past_its_state_holds_in_merge(engine, delete, monkeypatch):
+    """B3, C3: a batch that takes a group's sum past the state's type holds,
+    the state and versions unchanged. With a delete, the group's MAX is
+    recomputed (`regroup`) after `merge` has tested its sum."""
+    _narrow(monkeypatch)
+    source = {"t": _decs([Decimal(1)] + [NINE] * 9, 9)}
+    node = nine_sums(from_frame(lambda: source["t"], name="samples"))
+    assert node.refresh(engine=engine).outcome != "held"
+    view = node._stage.view
+    before, versions = view.rows(), dict(view.versions)
+    source["t"] = _decs(([] if delete else [Decimal(1)]) + [NINE] * 11, 9)
+    _held(node.refresh(engine=engine))
+    assert view.rows() == before and view.versions == versions
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_38_digit_state_takes_the_whole_input_check(engine):
+    """B1, B7, C3: at 38 state digits nothing changes; the summary names the
+    assumption as the report does."""
+    half = Decimal(10) ** 27 * 5
+    source = {"t": _decs([-half], 28)}
+    node = dec_sums(from_frame(lambda: source["t"], name="samples"))
+    node.refresh(engine=engine)
+    assert node._stage.view.assumed != []
+    source["t"] = _decs([-half, half], 28)
+    out = str(node.refresh(engine=engine))
+    checked = "every input row checked: SUM of x.cast('decimal(28, 0)') fits DECIMAL(38, 0)"
+    assert checked in out, out
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_decided_and_a_38_digit_sum_take_the_whole_input_check(engine):
+    """B5, C3: a view that keeps a 38-digit sum beside a decided one is not
+    decided for a sum's overflow."""
+    half = Decimal(10) ** 27 * 5
+
+    @sv.transform(
+        requires={"samples": [_.x.notnull(), _.x.between(-half, half), _.y.between(-NINE, NINE)]}
+    )
+    def both(samples):
+        return samples.group_by("g").aggregate(s=samples.x.sum(), t=samples.y.sum())
+
+    t = pa.table(
+        {
+            "g": [1, 1],
+            "x": pa.array([half, -half], pa.decimal128(28, 0)),
+            "y": pa.array([Decimal(1), Decimal(2)], pa.decimal128(9, 0)),
+        }
+    )
+    node = both(from_frame(lambda: t, name="samples"))
+    node.refresh(engine=engine)
+    assert node._stage.view.assumed != []

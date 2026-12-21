@@ -1028,8 +1028,9 @@ class BatchRefresh:
     """The views the batch recomputed in full and diffed, each with why."""
     assumed: dict[str, str] = field(default_factory=dict)
     """The views whose assumed preconditions the batch checked on every row
-    of their inputs (`IncrementalView.assumed`): by view, the values they
-    assume stay finite, as text (not `Report.assumed`'s issues)."""
+    of their inputs (`IncrementalView.assumed`): by view, what they assume,
+    as text in the report's words (ruling 489 B7; not `Report.assumed`'s
+    issues)."""
     quarantine: list[QuarantineReport] = field(default_factory=list)
     """For each source with rows set aside (`on_violation="quarantine"`,
     #184): what the batch set aside, released and deleted, and how many
@@ -1110,10 +1111,7 @@ in `frontend/Sverify/Frontend/Write.lean`)."""
 def _checked_text(what: str) -> str:
     """How a summary says a view's assumed preconditions were checked on
     every row of its inputs (`BatchRefresh.assumed`)."""
-    return (
-        f"every input row checked: {what} stays finite, assumed where the maintained "
-        "plan may not compute it"
-    )
+    return f"every input row checked: {what}, assumed where the maintained plan may not compute it"
 
 
 def _one_aggregate(plan: str) -> bool:
@@ -3736,10 +3734,12 @@ class Pipeline:
             if v.assumed and set(v.tables) & set(changes):
                 v._check_assumed(new_tables)
                 assumed[v.name] = ", ".join(
-                    i.shown or i.expr
-                    for a in v.assumed
-                    for i in a.report.assumed
-                    if (i.kind, i.expr) in a.issues
+                    dict.fromkeys(
+                        _assumption(i)
+                        for a in v.assumed
+                        for i in a.report.assumed
+                        if (i.kind, i.expr) in a.issues
+                    )
                 )
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
