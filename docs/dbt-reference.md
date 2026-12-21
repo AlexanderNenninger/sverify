@@ -31,22 +31,24 @@ A proved test rests on the theorems `contract_sound_profile` and `keys_sound_pro
 
 Only tests, and the constraints of an enforced contract that sverify proves, carry from one model to the next. A key that sverify proves of a model's result, but that neither a test nor an enforced constraint states, is unknown to the models downstream. Add the test, and the key carries.
 
-When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file.
+When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file. A test for a versioned model or another package's relation is a comment that says where it would go, since pasted as written it could land on the wrong model.
 
 ## Tests sverify-dbt reads
 
 | Test | Condition on each row |
 |---|---|
 | `not_null`, `dbt_expectations.expect_column_values_to_not_be_null` | `c IS NOT NULL` |
+| `dbt_expectations.expect_column_values_to_be_null` | `c IS NULL` |
 | `accepted_values`, `dbt_expectations.expect_column_values_to_be_in_set` | `c IS NULL OR c IN (...)` |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''` |
-| `dbt_expectations.expect_column_values_to_[not_]match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any or all) |
-| `dbt_expectations.expect_column_values_to_[not_]match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined by `match_on` |
-| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …` |
-| `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)` |
+| `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
+| `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
+| `dbt_expectations.expect_column_values_to_match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined the same way |
+| `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
+| `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
 | `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)` |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |
 | `dbt_utils.unique_combination_of_columns`, `dbt_expectations.expect_compound_columns_to_be_unique` | a key over the columns |
@@ -55,14 +57,14 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_constraints.unique_key` | a key over the columns |
 | `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
 
-NULLs pass each test, as they do in dbt. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+A NULL passes each test, as in dbt, except `not_null` and `primary_key`, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
 ## Materializations
 
 - A table or view is checked.
-- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`.
+- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.

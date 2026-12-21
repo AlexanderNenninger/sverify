@@ -33,6 +33,7 @@ source versions.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -47,6 +48,7 @@ import pyarrow as pa
 
 from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
+from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
@@ -913,11 +915,7 @@ class _Stage:
             _register(bound.op(), prov)
         _seed(pipe, target)
         name = node.name
-        taken = set(versions)
-        view_name, n = name, 1
-        while view_name in taken:
-            n += 1
-            view_name = f"{name}_{n}"
+        view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
@@ -1188,6 +1186,18 @@ class StageRefresh:
             lines.append(f"  wrote {self.write}")
         lines += [f"  {r}" for r in self.retention]
         return "\n".join(lines)
+
+
+def _refreshed(e: BaseException) -> Refresh | None:
+    """The nodes a refresh that raised `e` refreshed before it, if any wrote
+    or were held: they stay written (`Group.refresh`)."""
+    return getattr(e, "_sverify_refreshed", None)
+
+
+def _keep_refreshed(e: BaseException, done: list[StageRefresh]) -> None:
+    if done:
+        with contextlib.suppress(AttributeError):  # an exception that takes none
+            e._sverify_refreshed = Refresh(list(done))  # type: ignore[attr-defined]
 
 
 @dataclass
@@ -1496,6 +1506,7 @@ class Group:
         runs = None
         if lineage is not None and lineage is not False:
             runs = _hooks.lineage().runs(lineage, order)
+        done: list[StageRefresh] = []
         try:
             chosen = _routes(order, engine, route, reproducible, unverified)
             if (planned := PLANNED.get()) is not None:
@@ -1508,7 +1519,6 @@ class Group:
                 for leaf in n._leaves():
                     if isinstance(leaf, _Source) and id(leaf) not in pins:
                         pins[id(leaf)] = leaf.source.latest()
-            done: list[StageRefresh] = []
             waiting: dict[int, str] = {}
             for n in order:
                 blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
@@ -1538,7 +1548,9 @@ class Group:
             if runs is not None:
                 runs.fail(e)
             if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+                _keep_refreshed(oom, done)
                 raise oom from e
+            _keep_refreshed(e, done)
             raise
 
     def status(self) -> Status:

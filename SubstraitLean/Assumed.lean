@@ -28,8 +28,9 @@ allows, not necessarily `Rel.eval`'s.
   from the report's `assumed_check.standalone` (`Request.assumedStandaloneIn`,
   D3), which the checker decides: the plan well-formed and without choices.
 
-Not here: the form over each site's own choice (ruling 482 amendment A, `assumed_pass_determined`), which needs a
-choice-indexed `Rel.HasIssue` and is left after 1.0 (amendment Q).
+Not here: the form over each site's own choice (ruling 482 amendment A,
+`assumed_pass_determined`), which needs a choice-indexed `Rel.HasIssue` and
+is left after 1.0 (amendment Q).
 -/
 
 namespace Substrait

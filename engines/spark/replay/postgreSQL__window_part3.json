@@ -77,8 +77,8 @@
    "line": 307,
    "query": "e92bd9850b207932",
    "cls": "refused",
-   "construct": "function rank",
-   "issue": 4676
+   "construct": "function length",
+   "issue": 3499
   },
   {
    "line": 315,

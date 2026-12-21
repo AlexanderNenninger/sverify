@@ -487,12 +487,12 @@
     },
     "test_random[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: RandomScalar is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation o",
+      "construct": "ProducerUnsupported: ibis.random() is not supported; each run gives another value, so no contract can be proved about it",
       "design": "each run gives another value"
     },
     "test_random_different_per_row[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: RandomScalar is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation o",
+      "construct": "ProducerUnsupported: ibis.random() is not supported; each run gives another value, so no contract can be proved about it",
       "design": "each run gives another value"
     },
     "test_scalar_round_is_integer[duckdb]": {
