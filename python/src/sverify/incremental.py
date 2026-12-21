@@ -1253,6 +1253,11 @@ class IncrementalView:
             # a retired state would drop the final buckets (#4302).
             self.retention = None
             self.retention_off = "it reads the context, so every run replaces its sink"
+        if self.retention is not None and (whole := [c for c in self.checked if _on_state(c)]):
+            # Checked on the whole state, it must see the rows a retired
+            # bucket keeps only in the sink (#4304).
+            self.retention = None
+            self.retention_off = f"{label(whole[0])} is checked on every row it has written"
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""

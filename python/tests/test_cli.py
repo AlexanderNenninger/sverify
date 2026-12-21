@@ -978,3 +978,217 @@ def test_without_sigalrm_the_time_budget_raises_in_the_main_thread(monkeypatch):
     with pytest.raises(KeyboardInterrupt), Budget(60, on_hard_stop=hard_stop).armed():
         signal.raise_signal(signal.SIGINT)
     assert signal.getsignal(signal.SIGINT) is before
+
+
+# Output formats and exit codes of failed calls (#4502: R72, Z50-Z55, Z96, Z97, Z101, Z102).
+
+
+@pytest.mark.parametrize("fmt", ["sarif", "junit", "github"])
+def test_a_single_target_that_fails_early_prints_in_the_format(tmp_path, capsys, fmt):
+    """A usage error before the check (a missing file, a bad memory limit) is a
+    finding in the requested format, as with several targets (R72, Z52)."""
+    path = str(write(tmp_path, PROVED))
+    for argv in (["check", str(tmp_path / "missing.py")], ["check", path, "--memory-limit", "x"]):
+        code, out = run(capsys, *argv, "--format", fmt)
+        assert code == 2
+        if fmt == "sarif":
+            assert json.loads(out)["runs"][0]["results"][0]["level"] == "error"
+        elif fmt == "junit":
+            from xml.etree import ElementTree
+
+            assert ElementTree.fromstring(out).tag == "testsuites"
+        else:
+            assert out.startswith("::error")
+
+
+def test_a_memory_limit_error_is_a_usage_error_in_text_too(tmp_path, capsys):
+    path = str(write(tmp_path, PROVED))
+    code, out = run(capsys, "check", path, "--memory-limit", "x")
+    assert code == 2 and out.startswith("usage: ")
+
+
+@pytest.mark.parametrize("command", ["explain", "refresh"])
+def test_only_check_takes_the_ci_formats(tmp_path, capsys, command):
+    target = "may_be_false" if command == "explain" else f"{write(tmp_path, PROVED)}:p"
+    for fmt in ("github", "sarif", "junit"):
+        assert main([command, target, "--format", fmt]) == 2
+        assert capsys.readouterr().out == ""
+
+
+def test_an_argument_error_with_json_prints_json(capsys):
+    code, out = run(capsys, "check", "a.py", "--no-such-flag", "--format", "json")
+    doc = json.loads(out)
+    assert code == 2 and doc["exit"] == 2 and doc["status"] == "usage"
+    assert "--no-such-flag" in doc["error"]["message"]
+
+
+def test_a_pipelines_missing_data_file_is_an_error_not_a_usage_error(tmp_path, capsys):
+    path = write(tmp_path, "open('no-such-data.csv')\n")
+    code, doc = run_json(capsys, "check", str(path))
+    assert code == 8 and doc["error"]["code"] == "error"
+
+
+def test_a_transform_that_raised_has_no_timeout_finding(tmp_path, capsys):
+    body = """
+@sv.transform()
+def boom(orders):
+    return 1 / 0
+
+
+p = orders.pipe(boom)
+"""
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)), "--timeout", "0")
+    assert code == 8
+    assert "timeout" not in {f["code"] for f in doc["findings"]}
+    assert doc["items"] == []
+
+
+def test_a_refresh_stopped_by_an_unproved_upstream_node_exits_1(tmp_path, capsys):
+    first, sink = tmp_path / "lake" / "paid", tmp_path / "lake" / "later"
+    body = (
+        NOT_PROVED
+        + f"""
+@sv.transform()
+def later(paid):
+    return paid
+
+
+stored = p.write(DeltaSink({str(first)!r})).pipe(later).write(DeltaSink({str(sink)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:stored")
+    assert code == 1 and doc["error"]["code"] == "not_proved", doc
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "junit"])
+def test_what_a_pipeline_prints_does_not_reach_the_combined_output(tmp_path, capsys, fmt):
+    a = str(write(tmp_path, "print('hello from the pipeline')\n" + PROVED, "a.py"))
+    b = str(write(tmp_path, PROVED, "b.py"))
+    code, out = run(capsys, "check", a, b, "--format", fmt)
+    assert code == 0 and "hello" not in out
+    code, out = run(capsys, "check", a, "--format", fmt)
+    assert code == 0 and "hello" not in out
+
+
+# What a call takes, sees and leaves behind (#4502: Z21, Z47, Z53, Z65-Z68, Z94, Z99).
+
+
+def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monkeypatch):
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    monkeypatch.setattr("shutil.which", lambda _: "sverify-dbt")
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("sverify-dbt ran"))
+    for flag in ("--fix", "--diff", "--against-sink", "--require-proved"):
+        code, doc = run_json(capsys, "check", str(tmp_path), flag)
+        assert code == 2 and flag in doc["error"]["message"], flag
+    code, doc = run_json(capsys, "check", f"{tmp_path}:model")
+    assert code == 2 and "dbt project" in doc["error"]["message"]
+
+
+@pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
+def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+    """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
+    code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
+    assert code == 2 and out.startswith("usage: ")
+    assert run(capsys, "explain", "may_be_false", "--memory-limit", "2GB")[0] == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "-nan"])
+def test_a_timeout_must_be_a_number_of_seconds(capsys, value):
+    assert main(["explain", "may_be_false", "--timeout", value]) == 2
+    assert main(["explain", "may_be_false", "--timeout", "inf"]) == 0  # no limit
+
+
+def test_a_budget_of_no_finite_seconds_installs_nothing():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    for seconds in (float("nan"), float("inf")):
+        with Budget(seconds, lambda: None).armed():
+            pass
+        assert signal.getsignal(signal.SIGALRM) is before
+
+
+def test_an_inner_budget_leaves_the_outer_one_running():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    outer = Budget(60, lambda: None)
+    with outer.armed():
+        handler = signal.getsignal(signal.SIGALRM)
+        with Budget(30, lambda: None).armed():
+            assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 30
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+        with outer.armed():  # the same budget, entered again
+            pass
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+    assert signal.getsignal(signal.SIGALRM) is before
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+
+
+def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
+    from sverify import _duckdb
+
+    monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
+    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
+    assert "SVERIFY_MEMORY_LIMIT" not in os.environ
+    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert now == was
+
+
+def test_collecting_is_seen_from_a_worker_thread():
+    """A pipeline that refreshes from a thread is as refused as one that does not (Z21)."""
+    import threading
+
+    from sverify._hooks import collecting, is_collecting
+
+    seen: list[bool] = []
+    run_in_thread = threading.Thread(target=lambda: seen.append(is_collecting()))
+    with collecting():
+        run_in_thread.start()
+        run_in_thread.join()
+    assert seen == [True] and not is_collecting()
+
+
+def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, capsys):
+    body = """
+    @sv.transform(
+        ensures=[_.amount >= 0],
+        requires={"orders": [_.amount >= 0, _.amount < 2**62]},
+        schemas={"orders": {"id": "int64", "amount": "int64"}, "other": {"id": "int64"}},
+    )
+    def paid(orders, *, other):
+        return orders.filter(orders.amount > 10)
+    """
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 0, doc
+    [item] = doc["items"]
+    assert (item["name"], item["status"]) == ("paid", "proved")
+
+
+def test_a_transform_of_another_file_has_no_line_in_this_one(tmp_path, capsys):
+    (tmp_path / "helper.py").write_text(
+        textwrap.dedent(
+            """\
+            import sverify as sv
+            from ibis import _
+
+
+            @sv.transform(ensures=[_.amount > 20])
+            def paid(orders):
+                return orders.filter(orders.amount > 10)
+            """
+        )
+    )
+    body = "from helper import paid\n\np = orders.pipe(paid)\n"
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 1
+    assert doc["findings"] and all(f["line"] is None for f in doc["findings"])
+    code, doc = run_json(capsys, "check", str(write(tmp_path, NOT_PROVED, "own.py")))
+    assert doc["findings"] and all(isinstance(f["line"], int) for f in doc["findings"])
