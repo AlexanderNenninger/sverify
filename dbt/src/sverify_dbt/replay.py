@@ -337,6 +337,8 @@ def _case(project: Path, source: Source, tmp: str) -> tuple[dict[str, Any], str 
     from sverify_dbt.manifest import ProjectError
 
     try:
+        if (project / "packages.yml").exists():
+            _dbt(project, "deps", source=source, quiet=True)
         return _replay(project, source, quiet=True), None
     except DbtRefused as e:
         return {}, str(e)
