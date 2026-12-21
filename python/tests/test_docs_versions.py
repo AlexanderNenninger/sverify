@@ -40,11 +40,27 @@ def test_releases_newest_patch_per_minor(dv):
 
 
 def test_on_pypi_drops_a_tag_pypi_lacks(dv, tmp_path):
-    """A tag whose upload failed, or whose files are all yanked, is no release (#3719)."""
-    files = {"0.9.0": [{"yanked": False}], "0.10.0": [{"yanked": True}], "0.10.1": []}
+    """A tag whose upload failed, stopped midway or was yanked is no release (#3719, #4259)."""
+
+    def files(*names, yanked=False):
+        return [{"filename": n, "yanked": yanked} for n in names]
+
+    whole = (
+        "sverify-1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "sverify-1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+        "sverify-1-py3-none-macosx_11_0_arm64.whl",
+        "sverify-1.tar.gz",
+    )
+    releases = {
+        "0.9.0": files(*whole),
+        "0.10.0": files(*whole, yanked=True),
+        "0.10.1": [],
+        "0.11.1": files(*whole[:1]),
+        "0.11.2": files(*whole[:3]),
+    }
     index = tmp_path / "sverify.json"
-    index.write_text(json.dumps({"releases": files}), encoding="utf-8")
-    tags = ["v0.9.0", "v0.10.0", "v0.10.1", "v0.11.0"]
+    index.write_text(json.dumps({"releases": releases}), encoding="utf-8")
+    tags = ["v0.9.0", "v0.10.0", "v0.10.1", "v0.11.0", "v0.11.1", "v0.11.2"]
     assert dv.on_pypi(tags, index.as_uri()) == ["v0.9.0"]
 
 

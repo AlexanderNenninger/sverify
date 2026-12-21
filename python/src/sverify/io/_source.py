@@ -73,6 +73,16 @@ class Batch:
     kind: Kind = "append"
     deletes: Any = None
 
+    def __post_init__(self) -> None:
+        if self.kind not in ("append", "snapshot", "changes"):
+            raise ValueError(f"unknown batch kind {self.kind!r}: append, snapshot or changes")
+        if self.deletes is not None and self.kind != "changes":
+            # The source would drop them while its cursor moves past them (#4271).
+            raise ValueError(
+                f'a batch of kind "{self.kind}" carries no deletes: return '
+                'Batch(kind="changes", table=..., deletes=...)'
+            )
+
 
 def as_arrow(data: Any) -> pa.Table:
     """`data` as an Arrow table: an Arrow table or record batch reader, a
@@ -228,6 +238,9 @@ class Source(Pipeable, ABC):
     _declared: pa.Schema | None = None
     _state: _State | None = None
     _base: int = 0
+    _unrestored: bool = False
+    """A resume at `_base` did not restore: the first read is numbered
+    above it, empty or not, so no node resumes over it (#4320)."""
     _vouches: str | None = "its deletes found against the table it holds"
     """A pipeline reads the source's table in place, at the version it
     consumed (ruling 333): `_take` diffs a snapshot against the table it
@@ -429,6 +442,8 @@ class Source(Pipeable, ABC):
             self._state = _State(self._base, schema.empty_table())
             self._take(batch)
             self._state.oldest = self._state.version
+            if self._unrestored:
+                self._above(self._base)
         return self._state
 
     def _fit(self, data: Any, schema: pa.Schema | None = None) -> pa.Table:
@@ -459,12 +474,10 @@ class Source(Pipeable, ABC):
             else:
                 inserts, deletes = split(snapshot_diff(st.table, rows))
             table = rows
-        elif batch.kind == "changes":
+        else:
             inserts = rows
             deletes = empty if batch.deletes is None else self._fit(batch.deletes)
             table = self._changed(st.table, inserts, deletes)
-        else:
-            raise ValueError(f"{self.name}: unknown batch kind {batch.kind!r}")
         st.cursor = batch.cursor
         if not inserts.num_rows and not deletes.num_rows:
             return
@@ -546,6 +559,7 @@ class Source(Pipeable, ABC):
         if not highest or (st is not None and st.restored and st.version >= version):
             return
         restored = self._restored(version, cursor)
+        self._unrestored = restored is None
         if restored is not None:
             self._state = restored
         elif st is not None and st.restored:
@@ -620,24 +634,39 @@ class _Query(Source):
         super().__init__(name, schema=schema, assumes=assumes)
         self.fn, self.cursor_on = fn, cursor_on
 
+    # The cursor names its column, `{"on": cursor_on, "value": greatest}`: a
+    # job restarted on another column reads the whole table (#4320, H18).
+
     def read(self, since: Any) -> Batch | None:
-        data = self.fn(since)
+        data = self.fn(None if since is None else since["value"])
         if data is None:
             return None
         table = as_arrow(data)
         if not table.num_rows:
             return None
-        return Batch(
-            table=table, cursor=pc.call_function("max", [table.column(self.cursor_on)]).as_py()
-        )
+        column = table.column(self.cursor_on)
+        if column.null_count:
+            # No later read returns the row: `fn(since)` keeps only rows
+            # greater than `since` (#4320, H52).
+            raise ValueError(
+                f"{self.name}: {column.null_count} row(s) have a NULL {self.cursor_on}, "
+                "which no high-water mark reads: give every row one, or read the "
+                "table whole (`from_frame`)"
+            )
+        value = pc.call_function("max", [column]).as_py()
+        return Batch(table=table, cursor={"on": self.cursor_on, "value": value})
 
     def reread(self, cursor: Any) -> Any:
-        table = as_arrow(self.fn(None))
+        data = self.fn(None)
+        table = self._st().table.schema.empty_table() if data is None else as_arrow(data)
         if cursor is None:
             return table.schema.empty_table()
-        return table.filter(pc.call_function("less_equal", [table.column(self.cursor_on), cursor]))
+        column = table.column(self.cursor_on)
+        return table.filter(pc.call_function("less_equal", [column, cursor["value"]]))
 
     def restore(self, cursor: Any) -> Any:
+        if not isinstance(cursor, dict) or cursor.get("on") != self.cursor_on:
+            return None
         return self.reread(cursor)
 
 
@@ -657,7 +686,9 @@ def from_query(
     This assumes rows only arrive with a greater `cursor_on` than any read
     before; a late or corrected row is missed. The refresh report says so,
     and `refresh(audit=True)` catches it: it reads `fn(None)` up to the
-    cursor and compares.
+    cursor and compares. A row with a NULL `cursor_on` is refused: no
+    later read would return it. A sink records the cursor with its column,
+    so a job restarted with another `cursor_on` reads the whole table.
 
     Args:
         fn: Called with the last cursor, or None; returns the new rows (an

@@ -1,0 +1,13 @@
+{
+  "id": "F473",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4441: a window `SUM` over a decimal is brought to the documented type `DECIMAL(min(38, p + 10), s)` in one change: first `Rel.Raises`, `Rel.ExprRows`, `Rel.HasIssue`, `mayIssues` and `mayIssuesA` gain a clause for a window measure's expressions on every row (W11), then the window's measure keeps the decimal marker as the aggregate's does (W9). The lowering theorems use a lemma over one named, decidable class of measure expressions, and until the change lands the refusal and the reference page state the 64-bit limit with the issue's number.",
+  "issues": [
+    4441
+  ],
+  "source": "fable-ruling-473-4441-window-decimal-sum-digits.md",
+  "note": "Asked by the Ibis lane, which reproduced a window `SUM` of 1e19 twice over `decimal(38, 0)` refused under a 64-bit check where DuckDB returns 2e19; the cause, as the lane reads it, is that `parseWindow` strips the `.un (.decimal p s)` marker that `Measure.sumDigits` reads. The model errs toward a refusal and gives no wrong value. Keeping the marker was first ruled on the condition of a proved lemma bounding the field's digits; carrying the digits as a `Measure` field is the fallback, and having only the assumed check read the column's kind is declined. Conditions: tests that the lane's case runs and that a window and an aggregate `SUM` report and refuse alike; a census of changed verdicts, which may only move toward proved; a test of the written plan for Polars and Spark; `queue-alone` with the recheck and a changelog fragment. Amended 2026-12-19 (amendment A): the lane reports that no hypothesis bounds a decimal's digits, so W11's plan comes first and the two are one change; a per-profile lemma is chosen over mapping window measures in `mapExprs`; the clause covers every row, since engines evaluate the hoisted arguments on every row; theorems whose hypothesis is that the plan does not raise become narrower and are listed in the PR, `#print axioms` unchanged; no D-number is needed; the interim limit is a small PR of its own; whether W11 with W9 is 1.0 is the coordinator's to schedule. The lane then reported that `Rel.HasIssue`, `mayIssues` and `mayIssuesA` have no clause for a measure expression's issues, so all three gain it in the same change, and that the refusal text comes from `SUM_ASSUMED` in `report.py`."
+}

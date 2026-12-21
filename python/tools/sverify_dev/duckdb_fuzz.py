@@ -170,6 +170,8 @@ class Outcome:
     duckdb: str
     agree: bool
     issues: list[str]
+    raises: frozenset[str] = frozenset()
+    """The kinds of `Issue` a raise of either side stands for."""
 
 
 def _rows(rows: list[tuple]) -> str:
@@ -206,17 +208,20 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
     s = fuzz.Session(tables)
     plan = s.plan(query.sql)
     lean_rows: list[tuple] | None = None
+    raises: frozenset[str] = frozenset()
     try:
         lean_rows = s.lean(plan)
         lean = _rows(lean_rows)
     except LeanRaised as e:
         lean = "error: " + str(e)
+        raises = fuzz.lean_kind(e)
     except subprocess.CalledProcessError as e:
         lean = "error: " + slt._clip(((e.stderr or "") + (e.output or "")).strip()[-200:], 200)
     db = connect()
     for name, table in s.con._arrow.items():
         db.register(name, table)
     duck_rows: list[tuple] | None = None
+    duck_error: duckdb.Error | None = None
     try:
         duck_rows = db.sql(query.sql).fetchall()
         duck = _rows(duck_rows)
@@ -225,6 +230,7 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
     except duckdb.BinderException as e:
         raise fuzz.Refused(f"duckdb: {e}") from e
     except duckdb.Error as e:
+        duck_error = e
         duck = slt._error(e)
     if lean_rows is None or duck_rows is None:
         agree = lean_rows is None and duck_rows is None
@@ -232,25 +238,38 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
         agree = _same_rows(lean_rows, duck_rows, query.ordered)
     schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in s.con._arrow.items()}
     issues = [] if agree else slt._lift_issues(query.sql, schemas)
-    if lean_rows is not None and duck_rows is None and issues:
+    if duck_error is not None and lean_rows is not None:
         # DuckDB raises where `Rel.eval` gives rows, and `verify` cannot rule
-        # the error out: a verified plan carries the precondition that
+        # that error out: a verified plan carries the precondition that
         # excludes this input (`k <> i64 min` for `k - 1`, `x <> 0` for
         # `x // x`), so the input is an expected refusal, as in
-        # `sverify_dev.slt` (#619, #638).
-        agree = True
-    return Outcome(query.sql, s.tables, lean, duck, agree, issues)
+        # `sverify_dev.slt` (#619, #638). An issue of another kind (a `SUM`
+        # that may overflow, beside a division) explains nothing.
+        agree = any(i.split(":", 1)[0] in fuzz.duckdb_kinds(duck_error) for i in issues)
+    if duck_error is not None:
+        raises |= fuzz.duckdb_kinds(duck_error)
+    return Outcome(query.sql, s.tables, lean, duck, agree, issues, raises)
 
 
 MEMORY: list[dict[str, Any]] = []
 """The cases of the last `search` on which the checker went over its memory
 cap (#1074): `write` records each as a `checker_memory` result."""
 
+HARNESS: list[str] = []
+"""The harness errors of the last `search`: a case the harness could not check
+is neither agreement nor finding, and a run of nothing else checked nothing."""
+
+AGREE: list[int] = [0, 0]
+"""The cases of the last `search` that agreed and that disagreed, each case
+once, whether or not its kind was found before."""
+
 
 def search(target: str, budget: float, seed: int = 0) -> tuple[list[Outcome], int]:
     """Distinct, shrunk disagreements within `budget` seconds, and the
     number of cases checked."""
     MEMORY.clear()
+    HARNESS.clear()
+    AGREE[:] = [0, 0]
     rng = random.Random(seed)
     deadline = time.monotonic() + budget
     found: dict[str, Outcome] = {}
@@ -272,8 +291,10 @@ def search(target: str, budget: float, seed: int = 0) -> tuple[list[Outcome], in
             return None
         except Exception as e:  # noqa: BLE001 - a harness error is not a finding
             print(f"harness: {e!r}", file=sys.stderr)
+            HARNESS.append(repr(e))
             return None
         checked[0] += 1
+        AGREE[not out.agree] += 1
         return out
 
     def new(case: tuple) -> bool:
@@ -311,17 +332,22 @@ def write(target: str, version: str, found: list[Outcome], checked: int, out: Pa
             "engine": "",
             "cls": "disagree",
             "side": "lean",
+            "raises": sorted(o.raises) or None,
             "reason": "verify: " + "; ".join(o.issues) if o.issues else None,
         }
         for i, o in enumerate(sorted(found, key=lambda o: (len(o.sql), o.sql)))
-    ] + [{"file": f"fuzz:{target}", "cls": "checker_memory", **m} for m in MEMORY]
-    summary = {"agree": checked - len(found), "disagree": len(found), "refused": 0, "skipped": 0}
+    ] + [
+        {"file": f"fuzz:{target}", "line": len(found) + i, "cls": "checker_memory", **m}
+        for i, m in enumerate(MEMORY)
+    ]
+    summary = {"agree": AGREE[0], "disagree": AGREE[1], "refused": 0, "skipped": 0}
     source = "sverify_dev.duckdb_fuzz (generated queries, no DuckDB tests)"
     head = {
         "source": source,
         "license": None,
         "summary": summary,
         "checked": checked,
+        "harness_errors": len(HARNESS) or None,
         "settings": settings_of(connect()),
     }
     path = slt.write_ledger(f"fuzz/{target}", version, results, {}, out, head)
@@ -348,6 +374,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     found, checked = search(args.target, args.budget, args.seed)
     path = write(args.target, duckdb.__version__, found, checked, args.out)
     print(f"{len(found)} distinct finding(s) in {checked} cases -> {path}")
+    if HARNESS:
+        print(f"{len(HARNESS)} harness error(s), the first: {HARNESS[0]}", file=sys.stderr)
+    if checked == 0:
+        # A run that checked nothing found nothing for want of looking.
+        raise SystemExit("no case was checked")
 
 
 if __name__ == "__main__":

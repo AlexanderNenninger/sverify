@@ -282,10 +282,23 @@ def test_finish_rounds_once():
     assert both is not None and math.isnan(both)
     assert f("favg", [0, 0, 1, 0], 2) == math.inf
     assert f("fsum", [2**2200, 0, 0, 0], 1) == math.inf
-    assert _exact_sum.raises("fsum", [2**2200, 0, 0, 0], math.inf) is not None
-    assert _exact_sum.raises("fsum", [0, 0, 1, 1], math.nan) is not None
-    assert _exact_sum.raises("fsum", [0, 1, 1, 1], math.nan) is None
-    assert _exact_sum.raises("var", [0, 0, 0, 1, 0], math.nan) is not None
+    assert _exact_sum.raises("fsum", [0, 0, 1, 1]) is not None
+    assert _exact_sum.raises("fsum", [0, 1, 1, 1]) is None
+    assert _exact_sum.raises("var", [0, 0, 0, 1, 0]) is not None
+    # An overflow is ±inf from finite values only (ruling 483, A5): an
+    # infinity among the values keeps its value.
+    assert _exact_sum.overflows("fsum", [2**2200, 0, 0, 0], math.inf)
+    assert not _exact_sum.overflows("fsum", [0, 0, 1, 0], math.inf)
+
+
+def test_an_avg_of_finite_doubles_whose_sum_overflows_is_finite():
+    """Ruling 483, A5: AVG divides the exact sum once, never a double sum
+    past the largest double, so three of 1.7e308 average to 1.7e308."""
+    big = _exact_sum.scaled(1.7e308)
+    assert _exact_sum.finish("fsum", [3 * big, 0, 0, 0], 3) == math.inf
+    avg = _exact_sum.finish("favg", [3 * big, 0, 0, 0], 3)
+    assert avg == 1.7e308
+    assert not _exact_sum.overflows("favg", [3 * big, 0, 0, 0], avg)
 
 
 def _ours(kind: str, xs, ys=None, sample: bool = False, sqrt: bool = False):
@@ -593,6 +606,33 @@ def test_a_first_build_is_exact(engine):
 
 
 @pytest.mark.parametrize("engine", PROFILED)
+def test_an_audit_and_a_snapshot_recompute_are_exact(tmp_path, engine):
+    """#4295: an audit compares the maintained rows with rows finished from the
+    exact state, and a snapshot recompute publishes those rows, not a sum in
+    the engine's order."""
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    src = StaticSource(table(cancelling()), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine=engine)
+    src.apply(Changes(inserts=table([(1, 0.5)])))
+    node.refresh(engine=engine, audit=True)
+    # No change feed: every refresh diffs the snapshot with the state.
+    path = str(tmp_path / "t")
+    write_deltalake(path, table([(g, 1.0) for g in range(32)]))
+    node = DeltaSource(path).pipe(sums)
+    node.refresh(engine=engine)
+    write_deltalake(path, table(cancelling()), mode="overwrite")
+    node.refresh(engine=engine)
+    assert sorted(r[:2] for r in rows(node)) == [(g, 4.0) for g in range(32)]
+    write_deltalake(path, table([(1, 0.0)]), mode="append")
+    node.refresh(engine=engine)
+    assert sorted(r[:2] for r in rows(node)) == [(g, 4.0) for g in range(32)]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
 def test_a_sink_from_the_old_first_build_is_computed_once(tmp_path, engine, monkeypatch):
     """A sink written by a first build that summed in the engine's order is
     recomputed once, the refresh names #3920, and the job then holds the
@@ -613,7 +653,7 @@ def test_a_sink_from_the_old_first_build_is_computed_once(tmp_path, engine, monk
         # The release before the fix: no #3920, and the plan's own sums.
         before = incremental.MEANING_CHANGES.index("#3920")
         m.setattr(incremental, "MEANING_CHANGES", incremental.MEANING_CHANGES[:before])
-        m.setattr(incremental.IncrementalView, "_exact_first", lambda self: None)
+        m.setattr(incremental.IncrementalView, "_exact_on", lambda self, new_tables: None)
         job().refresh(engine=engine)
     again = job()
     started = again.refresh(engine=engine)["sums"].started
