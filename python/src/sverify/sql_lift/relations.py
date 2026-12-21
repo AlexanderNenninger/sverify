@@ -696,7 +696,7 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
             continue
         if not col.table:
             if inputs is None:
-                inputs = _input_names(tree, sel)
+                inputs = input_names(tree, sel)
             if inputs is not None and name not in inputs:
                 continue  # only the output column has the name
         why = (
@@ -711,10 +711,11 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
         )
 
 
-def _input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
-    """The column names of `sel`'s sources, lowercased: those an alias lists
-    (`range(3) t(i)`), else `_declared_names`, or None where a source's names
-    can't be read."""
+def input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
+    """The column names of `sel`'s sources in `tree`, lowercased: those an
+    alias lists (`range(3) t(i)`), else those an input table, a CTE or a
+    subquery declares (`_declared_names`). None where a source's names can't
+    be read, such as a `*` or a set operation."""
     src = sel.args.get("from_")
     sources = [src.this] if isinstance(src, sge.From) else []
     names: set[str] = set()

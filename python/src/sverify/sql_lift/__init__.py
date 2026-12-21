@@ -80,7 +80,8 @@ from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_o
 # expression, `fn` a call, `literal` a constant, `RULES` the rule of each
 # SQLGlot node type, `IS_PREDICATES` the `IS` predicates, `read_once` a
 # rule's operands read once, `transform_up` a rewrite of each node after its
-# children, and `SqlUnsupported` a refusal with its hint.
+# children, `input_names` the column names a select's sources declare, and
+# `SqlUnsupported` a refusal with its hint.
 __all__ = [
     "DUCKDB",
     "IS_PREDICATES",
@@ -93,6 +94,7 @@ __all__ = [
     "SqlUnsupported",
     "Surface",
     "fn",
+    "input_names",
     "lift",
     "literal",
     "parse",
@@ -114,4 +116,5 @@ for _area in AREAS:
 # options of exact arithmetic and an elementary function as the generated
 # table lifts it.
 from sverify.sql_lift.core import _number, generated_elementary, modulus  # noqa: E402, F401
+from sverify.sql_lift.relations import input_names  # noqa: E402, F401
 from sverify.sql_lift.toolkit import _option, _overflow  # noqa: E402, F401
