@@ -1042,6 +1042,11 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
         return route
     if report.verdict == "unproved" or not all(c.proved for c in report.ensures):
         return route
+    # A shimmed or observed run is not the lowered plan the theorem trusts; where the
+    # checker's verdict on the engine and its exact route disagree, the route names
+    # nothing until the theory advisor rules (ruling 478 amendment G).
+    if route.cls != "exact":
+        return route
     # Asked whenever the run is on such an engine, once per report (R5).
     if not exact_route(report, e) or not checked or report.internal_plan is None:
         return route

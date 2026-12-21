@@ -120,7 +120,7 @@ def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> N
 
 
 def _translated(report: sv.Report) -> routes.Route:
-    return routes.Route("polars", "translated", "portable", "")
+    return routes.Route("polars", "translated", "portable", "", cls="exact")
 
 
 def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -> None:
@@ -157,3 +157,14 @@ def test_a_failed_lookup_is_a_no_with_a_warning(con, monkeypatch) -> None:
     with pytest.warns(SverifyWarning, match="could not be looked up.*boom"):
         assert not routes.exact_route(report, "polars")
     routes._exact_request.cache_clear()
+
+
+def test_a_route_of_another_class_does_not_name_the_theorem(con, monkeypatch) -> None:
+    """Only a run of class exact names the theorem: a shimmed run is not the
+    lowered plan it trusts."""
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
+    report = _plain(con)
+    assert report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    shim = routes.Route("polars", "translated", "portable", "", cls="shim")
+    assert not routes.with_exact_run(report, shim, plan, checked=True).exact_run
