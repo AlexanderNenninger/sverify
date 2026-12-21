@@ -190,6 +190,9 @@ _VIEWS: weakref.WeakKeyDictionary[Any, dict[int, tuple[str, weakref.ref[pa.Table
     weakref.WeakKeyDictionary()
 )
 _VIEWS_LOCK = threading.Lock()
+#: The views of runs whose frames are gone, per Spark Connect session, for
+#: the next run to drop (`_start`).
+_DEAD: weakref.WeakKeyDictionary[Any, list[str]] = weakref.WeakKeyDictionary()
 
 
 def _frame(table: Any, spark: SparkSession) -> Any:
@@ -226,20 +229,29 @@ def _view_name(table: Any, spark: SparkSession) -> str:
     return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
 
 
+def _sweep(spark: SparkSession) -> None:
+    """Drop the views nothing reads any more: those of Arrow tables that are
+    gone, and those of runs whose frames are."""
+    with _VIEWS_LOCK:
+        held, dead = _VIEWS.setdefault(spark, {}), _DEAD.setdefault(spark, [])
+        for key, (name, ref) in list(held.items()):
+            if ref() is None:
+                spark.catalog.dropTempView(name)
+                del held[key]
+        while dead:
+            spark.catalog.dropTempView(dead.pop())
+
+
 def _register(view: str, table: Any, spark: SparkSession) -> bool:
     """Register `table` as `view` (`_view_name`), unless the session holds it
-    already; whether the view is this run's own, to drop once its SQL is
-    analysed. Any table but an Arrow one (a `Scan`'s files may change) gets a
+    already; whether the view is this run's own, to drop after it. Any table
+    but an Arrow one (a `Scan`'s files may change) gets a
     view each run."""
     if not isinstance(table, pa.Table):
         put_tables({view: table}, spark)
         return True
     with _VIEWS_LOCK:
         held = _VIEWS.setdefault(spark, {})
-        for key, (name, ref) in list(held.items()):
-            if ref() is None:
-                spark.catalog.dropTempView(name)
-                del held[key]
         entry = held.get(id(table))
         if entry and entry[0] == view:
             return False
@@ -380,18 +392,34 @@ def _start(
     # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
     parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
     names = [n for n in read_tables(parsed) if n in tables]
+    _sweep(spark)
     views = {name: _view_name(tables[name], spark) for name in names}
     rename_tables(parsed, views)
     dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
     sql = to_sql(parsed, dialect, deterministic=deterministic, finite=finite)
     # Only a plan the writer takes has its tables sent.
     fresh = [view for name, view in views.items() if _register(view, tables[name], spark)]
+    connect = type(spark).__module__.startswith("pyspark.sql.connect")
     try:
-        # Spark analyses the statement here, so the views it alone uses can go.
-        return parse_sql(spark, sql)
-    finally:
+        df = parse_sql(spark, sql)
+    except BaseException:
         for view in fresh:
             spark.catalog.dropTempView(view)
+        raise
+    if not connect:
+        # Spark has analysed the statement, so the views it alone uses can go.
+        for view in fresh:
+            spark.catalog.dropTempView(view)
+        return df
+    # A Spark Connect frame resolves its views when it runs: they, and the
+    # Arrow tables they were made from, live as long as its plan, which every
+    # frame derived from it holds. The finalizer only queues the names: no
+    # call to the server from the garbage collector.
+    df._plan._sverify_tables = [tables[name] for name in views]
+    with _VIEWS_LOCK:
+        dead = _DEAD.setdefault(spark, [])
+    weakref.finalize(df._plan, dead.extend, fresh)
+    return df
 
 
 def check_session(spark: Any) -> None:
