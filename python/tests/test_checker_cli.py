@@ -119,8 +119,8 @@ def test_rows_codes_prints_doubles_as_codes_and_rows_prints_them_as_before(
     printed = [line for line in default.stdout.splitlines() if line.startswith("  (")]
     assert printed[:2] == ["  (0.100000d)", "  (0.300000d)"]
     codes = run("--rows-codes", str(file))
-    assert exact.returncode == 0, exact.stderr
-    got = [decode_double(code) for (code,) in parse_rows(exact.stdout)]
+    assert codes.returncode == 0, codes.stderr
+    got = [decode_double(code) for (code,) in parse_rows(codes.stdout)]
     assert [(math.copysign(1, g), g) if not math.isnan(g) else "nan" for g in got] == [
         (math.copysign(1, x), x) if not math.isnan(x) else "nan" for x in DOUBLES
     ]
