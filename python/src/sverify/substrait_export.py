@@ -33,7 +33,7 @@ import dataclasses
 import functools
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import timedelta
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
@@ -45,6 +45,8 @@ from sverify._verdict import contract_facts, contract_request
 from sverify.plan_json import field_ref
 
 if TYPE_CHECKING:
+    import ibis
+
     from sverify.report import Report
 
 #: The Substrait version the export writes, the one `Profile.substrait` reads.
@@ -1773,11 +1775,24 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
         # Everything the request held but its plans, so that the recheck asks
         # what verify asked (#3597).
         "checker_contract": contract_facts(report._contract),
+        # The context's columns, whose one row a run binds (D80), so an
+        # import binds it too (#4475).
+        "context": _context_columns(report._context),
     }
     s = struct_pb2.Struct()
     s.update(json.loads(json.dumps(manifest)))
     c.manifest.CopyFrom(s)
     return plan, c
+
+
+def _context_columns(context: Any) -> list[list[str]] | None:
+    """The context's columns and their types, in order, as the manifest holds
+    them: pairs, since the manifest's objects keep no order."""
+    import ibis
+
+    if context is None:
+        return None
+    return [[f, str(t)] for f, t in ibis.Schema.from_pyarrow(context).items()]
 
 
 # -- the import ---------------------------------------------------------------
@@ -1986,21 +2001,146 @@ def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
         _params=list(m.get("params") or []),
     )
     report._conditions = conditions
+    # The context's one row: a run binds it, as it does for `verify` (#4475).
+    if (context := context_of(m)) is not None:
+        report._context = context.to_pyarrow()
     return split_assumed(report)
+
+
+def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json) -> Json:
+    """The facts of a `--contract` request that preconditions state (keys,
+    references, row caps and floors, rows per key, ranges, text facts), from
+    the export's own preconditions as `verify` derives them, never from the
+    stored copy: a run checks exactly these, so the proof assumes nothing
+    more (#4475). The context's are `verify`'s own: one row, unique, which
+    a run binds (`context_of`). An export older
+    than the context's schema keeps its stored ones."""
+    from sverify import _context, _hooks
+    from sverify.conditions import unique
+
+    declared_text = _hooks.contracts()._declared_text
+    by_table: dict[str, list[Any]] = {}
+    texts: dict[str, list[Any]] = {}
+    for r in imp.requires:
+        if t := r.get("table"):
+            kind = r.get("kind")
+            if kind == "text":
+                texts.setdefault(t, []).append(_text_fact(r["text"], r["entry"]))
+            elif kind == "row":
+                texts.setdefault(t, []).append(r["text"])
+            else:
+                by_table.setdefault(t, []).append(_table_condition(r["entry"]))
+    context = context_of(imp.manifest)
+    if context is not None:  # its clock's ranges are row preconditions, among the export's
+        by_table.setdefault(_context.CONTEXT, []).append(unique())
+
+    def names(t: str) -> list[str]:
+        if t not in columns:
+            raise ValueError(f"the plan's sverify contract names no columns of table {t!r}")
+        return list(columns[t])
+
+    tables = {*by_table, *texts}
+
+    def entries(kind: str) -> dict[str, list[Any]]:
+        return {
+            t: [c._plan_entry(t, names) for c in by_table.get(t, []) if c._entry == kind]
+            for t in tables
+        }
+
+    out = {
+        "keys": entries("keys"),
+        "references": entries("references"),
+        "max_rows": {t: min(ns) for t, ns in entries("max_rows").items() if ns},
+        "min_rows": {_context.CONTEXT: 1} if context is not None else {},
+        "rows_per": {t: ps for t, ps in entries("rows_per").items() if ps},
+        "ranges": {t: rs for t, rs in entries("ranges").items() if rs},
+        "text": {t: declared_text(names(t), texts.get(t, [])) for t in tables},
+    }
+    if context is None and _context.CONTEXT in columns:
+        for kind, value in out.items():
+            if (old := (stored.get(kind) or {}).get(_context.CONTEXT)) is not None:
+                value[_context.CONTEXT] = old
+    return out
+
+
+def context_of(manifest: Mapping[str, Any]) -> ibis.Schema | None:
+    """The context's schema an export states, which a run binds; None where
+    the plan reads no context, or the export is older than the key."""
+    from sverify.sql_lift.surface import context_schema
+
+    columns = manifest.get("context")
+    return context_schema(dict(columns)) if columns else None
+
+
+_ROW_KINDS = ("row", "text")
+"""The kinds of a precondition entry that are no table condition."""
+
+
+def _check_reads(imp: Imported, stated: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Each table's columns, as the plans read them, after raising where the
+    export disagrees with itself on what they read: a table read under other
+    column names, or in another order, than another read or the contract's
+    `stated` columns (the proof reads a column by position, a run by name),
+    or a row precondition with more than one output (the proof assumes each,
+    a run checks the first) (#4475)."""
+    columns = {t: list(cs) for t, cs in stated.items()}
+    plans = [imp.plan, *(r["plan"] for r in imp.requires if r.get("kind") == "row")]
+    for plan in plans:
+        for read in _reads(plan):
+            table = ".".join(read.get("namedTable", {}).get("names", []))
+            names = list(read.get("baseSchema", {}).get("names", []))
+            if not table:
+                continue
+            if columns.setdefault(table, names) != names:
+                raise ValueError(
+                    f"the plan reads table {table!r} as columns {names}, and its sverify "
+                    f"contract states {columns[table]}"
+                )
+    for r in imp.requires:
+        if r.get("kind") == "row":
+            roots = [rel.get("root", {}) for rel in r["plan"].get("relations", [])]
+            out = [n for root in roots for n in root.get("names", [])]
+            if len(out) != 1:
+                raise ValueError(
+                    f"the precondition {r['text']!r} has {len(out)} outputs; a precondition "
+                    "is one condition"
+                )
+    return columns
+
+
+def _reads(node: Any) -> Iterator[Json]:
+    """Every `read` relation in a plan's protobuf JSON."""
+    if isinstance(node, dict):
+        if isinstance(node.get("read"), dict):
+            yield node["read"]
+        for v in node.values():
+            yield from _reads(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _reads(v)
 
 
 def _request(imp: Imported, ensures: list[Json], *, keys: bool) -> Json:
     """The checker's `--contract` request for the plan of `imp`, under its
     preconditions, proving `ensures` and, with `keys`, its key postconditions."""
+    stored = imp.manifest.get("checker_contract") or {}
+    columns = _check_reads(imp, stored.get("columns") or {})
     request = contract_request(
         [_lean_plan(r["plan"]) for r in imp.requires if r.get("kind") == "row"],
         ensures,
         _lean_plan(imp.plan),
-        imp.manifest.get("checker_contract") or {},
+        {**stored, **_precondition_facts(imp, columns, stored)},
     )
     # The manifest's numbers are doubles (`Struct`): whole ones go back as ints.
     request = json.loads(json.dumps(request), parse_float=_num)
-    if not keys:
+    if keys:
+        from sverify.conditions import ensures_keys
+
+        # The keys the export's own postconditions state, never the stored
+        # copy: the checker proves these positions (#4475).
+        posts = [_table_condition(e["entry"]) for e in imp.ensures if e.get("kind") != "row"]
+        request["ensures_keys"] = ensures_keys(posts, imp.plan["relations"][0]["root"]["names"])
+    else:
         # Other postconditions than the stored ones: no key, and no observation,
         # which describes the stored postconditions one by one.
         request["ensures_keys"] = []
