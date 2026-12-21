@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unicodedata
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 import ibis
 import pyarrow as pa
@@ -460,7 +460,9 @@ def test_multiset_elements_of_large_lists_and_structs_sort() -> None:
 
 
 @pytest.mark.parametrize("level", ["nfc", "casefold"])
-def test_strings_level_reads_strings_in_lists_and_structs(level: str) -> None:
+def test_strings_level_reads_strings_in_lists_and_structs(
+    level: Literal["nfc", "casefold"],
+) -> None:
     """R23, Z43: the strings level reaches into nested values."""
     q = sv.equivalent(strings=level)
     lst = pa.list_(pa.string())
