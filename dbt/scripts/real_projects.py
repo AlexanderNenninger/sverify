@@ -766,6 +766,10 @@ def check(project: Path, started: list[float]) -> dict[str, Any]:
         part = names[k : k + CHUNK]
         _step(f"  models {k + 1}-{k + len(part)} of {len(names)}", started)
         result, why = _check_chunk(project, part, cost)
+        # A failed check still prints its envelope, with no items: a failed chunk (Q63).
+        if result is not None and result.get("error"):
+            error = result["error"]
+            result, why = None, f"{error.get('code')}: {error.get('message')}"[-2000:]
         if result is None:
             errors.append(f"models {k + 1}-{k + len(part)}: {why}")
             for m in part:
@@ -779,7 +783,13 @@ def check(project: Path, started: list[float]) -> dict[str, Any]:
                 )
             continue
         for key, value in result.items():
-            if key != "items":
+            if key == "items":
+                continue
+            if isinstance(value, list):
+                # The findings and the tests of no model of every chunk, once each (Q64).
+                have = merged.setdefault(key, [])
+                have += [v for v in value if v not in have]
+            else:
                 merged.setdefault(key, value)
         for item in result.get("items", []):
             uid = item.get("unique_id") or item["name"]

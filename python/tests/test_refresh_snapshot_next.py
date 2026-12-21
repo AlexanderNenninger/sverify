@@ -103,6 +103,12 @@ CASES = [
     ("another plan's record", lambda c1, d2: replace(c1, plan="0" * 64), True, "replace"),
     ("rows another application changed", lambda c1, d2: c1, False, "replace"),
     ("the same contents at another version", lambda c1, d2: at(c1, 7, d2), True, "skip"),
+    (
+        "the same contents at another version, rows changed since",
+        lambda c1, d2: at(c1, 7, d2),
+        False,
+        "replace",
+    ),
     ("the same contents at the writer's version", lambda c1, d2: at(c1, 2, d2), True, "skip"),
     ("the record is the writer's own", lambda c1, d2: c1, True, "merge"),
     ("other contents at the writer's version", lambda c1, d2: at(c1, 2, OTHER), True, "replace"),
@@ -116,8 +122,16 @@ CASES = [
 )
 def test_commit_decides_as_next(case, record, kept, want):
     _, node, sink, c1, d2 = setup()
-    sink.record, sink.foreign = record(c1, d2), not kept
+    r = sink.record = record(c1, d2)
+    sink.foreign = not kept
     assert decide(node, sink) == want, case
+    if want != "skip":
+        # `verOf`: above a record of other contents at a version not below
+        # the writer's (2), else the writer's own.
+        theirs = r.sources["payments"]
+        clash = r.plan == c1.plan and theirs >= 2 and r.digests != d2
+        assert sink._last is not None
+        assert sink._last.sources == {"payments": theirs + 1 if clash else 2}, case
 
 
 def test_no_record():

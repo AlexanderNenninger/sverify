@@ -58,6 +58,8 @@ def _recording(monkeypatch: pytest.MonkeyPatch, used: set[Site]) -> None:
 
         def raise_(self, message, dep, kind, issue, _orig=orig):  # type: ignore[no-untyped-def]
             f = sys._getframe(1)
+            if f.f_code.co_name == "raise_always" and f.f_back is not None:
+                f = f.f_back  # Lean's `raise`: the site is its caller's (#4511)
             path = f.f_code.co_filename.replace("\\", "/")  # Windows' separators
             file = re.split(r"/(?:src|site-packages)/", path)[-1]
             used.add((file, f.f_lineno, issue, message))

@@ -325,3 +325,32 @@ def test_an_engine_without_a_profile_refuses_reruns(con) -> None:
         assert problems == [{"code": "rerun_unknown", "profile": False}], problems
         words = routes._rerun_problem("no-profile", problems[0], report, lenses)
         assert words.startswith("sverify has no profile of no-profile"), words
+
+
+def test_an_unverified_run_keeps_what_a_rerun_must_reproduce(con) -> None:
+    """#4502 Z16: `unverified=True` runs a plan that is not proved; it does
+    not drop `reproducible=`, which a refresh keeps too."""
+    t = con.table("t")
+    report = sv.verify(
+        t.group_by("k").aggregate(total=t.x.sum()),
+        requires={"t": [_.x.between(0, 1e6), sv.max_rows(1_000_000)]},
+        ensures=[_.total > 1e20],
+    )
+    assert report.verdict == "unproved"
+    with pytest.raises(RouteError, match="rerun must give the same result"):
+        report.run(con, "polars", unverified=True, reproducible=sv.equivalent())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT g FROM t GROUP BY g HAVING SUM(x) > 1",
+        "SELECT g, x FROM (SELECT g, x, SUM(x) OVER (PARTITION BY g) AS s FROM t) WHERE s > 1",
+    ],
+)
+def test_a_double_sums_open_zero_leaves_the_keys_and_inputs_fixed(sql) -> None:
+    """A double `SUM` leaves its own zero open (ruling 411), not the grouping key's or
+    the window input's: a plan that outputs only those is determined exactly (#4263)."""
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    report = sv.verify(sql, tables={"t": t}, requires={"t": ["x >= 0", "x <= 100"]})
+    assert report._exact

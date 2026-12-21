@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-19-window-ties-value-warned",
+  "date": "2026-12-19",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "On Spark, a run that checks assumed issues and has a window over ties whose result is used only as a value goes ahead with a warning.",
+  "issues": [
+    4261
+  ],
+  "source": "The maintainer's answer of 2026-12-19, relayed by the coordinator to the theory advisor (fable-maintainer-answers-1219.md, answer 3).",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. Answers the question F463 left for the maintainer, whether such runs are refused, so F463's warning is final. It covers the value-only case alone: F480's refusal where rows are chosen from a value that depends on the tie order stands beside it."
+}
