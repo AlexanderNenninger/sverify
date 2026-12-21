@@ -67,7 +67,8 @@ from importlib.metadata import (
     version,
 )
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn
 
 from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
@@ -334,7 +335,8 @@ class Runtime[S](ABC):
       to Ibis), raising `ValueError` with the exit. Called once for each base
       table of an expression that `to_substrait` compiles.
 
-    `local`: a `Connection` takes the engine as the one it runs plans on.
+    `local`: a `Connection` takes the engine as the one it runs plans on, so
+    it needs `run`.
     `modules`: the modules a run needs (`sverify.testing.installed_engines`).
     `credentials`: the secrets `run` takes, by keyword, each with the name
     the caller's configuration looks it up by (`sverify.io.Secret`, #775). A
@@ -356,7 +358,7 @@ class Runtime[S](ABC):
 
     local: ClassVar[bool] = False
     modules: ClassVar[tuple[str, ...]] = ()
-    credentials: ClassVar[Mapping[str, str]] = {}
+    credentials: ClassVar[Mapping[str, str]] = MappingProxyType({})
     run: ClassVar[Callable[..., Any] | None] = None
     issue_free: ClassVar[bool] = False
     """`run` takes the keyword `issue_free`: True where the report found no
@@ -623,7 +625,7 @@ class ProfilePlugin:
     use it as a package from outside does."""
 
     engine: str
-    """The engine's name, the profile's in the checker's tables."""
+    """The engine's name, the profile's in the checker's tables, in lower case."""
     title: str = ""
     """The engine's name as prose writes it (`"DuckDB"`); empty: `engine`."""
     default: bool = False
@@ -690,6 +692,17 @@ def _reserved(name: str) -> bool:
     return True
 
 
+def _invalid(plugin: ProfilePlugin) -> str | None:
+    """Why `plugin` is a record sverify cannot use, or None."""
+    # `find` and a connection look a name up in lower case.
+    if plugin.engine != plugin.engine.lower():
+        return f"names the engine {plugin.engine!r}; an engine's name is lower case"
+    r = plugin.runtime
+    if r is not None and r.local and r.run is None:
+        return "has a runtime that is `local` and has no `run`"
+    return None
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -708,7 +721,19 @@ class _Registry(dict[str, ProfilePlugin]):
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.
     `packages` names the package (`name==version`) that registered each
-    engine from outside sverify."""
+    engine from outside sverify.
+
+    It is read-only: what is derived from it (the front-ends, the engine
+    lists) is derived once."""
+
+    def _read_only(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise TypeError(
+            "the plugin registry is read-only: a package registers an engine "
+            f"under the entry-point group {GROUP!r}"
+        )
+
+    __setitem__ = __delitem__ = __ior__ = _read_only  # type: ignore[assignment]
+    clear = pop = popitem = setdefault = update = _read_only  # type: ignore[assignment]
 
     def __init__(
         self,
@@ -755,7 +780,9 @@ class _Registry(dict[str, ProfilePlugin]):
 @functools.cache
 def plugins() -> dict[str, ProfilePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
-    point that loads no `ProfilePlugin` warns and is skipped. An installed
+    point that loads no `ProfilePlugin` warns and is skipped, and so does a
+    record whose engine name is not lower case or whose local runtime has no
+    `run`. The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
@@ -794,6 +821,13 @@ def plugins() -> dict[str, ProfilePlugin]:
             continue
         e = plugin.engine
         if _reserved(e):
+            continue
+        if reason := _invalid(plugin):
+            warnings.warn(
+                f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
+                ProfilePluginWarning,
+                stacklevel=2,
+            )
             continue
         if e in found and not _builtin(source[e]):
             msg = (
@@ -957,17 +991,25 @@ def read_by(dialect: str) -> Reading:
 
 def find(engine: Any) -> ProfilePlugin | None:
     """The installed engine `engine` names: by name (any case), or a session
-    an engine recognises (`Runtime.session`)."""
+    an engine recognises (`Runtime.session`).
+
+    Raises:
+        PluginConflictError: Two engines recognise the session.
+    """
     if isinstance(engine, str):
         return plugins().get(engine.lower())
-    return next(
-        (
-            p
-            for p in plugins().values()
-            if p.runtime is not None and p.runtime.session and p.runtime.session(engine)
-        ),
-        None,
-    )
+    found = [
+        p
+        for p in plugins().values()
+        if p.runtime is not None and p.runtime.session and p.runtime.session(engine)
+    ]
+    if len(found) > 1:
+        raise PluginConflictError(
+            f"the engines {', '.join(repr(p.engine) for p in found)} each recognise this "
+            f"{type(engine).__name__} as their session (Runtime.session); name the engine, "
+            "or uninstall all but one of them"
+        )
+    return found[0] if found else None
 
 
 #: What a sink records about the engine and the release that wrote a state
