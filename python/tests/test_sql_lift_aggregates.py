@@ -182,6 +182,8 @@ def test_median_of_a_float_is_refused_as_it_interpolates():
         # SQLGlot reads EXPORT_STATE as an alias (docs/upstream/bugs/SG-9.json).
         ("SELECT first(qty ORDER BY id) EXPORT_STATE FROM orders", "EXPORT_STATE"),
         ("SELECT sum(qty) export_state FROM orders", "EXPORT_STATE"),
+        # The model's aggregate without keys needs a measure (#4351, L55).
+        ("SELECT 1 AS v FROM orders GROUP BY GROUPING SETS (())", "without an aggregate"),
     ],
 )
 def test_refusals_say_what(query, message):

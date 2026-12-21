@@ -468,6 +468,14 @@ class _Lift:
             return [(i, keys[0]) for i in range(len(names))]
         out: list[tuple[int | None, sge.Ordered]] = []
         for o in keys:
+            if isinstance(o.this, sge.Literal):
+                # Not an ordinal: DuckDB refuses it, others sort by nothing (#4351, L38).
+                raise SqlUnsupported(
+                    f"ORDER BY {_shown(o.this)}: a constant that is not a column's "
+                    "position sorts by nothing",
+                    hint="order by a column or its position, or drop the key",
+                    construct="ORDER BY",
+                )
             written = o.this.meta.get("written", False)
             out.append(
                 (self.output_index(o.this, by_name if written else names, node.expressions), o)
@@ -1099,6 +1107,13 @@ class _Lift:
                 self.keyed(g.type, group)
         measures = [self.measure(a, scope) for a in aggs]
         parts = [p for ms, _ in measures for p in ms]
+        if not keys and not parts:
+            # The model's aggregate without keys needs a measure (#4351, L55).
+            raise SqlUnsupported(
+                "GROUP BY () without an aggregate is not supported yet",
+                hint="add an aggregate such as count(*), or drop the GROUP BY",
+                construct="GROUP BY",
+            )
         if len(sets) == 1 and not groupings:
             body: Json = {
                 "input": rel,

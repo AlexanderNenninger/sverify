@@ -129,6 +129,8 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT lpad(customer, 1100000000, 'x') FROM orders", "more than 1048576"),
         ("SELECT split_part(customer, ',', qty) FROM orders", "constant int"),
         ("SELECT right(customer, qty * 1.5) FROM orders", "right by a"),
+        # The model's substring takes a constant length (#4351, L72).
+        ("SELECT substring(customer, 1, qty) FROM orders", "not a constant integer"),
     ],
 )
 def test_refusals_say_what(query, message):
