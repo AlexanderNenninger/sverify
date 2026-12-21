@@ -186,8 +186,7 @@ class Lenses:
     report knows it (`Report.lenses`): printed beside `floats=plan`,
     and used by `equal`. It is the plan's bound, not part of the level:
     equality of observations ignores it, and a lens with a bound and one
-    without are one level. Two lenses that both carry one are ordered by
-    them (`refines`). Without it, `equal` compares doubles under `"plan"`
+    without are one level. Without it, `equal` compares doubles under `"plan"`
     exactly, one zero and one NaN (`reads_members`, D48), which is stricter
     than the level."""
 
@@ -209,9 +208,9 @@ class Lenses:
     def refines(self, other: Lenses) -> bool:
         """`self` observes everything `other` observes, on every component:
         equality up to `self` implies equality up to `other`. Under
-        `floats="plan"` the law speaks of one plan: two lenses that both carry
-        a `bound` are ordered by their bounds (`Within.refines`), and a lens
-        without one is the same level as any other plan lens."""
+        `floats="plan"` it compares levels of one plan and `bound` plays no
+        part, so its law holds for lenses of one plan. Compare two plans'
+        bounds with `a.bound.refines(b.bound)`."""
         return not self.coarser_than(other)
 
     def coarser_than(self, other: Lenses) -> list[str]:
@@ -225,9 +224,7 @@ class Lenses:
         mine, theirs = self.floats, other.floats
         # exact refines everything; `"plan"` (the plan's ε, unknown here)
         # refines only itself; a tolerance refines a larger one.
-        if mine == theirs == "plan" and self.bound is not None and other.bound is not None:
-            floats = not self.bound.refines(other.bound)
-        elif mine == "exact" or mine == theirs:
+        if mine == "exact" or mine == theirs:
             floats = False
         elif mine == "plan" or theirs != "plan" and not isinstance(theirs, Within):
             floats = True

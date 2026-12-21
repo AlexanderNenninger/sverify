@@ -529,14 +529,32 @@ def test_tolerant_multiset_pairs_rows_by_matching() -> None:
     assert not q.equal(c, pa.table({"x": [1.02, 1.03], "y": [9.0, 0.5]}))
 
 
-def test_plan_lenses_with_bounds_refine_by_their_bounds() -> None:
-    """R26: lenses of different plans are ordered by their bounds."""
+def test_the_plans_bound_is_no_part_of_the_level() -> None:
+    """R26: `bound` plays no part in `refines`; `Within.refines` compares two."""
     tight = Lenses(floats="plan", bound=sv.within(abs=1e-9))
     loose = Lenses(floats="plan", bound=sv.within(abs=1e-6))
-    assert tight.refines(loose) and not loose.refines(tight)
-    assert loose.coarser_than(tight) == ["floats"]
-    same = Lenses(floats="plan", bound=sv.within(abs=1e-9))
-    assert tight.refines(same) and same.refines(tight)
+    assert tight.refines(loose) and loose.refines(tight)
+    t, u = tight.bound, loose.bound
+    assert t is not None and u is not None
+    assert t.refines(u) and not u.refines(t)
+
+
+_bounds = st.sampled_from([None, sv.within(abs=1e-9), sv.within(abs=1e-6), sv.within(rel=1e-6)])
+_lenses = st.builds(
+    lambda floats, bound, rows: Lenses(rows=rows, floats=floats, bound=bound),
+    st.sampled_from(["exact", "plan", sv.within(abs=1e-9), sv.within(abs=1e-6)]),
+    _bounds,
+    st.sampled_from(["sequence", "multiset"]),
+)
+
+
+@given(_lenses, _lenses, _lenses)
+def test_refines_is_a_preorder_on_lenses(a: Lenses, b: Lenses, c: Lenses) -> None:
+    """R26: transitive, and equal lenses refine each other."""
+    if a.refines(b) and b.refines(c):
+        assert a.refines(c)
+    if a == b:
+        assert a.refines(b) and b.refines(a)
 
 
 def test_a_plan_lens_without_a_bound_is_the_level_of_one_with() -> None:
