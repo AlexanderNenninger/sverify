@@ -98,6 +98,27 @@ def test_view_named_after_an_input_is_rejected():
     assert con.rows("orders") == [(1, "ada", 30), (2, "bob", 5)]
 
 
+def test_a_table_named_like_another_s_change_is_refused():
+    """#4647, ruling 483 B1: a refresh loads the change of `a` as table
+    `a$delta`, which would overwrite a source of that name. A name of the form
+    the store gives its tables is refused where the source is registered,
+    before the connection holds it."""
+    import pyarrow as pa
+
+    import sverify as sv
+    from sverify.io import from_frame
+
+    @sv.transform()
+    def both(a, other):
+        joined = a.join(other, "id")
+        return joined.select("id", v=a.v, w=other.v)
+
+    table = pa.table({"id": [1, 2], "v": [10, 20]})
+    node = both(from_frame(lambda: table, name="a"), from_frame(lambda: table, name="a$delta"))
+    with pytest.raises(ValueError, match=r"'a\$delta' has a '\$', which sverify reserves"):
+        node.refresh()
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_deleting_a_missing_row_fails_and_rolls_back(engine):
     con = connect_with([(1, "ada", 30)], [])
