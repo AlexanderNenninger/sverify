@@ -26,6 +26,7 @@ def _problems(declared: dict, actual: pa.DataType) -> list[str]:
         (TIME9, pa.time64("ns")),
         (INSTANT6, pa.timestamp("us", "UTC")),
         (INSTANT6, pa.timestamp("us", "+00:00")),
+        (INSTANT6, pa.timestamp("us", "utc")),
         (LIST_I64, pa.list_(pa.int64())),
         (LIST_I64, pa.large_list(pa.int32())),
         (INTERVAL, pa.month_day_nano_interval()),

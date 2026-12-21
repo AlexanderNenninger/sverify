@@ -29,10 +29,10 @@ import pyarrow.compute as pc
 
 from sverify._plan_read import column_names, objects, type_kind
 from sverify._scan import _is_list, schema_mismatches
+from sverify.plan_json import is_utc
 
 _BITS = {"i8": 8, "i16": 16, "i32": 32, "i64": 64}
 _FLOATS = {"fp32": pa.float32(), "fp64": pa.float64()}
-_UTC = ("UTC", "Etc/UTC", "+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class Declared:
             return pa.time64("ns" if payload == 9 else "us")
         if kind == "instant":
             # A UTC-zoned timestamp, under any spelling of UTC the column has.
-            zone = actual.tz if pa.types.is_timestamp(actual) and actual.tz in _UTC else "UTC"
+            zone = actual.tz if pa.types.is_timestamp(actual) and is_utc(actual.tz) else "UTC"
             return pa.timestamp("ns" if payload == 9 else "us", zone)
         if kind == "interval":
             # Arrow has two types of a span of time; any other is not an interval.
