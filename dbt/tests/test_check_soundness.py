@@ -196,9 +196,17 @@ def test_a_condition_whose_types_do_not_compare_skips_its_test() -> None:
     bad = TestResult(test=None, name=None, label="bad", kind="test")
     res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="m")
 
+    # The message of a real mismatched foreign key, so rewording it in conditions.py
+    # fails here and not as a crash in a refused model.
+    import ibis
+    import sverify as sv
+
+    fk = sv.references("a", to=("u", "b"))
+    schemas = {"t": ibis.schema({"a": "int64"}), "u": ibis.schema({"b": "date"})}
+
     def go(req: dict, ens: list) -> str:
         if "boom" in ens:
-            raise TypeError("do not compare")
+            fk.check_types("t", schemas)
         return "report"
 
     out = _Checker._isolate(go, res, {"t": []}, [(bad, ["boom"])], TypeError("x"))

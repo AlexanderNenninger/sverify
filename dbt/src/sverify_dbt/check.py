@@ -74,6 +74,14 @@ _BLAME_CALLS = 24
 _REJECTED = (UnsupportedError, ValueError, TypeError)
 
 
+def _only_rejected(e: Exception) -> None:
+    """Re-raise `e` unless it is a rejection `sv.verify` means: a `TypeError` is one only
+    from `check_types` ("which do not compare"). Any other is a bug in sverify or here,
+    which a refusal would hide."""
+    if isinstance(e, TypeError) and "which do not compare" not in str(e):
+        raise e
+
+
 #: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
 _HOOKED = (
     "the project has hooks (listed at the end), and dbt may run one after this model's "
@@ -657,7 +665,8 @@ class _Checker:
         none = {t: [] for t in requires}
         try:
             go(none, [])
-        except _REJECTED:
+        except _REJECTED as e:
+            _only_rejected(e)
             res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
@@ -666,6 +675,7 @@ class _Checker:
                 try:
                     go({**none, t: [c]}, [])
                 except _REJECTED as e:
+                    _only_rejected(e)
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
                         f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
@@ -676,10 +686,12 @@ class _Checker:
             try:
                 go(none, cs)
             except _REJECTED as e:
+                _only_rejected(e)
                 tr.skip(f"sverify cannot read its condition: {_first_line(e)}")
         try:
             return go(requires, _checked(ensures))
-        except _REJECTED:
+        except _REJECTED as e:
+            _only_rejected(e)
             res.refuse(_refusal(first))
             return None
 
@@ -934,9 +946,11 @@ def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
     inserted by name, so a schema test, or a model that reads the table by position, sees
     that order and not the SELECT's (#4526). A model whose columns the contract does not
     match stays as it is: the mismatch is reported as a contract issue."""
-    if not m.contract or set(m.columns) != set(types):
+    by_lower = {c.lower(): c for c in types}
+    declared = [c.lower() for c in m.columns]
+    if not m.contract or sorted(declared) != sorted(by_lower):
         return types
-    return {c: types[c] for c in m.columns}
+    return {by_lower[c]: types[by_lower[c]] for c in declared}
 
 
 #: What a table of a query says beside its name, schema and alias (sqlglot's
