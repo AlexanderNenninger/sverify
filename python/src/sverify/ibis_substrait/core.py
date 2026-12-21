@@ -191,14 +191,41 @@ def _variadic(name: str) -> Callable[[Exprs, Any], Json]:
 
 
 def _clip(x: Exprs, op: Any) -> Json:
-    arg = x(op.arg, op.dtype)
+    """`LEAST` and `GREATEST` of the column and its bounds, in the column's
+    type: Ibis types the result so, and its SQL computes `LEAST(1.9, i)` in
+    the wider type (#4344). A bound of a wider type is refused, a decimal one
+    of a larger scale; a decimal of more integer digits is rescaled exactly."""
+    t = exact(op.arg)
+    for bound in (op.lower, op.upper):
+        if bound is not None and not _fits(exact(bound), t):
+            raise Unsupported(
+                f"clip() of a {t} column to a {exact(bound)} bound is not "
+                "supported; cast the column to the bound's type, or the bound to the column's",
+                construct="function clip",
+            )
+    arg = x(op.arg, t)
     if op.upper is not None:
-        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, op.dtype), arg]))
+        arg = if_then([(call("is_null", [arg]), arg)], call("least", [x(op.upper, t), arg]))
     if op.lower is not None:
-        arg = if_then(
-            [(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, op.dtype), arg])
-        )
+        arg = if_then([(call("is_null", [arg]), arg)], call("greatest", [x(op.lower, t), arg]))
     return arg
+
+
+def _fits(bound: Any, t: Any) -> bool:
+    """Whether `LEAST` of a `t` and a `bound` is a `t`, but for a decimal's
+    integer digits."""
+    if t.is_decimal() and bound.is_decimal():
+        return bound.scale <= t.scale
+    return same_type(_common(t, bound), t)
+
+
+def _nullif(x: Exprs, op: Any) -> Json:
+    """DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`: it
+    compares at the common type and returns `a` itself (#4343)."""
+    if same_type(exact(op.arg), exact(op.null_if_expr)):
+        return call("nullif", [x(op.arg), x(op.null_if_expr)])
+    same = x(ops.Equals(op.arg, op.null_if_expr))
+    return if_then([(same, literal(None, exact(op)))], x(op.arg))
 
 
 def _between(x: Exprs, op: Any) -> Json:
@@ -359,9 +386,7 @@ register(
         ops.Coalesce: _variadic("coalesce"),
         ops.Greatest: _variadic("greatest"),
         ops.Least: _variadic("least"),
-        ops.NullIf: lambda x, op: call(
-            "nullif", [x(op.arg, exact(op)), x(op.null_if_expr, exact(op))]
-        ),
+        ops.NullIf: _nullif,
         ops.Clip: _clip,
         ops.IsNan: _is_nan,
         # Elementary functions of doubles (an integer argument is converted) and

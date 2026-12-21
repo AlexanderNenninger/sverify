@@ -3,6 +3,7 @@ producer's types of its values (M51), and not a decorated transform's
 record of how its result was made (M52)."""
 
 import gc
+import weakref
 
 import ibis
 import pyarrow as pa
@@ -30,9 +31,13 @@ def test_a_transforms_result_is_released_with_its_caller() -> None:
     def keep_a(t):
         return t.select("a")
 
-    before = len(contracts._provenance)
     result = keep_a(ibis.table({"a": "int64"}, name="t"))
-    assert len(contracts._provenance) == before + 1
+    # This call's own entry, by its key: other tests on the worker may leave
+    # entries that a collection frees at any time.
+    key = id(result.op())
+    alive = weakref.ref(result.op())
+    assert key in contracts._provenance
     del result
     gc.collect()
-    assert len(contracts._provenance) == before
+    assert alive() is None
+    assert key not in contracts._provenance
