@@ -260,8 +260,9 @@ def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> l
             # itself, as Python's last datetime or date allows.
             exact = _EPOCH + lo * unit
             text = exact.isoformat(sep=" ") if kind == "TIMESTAMP" else exact.date().isoformat()
+            parts = (*exact.timetuple()[:6], *([exact.microsecond] if exact.microsecond else []))
             args = (
-                ", ".join(map(str, exact.timetuple()[:6]))
+                ", ".join(map(str, parts))
                 if kind == "TIMESTAMP"
                 else (f"{exact.year}, {exact.month}, {exact.day}")
             )

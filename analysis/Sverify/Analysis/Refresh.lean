@@ -216,6 +216,17 @@ inductive Reachable : World → Prop where
   | init : Reachable {}
   | step {s t} : Reachable s → Step s t → Reachable t
 
+/-- `t` follows from `s` in steps of the protocol, none or more: the witnesses
+name the events of a history with it (#4322). -/
+inductive Steps : World → World → Prop where
+  | refl (s) : Steps s s
+  | tail {s t u} : Steps s t → Step t u → Steps s u
+
+theorem Reachable.steps {s t : World} (h : Reachable s) (hst : Steps s t) : Reachable t := by
+  induction hst with
+  | refl => exact h
+  | tail _ st ih => exact .step ih st
+
 /-! ## The invariant -/
 
 /-- The table is what the newest commit says: the node's rows, or another
@@ -431,8 +442,11 @@ show that the states they are about exist: a change merged on the writer's
 own commit, and the write of a crashed process landing late. -/
 
 /-- One writer writes the node at v0, the source changes, and the writer
-merges the change: the table holds v1. -/
-theorem Refresh.merge_reachable : ∃ s, Reachable s ∧ s.log.length = 2 ∧ s.tbl = .rows 0 1 := by
+merges the change: a merge of the writer's in flight on the newest commit, whose
+landing (`Step.land`) leaves the table at v1 (#4322). -/
+theorem Refresh.merge_reachable : ∃ s i o, Reachable s ∧ (s.ws i).phase = .writing o ∧
+    o.mode = .merge ∧ s.log.length = o.head ∧
+    (s.commit o).log.length = 2 ∧ (s.commit o).tbl = .rows 0 1 := by
   have r1 : Reachable (({} : World).start 0) := .step .init (.start _ 0 rfl)
   have r2 := r1.step (.refresh _ 0 rfl)
   have r3 := r2.step (.prepare _ 0 rfl)
@@ -440,42 +454,48 @@ theorem Refresh.merge_reachable : ∃ s, Reachable s ∧ s.log.length = 2 ∧ s.
   have r5 := r4.step (.sourceChanges _)
   have r6 := r5.step (.refresh _ 0 rfl)
   have r7 := r6.step (.prepare _ 0 rfl)
-  have r8 := r7.step (.land _ 0 ⟨⟨0, 1⟩, .merge, .rows 0 0, 1⟩ rfl rfl)
-  exact ⟨_, r8, rfl, rfl⟩
+  exact ⟨_, 0, ⟨⟨0, 1⟩, .merge, .rows 0 0, 1⟩, r7, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- A writer crashes with its write in flight; the write lands afterwards,
-while a new process of the same slot runs. -/
-theorem Refresh.zombie_reachable : ∃ s, Reachable s ∧ s.log.length = 1 ∧ s.zombies = [] ∧
-    (s.ws 0).phase = .idle := by
+/-- A writer crashes with its write in flight (`Step.crash`), a new process of
+the same slot starts, and the crashed write lands afterwards (`Step.zombieLands`
+is enabled): the log then holds its commit and no write is in flight (#4322). -/
+theorem Refresh.zombie_reachable : ∃ s o t, Reachable s ∧ (s.ws 0).phase = .writing o ∧
+    Steps (s.crash 0) t ∧ (t.ws 0).phase = .idle ∧ o ∈ t.zombies ∧ t.log.length = o.head ∧
+    (t.commit o).log.length = 1 ∧ t.zombies.erase o = [] := by
   have r1 : Reachable (({} : World).start 0) := .step .init (.start _ 0 rfl)
   have r2 := r1.step (.refresh _ 0 rfl)
   have r3 := r2.step (.prepare _ 0 rfl)
-  have r4 := r3.step (.crash _ 0 (by decide))
-  have r5 := r4.step (.start _ 0 rfl)
-  have r6 := r5.step (.zombieLands _ ⟨⟨0, 0⟩, .replace, .none, 0⟩ (by exact .head _) rfl)
-  exact ⟨_, r6, rfl, rfl, rfl⟩
+  exact ⟨_, ⟨⟨0, 0⟩, .replace, .none, 0⟩, _, r3, rfl, .tail (.refl _) (.start _ 0 rfl), rfl,
+    .head _, rfl, rfl, rfl⟩
 
-/-- A writer's write landed and raised before it heard: its `pend` stays, and
-the next refresh starts from it (`Sink._pending`, `NoLostAckResumed`'s witness
-in the TLA+ model). -/
-theorem Refresh.lost_ack_reachable : ∃ s, Reachable s ∧ ∃ i, (s.ws i).pend.isSome ∧
-    (s.ws i).phase = .ready := by
+/-- A writer's write lands and raises before it hears (`Step.landLostAck`): its
+`pend` stays, and the next refresh decides from it to skip on its own commit,
+writing nothing again (`Sink._pending`, `NoLostAckResumed`'s witness in the TLA+
+model, #4322). -/
+theorem Refresh.lost_ack_reachable : ∃ s i o t, Reachable s ∧ (s.ws i).phase = .writing o ∧
+    s.log.length = o.head ∧
+    Steps { s.commit o with ws := upd s.ws i { s.ws i with phase := .idle } } t ∧
+    (t.ws i).pend = some o.key ∧ (t.ws i).phase = .ready ∧ record t.log = some o.key ∧
+    next (record t.log) (kept t.log) (t.ws i) = .skip (some o.key) := by
   have r1 : Reachable (({} : World).start 0) := .step .init (.start _ 0 rfl)
   have r2 := r1.step (.refresh _ 0 rfl)
   have r3 := r2.step (.prepare _ 0 rfl)
-  have r4 := r3.step (.landLostAck _ 0 ⟨⟨0, 0⟩, .replace, .none, 0⟩ rfl rfl)
-  have r5 := r4.step (.refresh _ 0 rfl)
-  exact ⟨_, r5, 0, rfl, rfl⟩
+  exact ⟨_, 0, ⟨⟨0, 0⟩, .replace, .none, 0⟩, _, r3, rfl, rfl,
+    .tail (.refl _) (.refresh _ 0 rfl), rfl, rfl, rfl, rfl⟩
 
 /-- A writer that lost the race to the node's own commit rewrites the table
 on top of it (`NoConflictReplace`'s witness): two processes of one plan read
-the empty sink, one commits, the other conflicts, and after a source change
-it replaces the first one's state. The state is one step short of the TLA+
-model's: the replace is in flight with `land` enabled (the log has the length
-it read), and the log carries no mode, so this is the nearest statement. -/
-theorem Refresh.conflict_replace_reachable : ∃ s o, Reachable s ∧ (∃ i, (s.ws i).phase = .writing o) ∧
-    o.mode = .replace ∧ s.log.length = o.head ∧
-    ∃ r, record s.log = some r ∧ r.plan = o.key.plan := by
+the empty sink, one commits, the other conflicts (`Step.conflict`), and after a
+source change it replaces the first one's state. The state is one step short of
+the TLA+ model's: the replace is in flight with `land` enabled (the log has the
+length it read), and the log carries no mode, so this is the nearest statement
+(#4322). -/
+theorem Refresh.conflict_replace_reachable : ∃ s i o t o', Reachable s ∧
+    (s.ws i).phase = .writing o ∧ s.log.length ≠ o.head ∧
+    Steps { s with ws := upd s.ws i { s.ws i with phase := .idle, written := none,
+                                                   pend := none } } t ∧
+    (t.ws i).phase = .writing o' ∧ o'.mode = .replace ∧ t.log.length = o'.head ∧
+    ∃ r, record t.log = some r ∧ r.plan = o'.key.plan := by
   have a1 : Reachable (({} : World).start 0) := .step .init (.start _ 0 rfl)
   have a2 := a1.step (.start _ 1 rfl)
   have a3 := a2.step (.refresh _ 0 rfl)
@@ -483,11 +503,10 @@ theorem Refresh.conflict_replace_reachable : ∃ s o, Reachable s ∧ (∃ i, (s
   have a5 := a4.step (.prepare _ 0 rfl)
   have a6 := a5.step (.prepare _ 1 rfl)
   have a7 := a6.step (.land _ 0 ⟨⟨0, 0⟩, .replace, .none, 0⟩ rfl rfl)
-  have a8 := a7.step (.conflict _ 1 ⟨⟨0, 0⟩, .replace, .none, 0⟩ rfl (by decide))
-  have a9 := a8.step (.sourceChanges _)
-  have a10 := a9.step (.refresh _ 1 rfl)
-  have a11 := a10.step (.prepare _ 1 rfl)
-  exact ⟨_, ⟨⟨0, 1⟩, .replace, .none, 1⟩, a11, ⟨1, rfl⟩, rfl, rfl, ⟨0, 0⟩, rfl, rfl⟩
+  exact ⟨_, 1, ⟨⟨0, 0⟩, .replace, .none, 0⟩, _, ⟨⟨0, 1⟩, .replace, .none, 1⟩, a7, rfl,
+    by decide,
+    .tail (.tail (.tail (.refl _) (.sourceChanges _)) (.refresh _ 1 rfl)) (.prepare _ 1 rfl),
+    rfl, rfl, rfl, ⟨0, 0⟩, rfl, rfl⟩
 
 /-! ## What a write reads, and the order of the commits
 

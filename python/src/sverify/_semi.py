@@ -86,9 +86,12 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
     if isinstance(found, str):
         return found
     node, left, right, lkeys, rkeys, anti = found
+    # Each side as its deltas give it: without the blocking columns no plan
+    # mentions, so the names and the delta tables agree (#4322).
+    lt, r = narrowed(left.to_expr()), narrowed(right.to_expr())
     try:
-        left_deltas = delta_plans(plan_json(None, narrowed(left.to_expr())))  # type: ignore[arg-type]
-        right_deltas = delta_plans(plan_json(None, narrowed(right.to_expr())))  # type: ignore[arg-type]
+        left_deltas = delta_plans(plan_json(None, lt))  # type: ignore[arg-type]
+        right_deltas = delta_plans(plan_json(None, r))  # type: ignore[arg-type]
     except NotIncrementalError as e:
         return f"an input of the join has no delta rules ({e})"
 
@@ -109,7 +112,6 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
     def added(rows: ir.Table) -> ir.Table:
         return rows.group_by(keys).aggregate(**{COUNT: rows[COUNT].sum()})
 
-    r = right.to_expr()
     init = added(counted(r, ibis.literal(1, "int64")))
     rin = ibis.table({**r.schema(), WEIGHT_IN: "int64"}, name=f"{name}$rin")
     contrib = counted(rin, rin[WEIGHT_IN])
@@ -118,7 +120,6 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
     merge = added(old.union(new, distinct=False))
     state = ibis.table(init.schema(), name=f"{name}$state")
     live = state.filter(state[COUNT] > 0)
-    lt = left.to_expr()
     lin = ibis.table({**lt.schema(), WEIGHT_IN: "int64"}, name=f"{name}$lin")
     match = [a == live[k] for a, k in zip(on(left, lkeys, lin), keys, strict=True)]
     kept = lin.anti_join(live, match) if anti else lin.semi_join(live, match)
@@ -148,9 +149,16 @@ def plan(name: str, query: ir.Table | str) -> Semi | str:
 
 def _carry(op: ops.Relation, node: ops.Relation, rows: ops.Relation) -> ops.Relation:
     """`op` with `node` replaced by `rows`, whose last column `__weight` the
-    filters, sorts and projections between them pass on to the end."""
+    filters, sorts and projections between them pass on to the end. The
+    join's own output (left columns, possibly reordered, renamed or fewer) is
+    taken from `rows` by name, not by position (#4299)."""
     if op == node:
-        return rows
+        values: dict[str, ops.Value] = {
+            n: ops.Field(rows, v.name)  # type: ignore[attr-defined]
+            for n, v in node.values.items()  # type: ignore[attr-defined]
+        }
+        values[WEIGHT_IN] = ops.Field(rows, WEIGHT_IN)
+        return ops.Project(rows, values)
     parent: Any = op.parent  # type: ignore[attr-defined]
     new = _carry(parent, node, rows)
     sub = {parent: new}

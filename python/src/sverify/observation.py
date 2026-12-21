@@ -163,16 +163,18 @@ class Lenses:
     exact value under `"plan"` (`sv.approx` allows for the bound)."""
     zeros: Exactness = "exact"
     """`"canon"`: `-0.0` equals `0.0`, and every NaN equals every other.
-    `"exact"`: the bits, which a plan meets only where it fixes the member of
+    `"exact"`: `-0.0` differs from `0.0`, and `equal` still takes every NaN
+    as equal to every other. A plan meets it only where it fixes the member of
     each zero and NaN ([fixing a member](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member))."""
     timestamps: Precision = "ns"
     """The finest precision observed: `"us"` ignores nanoseconds, `"ms"`
     microseconds, `"s"` milliseconds."""
     strings: Strings = "exact"
     """`"nfc"`: strings equal after Unicode normalisation (NFC); `"casefold"`:
-    also after case folding (`string_key`); `"ascii"`: also with every code
-    point above U+007F dropped, so `søren` equals `sren` and two strings in a
-    non-Latin script equal each other. The keys follow the running Python's
+    also after case folding (`string_key`); `"ascii"`: also after
+    compatibility folding (`ﬁ` equals `fi`, `ｆ` equals `f`) and with every
+    code point above U+007F dropped, so `søren` equals `sren` and two strings
+    in a non-Latin script equal each other. The keys follow the running Python's
     `unicodedata.unidata_version`."""
     decimals: Decimals = "exact"
     """`"value"`: `1.50` equals `1.5`; the scale is ignored."""
@@ -184,9 +186,11 @@ class Lenses:
     bound: Within | None = field(default=None, compare=False)
     """With `floats="plan"`, the plan's bound as a tolerance, where the
     report knows it (`Report.lenses`): printed beside `floats=plan`,
-    and used by `equal`. Equality of observations ignores it. Without it,
-    `equal` compares doubles under `"plan"` exactly, one zero and one NaN
-    (`reads_members`, D48)."""
+    and used by `equal`. It is the plan's bound, not part of the level:
+    equality of observations ignores it, and a lens with a bound and one
+    without are one level. Without it, `equal` compares doubles under `"plan"`
+    exactly, one zero and one NaN (`reads_members`, D48), which is stricter
+    than the level."""
 
     def __post_init__(self) -> None:
         for name, allowed in _COMPONENTS:
@@ -205,7 +209,10 @@ class Lenses:
 
     def refines(self, other: Lenses) -> bool:
         """`self` observes everything `other` observes, on every component:
-        equality up to `self` implies equality up to `other`."""
+        equality up to `self` implies equality up to `other`. Under
+        `floats="plan"` it compares levels of one plan and `bound` plays no
+        part, so its law holds for lenses of one plan. Compare two plans'
+        bounds with `a.bound.refines(b.bound)`."""
         return not self.coarser_than(other)
 
     def coarser_than(self, other: Lenses) -> list[str]:
@@ -236,8 +243,9 @@ class Lenses:
         """Whether this observation reads the members of a class of doubles
         (D31, D48): exact doubles and exact zeros, so `-0.0` differs from
         `0.0`. `floats="plan"` and a tolerance read one zero and one NaN, as
-        `zeros="canon"` does. Every NaN equals every other under each
-        observation. `equal` and the rerun's class picks read this predicate;
+        `zeros="canon"` does. `equal` takes every NaN as equal to every other
+        under each observation, `zeros="exact"` too. `equal` and the rerun's
+        class picks read this predicate;
         the refinement order (`coarser_than`), which D18's check and the
         engines' rerun rows use, still compares `zeros` as a component of its
         own, which is stricter than `equal` under `floats="plan"` or a
@@ -274,16 +282,19 @@ class Lenses:
         columns = [self._canon_column(c) for c in table.columns]
         out = pa.Table.from_arrays(columns, names=table.column_names)
         if self.rows == "multiset" and out.num_rows > 1 and out.num_columns:
-            # Doubles last, so that a tolerance mostly leaves pairs aligned.
-            keys = [
-                n for n, c in zip(out.column_names, out.columns, strict=True) if _sortable(c.type)
-            ]
-            keys.sort(key=lambda n: pa.types.is_floating(out.column(n).type))
-            if keys:
-                order = [(k, "ascending", "at_end") for k in keys]
-                out = out.take(
-                    pc.call_function("sort_indices", [out], pc.SortOptions(sort_keys=order))
+            if all(_sortable(c.type) for c in out.columns):
+                # Doubles last, so that a tolerance mostly leaves pairs aligned.
+                keys = sorted(
+                    out.column_names, key=lambda n: pa.types.is_floating(out.column(n).type)
                 )
+                order = [(k, "ascending", "at_end") for k in keys]
+                indices = pc.call_function("sort_indices", [out], pc.SortOptions(sort_keys=order))
+            else:
+                # A nested column has no Arrow order: sort by the values.
+                cols = [c.to_pylist() for c in out.columns]
+                keys = [tuple(_order_key(v) for v in row) for row in zip(*cols, strict=True)]
+                indices = sorted(range(out.num_rows), key=keys.__getitem__)
+            out = out.take(indices)
         return out
 
     def _canon_column(self, c: pa.ChunkedArray) -> pa.ChunkedArray:
@@ -295,20 +306,40 @@ class Lenses:
         ):
             unit = {"us": "microsecond", "ms": "millisecond", "s": "second"}[self.timestamps]
             return pc.call_function("floor_temporal", [c], pc.RoundTemporalOptions(unit=unit))
-        if pa.types.is_list(t) and self.elements == "multiset":
-            return pa.chunked_array(
-                [[None if v is None else sorted(v, key=_order_key) for v in c.to_pylist()]],
-                type=t,
-            )
-        if (pa.types.is_string(t) or pa.types.is_large_string(t)) and self.strings != "exact":
+        if _is_nested(t) and (self.elements == "multiset" or self.strings != "exact"):
+            return pa.chunked_array([[self._canon_value(v, t) for v in c.to_pylist()]], type=t)
+        if _is(t, "string", "large_string", "string_view") and self.strings != "exact":
             return pa.chunked_array(
                 [[None if v is None else string_key(self.strings, v) for v in c.to_pylist()]],
                 type=t,
             )
         return c
 
+    def _canon_value(self, v: Any, t: pa.DataType, inside_list: bool = False) -> Any:
+        """A nested value's canonical form: its strings normalised, and each
+        list outside another list sorted when `elements="multiset"`."""
+        if v is None:
+            return None
+        if pa.types.is_dictionary(t):
+            return self._canon_value(v, t.value_type, inside_list)
+        if _is(t, "string", "large_string", "string_view"):
+            return v if self.strings == "exact" else string_key(self.strings, v)
+        if _is_list(t):
+            out = [self._canon_value(e, t.value_type, True) for e in v]
+            if self.elements == "multiset" and not inside_list:
+                out.sort(key=_order_key)
+            return out
+        if pa.types.is_struct(t):
+            return {
+                f.name: self._canon_value(v[f.name], f.type, inside_list)
+                for f in (t.field(i) for i in range(t.num_fields))
+            }
+        return v
+
     def equal(self, a: pa.Table, b: pa.Table) -> bool:
-        """Whether two results are equal up to this observation."""
+        """Whether two results are equal up to this observation. Under
+        `floats="plan"` without a `bound`, doubles compare exactly, which is
+        stricter than the level."""
         return self.difference(a, b) is None
 
     def difference(self, a: pa.Table, b: pa.Table) -> str | None:
@@ -318,21 +349,76 @@ class Lenses:
             return f"columns {a.column_names} and {b.column_names}"
         if a.num_rows != b.num_rows:
             return f"{a.num_rows} and {b.num_rows} rows"
+        for name in a.column_names:
+            ta, tb = a.schema.field(name).type, b.schema.field(name).type
+            if _kind(ta) != _kind(tb):
+                return f"column {name}: types {ta} and {tb}"
         if self.decimals == "exact":
             for name in a.column_names:
                 ta, tb = a.schema.field(name).type, b.schema.field(name).type
-                if pa.types.is_decimal(ta) and pa.types.is_decimal(tb) and ta.scale != tb.scale:
-                    return f"column {name}: scales {ta.scale} and {tb.scale}"
+                if _kind(ta, scales=True) != _kind(tb, scales=True):
+                    if pa.types.is_decimal(ta) and pa.types.is_decimal(tb):
+                        return f"column {name}: scales {ta.scale} and {tb.scale}"
+                    return f"column {name}: types {ta} and {tb} differ in a decimal's scale"
         # Decimals compare by value from here on (`Decimal("1.50") == Decimal("1.5")`).
         ca, cb = self.canonical(a), self.canonical(b)
+        found = None
         for name in ca.column_names:
             if self._arrow_equal(ca.column(name), cb.column(name)):
                 continue
             xs, ys = ca.column(name).to_pylist(), cb.column(name).to_pylist()
             for i, (x, y) in enumerate(zip(xs, ys, strict=True)):
                 if not self._same(x, y):
-                    return f"row {i} of column {name}: {x!r} and {y!r}"
-        return None
+                    found = f"row {i} of column {name}: {x!r} and {y!r}"
+                    break
+            if found:
+                break
+        if found and self.rows == "multiset" and self._tolerant and self._matches(ca, cb):
+            return None
+        return found
+
+    @property
+    def _tolerant(self) -> bool:
+        return isinstance(self.floats, Within) or (self.floats == "plan" and self.bound is not None)
+
+    def _matches(self, a: pa.Table, b: pa.Table) -> bool:
+        """Whether the rows of two tables pair up under the tolerance, in any
+        order. Sorting both and pairing row i with row i fails where a
+        perturbed double swaps two rows, so the rows are grouped by their
+        columns without doubles and matched inside each group (a bipartite
+        matching; a group over `_MATCH_LIMIT` rows is not searched)."""
+        exact = [i for i, c in enumerate(a.columns) if not _holds_floats(c.type)]
+        rows = [list(zip(*(c.to_pylist() for c in t.columns), strict=True)) for t in (a, b)]
+        groups: dict[tuple, tuple[list, list]] = {}
+        for side, rs in enumerate(rows):
+            for r in rs:
+                groups.setdefault(tuple(_order_key(r[i]) for i in exact), ([], []))[side].append(r)
+        for xs, ys in groups.values():
+            if len(xs) != len(ys) or len(xs) > _MATCH_LIMIT:
+                return False
+            if not self._pair(xs, ys):
+                return False
+        return True
+
+    def _pair(self, xs: list, ys: list) -> bool:
+        def same(x: tuple, y: tuple) -> bool:
+            return all(self._same(u, v) for u, v in zip(x, y, strict=True))
+
+        if all(same(x, y) for x, y in zip(xs, ys, strict=True)):
+            return True
+        edges = [[j for j, y in enumerate(ys) if same(x, y)] for x in xs]
+        owner: dict[int, int] = {}
+
+        def augment(i: int, seen: set[int]) -> bool:
+            for j in edges[i]:
+                if j not in seen:
+                    seen.add(j)
+                    if j not in owner or augment(owner[j], seen):
+                        owner[j] = i
+                        return True
+            return False
+
+        return all(augment(i, set()) for i in range(len(xs)))
 
     def _arrow_equal(self, x: pa.ChunkedArray, y: pa.ChunkedArray) -> bool:
         """Whether Arrow finds the two columns equal, where that implies
@@ -385,6 +471,55 @@ class Lenses:
         return str(self)
 
 
+#: The most rows of one group a tolerant multiset comparison matches.
+_MATCH_LIMIT = 500
+
+
+def _is(t: pa.DataType, *names: str) -> bool:
+    """Whether `t` passes one of these `pa.types` tests. A name an older
+    pyarrow lacks passes nothing."""
+    return any(getattr(pa.types, f"is_{n}", lambda _: False)(t) for n in names)
+
+
+def _kind(t: pa.DataType, scales: bool = False) -> Any:
+    """What a column's values are, up to the widths Arrow gives them: `1` of a
+    `bool` and of an `int64` are Python-equal and different values. Integers
+    of any width are one kind, as are doubles, the layouts of strings, of
+    binaries and of lists, and a dictionary and its values; decimals (with their
+    scale when `scales`), temporal types and the
+    rest keep their type."""
+    if pa.types.is_dictionary(t):
+        return _kind(t.value_type, scales)
+    if pa.types.is_integer(t):
+        return "integer"
+    if pa.types.is_floating(t):
+        return "floating"
+    if _is(t, "string", "large_string", "string_view"):
+        return "string"
+    if _is(t, "binary", "large_binary", "binary_view"):
+        return "binary"
+    if _is_list(t):
+        return ("list", _kind(t.value_type, scales))
+    if pa.types.is_struct(t):
+        return (
+            "struct",
+            tuple((t.field(i).name, _kind(t.field(i).type, scales)) for i in range(t.num_fields)),
+        )
+    if pa.types.is_decimal(t):
+        return ("decimal", t.scale) if scales else "decimal"
+    if pa.types.is_timestamp(t):
+        return ("timestamp", t.tz is not None)
+    return str(t)
+
+
+def _is_list(t: pa.DataType) -> bool:
+    return _is(t, "list", "large_list", "fixed_size_list", "list_view", "large_list_view")
+
+
+def _is_nested(t: pa.DataType) -> bool:
+    return _is_list(t) or pa.types.is_struct(t)
+
+
 def _holds_floats(t: pa.DataType) -> bool:
     """Whether a value of type `t` may hold a double, nested ones included."""
     if pa.types.is_floating(t):
@@ -404,11 +539,15 @@ def _bound_text(w: Within) -> str:
 
 
 def _order_key(v: Any) -> tuple:
-    """A total order on list elements: NULLs last, NaN after numbers."""
+    """A total order on values of one type, nested ones included: NULLs last, NaN after numbers."""
     if v is None:
         return (2, 0)
     if isinstance(v, float) and math.isnan(v):
         return (1, 0)
+    if isinstance(v, list):
+        return (0, tuple(_order_key(e) for e in v))
+    if isinstance(v, dict):
+        return (0, tuple(_order_key(e) for e in v.values()))
     return (0, v)
 
 

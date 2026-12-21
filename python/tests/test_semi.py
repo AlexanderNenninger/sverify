@@ -171,3 +171,52 @@ def test_status_says_the_view_is_maintained():
     customers.apply(Changes(inserts=table(CUSTOMERS, [("b", 1)])))
     out = node.refresh()
     assert "recomputed" not in out[node.name].summary()
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        lambda j: j.select("b", "a"),
+        lambda j: j.select("b"),
+        lambda j: j.select(x="b", y="a"),
+    ],
+    ids=["reordered", "fewer", "renamed"],
+)
+def test_the_joins_own_columns_by_name(shape):
+    """#4299: a semi join whose output reorders, drops or renames the left
+    columns keeps each value under its own name."""
+    import sverify as sv
+    from sverify.incremental import Pipeline
+
+    con = sv.connect()
+    con.put("l", pa.table({"a": pa.array([1, 3], pa.int64()), "b": pa.array([2, 4], pa.int64())}))
+    con.put("r", pa.table({"k": pa.array([3], pa.int64())}))
+    pipe = Pipeline(con)
+    left, right = con.table("l"), con.table("r")
+    v = pipe.view("v", shape(left.semi_join(right, left.a == right.k)))
+    assert v.semi is not None
+    pipe.apply({"r": Changes(inserts=[(1,)]), "l": Changes(inserts=[(5, 6)])})
+    pipe.apply({"r": Changes(deletes=[(3,)])})
+    want = shape(left.semi_join(right, left.a == right.k)).to_pyarrow().to_pylist()
+    assert v.rows() == sorted(tuple(r.values()) for r in want)
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_side_with_an_unread_struct_column_changes(engine):
+    """A struct column the view never reads is left out of the side's deltas
+    (`narrowed`); the delta tables are named by that narrowed side, so a change
+    to it applies (#4322)."""
+    meta = pa.struct([("x", pa.int64())])
+    schema = pa.schema([*CUSTOMERS, ("meta", meta)])
+
+    def cust(rows):
+        return table(schema, [(c, t, {"x": 1}) for c, t in rows])
+
+    orders = StaticSource(table(ORDERS, [(1, "a", 5), (2, "b", 7)]), name="orders")
+    customers = StaticSource(cust([("a", 1)]), name="customers")
+    node = orders.pipe(lambda o, customers: gold_orders(o, customers), customers=customers)
+    node.refresh(engine=engine)
+    assert view(node).semi is not None
+    customers.apply(Changes(inserts=cust([("b", 2)]), deletes=cust([("a", 1)])))
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, orders, customers)

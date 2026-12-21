@@ -672,7 +672,7 @@ Decimals run on Spark at the portable profile's types, which are Spark's own up 
 or product whose type would pass 38 digits at a scale above 6 is refused.
 
 Spark's own cast from a double to a decimal reads the double's shortest
-text: `CAST(0.145 AS DECIMAL(10,2))` is 0.15 there and 0.14 in the
+text: `CAST(1.005D AS DECIMAL(10,2))` is 1.01 there and 1.00 in the
 portable semantics. The writer therefore writes a double to a decimal as
 `round(x · 10ˢ)` in doubles, through `BIGINT` (`decimal_cast`), and refuses
 a target past 18 digits. This cast has no entry in the generated lowering
@@ -683,9 +683,9 @@ decimal quotient first rounds at a scale of its own.
 A run on Spark reads the session's settings (`sverify._engine_settings`).
 Two groups of settings refuse runs:
 
-- ANSI mode, `timestampType`, the session time zone, `caseSensitive` and
-  `escapedStringLiterals` refuse every run when they differ from
-  `SPARK_CONF`.
+- ANSI mode, `timestampType`, the session time zone, `caseSensitive`,
+  `escapedStringLiterals` and `variable.substitute` refuse every run when
+  they differ from `SPARK_CONF`.
 - `legacy.statisticalAggregate`, `decimalOperations.allowPrecisionLoss` and
   `legacy.percentileDiscCalculation` refuse the plans whose options they
   change.
@@ -1151,8 +1151,9 @@ The SQL matches Lean where Spark differs:
   identifier is quoted with backticks.
 
 Spark refuses `rows="sequence"`, as Snowflake does, since its tables have no
-row order. It also refuses `POWER` of doubles, which is Java's `Math.pow`
-(within 1 ulp of C's).
+row order. It also refuses `POWER` of doubles, which is Java's `StrictMath.pow`:
+its rounding is not the model's `pow`, and `power(±1, ±∞)` is NaN there, where
+C's gives 1.
 
 String columns must use the default `UTF8_BINARY` collation (code point
 order).
