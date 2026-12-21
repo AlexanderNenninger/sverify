@@ -34,7 +34,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import pyarrow as pa
 
@@ -273,10 +273,35 @@ def _row_reason(labels: Sequence[str]) -> str:
     return "breaks " + ", ".join(labels)
 
 
-def split_rows(con: Any, rows: pa.Table, row_conds: Sequence[Any]) -> _Split:
-    """The consolidated weighted table `rows` split by the row conditions."""
+class RowCheck(Protocol):
+    """The checker's plans of a table's row preconditions, run on plain rows
+    (ruling 482, amendment P): they decide a split that `row_failures`
+    proposes."""
+
+    def clean(self, rows: pa.Table) -> bool:
+        """Whether every plan is TRUE on every row of `rows`."""
+        ...
+
+    def certify(self, kept: pa.Table, aside: pa.Table, conditions: list[list[str]]) -> None:
+        """Raise unless the plans pass on `kept` and every row of `aside`
+        breaks a precondition, as many as `conditions` says for each."""
+        ...
+
+
+def split_rows(
+    con: Any, rows: pa.Table, row_conds: Sequence[Any], check: RowCheck | None = None
+) -> _Split:
+    """The consolidated weighted table `rows` split by the row conditions.
+
+    With `check`, the checker's plans decide (ruling 482, amendment P, U5 to
+    U7): rows they pass in full are kept without a proposal; else
+    `row_failures` proposes the split and `check` certifies it."""
+    if check is not None and check.clean(rows_of(rows)):
+        return _Split(rows, rows.slice(0, 0), [], [])
     fails = row_failures(con, rows_of(rows), row_conds)
     if not fails:
+        if check is not None:
+            check.certify(rows_of(rows), rows_of(rows).slice(0, 0), [])
         return _Split(rows, rows.slice(0, 0), [], [])
     failing = _call("unique", pa.concat_arrays([hit for _, hit in fails]))
     failing = failing.take(_call("sort_indices", failing))
@@ -287,12 +312,15 @@ def split_rows(con: Any, rows: pa.Table, row_conds: Sequence[Any]) -> _Split:
         [label for (label, _), b in zip(fails, row, strict=True) if b]
         for row in zip(*breaks, strict=True)
     ]
-    return _Split(
+    out = _Split(
         rows.filter(_call("invert", mask)),
         rows.filter(mask),
         bad_fails,
         [_row_reason(f) for f in bad_fails],
     )
+    if check is not None:
+        check.certify(rows_of(out.ok), rows_of(out.bad), bad_fails)
+    return out
 
 
 # -- what a split changes --------------------------------------------------------
@@ -358,12 +386,13 @@ def split_snapshot(
     old: Quarantined | None = None,
     at: datetime | None = None,
     runtime: Runtime,
+    check: RowCheck | None = None,
 ) -> tuple[pa.Table, Quarantined]:
     """`kept(S)` of the plain table `rows`, and `Q(S)`; rows set aside
     before (`old`) keep when and at which version they were."""
     at = at or datetime.now(UTC)
     pool = runtime.consolidated(weighted(rows, 1))
-    first = split_rows(con, pool, row_conds)
+    first = split_rows(con, pool, row_conds, check)
     second = apply_keys(first.ok, keys, runtime=runtime)
     q = Quarantined(rows.schema)
     for k, e in _entries(first, version, at, old) + _entries(second, version, at, old):
@@ -382,6 +411,7 @@ def split_batch(
     *,
     at: datetime | None = None,
     runtime: Runtime,
+    check: RowCheck | None = None,
 ) -> Moves:
     """Split a source-level batch (`change`, a weighted table, relative to
     `kept ⊎ quarantined`) into the base table's change and the new rows set
@@ -417,7 +447,7 @@ def split_batch(
         deletes = deletes.set_column(
             deletes.num_columns - 1, WEIGHT, pa.array(rest, pa.int64())
         ).filter(_call("not_equal", pa.array(rest, pa.int64()), 0))
-    first = split_rows(con, inserts, row_conds)
+    first = split_rows(con, inserts, row_conds, check)
     if keys:
         key_labels = {k._label for k in keys}
         key_only = [k for k, e in q.entries.items() if set(e.conditions) <= key_labels]

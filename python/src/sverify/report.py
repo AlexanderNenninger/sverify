@@ -4027,40 +4027,23 @@ def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
     return list(result.to_pylist()[0].values())
 
 
-def table_broken(
+def table_holds(
     con: Connection, contract: Mapping[str, Any], table: str, engine: str
-) -> dict[int, tuple[int, str | None]]:
-    """By `requires` index, the rows of `table` on which the precondition at
-    that index, as the checker read it, is not TRUE, and the error that
-    stopped the check, if one did: one run of the table's plan
-    (`table_check`; ruling 482, amendment K, M4).
-
-    Where the table's plan raises, each `requires` plan of the table runs
-    alone, only to name the precondition whose plan raises (M5); where none
-    does, every precondition carries the table plan's error.
+) -> dict[int, pa.ChunkedArray]:
+    """By `requires` index, for each row of `table` in the result's order,
+    whether the precondition at that index, as the checker read it, is TRUE
+    there: one run of the table's plan (`table_check`; ruling 482, amendment
+    K, M4), each index's columns all TRUE (amendment L, N3).
 
     Raises:
-        SverifyError: The engine's writer refuses a plan.
+        SverifyError: The engine's writer refuses the plan.
         PreconditionError: The checker's answer is not a check of `table`'s
             preconditions (`table_check`), or the plan's result does not have
             one column per index.
+        Exception: The plan raised on the data, as the engine raised it.
     """
     plan, indices = table_check(contract, table)
-    try:
-        result = run_plan(con, written_plan(json.dumps(plan)), engine)
-    except SverifyError:
-        raise
-    except Exception as e:
-        out: dict[int, tuple[int, str | None]] = {}
-        for i in dict.fromkeys(indices):
-            try:
-                run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
-            except SverifyError:
-                raise
-            except Exception as alone:
-                out[i] = (0, str(alone) or type(alone).__name__)
-        error = f"the check plan of {table} raised: {str(e) or type(e).__name__}"
-        return {i: out.get(i, (0, error)) for i in indices}
+    result = run_plan(con, written_plan(json.dumps(plan)), engine)
     if result.num_columns != len(indices):
         raise PreconditionError(
             f"the check of {table}'s preconditions gave {result.num_columns} column(s), not "
@@ -4073,9 +4056,43 @@ def table_broken(
         true = (
             pc.fill_null(column, False)  # pyrefly: ignore[missing-attribute]
             if pa.types.is_boolean(column.type)
-            else pa.repeat(False, len(column))  # pyrefly: ignore[missing-attribute]
+            else pa.chunked_array([pa.repeat(False, len(column))])  # pyrefly: ignore[missing-attribute]
         )
         holds[i] = true if i not in holds else pc.and_(holds[i], true)  # pyrefly: ignore[missing-attribute]
+    return holds
+
+
+def table_broken(
+    con: Connection, contract: Mapping[str, Any], table: str, engine: str
+) -> dict[int, tuple[int, str | None]]:
+    """By `requires` index, the rows of `table` on which the precondition at
+    that index, as the checker read it, is not TRUE, and the error that
+    stopped the check, if one did (`table_holds`).
+
+    Where the table's plan raises, each `requires` plan of the table runs
+    alone, only to name the precondition whose plan raises (M5); where none
+    does, every precondition carries the table plan's error.
+
+    Raises:
+        SverifyError: The engine's writer refuses a plan, or the checker's
+            answer is no answer (`table_holds`).
+    """
+    try:
+        holds = table_holds(con, contract, table, engine)
+    except SverifyError:
+        raise
+    except Exception as e:
+        _, indices = table_check(contract, table)
+        out: dict[int, tuple[int, str | None]] = {}
+        for i in dict.fromkeys(indices):
+            try:
+                run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
+            except SverifyError:
+                raise
+            except Exception as alone:
+                out[i] = (0, str(alone) or type(alone).__name__)
+        error = f"the check plan of {table} raised: {str(e) or type(e).__name__}"
+        return {i: out.get(i, (0, error)) for i in indices}
     return {i: (_not_true(h), None) for i, h in holds.items()}
 
 

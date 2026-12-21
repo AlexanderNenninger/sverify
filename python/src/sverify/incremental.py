@@ -67,6 +67,7 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
+import pyarrow.compute as pc
 import sqlglot as sg
 
 from sverify import (
@@ -141,6 +142,8 @@ from sverify.engine import (  # noqa: F401  (NotIncrementalError, delta_plans: r
     _run_plan,
     arrow_rows,
     checker_failed,
+    connect,
+    connection_of,
     delta_plans,
     plan_json,
     put_table,
@@ -158,7 +161,9 @@ from sverify.report import (
     PostconditionError,
     Report,
     _assumption,
+    _not_true,
     refuse_schema,
+    table_holds,
     violating_rows,
     violations,
 )
@@ -1232,7 +1237,11 @@ class IncrementalView:
         483, A7, C4)."""
         """How `checked` was established on the first state."""
         self.pipeline = pipeline or Pipeline(con, engine)
-        self.pipeline._check_new_requires(self.requires, contract.policies if contract else None)
+        self.pipeline._check_new_requires(
+            self.requires,
+            contract.policies if contract else None,
+            _requests_of(contract.provenance if contract else None, set(self.requires)),
+        )
         found = _retention.plan(query, self.requires)
         self.retention: _retention.Retention | None = None if isinstance(found, str) else found
         """How the view drops its final time buckets (`sverify._retention`),
@@ -2307,6 +2316,118 @@ def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
     put_table(con, t + _DELTA, change.rename_columns(schema.names).cast(schema))
 
 
+def _requests_of(
+    prov: Provenance | None, tables: Collection[str]
+) -> dict[str, list[tuple[str, dict]]]:
+    """By base table in `tables`, the checked requests in `prov` and the
+    provenances upstream of it that state row preconditions on the table,
+    each with the name its plans read the table by: a placeholder where the
+    request reads one (`Provenance.inputs`), else the table's own (ruling
+    482, amendment P, U1 and U2)."""
+    out: dict[str, list[tuple[str, dict]]] = {}
+
+    def walk(p: Provenance) -> None:
+        request = p.report._checked_request()
+        for entry in (request or {}).get("input_checks") or ():
+            name = entry["table"]
+            if request is not None and (t := p.inputs.get(name, name)) in tables:
+                out.setdefault(t, []).append((name, request))
+        for u in p.upstream:
+            walk(u)
+
+    if prov is not None:
+        walk(prov)
+    return out
+
+
+def _stated(request: dict | None, name: str) -> set[str]:
+    """The preconditions `request` states on the table it reads as `name`,
+    as `name: label`: its `requires` plans and the text facts it declares."""
+    labels = (request or {}).get("labels") or {}
+    text = (labels.get("text") or {}).get(name) or ()
+    return {*(labels.get("requires") or ()), *(f"{name}: {x}" for x in text)}
+
+
+@dataclass
+class _RowCheck:
+    """The checked requests on base table `t` as `_quarantine.RowCheck`: a
+    split `row_failures` proposes is certified by their plans, and refused
+    where they disagree (ruling 482, amendment P, U5 to U7)."""
+
+    pipeline: Pipeline
+    t: str
+
+    def _refuse(self, why: str) -> PreconditionError:
+        return PreconditionError(
+            f"the split of {self.t}'s rows is no answer: {why}: refused before the run",
+            source=self.t,
+        )
+
+    def _holds(self, name: str, request: dict, rows: pa.Table) -> dict[int, pa.ChunkedArray]:
+        with self.pipeline._bound(self.t, name, rows) as table:
+            con = connection_of(table)
+            assert con is not None
+            try:
+                return table_holds(con, request, name, self.pipeline.engine or con.engine)
+            except SverifyError:
+                raise
+            except Exception as e:  # noqa: BLE001 - the engine's own error, named
+                raise self._refuse(f"the check plan of {name} raised: {e}") from e
+
+    def clean(self, rows: pa.Table) -> bool:
+        if not rows.num_rows:
+            return True
+        return all(
+            not _not_true(h)
+            for name, request in self.pipeline.checks[self.t]
+            for h in self._holds(name, request, rows).values()
+        )
+
+    def certify(self, kept: pa.Table, aside: pa.Table, conditions: list[list[str]]) -> None:
+        requests = self.pipeline.checks[self.t]
+        # The rows kept meet every request's preconditions (U5 (1)).
+        for name, request in requests:
+            for i, h in self._holds(name, request, kept).items():
+                if n := _not_true(h):
+                    raise self._refuse(f"{n} kept row(s) break {_label_at(request, name, i)}")
+        # Each row set aside, in the group of a request it is said to break,
+        # breaks one of that request's preconditions (U5 (2)), as many rows
+        # each as the proposal says (U7).
+        groups: dict[int, list[int]] = {}
+        for j, labels in enumerate(conditions):
+            stated = [
+                k
+                for k, (name, request) in enumerate(requests)
+                if any(f"{name}: {x}" in _stated(request, name) for x in labels)
+            ]
+            if not stated:
+                raise self._refuse(
+                    f"a row is set aside for {', '.join(labels)}, a precondition "
+                    "no checked request states"
+                )
+            groups.setdefault(stated[0], []).append(j)
+        for k, rows in groups.items():
+            name, request = requests[k]
+            holds = self._holds(name, request, aside.take(rows))
+            meets = None
+            for h in holds.values():
+                meets = h if meets is None else pc.and_(meets, h)  # pyrefly: ignore[missing-attribute]
+            if meets is not None and len(meets) - _not_true(meets):
+                raise self._refuse(f"a row set aside meets every precondition of {name}")
+            for i, h in holds.items():
+                x = _label_at(request, name, i)
+                said = sum(x in conditions[j] for j in rows)
+                if said != (n := _not_true(h)):
+                    raise self._refuse(
+                        f"{said} row(s) are set aside for {x}, and its check finds {n}"
+                    )
+
+
+def _label_at(request: dict, name: str, i: int) -> str:
+    """The label of `request`'s `requires` plan `i`, on the table it reads as `name`."""
+    return request["labels"]["requires"][i].removeprefix(f"{name}: ")
+
+
 class Pipeline:
     """Views that read each other, maintained together.
 
@@ -2342,6 +2463,13 @@ class Pipeline:
         self._views: list[IncrementalView] = []
         self.requires: dict[str, list[Condition]] = {}
         """Preconditions on base tables, of every contracted view."""
+        self.checks: dict[str, list[tuple[str, dict]]] = {}
+        """By base table, the checked requests that state its row
+        preconditions, each with the name its plans read the table by
+        (`_requests_of`; ruling 482, amendment P, U1 and U2)."""
+        self._overlay: Connection | None = None
+        """The connection a check binds a table's rows in under a request's
+        name for it (`_bound`), made on first need."""
         self._context_at: datetime | None = None
         """The instant the context is bound to for this refresh (D80)."""
         self.preconditions: list[Discharged] = []
@@ -2647,7 +2775,14 @@ class Pipeline:
         rows = _as_arrow(self.con.get(t))
         version = self.versions.get(t, 0)
         kept, q = _quarantine.split_snapshot(
-            self.con, rows, row_conds, keys, version, old=self.seed.get(t), runtime=self.runtime
+            self.con,
+            rows,
+            row_conds,
+            keys,
+            version,
+            old=self.seed.get(t),
+            runtime=self.runtime,
+            check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
         put_table(self.con, t, kept)
@@ -2669,21 +2804,28 @@ class Pipeline:
         self,
         requires: Mapping[str, Sequence[Condition]],
         policies: Mapping[str, Mapping[str, set[Policy | None]]] | None = None,
+        requests: Mapping[str, Sequence[tuple[str, dict]]] | None = None,
     ) -> None:
         """Establish a new view's preconditions on the full base tables, once:
-        from metadata where possible, else on the data. Where a policy sets
-        rows aside, the base table becomes the kept rows first (#184); a
-        condition that holds the batch raises `Held`."""
+        from metadata where possible, else on the data, by the plans of its
+        checked `requests` (`_requests_of`). Where a policy sets rows aside,
+        the base table becomes the kept rows first (#184); a condition that
+        holds the batch raises `Held`. The requests stay registered only if
+        the check passes."""
         for t, conds in requires.items():
             for c in conds:
                 stated = (policies or {}).get(t, {}).get(label(c), {None})
                 p = _quarantine.resolve(stated, self.on_violation.get(t))
                 have = self.policies.setdefault(t, {})
                 have[label(c)] = _quarantine.strictest([p, have.get(label(c), p)])
+        before = {t: list(rs) for t, rs in self.checks.items()}
+        for t, rs in (requests or {}).items():
+            self.checks.setdefault(t, []).extend(rs)
         try:
             self._check_requires(requires)
-        except PreconditionError as e:
-            if (held := self._held(e)) is not None:
+        except BaseException as e:
+            self.checks = before
+            if isinstance(e, PreconditionError) and (held := self._held(e)) is not None:
                 raise held from e
             raise
 
@@ -2730,10 +2872,78 @@ class Pipeline:
                 elif isinstance(c, ArrivesWithin):
                     self.preconditions.append(self._first_arrivals(t, table, c))
             rowwise = [c for c in new if not isinstance(c, Unique | ArrivesWithin)]
-            self.preconditions += discharge(
-                table, t, rowwise, self.engine, table_facts(table), f"row(s) of {t}"
+            self.preconditions += self._discharge(
+                t, None, rowwise, table_facts(table), f"row(s) of {t}"
             )
             self.requires.setdefault(t, []).extend(new)
+
+    @contextmanager
+    def _bound(self, t: str, name: str, rows: pa.Table | None = None) -> Iterator[ir.Table]:
+        """Table `t`, or the plain `rows` of it, bound where a checked plan
+        reads it as `name`: the pipeline's connection where that is `t` as
+        it is, else an overlay holding the rows under `name` alone. The plan
+        is the checker's; only the catalog it runs on is chosen (ruling 482,
+        amendment P, U1)."""
+        if rows is None and name == t:
+            yield self.con.table(t)
+            return
+        if self._overlay is None:
+            self._overlay = connect(self.con.engine)
+        self._overlay.put(name, self.con.get(t) if rows is None else rows)
+        try:
+            yield self._overlay.table(name)
+        finally:
+            self._overlay.drop(name)
+
+    def _by_request(
+        self, t: str, conds: Sequence[Condition]
+    ) -> list[tuple[str, dict | None, list[Condition]]]:
+        """`conds` on `t`, grouped by each checked request that states them,
+        with the name it reads `t` by: a condition two requests state is
+        checked by each (U2). The rest, a closed list (declared entries), go
+        with the first request, which refuses a row precondition it has no
+        plan for (`checked_counts`)."""
+        groups: list[tuple[str, dict | None, list[Condition]]] = []
+        covered: set[int] = set()
+        requests = self.checks.get(t, [])
+        for name, request in requests:
+            mine = [c for c in conds if f"{name}: {label(c)}" in _stated(request, name)]
+            covered |= {id(c) for c in mine}
+            if mine:
+                groups.append((name, request, mine))
+        if rest := [c for c in conds if id(c) not in covered]:
+            name, request = requests[0] if requests else (t, None)
+            groups.append((name, request, rest))
+        return groups
+
+    def _discharge(
+        self,
+        t: str,
+        rows: pa.Table | None,
+        conds: Sequence[Condition],
+        facts: Sequence[Fact] | None,
+        what: str,
+    ) -> list[Discharged]:
+        """`discharge` of `conds` on table `t`, or on its plain `rows`, by the
+        plans of the checked requests that state them (`_by_request`), each
+        reading the rows under its own name for `t`."""
+        found: list[Discharged] = []
+        done: set[int] = set()
+        for name, request, mine in self._by_request(t, conds):
+            again = {label(c) for c in mine if id(c) in done}
+            done |= {id(c) for c in mine}
+            with self._bound(t, name, rows) as table:
+                found += [
+                    d
+                    for d in discharge(table, t, mine, self.engine, facts, what, contract=request)
+                    if d.condition not in again
+                ]
+        return found
+
+    def _row_check(self, t: str) -> _RowCheck | None:
+        """The checked plans of `t`'s row preconditions, which decide a
+        quarantine split (ruling 482, amendment P, U5)."""
+        return _RowCheck(self, t) if self.checks.get(t) else None
 
     def _first_arrivals(self, t: str, table: ir.Table, c: ArrivesWithin) -> Discharged:
         """`arrives_within` on the full table: no NULL times; the largest is
@@ -2872,19 +3082,9 @@ class Pipeline:
                 if t in v.tables:
                     _refuse_schema(v.plan, {t: inserts}, t)
             if rowwise and inserts.num_rows:
-                name = t + "$inserts"
-                put_table(self.con, name, inserts)
-                try:
-                    found += discharge(
-                        self.con.table(name),
-                        t,
-                        rowwise,
-                        self.engine,
-                        facts.get(t),
-                        f"inserted row(s) of {t}",
-                    )
-                finally:
-                    self.con.drop(name)
+                found += self._discharge(
+                    t, inserts, rowwise, facts.get(t), f"inserted row(s) of {t}"
+                )
             for c in conds:
                 if isinstance(c, TableCondition):
                     found += filter(
@@ -3230,6 +3430,7 @@ class Pipeline:
             keys,
             version,
             runtime=self.runtime,
+            check=self._row_check(t),
         )
         self._judge(t, moves.set_aside)
         return moves
