@@ -1029,7 +1029,10 @@ class StageRefresh:
     full result (later batches: `report.postconditions`)."""
     route: Route | None = None
     """With `refresh(route=...)`: how the node's proof reached the engine,
-    with its class; None without a route or a contract."""
+    with its class; None without a route or a contract. Where nodes are
+    fused into the node's plan, the class is the worst over their proofs,
+    each step against the values it reads: no bound on the result against
+    the portable value of the whole pipeline."""
     transform: str | None = None
     """For a stored node, the transform that made it, where its name differs
     from the node's (the sink's): the entry is headed `daily_revenue →
@@ -1800,7 +1803,11 @@ def _routes(
 
     The stage's route is its own report's; where a fused report runs
     unverified, the stage runs by `"unverified"` with that report's reason.
-    Its rerun evidence is "proved" only where every report's is."""
+    Its class is the worst over the chain's reports, and its evidence and
+    rerun evidence are "proved" only where every report's is (amendment B).
+    The record speaks of each step: each equals what the portable semantics
+    allows on the values it reads, up to the lenses. It is no bound on the
+    stage's result against the portable value of the whole pipeline."""
     out: dict[int, Route] = {}
     with _engine_settings.read_once():
         for n in order:
@@ -1830,6 +1837,7 @@ def _stage_route(
     # stage's proof reads it as one fixed table (ruling 492 B3).
     exact = None if needed is None else Lenses(rows=needed.rows)
     tested = False
+    fused: list[tuple[str, Route]] = []
     for prov in chain[1:]:
         name = f"{prov.transform.name} (fused into {stage})"
         r = _route(prov, name, engine, route, None, unverified)
@@ -1837,10 +1845,76 @@ def _stage_route(
             tested = _reproduced(prov, name, engine, exact) != "proved" or tested
         if r.taken == "unverified" and own.taken != "unverified":
             own = replace(r, why=f"{name}: {r.why}")
+        fused.append((name, r))
     # The stage's rerun evidence is "proved" only where its whole chain's is (B6).
     if tested and own.rerun_evidence == "proved":
         own = replace(own, rerun_evidence="tested")
-    return own
+    return own if own.cls is None else _with_chain(own, fused)
+
+
+def _with_chain(own: Route, fused: Sequence[tuple[str, Route]]) -> Route:
+    """The stage's route `own` with its fused reports' routes (ruling 492
+    amendment B): the worst class over the chain, its evidence and
+    `bound_proved` where every report's holds, its shims, facts and
+    warnings each once. Where a fused report is observed, the coarsest
+    lenses over the chain and no bound: a fused report's bound is its own
+    plan's, and the steps after it read that value (D3)."""
+    from sverify.routes import CLASSES
+
+    routes = [own, *(r for _, r in fused if r.cls is not None)]
+    notes = [w for r in routes for w in r.warnings]
+    for name, r in fused:
+        if r.taken is not None and r.taken != own.taken:
+            notes.append(f"{name} takes the route {r.taken}")
+        if r.cls == "observed":
+            notes.append(
+                f"{name} is within its own plan's bound of the portable value; "
+                "the steps after it read that value"
+            )
+    shims = dict(zip(own.shims, own.shim_texts, strict=False))
+    for r in routes[1:]:
+        for shim, text in zip(r.shims, r.shim_texts, strict=False):
+            shims.setdefault(shim, text)
+    proved = [r.bound_proved for r in routes if r.bound_proved is not None]
+    out = replace(
+        own,
+        cls=max((r.cls for r in routes if r.cls), key=CLASSES.index),
+        evidence="tested" if any(r.evidence == "tested" for r in routes) else own.evidence,
+        bound_proved=all(proved) if proved else None,
+        shims=tuple(shims),
+        shim_texts=tuple(shims.values()),
+        engine_facts=tuple(dict.fromkeys(f for r in routes for f in r.engine_facts)),
+        warnings=tuple(dict.fromkeys(notes)),
+    )
+    observed = [r.lenses for r in routes if r.cls == "observed" and r.lenses is not None]
+    if any(r.cls == "observed" for _, r in fused) and observed:
+        lenses = observed[0]
+        for other in observed[1:]:
+            lenses = _coarsest(lenses, other)
+        out = replace(out, lenses=replace(lenses, bound=None))
+    return out
+
+
+def _coarsest(a: Lenses, b: Lenses) -> Lenses:
+    """The coarsest of two lenses, component by component: what either
+    ignores. Doubles: the coarser tolerance where one refines the other,
+    else the plan's bound."""
+    from sverify.observation import _COMPONENTS, Within
+
+    fields: dict[str, Any] = {}
+    for name, levels in _COMPONENTS:
+        x, y = getattr(a, name), getattr(b, name)
+        if name != "floats":
+            fields[name] = max(x, y, key=levels.index)
+        elif x == y or y == "exact":
+            fields[name] = x
+        elif x == "exact":
+            fields[name] = y
+        elif isinstance(x, Within) and isinstance(y, Within) and (x.refines(y) or y.refines(x)):
+            fields[name] = y if x.refines(y) else x
+        else:
+            fields[name] = "plan"
+    return Lenses(**fields)
 
 
 def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evidence:
