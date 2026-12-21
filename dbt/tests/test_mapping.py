@@ -614,10 +614,10 @@ def test_contract_order_follows_the_declared_columns() -> None:
             "model",
             "m",
             None,
-            dict.fromkeys(columns),
+            dict.fromkeys(columns),  # type: ignore[arg-type]
             contract=contract,
             materialized="table",
-        )  # type: ignore[arg-type]
+        )
 
     types = {"a": "INTEGER", "b": "INTEGER"}
     assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
