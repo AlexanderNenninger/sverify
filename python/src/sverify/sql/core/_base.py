@@ -4297,9 +4297,11 @@ def register(
 ) -> None:
     """Add an area's `mkCall` cases, writer cases and the kinds of its
     operations (`UN_KINDS`, `BIN_KINDS`); each operation has one kind."""
-    for table, kinds_ in ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds)):
+    tables = ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds))
+    for table, kinds_ in tables:  # all checked first: a refusal adds nothing
         if dup := table.keys() & kinds_.keys():
             raise ValueError(f"kinds registered twice: {sorted(dup)}")
+    for table, kinds_ in tables:
         table.update(kinds_)
     CALLS.append(call)
     EXPRS.append(expr)

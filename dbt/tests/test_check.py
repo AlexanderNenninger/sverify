@@ -7,10 +7,12 @@ import json
 from pathlib import Path
 
 import pytest
+import sqlglot as sg
 import sverify
 import yaml
 
 import sverify_dbt
+from sverify_dbt.check import _rewrite, _Unreadable
 from sverify_dbt.cli import main
 from sverify_dbt.mapping import _RUNS
 
@@ -366,6 +368,78 @@ def test_a_decimal_sum_notes_the_type_sverify_and_duckdb_differ_on(make_project)
         in n
         for n in sums.notes
     )
+
+
+def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) -> None:
+    """dbt creates a contracted table with the declared columns, in declaration order
+    (`b, a`), though the SELECT gives `a, b`: a schema test and a reader by position see
+    the table's order (#4526)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as a, null::int as b\n",
+            "models/n.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                config: {contract: {enforced: true}}
+                columns:
+                  - {name: b, data_type: integer}
+                  - {name: a, data_type: integer}
+        """,
+        }
+    )
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert list(result["m"].types) == ["b", "a"]
+
+
+def test_a_foreign_key_to_an_ephemeral_parent_is_listed_as_not_assumed(make_project) -> None:
+    """dbt inlines an ephemeral model, so a `relationships` test to it has no table to
+    refer to: the downstream model's report says the assumption is left out (#4530, Q47)."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/parent.sql": (
+                "{{ config(materialized='ephemeral') }}\n"
+                "select id from {{ source('raw', 'payments') }}\n"
+            ),
+            "models/child.sql": "select id from {{ source('raw', 'payments') }}\n",
+            "models/reader.sql": "select id from {{ ref('child') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: id
+                    data_tests:
+                      - relationships: {to: ref('parent'), field: id}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [not_null]}
+        """,
+        }
+    )
+    reader = sverify_dbt.check(root, counterexamples=0)["reader"]
+    assert any("is ephemeral" in n for n in reader.not_assumed)
+
+
+def test_a_column_named_in_another_case_is_the_models_column(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so the test is checked, not skipped as
+    naming no column (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [not_null]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    assert [(t.status, t.why) for t in res.tests] == [("proved", None)]
 
 
 def test_model_tests_are_inputs_downstream(make_project) -> None:
@@ -996,6 +1070,29 @@ def test_a_seed_loaded_as_a_sources_table_is_not_a_second_input(make_project) ->
     assert "no ref or source" in (res["reads_snapshot"].refused or "")
 
 
+def test_a_snapshot_without_a_catalog_is_not_read_by_its_yaml_columns(make_project) -> None:
+    """dbt adds its own columns to a snapshot, so one `id` in the YAML is not its table:
+    a `select *` of it is refused, naming `dbt docs generate` (#4527)."""
+    root = make_project(
+        {
+            "snapshots/snap.sql": (
+                "{% snapshot snap %}{{ config(target_schema='main', unique_key='id', "
+                "strategy='check', check_cols='all') }} select 1 as id {% endsnapshot %}\n"
+            ),
+            "models/n.sql": "select count(*) as n from {{ ref('snap') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: n
+                columns:
+                  - {name: n, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "is a snapshot" in (res["n"].refused or "")
+
+
 def test_a_quoted_column_is_read_unquoted(make_project) -> None:
     """dbt names a `quote: true` column `"org_cd"` in its tests; sverify-dbt
     reads it as DuckDB does, and the source's tests prove the model's (#3159,
@@ -1345,6 +1442,42 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def test_the_selector_leaves_out_a_fqn_an_unproved_test_shares(make_project) -> None:
+    """Two tests named `quality` of different models have one fqn: the
+    selector does not name it when only one is proved (#4519)."""
+    root = make_project(
+        {
+            "models/a.sql": "select 1 as id\n",
+            "models/b.sql": "select null::int as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: a
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+              - name: b
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert len(res.skippable) == 1
+    res.write_selectors(root / "selectors.yml")
+    assert _selected(root) <= {t.test for t in res.skippable}
+
+
+def test_a_fqn_selects_across_packages_as_dbt_does() -> None:
+    """dbt's `fqn` method also matches a value without the package, so
+    `p.quality` selects another package's `p.quality` test too (#4519)."""
+    from sverify_dbt.result import _fqn_selects
+
+    assert _fqn_selects("p.quality", ["p", "quality"])
+    assert _fqn_selects("p.quality", ["other", "p", "quality"])
+    assert _fqn_selects("p.q", ["other", "p", "q", "extra"])
+    assert not _fqn_selects("p.q", ["p", "quality"])
+
+
 def _selected(root: Path) -> set[str]:
     """The unique ids of the nodes `selector:sverify_proved` selects."""
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
@@ -1585,3 +1718,24 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert not res.skippable
     assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
     assert "    2 nodes, such as model.tiny." in str(res)
+
+
+def _rewritten(sql: str, inputs: dict[str, str]) -> str:
+    return _rewrite(sg.parse_one(sql, read="duckdb"), inputs, dialect="duckdb")
+
+
+def test_an_unqualified_read_is_no_qualified_input() -> None:
+    """A bare `t` reads the default schema's table, which no relation of the
+    model is: a unique suffix match must not bind it to `raw.t` (#4521)."""
+    inputs = {'"wh"."raw"."t"': "raw__t"}
+    with pytest.raises(_Unreadable, match="no ref or source"):
+        _rewritten('select b.id from "wh"."raw"."t" a cross join t b', inputs)
+
+
+def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
+    """DuckDB reads `t` as the CTE `T`; the input `t` must not replace it
+    (#4522)."""
+    sql = _rewritten(
+        'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
+    )
+    assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'

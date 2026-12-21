@@ -128,6 +128,10 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 # `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests, and
 # in `--wheel` mode an exported `SVERIFY_CHECKER` (the checker action sets it)
 # would replace the wheel's own checker: both are dropped.
+# Spark's JVM gets a 2 GB heap, as in CI's test jobs (`ci.yml`'s `PYSPARK_SUBMIT_ARGS`):
+# its default 1 GB ran out parsing the nested CASE SQL of an exact sum's limb state,
+# and failed the 12-21 nightly's three wheel tests with OutOfMemoryError (#4238).
+export PYSPARK_SUBMIT_ARGS="${PYSPARK_SUBMIT_ARGS:---driver-memory 2g pyspark-shell}"
 unset=(-u SVERIFY_SHARD)
 [ -z "$wheel" ] || unset+=(-u SVERIFY_CHECKER)
 env "${unset[@]}" uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \

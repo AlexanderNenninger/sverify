@@ -6,6 +6,7 @@ formats (#793)."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sverify._user_text import plain
@@ -17,50 +18,61 @@ if TYPE_CHECKING:
     from sverify.io._credentials import CredentialUse
 
 
-def line_of(c: Checked) -> int | None:
-    """The line of the transform's decorator (or `def`) in its file."""
-    code = getattr(getattr(c.transform, "fn", None), "__code__", None)
-    return getattr(code, "co_firstlineno", None)
+def line_of(transform: Any, file: Path) -> int | None:
+    """The line of the transform's decorator (or `def`) in `file`; None for a
+    transform defined in another file (a helper module, a SQL step), whose
+    line is not a place of this one."""
+    code = getattr(getattr(transform, "fn", None), "__code__", None)
+    if code is None or not _same_file(code.co_filename, file):
+        return None
+    return code.co_firstlineno
 
 
-def _finding(c: Checked, code: str, message: str, **extra: Any) -> dict[str, Any]:
+def _same_file(name: str, file: Path) -> bool:
+    try:
+        return Path(name).samefile(file)
+    except OSError:
+        return False
+
+
+def _finding(c: Checked, code: str, message: str, file: Path, **extra: Any) -> dict[str, Any]:
     return {
         "code": code,
         "level": _explain.level_of(code),
         "message": message,
         "item": c.name,
         "nodes": c.nodes,
-        "line": line_of(c),
+        "line": line_of(c.transform, file),
         **extra,
     }
 
 
-def of(c: Checked) -> list[dict[str, Any]]:
+def of(c: Checked, file: Path) -> list[dict[str, Any]]:
     """The findings of one application of a transform."""
     r = c.report
     if r is None:
-        return [_finding(c, "timeout", "the time budget ran out while proving it")]
+        return [_finding(c, "timeout", "the time budget ran out while proving it", file)]
     out = []
     for cond in r._unmet_ensures():
         code = _explain.code_of(cond.reason or "unknown")
         extra: dict[str, Any] = {"condition": cond.label}
         if cond.counterexample is not None:
             extra["counterexample"] = str(cond.counterexample)
-        out.append(_finding(c, code, f"{plain(cond.label)}: {cond.why}", **extra))
+        out.append(_finding(c, code, f"{plain(cond.label)}: {cond.why}", file, **extra))
     for n in r.needs:
         text = f"needs {n.code} on {n.table}"
         if n.issue is not None:
             text += f" (else {n.issue.kind} in {n.issue.what})"
-        out.append(_finding(c, "needs", text, table=n.table, condition=n.label))
+        out.append(_finding(c, "needs", text, file, table=n.table, condition=n.label))
     for i in r.errors:
         extra = {"hint": i.hint} if i.hint else {}
-        out.append(_finding(c, _explain.code_of(i.kind), f"may fail: {i.message}", **extra))
+        out.append(_finding(c, _explain.code_of(i.kind), f"may fail: {i.message}", file, **extra))
     if r._transfer:
         text = f"Substrait allows more at {len(r._transfer)} option(s)"
-        out.append(_finding(c, "transfer", text))
+        out.append(_finding(c, "transfer", text, file))
     if r.floats_unmet:
-        out.append(_finding(c, "floats", r.floats_unmet))
-    out += [_finding(c, "composition", m) for m in c.links]
+        out.append(_finding(c, "floats", r.floats_unmet, file))
+    out += [_finding(c, "composition", m, file) for m in c.links]
     return out
 
 
@@ -112,7 +124,7 @@ def drift(var: str, d: Drift) -> list[dict[str, Any]]:
     return out
 
 
-def checked_only(c: Checked) -> dict[str, Any]:
+def checked_only(c: Checked, file: Path) -> dict[str, Any]:
     """With `--require-proved`: a node whose postconditions are checked on the
     data, not proved."""
     return _finding(
@@ -120,12 +132,12 @@ def checked_only(c: Checked) -> dict[str, Any]:
         "checked_only",
         "its unproved postconditions are checked on the data at each refresh "
         f"({', '.join(c.relaxations) or 'on_unproved'}), and --require-proved asks for a proof",
+        file,
     )
 
 
 def unchecked(name: str, d: Discovery) -> dict[str, Any]:
     t = next((t for t in d.transforms.values() if t.name == name), None)
-    code = getattr(getattr(t, "fn", None), "__code__", None)
     return {
         "code": "unchecked",
         "level": _explain.level_of("unchecked"),
@@ -134,7 +146,7 @@ def unchecked(name: str, d: Discovery) -> dict[str, Any]:
         ),
         "item": name,
         "nodes": [],
-        "line": getattr(code, "co_firstlineno", None),
+        "line": line_of(t, d.path),
     }
 
 

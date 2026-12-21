@@ -226,9 +226,11 @@ class Route:
     """The route taken; `"unverified"` for a plan that is not proved, run
     with `unverified=True`; None when the plan is refused."""
     semantics: str
-    """The profile the proof the run relies on is under: the engine's own
-    for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
-    `"translated"`; for a refusal, the profile the plan was verified under."""
+    """The profile the run is evaluated under: the engine's own for
+    `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
+    `"translated"`; for a refusal, the profile the plan was verified under.
+    A transfer's proof is under the profile it transfers from, the plan's
+    own `semantics`."""
     why: str
     """Why this route, or why none, in words: `Postcondition.reason` is a code, `why` is words."""
     deterministic: bool = True
@@ -252,7 +254,8 @@ class Route:
     evidence: Evidence | None = None
     """`"proved"` where every option's class is proved in Lean, `"tested"`
     where one rests on anything else: a test, a probe, a row without
-    evidence. None where no class applies (a refusal, an unverified run).
+    evidence. None where no class applies (a refusal, an unverified run),
+    and for a `"native"` or `"transfer"` route, which records none.
     It speaks of the options alone: the writer that prints the lowered plan
     (its joins, windows, row numbering and reused inputs) is tested on every
     route (`docs/trusted-base.md`, "What a proved engine run covers")."""
@@ -360,6 +363,20 @@ def installed_version(engine: str) -> str | None:
     from sverify import profiles as plugged
 
     return plugged._installed_version(engine)
+
+
+def run_version(engine: Any) -> str | None:
+    """The version of the engine a run on `engine` (a name or a caller's
+    session) reaches, read on the connection the run uses
+    (`Runtime.run_version`), for `choose` to check before the run; None
+    where the runtime reads none that way. Writing SQL reads none: it opens
+    no connection."""
+    from sverify import profiles as plugged
+
+    p = plugged.find(engine)
+    if p is None or p.runtime is None or p.runtime.run_version is None:
+        return None
+    return p.runtime.run_version(None if isinstance(engine, str) else engine)
 
 
 def session_version(engine: Any) -> str | None:

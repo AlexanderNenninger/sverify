@@ -158,9 +158,10 @@ Where several ranges would do, the report shows one of them. For
   on a node at every refresh
   ([Nodes](how-to-nodes.md#nodes-composing-storing-refreshing)). With
   `on_unproved="warn"`, you get a warning.
-* Every exception sverify raises on purpose derives from
-  `sverify.errors.SverifyError`, and keeps its built-in base (`ValueError`,
-  `RuntimeError`); import the exceptions from `sverify.errors`.
+* Sverify's own refusals and failures derive from
+  `sverify.errors.SverifyError`, and keep their built-in base
+  (`ValueError`, `RuntimeError`); import them from `sverify.errors`. An
+  invalid argument raises a plain `ValueError`.
 
 ## Using what the checker tracks
 
@@ -178,7 +179,7 @@ Where several ranges would do, the report shows one of them. For
 * _Relations between columns:_ join and filter conditions such as
   `w1.ts = w0.ts + 60`, `a.ts = b.ts`, `t0 < t1` or `value != -9999` become
   facts about each row, so postconditions like `t1 - t0 == 60` or
-  `first_txn < duplicate_txn` follow.
+  `first_txn != duplicate_txn` follow.
 
 * _Conditions kept whole:_ each precondition and filter condition, of
   any shape, is also a fact about each row, as stated. A postcondition that
@@ -244,14 +245,13 @@ Where several ranges would do, the report shows one of them. For
   Spark as a union and a window
   ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
   On Spark, sverify refuses an as-of join below a value the report assumes, such
-  as a `SUM` it can't bound, unless both sides declare `(by, on)` unique: the
-  check of that value and the run may otherwise match other rows
-  ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). Declare
-  `sv.unique(*by, on)` on both sides, or run on DuckDB or Polars. A left table
-  with two rows of one `by` and `on` can't declare that key: on Spark, such a
-  query runs only with `on_inferred="warn"`, which warns that the check and
-  the run may match other rows
-  ([#4675](https://github.com/AlexanderNenninger/sverify/issues/4675)).
+  as a `SUM` it can't bound, unless the right side declares `(by, on)` unique:
+  the check of that value and the run may otherwise match other rows
+  ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). With
+  the right key, each left row matches one right row, and the report is
+  deterministic
+  ([#4675](https://github.com/AlexanderNenninger/sverify/issues/4675)). Declare
+  `sv.unique(*by, on)` on the right side, or run on DuckDB or Polars.
 
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL

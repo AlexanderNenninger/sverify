@@ -163,3 +163,23 @@ def test_each_dialect_verifies_the_query_as_its_own(tmp_path, capsys, dialect: s
         assert code == 3 and "CAST([amount] AS BIGINT)" in out and "3016" in out
     else:
         assert code == 0 and "proved" in out
+
+
+def test_a_malformed_yaml_schema_file_is_a_usage_error(tmp_path, capsys) -> None:
+    """As a malformed JSON one is (Z57)."""
+    q, s = _files(tmp_path, "SELECT id FROM orders", "orders: [unclosed\n")
+    assert _run(capsys, "check", q, "--schema", s)[0] == 2
+
+
+def test_an_empty_dialect_is_no_dialect(tmp_path, capsys) -> None:
+    """`--dialect ""` is a name sverify does not know, not the default (Z94)."""
+    q, s = _files(tmp_path, "SELECT id FROM orders")
+    assert _run(capsys, "check", q, "--schema", s, "--dialect", "")[0] == 2
+    assert _run(capsys, "check", q, "--schema", s, "--semantics", "")[0] == 2
+
+
+def test_a_schema_file_names_its_tables_as_the_query_does(tmp_path, capsys) -> None:
+    """SQL reads `Orders` as `orders`, and the schema file may write it either way (Z56)."""
+    q, s = _files(tmp_path, "SELECT id FROM orders", "Orders:\n  id: BIGINT NOT NULL\n")
+    code, out = _run(capsys, "check", q, "--schema", s)
+    assert code == 0, out

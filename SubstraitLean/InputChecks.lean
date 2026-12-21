@@ -21,6 +21,9 @@ namespace Substrait
 /-- Every value of every row is TRUE (not FALSE, not NULL). -/
 def AllTrue (out : Relation) : Prop := ∀ row ∈ out, ∀ v ∈ row, v.isTrue = true
 
+/-- Column `j` is TRUE (not FALSE, not NULL) on every row. -/
+def ColTrue (j : Nat) (out : Relation) : Prop := ∀ row ∈ out, (row.getD j .null).isTrue = true
+
 /-- A selection of conditions reads its catalog only through the tables'
 arities. -/
 theorem Rel.colExprs_congr {cat cat' : Catalog} (h : ∀ t, (cat t).arity = (cat' t).arity)
@@ -140,6 +143,117 @@ theorem Request.preIndicesOf_length (R : Request) (t : String) :
   | nil => rfl
   | cons x xs ih =>
     by_cases hx : x.2.1 = t <;> simp_all
+
+/-- **One column of a table's check plan checks one condition** (#4641, amendment N):
+column `j` of a result the reference allows for `tableCheck t` is TRUE on every row
+exactly when every row of `t` meets the `j`-th condition of `preOf t`. -/
+theorem Request.tableCheck_column_iff {R : Request} {data : Catalog} (hwf : data.WF)
+    (har : ∀ t, (data t).arity = (R.cat t).arity) {t : String} {out : Relation}
+    (h : (R.tableCheck t).Allowed data out) {j : Nat} (hj : j < (R.preOf t).length) :
+    ColTrue j out ↔ RowsSat [(R.preOf t)[j]] (data t).rows := by
+  have hp := Request.tableCheck_allowed_perm hwf har h
+  unfold ColTrue RowsSat
+  constructor
+  · intro hc row hrow e he
+    rw [List.mem_singleton] at he
+    subst he
+    simpa [List.getD_eq_getElem?_getD, hj] using
+      hc _ (hp.mem_iff.mpr (List.mem_map_of_mem hrow))
+  · intro hs row hrow
+    obtain ⟨row₀, hrow₀, rfl⟩ := List.mem_map.mp (hp.mem_iff.mp hrow)
+    simpa [List.getD_eq_getElem?_getD, hj] using hs row₀ hrow₀ _ (List.mem_singleton_self _)
+
+omit [Boxes.Ambient] in
+private theorem zip_map_const {α β : Type} (i : α) (cs : List β) :
+    (cs.map fun _ => i).zip cs = cs.map (i, ·) := by
+  induction cs <;> simp_all
+
+omit [Boxes.Ambient] in
+/-- `input_checks`' indices beside the conditions they index: each precondition plan
+of `t`, its position in `requires` beside each of its conditions. -/
+theorem Request.preIndicesOf_zip (R : Request) (t : String) :
+    (R.preIndicesOf t).zip (R.preOf t) =
+      (R.preIdx.filter (·.2.1 == t)).flatMap fun x => x.2.2.map (x.1, ·) := by
+  simp only [Request.preIndicesOf, Request.preOf, Request.pre]
+  generalize R.preIdx = L
+  induction L with
+  | nil => rfl
+  | cons x xs ih =>
+    by_cases hx : x.2.1 = t
+    · simp_all [List.zip_append, zip_map_const]
+    · simp_all
+
+omit [Boxes.Ambient] in
+/-- A precondition plan's entry is the plan at its position in `requires`. -/
+theorem Request.mem_preIdx (R : Request) {i : Nat} {t : String} {cs : List Expr} :
+    (i, t, cs) ∈ R.preIdx ↔
+      ∃ p, R.requires[i]? = some p ∧ p.root.colExprs R.cat = some (t, cs) := by
+  simp only [Request.preIdx, List.mem_reverse, List.mem_filterMap, Option.map_eq_some_iff,
+    Prod.exists, List.mem_zipIdx_iff_getElem?]
+  constructor
+  · rintro ⟨p, i', hp, t', cs', hc, rfl, rfl, rfl⟩
+    exact ⟨p, hp, hc⟩
+  · rintro ⟨p, hp, hc⟩
+    exact ⟨p, i, hp, t, cs, hc, by simp⟩
+
+omit [Boxes.Ambient] in
+/-- **Column `j` of a table's check plan is a condition of the plan at
+`requires[indices[j]]`** (#4641, amendment N). -/
+theorem Request.preIndicesOf_getElem (R : Request) (t : String) {j : Nat}
+    (hj : j < (R.preOf t).length) :
+    ∃ cs, ((R.preIndicesOf t)[j]'(by rw [R.preIndicesOf_length]; exact hj), t, cs) ∈ R.preIdx ∧
+      (R.preOf t)[j] ∈ cs := by
+  have hz : ((R.preIndicesOf t)[j]'(by rw [R.preIndicesOf_length]; exact hj), (R.preOf t)[j]) ∈
+      (R.preIndicesOf t).zip (R.preOf t) := by
+    rw [← List.getElem_zip (h := by simp [R.preIndicesOf_length, hj])]
+    exact List.getElem_mem _
+  rw [R.preIndicesOf_zip] at hz
+  simp only [List.mem_flatMap, List.mem_filter, beq_iff_eq, List.mem_map, Prod.mk.injEq] at hz
+  obtain ⟨x, ⟨hmem, hxt⟩, e, he, hi, he'⟩ := hz
+  refine ⟨x.2.2, ?_, he' ▸ he⟩
+  rw [← hi, ← hxt]
+  exact hmem
+
+/-- **A table's check plan checks each precondition plan by its index** (#4641,
+amendment N): for the plan at `requires[i]`, which selects `cs` from `t`, the columns
+of `tableCheck t` whose index is `i` are TRUE on every row exactly when every row of
+`t` meets `cs`. So every condition of the plan stands under some column with its
+index, and a reader that picks columns by index checks the plan it names. -/
+theorem Request.tableCheck_requires_iff {R : Request} {data : Catalog} (hwf : data.WF)
+    (har : ∀ t, (data t).arity = (R.cat t).arity) {t : String} {out : Relation}
+    (h : (R.tableCheck t).Allowed data out) {i : Nat} {cs : List Expr}
+    (hi : (i, t, cs) ∈ R.preIdx) :
+    (∀ j, (R.preIndicesOf t)[j]? = some i → ColTrue j out) ↔ RowsSat cs (data t).rows := by
+  constructor
+  · intro hc row hrow e he
+    have hz : (i, e) ∈ (R.preIndicesOf t).zip (R.preOf t) := by
+      rw [R.preIndicesOf_zip]
+      simp only [List.mem_flatMap, List.mem_filter, beq_iff_eq, List.mem_map]
+      exact ⟨(i, t, cs), ⟨hi, rfl⟩, e, he, rfl⟩
+    obtain ⟨j, hjz, hzj⟩ := List.mem_iff_getElem.mp hz
+    rw [List.getElem_zip, Prod.mk.injEq] at hzj
+    obtain ⟨hij, hej⟩ := hzj
+    have hj : j < (R.preOf t).length := by simp at hjz; omega
+    have hcol := (Request.tableCheck_column_iff hwf har h hj).mp
+      (hc j ((List.getElem?_eq_getElem (by rw [R.preIndicesOf_length]; exact hj)).trans
+        (congrArg some hij)))
+    exact hcol row hrow e (by rw [List.mem_singleton]; exact hej.symm)
+  · intro hs j hji
+    have hj : j < (R.preOf t).length := by
+      rw [← R.preIndicesOf_length]; exact (List.getElem?_eq_some_iff.mp hji).1
+    obtain ⟨cs', hmem, he⟩ := R.preIndicesOf_getElem t hj
+    rw [List.getElem?_eq_getElem (by rw [R.preIndicesOf_length]; exact hj), Option.some_inj]
+      at hji
+    rw [hji] at hmem
+    obtain ⟨p, hp, hc⟩ := R.mem_preIdx.mp hi
+    obtain ⟨p', hp', hc'⟩ := R.mem_preIdx.mp hmem
+    rw [hp, Option.some_inj] at hp'
+    subst hp'
+    rw [hc, Option.some_inj, Prod.mk.injEq] at hc'
+    obtain ⟨-, rfl⟩ := hc'
+    refine (Request.tableCheck_column_iff hwf har h hj).mpr fun row hrow e he' => ?_
+    rw [List.mem_singleton] at he'
+    exact hs row hrow e (he' ▸ he)
 
 end ContractCheck
 

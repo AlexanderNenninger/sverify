@@ -138,9 +138,16 @@ def _files(fixtures: dict[str, Any]) -> dict[str, str]:
     for kind, directory in DIRECTORIES.items():
         add(directory, fixtures.get(kind))
     # The `packages` fixture is `packages.yml`: the project installs what its tests call.
-    if isinstance(packages := fixtures.get("packages"), str | dict):
-        out["packages.yml"] = packages if isinstance(packages, str) else yaml.safe_dump(packages)
+    # A package of the suite's own directories (`local:`) is written by the test's setup,
+    # which this extractor does not run, so `dbt deps` could not install it.
+    if isinstance(packages := fixtures.get("packages"), dict) and not _all_local(packages):
+        out["packages.yml"] = yaml.safe_dump(packages)
     return out
+
+
+def _all_local(packages: dict[str, Any]) -> bool:
+    """Whether every package is a `local:` directory."""
+    return all("local" in p for p in packages.get("packages") or [])
 
 
 def _config(value: Any) -> dict[str, Any]:

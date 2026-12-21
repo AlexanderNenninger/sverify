@@ -80,6 +80,15 @@ def test_sv_engine_runs_once_per_engine(pytester):
     result.assert_outcomes(passed=1)
 
 
+@pytest.mark.parametrize("names", [",", " "])
+def test_sv_engines_that_name_no_engine_are_refused(pytester, names):
+    """Z103: an empty parameter set would skip every `sv_engine` test."""
+    pytester.makepyfile("def test_engine(sv_engine):\n    pass\n")
+    result = pytester.runpytest_subprocess(f"--sv-engines={names}")
+    result.stderr.fnmatch_lines([f"*names no engine: {names!r}*"])
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+
+
 def test_the_plugin_can_be_turned_off(pytester):
     pytester.makepyfile("def test_source(sv_source):\n    pass\n")
     result = pytester.runpytest_subprocess("-p", "no:sverify")
