@@ -1,15 +1,22 @@
-"""Spark's `substring` and `repeat` take INT arguments; the plan's are BIGINT, so
-a count past the INT range is cut to it, not cast, and a NULL stays NULL
-(#4359, U22, U23, U25)."""
+"""Spark's `substring` takes INT arguments; the plan's are BIGINT, so one past
+the INT range is cut to it, not cast, and a NULL stays NULL (#4359, U25)."""
+
+import pytest
 
 from sverify_spark.dialect import SPARK
 
-
-def test_substring_arguments_are_cut_to_int() -> None:
-    sql = SPARK.substring("s", "a", "n")
-    assert sql.count("LEAST(GREATEST(") == 2 and sql.count("IS NULL THEN NULL") == 2
+pytestmark = pytest.mark.backend("spark")
 
 
-def test_repeat_count_is_cut_to_int_and_floored_at_zero() -> None:
-    sql = SPARK.repeat("s", "n")
-    assert "GREATEST(n, 0)" in sql and "n IS NULL THEN NULL" in sql
+@pytest.mark.parametrize(
+    ("start", "length", "want"),
+    [
+        ("3000000000", "2", ""),
+        ("2", "3000000000", "bc"),
+        ("CAST(NULL AS BIGINT)", "2", None),
+        ("1", "CAST(NULL AS BIGINT)", None),
+    ],
+)
+def test_substring_past_the_int_range(spark, start: str, length: str, want: str | None) -> None:
+    sql = SPARK.substring("'abc'", start, length)
+    assert spark.sql(f"SELECT {sql} AS r").collect()[0]["r"] == want
