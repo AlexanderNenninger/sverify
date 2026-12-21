@@ -292,9 +292,14 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if r.is_model and r.contract and r.materialized == "table":
+        if (
+            r.is_model
+            and r.contract
+            and r.materialized == "table"
+            and "table" not in self.p.materializations
+        ):
             # The table's DDL enforces them (a view's DDL, an incremental
-            # model's older table, do not).
+            # model's older table, and whatever an override builds, may not).
             for c in r.columns.values():
                 for k in c.constraints:
                     if k.get("type") in ("not_null", "primary_key"):
@@ -445,13 +450,24 @@ class _Checker:
             return self._refuse(res, m, str(e))
         names = [self.names[r.unique_id] for r in inputs]
         try:
-            res.types = _contract_order(self.engine.plan(res.sql, names), m)
+            selected = self.engine.plan(res.sql, names)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
             return self._refuse(res, m, _refusal(e))
+        res.types = _contract_order(selected, m)
+        override = self.p.materializations.get(m.materialized or "view")
+        if override and list(res.types) != list(selected):
+            res.sql = None
+            return self._refuse(
+                res,
+                m,
+                f"its materialization `{m.materialized}` is overridden by `{override}`, so "
+                "whether the built table has its contract's column order or its SELECT's is "
+                "unknown",
+            )
         tables = {n: self.engine.columns(n) for n in names}
         requires, res.not_assumed = self._requires(m, inputs)
         ensures = self._ensures(m, res)
