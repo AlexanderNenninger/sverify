@@ -54,15 +54,13 @@
    "line": 91,
    "query": "0c629fdd6c79039d",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 99,
    "query": "7c2ace82158e9796",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   }
  ]
 }

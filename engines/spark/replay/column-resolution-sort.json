@@ -20,8 +20,7 @@
    "line": 27,
    "query": "66b58f16cd14b5e0",
    "cls": "refused",
-   "construct": "VAR",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 36,

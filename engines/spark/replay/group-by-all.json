@@ -25,15 +25,13 @@
    "line": 40,
    "query": "26aa628b30e8cab5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 53,
    "query": "339d6048eae71340",
    "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 63,
@@ -100,8 +98,7 @@
    "line": 183,
    "query": "238357ba5aada91f",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 191,
@@ -177,15 +174,13 @@
    "line": 349,
    "query": "ff070b91acb2a33c",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   },
   {
    "line": 364,
    "query": "82a48a3d32483866",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "GROUP BY"
   }
  ]
 }
