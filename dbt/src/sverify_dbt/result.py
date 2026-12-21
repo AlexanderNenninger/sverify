@@ -367,17 +367,22 @@ class CheckResult:
 
     def _selected_fqns(self) -> list[str]:
         """The skippable tests' full fqns, `package.dir.name`, as the
-        selector names them (#3722). dbt's `fqn` method matches a bare name
-        in any package and a value as a prefix, so each is qualified and the
-        selector keeps it among tests; a test whose fqn another test's
-        extends, or that holds a glob character, is left to dbt."""
-        fqns = {uid: ".".join(t.fqn or [t.name]) for uid, t in self._tests.items()}
+        selector names them (#3722). dbt's `fqn` method matches a value as a
+        prefix of a test's fqn, with or without its package, so each is
+        qualified and the selector keeps it among tests. A fqn is left to
+        dbt when it holds a glob character or when any test it would match,
+        its own twin included, is not skippable (#4519)."""
+        fqns = {uid: (t.fqn or [t.name]) for uid, t in self._tests.items()}
+        skippable = {t.test for t in self.skippable}
         out = set()
-        for t in self.skippable:
-            fqn = fqns.get(t.test or "")
-            if fqn is None or any(c in fqn for c in "*?[]"):
+        for uid in skippable:
+            parts = fqns.get(uid or "")
+            if parts is None:
                 continue
-            if not any(f.startswith(fqn + ".") for f in fqns.values()):
+            fqn = ".".join(parts)
+            if any(c in fqn for c in "*?[]"):
+                continue
+            if all(u in skippable for u, other in fqns.items() if _fqn_selects(fqn, other)):
                 out.add(fqn)
         return sorted(out)
 
@@ -407,6 +412,18 @@ class CheckResult:
         data["selectors"] = selectors
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         return path
+
+
+def _fqn_selects(value: str, fqn: list[str]) -> bool:
+    """Whether dbt's `fqn` method with `value` (no glob) selects a node with
+    `fqn`: `value` is a prefix of the dotted fqn, with or without the
+    package."""
+    want = value.split(".")
+    for parts in (fqn, fqn[1:]):
+        flat = [seg for part in parts for seg in part.split(".")]
+        if flat[: len(want)] == want:
+            return True
+    return False
 
 
 def _model_lines(m: ModelResult) -> list[str]:
