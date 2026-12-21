@@ -586,6 +586,57 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
         )
 
 
+@pytest.mark.parametrize(
+    ("sql", "what"),
+    [
+        ("select id from orders unpivot (v for k in (a, b))", "PIVOT or UNPIVOT"),
+        ("select * from orders as o pivot (sum(a) for k in ('x', 'y'))", "PIVOT or UNPIVOT"),
+        ("select * from orders at (timestamp => '2020-01-01')", "a historical read"),
+        ("select * from orders tablesample (10 percent)", "TABLESAMPLE"),
+    ],
+)
+def test_rewrite_refuses_a_table_with_a_modifier_it_would_drop(sql: str, what: str) -> None:
+    """A table the rewrite rebuilds from its name and alias lost its `UNPIVOT`, historical
+    read or sample before the lift saw it: `unpivot` turned one row into several and a
+    uniqueness proof held on the one (#4520)."""
+    with pytest.raises(_Unreadable, match=what):
+        _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "orders"}, dialect="duckdb")
+
+
+def test_contract_order_follows_the_declared_columns() -> None:
+    from sverify_dbt.check import _contract_order
+    from sverify_dbt.manifest import Relation
+
+    def rel(columns: list[str], contract: bool) -> Relation:
+        return Relation("model.p.m", "model", "m", None, dict.fromkeys(columns), contract=contract)  # type: ignore[arg-type]
+
+    types = {"a": "INTEGER", "b": "INTEGER"}
+    assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
+    assert list(_contract_order(types, rel(["b", "a"], False))) == ["a", "b"]  # no contract
+    assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
+
+
+def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to` to a
+    snapshot: with one column declared, a wildcard read of it was planned with one (#4527).
+    Only the catalog knows its columns."""
+    from sverify_dbt.manifest import Column, Relation
+
+    def snapshot(catalog: dict[str, str] | None) -> Relation:
+        return Relation(
+            "snapshot.p.snap",
+            "snapshot",
+            "snap",
+            None,
+            {"id": Column("id", "integer", [])},
+            catalog=catalog,
+        )
+
+    assert snapshot(None).declared_types() is None
+    full = {"id": "INTEGER", "dbt_scd_id": "VARCHAR"}
+    assert snapshot(full).declared_types() == full
+
+
 def test_rewrite_reads_a_series_function() -> None:
     tree = _parse("select i from range(3) t(i)", "duckdb")
     assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
