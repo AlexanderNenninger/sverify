@@ -121,4 +121,5 @@ import SubstraitLean.IssuesAll
 import SubstraitLean.ProvedOn
 import SubstraitLean.Statements
 import SubstraitLean.Compose
+import SubstraitLean.InputChecks
 import SubstraitLean.EngineBranch
