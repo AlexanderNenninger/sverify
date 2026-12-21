@@ -143,6 +143,7 @@ from sverify.proposers import (
     INFER,
     SEARCH,
     Obligation,
+    _not_null_condition,
     _text_condition,
 )
 from sverify.report import (
@@ -453,6 +454,12 @@ def _squeeze(code: str) -> str:
     """Ibis code without spaces or one pair of outer parentheses."""
     code = "".join(code.split())
     return code[1:-1] if code.startswith("(") and code.endswith(")") else code
+
+
+def _moves(cond: Condition, schema: Any) -> bool:
+    """Whether `cond` is an `approx` whose tolerance moves a bound: one that
+    moves none is an exact comparison for the routes (`Approx.moves`)."""
+    return isinstance(cond, _Approx) and cond.moves(schema)
 
 
 def _result_schema(transform: Transform, schemas: Mapping[str, Any], semantics: Semantics):
@@ -797,7 +804,7 @@ def verify(
     when a postcondition is unproved: it returns the report.
 
     Args:
-        transform: The transformation, as an Ibis table expression, a SQL
+        query: The transformation, as an Ibis table expression, a SQL
             query, or a `sverify.openlineage.Query` read from the events of
             a dbt or Airflow job (its `schema` facets are the tables, and its
             dialect picks the lift).
@@ -1392,7 +1399,8 @@ def _null_preconditions(
         for t, base in _input_columns(root, _reads(cond, report.output) or []):
             if inputs is not None and t not in inputs:
                 continue
-            new = getattr(ibis._, base).notnull()
+            new = _not_null_condition(base)
+            new.column = base
             if _label(new) in {_label(x) for x in [*requires.get(t, []), *found.get(t, [])]}:
                 continue
             found.setdefault(t, []).append(new)
@@ -1872,13 +1880,16 @@ def _prove_once(
     # reads, and whether it allows for a tolerance.
     obs = observed or _observation.PLAN_BOUND
     result_schema = _result_schema(transform, schemas, semantics)
+    moving = [_moves(c, result_schema) for c in ensures]
     contract["observation"] = {
         "coarsens": [c for c in obs.ignored()],
         # The rows level by name: the plan to run may refine the plan
         # as written up to the order of rows only under `multiset` (#1787).
         "rows": obs.rows,
         "floats_plan": obs.floats == "plan",
-        "approx": [isinstance(c, _Approx) for c in ensures if not isinstance(c, TableCondition)],
+        "approx": [
+            m for c, m in zip(ensures, moving, strict=True) if not isinstance(c, TableCondition)
+        ],
         "sql": isinstance(transform, str),
         # The observation the checker meets each engine's rows against, and what each
         # postcondition reads (`Realize.lean`, #1071). A tolerance goes as the exact
@@ -1891,12 +1902,12 @@ def _prove_once(
                 else "other"
                 if isinstance(c, TableCondition)
                 else "expr",
-                "approx": isinstance(c, _Approx),
+                "approx": m,
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
                 else _read_positions(r, out_cols),
             }
-            for c in ensures
+            for c, m in zip(ensures, moving, strict=True)
         ],
         "table_reads": [
             {
@@ -2694,10 +2705,13 @@ SUM_BOUND = 1_000_000_000
 
 
 #: What a report suggests for an error under `AND`/`OR` (#604, D19).
+#: Fired only where the proof evaluates both operands: an Ibis `&` or `|`,
+#: and SQL under an engine's semantics. The portable semantics lifts a SQL
+#: AND or OR so the guard protects the operation (D50).
 AND_OR_HINT = (
-    "`{}` is inside an AND or OR you wrote (`{}`), and DuckDB and Polars evaluate "
-    "both operands on every row, so a guard in the other operand does not keep it "
-    "from raising. Guard the operation itself with {} (a boolean CASE is "
+    "`{}` is inside an AND or OR you wrote (`{}`), and the proof evaluates both "
+    "operands on every row, as DuckDB and Polars do, so a guard in the other operand "
+    "does not keep it from raising. Guard the operation itself with {} (a boolean CASE is "
     "evaluated whole, as AND and OR are), or state the guard as a precondition"
 )
 

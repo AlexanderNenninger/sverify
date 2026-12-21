@@ -11,7 +11,10 @@ every possible input, or says why it can't
   relations between columns hold on every input that meets the
   preconditions. Division by zero, overflow and bad casts are ruled out; the
   [runtime-error theorems](proved-theorems.md#runtime-errors) list what is
-  ruled out. Sverify checks the preconditions you state, and those it
+  ruled out, except the issues the plan assumes (an integer `SUM` that may
+  leave 64 bits, an operation on finite doubles that may overflow): the verdict
+  is then `proved_with_checks`, and each run checks `Report.assumed` on the
+  data ([verdicts](report.md)). Sverify checks the preconditions you state, and those it
   infers, on each batch before the run, or proves them from Delta and
   Iceberg metadata. It refuses a batch that breaks one before anything runs.
 - A route takes the proof to the engine. With `route="auto"`, sverify runs
@@ -61,8 +64,9 @@ The portable semantics raises where engines disagree on an answer
 ([the raise set](rejections.md)), so a proved plan runs alike on each
 engine. Among those cases are an operation on finite doubles that overflows
 to `±∞`, `power(-inf, 0.5)`, a `MEDIAN` between `-inf` and `+inf`, and a
-constant subexpression that raises. `AND` and `OR` evaluate both operands,
-as DuckDB and Polars do. A plan proved under the portable semantics creates no NaN
+constant subexpression that raises. The SQL and Ibis frontends read `p AND q` so that `q` runs only where `p` is not
+FALSE (`OR`: not TRUE), and `semantics="duckdb"` evaluates both operands
+([errors under `AND` and `OR`](portable-semantics.md#null)). A plan proved under the portable semantics creates no NaN
 and no `±∞` its inputs did not hold.
 
 `semantics="duckdb"`, `"polars"` and `"spark"` check a plan under what that

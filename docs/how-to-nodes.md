@@ -99,8 +99,8 @@ large = orders.pipe(lambda t: t.filter(_.amount > 20))
 
 SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and
 writes into the plan every choice DuckDB's SQL leaves implicit: `/` divides
-as doubles, NULLs sort last, an integer literal has the narrowest type that
-holds it. The lift reads SELECT, WHERE, joins of every kind, subqueries and
+as doubles, NULLs sort last, an integer literal is an `INTEGER`, or a `BIGINT`
+where it does not fit. The lift reads SELECT, WHERE, joins of every kind, subqueries and
 CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT,
 CASE and CAST, and the numeric, string, date and list functions of
 [the coverage targets](coverage-targets.md). It refuses the rest and says
