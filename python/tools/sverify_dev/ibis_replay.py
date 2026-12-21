@@ -318,16 +318,21 @@ def _module(test: str) -> str:
 
 
 def ledgers(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """One ledger per module, keeping the stored `issue` of each entry."""
+    """One ledger per module. An entry whose outcome is unchanged keeps its
+    stored `issue` and `design`, where a refusal's own text and
+    `constructs.json` name none (#4828)."""
     result = {}
     for module, results in replay_ledger.by_module(records, _module, classify).items():
         path = LEDGERS / f"{module}.json"
         old = json.loads(path.read_text())["results"] if path.exists() else {}
         for test, r in results.items():
-            if r["outcome"] == "refused":
-                r.update(waits_on(r["construct"]))
-            elif (issue := old.get(test, {}).get("issue")) and old[test]["outcome"] == r["outcome"]:
-                r["issue"] = issue
+            prev = old.get(test, {})
+            kept = (
+                {k: prev[k] for k in ("issue", "design") if k in prev}
+                if prev.get("outcome") == r["outcome"]
+                else {}
+            )
+            r.update((r["outcome"] == "refused" and waits_on(r["construct"])) or kept)
         result[module] = {
             "ibis": IBIS_TAG,
             "source": f"{IBIS_REPO}/tree/{IBIS_TAG}/ibis/backends/tests/{module}.py",
