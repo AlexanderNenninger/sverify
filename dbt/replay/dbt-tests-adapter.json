@@ -7,15 +7,14 @@
   "project": "dbt.tests.adapter",
   "license": "Apache-2.0",
   "summary": {
-    "proved": 37,
+    "proved": 41,
     "not proved": 11,
-    "not checked": 98,
-    "refused": 10,
+    "not checked": 99,
+    "refused": 9,
     "input": 13
   },
   "unsound": 0,
-  "proved_confirmed_by_dbt": 37,
-  "proved_dbt_could_not_run": 0,
+  "proved_confirmed_by_dbt": 41,
   "results": {
     "aliases.test_aliases.BaseAliases::expect_value_alias_in_project_tablename__project_alias.523d6f61eb": {
       "test": "expect_value",
@@ -110,8 +109,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for test.nothing; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
-      "dbt_error": "Compilation Error in test test_nothing_model_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with …."
+      "dbt_error": "Compilation Error in test test_nothing_model_ (models/schema.yml): … is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with ….",
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
     },
     "basic.test_docs_generate.BaseDocsGenerate::unique_model_id.67b76558ff": {
       "test": "unique(id)",
@@ -175,8 +174,8 @@
       "outcome": "not checked",
       "why": "sverify-dbt has no mapping for is_type; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "error",
-      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true",
-      "dbt_error": "Runtime Error in test is_type_model__integer_number____integer_number____integer_number____float_number____float_number____numeric_number____string_not_number____string_not_number_ (models/schema.yml): Parser Error: syntax error at or near "
+      "dbt_error": "Runtime Error in test is_type_model__integer_number____integer_number____integer_number____float_number____float_number____numeric_number____string_not_number____string_not_number_ (models/schema.yml): Parser Error: syntax error at or near ",
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
     },
     "constraints.test_constraints.BaseConstraintQuotedColumn::unique_my_model_id.7a8b3e1711": {
       "test": "unique(id)",
@@ -255,6 +254,13 @@
       "outcome": "proved",
       "dbt": "success"
     },
+    "constraints.test_constraints.BaseConstraintsRollback::my_model::check(id)#2": {
+      "test": "check(id)",
+      "model": "my_model",
+      "kind": "constraint",
+      "outcome": "proved",
+      "dbt": "success"
+    },
     "constraints.test_constraints.BaseConstraintsRuntimeDdlEnforcement::unique_my_model_error_id.8d2ff7a7b1": {
       "test": "unique(id)",
       "outcome": "not checked",
@@ -317,6 +323,13 @@
       "outcome": "proved",
       "dbt": "success"
     },
+    "constraints.test_constraints.BaseConstraintsRuntimeDdlEnforcement::my_model::check(id)#2": {
+      "test": "check(id)",
+      "model": "my_model",
+      "kind": "constraint",
+      "outcome": "proved",
+      "dbt": "success"
+    },
     "constraints.test_constraints.BaseConstraintsRuntimeDdlEnforcement::my_model::foreign_key(id)": {
       "test": "foreign_key(id)",
       "model": "my_model",
@@ -368,8 +381,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseIncrementalConstraintsColumnsEqual::my_model_wrong_name::primary_key(id)": {
       "test": "primary_key(id)",
@@ -378,8 +391,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseIncrementalConstraintsColumnsEqual::my_model_wrong_name::check(id)": {
       "test": "check(id)",
@@ -388,8 +401,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseIncrementalConstraintsColumnsEqual::my_model_wrong_order::not_null(id)": {
       "test": "not_null(id)",
@@ -460,6 +473,13 @@
       "outcome": "proved",
       "dbt": "success"
     },
+    "constraints.test_constraints.BaseIncrementalConstraintsRollback::my_model::check(id)#2": {
+      "test": "check(id)",
+      "model": "my_model",
+      "kind": "constraint",
+      "outcome": "proved",
+      "dbt": "success"
+    },
     "constraints.test_constraints.BaseIncrementalConstraintsRuntimeDdlEnforcement::unique_my_model_error_id.8d2ff7a7b1": {
       "test": "unique(id)",
       "outcome": "not checked",
@@ -522,6 +542,13 @@
       "outcome": "proved",
       "dbt": "success"
     },
+    "constraints.test_constraints.BaseIncrementalConstraintsRuntimeDdlEnforcement::my_model::check(id)#2": {
+      "test": "check(id)",
+      "model": "my_model",
+      "kind": "constraint",
+      "outcome": "proved",
+      "dbt": "success"
+    },
     "constraints.test_constraints.BaseIncrementalConstraintsRuntimeDdlEnforcement::my_model::foreign_key(id)": {
       "test": "foreign_key(id)",
       "model": "my_model",
@@ -573,8 +600,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseTableConstraintsColumnsEqual::my_model_wrong_name::primary_key(id)": {
       "test": "primary_key(id)",
@@ -583,8 +610,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseTableConstraintsColumnsEqual::my_model_wrong_name::check(id)": {
       "test": "check(id)",
@@ -593,8 +620,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseTableConstraintsColumnsEqual::my_model_wrong_order::not_null(id)": {
       "test": "not_null(id)",
@@ -652,8 +679,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseViewConstraintsColumnsEqual::my_model_wrong_name::primary_key(id)": {
       "test": "primary_key(id)",
@@ -662,8 +689,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseViewConstraintsColumnsEqual::my_model_wrong_name::check(id)": {
       "test": "check(id)",
@@ -672,8 +699,8 @@
       "outcome": "not checked",
       "why": "the model has no column id",
       "dbt": "error",
-      "design": "the test names a column the model does not have, which dbt itself reports",
-      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed."
+      "dbt_error": "Compilation Error in model my_model_wrong_name (models/my_model_wrong_name.sql): This model has an enforced contract that failed.",
+      "design": "the test names a column the model does not have, which dbt itself reports"
     },
     "constraints.test_constraints.BaseViewConstraintsColumnsEqual::my_model_wrong_order::not_null(id)": {
       "test": "not_null(id)",
@@ -804,8 +831,8 @@
       "outcome": "not checked",
       "why": "a singular test: sverify-dbt reads generic tests only",
       "dbt": "error",
-      "design": "sverify-dbt reads generic tests (dbt/README.md, Limits)",
-      "dbt_error": "Compilation Error in test store_failures_as_error (tests/store_failures_as_error.sql): … is not a valid value for …. Accepted values are: […, …, …]"
+      "dbt_error": "Compilation Error in test store_failures_as_error (tests/store_failures_as_error.sql): … is not a valid value for …. Accepted values are: […, …, …]",
+      "design": "sverify-dbt reads generic tests (dbt/README.md, Limits)"
     },
     "store_test_failures_tests.basic.StoreTestFailuresAsGeneric::accepted_values_chipmunks_name__alvin__simon__theodore.8f684c89ff": {
       "test": "accepted_values(name)",
@@ -1088,9 +1115,9 @@
       "test": "assert_equal",
       "model": "test_date",
       "outcome": "refused",
-      "construct": "sverify cannot read multiply of int64 and interval(…) yet (write this step in Ibis)",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "issue": 83
+      "issue": 342
     },
     "utils.test_date_spine.BaseDateSpine::assert_equal_test_date_spine_date_day__expected.c74a9651a8": {
       "test": "assert_equal",
@@ -1112,7 +1139,7 @@
       "test": "assert_equal",
       "model": "test_dateadd",
       "outcome": "refused",
-      "construct": "sverify cannot read multiply of int64 and interval(…) yet (write this step in Ibis)",
+      "construct": "sverify cannot read INTERVAL yet (write this step in Ibis)",
       "dbt": "pass",
       "issue": 83
     },
@@ -1190,10 +1217,10 @@
     "utils.test_last_day.BaseLastDay::assert_equal_test_last_day_actual__expected.aa2245171b": {
       "test": "assert_equal",
       "model": "test_last_day",
-      "outcome": "refused",
-      "construct": "sverify cannot read multiply of int64 and interval(…) yet (write this step in Ibis)",
+      "outcome": "not checked",
+      "why": "sverify-dbt has no mapping for assert_equal; dbt still runs it; write it as dbt_utils.expression_is_true to have sverify prove it",
       "dbt": "pass",
-      "issue": 83
+      "design": "a project's own generic test: sverify-dbt maps the tests of dbt, dbt-utils and dbt-expectations; the project can state it as dbt_utils.expression_is_true"
     },
     "utils.test_length.BaseLength::assert_equal_test_length_actual__expected.b08d3642f5": {
       "test": "assert_equal",
@@ -1291,7 +1318,6 @@
     "dbt.tests.adapter.functions.test_js_udfs.JSUDFStableVolatilityWarns": "abstract: a subclass provides the project",
     "dbt.tests.adapter.functions.test_udafs.UDAFBase": "abstract: a subclass provides the project",
     "dbt.tests.adapter.hooks.test_model_hooks.BaseHooksRefsOnSeeds": "dbt refuses the project: Parsing Error: Seeds cannot depend on other nodes. dbt detected a seed with a pre- or post-hook",
-    "dbt.tests.adapter.unit_testing.test_quoted_reserved_word_column_names.BaseUnitTestQuotedReservedWordColumnNames": "dbt refuses the project: Parsing Error: File not found for fixture … in unit tests in models/unit_tests.yml",
     "dbt.tests.adapter.unit_testing.test_types.BaseUnitTestingTypes": "dbt refuses the project: Parsing Error: Error reading replay: schema.yml - Runtime Error: Syntax error near line N"
   }
 }
