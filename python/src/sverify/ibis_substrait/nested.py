@@ -104,10 +104,18 @@ def _array_contains(x: Exprs, op: Any) -> Json:
             CONSTANT_FIX,
             construct="function contains",
         )
+    if op.other.value is None:
+        # DuckDB's `list_contains` of NULL is NULL for a non-empty list (#4352,
+        # M22, duckdb-list-contains-null).
+        raise ProducerUnsupported(
+            "contains(NULL) is not supported: Ibis on DuckDB gives NULL for a non-empty "
+            "array, not whether it holds a NULL element",
+            construct="function contains",
+        )
     elem = op.arg.dtype.value_type
     t = _common(elem, op.other.dtype)
     param = PARAM if same_type(elem, t) or elem.is_null() else cast_json(PARAM, t)
-    body = call("is_not_distinct_from", [param, literal(op.other.value, t)])
+    body = call("is_not_distinct_from", [param, x(op.other, t)])
     return call("any_match", [x(op.arg), lambda_json(elem, body)])
 
 
