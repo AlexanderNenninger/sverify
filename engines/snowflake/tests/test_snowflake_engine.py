@@ -166,6 +166,45 @@ def test_live_runs_agree_with_duckdb() -> None:
     assert differ == []
 
 
+class _Connection:
+    """A Snowflake connection's cursor, as far as the version check reads it."""
+
+    def __init__(self, version: str) -> None:
+        self.version, self.queries = version, []
+
+    def cursor(self) -> _Connection:
+        return self
+
+    def execute(self, sql: str) -> _Connection:
+        self.queries.append(sql)
+        return self
+
+    def fetchone(self) -> tuple[str]:
+        return (self.version,)
+
+
+def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
+    """`Runtime.run_version` (#4276): on a caller's connection each time; on
+    this package's, opened for the run and read once."""
+    import sverify_snowflake
+    from sverify import routes
+    from sverify_snowflake import engine
+
+    read = sverify_snowflake.SnowflakeRuntime.run_version
+    assert read is not None
+    caller = _Connection("1.0.0")
+    assert read(caller) == "1.0.0" and read(caller) == "1.0.0"
+    assert caller.queries == ["SELECT CURRENT_VERSION()"] * 2
+    own = _Connection(sverify_snowflake.VERSIONS[0])
+    monkeypatch.setattr(engine, "connection", lambda: own)
+    monkeypatch.setattr(sverify_snowflake, "_own_version", None)
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert own.queries == ["SELECT CURRENT_VERSION()"]
+    with pytest.raises(routes.EngineVersionError, match="snowflake 1.0.0 is outside the range"):
+        routes.check_version("snowflake", read(caller))
+
+
 @pytest.mark.parametrize(
     ("text", "value"),
     [

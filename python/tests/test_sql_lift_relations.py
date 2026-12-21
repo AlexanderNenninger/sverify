@@ -224,6 +224,9 @@ QUERIES = [
     # A key of a CTE, typed by SQLGlot rather than read from the catalog.
     "WITH p AS (SELECT customer, amount FROM orders) SELECT id FROM orders o"
     " WHERE o.amount > (SELECT avg(p.amount) FROM p WHERE p.customer = o.customer)",
+    # A constant is no key of GROUP BY ALL: the empty input keeps its row (#4351, L16, L53).
+    "SELECT 1 AS c, count(*) AS n FROM orders WHERE amount < 0 GROUP BY ALL",
+    "SELECT 2 AS c, customer, count(*) AS n FROM orders GROUP BY ALL",
     # The step past 9999-12-31 ends the series (#4351, L69).
     "SELECT * FROM generate_series(DATE '9999-12-30', DATE '9999-12-31', INTERVAL 1 DAY)",
     # FETCH FIRST takes its count, or one row (#4351, L52).
@@ -369,7 +372,25 @@ def test_sorts_put_nulls_last_unless_told():
         ("SELECT id FROM orders POSITIONAL JOIN customers", "POSITIONAL JOIN"),
         # What SQLGlot hangs on a table.
         ("FROM orders o1, orders o2 SELECT count(*)", "with joins"),
-        ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "with sample"),
+        ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "SAMPLE is not"),
+        # A decorrelated subquery's sample (#4351, L31, L32).
+        (
+            "SELECT id, (SELECT count(*) FROM orders p WHERE p.id = o.id"
+            " USING SAMPLE 0 PERCENT (bernoulli)) AS n FROM orders o",
+            "SAMPLE is not",
+        ),
+        (
+            "SELECT id FROM orders o WHERE EXISTS (SELECT 1 FROM orders p WHERE p.id = o.id"
+            " USING SAMPLE 0 PERCENT (bernoulli))",
+            "SAMPLE is not",
+        ),
+        (
+            "WITH sverify_context AS (SELECT DATE '2000-01-01' AS today) SELECT id FROM orders",
+            "sverify_context is the name",
+        ),
+        ("SELECT (SELECT 5) AS c, count(*) AS n FROM orders GROUP BY ALL", "with a subquery"),
+        # DuckDB keeps every row, Spark makes one group (#4434, Codex).
+        ("SELECT 2 AS c FROM orders GROUP BY ALL", "neither a column nor an aggregate"),
         ("SELECT * FROM orders PIVOT (sum(amount) FOR customer IN ('ada'))", "with pivots"),
         (
             "SELECT orders.*, c.* FROM orders FULL JOIN customers AS c (customer, region)"
@@ -566,6 +587,31 @@ def test_all_set_operations_are_determined_by_keys():
     assert sv.verify(sql, tables=tables, requires=keyed).deterministic
 
 
+@pytest.mark.parametrize(
+    "shape",
+    [
+        # A CTE read twice: each read takes its own order of the tied rows.
+        "WITH c AS (SELECT x FROM a ORDER BY s{tail} LIMIT 1) "
+        "SELECT c1.x AS p, c2.x AS q FROM c c1, c c2",
+        # A ROLLUP: each grouping set reads the input separately.
+        "WITH c AS (SELECT x, s FROM a ORDER BY s{tail} LIMIT 2) "
+        "SELECT s, count(x) AS n FROM c GROUP BY ROLLUP (s)",
+    ],
+)
+def test_reads_of_an_input_with_ties_choose_separately(shape):
+    """Ruling 472 (#4351 L35, L36): the lift writes a shared input once per
+    read, and each read may pick its own tied rows. That over-approximates an
+    engine that computes the input once, so it stays sound, and the report
+    says not determined. A total order closes the choice. One choice per
+    shared input is #4029."""
+    tables = {"a": ibis.schema({"x": "int64", "s": "int64"})}
+    keyed = {"a": [sv.unique("x")]}
+    tied = sv.verify(shape.format(tail=""), tables=tables, requires=keyed)
+    assert not tied.deterministic
+    total = sv.verify(shape.format(tail=", x"), tables=tables, requires=keyed)
+    assert total.deterministic
+
+
 QUALIFIED = {
     "shop.main.orders": ibis.schema({"x": "int64"}),
     "main.customers": ibis.schema({"x": "int64", "name": "string"}),
@@ -727,12 +773,13 @@ def test_a_percent_limit_is_not_read_as_a_row_count(tail):
 
 
 def test_a_bigint_sum_over_a_series_keeps_its_64_bit_check():
-    """DuckDB sums a BIGINT into a HUGEINT (8192 rows of 9e18 give 7.4e22). The
+    """DuckDB sums a BIGINT into a HUGEINT (two rows of 9e18 give 1.8e19). The
     reference's sum is 64 bits and its fit is a checked precondition: the plan is
-    not proved without it, and the run refuses a batch that breaks it."""
+    not proved without it, and the run refuses a batch that breaks it. Two rows
+    break it as 8192 do (#321's report), at a hundredth of the time."""
     sql = (
         "SELECT sum(CASE WHEN x >= 0 THEN 9000000000000000000::BIGINT END) AS s "
-        "FROM range(8192) AS t(x)"
+        "FROM range(2) AS t(x)"
     )
     report = sv.verify(sql, on_inferred="ignore")
     assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS
@@ -883,7 +930,6 @@ def test_a_using_key_held_twice_is_refused_as_duckdb_refuses_it(query, key):
     [
         "SELECT a.va FROM a JOIN b USING (k) JOIN c USING (k)",
         "SELECT a.va FROM a JOIN b USING (k, x) JOIN c USING (x)",
-        "SELECT a.va FROM a, b JOIN c USING (k)",
         "SELECT a.va FROM a SEMI JOIN b USING (k) JOIN c USING (x)",
         "SELECT a.va FROM a NATURAL JOIN b NATURAL JOIN c",
         "SELECT a.va FROM a JOIN (SELECT k AS x FROM b) s USING (x) JOIN c USING (x)",
@@ -893,6 +939,22 @@ def test_a_using_key_held_once_still_lifts(query):
     """Each key names one column on its join's left side, as DuckDB reads it."""
     _keys_duckdb().execute(query)
     lift(query, _KEYS)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT a.va FROM a, b JOIN c USING (k)",
+        "SELECT a.va FROM a, b NATURAL JOIN c",
+        "SELECT a.va, c.x FROM a, b RIGHT JOIN c ON b.k = c.k",
+        "SELECT a.va, c.x FROM a, b FULL JOIN c ON b.k = c.k",
+    ],
+)
+def test_a_join_after_a_comma_that_reads_otherwise_is_refused(query):
+    """DuckDB joins it to the sources after the comma alone (#4351, L4, L5)."""
+    _keys_duckdb().execute(query)
+    with pytest.raises(Refused, match="after a comma join"):
+        lift(query, _KEYS)
 
 
 def test_parenthesised_set_operations_mean_what_duckdb_computes():
@@ -1048,6 +1110,15 @@ def test_a_decorrelated_subquery_may_raise_on_every_key_of_its_table():
     report = sv.verify(sv.sql(q, tables={"o": o, "r": r}), counterexamples=0)
     assert report.verdict == sv.Verdict.UNPROVED
     assert "may fail: domain error" in str(report)
+
+
+def test_a_subquerys_aggregate_leaves_its_item_a_group_by_all_key():
+    """A subquery's `max` is not the SELECT's aggregate: the item reads `id`,
+    so GROUP BY ALL groups by it, and the two equal rows are one (#4434,
+    Codex). Without the key the plan had no aggregate and kept both."""
+    q = "SELECT 42 AS c, id + (SELECT max(id) FROM orders) AS y FROM orders GROUP BY ALL"
+    plan = json.dumps(lift(q, SCHEMAS).plan)
+    assert '"aggregate"' in plan.split('"subquery"')[0]
 
 
 def test_an_unnest_element_read_in_an_expression_has_the_lists_type():

@@ -400,7 +400,8 @@ def _(mo):
     mo.md(r"""
     Store the node in an Iceberg sink with `.write`. Its first refresh
     writes the first state. The sink keeps the contract in the table
-    properties and in every snapshot summary:
+    properties, and the plan id, epoch and application id in every snapshot
+    summary:
     """)
     return
 

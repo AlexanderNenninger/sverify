@@ -28,6 +28,11 @@
       "description": "The sum of the source versions: identifies the commit for exactly-once writes.",
       "type": "integer"
     },
+    "writes": {
+      "description": "The sink's writes since its last compaction, this one included, where it compacts (compact_every): the next process counts on from it.",
+      "type": "integer",
+      "minimum": 1
+    },
     "not_null": {
       "description": "Columns the node proves NOT NULL.",
       "type": "array",

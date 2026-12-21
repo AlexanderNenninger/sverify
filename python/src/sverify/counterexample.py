@@ -76,15 +76,19 @@ def _as_values(row: tuple, types: Sequence[dt_types.DataType]) -> tuple:
     """An output row of `Rel.eval`, which counts a date in days and a
     timestamp in its column's unit, with its dates and timestamps as the input
     rows hold them. A nanosecond column's values are the search's datetimes,
-    whole microseconds (ruling 457)."""
+    whole microseconds (ruling 457). One outside Python's years 1 to 9999,
+    which a computed column may hold, stays the model's count."""
 
     def value(v: object, t: dt_types.DataType) -> object:
         if isinstance(v, int) and not isinstance(v, bool):
-            if t.is_date():
-                return (EPOCH + dt.timedelta(days=v)).date()
-            if t.is_timestamp():
-                us = v // 1000 if t.scale == 9 else v  # type: ignore[attr-defined]
-                return EPOCH + dt.timedelta(microseconds=us)
+            try:
+                if t.is_date():
+                    return (EPOCH + dt.timedelta(days=v)).date()
+                if t.is_timestamp():
+                    us = v // 1000 if t.scale == 9 else v  # type: ignore[attr-defined]
+                    return EPOCH + dt.timedelta(microseconds=us)
+            except OverflowError:
+                return v
         return v
 
     return tuple(value(v, t) for v, t in zip(row, types, strict=False))

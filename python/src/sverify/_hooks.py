@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -72,17 +73,29 @@ PLANNED: ContextVar[Callable[[], None] | None] = ContextVar("sverify_planned", d
 @contextmanager
 def collecting() -> Iterator[list[Collected]]:
     """Record the proofs of contracted transforms in the list it yields."""
+    global _OPEN
     out: list[Collected] = []
     token = COLLECTING.set(out)
+    with _OPEN_LOCK:
+        _OPEN += 1
     try:
         yield out
     finally:
+        with _OPEN_LOCK:
+            _OPEN -= 1
         COLLECTING.reset(token)
 
 
+#: How many `collecting` blocks are open in the process. `COLLECTING` is a
+#: context variable, which a worker thread does not inherit, so a `refresh`
+#: from one is refused by this count (#4502).
+_OPEN = 0
+_OPEN_LOCK = threading.Lock()
+
+
 def is_collecting() -> bool:
-    """Whether a `collecting` block is open."""
-    return COLLECTING.get() is not None
+    """Whether a `collecting` block is open, in any thread."""
+    return _OPEN > 0
 
 
 @contextmanager
@@ -102,6 +115,28 @@ def set_memory_limit(limit: str) -> None:
 
     os.environ["SVERIFY_MEMORY_LIMIT"] = limit
     _duckdb.apply_limits()
+
+
+@contextmanager
+def memory_limit(limit: str | None) -> Iterator[None]:
+    """`set_memory_limit(limit)` within the block, and what it was before
+    after it: a call of the command leaves the process as it found it."""
+    from sverify import _duckdb
+
+    if limit is None:
+        yield
+        return
+    name = "SVERIFY_MEMORY_LIMIT"
+    before = os.environ.get(name)
+    set_memory_limit(limit)
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = before
+        _duckdb.apply_limits()
 
 
 @dataclass(frozen=True)
@@ -141,6 +176,12 @@ def export() -> Any:
     """`sverify.substrait_export`, which writes and reads a report as
     Substrait."""
     return importlib.import_module("sverify.substrait_export")
+
+
+def contracts() -> Any:
+    """`sverify.contracts`, whose request facts an import derives again from
+    the export's own preconditions (`substrait_export._precondition_facts`)."""
+    return importlib.import_module("sverify.contracts")
 
 
 def report_json() -> Any:

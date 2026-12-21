@@ -62,6 +62,17 @@ def test_requires_that_no_row_meets_are_flagged(requires, vacuous):
         assert "no row meets them" in flagged[0]
 
 
+def test_an_empty_input_does_not_make_every_ensures_hold():
+    """A global aggregate over no rows is still one row: `count` is 0, so `n >= 1` is not
+    proved, and the hint does not say every ensures holds (X42)."""
+    t = ORDERS.aggregate(n=ORDERS.amount.count())
+    report = sv.verify(t, requires={"orders": [_.amount > 5, _.amount < 3]}, ensures=[_.n >= 1])
+    assert report.verdict == sv.Verdict.UNPROVED, report
+    flagged = [n for n in report._all_hints() if "contradict" in n]
+    assert flagged
+    assert "every ensures holds" not in flagged[0]
+
+
 def test_contradictory_sql_requires_are_flagged():
     report = sv.verify(
         "SELECT order_id, amount AS y FROM orders",
@@ -70,6 +81,25 @@ def test_contradictory_sql_requires_are_flagged():
         ensures=["y > 0"],
     )
     assert any("`amount`" in n and "contradict" in n for n in report._all_hints())
+
+
+def test_double_literals_that_round_to_one_value_are_no_contradiction():
+    """#4475 X43: a DOUBLE column compares with the double a literal rounds
+    to, so `p >= 0.10000000000000001` and `p <= 0.1` meet at 0.1."""
+    schema = {"t": ibis.schema({"p": "float64", "f": "float32"})}
+    assert contradictions({"t": ["p >= 0.10000000000000001", "p <= 0.1"]}, schema) == []
+    assert contradictions({"t": ["p > 0.10000000000000001", "p <= 0.1"]}, schema) != []
+    # A float32 is flagged only where every reading of the literals is empty.
+    assert contradictions({"t": ["f >= 0.1000000001", "f <= 0.1"]}, schema) == []
+    assert contradictions({"t": ["f > 1", "f < 0"]}, schema) != []
+
+
+def test_a_literal_past_the_float_range_gets_no_hint():
+    """A literal a DOUBLE or a float32 can't hold rounds to an infinity,
+    which the hint doesn't compare: no hint, and no error."""
+    schema = {"t": ibis.schema({"p": "float64", "f": "float32"})}
+    assert contradictions({"t": ["p > 1e400"]}, schema) == []
+    assert contradictions({"t": ["f < 1e39"]}, schema) == []
 
 
 def test_a_condition_the_check_cannot_read_is_not_flagged():
