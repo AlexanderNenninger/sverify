@@ -1747,7 +1747,9 @@ def _routes(
             out[id(n)] = chosen
             continue
         try:
-            chosen = routes.choose(report, engine, route, reproducible=needed)
+            chosen = routes.choose(
+                report, engine, route, reproducible=needed, version=routes.run_version(engine)
+            )
         except routes.EngineVersionError as err:
             if not unverified:
                 raise
