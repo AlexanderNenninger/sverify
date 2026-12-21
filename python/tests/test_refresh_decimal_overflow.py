@@ -316,3 +316,101 @@ def test_a_decided_decimal_sum_brings_no_state_rows_to_the_process(tmp_path, mon
     (entry,) = again.refresh(engine="duckdb").nodes
     assert entry.started is not None and entry.started.startswith("resumed from")
     assert read == []
+
+
+def _feed(monkeypatch, name, change):
+    """Replace the rows the store registers as `<view>$<name>` with
+    `change(rows)`: a hand-built `$in`, `$old` or `$contrib` for the store's
+    own written plans."""
+    from sverify import incremental
+
+    real = incremental.put_table
+
+    def put(con, table, rows):
+        if table.endswith(f"${name}"):
+            rows = change(rows)
+        return real(con, table, rows)
+
+    monkeypatch.setattr(incremental, "put_table", put)
+
+
+def _sums_p(p):
+    top = Decimal(10) ** p - 1
+
+    @sv.transform(requires={"samples": [_.x.notnull(), _.x.between(-top, top)]})
+    def sums_p(samples):
+        return samples.group_by("g").aggregate(s=samples.x.sum())
+
+    return sums_p, top
+
+
+def _stops(node, engine):
+    """How a refresh stops: the engine's error, or a check of sverify's
+    holding it; the view's rows and versions unchanged."""
+    view = node._stage.view
+    before, versions = view.rows(), dict(view.versions)
+    try:
+        r = node.refresh(engine=engine)
+    except Exception as e:  # noqa: BLE001
+        how = f"raised {type(e).__name__}: {str(e).splitlines()[0][:160]}"
+    else:
+        assert r.outcome == "held", str(r)
+        how = f"held: {r.nodes[0].held[:160]}"
+    assert view.rows() == before and view.versions == versions
+    return how
+
+
+def _column(t, name, value):
+    i = t.schema.get_field_index(name)
+    return t.set_column(
+        i, t.schema.field(i), pa.array([value] * t.num_rows, t.schema.field(i).type)
+    )
+
+
+@pytest.mark.parametrize("p", [20, 27])
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_product_past_its_type_stops(engine, p, monkeypatch):
+    """Ruling 489 D3, D4: `contrib`'s product `x.cast(state) * weight`, at
+    the plan's type, stops the statement when it leaves that type: here
+    `(10^p - 1) * 2 * 10^(38 - p)`, past 38 digits."""
+    from sverify import _linear
+    from sverify.io import Changes, StaticSource
+
+    view, top = _sums_p(p)
+    src = StaticSource(_decs([Decimal(1)], p), name="samples")
+    node = src.pipe(view)
+    node.refresh(engine=engine)
+    src.apply(Changes(inserts=_decs([top], p)))
+    _feed(monkeypatch, "in", lambda t: _column(t, _linear.WEIGHT_IN, 2 * 10 ** (38 - p)))
+    how = _stops(node, engine)
+    # On Polars the lowering computes a decimal product on its unscaled
+    # values and checks it against the plan's digits (`sverify_polars.expr`,
+    # the decimal section): the refresh holds at that check.
+    expected = {
+        "duckdb": "raised OutOfRangeException: Out of Range Error: Overflow in multiplication",
+        "polars": "held: a run-time check fired: overflow",
+        "spark": "raised ArithmeticException: [NUMERIC_VALUE_OUT_OF_RANGE",
+    }
+    assert how.startswith(expected[engine]), how
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_sum_past_38_digits_stops(engine, monkeypatch):
+    """Ruling 489 D3, D4: `merge`'s SUM at DECIMAL(38, s) stops the statement
+    when the group's sum leaves 38 digits: a hand-built `$contrib` of
+    `10^38 - 1` added to the group's state."""
+    from sverify.io import Changes, StaticSource
+
+    view, top = _sums_p(20)
+    src = StaticSource(_decs([Decimal(1)], 20), name="samples")
+    node = src.pipe(view)
+    node.refresh(engine=engine)
+    src.apply(Changes(inserts=_decs([Decimal(1)], 20)))
+    _feed(monkeypatch, "contrib", lambda t: _column(t, "__s0", Decimal(10**38 - 1)))
+    how = _stops(node, engine)
+    expected = {
+        "duckdb": "raised OutOfRangeException: Out of Range Error: Overflow in SUM of DECIMAL",
+        "polars": "raised ComputeError: overflow in decimal addition in sum",
+        "spark": "raised ArithmeticException: [ARITHMETIC_OVERFLOW] Overflow in sum of decimals",
+    }
+    assert how.startswith(expected[engine]), how

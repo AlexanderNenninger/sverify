@@ -271,6 +271,21 @@
       "notes": [
         "Read at tag v4.3.0. One HALF_UP rounding after truncation at 39 places equals one rounding half away from zero at any scale up to 38, since half up decides by the first dropped digit."
       ]
+    },
+    {
+      "checked_at": "2026-12-21",
+      "method": "probe",
+      "checked_by": "store lane, #4756 (ruling 489 D4): the store's own written contrib and merge plans on a hand-built $in and $contrib, macOS arm64; pyspark 4.3.0, ANSI on",
+      "evidence": [
+        {
+          "file": "python/tests/test_refresh_decimal_overflow.py",
+          "note": "test_a_product_past_its_type_stops[spark-20/27]: a DECIMAL(38, 0) product past 38 digits raises `NUMERIC_VALUE_OUT_OF_RANGE`"
+        },
+        {
+          "file": "python/tests/test_refresh_decimal_overflow.py",
+          "note": "test_a_sum_past_38_digits_stops[spark]: a SUM at DECIMAL(38, 0) past 38 digits raises `ARITHMETIC_OVERFLOW`"
+        }
+      ]
     }
   ],
   "issues": [

@@ -60,15 +60,25 @@ of more than about 1.08 * 10^19 (more than 2^63): two rows of weight near
 
 A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
 s), in every plan that reads or writes it. Where that type has fewer than 38
-digits (p of 27 or fewer), the state decides the sum's overflow, as for an
-integer `SUM` (ruling 489): `contrib` gives each contribution, and `merge`
-and `regroup` each group's sum, at DECIMAL(38, s), and the store tests the
-sum against the state's type where it becomes the state (`fitted`), so the
-view takes no whole-input check for it. The product of a value and its
-weight is still computed at the state's type, as before: at 38 digits it
-would pass 38 with the weight's, where Spark rounds it and the writer
-refuses the plan. That product ends the statement where it leaves the type
-the engine gives it; it never wraps or rounds. `finish` still casts the sum to
+digits (p of 27 or fewer), the state decides the sum's overflow on a batch,
+as for an integer `SUM` (ruling 489): `contrib` gives each contribution, and
+`merge` and `regroup` each group's sum, at DECIMAL(38, s), and the store
+tests the sum against the state's type where a batch makes the state
+(`fitted`), so a refresh that maintains the view takes no whole-input check
+for it. A build (`init`: a first run, a replan, a recompute) reads the whole
+input anyway: it checks the sum there first, then `init` narrows it to the
+state's type in its plan, and the state stays on the engine (ruling 489 D9).
+
+The product of a value and its weight is computed at the plan's type for
+DECIMAL(q, s) times the weight, as before; a product at 38 digits would pass
+38 with the weight's, where Spark rounds it and the writer refuses the plan.
+Its unscaled value is below 10^(p + 19), and its type has at least
+min(38, p + 29) digits: below 20 digits (p of 19 or fewer) it cannot leave its
+type, and from 20 to 27 digits it leaves it only with a weight of
+10^(38 - p) or more, one row counted that many times. There the statement
+stops, as a SUM at DECIMAL(38, s) past 38 digits does; neither wraps or
+rounds (duckdb-decimal-arith, polars-decimal-arith, spark-decimal-arith
+under ANSI, which the Spark profile sets). `finish` still casts the sum to
 Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
 aggregate reads it: where the scale is below 2 and the state has more than 36
 integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
