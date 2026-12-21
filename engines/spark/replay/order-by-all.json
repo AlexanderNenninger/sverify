@@ -120,7 +120,7 @@
    "line": 181,
    "query": "9140dcd42c9d20d3",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "VALUES",
    "issue": 3499
   },
   {

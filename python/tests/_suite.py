@@ -25,8 +25,9 @@ queries, long streams, replays), and every Spark test, which starts a JVM.
 `poe test-all`, `poe qa` and CI run them.
 
 `ledger` marks the tests that read the ledgers (`LEDGER`: facts, probes,
-replay ledgers, upstream records): CI's `ledger` job runs them (`pytest -m
-ledger`) when a pull request changes only ledgers and docs.
+replay ledgers, upstream records) and the ones that walk every docs page
+(links, retired phrases): CI's `ledger` job runs them (`pytest -m ledger`)
+when a pull request changes only ledgers and docs.
 
 `chaos` marks the crash-injection suite in `tests/chaos/` (`poe
 test-chaos`). A run collects it only when its `-m` expression names
@@ -38,13 +39,14 @@ every snapshot it reaches (the SQL snapshots, the pipeline corpus's ledger).
 Any other value, or none, compares.
 
 `SVERIFY_SHARD=2/3` keeps the second of three shards of the selected tests
-(CI splits `core` three ways and `spark` two); the shards together are the
+(CI splits `core` and `spark` three ways each); the shards together are the
 whole run. `shards.json` (`core`) and `spark_shards.json` assign the tests CI
 has timed, balanced by their durations (`sverify_dev.shard_durations`); the
 others go by a hash of the node id.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -99,6 +101,7 @@ LEDGER = frozenset(
         "python/tests/test_bugs.py",  # the upstream records' checker
         "python/tests/test_functions.py",  # the facts Lean's tables cite
         "python/tests/test_probe.py",  # the probes' `probes.json`
+        "python/tests/test_canary.py",  # the canary's `probes.json` identities
         "engines/polars/tests/test_probe_polars.py",
         "engines/polars/tests/test_polars_shims.py",  # its shims' facts, `areas.json`
         "python/tests/test_substrait_cases.py",  # Substrait's test cases, their ST entries
@@ -110,6 +113,9 @@ LEDGER = frozenset(
         "python/tests/test_context.py",  # the facts its constructs cite
         "python/tests/test_spark_replay.py",  # the Spark replay's ledgers
         "engines/spark/tests/test_spark_evidence.py",  # Spark's facts and replay
+        # They walk every docs page, so a docs-only change (V37) must run them.
+        "python/tests/test_docs_paths.py",  # the pages' links and anchors
+        "python/tests/test_retired_phrases.py",  # the retired phrases
     }
 )
 _LEDGER_PATHS = {_PYTHON.parent / p for p in LEDGER}
@@ -138,7 +144,7 @@ _FOLDERS = {
 }
 
 
-#: The shard tables, one per split: `core` three ways, `spark` two.
+#: The shard tables, one per split: `core` and `spark` three ways each.
 SHARDS = [Path(__file__).with_name(name) for name in ("shards.json", "spark_shards.json")]
 
 
@@ -324,11 +330,19 @@ def endpoint():
     url = f"http://127.0.0.1:{port}"
     try:
         for _ in range(100):
+            if server.poll() is not None:
+                pytest.fail(f"moto's server exited with {server.returncode}")
+            # Moto's own page, so that another listener on the port does not pass.
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
             try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
-                break
+                conn.request("GET", "/moto-api/")
+                if conn.getresponse().status == 200:
+                    break
             except OSError:
-                time.sleep(0.1)
+                pass
+            finally:
+                conn.close()
+            time.sleep(0.1)
         else:
             pytest.fail("moto's server did not start")
         yield url

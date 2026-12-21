@@ -10,7 +10,7 @@ from collections.abc import Callable
 import polars as pl
 import pytest
 
-from sverify_dev import probe_polars
+from sverify_dev import canary, probe_polars
 
 
 def _verdict(construct: str, args: tuple[str, ...], option: str | None = None) -> dict:
@@ -77,19 +77,9 @@ def test_probes_json_is_current():
     recorded = json.loads(probe_polars.OUT.read_text())
     assert recorded["polars"] == pl.__version__
     now = probe_polars.probe_all(log=lambda _: None)
-
-    def verdicts(found: list[dict]) -> list[tuple]:
-        return [
-            (
-                r["construct"],
-                tuple(r.get("matching", ())),
-                tuple((c, t["differ"]) for c, t in r.get("candidates", {}).items()),
-                r.get("observed"),
-            )
-            for r in found
-        ]
-
-    assert verdicts(now) == verdicts(recorded["probes"])
+    # The canary's comparison (`sverify_dev.canary.drift`): `matching`, `observed`, and each
+    # candidate's `differ` count and examples.
+    assert canary.drift({"probes": recorded["probes"]}, {"probes": now}) == []
 
 
 def test_engine_diff_compares_streaming_with_in_memory():

@@ -1,0 +1,649 @@
+{
+ "requires": [
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "gte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           2
+          ]
+         }
+        },
+        "input": {
+         "read": {
+          "baseSchema": {
+           "names": [
+            "k",
+            "x"
+           ],
+           "struct": {
+            "types": [
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "fp64": {
+               "nullability": "NULLABILITY_NULLABLE"
+              }
+             }
+            ],
+            "nullability": "NULLABILITY_REQUIRED"
+           }
+          },
+          "namedTable": {
+           "names": [
+            "t"
+           ]
+          }
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 1,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 0
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "i64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 0
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "c"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "gte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           2
+          ]
+         }
+        },
+        "input": {
+         "read": {
+          "baseSchema": {
+           "names": [
+            "k",
+            "x"
+           ],
+           "struct": {
+            "types": [
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "fp64": {
+               "nullability": "NULLABILITY_NULLABLE"
+              }
+             }
+            ],
+            "nullability": "NULLABILITY_REQUIRED"
+           }
+          },
+          "namedTable": {
+           "names": [
+            "t"
+           ]
+          }
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 1,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 1
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "fp64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 0
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "c"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "lte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           2
+          ]
+         }
+        },
+        "input": {
+         "read": {
+          "baseSchema": {
+           "names": [
+            "k",
+            "x"
+           ],
+           "struct": {
+            "types": [
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "fp64": {
+               "nullability": "NULLABILITY_NULLABLE"
+              }
+             }
+            ],
+            "nullability": "NULLABILITY_REQUIRED"
+           }
+          },
+          "namedTable": {
+           "names": [
+            "t"
+           ]
+          }
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 1,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 1
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "fp64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 100
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "c"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "ensures": [
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "quantile_cont"
+     }
+    },
+    {
+     "extensionFunction": {
+      "functionAnchor": 2,
+      "name": "gte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           2
+          ]
+         }
+        },
+        "input": {
+         "aggregate": {
+          "input": {
+           "read": {
+            "baseSchema": {
+             "names": [
+              "k",
+              "x"
+             ],
+             "struct": {
+              "types": [
+               {
+                "i64": {
+                 "nullability": "NULLABILITY_REQUIRED"
+                }
+               },
+               {
+                "fp64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               }
+              ],
+              "nullability": "NULLABILITY_REQUIRED"
+             }
+            },
+            "namedTable": {
+             "names": [
+              "t"
+             ]
+            }
+           }
+          },
+          "groupingExpressions": [
+           {
+            "selection": {
+             "directReference": {
+              "structField": {
+               "field": 0
+              }
+             },
+             "rootReference": {}
+            }
+           }
+          ],
+          "groupings": [
+           {
+            "expressionReferences": [
+             0
+            ]
+           }
+          ],
+          "measures": [
+           {
+            "measure": {
+             "functionReference": 1,
+             "arguments": [
+              {
+               "value": {
+                "selection": {
+                 "directReference": {
+                  "structField": {
+                   "field": 1
+                  }
+                 },
+                 "rootReference": {}
+                }
+               }
+              },
+              {
+               "value": {
+                "literal": {
+                 "decimal": {
+                  "value": "BQAAAAAAAAAAAAAAAAAAAA==",
+                  "precision": 1,
+                  "scale": 1
+                 }
+                }
+               }
+              }
+             ],
+             "invocation": "AGGREGATION_INVOCATION_ALL"
+            }
+           }
+          ]
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 2,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 0
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "i64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 0
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "r0 := UnboundTable: t\n  k !int64\n  x float64\n\nr1 := Aggregate[r0]\n  groups:\n    k: r0.k\n  metrics:\n    q: Quantile(r0.x, quantile=0.5)\n\nGreaterEqual(k, 0): r1.k >= 0"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "transform": {
+  "extensions": [
+   {
+    "extensionFunction": {
+     "functionAnchor": 1,
+     "name": "quantile_cont"
+    }
+   }
+  ],
+  "relations": [
+   {
+    "root": {
+     "input": {
+      "aggregate": {
+       "input": {
+        "read": {
+         "baseSchema": {
+          "names": [
+           "k",
+           "x"
+          ],
+          "struct": {
+           "types": [
+            {
+             "i64": {
+              "nullability": "NULLABILITY_REQUIRED"
+             }
+            },
+            {
+             "fp64": {
+              "nullability": "NULLABILITY_NULLABLE"
+             }
+            }
+           ],
+           "nullability": "NULLABILITY_REQUIRED"
+          }
+         },
+         "namedTable": {
+          "names": [
+           "t"
+          ]
+         }
+        }
+       },
+       "groupingExpressions": [
+        {
+         "selection": {
+          "directReference": {
+           "structField": {
+            "field": 0
+           }
+          },
+          "rootReference": {}
+         }
+        }
+       ],
+       "groupings": [
+        {
+         "expressionReferences": [
+          0
+         ]
+        }
+       ],
+       "measures": [
+        {
+         "measure": {
+          "functionReference": 1,
+          "arguments": [
+           {
+            "value": {
+             "selection": {
+              "directReference": {
+               "structField": {
+                "field": 1
+               }
+              },
+              "rootReference": {}
+             }
+            }
+           },
+           {
+            "value": {
+             "literal": {
+              "decimal": {
+               "value": "BQAAAAAAAAAAAAAAAAAAAA==",
+               "precision": 1,
+               "scale": 1
+              }
+             }
+            }
+           }
+          ],
+          "invocation": "AGGREGATION_INVOCATION_ALL"
+         }
+        }
+       ]
+      }
+     },
+     "names": [
+      "k",
+      "q"
+     ]
+    }
+   }
+  ]
+ },
+ "keys": {
+  "t": []
+ },
+ "ensures_keys": [],
+ "references": {
+  "t": []
+ },
+ "max_rows": {},
+ "min_rows": {},
+ "rows_per": {},
+ "ranges": {},
+ "columns": {
+  "t": [
+   "k",
+   "x"
+  ]
+ },
+ "text": {
+  "t": {}
+ },
+ "observation": {
+  "coarsens": [
+   "rows",
+   "elements",
+   "floats",
+   "zeros"
+  ],
+  "rows": "multiset",
+  "floats_plan": true,
+  "approx": [
+   false
+  ],
+  "sql": false,
+  "lenses": {
+   "rows": "multiset",
+   "elements": "multiset",
+   "floats": "plan",
+   "zeros": "canon",
+   "timestamps": "ns",
+   "strings": "exact",
+   "decimals": "exact",
+   "errors": "exact"
+  },
+  "ensures_meta": [
+   {
+    "kind": "expr",
+    "approx": false,
+    "reads": null
+   }
+  ],
+  "table_reads": []
+ },
+ "engines": [
+  "duckdb",
+  "polars",
+  "snowflake",
+  "spark"
+ ],
+ "labels": {
+  "requires": [
+   "t: r0 := UnboundTable: t\n  k !int64\n  x float64\n\nGreaterEqual(k, 0): r0.k >= 0",
+   "t: r0 := UnboundTable: t\n  k !int64\n  x float64\n\nGreaterEqual(x, 0): r0.x >= 0",
+   "t: r0 := UnboundTable: t\n  k !int64\n  x float64\n\nLessEqual(x, 100): r0.x <= 100"
+  ],
+  "keys": {
+   "t": []
+  },
+  "references": {
+   "t": []
+  },
+  "max_rows": {
+   "t": []
+  },
+  "rows_per": {
+   "t": []
+  },
+  "ranges": {
+   "t": []
+  },
+  "text": {
+   "t": []
+  }
+ }
+}

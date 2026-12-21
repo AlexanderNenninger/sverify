@@ -120,7 +120,7 @@
    "line": 221,
    "query": "8ad9288dc863adc9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function decimal",
    "issue": 3499
   },
   {
@@ -477,28 +477,28 @@
    "line": 839,
    "query": "0f4a258ab84ce787",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
    "line": 847,
    "query": "de617545b93f2300",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
    "line": 855,
    "query": "55d1b341523fd078",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
    "line": 863,
    "query": "807742400664b952",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
@@ -533,28 +533,28 @@
    "line": 903,
    "query": "2fa8854174a50000",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function bigint",
    "issue": 3499
   },
   {
    "line": 911,
    "query": "3c24605c4e1b53bd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function bigint",
    "issue": 3499
   },
   {
    "line": 919,
    "query": "e9d03f7cb330ad11",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function bigint",
    "issue": 3499
   },
   {
    "line": 927,
    "query": "41468954b8d1ac4f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function bigint",
    "issue": 3499
   }
  ]

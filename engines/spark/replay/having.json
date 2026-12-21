@@ -282,14 +282,14 @@
    "line": 380,
    "query": "127e77a5d7f12f31",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 388,
    "query": "7681cb89cd2f52c3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zeroifnull",
    "issue": 3499
   },
   {

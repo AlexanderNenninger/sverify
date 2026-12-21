@@ -146,6 +146,10 @@ An incremental view works in three steps:
    and merges the result into the view. A k-way join's delta plan is one
    `UNION ALL` of its 2^k − 1 terms.
 
+sverify reserves `$` in table names for the tables a refresh makes: `t$delta`,
+the state of a view and the others. A source or view whose name holds a `$` is
+refused where it is registered (#4647).
+
 `python/tests/test_incremental.py` is a differential test with `hypothesis`.
 After random batches of inserts and deletes, the maintained view must equal
 the query recomputed from scratch. The test runs every pipeline in
