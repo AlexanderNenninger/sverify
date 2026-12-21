@@ -137,15 +137,20 @@ class Linear:
     moments are limb rows of the state (`sverify._exact_sum`), and their
     `__s` is the finished value."""
     decided: frozenset[str] = frozenset()
-    """The columns of the sums whose type the state decides (`decides`): an
-    integer `SUM`'s, and a decimal `SUM` or `AVG`'s below 38 digits. By
-    name; a view whose every sum is among them takes no whole-input check
-    for a sum's overflow (ruling 489 B5)."""
+    """The columns of the sums whose type the state decides (`decides`), by
+    name: an integer `SUM`'s on every path, and a decimal `SUM` or `AVG`'s
+    below 38 digits on a batch only (ruling 489 B5, D10). A refresh that
+    maintains a view whose every sum is among them takes no whole-input
+    check for a sum's overflow; a build (`init`: a first run, a replan, a
+    recompute) still checks a decimal sum on the whole input first, and
+    `init` narrows it to the state's type in its plan, so the state stays on
+    the engine (D9)."""
     wide: dict[str, dt.DataType] = field(default_factory=dict)
     """The state's `__s` columns that `contrib`, `merge` and `regroup` give
     at a wider type than the state holds (`_at`), by the state's type: an
     integer `SUM`'s, which the plans narrow to BIGINT, and a decided decimal
-    sum's, which the store tests and narrows (`fitted`, ruling 489 B3)."""
+    sum's, which `init` narrows in its plan and the store tests and narrows
+    after `merge` and `regroup` (`fitted`, ruling 489 B3, D10)."""
     sums: dict[str, str] = field(default_factory=dict)
     """What each integer and decimal sum the state keeps assumes, as a report
     names it (`sum(x) fits 64 bits in every group`), by its `__s` column. A
@@ -322,7 +327,16 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         sum stays wide: the store tests it (`fitted`, ruling 489 B4)."""
         return rows.mutate(**{c: rows[c].cast("int64") for c in ints}) if ints else rows
 
-    init = narrowed(added(contributions(parent)))
+    def built(rows: ir.Table) -> ir.Table:
+        """`init`'s rows at the state's types: a decided decimal sum narrowed
+        too, after the whole-input check a build makes (ruling 489 D9)."""
+        rows = narrowed(rows)
+        decimals = {c: t for c, t in wide.items() if c not in ints}
+        return (
+            rows.mutate(**{c: rows[c].cast(t) for c, t in decimals.items()}) if decimals else rows
+        )
+
+    init = built(added(contributions(parent)))
     changed = ibis.table({**parent.schema(), WEIGHT_IN: "int64"}, name=f"{name}$in")
     contrib = contributions(changed, changed[WEIGHT_IN])
     if exact:

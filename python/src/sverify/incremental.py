@@ -82,7 +82,6 @@ from sverify import (
     profiles,
 )
 from sverify._fired import fired_check
-from sverify._parts import Lazy
 from sverify._pipe import Pipeable
 from sverify._plan_read import function_names, objects
 from sverify._quarantine import Held, Policy, Quarantined, QuarantineReport
@@ -1146,6 +1145,16 @@ class _Assumed:
     """The tables the report reads under another name here, by its name."""
 
 
+def _less(build: list[_Assumed], batch: list[_Assumed]) -> list[_Assumed]:
+    """The issues of `build` that `batch` does not check, by report."""
+    out = []
+    for b in build:
+        seen = frozenset().union(*(a.issues for a in batch if a.report is b.report))
+        if extra := b.issues - seen:
+            out.append(_Assumed(b.report, extra, b.renamed))
+    return out
+
+
 def _refuse_reserved(name: str) -> None:
     """Refuse a table named as the store names its temporary tables, `t$…`:
     `t$delta`, the change a refresh loads (`Write.lean`'s `isDeltaName`),
@@ -1231,11 +1240,15 @@ class IncrementalView:
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
         self.postconditions: list[Discharged] = []
-        self.assumed: list[_Assumed] = self._assumed(contract.provenance if contract else None)
+        prov = contract.provenance if contract else None
+        self.assumed: list[_Assumed] = self._assumed(prov)
         """The reports of the view's expression whose assumed preconditions a
         refresh checks on every row of the view's inputs (`_check_assumed`):
         the maintained plan may not compute the value they are about (ruling
         483, A7, C4)."""
+        self._build_only: list[_Assumed] = _less(self._assumed(prov, build=True), self.assumed)
+        """The issues a build checks beside `assumed` (`_linear.Linear.decided`):
+        a decimal sum the state decides on a batch only (ruling 489 D9)."""
         """How `checked` was established on the first state."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self.pipeline._check_new_requires(
@@ -1611,7 +1624,7 @@ class IncrementalView:
                 self.con.drop(name)
         return out
 
-    def _assumed(self, prov: Provenance | None) -> list[_Assumed]:
+    def _assumed(self, prov: Provenance | None, build: bool = False) -> list[_Assumed]:
         """The reports of the transforms in the view's expression (`prov` and
         those it computes its inputs with, `Provenance.upstream`) that assume
         an issue the refresh does not decide, each with the issues to check
@@ -1626,7 +1639,9 @@ class IncrementalView:
         for p in chain:
             chain += [u for u in p.upstream if all(u is not c for c in chain)]
             report = p.report
-            issues = frozenset((i.kind, i.expr) for i in report.assumed if not self._decides(i))
+            issues = frozenset(
+                (i.kind, i.expr) for i in report.assumed if not self._decides(i, build)
+            )
             if not issues:
                 continue
             renamed = dict(p.inputs)
@@ -1636,7 +1651,7 @@ class IncrementalView:
                 # site; where it assumes nothing undecided, nothing is checked.
                 if (fused := self._fused_report()) is not None:
                     issues = frozenset(
-                        (i.kind, i.expr) for i in fused.assumed if not self._decides(i)
+                        (i.kind, i.expr) for i in fused.assumed if not self._decides(i, build)
                     )
                     return [_Assumed(fused, issues, {})] if issues else []
                 # A guard (G, H1): reached only by a query given as SQL text, or
@@ -1680,11 +1695,13 @@ class IncrementalView:
             return None
         return report
 
-    def _decides(self, issue: Issue) -> bool:
+    def _decides(self, issue: Issue, build: bool = False) -> bool:
         """Whether the view's state decides `issue` itself, from its spec
         (ruling 483, C7, D1, D3, D5): the view keeps a state per group, its
         plan has one aggregate and no window, so an issue at a column alone
-        (`$i`, or `$i PAIR $j`) is at that aggregate, and the issue is
+        (`$i`, or `$i PAIR $j`) is at that aggregate, and the issue is, on a
+        batch, or at a `build` (`init`) where the spec says so
+        (`_linear.Linear.decided`):
         - a sum that leaves its type, where the state decides it (ruling 489
           B5): the issue is at a sum of the one aggregate, and it is decided
           where the state decides every sum it can be at, or where it is at
@@ -1717,7 +1734,10 @@ class IncrementalView:
         if issue.kind == SUM_OVERFLOW:
             if re.fullmatch(r"\$\d+", issue.expr) and issue.column in spec.decided:
                 return True
-            return bool(spec.sums) and all(c in spec.wide for c in spec.sums)
+            # A build decides an integer SUM only: it checks a decimal sum on
+            # the whole input before `init` narrows it (ruling 489 D9, D10).
+            held = {c for c, t in spec.wide.items() if not build or t == dt.int64}
+            return bool(spec.sums) and all(c in held for c in spec.sums)
         if issue.kind == INFINITE and re.fullmatch(r"\$\d+|\(\$\d+ PAIR \$\d+\)", issue.expr):
             return _shown_args(issue.shown) in {e.args for e in spec.exact}
         return False
@@ -1725,8 +1745,9 @@ class IncrementalView:
     def _first_run(self) -> tuple[pa.Table | Resident, tuple[pa.Table, State] | None]:
         """The view's rows on its inputs as they are, and with exact measures
         the state per group too (`_exact_on`), once the assumed preconditions
-        hold on them (`_check_assumed`)."""
+        hold on them, a build's among them (`_check_assumed`)."""
         self._check_assumed({})
+        self._check_assumed({}, self._build_only)
         if (first := self._exact_on({})) is not None:
             return first[0], first
         rows = _run(
@@ -1739,16 +1760,21 @@ class IncrementalView:
         )
         return rows, None
 
-    def _check_assumed(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
+    def _check_assumed(
+        self,
+        new_tables: Mapping[str, pa.Table | Native],
+        assumed: Sequence[_Assumed] | None = None,
+    ) -> None:
         """Check the assumed preconditions of each report in `assumed` on every
         row of the view's inputs at `new_tables` (`Report._assumed_broken`). A
         breach is a run-time check that fired (`CheckFired`): the refresh holds
         and commits nothing, as `Report.run` refuses the batch (ruling 483,
-        A6, A7)."""
-        if not self.assumed:
+        A6, A7). `assumed`: these in place of `self.assumed`."""
+        assumed = self.assumed if assumed is None else assumed
+        if not assumed:
             return
         with _at_new(self.con, new_tables, self.tables):
-            for a in self.assumed:
+            for a in assumed:
                 if broken := a.report._assumed_broken(self.con, self.engine, a.renamed, a.issues):
                     # Named as the plan's own guards name a check, the issue,
                     # and with the precondition as a report names it (ruling
@@ -2003,31 +2029,11 @@ class IncrementalView:
                 rows=self.lens_rows,
                 keep=self.store.keep,
             )
-        if self.linear is not None and any(
-            isinstance(t, dt.Decimal) for t in self.linear.wide.values()
-        ):
-            # A decided decimal sum is wide in `init`'s result: the store tests
-            # it against the state's type, here over every group (ruling 489 B3).
-            if isinstance(init, Lazy):
-                rows = init.backend.arrow(init.frame, init.schema)
-            else:
-                rows = arrow_of(init)
-            init = _linear.fitted(rows, self.linear, self._state_schema(rows.schema))
         self._group_schema = schema = init.schema
         self._group_merge = Merger(
             self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
         )
         return self._group_merge(self.store.weighted(init), keep=self.store.keep)
-
-    def _state_schema(self, at: pa.Schema) -> pa.Schema:
-        """The state's schema from `init`'s result `at`: each decided
-        decimal sum at the state's type (ruling 489 Y6)."""
-        spec = self.linear
-        assert spec is not None
-        held = {c: t for c, t in spec.wide.items() if isinstance(t, dt.Decimal)}
-        return pa.schema(
-            [f.with_type(held[f.name].to_pyarrow()) if f.name in held else f for f in at]
-        )
 
     def _groups_of(self, full: State, keys: pa.Table) -> pa.Table:
         """The rows of the state per group whose keys are among `keys`, from
@@ -2217,7 +2223,10 @@ class IncrementalView:
         self, new_tables: Mapping[str, pa.Table | Native]
     ) -> tuple[pa.Table, State | None]:
         """The view's rows on the new inputs, as its maintained rows are
-        computed (`_exact_on`), and its state per group (None without one)."""
+        computed (`_exact_on`), and its state per group (None without one).
+        A recompute builds the state: it checks what only a build checks
+        first (`_build_only`, ruling 489 D9)."""
+        self._check_assumed(new_tables, self._build_only)
         if (exact := self._exact_on(new_tables)) is not None:
             return exact
         return self._result_on(new_tables), self._groups_on(new_tables)

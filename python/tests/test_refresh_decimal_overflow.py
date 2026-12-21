@@ -254,3 +254,65 @@ def test_a_state_written_before_resumes(engine, tmp_path, monkeypatch):
     later.apply(Changes(inserts=more))
     again.refresh(engine=engine)
     assert again._stage.view.rows() == [(1, Decimal("14.50"))]
+
+
+@pytest.mark.backend("spark")
+def test_a_decided_decimal_sum_on_spark_without_ansi_is_refused(tmp_path):
+    """Ruling 489 D5: without ANSI an overflowing product or SUM is NULL on
+    Spark and a SUM skips NULLs (`spark-decimal-arith`), so the store's test
+    would pass a wrong sum. A first build and a later batch of a decided
+    decimal SUM view are refused on such a session before any state is
+    written."""
+    from sverify.errors import EngineSettingsError
+    from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource
+    from sverify_spark import engine
+
+    spark = engine.session()
+    out = str(tmp_path / "sums")
+    rows = _decs([Decimal(5), Decimal(7)], 18)
+    src = StaticSource(rows, name="samples")
+    node = sums18(src).write(DeltaSink(out))
+    spark.conf.set("spark.sql.ansi.enabled", "false")
+    try:
+        with pytest.raises(EngineSettingsError, match="spark.sql.ansi.enabled"):
+            node.refresh(engine="spark")
+    finally:
+        spark.conf.set("spark.sql.ansi.enabled", "true")
+    assert not (tmp_path / "sums").exists()
+    node.refresh(engine="spark")
+    before = DeltaSource(out).snapshot().table
+    src.apply(Changes(inserts=_decs([Decimal(1)], 18)))
+    spark.conf.set("spark.sql.ansi.enabled", "false")
+    try:
+        with pytest.raises(EngineSettingsError, match="spark.sql.ansi.enabled"):
+            node.refresh(engine="spark")
+    finally:
+        spark.conf.set("spark.sql.ansi.enabled", "true")
+    assert DeltaSource(out).snapshot().table.equals(before)
+
+
+def test_a_decided_decimal_sum_brings_no_state_rows_to_the_process(tmp_path, monkeypatch):
+    """Ruling 489 D6, D13: on DuckDB a first build and a resume of a decided
+    decimal SUM view keep the state on the engine; no state row is read to
+    the process (`Resident.to_arrow`)."""
+    from sverify._scan import Resident
+    from sverify.io import DeltaSink, StaticSource
+
+    read: list[list[str]] = []
+    real = Resident.to_arrow
+
+    def spy(self):
+        t = real(self)
+        if any(n.startswith("__") for n in t.column_names):
+            read.append(t.column_names)
+        return t
+
+    monkeypatch.setattr(Resident, "to_arrow", spy)
+    out = str(tmp_path / "sums")
+    rows = _decs([Decimal(5), Decimal(7)], 18)
+    src = StaticSource(rows, name="samples")
+    sums18(src).write(DeltaSink(out)).refresh(engine="duckdb")
+    again = sums18(StaticSource(rows, name="samples", version=src.version)).write(DeltaSink(out))
+    (entry,) = again.refresh(engine="duckdb").nodes
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    assert read == []
