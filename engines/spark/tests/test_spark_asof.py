@@ -437,8 +437,10 @@ def test_an_as_of_match_below_an_assumed_sum_runs_with_the_right_key(spark):
     """With `(k, t)` unique on the right side alone, each left row matches one
     right row however the left rows are numbered, so the match is determined
     (#4675, ruling 488). The left side repeats `(1, 10)`. The assumed `SUM`
-    is checked, the verdict under Spark's profile rests on that check, and
-    Spark runs the plan as the model does."""
+    is checked, so the verdict is proved with checks. Spark's profile
+    allows nothing more than the reference on the options the plan reads, so
+    the meaning under it is proved with no basis, and Spark runs the plan as
+    the model does."""
     con = connect()
     left, lt, rt = _bounded(con)
     joined = sv.asof_join(lt, rt, on="t", by="k")
@@ -449,8 +451,7 @@ def test_an_as_of_match_below_an_assumed_sum_runs_with_the_right_key(spark):
     assert report.assumed and report.deterministic, str(report)
     assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, str(report)
     m = report.meaning
-    assert m is not None and m.proved and m.with_checks, m
-    assert "unreached: issue (assumed, checked on the data)" in m.bases.values(), m
+    assert m is not None and m.semantics == "spark" and m.proved and not m.open, m
     rows = _rows(report, con)
     assert canonical(rows) == canonical(_lean(expr, {"l": left, "r": RIGHT}))
 
