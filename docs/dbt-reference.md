@@ -17,7 +17,7 @@ A test is proved only from the verdict on its adapter's engine ([F375](ledger.md
 
 On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a `where` or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
 
-Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [engines from outside](how-to-engine-from-outside.md)).
+Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](build-an-engine-plugin.md)).
 
 ## How a project becomes contracts
 
