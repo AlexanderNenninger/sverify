@@ -6,8 +6,8 @@
  "summary": {
   "agree": 13,
   "disagree": 0,
-  "refused": 157,
-  "skipped": 100
+  "refused": 159,
+  "skipped": 98
  },
  "agree_ambiguous": 0,
  "results": [
@@ -1293,14 +1293,16 @@
   {
    "line": 2585,
    "query": "f49a295cbf60c93a",
-   "cls": "skipped",
-   "reason": "error: CAST_OVERFLOW"
+   "cls": "refused",
+   "construct": "checker",
+   "design": "a constant cast that overflows; the checker refuses it before it runs"
   },
   {
    "line": 2603,
    "query": "0621e37813656d36",
-   "cls": "skipped",
-   "reason": "error: CAST_OVERFLOW"
+   "cls": "refused",
+   "construct": "checker",
+   "design": "a constant cast that overflows; the checker refuses it before it runs"
   },
   {
    "line": 2621,

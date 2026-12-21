@@ -154,14 +154,14 @@
    "line": 248,
    "query": "1d4480f05616dfee",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   },
   {
    "line": 256,
    "query": "bfa4425dd974b410",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   },
   {
@@ -337,84 +337,84 @@
    "line": 712,
    "query": "3845e806c60a42b2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function forall",
    "issue": 3499
   },
   {
    "line": 738,
    "query": "aefecae1af83b8ae",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function forall",
    "issue": 3499
   },
   {
    "line": 764,
    "query": "cc8857e3c79d1846",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function forall",
    "issue": 3499
   },
   {
    "line": 790,
    "query": "a9c8a5b2980bcf68",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function forall",
    "issue": 3499
   },
   {
    "line": 816,
    "query": "d4953be365c38a8b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_filter",
    "issue": 3499
   },
   {
    "line": 842,
    "query": "11f6205320bc27f3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_filter",
    "issue": 3499
   },
   {
    "line": 868,
    "query": "9d98af418951141e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_filter",
    "issue": 3499
   },
   {
    "line": 894,
    "query": "c91b9a63da228281",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_filter",
    "issue": 3499
   },
   {
    "line": 920,
    "query": "feb9b0a984db0870",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_zip_with",
    "issue": 3499
   },
   {
    "line": 928,
    "query": "5ea4346cf492811e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_zip_with",
    "issue": 3499
   },
   {
    "line": 936,
    "query": "180e7e6b84cc664f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_zip_with",
    "issue": 3499
   },
   {
    "line": 944,
    "query": "c61ac49297339932",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function map_zip_with",
    "issue": 3499
   },
   {
@@ -477,84 +477,84 @@
    "line": 1052,
    "query": "f05f3fce75511dd8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_keys",
    "issue": 3499
   },
   {
    "line": 1068,
    "query": "1fe6a11363340e7c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_keys",
    "issue": 3499
   },
   {
    "line": 1091,
    "query": "3550ed42cbaeeedc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_keys",
    "issue": 3499
   },
   {
    "line": 1107,
    "query": "437d38f843965230",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_keys",
    "issue": 3499
   },
   {
    "line": 1123,
    "query": "1ee5b90e79fa4d7a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_values",
    "issue": 3499
   },
   {
    "line": 1131,
    "query": "6adc50420bfd94d4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_values",
    "issue": 3499
   },
   {
    "line": 1139,
    "query": "c12b78c54e46ed8e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_values",
    "issue": 3499
   },
   {
    "line": 1147,
    "query": "e7e794940fdb5fbb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function transform_values",
    "issue": 3499
   },
   {
    "line": 1155,
    "query": "dfa9a5906037a466",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   },
   {
    "line": 1163,
    "query": "ef786f9a95c68a8e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   },
   {
    "line": 1171,
    "query": "a1f60e4f0a6e6c3f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   },
   {
    "line": 1179,
    "query": "a2bfeb0ca11961d6",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function zip_with",
    "issue": 3499
   }
  ]

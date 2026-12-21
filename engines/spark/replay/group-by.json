@@ -4,10 +4,10 @@
  "license": "Apache-2.0",
  "file": "results/group-by.sql.out",
  "summary": {
-  "agree": 11,
+  "agree": 7,
   "disagree": 0,
-  "refused": 77,
-  "skipped": 7
+  "refused": 9,
+  "skipped": 79
  },
  "agree_ambiguous": 0,
  "results": [
@@ -112,540 +112,476 @@
   {
    "line": 217,
    "query": "27ead2da3e1e982e",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 225,
    "query": "6e01283416f3554f",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 233,
    "query": "9a5a1e9f923f866e",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 241,
    "query": "d9a2ba9fda7ec72b",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 255,
    "query": "ef47212e546d0c4d",
-   "cls": "refused",
-   "construct": "SQL SYNTAX (SQLGlot)",
-   "design": "SQL that SQLGlot's Spark dialect does not parse"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 264,
    "query": "12ef429d3b88c807",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 272,
    "query": "185a6b4ed3db3727",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 280,
    "query": "a5570e8acf7d5299",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 307,
    "query": "12ef429d3b88c807",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 324,
    "query": "185a6b4ed3db3727",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 347,
    "query": "a5570e8acf7d5299",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 384,
    "query": "be387498c04cb971",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 392,
    "query": "02d687a8edb74fcf",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 400,
    "query": "0c0320e4964b12e7",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 408,
    "query": "76e7f4b3daf16456",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 420,
    "query": "0a4994bd32c9383b",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 430,
    "query": "c5d6ade04ca4a366",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 438,
    "query": "1247ed5168a66756",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 453,
    "query": "f313be74585dab91",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 468,
    "query": "4364d3a065264e38",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 494,
    "query": "f2e1197ea4db91c2",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 520,
    "query": "53eb18e17f1ab97a",
-   "cls": "refused",
-   "construct": "ANY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 546,
    "query": "b944e70fbcfc2cfc",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 554,
    "query": "fc3483f81ce02a21",
-   "cls": "refused",
-   "construct": "function logical_and",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 580,
    "query": "78f5416a79311c89",
-   "cls": "refused",
-   "construct": "function logical_or",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 606,
    "query": "686ca23926de6145",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 623,
    "query": "0e59b0ed815a343e",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 640,
    "query": "e5ae06b1e198890c",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 657,
    "query": "1faef8990066613b",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 674,
    "query": "696e8d204557c914",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 691,
    "query": "3b5ce43ac63027fc",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 699,
    "query": "e59580c1a0b3096e",
-   "cls": "refused",
-   "construct": "function max",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 709,
    "query": "8c54eeab1964472a",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 717,
    "query": "66439be7735b9242",
-   "cls": "refused",
-   "construct": "function count",
-   "design": "an aggregate where SQL allows none"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 740,
    "query": "4ee86bbe5a9fede6",
-   "cls": "refused",
-   "construct": "function count",
-   "design": "an aggregate where SQL allows none"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 763,
    "query": "a83379624b484289",
-   "cls": "refused",
-   "construct": "function count",
-   "design": "an aggregate where SQL allows none"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 786,
    "query": "d09ea0d46f117255",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 794,
    "query": "04c78f7df8fe3df3",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 805,
    "query": "5b4d97c230678cd7",
    "cls": "skipped",
-   "reason": "nondeterministic"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 816,
    "query": "cce055737b5a0de4",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 834,
    "query": "22e966c9284322e2",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 842,
    "query": "86174c36d5b677b8",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 850,
    "query": "2121d3a322345c8f",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 858,
    "query": "7f57ec113835e293",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 866,
    "query": "f72b11565c79cf18",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 874,
    "query": "f82af8004e6a3d9f",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 883,
    "query": "7590204236893307",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 892,
    "query": "12a025909247cf51",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 901,
    "query": "bfa79d583775190b",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 910,
    "query": "d7b53b82102e3408",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 919,
    "query": "f2d3082327fcf0e6",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 928,
    "query": "545d5ee9f52ae42e",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 937,
    "query": "78c6ee43eb42ad82",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 946,
    "query": "7b3bbb4f3bfd088b",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 955,
    "query": "79f7a0e1113223b0",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 964,
    "query": "1bc5be9efecaf605",
-   "cls": "refused",
-   "construct": "function anonymous",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 973,
    "query": "0fc31a5c33b91809",
-   "cls": "refused",
-   "construct": "function array_agg",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 985,
    "query": "b103d428f73d0da0",
-   "cls": "refused",
-   "construct": "function array_agg",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1000,
    "query": "885027716071bf7b",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1018,
    "query": "d169906dbda33be0",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1040,
    "query": "e29d1d72b4f122a4",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1051,
    "query": "40a5c800b9575c39",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1062,
    "query": "90974dda3b32f32d",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1073,
    "query": "a192083538362fc5",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1084,
    "query": "cbf5fee5c7e653dd",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1095,
    "query": "ea594c87500a683f",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1106,
    "query": "31633e20dc6852a9",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1117,
    "query": "96f4e96ffe062433",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1128,
    "query": "ac285dbf50dba5ec",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1139,
    "query": "6acafc812d3fc883",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1150,
    "query": "b4d45f80546aba0b",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1161,
    "query": "f9d86e102e2f1929",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1172,
    "query": "f3e894fe22220fe9",
-   "cls": "refused",
-   "construct": "VALUES",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1183,
    "query": "bb093f5fc5e3e610",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1191,
    "query": "393b7873b0298adf",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1213,
    "query": "b6e130545b47bce4",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1221,
    "query": "14d293a8dddcaa6c",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1243,
    "query": "2fbd4e36bda4d62e",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   },
   {
    "line": 1251,
    "query": "29f86c2774450f57",
    "cls": "skipped",
-   "reason": "setup: t1 not read"
+   "reason": "settings: SET spark.sql.groupByAliases=false"
   }
  ]
 }

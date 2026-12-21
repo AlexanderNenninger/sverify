@@ -71,6 +71,36 @@ def test_a_delta_sink_is_created_and_replaced_by_its_engine(tmp_path, monkeypatc
     assert "delta.constraints.sverify_1" in dt.metadata().configuration
 
 
+def test_a_replace_whose_constraint_fails_keeps_the_files_it_committed(tmp_path, monkeypatch):
+    """#4320 (H1, I1, J1, K1): the replace commits, then adding its CHECK
+    fails. The committed version's files stay; the next refresh adds the
+    CHECK."""
+    from deltalake.table import TableAlterer
+
+    path = tmp_path / "out"
+    write_deltalake(path, pa.table({"other": ["a", "b"]}))
+    node = positive(StaticSource(ROWS, name="t")).write(DeltaSink(str(path)))
+
+    add = TableAlterer.add_constraint
+
+    def fail(self, *args, **kwargs):
+        if "commit_properties" not in kwargs:  # the scratch table's, not the sink's
+            return add(self, *args, **kwargs)
+        raise OSError("the CHECK's commit failed")
+
+    with monkeypatch.context() as m, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        no_arrow(m)
+        m.setattr(TableAlterer, "add_constraint", fail)
+        with pytest.raises(OSError, match="CHECK"):
+            node.refresh(engine="duckdb")
+    assert sorted_rows(DeltaTable(str(path)).to_pyarrow_table()) == sorted_rows(ROWS)
+    node.refresh(engine="duckdb")
+    dt = DeltaTable(str(path))
+    assert "delta.constraints.sverify_1" in dt.metadata().configuration
+    assert sorted_rows(dt.to_pyarrow_table()) == sorted_rows(ROWS)
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_iceberg_sink_is_created_and_replaced_by_its_engine(tmp_path, monkeypatch, engine):
     warnings.filterwarnings("ignore", module="pyiceberg")

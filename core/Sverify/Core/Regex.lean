@@ -192,8 +192,12 @@ partial def runRep (t : Array Char) (r : Re) (lo : Nat) (hi : Option Nat) (n i :
   let more :=
     if hi.all (n < ·) then
       run t r i caps fun j c =>
-        -- Beyond the minimum, an iteration must make progress.
-        if j == i && lo ≤ n then none else runRep t r lo hi (n + 1) j c k
+        -- Beyond the minimum, an empty iteration ends the repetition, as in
+        -- RE2: `(|a)?` and `(|a)*` match `''` (#4441 W42). A bounded one keeps
+        -- its groups, an unbounded one those before it (`(a*){0,2}` of `ab`
+        -- has group 1 `''`, `(a*)*` has `a`).
+        if j == i && lo ≤ n then (if hi.isSome then k j c else k i caps)
+        else runRep t r lo hi (n + 1) j c k
     else none
   match more with
   | some c => some c
