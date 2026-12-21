@@ -365,7 +365,13 @@ theorem Rel.aeval_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
         simp only [List.length_append, List.length_cons] at hl
         have := (hsz hz).1 i hi.toI
         omega
-      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns)
+      have hrows : ∀ n, r.maxRowsK cat T = some n → b.length + 1 + a.length ≤ n := fun n hm => by
+        have hl := hp.length_eq
+        rw [hsplit] at hl
+        simp only [List.length_append, List.length_cons] at hl
+        have := Rel.maxRowsK_sound_allowed hcat hT hwf.1 hm hi
+        omega
+      exact (hall x (.inl rfl)).append (EnvMem.window hall hn fns _ hrows)
         (by rw [aeval_length hwf.1, Rel.AllowedI.arity hcat hwf.1 hi.toI x (hp.mem_iff.mp (hin x (.inl rfl)))])
 
 theorem Rel.ratioPart_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}

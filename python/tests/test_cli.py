@@ -483,6 +483,18 @@ p = broken.pipe(sv.transform()(lambda broken: broken))
     assert "alice@example.com" in doc["error"]["message"]
 
 
+def test_console_lineage_leaves_json_stdout_one_document(tmp_path, capsys):
+    """`--format json --lineage console`: the events go to stderr, the
+    document alone to stdout (#4275)."""
+    sink = tmp_path / "lake" / "paid"
+    path = write(tmp_path, PROVED + f"\nstored = p.write(DeltaSink({str(sink)!r}))\n")
+    code = main(["refresh", f"{path}:stored", "--format", "json", "--lineage", "console"])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert json.loads(out)["nodes"][0]["node"] == "paid"
+    assert '"eventType": "COMPLETE"' in err
+
+
 def test_refresh_refuses_an_unproved_node(tmp_path, capsys):
     code, doc = run_json(capsys, "refresh", f"{write(tmp_path, NOT_PROVED)}:p")
     assert code == 1

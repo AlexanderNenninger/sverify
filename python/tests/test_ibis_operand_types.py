@@ -1,0 +1,89 @@
+"""The types the Ibis producer computes mixed operands in are the ones Ibis's
+DuckDB SQL computes them in (D74): Lean's rows of the plan are DuckDB's rows
+of Ibis's SQL, or both raise. Where Ibis's type of the result and its SQL's
+value part, the producer refuses."""
+
+import datetime as dt
+import json
+from decimal import Decimal as D
+
+import ibis
+import pytest
+
+from sverify._lean_eval import LeanRaised, inline_tables, lean_values
+from sverify.engine import connect
+from sverify.ibis_substrait import Unsupported, to_substrait
+from sverify.testing import duckdb_ibis
+
+pytestmark = pytest.mark.backend("duckdb")
+
+NOON = dt.datetime(2026, 1, 1, 12)
+INTS = ibis.table({"a": "int64"}, name="t")
+TEMPORAL = ibis.table({"ts": "timestamp", "d": "date"}, name="t")
+NUMBERS = ibis.table({"d": "decimal(5,2)", "f": "float64", "g": "float32"}, name="t")
+DECIMALS = ibis.table({"a": "decimal(5,1)", "b": "decimal(6,2)"}, name="t")
+SCALES = ibis.table({"a": "decimal(5,2)", "b": "decimal(6,1)"}, name="t")
+STAMPS = ibis.table({"xs": "array<timestamp>"}, name="t")
+
+#: (issue, table, its one row, expression)
+CASES = [
+    ("#4340", TEMPORAL, (NOON, NOON.date()), lambda t: t.select(r=t.ts == t.d)),
+    ("#4340", TEMPORAL, (NOON, NOON.date()), lambda t: t.select(r=t.d == t.ts)),
+    ("#4340", TEMPORAL, (NOON, NOON.date()), lambda t: t.select(r=t.ts.between(t.d, t.d))),
+    ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.d == t.f)),
+    ("#4341", NUMBERS, (D("1.00"), 1.004, 1.0), lambda t: t.select(r=t.f == t.d)),
+    ("#4343", DECIMALS, (D("1.0"), D("1.04")), lambda t: t.select(r=t.a.nullif(t.b))),
+    ("#4343", DECIMALS, (D("1.0"), D("1.00")), lambda t: t.select(r=t.a.nullif(t.b))),
+    # #4344: a bound of the column's scale or less is rescaled exactly, to
+    # the column's exact scale, not Ibis's.
+    (
+        "#4344",
+        DECIMALS,
+        (D("2.0"), D("1.94")),
+        lambda t: t.select(r=(t.a * t.a).clip(upper=t.b) > 1.9),
+    ),
+    ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(upper=t.a + t.a))),
+    ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(lower=t.b))),
+    ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
+]
+
+
+def _rows(t: ibis.Table, row: tuple, expr: ibis.Table) -> tuple[object, object]:
+    con = connect()
+    con.create("t", t.schema(), [row])
+    try:
+        out = duckdb_ibis(con, expr)
+        duck: object = list(zip(*(c.to_pylist() for c in out.columns), strict=True))
+    except Exception:  # noqa: BLE001 - an overflow DuckDB raises
+        duck = "raises"
+    plan = inline_tables(to_substrait(expr), {"t": [dict(zip(t.columns, row, strict=True))]})
+    try:
+        lean: object = lean_values(json.dumps(plan))
+    except LeanRaised:
+        lean = "raises"
+    return lean, duck
+
+
+@pytest.mark.parametrize(("issue", "t", "row", "build"), CASES)
+def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
+    lean, duck = _rows(t, row, build(t))
+    assert lean == duck, issue
+
+
+@pytest.mark.parametrize(
+    ("build", "message"),
+    [
+        # #4340: a date to Ibis, the timestamp to its SQL.
+        (lambda t: t.select(r=ibis.ifelse(t.ts.hour() > 0, t.ts, t.d)), "a date and a timestamp"),
+        # `NULLIF(a, b)` is `a` to the SQL; Ibis types it by precedence.
+        (lambda t: t.select(r=t.d.nullif(t.ts)), "a date and a timestamp"),
+        # #4341: DuckDB compares at FLOAT, which the model holds no decimal cast to (#4440).
+        (lambda t: NUMBERS.select(r=NUMBERS.g == NUMBERS.d), "float32"),
+        (lambda t: t.select(r=t.ts.nullif(t.d)), "a date and a timestamp"),
+        # #4344: Ibis types the result an integer, its SQL a decimal.
+        (lambda t: INTS.select(r=INTS.a.clip(upper=1.9)), "clip"),
+    ],
+)
+def test_types_ibis_and_its_sql_part_on_are_refused(build, message):
+    with pytest.raises(Unsupported, match=message):
+        to_substrait(build(TEMPORAL))

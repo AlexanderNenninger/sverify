@@ -316,84 +316,84 @@
    "line": 868,
    "query": "4ecebbf637d1e567",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 876,
    "query": "e20029b7882a944e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 885,
    "query": "1a09006fa61e170b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 910,
    "query": "a9b7fe45a1a9d05b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 934,
    "query": "2b5210bdc7c3e7c5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 960,
    "query": "5a9b4373a9ac7d9e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 986,
    "query": "3376ae7a4b8b7a63",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function inline_outer",
    "issue": 3499
   },
   {
    "line": 1012,
    "query": "49b5406d45897928",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
    "line": 1020,
    "query": "cf20315d0cf6bae8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
    "line": 1038,
    "query": "b4b6ace3c9e640be",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
    "line": 1056,
    "query": "f7b9af59d4f06ac4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
    "line": 1079,
    "query": "26631ffbb4c7fd85",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {

@@ -415,7 +415,7 @@ theorem Measure.mode_signed_zero_open :
   refine ⟨⟨rows, .refl _, fun _ => ?_, ?_⟩, ⟨rows.reverse, List.reverse_perm _, fun _ => ?_, ?_⟩⟩ <;>
     simp_all [m, rows, sortLe, SortKey.le, SortKey.valLe, SortKey.nullRank, lexLe, natLe,
       SortKey.firstNulls, Value.le, Value.canonV, Value.leRaw_def, Value.leScalar, Measure.inputs,
-      Measure.kept, Expr.eval, AggFn.Allowed, AggFn.Picks, AggFn.apply, modeOf, pickFold, dedup,
-      dedupN, List.count_cons, FloatCode.canon, eq_comm (a := (0 : Int))]
+      Measure.kept, Expr.eval, AggFn.Allowed, AggFn.Picks, AggFn.apply, modeOf, countCanon, pickFold,
+      dedup, dedupN, List.countP_cons, FloatCode.canon, eq_comm (a := (0 : Int))]
 
 end Substrait
