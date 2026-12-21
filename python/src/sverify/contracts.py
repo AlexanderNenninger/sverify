@@ -94,6 +94,7 @@ from sverify import _context, _engines, _hooks, _pipe, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
+from sverify._meta import fresh
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
@@ -3391,15 +3392,6 @@ def _merge(into: dict[str, list[Condition]], extra: Mapping[str, Sequence[Condit
                 have.append(c)
 
 
-def _fresh(name: str, taken: set[str]) -> str:
-    out, n = name, 1
-    while out in taken:
-        n += 1
-        out = f"{name}_{n}"
-    taken.add(out)
-    return out
-
-
 @dataclass
 class _Abstraction:
     """An expression with its contracted parts replaced by placeholder tables
@@ -3454,7 +3446,9 @@ def _abstract(
     for op in expr.op().find(lambda n: _lookup(n) is not None):
         prov = _lookup(op)
         if prov is not None and op not in placeholders and op is not expr.op():
-            placeholders[op] = (_fresh(prov.transform.name, taken), list(prov.guarantees))
+            name = fresh(prov.transform.name, taken)
+            taken.add(name)
+            placeholders[op] = (name, list(prov.guarantees))
     mapping: dict[Node, Node] = {
         op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
         for op, (name, _) in placeholders.items()
@@ -4069,7 +4063,8 @@ class ContractedTransform:
                 _merge({name: assumed}, {name: link.assumptions[param]})
             else:
                 prov = _lookup(op)
-                name = _fresh(prov.transform.name if prov else param, taken)
+                name = fresh(prov.transform.name if prov else param, taken)
+                taken.add(name)
                 placeholders[op] = (name, link.assumptions[param])
                 table_params[name] = param
                 if prov is None:

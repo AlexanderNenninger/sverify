@@ -48,6 +48,7 @@ import pyarrow as pa
 
 from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
+from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
@@ -914,11 +915,7 @@ class _Stage:
             _register(bound.op(), prov)
         _seed(pipe, target)
         name = node.name
-        taken = set(versions)
-        view_name, n = name, 1
-        while view_name in taken:
-            n += 1
-            view_name = f"{name}_{n}"
+        view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
