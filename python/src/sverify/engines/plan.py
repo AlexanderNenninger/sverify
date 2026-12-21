@@ -19,6 +19,7 @@ this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames
   them in place.
+* `widen_tables` casts an Arrow input to the width the plan declares.
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 import importlib
 import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
@@ -122,6 +124,22 @@ def to_sql(
     )
 
 
+def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
+    """`tables` with each Arrow table read at the width the plan declares: a
+    float32 column the plan declares double, and an integer column narrower than
+    its declared type, are cast to the declared type, so no engine does the plan's
+    arithmetic in the narrower type. Other inputs are returned as they are."""
+    import pyarrow as pa
+
+    from sverify._run_schema import declared_columns, widened
+
+    declared = declared_columns(json.loads(plan) if isinstance(plan, str) else plan)
+    return {
+        name: widened(t, declared[name][0]) if isinstance(t, pa.Table) and declared.get(name) else t
+        for name, t in tables.items()
+    }
+
+
 def rename_tables(plan: dict, names: dict[str, str]) -> None:
     """Rename the named tables a plan (parsed, `json.loads`) reads, in place:
     a table named in `names` takes its value, others keep theirs."""
@@ -143,6 +161,7 @@ __all__ = [
     "read_tables",
     "rename_tables",
     "substrait_json",
+    "widen_tables",
     "to_sql",
     "written_plan",
 ]

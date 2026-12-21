@@ -214,6 +214,7 @@ def export_plans(file: str, out: Path) -> list[str]:
             continue
         if str(verdict) != str(node.report.verdict):
             problems.append(f"{file}:{name}: the export reads back as {verdict}")
+            continue  # not written: the workflow uploads the folder even so
         out.mkdir(parents=True, exist_ok=True)
         (out / f"{path.stem}.{name}.substrait.json").write_text(plan)
     return problems
