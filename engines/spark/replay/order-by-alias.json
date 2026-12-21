@@ -27,13 +27,15 @@
    "line": 44,
    "query": "71e630ff5763dc22",
    "cls": "refused",
-   "construct": "ORDER BY"
+   "construct": "ORDER BY",
+   "design": "a constant sort key, which orders nothing; the hint drops it"
   },
   {
    "line": 60,
    "query": "27efa873b3996423",
    "cls": "refused",
-   "construct": "ORDER BY"
+   "construct": "ORDER BY",
+   "design": "a constant sort key, which orders nothing; the hint drops it"
   },
   {
    "line": 76,
