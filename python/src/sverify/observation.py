@@ -147,10 +147,13 @@ def _ulp_distance(x: float, y: float) -> int:
     return abs(_ordered_bits(x) - _ordered_bits(y))
 
 
-def within(abs: float | None = None, rel: float | None = None, ulps: int | None = None) -> Within:
+def within(
+    *, abs: float | None = None, rel: float | None = None, ulps: int | None = None
+) -> Within:
     """A tolerance for `equivalent(floats=...)`: two doubles are equal when
     they are at most `abs` apart, at most `rel · max(|x|, |y|)` apart, or at
-    most `ulps` units in the last place apart (any one suffices).
+    most `ulps` units in the last place apart (any one suffices). Each is
+    named, as in `approx`: `within(abs=0.01)`.
 
     A tolerance with smaller bounds refines one with larger bounds;
     tolerances on different bounds (`abs` and `rel`) are incomparable.
@@ -268,7 +271,7 @@ class Lenses:
         tolerance (D48)."""
         return self.floats == "exact" and self.zeros == "exact"
 
-    def checker_json(self) -> dict[str, Any]:
+    def _checker_json(self) -> dict[str, Any]:
         """These lenses as the checker reads them (`Realize.Seen.ofJson?`): each
         component by name, a tolerance on doubles as the exact decimal of each double
         the run compares with."""

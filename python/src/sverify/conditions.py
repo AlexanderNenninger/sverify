@@ -1134,8 +1134,8 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
 
 def approx(
     cond: Any,
-    rel: float | None = None,
     *,
+    rel: float | None = None,
     abs: float | None = None,  # noqa: A002 - the keyword of `within` and pytest.approx
     ulps: int | None = None,
 ) -> Approx:
@@ -1143,6 +1143,7 @@ def approx(
     with a number `k` in `cond` is relaxed by the tolerance, with the
     keywords of `within`: the largest of `abs`, `rel · max(1, |k|)` and
     `ulps` units in the last place of `k`. With none of them, `rel=1e-6`.
+    Each tolerance is named, as in `within`: `approx(_.avg <= 100, rel=1e-4)`.
 
     `_.avg <= 100` may fail by the last bits after `AVG` of doubles rounds;
     `approx(_.avg <= 100)` is `_.avg <= 100.0001`, which the checker proves

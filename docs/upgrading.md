@@ -21,6 +21,13 @@ A route and a report's meaning name the profile their proof is under `semantics`
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
 
+Name each tolerance in `sv.approx` and `sv.within`: `sv.approx(_.avg <= 100, 0.01)`
+becomes `sv.approx(_.avg <= 100, rel=0.01)`, and `sv.within(0.01)` becomes
+`sv.within(abs=0.01)`. A bare number meant relative in one and absolute in the other
+([#4948](https://github.com/AlexanderNenninger/sverify/issues/4948)).
+`Lenses.checker_json` is private: the report's JSON (`Report.to_json`) is the form to
+store ([#4955](https://github.com/AlexanderNenninger/sverify/issues/4955)).
+
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.

@@ -315,7 +315,7 @@ def test_an_engine_without_a_profile_refuses_reruns(con) -> None:
         request = {
             **report._contract,
             "engines": sorted({*report._contract["engines"], "no-profile"}),
-            "rerun_lenses": lenses.checker_json(),
+            "rerun_lenses": lenses._checker_json(),
         }
         code, out, err = run_checker(("--contract",), json.dumps(request))
         assert code in (0, 4), err
