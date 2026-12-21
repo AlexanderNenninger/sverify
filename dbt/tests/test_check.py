@@ -1792,7 +1792,8 @@ def test_an_enforced_table_has_the_contracts_column_order(make_project) -> None:
 
 def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
     """dbt checks a contracted view's column names and types only: the view has the
-    SELECT's order, `a, b`, though the contract lists `b, a` (#4526)."""
+    SELECT's order, `a, b`, though the contract lists `b, a` (#4526). The child reads the
+    view by position: `x` is `a`, whose `not_null` test carries over."""
     root = make_project(
         {
             **_expectations("expect_table_columns_to_match_ordered_list"),
@@ -1800,7 +1801,8 @@ def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
                 "m",
                 "view",
                 "select 1 as a, null::int as b",
-                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+                "      - {name: b, data_type: integer}\n"
+                "      - {name: a, data_type: integer, data_tests: [not_null]}\n",
                 "    data_tests:\n"
                 "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
                 "          column_list: [a, b]\n"
@@ -1818,6 +1820,7 @@ def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
     assert [(t.label, t.status) for t in res["m"].tests] == [
         ("dbt_expectations.expect_table_columns_to_match_ordered_list", "proved"),
         ("dbt_expectations.expect_table_columns_to_match_ordered_list", "not_proved"),
+        ("not_null(a)", "proved"),
     ]
     assert statuses(res["child"]) == {"not_null(x)": "proved"}
 
