@@ -383,7 +383,9 @@ def _packages(lock: Path) -> list[str]:
 
 
 def _statuses(path: Path) -> dict[str, str]:
-    """The status of each node in dbt's `run_results.json`."""
+    """The status of each node in dbt's `run_results.json`; none without the file."""
+    if not path.exists():
+        return {}
     results = json.loads(path.read_text(encoding="utf-8"))["results"]
     return {r["unique_id"]: r["status"] for r in results}
 
