@@ -182,11 +182,11 @@ def arrow_type(t: pa.DataType) -> pa.DataType:
     return t
 
 
-#: The views sverify registered for Arrow tables, per session: the table's
-#: `id` to its view's name and the table (held, so the `id` stays its own). A
-#: run over the same table does not send it again, and no other table ever
-#: takes its view (#4492, Y8, Y9).
-_VIEWS: weakref.WeakKeyDictionary[Any, dict[int, tuple[str, pa.Table]]] = (
+#: The views sverify keeps for Arrow tables, per session: the table's `id` to
+#: its view's name and a weak reference to it. A run over the same table does
+#: not send it again, no other table takes its view (#4492, Y8, Y9), and the
+#: view of a table that is gone is dropped by the next run.
+_VIEWS: weakref.WeakKeyDictionary[Any, dict[int, tuple[str, weakref.ref[pa.Table]]]] = (
     weakref.WeakKeyDictionary()
 )
 _VIEWS_LOCK = threading.Lock()
@@ -219,26 +219,34 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
 
 
 def _view_name(table: Any, spark: SparkSession) -> str:
-    """The name of a temporary view of `table` no other run uses. An Arrow
-    table keeps its view for the session; its rows never change, so a run that
-    reads it again reads the same rows."""
+    """The name of a temporary view for `table`: the one the session keeps for
+    this Arrow table, whose rows never change, or one no other run uses."""
     with _VIEWS_LOCK:
         entry = _VIEWS.setdefault(spark, {}).get(id(table))
-    return entry[0] if entry else f"__sverify_{uuid.uuid4().hex}"
+    return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
 
 
 def _register(view: str, table: Any, spark: SparkSession) -> bool:
     """Register `table` as `view` (`_view_name`), unless the session holds it
-    already; whether the view is this run's own, to drop afterwards. Any table
-    but an Arrow one (a `Scan`'s files may change) gets a view each run."""
+    already; whether the view is this run's own, to drop once its SQL is
+    analysed. Any table but an Arrow one (a `Scan`'s files may change) gets a
+    view each run."""
     if not isinstance(table, pa.Table):
         put_tables({view: table}, spark)
         return True
     with _VIEWS_LOCK:
         held = _VIEWS.setdefault(spark, {})
-        if held.get(id(table), ("",))[0] != view:
-            put_tables({view: table}, spark)
-            held[id(table)] = (view, table)
+        for key, (name, ref) in list(held.items()):
+            if ref() is None:
+                spark.catalog.dropTempView(name)
+                del held[key]
+        entry = held.get(id(table))
+        if entry and entry[0] == view:
+            return False
+        put_tables({view: table}, spark)
+        if entry:  # a run beside this one sent the table first
+            return True
+        held[id(table)] = (view, weakref.ref(table))
     return False
 
 
@@ -324,16 +332,9 @@ def run(
         TypeError: A column has a type Spark cannot hold here, such as a
             timestamp with a time zone.
     """
-    spark = spark or session()
-    check_session(spark)
-    df, fresh = _start(
+    return run_df(
         plan, tables, spark, deterministic=deterministic, finite=finite, issue_free=issue_free
-    )
-    try:
-        return df.toArrow()
-    finally:
-        for name in fresh:
-            spark.catalog.dropTempView(name)
+    ).toArrow()
 
 
 def run_df(
@@ -345,8 +346,7 @@ def run_df(
     finite: Finite = True,
     issue_free: bool = False,
 ) -> Any:
-    """`run`, but the result stays a Spark `DataFrame`: nothing is collected,
-    and the views of tables that are not Arrow stay until the session ends.
+    """`run`, but the result stays a Spark `DataFrame`: nothing is collected.
     A table is an Arrow table or a handle on files (`sverify_spark.store`)."""
     spark = spark or session()
     check_session(spark)
@@ -357,7 +357,7 @@ def run_df(
         deterministic=deterministic,
         finite=finite,
         issue_free=issue_free,
-    )[0]
+    )
 
 
 def _start(
@@ -368,12 +368,12 @@ def _start(
     deterministic: bool,
     finite: Finite,
     issue_free: bool,
-) -> tuple[Any, list[str]]:
-    """The plan's `DataFrame`, with the views this run made for tables of its
-    own. The plan reads each table through a view that only this run and
-    tables of the same rows share: Spark's temporary views are the session's,
-    and a view of a fixed name would be replaced by a run beside it (#4492, Y8,
-    Y9). Spark's views take plain names, not the delta plans' `t$delta`."""
+) -> Any:
+    """The plan's `DataFrame`, which keeps what its views held. The plan reads
+    each table through a view that only this run and runs of the same table
+    share: Spark's temporary views are the session's, and a view of a fixed
+    name would be replaced by a run beside it (#4492, Y8, Y9). Spark's views
+    take plain names, not the delta plans' `t$delta`."""
     from sverify.engines.plan import read_tables, rename_tables
 
     check_time_type(plan, spark)
@@ -386,7 +386,12 @@ def _start(
     sql = to_sql(parsed, dialect, deterministic=deterministic, finite=finite)
     # Only a plan the writer takes has its tables sent.
     fresh = [view for name, view in views.items() if _register(view, tables[name], spark)]
-    return parse_sql(spark, sql), fresh
+    try:
+        # Spark analyses the statement here, so the views it alone uses can go.
+        return parse_sql(spark, sql)
+    finally:
+        for view in fresh:
+            spark.catalog.dropTempView(view)
 
 
 def check_session(spark: Any) -> None:

@@ -80,3 +80,24 @@ def test_a_session_with_other_settings_is_refused(spark):
     con, plan = plan_over(pa.table({"i": [1]}))
     with pytest.raises(EngineSettingsError, match="ansi.enabled"):
         run_plan(con, plan, other)
+
+
+def test_the_catalog_does_not_grow_with_fresh_tables(spark, tmp_path):
+    """A view lasts as long as its Arrow table; a run's other views go at once."""
+
+    def views() -> int:
+        return sum(t.name.startswith("__sverify_") for t in spark.catalog.listTables())
+
+    _, plan = plan_over(pa.table({"i": [0]}))
+    spark_engine.run(plan, {"t": pa.table({"i": [0]})}, spark)
+    before = views()
+    for n in range(5):
+        assert ints(spark_engine.run(plan, {"t": pa.table({"i": [n]})}, spark)) == [n]
+    assert views() <= before + 1
+    f = tmp_path / "f.parquet"
+    schema = pa.schema([pa.field("i", pa.int64(), nullable=False)])
+    pq.write_table(pa.table({"i": [7]}, schema), f)
+    kept = views()
+    df = spark_engine.run_df(plan, {"t": Scan((str(f),), schema)}, spark)
+    assert views() <= kept
+    assert [r["i"] for r in df.collect()] == [7]

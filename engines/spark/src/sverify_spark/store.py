@@ -155,7 +155,7 @@ class SparkBackend(Backend):
         tables = {MERGE_A: Lazy(a, schema, self), MERGE_B: Lazy(b, schema, self)}
         # Not `run_df`: a merge's guards raise whatever `spark.sql.ansi.enabled`
         # says, so the store's session is not checked.
-        df, _ = engine._start(
+        df = engine._start(
             p, tables, self.spark, deterministic=False, finite=True, issue_free=False
         )
         return df.toDF(*schema.names)
