@@ -25,6 +25,13 @@ def _names(folder: str) -> list[str]:
     return sorted(p.stem for p in (TESTS / folder).glob("*.json"))
 
 
+@pytest.mark.parametrize("folder", ["fixtures", "contracts"])
+def test_every_expected_file_has_its_input(folder: str) -> None:
+    """Removing an input must remove its `.expected` file, not only its test."""
+    expected = {p.stem for p in (TESTS / folder).glob("*.expected")}
+    assert expected == set(_names(folder))
+
+
 def _answer(args: list[str], stdin: bytes | None = None) -> str:
     """What the checker prints, stderr with stdout, and then its exit code, run
     from the repository's root as the files name their paths."""

@@ -130,7 +130,7 @@ write_deltalake(lake / "big", pa.table({"id": [99], "doubled": [0]}), mode="appe
 print(len(rows()))
 # 2
 print(process().refresh().summary())
-# big: computed, requires checked on data (1 proved from metadata), overwrite v4: +1 −0, the sink overwrote its table
+# big: computed, requires checked on data (2 proved from metadata), overwrite v4: +1 −0, the sink overwrote its table
 print(rows())
 # [{'id': 1, 'doubled': 60}]
 ```

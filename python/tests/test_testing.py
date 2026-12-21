@@ -152,6 +152,31 @@ def test_assert_contract_returns_the_output():
     assert assert_contract(doubled(orders_source())) is None
 
 
+def test_an_expected_row_with_other_columns_fails():
+    """An expected mapping is compared on its own keys too (#4272)."""
+    node = doubled(orders_source())
+    data = {"orders": [{"id": 1, "customer": "ada", "amount": 3}]}
+    with pytest.raises(AssertionError, match="extra 'amount'"):
+        assert_contract(
+            node, data=data, expected=[{"id": 1, "customer": "ada", "doubled": 6, "amount": 9}]
+        )
+    with pytest.raises(AssertionError, match="no 'doubled'"):
+        assert_contract(node, data=data, expected=[{"id": 1, "customer": "ada"}])
+
+
+def test_the_helpers_take_an_observation_in_ensures():
+    """`sv.equivalent()` states how the output is observed, not a row
+    condition: the helpers check only the conditions (#4272)."""
+
+    @sv.transform(requires={"t": [_.id >= 0]}, ensures=[sv.equivalent(), _.id >= 0])
+    def ids(t):
+        return t.select(t.id)
+
+    node = ids(source([(1,)], {"id": "!int64"}, name="t"))
+    assert assert_contract(node, {"t": [(1,)]}, expected=[(1,)]) is not None
+    assert_engines_agree(node, {"t": [(1,)]})
+
+
 def test_expected_rows_are_a_bag():
     node = doubled(orders_source())
     data = {"orders": [(1, "a", 1), (2, "a", 1), (3, None, 0)]}
