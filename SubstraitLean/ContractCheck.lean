@@ -820,9 +820,7 @@ theorem placesFrom_emit {α : Type} {cat : Catalog} {A : String → List AVal}
   split
   · rfl
   · next hn =>
-    first
-    | simp [placesFrom]
-    | (conv => lhs; unfold placesFrom); split <;> simp_all
+    simp [placesFrom]
 
 theorem asofPlaces_of_not {α : Type} {cat : Catalog} {A : String → List AVal}
     {F : String → List Fact} {K : TableCond} {site : Rel → Rel → List α}

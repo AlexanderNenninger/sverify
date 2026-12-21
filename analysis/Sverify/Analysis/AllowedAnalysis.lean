@@ -113,9 +113,7 @@ theorem Rel.detPlan_emit {cat : Catalog} {A : String → List AVal} {F : String 
   split
   · rfl
   · next hn =>
-    first
-    | simp [Rel.detPlan]
-    | (conv => lhs; unfold Rel.detPlan); split <;> simp_all
+    simp [Rel.detPlan]
 
 /-- Does `r`, which leaves no choice but the order of its rows (`Rel.detPlan`),
 leave none about that order either? Its root, under filters and projections, is
