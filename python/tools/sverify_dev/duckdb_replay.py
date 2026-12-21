@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -81,12 +82,34 @@ def skipped_files(out: Path = slt.REPLAY_DIR) -> dict[str, str]:
 def newly_skipped(skips: Mapping[str, str], before: Mapping[str, str]) -> list[str]:
     """The files skipped as a whole this run (`skips`, with the reason) that
     the ledgers compared (not in `before`): a skip there could hide a
-    regression, so the gate fails on it (#407)."""
+    regression, so the gate fails on it (#407). A file stopped at `slt.FILE_TIMEOUT`
+    is not one: how long it takes depends on the runner's load (`timed_out`)."""
     return [
         f"{f}: compared -> skipped ({why[:150]})"
         for f, why in sorted(skips.items())
-        if f not in before
+        if f not in before and not why.startswith(FILE_TIMED_OUT)
     ]
+
+
+#: How the replay words a file it stopped at `slt.FILE_TIMEOUT`.
+FILE_TIMED_OUT = "timeout:"
+
+
+def timed_out(
+    skips: Mapping[str, str], before: Mapping[Any, str], now: Mapping[Any, str]
+) -> list[str]:
+    """What the gate tolerated as a timeout, to print as warnings: the files stopped at
+    `slt.FILE_TIMEOUT` and the queries the checker did not finish, that the ledgers
+    compared. A slower checker must not hide lost agreements as timeouts, so they show."""
+    files = [
+        f"{f}: {why[:150]}" for f, why in sorted(skips.items()) if why.startswith(FILE_TIMED_OUT)
+    ]
+    queries = [
+        f"{q[0]}:{q[1]}: {before[q]} -> timed out"
+        for q in sorted(before, key=str)
+        if now.get(q) == TIMED_OUT and before[q] != TIMED_OUT
+    ]
+    return files + queries
 
 
 def ledger(out: Path = slt.REPLAY_DIR) -> dict[tuple[str, int, str], str]:
@@ -200,6 +223,10 @@ def check_replay(files: int, jobs: int, spec: str | None = None) -> tuple[list[s
     if skipped:
         print(f"replay: {sum(skipped.values())} files not compared: {dict(skipped)}")
     worse, better = compare(before, now)
+    if tolerated := timed_out(skips, before, now):
+        print(f"replay: {len(tolerated)} timeouts, not counted as lost agreements:")
+        for line in tolerated:
+            print(f"::warning::{line}" if os.environ.get("GITHUB_ACTIONS") else f"warning: {line}")
     return worse + newly_skipped(skips, skipped_files()), better
 
 

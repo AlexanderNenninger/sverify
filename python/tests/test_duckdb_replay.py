@@ -96,6 +96,21 @@ def test_a_file_the_ledger_compared_and_this_run_skipped_fails():
     ]
 
 
+def test_a_file_stopped_at_the_timeout_is_no_lost_agreement_but_shows():
+    skips = {"a.test": "timeout: the file took over 300 s", "b.test": "harness: crashed"}
+    assert duckdb_replay.newly_skipped(skips, {}) == [
+        "b.test: compared -> skipped (harness: crashed)"
+    ]
+    assert duckdb_replay.timed_out(skips, {}, {}) == ["a.test: timeout: the file took over 300 s"]
+
+
+def test_a_query_the_checker_timed_out_on_shows_as_a_warning():
+    key = ("f.test", 3, "select 1")
+    before = {key: "agree", ("g.test", 1, "s"): "agree"}
+    now = {key: duckdb_replay.TIMED_OUT, ("g.test", 1, "s"): "agree"}
+    assert duckdb_replay.timed_out({}, before, now) == ["f.test:3: agree -> timed out"]
+
+
 def test_the_shards_cover_the_files_once():
     files = [f"{i}.test" for i in range(10)]
     shards = [duckdb_replay.shard(files, f"{i}/3") for i in (1, 2, 3)]
