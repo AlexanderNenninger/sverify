@@ -340,7 +340,7 @@ def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
     num: Callable[[str], Any] = _decimal if exact else _double
     # Read the operands first: a NULL measure meets none, but a comparison
     # that cannot be read is refused all the same (#4502 Z81).
-    k, lo, hi = (num(m[g]) if m[g] else None for g in ("k", "lo", "hi"))
+    k, lo, hi = (num(m[g] or "0") for g in ("k", "lo", "hi"))  # an absent group reads unused
     if measure is None:
         return False
     if exact:
