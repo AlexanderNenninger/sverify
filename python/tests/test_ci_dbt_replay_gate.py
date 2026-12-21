@@ -31,6 +31,7 @@ CRASH = [
 ]
 WHILE = ["Exception ignored while finalizing generator:\n", *IGNORED[1:]]
 LOST = ["dbt-utils: not_empty_string_test.a41c0bc021: proved/pass -> None/None\n"]
+LOST_NOT_RUN = ["dbt-core: t.a41c0bc021: proved/not run -> None/None\n"]  # dbt's value has a space
 
 
 @pytest.fixture(scope="module")
@@ -52,6 +53,7 @@ def gate():
         (OUTCOMES + CRASH, True),
         (IGNORED + CRASH, True),
         (OUTCOMES + LOST, True),
+        (OUTCOMES + LOST_NOT_RUN, True),
     ],
     ids=[
         "outcomes",
@@ -61,6 +63,7 @@ def gate():
         "crash",
         "crash-after-ignored",
         "lost-record",
+        "lost-not-run-record",
     ],
 )
 def test_a_crash_fails_and_an_ignored_exception_does_not(gate, lines, crashed):

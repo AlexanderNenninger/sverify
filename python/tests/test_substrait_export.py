@@ -1221,3 +1221,96 @@ def test_an_open_measure_stays_open_on_the_import(
         ]
         assert again.facts == {}
         assert again._no_facts is not None and again._no_facts.startswith("no column facts")
+
+
+def _edited(report: sv.Report, edit) -> str:
+    """`report`'s JSON export with its contract message edited in place."""
+    doc = json.loads(report.to_substrait("json"))
+    for a in doc["advancedExtensions"]["optimization"]:
+        if a["@type"] == se.TYPE_URL:
+            edit(a)
+    return json.dumps(doc)
+
+
+def _keyed() -> sv.Report:
+    t = ibis.table({"id": "int64", "x": "int64"}, name="t")
+    return sv.verify(
+        t.select("id", "x"), requires={"t": [sv.unique("id"), _.x > 0]}, ensures=[sv.unique("id")]
+    )
+
+
+def test_a_recheck_assumes_only_the_exports_own_preconditions() -> None:
+    """#4475 X14: with the key's precondition taken out of an export, its
+    stored copy among the checker's facts no longer proves the key."""
+
+    def drop(a: dict) -> None:
+        a["requires"] = [r for r in a["requires"] if r.get("kind") == "row"]
+
+    assert sv.Report.from_substrait(_keyed().to_substrait("json")).ensures[0].proved
+    assert not sv.Report.from_substrait(_edited(_keyed(), drop)).ensures[0].proved
+
+
+def test_a_recheck_proves_the_keys_the_export_states() -> None:
+    """#4475: a key postcondition edited to name another column is proved of
+    that column, not of the stored copy's positions."""
+
+    def rename(a: dict) -> None:
+        e = next(e for e in a["ensures"] if e.get("kind") != "row")
+        e["entry"]["fields"]["cols"], e["text"] = ["x"], "unique(x)"
+
+    assert not sv.Report.from_substrait(_edited(_keyed(), rename)).ensures[0].proved
+
+
+def test_a_recheck_proves_the_exports_own_plan() -> None:
+    """#4475 X15: a plan among the stored facts doesn't stand in for the
+    export's own."""
+    t = ibis.table({"id": "int64", "x": "int64"}, name="t")
+    other = json.loads(sv.verify(t.group_by("id").aggregate(x=t.x.max())).internal_plan or "")
+
+    def swap(a: dict) -> None:
+        a["requires"] = [r for r in a["requires"] if r.get("kind") == "row"]
+        a["manifest"]["checker_contract"]["transform"] = other
+
+    assert not sv.Report.from_substrait(_edited(_keyed(), swap)).ensures[0].proved
+
+
+def test_an_export_whose_plans_disagree_on_a_tables_columns_raises() -> None:
+    """#4475 X18: the proof reads a column by position, a run by name."""
+
+    def rename(a: dict) -> None:
+        row = next(r for r in a["requires"] if r.get("kind") == "row")
+        read = row["plan"]["relations"][0]["root"]["input"]["project"]["input"]["read"]
+        read["baseSchema"]["names"] = ["x", "id"]
+
+    with pytest.raises(ValueError, match=r"reads table 't' as columns \['x', 'id'\]"):
+        sv.Report.from_substrait(_edited(_keyed(), rename))
+
+
+def test_a_precondition_of_two_outputs_raises() -> None:
+    """#4475 X19: the proof assumes every output, a run checks the first."""
+
+    def widen(a: dict) -> None:
+        row = next(r for r in a["requires"] if r.get("kind") == "row")
+        root = row["plan"]["relations"][0]["root"]
+        project = root["input"]["project"]
+        project["expressions"].append(project["expressions"][0])
+        project["common"]["emit"]["outputMapping"].append(3)
+        root["names"].append("d")
+
+    with pytest.raises(ValueError, match="has 2 outputs"):
+        sv.Report.from_substrait(_edited(_keyed(), widen))
+
+
+def test_an_imported_report_binds_the_context_as_verify_does() -> None:
+    """#4475 X16: the proof assumes the context's one row, and a run of the
+    imported report binds it."""
+    pa = pytest.importorskip("pyarrow")
+    r = sv.verify(
+        "select id, now() as loaded_at from orders",
+        tables={"orders": {"id": "int64"}},
+    )
+    back = sv.Report.from_substrait(r.to_substrait("json"))
+    assert back._context == r._context
+    con = sv.connect("duckdb")
+    con.put("orders", pa.table({"id": [1, 2]}))
+    assert back.run(con).num_rows == 2
