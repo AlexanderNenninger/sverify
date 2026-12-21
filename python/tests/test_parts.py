@@ -157,6 +157,16 @@ def test_a_helper_column_is_told_apart_from_a_user_column_in_another_case(store)
     assert sorted(expanded["__COPY"].to_pylist()) == [7, 7, 7, 8]
 
 
+@pytest.mark.parametrize("key", ["count", "__n"])
+def test_a_key_named_like_the_count_column_counts_its_duplicates(store, key):
+    """#4321 (T10): Spark's `groupBy(...).count()` named its count `count`, so
+    a key column of that name was ambiguous; the count takes a name of its own."""
+    rows = pa.table({key: pa.array([1, 1, 2], pa.int64()), WEIGHT: pa.array([1, 1, 1], pa.int64())})
+    state = store.kept(rows)
+    assert store.duplicate_keys(state, [key]) == 1
+    assert store.duplicate_key_rows(state, [key], None, 5).column(key).to_pylist() == [1, 1]
+
+
 def test_a_state_location_named_with_glob_characters_keeps_its_rows(store, tmp_path, monkeypatch):
     """#4321 (I23): the run directory's own `[`, `*` and `?` are not a
     pattern; its parts are measured, merged and read with their rows."""

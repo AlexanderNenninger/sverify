@@ -229,8 +229,10 @@ class SparkBackend(Backend):
 
         # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
         # equal to `0.0` (`NormalizeFloatingNumbers`).
-        repeated = frame.groupBy(*cols).count().filter(F.col("count") > 1)
-        n = repeated.agg(F.sum(F.col("count") - 1)).first()[0]
+        count = fresh("__n", cols)
+        repeated = frame.groupBy(*cols).agg(F.count(F.lit(1)).alias(count))
+        repeated = repeated.filter(F.col(count) > 1)
+        n = repeated.agg(F.sum(F.col(count) - 1)).first()[0]
         rows = schema.empty_table()
         if n and limit:
             dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)
