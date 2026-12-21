@@ -1151,8 +1151,9 @@ The SQL matches Lean where Spark differs:
   identifier is quoted with backticks.
 
 Spark refuses `rows="sequence"`, as Snowflake does, since its tables have no
-row order. It also refuses `POWER` of doubles, which is Java's `StrictMath.pow`
-(`power(±1, ±∞)` is NaN there, where C's gives 1).
+row order. It also refuses `POWER` of doubles, which is Java's `StrictMath.pow`:
+its rounding is not the model's `pow`, and `power(±1, ±∞)` is NaN there, where
+C's gives 1.
 
 String columns must use the default `UTF8_BINARY` collation (code point
 order).

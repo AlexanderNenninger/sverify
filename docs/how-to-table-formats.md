@@ -66,7 +66,8 @@ def duplicate_payments(transactions):
         b,
         (a.card_id == b.card_id) & (a.merchant == b.merchant)
         & (a.amount_cents == b.amount_cents) & (a.txn_id != b.txn_id)
-        & (b.ts >= a.ts) & (b.ts <= a.ts + ibis.interval(minutes=5)),
+        & (b.ts >= a.ts) & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
+        & (b.ts <= a.ts + ibis.interval(minutes=5)),
     ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant,
              amount_cents=a.amount_cents)
 

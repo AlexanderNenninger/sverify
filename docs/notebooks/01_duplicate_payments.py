@@ -162,14 +162,15 @@ def _(mo):
     Write the rule in plain Ibis, and state its contract in a decorator.
     The rule pairs a charge with any later one on the same card, merchant
     and amount within five minutes, whichever of the two ids is smaller.
-    Two charges with the same timestamp pair in both orders.
+    Of two charges with the same timestamp, the smaller id comes first, so
+    each pair appears once.
     The checker proves the contract before any data runs. The contract
     writes down what everyone involved counts on:
 
     * `requires` is what the job assumes about its input. Transaction ids
       are unique and amounts are not negative.
     * `ensures` is what the refund queue relies on. There is one row per
-      ordered pair of transactions, and no charge is its own duplicate.
+      pair of transactions, and no charge is its own duplicate.
       Every row has a merchant and a non-negative amount, and the duplicate
       is no earlier than the first.
 
@@ -194,6 +195,7 @@ def _(ibis, sv):
             & (a.amount_cents == b.amount_cents)
             & (a.txn_id != b.txn_id)
             & (b.ts >= a.ts)
+            & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
             & (b.ts <= a.ts + ibis.interval(minutes=5)),
         ).select(
             first_txn=a.txn_id,
@@ -306,8 +308,8 @@ def _(mo):
     ### Break the rule
 
     A common bug in a self-join is a row matching itself, which refunds
-    every payment as its own duplicate. Drop `a.txn_id != b.txn_id`, and the
-    checker re-checks the contract:
+    every payment as its own duplicate. Drop the two conditions on
+    `txn_id`, and the checker re-checks the contract:
     """)
     return
 
@@ -315,8 +317,8 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     order = mo.ui.radio(
-        {"a.txn_id != b.txn_id": "!=", "no condition": "none"},
-        value="a.txn_id != b.txn_id",
+        {"compare the ids": "ids", "no condition": "none"},
+        value="compare the ids",
         label="pair condition",
         inline=True,
     )
@@ -338,7 +340,8 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
     )
     _a, _b = _t, _t.view()
     _pair = {
-        "!=": _a.txn_id != _b.txn_id,
+        "ids": (_a.txn_id != _b.txn_id)
+        & ((_b.ts > _a.ts) | (_a.txn_id < _b.txn_id)),
         "none": ibis.literal(True),
     }[order.value]
     _expr = _a.join(
@@ -365,7 +368,7 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Without the condition, every transaction is its own duplicate, and
+    Without them, every transaction is its own duplicate, and
     `first_txn != duplicate_txn` is refused because it is false. The checker
     catches this without running anything and without test data that
     contains the bad case.

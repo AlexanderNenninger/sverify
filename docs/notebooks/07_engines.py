@@ -3,7 +3,7 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb,polars,spark]",
+#     "sverify[duckdb,polars,spark,snowflake]",
 # ]
 #
 # [tool.uv.sources]
@@ -252,10 +252,10 @@ def _(SPARK, con, ibis, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Some refusals name a rewrite as their exit. Snowflake takes its `ln`
-    from an undocumented libm, and Lean's model uses C's, so the writer
-    refuses the step and says so. Spark's `ln` is Java's `StrictMath`, which
-    the Spark profile bounds, so the loop below prints nothing for it:
+    Some refusals name a rewrite as their exit. Snowflake takes its `ln` from
+    an undocumented libm, and Lean's model uses C's. The writer refuses the
+    step and says so. Spark's `ln` is Java's `StrictMath`, which the writer
+    accepts:
     """)
     return
 
@@ -264,11 +264,10 @@ def _(mo):
 def _(con, sv):
     _orders = con.table("orders")
     logged = sv.verify(_orders.filter(_orders.qty > 0).select(_orders.customer, y=_orders.qty.ln()))
-    for _dialect in ["spark", "snowflake"]:
-        try:
-            logged.to_sql(_dialect)
-        except Exception as _e:
-            print(f"{_dialect}: {type(_e).__name__}: {_e}")
+    try:
+        logged.to_sql("snowflake")
+    except Exception as _e:
+        print(f"snowflake: {type(_e).__name__}: {_e}")
     return
 
 
