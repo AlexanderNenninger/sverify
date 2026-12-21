@@ -673,8 +673,11 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     result: dict[str, Any] = {"file": str(path), "target": target, "nodes": [], "error": None}
     if (note := _memory_note(args.engine)) is not None:
         print(f"note: {note}", file=sys.stderr)  # said once
+    # Stdout holds the document alone in a machine format: console lineage
+    # and the pipeline's own prints go to stderr (#4275).
+    out = contextlib.redirect_stdout(sys.stderr) if args.format != "text" else None
     try:
-        with planned(budget.disarm), budget.armed():
+        with planned(budget.disarm), budget.armed(), out or contextlib.nullcontext():
             load(path, d)
             if d.error is not None:
                 raise d.error

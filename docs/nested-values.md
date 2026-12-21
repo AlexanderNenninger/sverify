@@ -175,8 +175,11 @@ The rules follow Substrait's spec and the backends (DuckDB, Polars, Spark):
 - `contains` is not a function of its own. Substrait has
   `any_match(l, x -> p)`, which ORs the predicate's results in Kleene logic.
   The frontend chooses the predicate. Ibis's `contains` is
-  `x IS NOT DISTINCT FROM v`, so NULL matches NULL. SQL functions keep their
-  engine's meaning: Spark's `array_contains` is `x = v`.
+  `x IS NOT DISTINCT FROM v`, so a NULL element matches nothing.
+  `contains(NULL)` is refused: Ibis on DuckDB gives NULL for a non-empty
+  list ([#4352](https://github.com/AlexanderNenninger/sverify/issues/4352)).
+  SQL functions keep their engine's meaning: Spark's `array_contains` is
+  `x = v`.
 
 The parser reads two kinds of reference. One points into the input row with
 nested segments (`structField` with a `child`). The other points into an

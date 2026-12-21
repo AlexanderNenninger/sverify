@@ -839,3 +839,25 @@ def test_a_declared_schema_is_not_read_from_the_table_but_checked_against_it(cat
     wrong = IcebergSource(catalog, "db.orders", schema=declared)
     with pytest.raises(SchemaError, match="unexpected"):
         wrong.snapshot()
+
+
+def test_a_format_v1_table_is_refused(catalog):
+    # #4307: format v1 has no snapshot sequence numbers, so every snapshot is
+    # version 0 and an append after a refresh would look like no change.
+    t = catalog.create_table("db.orders", schema=SCHEMA_ORDERS, properties={"format-version": "1"})
+    t.append(rows_table([(1, "ada", 5)]))
+    src = IcebergSource(catalog, "db.orders")
+    with pytest.raises(ValueError, match="format version 1"):
+        src.latest()
+
+
+def test_a_table_upgraded_to_format_v2_reads_its_appends(catalog):
+    t = catalog.create_table("db.orders", schema=SCHEMA_ORDERS, properties={"format-version": "1"})
+    t.append(rows_table([(1, "ada", 5)]))
+    with t.transaction() as tx:
+        tx.upgrade_table_version(2)
+    node = doubled(IcebergSource(catalog, "db.orders"))
+    node.refresh()
+    catalog.load_table("db.orders").append(rows_table([(2, "bob", 7)]))
+    node.refresh()
+    assert rows(node) == [(1, "ada", 10), (2, "bob", 14)]

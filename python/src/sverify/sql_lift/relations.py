@@ -3,7 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import ibis
@@ -21,8 +21,9 @@ from sverify.plan_json import (
     literal,
     values_rel,
 )
-from sverify.sql_lift._base import _Lift
+from sverify.sql_lift._base import _is_all, _Lift
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
+from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
     JOIN_METHODS,
     PARSE_REWRITES,
@@ -280,6 +281,12 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
     return tree.transform(node, copy=False)
 
 
+def _bare_item(x: sge.Expression) -> bool:
+    """Is `x` a select item by itself, aliased or not?"""
+    up = x.parent.parent if isinstance(x.parent, sge.Alias) else x.parent
+    return isinstance(up, sge.Select) and x.arg_key in ("this", "expressions")
+
+
 def _unnest_columns(tree: sge.Expr) -> sge.Expr:
     """`SELECT id, unnest(['a', 'b']) AS k, unnest([a, b]) AS v FROM t`
     (#804, dbt's and Ibis's unpivot): `UNNEST`s of lists written out, of one
@@ -328,7 +335,14 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
         for i in range(size):
             b = n.copy()
             for x in list(b.find_all(sge.Explode)):
-                x.replace(x.this.expressions[i].copy())
+                e = x.this.expressions[i].copy()
+                if not _bare_item(x):
+                    # Read inside an expression, the element has the list's
+                    # type, to which DuckDB casts every element: in
+                    # `[a, 0::DOUBLE]`, `a` is a DOUBLE (#4598). A bare item
+                    # gets it from the UNION. A bracket's index is less 1 (SG-16).
+                    e = sge.Bracket(this=x.this.copy(), expressions=[sge.Literal.number(i)])
+                x.replace(e)
             branches.append(b)
         out: sge.Expression = branches[0]
         for b in branches[1:]:
@@ -446,15 +460,11 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
-        try:
-            if kind == sge.DataType.Type.DATE:
-                return datetime.combine(
-                    date.fromisoformat(node.this.name.strip()), datetime.min.time()
-                )
-            if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
-                return datetime.fromisoformat(node.this.name.strip())
-        except ValueError:
-            return None
+        if kind == sge.DataType.Type.DATE:
+            v = read_temporal(node.this.name, dt.date, None)
+            return datetime.combine(v, datetime.min.time())
+        if kind in (sge.DataType.Type.TIMESTAMP, sge.DataType.Type.TIMESTAMPNTZ):
+            return read_temporal(node.this.name, dt.timestamp, None)
     return None
 
 
@@ -482,6 +492,14 @@ def _series(tree: sge.Expr) -> sge.Expr:
         else:
             return n
         name = "range" if series.args.get("is_end_exclusive") else "generate_series"
+        if n.args.get("joins"):
+            # FROM-first joins hang on the first table (as `source` refuses for
+            # a table); the VALUES below would drop them (#4598).
+            raise SqlUnsupported(
+                f"FROM {name}(…) with joins is not supported yet",
+                hint="write SELECT … FROM first, or join the series in a subquery",
+                construct="FROM",
+            )
         if n.args.get("sample"):
             raise SqlUnsupported(
                 f"{name} with TABLESAMPLE is not supported",
@@ -544,7 +562,10 @@ def _series(tree: sge.Expr) -> sge.Expr:
             not series.args.get("is_end_exclusive") and at == end
         ):
             values.append(at)
-            at += step
+            try:
+                at += step
+            except OverflowError:  # past year 9999, so past `end` too (#4351, L69)
+                break
             if len(values) > _SERIES_ROWS:
                 raise SqlUnsupported(
                     f"{name} lists more than {_SERIES_ROWS} rows, which is not supported",
@@ -557,19 +578,17 @@ def _series(tree: sge.Expr) -> sge.Expr:
                 issue=321,
                 construct=f"function {name}",
             )
-        if temporal:
-            cells = [
-                sge.Cast(
-                    this=sge.Literal.string(v.isoformat(sep=" ")),
-                    to=sge.DataType.build("TIMESTAMP"),
-                )
-                for v in values
-            ]
-        else:
-            cells = [
-                sge.Cast(this=sge.Literal.number(v), to=sge.DataType.build("BIGINT"))
-                for v in values
-            ]
+        # The type built once: building it per cell was a third of the lift.
+        to = sge.DataType.build("TIMESTAMP" if temporal else "BIGINT")
+        cells = [
+            sge.Cast(
+                this=sge.Literal.string(v.isoformat(sep=" "))
+                if temporal
+                else sge.Literal.number(v),
+                to=to.copy(),
+            )
+            for v in values
+        ]
         alias = n.args.get("alias") or sge.TableAlias(this=sge.to_identifier(name))
         if not alias.columns:
             alias.set("columns", [sge.to_identifier(name)])
@@ -609,7 +628,9 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
     """`QUALIFY` (#319) as the filter of a subquery over the window columns
     (SQLGlot's `eliminate_qualify`, the form its dialects without QUALIFY
     print). The columns it adds (`_w`, `_w_2`, …) are renamed so no table's
-    column collides, and a star of the outer select leaves them out."""
+    column collides, and a star of the outer select leaves them out. DISTINCT,
+    ORDER BY, LIMIT and OFFSET move to the outer select, since they come
+    after QUALIFY (#4330)."""
     for sel in list(tree.find_all(sge.Select)):
         if sel.args.get("qualify") is not None:
             if any(
@@ -619,6 +640,7 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                     "QUALIFY in a query that names a column `_w…` or `_sverify_qualify…`",
                     construct="QUALIFY",
                 )
+            _check_qualify_names(tree, sel)
             own = len(sel.expressions)
             new = eliminate_qualify(sel)  # a new outer SELECT around `sel`
             if new is not sel:
@@ -628,14 +650,106 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                 for i in new.find_all(sge.Identifier):
                     if i.name in renamed:
                         i.set("this", renamed[i.name])
+                hidden = _after_qualify(new, inner)
                 for star in new.args["expressions"]:
                     if isinstance(star, sge.Star):
-                        star.set("except_", [sge.column(n) for n in renamed.values()])
+                        star.set("except_", [sge.column(n) for n in [*renamed.values(), *hidden]])
             if sel is tree:
                 tree = new
             elif new is not sel:
                 sel.replace(new)
     return tree
+
+
+def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
+    """Refuse a name in `sel`'s QUALIFY that is an output alias and may be an
+    input column too, unless both are the same column. DuckDB reads such a name
+    as the input column, and the output alias only when no input column has the
+    name; `eliminate_qualify` reads it as the alias (#4351, L11). A qualified
+    name is an input column."""
+    outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
+    inputs: set[str] | None = None
+    for col in sel.args["qualify"].find_all(sge.Column):
+        name = col.name.lower()
+        out = outputs.get(name)
+        if out is None or (
+            isinstance(out, sge.Column)
+            and out.name.lower() == name
+            and (not col.table or not out.table or col.table.lower() == out.table.lower())
+        ):
+            continue
+        if not col.table:
+            if inputs is None:
+                inputs = _input_names(tree, sel)
+            if inputs is not None and name not in inputs:
+                continue  # only the output column has the name
+        why = (
+            "the name of an input column and of an output column with another value"
+            if col.table or inputs is not None
+            else "an output column's name, which an input column may have too"
+        )
+        raise SqlUnsupported(
+            f"QUALIFY reads {_shown(col)}, {why}",
+            hint="give the output column another alias",
+            construct="QUALIFY",
+        )
+
+
+def _input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
+    """The column names of `sel`'s sources, lowercased: those an alias lists
+    (`range(3) t(i)`), else `_declared_names`, or None where a source's names
+    can't be read."""
+    src = sel.args.get("from_")
+    sources = [src.this] if isinstance(src, sge.From) else []
+    names: set[str] = set()
+    for s in [*sources, *(j.this for j in sel.args.get("joins") or ())]:
+        listed = s.alias_column_names
+        declared = [(n, True) for n in listed] if listed else _declared_names(tree, s)
+        if declared is None:
+            return None
+        names |= {n.lower() for n, _ in declared}
+    return names
+
+
+def _after_qualify(outer: sge.Expr, inner: sge.Select) -> list[str]:
+    """Move `inner`'s DISTINCT, ORDER BY, LIMIT and OFFSET to `outer`, the
+    select `eliminate_qualify` put around it: QUALIFY filters before them, so
+    left inside they would drop rows QUALIFY keeps or keep its window
+    columns among DISTINCT's keys. An ORDER BY key that is an ordinal, `ALL`
+    or names an output column orders the outer select directly; another column is
+    carried out of `inner` as a column of its own, whose names this returns."""
+    if inner.args.get("distinct") is not None:
+        if inner.args["distinct"].args.get("on") is not None:
+            raise SqlUnsupported(
+                "DISTINCT ON with QUALIFY is not supported yet", construct="QUALIFY"
+            )
+        outer.set("distinct", inner.args["distinct"].pop())
+    for key in ("limit", "offset"):
+        if inner.args.get(key) is not None:
+            outer.set(key, inner.args[key].pop())
+    order = inner.args.get("order")
+    if order is None:
+        return []
+    names = [e.alias_or_name for e in outer.expressions if not isinstance(e, sge.Star)]
+    hidden: list[str] = []
+    for ordered in order.expressions:
+        key = ordered.this
+        if (isinstance(key, sge.Literal) and not key.is_string) or _is_all(key):
+            continue  # an ordinal or ALL: the outer select's columns are the query's
+        if isinstance(key, sge.Column) and not key.table and names.count(key.name) == 1:
+            key.replace(sge.column(key.name, quoted=key.this.args.get("quoted")))
+            continue
+        if not isinstance(key, sge.Column) or outer.args.get("distinct") is not None:
+            raise SqlUnsupported(
+                f"ORDER BY {_shown(key)} with QUALIFY: order by an output column",
+                construct="QUALIFY",
+            )
+        name = f"{_QUALIFY_COLUMN}_o{len(hidden)}"
+        inner.select(sge.alias_(key.copy(), name), copy=False)
+        key.replace(sge.column(name))
+        hidden.append(name)
+    outer.set("order", order.pop())
+    return hidden
 
 
 PARSE_REWRITES.extend(

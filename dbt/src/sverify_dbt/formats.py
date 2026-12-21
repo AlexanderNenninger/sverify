@@ -36,6 +36,19 @@ def findings(result: CheckResult) -> list[dict[str, Any]]:
             if t.counterexample:
                 f["counterexample"] = t.counterexample
             out.append(f)
+    # A test of no model (a singular test) fails the `unproved` gate, so it is listed (Q56).
+    for t in result.project_tests:
+        out.append(
+            {
+                "file": "dbt_project.yml",
+                "code": "unchecked",
+                "level": "warning",
+                "message": _text(t),
+                "item": t.label,
+                "nodes": [],
+                "line": None,
+            }
+        )
     return out
 
 
@@ -69,6 +82,7 @@ def junit(result: CheckResult) -> str:
     """JUnit XML: a suite per model, a case per test or constraint; a test
     that is not proved fails, one not checked is skipped."""
     suites: dict[str, list[dict[str, Any]]] = {}
+    names = [m.name for m in result.models]
     for m in result.models:
         cases: list[dict[str, Any]] = []
         for t in m.tests + m.constraints:
@@ -87,5 +101,11 @@ def junit(result: CheckResult) -> str:
         ]
         if m.refused:
             cases.append({"name": "read", "status": "skipped", "message": m.refused})
-        suites[m.name] = cases
+        # The versions of a model share its name: the unique id keeps each one's suite (Q57).
+        suites[m.name if names.count(m.name) == 1 else m.unique_id] = cases
+    if result.project_tests:
+        suites["(project)"] = [
+            {"name": t.label, "status": "skipped", "message": t.why or t.status}
+            for t in result.project_tests
+        ]
     return _junit(suites)

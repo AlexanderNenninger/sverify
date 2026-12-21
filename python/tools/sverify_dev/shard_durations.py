@@ -2,7 +2,7 @@
 
 Maintainer tooling (`sverify_dev`): not in the wheel.
 
-CI splits the `core` tests three ways and the `spark` tests two
+CI splits the `core` and the `spark` tests three ways each
 (`SVERIFY_SHARD`, `tests/_suite.py`), and the DuckDB replay two ways
 (`--shard`, `sverify_dev.duckdb_replay`). Without a table, the tests go by a hash
 of their node id and the files round-robin, which leaves shards unequal.
@@ -14,7 +14,7 @@ keeps the old rule, so the table only needs refreshing when the shards
 drift apart.
 
     uv run python -m sverify_dev.shard_durations --tests t1.jsonl t2.jsonl t3.jsonl
-    uv run python -m sverify_dev.shard_durations --spark s1.jsonl s2.jsonl
+    uv run python -m sverify_dev.shard_durations --spark s1.jsonl s2.jsonl s3.jsonl
     uv run python -m sverify_dev.shard_durations --slt s1.jsonl s2.jsonl s3.jsonl s4.jsonl
 """
 
@@ -31,6 +31,10 @@ from sverify_dev.generated import write_or_check
 ROOT = Path(__file__).resolve().parents[3]
 TESTS = ROOT / "python" / "tests" / "shards.json"
 SPARK = ROOT / "python" / "tests" / "spark_shards.json"
+#: Spark's golden-file replays run in the third Spark shard (`ci.yml`), 79 s of
+#: wall time next to the four xdist workers of a runner: 316 s of the worker
+#: time the timings add up.
+SPARK_REPLAY_S = 316.0
 DUCKDB_REPLAY = ROOT / "python" / "tools" / "sverify_dev" / "duckdb_replay_shards.json"
 
 
@@ -82,7 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         write(TESTS, balance({t: s for t, s in tests.items() if s >= a.min_s}, 3))
     if a.spark:
         tests = read(a.spark, "test")
-        write(SPARK, balance({t: s for t, s in tests.items() if s >= a.min_s}, 2))
+        write(
+            SPARK, balance({t: s for t, s in tests.items() if s >= a.min_s}, 3, {3: SPARK_REPLAY_S})
+        )
     if a.slt:
         from sverify_dev.duckdb_replay import BENCHMARKS_TIMING
 

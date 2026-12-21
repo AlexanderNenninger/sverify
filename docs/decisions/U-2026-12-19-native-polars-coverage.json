@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-19-native-polars-coverage",
+  "date": "2026-12-19",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#3811: native Polars runs on 52 catalogue plans and 15 of 57 postcondition columns are not enough for 1.0, and the next steps towards more are 1.0 work.",
+  "issues": [
+    3811
+  ],
+  "source": "The maintainer's answer of 2026-12-19, relayed by the coordinator to the theory advisor (fable-maintainer-answers-1219.md, answer 4).",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. The counts are the Lean session's census, as F478 records it. The maintainer gave no number for enough. The theory advisor names the order of the steps (F478, amendment D), and the Lean lane takes them after #4629."
+}

@@ -64,11 +64,14 @@ from sverify.sql_lift.parse import expand_table_shorthand, parse  # noqa: F401
 from sverify.sql_lift.surface import (  # noqa: F401
     DUCKDB,
     IS_PREDICATES,
+    OVER,
     PORTABLE,
     Profile,
     Surface,
     full_name,
+    parse_schemas,
     reading,
+    transform_up,
 )
 from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_once, register  # noqa: F401
 
@@ -76,10 +79,12 @@ from sverify.sql_lift.toolkit import RULES, E, LiftTable, fn, lift_table, read_o
 # translations (`Surface.translations`) build with. `E` is a lifted
 # expression, `fn` a call, `literal` a constant, `RULES` the rule of each
 # SQLGlot node type, `IS_PREDICATES` the `IS` predicates, `read_once` a
-# rule's operands read once, and `SqlUnsupported` a refusal with its hint.
+# rule's operands read once, `transform_up` a rewrite of each node after its
+# children, and `SqlUnsupported` a refusal with its hint.
 __all__ = [
     "DUCKDB",
     "IS_PREDICATES",
+    "OVER",
     "PORTABLE",
     "RULES",
     "E",
@@ -91,8 +96,10 @@ __all__ = [
     "lift",
     "literal",
     "parse",
+    "parse_schemas",
     "read_once",
     "reading",
+    "transform_up",
 ]
 
 #: The areas, each a module that registers its rules in `RULES`, imported in

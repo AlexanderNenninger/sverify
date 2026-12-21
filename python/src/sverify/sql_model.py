@@ -40,6 +40,7 @@ from typing import Any, cast, overload
 import ibis.expr.types as ir
 import sqlglot as sg
 
+from sverify._unsupported import PluginConflictError
 from sverify.contracts import ContractedTransform
 from sverify.engine import checker_failed, plan_json_over, run_checker
 from sverify.ibis_substrait import SQLModel, sql_model_schema
@@ -184,6 +185,8 @@ def _semantics(dialect: str, semantics: str) -> Semantics:
 
     try:
         plugin, _ = profiles.sql_front_end(dialect)
+    except PluginConflictError:
+        raise  # its own type and code, which callers catch (#4271)
     except ValueError as e:
         raise ValueError(f"sverify.sql: {e}") from None
     from sverify.contracts import semantics_names
@@ -218,21 +221,22 @@ def query_tables(query: str, dialect: str = SQL_DIALECT) -> list[str]:
     them."""
     from sverify.profiles import sql_front_end
     from sverify.sql import Unsupported
+    from sverify.sql_lift.parse import tables_read
+    from sverify.sql_lift.surface import _normalized_in
 
+    read = sql_front_end(dialect)[1].read
     try:
-        tree = sg.parse_one(query, read=sql_front_end(dialect)[1].read)
+        tree = sg.parse_one(query, read=read)
     except sg.errors.ParseError as e:
         raise Unsupported(
             f"cannot parse the SQL: {str(e).splitlines()[0]}; check that {dialect} runs it"
         ) from e
-    ctes = {c.alias_or_name for c in tree.find_all(sg.exp.CTE)}
     out: list[str] = []
-    for t in tree.find_all(sg.exp.Table, bfs=False):
-        ident = t.this
-        if not isinstance(ident, sg.exp.Identifier):
-            continue  # a table function
-        name = ident.name if ident.quoted else ident.name.lower()
-        if name not in ctes and name not in out:
+    # A CTE hides a table of its name only where it is in scope, and in the
+    # dialect's case (#4351, L49, L51): `WITH t AS (… FROM t)` reads `t`.
+    for t in tables_read(tree, lambda n: _normalized_in(n, read)):
+        name = t.this.name if t.this.quoted else t.this.name.lower()
+        if name not in out:
             out.append(name)
     return out
 

@@ -24,7 +24,7 @@ dbt compile --full-refresh
 sverify-dbt check .
 ```
 
-If `target/catalog.json` is missing, sverify-dbt takes types from each column's `data_type` in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model whose compiled SQL reads its own table, `{{ this }}`, as a compile after the model has run renders it without `--full-refresh`. An incremental model that does not read `{{ this }}` is checked as its full refresh, with a note ([materializations](dbt-reference.md#materializations)).
+If `target/catalog.json` is missing, sverify-dbt takes types from each column's `data_type` in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model whose compiled SQL reads its own table, `{{ this }}`, as a compile after the model has run renders it without `--full-refresh`. An incremental model that does not read `{{ this }}` is checked as its full refresh, with a note ([materializations](dbt-reference.md#materializations)). Compile with `--full-refresh` whenever the project has run.
 
 The sample project [`examples/shop`](../dbt/examples/shop/README.md) covers each outcome. Its check prints, for five of its models:
 

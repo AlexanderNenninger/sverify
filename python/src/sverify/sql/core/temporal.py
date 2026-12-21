@@ -112,7 +112,10 @@ def expr(
             us = d.time_micros(x)
             rel = f"({us} - {d.int_lit(origin)})"
             k_ = d.int_lit(k)
-            floor = f"(({d.trunc_mod(rel, k_)} + {k_}) % {k_})"
+            # The floor remainder; the width added only to a negative one,
+            # where the sum fits (#4492, Y35).
+            m = d.trunc_mod(rel, k_)
+            floor = f"(CASE WHEN {m} < {d.int_lit(0)} THEN {m} + {k_} ELSE {m} END)"
             r = d.as_time(f"({us} - {floor})")
             if not d.guards:
                 return r
