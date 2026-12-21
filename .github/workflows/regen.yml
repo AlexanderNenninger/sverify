@@ -7,7 +7,7 @@ name: Regenerate
 #
 # Homelab (`homelab-run --detach`) runs the same jobs; pick whichever is free.
 #
-# - regen-lowering, regen-lift, check-proofs: the poe tasks of the same name,
+# - regen-lowering, regen-lift, regen-lean-tables, check-proofs: the poe tasks of the same name,
 #   read from the root pyproject.toml, so each command has one home. The
 #   regens cap each Lean search at 8 GB (-M 8192); a runner has 4 cores and
 #   16 GB. check-proofs builds every proof with the generated entries'
@@ -50,7 +50,7 @@ on:
         description: What to run
         required: true
         type: choice
-        options: [regen-lowering, regen-lift, check-proofs, spark-ledgers, polars-ledgers, duckdb-ledgers, catalogue-ledger]
+        options: [regen-lowering, regen-lift, regen-lean-tables, check-proofs, spark-ledgers, polars-ledgers, duckdb-ledgers, catalogue-ledger]
       args:
         description: Arguments for a ledger task (files, modules, areas); empty for all
         required: false
@@ -72,7 +72,7 @@ jobs:
       BRANCH: ${{ inputs.branch }}
       TASK: ${{ inputs.task }}
       ARGS: ${{ inputs.args }}
-      LEAN_TASK: ${{ contains(fromJSON('["regen-lowering","regen-lift","check-proofs"]'), inputs.task) }}
+      LEAN_TASK: ${{ contains(fromJSON('["regen-lowering","regen-lift","regen-lean-tables","check-proofs"]'), inputs.task) }}
       HAS_APP: ${{ secrets.REGEN_APP_CLIENT_ID != '' && secrets.REGEN_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Refuse protected branches and odd arguments
@@ -110,7 +110,7 @@ jobs:
           chmod +x "$bin"
           echo "SVERIFY_PREBUILT_CHECKER=$bin" >> "$GITHUB_ENV"
           echo "SVERIFY_CHECKER=$bin" >> "$GITHUB_ENV"
-      - if: env.LEAN_TASK != 'true'
+      - if: env.LEAN_TASK != 'true' || env.TASK == 'regen-lean-tables'
         uses: ./.github/actions/setup-uv
       - if: env.LEAN_TASK != 'true'
         run: uv sync --locked --project python
