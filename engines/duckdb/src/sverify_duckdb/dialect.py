@@ -198,8 +198,11 @@ class DuckDBDialect(Dialect):
         return f"isnan({x})"
 
     def raise_(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
+        # NULL where `dep` is, as `Dialect.raise_` promises (#4511): `concat`
+        # reads a NULL as '', so `error` alone raised there.
         text = f"concat({self.str_lit(f'sverify: {message}: ')}, CAST({dep} AS VARCHAR))"
-        return self.cast(f"error({text})", kind)
+        fail = self.cast(f"error({text})", kind)
+        return f"(CASE WHEN {dep} IS NULL THEN {self.null(kind)} ELSE {fail} END)"
 
     def trunc_div(self, a: str, b: str) -> str:
         # The dividend minus the remainder divides exactly, however `//` rounds. `MIN % -1`
@@ -249,7 +252,7 @@ class DuckDBDialect(Dialect):
         sql = render(
             fn,
             args,
-            lambda message, dep: self.raise_(message, dep, kind, raised_issue(message)),
+            lambda message, dep: self.raise_always(message, dep, kind, raised_issue(message)),
             self.float_lit,
             self.int_lit,
             self.guards,
@@ -434,7 +437,9 @@ class DuckDBDialect(Dialect):
         skip = " IGNORE NULLS" if ignore_nulls else ""
         return f"{'FIRST' if fn == 'first' else 'LAST'}_VALUE({v}{skip}) {w}"
 
-    def window_string_agg(self, v: str, sep: str, order: Sequence[str], w: str) -> str:
+    def window_string_agg(
+        self, v: str, sep: str, order: Sequence[str], w: str, in_order: bool = True
+    ) -> str:
         # Its own ORDER BY: DuckDB orders an aggregate's inputs only then.
         return f"string_agg({v}, {sep}{_order_by(order)}) {w}"
 
@@ -470,10 +475,8 @@ class DuckDBDialect(Dialect):
         # `⌈n·q'⌉ - 1` is `m` for `n <= 10^14` (the decimal is read exactly,
         # `duckdb-quantile-cont-interpolation`). Past that count it raises.
         # Between -inf and +inf the interpolation is NaN, which no operation
-        # creates (#561): raise where it is NaN and no value is (NaN sorts
-        # above every number, so `MAX` is NaN exactly then). In the band the
-        # same cases are the neighbours `s[k] = -inf`, `s[k + 1] = +inf` at a
-        # fractional position, counted below.
+        # creates (#561): raise where it is NaN and no value is, or where
+        # those are the position's neighbours.
         if not cont:
             return f"quantile_disc({v}, {q})"
         qc = f"quantile_cont({v}, {q})"
@@ -486,9 +489,21 @@ class DuckDBDialect(Dialect):
             first = f"({n1} * {num} < {den})"
             value = self.case_when(first, f"LEAST({value}, ({self.second_smallest(v)}))", value)
         fail = self.raise_("domain error", f"MIN({v})", "float", "domain")
+        rest = f"({n1} * {num} % {den})"
+        # The neighbours of the position, `s[k] = -inf` and `s[k + 1] = +inf`
+        # at a fractional position (`quantileOpposite`), counted: a NaN
+        # elsewhere in the group does not explain the NaN between them
+        # (#4492, Y13).
+        k = f"({n1} * {num} // {den})"
+        inf = "CAST('inf' AS DOUBLE)"
+        opposite = (
+            f"({rest} <> 0 AND COUNT(*) FILTER (WHERE {v} = -{inf}) = {k} + 1"
+            f" AND COUNT(*) FILTER (WHERE {v} < {inf}) = {k} + 1"
+            f" AND COUNT(*) FILTER (WHERE {v} = {inf}) > 0)"
+        )
         if self.guards:
             made = f"({self.is_nan(qc)} AND NOT {self.is_nan(f'MAX({v})')})"
-            value = self.case_when(made, fail, value)
+            value = self.case_when(f"({made} OR {opposite})", fail, value)
         if dyadic:
             return value
         scale = next(s for s in range(1000) if (frac * 10**s).denominator == 1)
@@ -500,15 +515,7 @@ class DuckDBDialect(Dialect):
         shifted = frac + (Fraction(1, 10**15) if 2 * num < den else -Fraction(1, 10**15))
         digits = max(scale, 15)
         disc = f"quantile_disc({v}, 0.{int(shifted * 10**digits):0{digits}d})"
-        rest = f"({n1} * {num} % {den})"
         if self.guards:
-            k = f"({n1} * {num} // {den})"
-            inf = "CAST('inf' AS DOUBLE)"
-            opposite = (
-                f"({rest} <> 0 AND COUNT(*) FILTER (WHERE {v} = -{inf}) = {k} + 1"
-                f" AND COUNT(*) FILTER (WHERE {v} < {inf}) = {k} + 1"
-                f" AND COUNT(*) FILTER (WHERE {v} = {inf}) > 0)"
-            )
             disc = self.case_when(opposite, fail, disc)
         band = f"(LEAST({rest}, {den} - {rest}) <= {n1} * {den} // {2**51})"
         value = self.case_when(band, disc, value)

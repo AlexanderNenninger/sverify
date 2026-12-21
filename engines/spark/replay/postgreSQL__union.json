@@ -314,84 +314,84 @@
    "line": 564,
    "query": "56c7a28035d6bf18",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 575,
    "query": "4206716e796fd018",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 590,
    "query": "4f829e90742d787c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 600,
    "query": "430d9181d665f90f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 610,
    "query": "d846b79be7ad83d2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 619,
    "query": "a885e20bc8043010",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 628,
    "query": "8875e395efe8700e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 640,
    "query": "4206716e796fd018",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 655,
    "query": "4f829e90742d787c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 665,
    "query": "430d9181d665f90f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 675,
    "query": "d846b79be7ad83d2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {
    "line": 684,
    "query": "a885e20bc8043010",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function range",
    "issue": 3499
   },
   {

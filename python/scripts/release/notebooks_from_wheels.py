@@ -27,13 +27,13 @@ DISTRIBUTIONS = ("sverify", "sverify_duckdb", "sverify_polars", "sverify_spark",
 _WHEEL = re.compile(r"^(sverify(?:_[a-z]+)?)-([^-]+)-")
 
 
-def wheels(dirs: list[Path]) -> dict[str, str]:
-    """Each sverify distribution's version among the wheels in `dirs`."""
-    found: dict[str, str] = {}
+def wheels(dirs: list[Path]) -> dict[str, set[str]]:
+    """Each sverify distribution's versions among the wheels in `dirs`."""
+    found: dict[str, set[str]] = {}
     for d in dirs:
         for w in d.glob("*.whl"):
             if m := _WHEEL.match(w.name):
-                found[m[1]] = m[2]
+                found.setdefault(m[1], set()).add(m[2])
     return found
 
 
@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> None:
     found = wheels(args.wheels)
     missing = [d for d in DISTRIBUTIONS if d not in found]
     assert not missing, f"no wheel for {missing} in {args.wheels}"
-    versions = set(found.values())
+    versions = set().union(*found.values())
     assert len(versions) == 1, f"the wheels are at several versions: {found}"
     (version,) = versions
     for nb in args.notebooks:

@@ -145,6 +145,13 @@ Where several ranges would do, the report shows one of them. For
   kinds by code. `sverify.odcs.read` lists such a rule in `unread`, with its
   code as `kind`. sverify-dbt leaves such a test not checked, with its code
   as `reason`. A tool can then leave the check to the data tool that runs it.
+* A postcondition is proved when it is TRUE on every output row and
+  evaluating it raises on no row the preconditions allow. Where the
+  preconditions allow `x` to be the largest BIGINT, `x + 1 > 0` is not
+  proved: `x + 1` overflows there, and the postcondition's `reason` is
+  `"may_raise"`. Bound the column in `requires`, or state the same thing
+  without the operation (`x >= 0`). Under `semantics="duckdb"`, a double's
+  overflow to ±inf is a value, as DuckDB gives it, and raises nothing.
 * Unproved postconditions raise `VerificationError`. With
   `on_unproved="check"`, sverify checks them on the output data
   (`PostconditionError`). It checks them on bound tables at call time, and
@@ -236,6 +243,14 @@ Where several ranges would do, the report shows one of them. For
   ([polars-join-asof](../engines/polars/facts/polars-join-asof.json)), and
   Spark as a union and a window
   ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
+  On Spark, sverify refuses an as-of join below a value the report assumes, such
+  as a `SUM` it can't bound, unless the right side declares `(by, on)` unique:
+  the check of that value and the run may otherwise match other rows
+  ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). With
+  the right key, each left row matches one right row, and the report is
+  deterministic
+  ([#4675](https://github.com/AlexanderNenninger/sverify/issues/4675)). Declare
+  `sv.unique(*by, on)` on the right side, or run on DuckDB or Polars.
 
 * _Doubles and time:_ comparisons with constants are exact, including
   sentinels like `-9999.0`, `isnan()` and intervals; doubles compare as SQL
