@@ -495,11 +495,15 @@ def test_batches_are_checked_without_reading_the_tables(monkeypatch):
     src = static_orders([(1, "ada", 5), (2, "bob", 7)])
     node = doubled(paid(src))
     node.refresh()
-    checked = spy_on(monkeypatch, "sverify.contracts.violation_counts", lambda t, *a: t.get_name())
+    checked = spy_on(
+        monkeypatch, "sverify.contracts.checked_counts", lambda t, *a: t.to_pyarrow().num_rows
+    )
     src.apply(Changes(inserts=[(3, "cy", 1)]))
     node.refresh()
-    # The preconditions are checked on the inserted rows, none on the tables.
-    assert set(checked) == {"orders$inserts"}
+    # The preconditions are checked on the inserted row, bound under the
+    # request's name for the table (ruling 482, amendment P, U1), none on
+    # the tables.
+    assert set(checked) == {1}
 
 
 names = st.sampled_from(["ada", "bob", None])

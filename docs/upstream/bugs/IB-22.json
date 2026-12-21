@@ -1,0 +1,31 @@
+{
+  "id": "IB-22",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "unverified",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "title": "Ibis's DuckDB SQL for an integer cast to an interval casts the count to INTEGER first",
+  "summary": "`n.cast(\"interval('s')\")` of an `int64` column compiles to `TO_SECONDS(CAST(n AS INTEGER))`, so a count past 32 bits raises DuckDB's conversion error, though the interval itself fits.",
+  "repro": "```python\nimport datetime as dt, ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'n': pa.array([3_000_000_000], pa.int64()), 'ts': pa.array([dt.datetime(2000, 1, 1)], pa.timestamp('us'))}))\nibis.duckdb.connect().execute(t.select(x=t.ts + t.n.cast(\"interval('s')\")))  # ConversionException: out of range for INT32\n```",
+  "handling": "The frontend reads the cast as the count of seconds at 64 bits and adds it; D74 lists the input where Ibis on DuckDB raises (ruling 467).",
+  "found_by": "Codex's review of the Ibis producer (2026-12)",
+  "issues": [
+    4352
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md",
+    "docs/portable-semantics.md"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above (test_row_18)"
+    }
+  ]
+}

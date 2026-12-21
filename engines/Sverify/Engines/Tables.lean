@@ -222,8 +222,9 @@ structure EngineProfile where
   /-- Does a run under the engine's own profile (`semantics="<engine>"`) take the re-check
   route, for a plan on D77's branch (i) (#3811, ruling 419)? Then the written plan reaches
   only the engine's own functions. An engine states true only with a theorem that its run on
-  that branch meets the contract (`Engine.polars_contract_runs` for Polars). No default: each
-  engine states it (ruling 419, 1c). -/
+  that branch meets the contract (`ContractCheck.verified_polars_runs_exact` for Polars), and the
+  route runs a plan only where the checker decides that theorem's premises
+  (`Request.exactRoute`, #3811 step 3). No default: each engine states it (ruling 419, 1c). -/
   recheckRoute : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,

@@ -143,3 +143,22 @@ def test_a_zero_key_split_over_shards_is_refused_through_run_sharded():
 
     with pytest.raises(ValueError, match="is on shards 0 and 1"):
         run_sharded(plan, [shard(0.0), shard(-0.0)], sharded=["t"], keys={"t": ["k"]})
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        (pa.array(["x"], pa.string()), pa.array(["x"], pa.large_string())),
+        (pa.array(["x"], pa.string_view()), pa.array(["x"], pa.string())),
+        (pa.array([b"x"], pa.binary()), pa.array([b"x"], pa.large_binary())),
+        (pa.array([1], pa.decimal128(5, 2)), pa.array([1], pa.decimal128(12, 2))),
+    ],
+    ids=["large_string", "string_view", "large_binary", "decimal"],
+)
+def test_one_key_in_types_a_schema_accepts_alike_is_one_key(a, b):
+    """#4309: `widens` accepts each pair for one column, so the engine reads
+    both shards' values as equal, and the check has to see them so too."""
+    with pytest.raises(ValueError, match="is on shards 0 and 1"):
+        check_keys([{"t": pa.table({"k": a})}, {"t": pa.table({"k": b})}], {"t": ["k"]})
+    with pytest.raises(ValueError, match="two rows"):
+        check_unique({"t": [pa.table({"k": a}), pa.table({"k": b})]}, {"t": [["k"]]})
