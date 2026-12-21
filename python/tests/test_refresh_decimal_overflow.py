@@ -191,3 +191,26 @@ def test_a_decided_and_a_38_digit_sum_take_the_whole_input_check(engine):
     node = both(from_frame(lambda: t, name="samples"))
     node.refresh(engine=engine)
     assert node._stage.view.assumed != []
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_decimal_sum_at_scale_7_keeps_its_product_at_the_state_type(engine):
+    """Ruling 489, B2: the product of a value and its weight stays at the
+    state's type, DECIMAL(17, 7) here; at 38 digits it would pass 38 with the
+    weight's, which Spark rounds and the writer refuses."""
+    tiny = Decimal("0.0000001")
+
+    @sv.transform(requires={"samples": [_.x.notnull(), _.x.between(-1, 1)]})
+    def fine(samples):
+        return samples.group_by("g").aggregate(s=samples.x.sum())
+
+    def seven(xs):
+        return pa.table({"g": [1] * len(xs), "x": pa.array(xs, pa.decimal128(7, 7))})
+
+    source = {"t": seven([Decimal("0.1234567")])}
+    node = fine(from_frame(lambda: source["t"], name="samples"))
+    node.refresh(engine=engine)
+    assert node._stage.view.assumed == []
+    source["t"] = seven([Decimal("0.1234567"), tiny, tiny])
+    node.refresh(engine=engine)
+    assert node._stage.view.rows() == [(1, Decimal("0.1234569"))]

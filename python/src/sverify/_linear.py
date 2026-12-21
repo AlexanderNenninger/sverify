@@ -61,12 +61,14 @@ of more than about 1.08 * 10^19 (more than 2^63): two rows of weight near
 A decimal `SUM`'s state is held at its state's type, DECIMAL(min(38, p + 10),
 s), in every plan that reads or writes it. Where that type has fewer than 38
 digits (p of 27 or fewer), the state decides the sum's overflow, as for an
-integer `SUM` (ruling 489): `contrib`, `merge` and `regroup` compute at
-DECIMAL(38, s), and the store tests each group's sum against the state's
-type where it becomes the state (`fitted`), so the view takes no whole-input
-check for it. A product with a weight is below 10^(p + 19), so below 20
-digits it cannot leave 38 digits; from 20 to 27 it needs a weight of
-10^(38 - p) or more, which stops the statement on the engine. `finish` still casts the sum to
+integer `SUM` (ruling 489): `contrib` gives each contribution, and `merge`
+and `regroup` each group's sum, at DECIMAL(38, s), and the store tests the
+sum against the state's type where it becomes the state (`fitted`), so the
+view takes no whole-input check for it. The product of a value and its
+weight is still computed at the state's type, as before: at 38 digits it
+would pass 38 with the weight's, where Spark rounds it and the writer
+refuses the plan. That product ends the statement where it leaves the type
+the engine gives it; it never wraps or rounds. `finish` still casts the sum to
 Ibis's type for it, DECIMAL(38, max(s, 2)), before the query above the
 aggregate reads it: where the scale is below 2 and the state has more than 36
 integer digits, a group's sum of 10^36 or more stops the refresh in `finish`,
@@ -233,10 +235,14 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                     second = ibis.ifelse(cond, own(m.arg2).cast(m.state), ibis.null(m.state))
                     cols[f"__t{i}"] = second
             else:
+                # An integer SUM's product is wide (ruling 485); a decimal's is
+                # at the state's type, as before, and only its sum is wide
+                # (ruling 489): a product at 38 digits is past 38 with the
+                # weight's, where Spark rounds it and the writer refuses it.
                 t = _at(m)
-                v = own(m.arg).cast(t)
+                v = own(m.arg).cast(t if _wide(m) else m.state)
                 v = v if weight is None else v * weight
-                value = ibis.ifelse(cond, v, ibis.literal(0, t))
+                value = ibis.ifelse(cond, v.cast(t), ibis.literal(0, t))
             cols[f"__s{i}"] = value
             if m.arg2 is not None:
                 # `__t` after `__s`, as the state's columns are.

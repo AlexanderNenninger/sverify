@@ -1692,20 +1692,21 @@ class IncrementalView:
           `SUM` and a decimal `SUM` or `AVG` whose state has fewer than 38
           digits (`_linear.decides`). No build and no refresh commits a group
           whose sum left the state's type (E1), because
-          - the state's plans compute the sum at 38 digits (`_linear._at`),
-            and on every engine a product or a `SUM` at DECIMAL(38, s) is
-            exact or stops the statement, never wraps or rounds (the engines'
-            facts);
+          - the state's plans add the sum up at 38 digits (`_linear._at`),
+            and on every engine a `SUM` at DECIMAL(38, s) is exact or stops
+            the statement, never wraps or rounds (the engines' facts:
+            duckdb-decimal-arith, polars-decimal-arith, spark-decimal-arith
+            under ANSI);
           - where the sum becomes the state, in `init`, `merge` and
             `regroup`, an integer `SUM` is narrowed to BIGINT, which raises
             exactly where it left 64 bits (`_linear.WIDE`, ruling 485), and a
             decimal sum is tested against its state's type by the store
             (`_linear.fitted`), on every path that makes a state; the refresh
             holds on either check (`_sums_checked`, `CheckFired`);
-          - a changed row's value times its weight is below 10^(p + 19) in
-            magnitude, so below 20 digits it cannot leave 38 digits at all;
-            from 20 to 27 digits it needs a weight of 10^(38 - p) or more,
-            which ends the statement on the engine (ruling 489 B6);
+          - a changed row's value times its weight is computed at the
+            state's type, as before, and ends the statement where it leaves
+            the type the engine gives it, never wrapping or rounding (a
+            product Spark would round, the writer refuses);
           or
         - an overflow to ±∞ of a measure the state finishes exactly
           (`_exact_sum.attach`), which gives the model's value under every
