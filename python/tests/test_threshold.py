@@ -44,6 +44,15 @@ def test_a_threshold_that_fails_when_no_row_fails_is_refused(kw, where):
         sv.threshold("x >= 0", **kw)
 
 
+@pytest.mark.parametrize("rounded", ["<= -1e-400", "== 1e-400", "between 1e-400 and 1"])
+def test_a_comparison_that_holds_only_in_doubles_is_refused(rounded):
+    """#4475 X34: `-1e-400` is `-0.0` as a double, so a measure of 0 met `<=
+    -1e-400`, a check it fails as written. Both readings must agree."""
+    with pytest.raises(ValueError, match="when every row meets it"):
+        sv.threshold("x >= 0", passes=[rounded])
+    sv.threshold("x >= 0", passes=["between -1e-400 and 1e-400"])
+
+
 @pytest.mark.parametrize("bad", ["about 10", "between 1", ""])
 def test_a_comparison_it_cannot_read_is_refused(bad):
     with pytest.raises(ValueError, match="cannot read the comparison"):
@@ -157,3 +166,11 @@ def test_odcs_reads_a_threshold_as_its_strict_condition():
     assert report.verdict == sv.Verdict.PROVED
     with pytest.raises(ValueError, match="no precondition"):
         sv.verify(t, requires={"t": c.conditions()}, ensures=[])
+
+
+@pytest.mark.parametrize("bad", ["< 1.2.3", "between 0 and 1e", "!= 1-2"])
+def test_a_comparison_that_cannot_be_read_is_refused_for_a_null_measure_too(bad: str) -> None:
+    """The operands are read before the NULL test, so `fails=[bad]` with a
+    NULL measure no longer passes unread (#4502 Z81)."""
+    with pytest.raises(ValueError, match="not a number"):
+        sv.threshold("x > 0", fails=[bad], none_failing=None, empty=None)

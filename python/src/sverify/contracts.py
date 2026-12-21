@@ -455,6 +455,12 @@ def _squeeze(code: str) -> str:
     return code[1:-1] if code.startswith("(") and code.endswith(")") else code
 
 
+def _moves(cond: Condition, schema: Any) -> bool:
+    """Whether `cond` is an `approx` whose tolerance moves a bound: one that
+    moves none is an exact comparison for the routes (`Approx.moves`)."""
+    return isinstance(cond, _Approx) and cond.moves(schema)
+
+
 def _result_schema(transform: Transform, schemas: Mapping[str, Any], semantics: Semantics):
     """The schema of the transform's result: SQL's types come from the lift, so a
     timestamp is described as one (#452)."""
@@ -1872,13 +1878,16 @@ def _prove_once(
     # reads, and whether it allows for a tolerance.
     obs = observed or _observation.PLAN_BOUND
     result_schema = _result_schema(transform, schemas, semantics)
+    moving = [_moves(c, result_schema) for c in ensures]
     contract["observation"] = {
         "coarsens": [c for c in obs.ignored()],
         # The rows level by name: the plan to run may refine the plan
         # as written up to the order of rows only under `multiset` (#1787).
         "rows": obs.rows,
         "floats_plan": obs.floats == "plan",
-        "approx": [isinstance(c, _Approx) for c in ensures if not isinstance(c, TableCondition)],
+        "approx": [
+            m for c, m in zip(ensures, moving, strict=True) if not isinstance(c, TableCondition)
+        ],
         "sql": isinstance(transform, str),
         # The observation the checker meets each engine's rows against, and what each
         # postcondition reads (`Realize.lean`, #1071). A tolerance goes as the exact
@@ -1891,12 +1900,12 @@ def _prove_once(
                 else "other"
                 if isinstance(c, TableCondition)
                 else "expr",
-                "approx": isinstance(c, _Approx),
+                "approx": m,
                 "reads": None
                 if (r := _reads(c, dict(result_schema.items()))) is None
                 else _read_positions(r, out_cols),
             }
-            for c in ensures
+            for c, m in zip(ensures, moving, strict=True)
         ],
         "table_reads": [
             {
