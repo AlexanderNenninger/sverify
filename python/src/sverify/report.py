@@ -800,6 +800,11 @@ class Report:
     _run_exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """`_exact_lowering` for `_run_plan`."""
 
+    _input_checks: list[dict] | None = field(default=None, repr=False)
+    """The checker's plans of the row preconditions (D4, #4641): for each
+    table with one, `{"table", "plan", "indices"}`, the plan's columns each
+    checking the `requires` plan at its index (`table_check`)."""
+
     _assumed_check: tuple[dict, list[tuple[str, str]]] | None = field(default=None, repr=False)
     """The check of the assumed issues (#2018, ruling 195): a plan of one row
     whose columns say where an issue of `assumed` occurs on the data, on the
@@ -1785,7 +1790,7 @@ class Report:
                 continue  # nothing to check on it, there or not
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error, _ in checked_counts(
-                table, t, conds, self._contract, engine, self._verified_under
+                table, t, conds, self._checked_request(), engine, self._verified_under
             ):
                 if (n or error) and isinstance(c, _context.ClockRange):
                     # The run's clock is outside the range verify proved under (ruling 448).
@@ -1936,6 +1941,14 @@ class Report:
                 "read back from JSON keeps none)"
             )
         return self.internal_plan
+
+    def _checked_request(self) -> dict[str, Any] | None:
+        """The request the checker checked, with its plans of the row
+        preconditions (`input_checks`): what a check on the data reads
+        (`checked_counts`)."""
+        if self._contract is None:
+            return None
+        return {**self._contract, "input_checks": self._input_checks or []}
 
     def _unchecked_requires(self) -> list[str]:
         """The preconditions in `requires` that `_conditions` holds no check
@@ -3961,19 +3974,41 @@ def _columns_read(conds: Sequence[str], columns: Sequence[str]) -> list[str]:
     return [c for c in columns if c in found]
 
 
-#: A `requires` plan of a checked request to run on the data (D4, #4641): its
-#: position in the request's `requires`, the table it reads, and the columns
-#: its result has. Every value of every column TRUE on a table's rows is the
-#: row precondition the plan was parsed from holding there (T8).
-InputCheck = tuple[int, str, int]
+def table_check(contract: Mapping[str, Any], table: str) -> tuple[dict, list[int]]:
+    """The checker's plan for `table`'s row preconditions in the checked
+    request `contract` (D4, #4641), with the `requires` index of each of its
+    columns. The plan reads `table` and gives one row per data row; every
+    column TRUE on a row is the precondition at its index holding there (T8).
+    The column order is the checker's, so the columns are read only through
+    the indices (ruling 482, amendment L, N1 and N2).
 
+    The answer is checked before it is trusted (N3): each index is a
+    `requires` plan that reads `table`, and each such plan is named at least
+    once. A plan whose index stands on several columns holds where all of them
+    are TRUE.
 
-def requires_checks(contract: Mapping[str, Any]) -> list[InputCheck]:
-    """The checks of `contract`'s `requires` plans, one per plan, each read
-    from the table its plan reads, with one column (`condition_query`)."""
+    Raises:
+        PreconditionError: The checker gave no plan for `table`, or its
+            indices do not name exactly `table`'s `requires` plans.
+    """
     from sverify.engine import read_tables
 
-    return [(i, read_tables(p)[0], 1) for i, p in enumerate(contract.get("requires") or ())]
+    def refuse(why: str) -> PreconditionError:
+        return PreconditionError(
+            f"the check of {table}'s preconditions {why}: no answer, refused before the run",
+            source=table,
+        )
+
+    own = {i for i, p in enumerate(contract.get("requires") or ()) if read_tables(p)[:1] == [table]}
+    entries = [e for e in contract.get("input_checks") or () if e.get("table") == table]
+    if len(entries) != 1:
+        raise refuse(f"has {len(entries)} plan(s), not one")
+    plan, indices = entries[0]["plan"], list(entries[0]["indices"])
+    if not set(indices) <= own:
+        raise refuse(f"names {sorted(set(indices) - own)}, not a precondition of {table}")
+    if own - set(indices):
+        raise refuse(f"leaves out {sorted(own - set(indices))}")
+    return plan, indices
 
 
 def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
@@ -3993,34 +4028,56 @@ def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
     return list(result.to_pylist()[0].values())
 
 
-def requires_broken(
-    con: Connection, contract: Mapping[str, Any], checks: Sequence[InputCheck], engine: str
+def table_broken(
+    con: Connection, contract: Mapping[str, Any], table: str, engine: str
 ) -> dict[int, tuple[int, str | None]]:
-    """By each check's index, the rows of its table on which its `requires`
-    plan, as the checker read it, gives a value that is not TRUE, and the
-    error that stopped the plan, if one did. A result of another number of
-    columns than the check states is no answer: it raises.
+    """By `requires` index, the rows of `table` on which the precondition at
+    that index, as the checker read it, is not TRUE, and the error that
+    stopped the check, if one did: one run of the table's plan
+    (`table_check`; ruling 482, amendment K, M4).
+
+    Where the table's plan raises, each `requires` plan of the table runs
+    alone, only to name the precondition whose plan raises (M5); where none
+    does, every precondition carries the table plan's error.
 
     Raises:
         SverifyError: The engine's writer refuses a plan.
-        ValueError: A plan's result does not have the columns its check states.
+        PreconditionError: The checker's answer is not a check of `table`'s
+            preconditions (`table_check`), or the plan's result does not have
+            one column per index.
     """
-    out: dict[int, tuple[int, str | None]] = {}
-    for i, t, columns in checks:
-        try:
-            result = run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
-        except SverifyError:
-            raise
-        except Exception as e:
-            out[i] = (0, str(e) or type(e).__name__)
-            continue
-        if result.num_columns != columns:
-            raise ValueError(
-                f"the check of {t}'s precondition {i} gave {result.num_columns} column(s), "
-                f"not {columns}: no answer"
-            )
-        out[i] = (sum(_not_true(result.column(k)) for k in range(columns)), None)
-    return out
+    plan, indices = table_check(contract, table)
+    try:
+        result = run_plan(con, written_plan(json.dumps(plan)), engine)
+    except SverifyError:
+        raise
+    except Exception as e:
+        out: dict[int, tuple[int, str | None]] = {}
+        for i in dict.fromkeys(indices):
+            try:
+                run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
+            except SverifyError:
+                raise
+            except Exception as alone:
+                out[i] = (0, str(alone) or type(alone).__name__)
+        error = f"the check plan of {table} raised: {str(e) or type(e).__name__}"
+        return {i: out.get(i, (0, error)) for i in indices}
+    if result.num_columns != len(indices):
+        raise PreconditionError(
+            f"the check of {table}'s preconditions gave {result.num_columns} column(s), not "
+            f"{len(indices)}: no answer, refused before the run",
+            source=table,
+        )
+    holds: dict[int, Any] = {}
+    for k, i in enumerate(indices):
+        column = result.column(k)
+        true = (
+            pc.fill_null(column, False)  # pyrefly: ignore[missing-attribute]
+            if pa.types.is_boolean(column.type)
+            else pa.repeat(False, len(column))  # pyrefly: ignore[missing-attribute]
+        )
+        holds[i] = true if i not in holds else pc.and_(holds[i], true)  # pyrefly: ignore[missing-attribute]
+    return {i: (_not_true(h), None) for i, h in holds.items()}
 
 
 def checked_counts(
@@ -4033,8 +4090,10 @@ def checked_counts(
 ) -> list[tuple[Condition, int, str | None, bool]]:
     """What `violation_counts` gives for `conds` on `table`, read in the
     connection as `name`: each row precondition of the checked request
-    `contract` counted by its `requires` plan, the one the checker read, not
-    one built again from the condition (`requires_broken`; ruling 482, G7).
+    `contract` counted by the checker's plan for the table, the one built
+    from the preconditions it read, not one built again from each condition
+    (`table_broken`; ruling 482, G7 and amendment K, M4). `contract` is the
+    request with the checker's `input_checks` (`Report._checked_request`).
     The last item says whether that plan counted it.
 
     `violation_counts` counts the rest, a closed list, each a premise the
@@ -4050,7 +4109,8 @@ def checked_counts(
 
     Raises:
         PreconditionError: A row precondition of `contract` on an input
-            sverify runs has no plan in it to check it by.
+            sverify runs has no plan in it to check it by, or the checker's
+            plan for the table is no answer (`table_check`).
     """
     con = connection_of(table)
     checked = con is not None and contract is not None
@@ -4058,7 +4118,7 @@ def checked_counts(
     at = {lab: i for i, lab in enumerate(labels.get("requires") or ())}
     declared = set((labels.get("text") or {}).get(name) or ())
 
-    checks: dict[int, InputCheck] = {}
+    checks: dict[int, int] = {}
     for c in conds:
         key = f"{name}: {label(c)}"
         if not checked:
@@ -4066,7 +4126,7 @@ def checked_counts(
         # A report read back from an export knows its row conditions' plans
         # by position in the request it checked (amendment K, M1).
         if isinstance(c, PlannedCondition) and c._index is not None:
-            checks[id(c)] = (c._index, name, 1)
+            checks[id(c)] = c._index
             continue
         if key not in at and (isinstance(c, TableCondition) or key in declared):
             continue
@@ -4077,16 +4137,16 @@ def checked_counts(
                 source=name,
                 condition=c,
             )
-        checks[id(c)] = (at[key], name, 1)
+        checks[id(c)] = at[key]
     found = (
-        requires_broken(con, contract, list(checks.values()), engine or con.engine)
+        table_broken(con, contract, name, engine or con.engine)
         if checks and con is not None and contract is not None
         else {}
     )
     rest = [c for c in conds if id(c) not in checks]
     counted = {id(c): (n, e) for c, n, e in violation_counts(table, rest, engine, semantics)}
     return [
-        (c, *found[checks[id(c)][0]], True) if id(c) in checks else (c, *counted[id(c)], False)
+        (c, *found[checks[id(c)]], True) if id(c) in checks else (c, *counted[id(c)], False)
         for c in conds
     ]
 

@@ -6,6 +6,9 @@ before the run when the connection lacks it."""
 
 from __future__ import annotations
 
+import copy
+import dataclasses
+import json
 import re
 
 import ibis
@@ -143,3 +146,68 @@ def test_only_the_store_and_a_links_check_reach_discharge_without_the_checked_re
         ("incremental.py", "_check_batch"),  # 6b: a batch's `t$inserts`
         ("contracts.py", "_link"),  # slice 7: a link's check
     }
+
+
+THREE = [_.x >= 0, _.x < 100, _.x != 7]
+LABELS = ["x >= 0", "x < 100", "x != 7"]
+
+
+@pytest.mark.parametrize("k", range(3))
+def test_a_tables_check_names_the_precondition_its_rows_break(k):
+    """The checker gives `t`'s three preconditions as one plan whose columns
+    come in its own order, `indices` naming each (ruling 482, amendment L, N4).
+    Rows that break only the k-th, k + 1 of them, are refused naming it and
+    its count, by `check_inputs` and by a transform alike: a reader that went
+    by column position would name another."""
+    report = sv.verify(T.select("x"), requires={"t": THREE})
+    (entry,) = report._input_checks or []
+    assert sorted(entry["indices"]) == [0, 1, 2]
+    rows = [[-1] * (k + 1) + [1], [100] * (k + 1) + [1], [7] * (k + 1) + [1]][k]
+    con = sv.connect()
+    con.put("t", pa.table({"x": rows}))
+    broken = rf"{k + 1} row\(s\) of t violate {re.escape(LABELS[k])}"
+    with pytest.raises(PreconditionError, match=broken):
+        report.check_inputs(con)
+
+    @sv.transform(requires={"t": THREE})
+    def f(t: ibis.Table) -> ibis.Table:
+        return t.select("x")
+
+    with pytest.raises(PreconditionError, match=broken):
+        f(con.table("t"))
+
+
+def _with_checks(report: sv.Report, change) -> sv.Report:
+    checks = copy.deepcopy(report._input_checks or [])
+    change(checks)
+    return dataclasses.replace(report, _input_checks=checks)
+
+
+def _read_nothing(checks: list) -> None:
+    text = json.dumps(checks[0]["plan"]).replace('"names": ["t"]', '"names": ["no_such_table"]')
+    checks[0]["plan"] = json.loads(text)
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        (lambda c: c.clear(), r"has 0 plan\(s\), not one: no answer"),
+        (lambda c: c[0]["indices"].pop(), r"leaves out \[\d\]: no answer"),
+        (lambda c: c[0]["indices"].__setitem__(0, 9), r"names \[9\], not a precondition of t"),
+        (lambda c: c[0]["indices"].append(0), r"gave 3 column\(s\), not 4: no answer"),
+        (_read_nothing, r"x >= 0 raised on t: the check plan of t raised"),
+    ],
+    ids=["no-plan", "index-left-out", "foreign-index", "column-count", "plan-raises"],
+)
+def test_a_tables_check_that_is_no_answer_refuses_before_the_run(change, refusal):
+    """The reader checks the checker's answer before it trusts it (N3): a
+    table with no plan, indices that leave out or add a precondition, and a
+    result of another number of columns are no answer. A plan that raises
+    refuses naming the table, and its `requires` plans run one by one only to
+    say which precondition's plan raises (M5): here none does."""
+    report = sv.verify(T.select("x"), requires={"t": THREE})
+    con = sv.connect()
+    con.put("t", pa.table({"x": [1, 2]}))
+    report.check_inputs(con)
+    with pytest.raises(PreconditionError, match=refusal):
+        _with_checks(report, change).check_inputs(con)

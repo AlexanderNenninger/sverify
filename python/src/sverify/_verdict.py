@@ -102,6 +102,7 @@ def verdict(
         _optimized_rules=_rule_ids(out.get("rewrites", [])),
         _rewrite_rules=_rule_ids(out.get("run_rules", [])),
         _fk_joins=_fk_joins(out.get("fk_joins"), request.get("columns") or {}),
+        _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),

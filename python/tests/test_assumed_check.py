@@ -132,6 +132,7 @@ def test_an_assumed_check_that_gives_no_answer_refuses_before_the_run(monkeypatc
     from sverify import report as rep
 
     report = _verify("sum-filter")
+    assert report._assumed_check is not None
     n = len(report._assumed_check[1])
     monkeypatch.setattr(rep, "run_plan", lambda *a, **k: result(n))
     with pytest.raises(PreconditionError, match="no answer, refused before the run"):
@@ -143,6 +144,7 @@ def test_a_null_flag_is_no_issue(monkeypatch):
     from sverify import report as rep
 
     report = _verify("sum-filter")
+    assert report._assumed_check is not None
     n = len(report._assumed_check[1])
     monkeypatch.setattr(rep, "run_plan", lambda *a, **k: _flags(n, pa.array([None], pa.int64())))
     assert report._assumed_broken(_con(GOOD), "duckdb") == []

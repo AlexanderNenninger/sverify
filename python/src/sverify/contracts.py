@@ -3962,7 +3962,7 @@ class ContractedTransform:
         # raises: data that breaks one is still the error (ruling 482, H2).
         for value, param, conds in on_data:
             self._check_on_data(
-                value, param, conds, found, report._verified_under, report._contract
+                value, param, conds, found, report._verified_under, report._checked_request()
             )
         # Inferred bounds on the inputs are preconditions like the rest:
         # checked on the data (or proved from metadata) and passed on,
@@ -3977,7 +3977,7 @@ class ContractedTransform:
                 param, value = bound_inputs[t]
             if self.check_requires:
                 self._check_on_data(
-                    value, param, conds, found, report._verified_under, report._contract
+                    value, param, conds, found, report._verified_under, report._checked_request()
                 )
         # This call's report, with what the call adds to the proof's.
         report = self.report = _with_upstream_choices(
