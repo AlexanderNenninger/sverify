@@ -958,10 +958,22 @@ class SparkDialect(Dialect):
         odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
-    def substring(self, s: str, start: str, length: str | None) -> str:
+    @staticmethod
+    def _int(x: str) -> str:
+        """`x`, a BIGINT, as the INT Spark's `substring` takes: past the INT
+        range it is cut to it, which no string reaches (spark-substring-range),
+        where a cast would raise. NULL stays NULL (`GREATEST` and `LEAST` would
+        skip it)."""
         return (
-            f"substring({s}, {start})" if length is None else f"substring({s}, {start}, {length})"
+            f"(CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE CAST(LEAST(GREATEST({x}, -2147483648), 2147483647) AS INT) END)"
         )
+
+    def substring(self, s: str, start: str, length: str | None) -> str:
+        start = self._int(start)
+        if length is None:
+            return f"substring({s}, {start})"
+        return f"substring({s}, {start}, {self._int(length)})"
 
     def regex_search(self, s: str, pattern: str) -> str:
         # The portable pattern in Java's syntax, as for extract and replace:

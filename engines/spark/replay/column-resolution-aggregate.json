@@ -6,8 +6,8 @@
  "summary": {
   "agree": 1,
   "disagree": 0,
-  "refused": 6,
-  "skipped": 2
+  "refused": 8,
+  "skipped": 0
  },
  "agree_ambiguous": 0,
  "results": [
@@ -35,14 +35,16 @@
   {
    "line": 59,
    "query": "feba9ba72fd3e461",
-   "cls": "skipped",
-   "reason": "error: MISSING_AGGREGATION"
+   "cls": "refused",
+   "construct": "GROUP BY",
+   "design": "GROUP BY ALL beside a column named all, which Spark groups by"
   },
   {
    "line": 75,
    "query": "3e1192f4338a6505",
-   "cls": "skipped",
-   "reason": "error: MISSING_AGGREGATION"
+   "cls": "refused",
+   "construct": "GROUP BY",
+   "design": "GROUP BY ALL beside a column named all, which Spark groups by"
   },
   {
    "line": 91,

@@ -927,6 +927,30 @@ def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
     assert _sink_state(out) == before
 
 
+def test_a_checked_condition_on_the_whole_state_keeps_every_bucket(tmp_path):
+    """#4304: `max_rows` checked at run time counts the sink's rows, retired
+    buckets included, so the view retires nothing and the check sees them."""
+
+    @sv.transform(
+        requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]},
+        ensures=[sv.max_rows(2)],
+        on_unproved="check",
+    )
+    def hourly(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 300, 1)]), name="samples")
+    rec = Recorder("hourly")
+    node = src.pipe(hourly).write(rec)
+    (report,) = node.refresh()["hourly"].retention
+    assert report.off is not None and "max_rows" in report.off
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    with pytest.raises(PostconditionError):
+        node.refresh()
+
+
 # -- a resume under a changed contract (#4421, ruling 474) ---------------------
 
 

@@ -179,6 +179,35 @@ def test_an_unsound_entry_fails_however_the_ledger_reads(monkeypatch, tmp_path) 
     assert source.name == "dbt-utils"
 
 
+def test_a_crashed_project_fails_the_replay_check(monkeypatch, tmp_path) -> None:
+    """#4360: a project that crashes leaves no records, so no loss shows in the
+    ledger; the replay exits 3 on it, which CI fails."""
+    fresh = {
+        "packages": [],
+        "results": {},
+        "unextracted": {
+            "p": "crashed: KeyError: 'x'",
+            "q": "dbt refuses the project: Parsing Error",
+        },
+    }
+    monkeypatch.setattr(replay, "run", lambda s: fresh)
+    monkeypatch.setattr(replay, "LEDGERS", tmp_path)
+    monkeypatch.setattr(replay, "closed_issues", lambda *a, **k: [])
+    assert replay.main(["dbt-utils", "--write"]) == 3
+    fresh["unextracted"].pop("p")
+    assert replay.main(["dbt-utils", "--check"]) == 0
+
+
+def test_a_build_with_no_run_results_is_refused(monkeypatch, tmp_path) -> None:
+    """#4360: a build that stops before running a node would record every test
+    as "not run", and no proof could be checked against dbt."""
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text("{}")
+    monkeypatch.setattr(replay, "_dbt", lambda *a, **k: "12:00:01  Compilation Error\n  boom\n")
+    with pytest.raises(replay.DbtRefused, match="no run results"):
+        replay._replay(tmp_path)
+
+
 def test_a_project_dbt_refuses_names_dbt_s_error_without_its_path(tmp_path) -> None:
     """A project dbt cannot parse is listed with dbt's own first error, and
     without the temporary path, so a re-recorded ledger only changes where
