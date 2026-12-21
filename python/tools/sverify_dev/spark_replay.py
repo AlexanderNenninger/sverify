@@ -105,10 +105,12 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("is not allowed here", "an aggregate where SQL allows none"),
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
+    ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
     ("which Spark rejects", "SQL Spark rejects; the lift refuses it, saying why"),
     ("takes one argument", "a call of several arguments the hint rewrites as one"),
+    ("sorts by nothing", "a constant sort key, which orders nothing; the hint drops it"),
 )
 _UPSTREAM = re.compile(r"\b(?:SG|DD|PL|SP|IB)-\d+\b")
 
@@ -131,6 +133,9 @@ def waits_on(message: str, issue: int | None = None) -> dict[str, Any]:
 RAISES: dict[str, tuple[str, frozenset[str]]] = {
     "ARITHMETIC_OVERFLOW": ("spark-int-arith", frozenset({"wraps", "overflow", "sumWraps"})),
     "DIVIDE_BY_ZERO": ("spark-int-modulus", frozenset({"divByZero"})),
+    "CAST_OVERFLOW": ("spark-cast-int-narrow", frozenset({"badCast"})),
+    "NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION": ("spark-decimal-arith", frozenset({"overflow"})),
+    "REMAINDER_BY_ZERO": ("spark-decimal-modulus", frozenset({"divByZero"})),
 }
 
 
@@ -683,22 +688,47 @@ def _hash(query: str) -> str:
     return hashlib.sha256(query.encode()).hexdigest()[:16]
 
 
-def _off_profile(root: Path, rel: str) -> str | None:
-    """Why the file is outside the Spark profile: its directory, or a `--SET`
-    that puts a setting the profile assumes off its value (Q4)."""
+#: Settings the lift reads as Spark's defaults, beside the profile's
+#: (`sverify_spark.SETTINGS`): GROUP BY reads an output alias and a position.
+#: Off them Spark rejects the query, so the profile needn't refuse them.
+LIFT_SETTINGS: dict[str, tuple[Any, ...]] = {
+    "spark.sql.groupByAliases": (True,),
+    "spark.sql.groupByOrdinal": (True,),
+}
+
+_SET = re.compile(r"\s*set\s+(spark\.[\w.]+)\s*=\s*(\S+?)\s*;?\s*$", re.I)
+
+
+def _set_statement(query: str) -> tuple[str, str] | None:
+    """The key and value a golden file's `SET k=v` statement sets."""
+    m = _SET.match(query)
+    return (m[1], m[2]) if m else None
+
+
+def _off_settings(settings: Mapping[str, str]) -> str | None:
+    """The first of `settings` off the value the profile or the lift assumes
+    (Q4), as `k=v`."""
     from sverify_spark import SETTINGS
 
-    parts = rel.removeprefix("results/").split("/")
-    if len(parts) > 1 and parts[0] in SKIP_DIRS:
-        return SKIP_DIRS[parts[0]]
-    expected = {s.name: s.expected for s in SETTINGS}
-    for k, v in spark_tests._settings(root, rel).items():
-        want = expected.get(k)
+    expected = {s.name.lower(): s.expected for s in SETTINGS}
+    expected |= {k.lower(): v for k, v in LIFT_SETTINGS.items()}
+    for k, v in settings.items():
+        want = expected.get(k.lower())
         got: Any = v.strip().lower()
         got = {"true": True, "false": False}.get(got, got)
         if want is not None and got not in want:
-            return f"--SET {k}={v}"
+            return f"{k}={v}"
     return None
+
+
+def _off_profile(root: Path, rel: str) -> str | None:
+    """Why the file is outside the Spark profile: its directory, or a `--SET`
+    that puts a setting off its assumed value (`_off_settings`)."""
+    parts = rel.removeprefix("results/").split("/")
+    if len(parts) > 1 and parts[0] in SKIP_DIRS:
+        return SKIP_DIRS[parts[0]]
+    off = _off_settings(spark_tests._settings(root, rel))
+    return f"--SET {off}" if off else None
 
 
 def replay_file(
@@ -720,9 +750,13 @@ def replay_file(
 
     off = _off_profile(root, rel)
     session = Session()
+    sets: dict[str, str] = {}  # the file's own SET statements so far
     out: list[dict[str, Any]] = []
     for case in spark_tests.parse(root / rel, rel):
         rec: dict[str, Any] = {"line": case.line, "query": _hash(case.query)}
+        if (kv := _set_statement(case.query)) is not None:
+            sets[kv[0]] = kv[1]
+            continue
         try:
             stmt = sg.parse_one(case.query, read="spark")
         except Exception:  # noqa: BLE001 - SQLGlot's parse errors
@@ -734,8 +768,8 @@ def replay_file(
             continue
         if stmt is not None and not isinstance(stmt, sge.Select | sge.SetOperation):
             continue  # SET, SHOW, DESCRIBE, EXPLAIN, …: no rows to compare
-        if off:
-            out.append({**rec, "cls": "skipped", "reason": f"settings: {off}"})
+        if off or (now := _off_settings(sets)):
+            out.append({**rec, "cls": "skipped", "reason": f"settings: {off or f'SET {now}'}"})
             continue
         if control is not None and not control.get(str(case.line), False):
             out.append(

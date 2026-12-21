@@ -2602,12 +2602,11 @@ def _confirmed_ties(
 ) -> dict[str, list[str]]:
     """`tie_keys`, where declaring them makes the result determined (#688):
     a key the checker cannot follow to the ORDER BY (through a join, say) is
-    not suggested."""
-    keys = tie_keys(transform)
-    stated = {t: {_label(c) for c in cs} for t, cs in requires.items()}
+    not suggested. The keys are labels: `report.ties` names them."""
+    stated = {t: {condition_key(c) for c in cs} for t, cs in requires.items()}
     keys = {
-        t: [k for k in ks if k not in stated.get(t, set())]
-        for t, ks in keys.items()
+        t: [k for k in ks if condition_key(k) not in stated.get(t, set())]
+        for t, ks in tie_keys(transform).items()
         if inputs is None or t in inputs
     }
     keys = {t: ks for t, ks in keys.items() if ks}
@@ -2615,19 +2614,16 @@ def _confirmed_ties(
         return {}
     widened = _widen(requires, report._inferred)
     for t, ks in keys.items():
-        for k in ks:
-            cols = re.fullmatch(r"unique\((.*)\)", k)
-            if cols:
-                widened.setdefault(t, []).append(_unique(*cols[1].split(", ")))
+        widened.setdefault(t, []).extend(ks)
     again = _infer_bounds(transform, widened, [], tables, 0, params, False, inputs, semantics)
-    return keys if again.deterministic else {}
+    return {t: [_label(k) for k in ks] for t, ks in keys.items()} if again.deterministic else {}
 
 
-def tie_keys(expr: ir.Table) -> dict[str, list[str]]:
+def tie_keys(expr: ir.Table) -> dict[str, list[Condition]]:
     """The `sv.unique(...)` per input table that leaves no ties in the
     ORDER BY of a window or of an ordered aggregate (`first`, `last`, …):
-    its partition (or grouping) and order columns, as labels."""
-    out: dict[str, list[str]] = {}
+    its partition (or grouping) and order columns."""
+    out: dict[str, list[Condition]] = {}
 
     def add(fields: Sequence[Any]) -> None:
         cols = [o for f in fields if (o := _value_origin(f)) is not None]
@@ -2635,15 +2631,21 @@ def tie_keys(expr: ir.Table) -> dict[str, list[str]]:
         if len(tables) != 1 or len(cols) != len(fields):
             return
         (t,) = tables
-        lab = _label(_unique(*dict.fromkeys(c for _t, c in cols)))
-        if lab not in out.setdefault(t, []):
-            out[t].append(lab)
+        key = _unique(*dict.fromkeys(c for _t, c in cols))
+        if key not in out.setdefault(t, []):
+            out[t].append(key)
 
     def fields_of(values: Sequence[Any]) -> list[Any]:
         found: list[Any] = []
         for v in values:
             v = getattr(v, "expr", v)
-            found += [f for f in v.find(ops.Field) if isinstance(f, ops.Field) and f not in found]
+            # The fields of this expression, not of the relations it reads
+            # (#4352, M50): a projection's other columns are no key.
+            found += [
+                f
+                for f in v.find(ops.Field, filter=ops.Value)
+                if isinstance(f, ops.Field) and f not in found
+            ]
         return found
 
     for agg in expr.op().find(ops.Aggregate):
@@ -3243,6 +3245,10 @@ def _lookup(op: Node) -> Provenance | None:
 
 def _register(op: Node, prov: Provenance) -> None:
     key = id(op)
+    if prov.body.op() is op:
+        # A body with no placeholder is the result itself, which the entry
+        # would keep alive (#4352, M52): an equal copy holds only its inputs.
+        prov = replace(prov, body=op.copy().to_expr())  # type: ignore[attr-defined]
     _provenance[key] = (weakref.ref(op, lambda _, reg=_provenance: reg.pop(key, None)), prov)
 
 

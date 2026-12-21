@@ -121,6 +121,11 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
         j = from_string
     elif from_seconds := _from_seconds(x, op, try_, to):
         j = from_seconds
+    elif op.arg.dtype.is_floating() and to.is_integer() and not same_type(to, dt.int64):
+        # The checker converts a double to a BIGINT only: to a narrower
+        # integer through it, each step checked (#4345).
+        wide = cast_json(x(op.arg), dt.int64, or_null=try_)
+        j = cast_json(wide, to, or_null=try_)
     else:
         j = cast_json(_instant_to_calendar(x, op)(op.arg), to, or_null=try_)
     return j if narrow is None else call("date_trunc", [literal(narrow, dt.string), j])
