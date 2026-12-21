@@ -49,6 +49,35 @@ theorem aggGroups_perm {gs : List Expr} {i j : Relation} (hp : i.Perm j) {grp : 
     unfold groupRows
     rw [classRep_canon (c := Row.canon) (le := Row.leRaw) (j.map (groupKey gs)) k]
 
+/-- **A call in scope depends only on the columns the expression reads.** -/
+theorem Expr.hits_congr_cols {bad : Ctor → List Value → Prop} :
+    ∀ (e : Expr) {r r' : Row}, (∀ i ∈ e.cols, r.getD i .null = r'.getD i .null) →
+      (e.Hits bad r ↔ e.Hits bad r')
+  | .lit _, _, _, _ | .field _, _, _, _ => Iff.rfl
+  | .un f a, r, r', h => by
+    simp only [Expr.Hits, Expr.hits_congr_cols a h, Expr.eval_congr_cols a h]
+  | .bin f a b, r, r', h => by
+    simp only [Expr.cols, List.mem_append] at h
+    simp only [Expr.Hits, Expr.hits_congr_cols a fun i hi => h i (.inl hi),
+      Expr.hits_congr_cols b fun i hi => h i (.inr hi),
+      Expr.eval_congr_cols a fun i hi => h i (.inl hi),
+      Expr.eval_congr_cols b fun i hi => h i (.inr hi)]
+  | .ifThen c t e, r, r', h => by
+    simp only [Expr.cols, List.mem_append] at h
+    simp only [Expr.Hits, Expr.hits_congr_cols c fun i hi => h i (.inl (.inl hi)),
+      Expr.hits_congr_cols t fun i hi => h i (.inl (.inr hi)),
+      Expr.hits_congr_cols e fun i hi => h i (.inr hi),
+      Expr.eval_congr_cols c fun i hi => h i (.inl (.inl hi))]
+  | .hof _ l b, r, r', h => by
+    simp only [Expr.cols, List.mem_append, List.mem_filterMap] at h
+    simp only [Expr.Hits, Expr.hits_congr_cols l fun i hi => h i (.inl hi),
+      Expr.eval_congr_cols l fun i hi => h i (.inl hi)]
+    refine or_congr Iff.rfl (exists_congr fun x => and_congr Iff.rfl
+      (Expr.hits_congr_cols b fun i hi => ?_))
+    cases i with
+    | zero => rfl
+    | succ i => exact h i (.inr ⟨i + 1, hi, by simp⟩)
+
 /-- The input of a plan without choices under a `FETCH` has none either. -/
 theorem Rel.detPlan_fetch {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
     {K : TableCond} {r : Rel} {off : Nat} {cnt : Option Nat}
@@ -66,6 +95,86 @@ include hcat hA hF hK
 theorem Rel.mem_eval_of_allowed {r : Rel} (hwf : r.WF cat) (hd : r.detPlan cat A F K = true)
     {i : Relation} (hi : r.Allowed cat i) {row : Row} (h : row ∈ i) : row ∈ r.eval cat :=
   (Rel.allowed_perm_eval hcat hA hF hK hwf hd hi).mem_iff.mp h
+
+/-- **A1's mapping at a credited as-of site** (#4675, ruling 488 C): a call in
+an issue option's scope on rows the reference allows at a layer of the site
+is one on rows `Rel.eval` gives there, which agree on the columns it reads. -/
+theorem Rel.asofCredit_hasIssue {os : List String} (hos : ∀ o ∈ os, o ∈ issueOptions) (u : Bool)
+    {l : Rel} {lsort : List SortKey} {les : List Expr} {lm : List Nat} {rt : Rel} {ty : JoinType}
+    {on : Expr} {c : Nat} {kk : SortKey} {ps : List Expr} {em : List Nat} {cond : Expr}
+    {m : List Nat}
+    (hwf : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).WF cat)
+    (hc : Rel.asofCredit cat A F K (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m = true)
+    (hdl : l.detPlan cat A F K = true) (hdr : rt.detPlan cat A F K = true)
+    (hls : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).looseSub = true)
+    (ihl : l.HitsAll cat os → ∃ p, l.HasIssue cat true p)
+    (ihr : rt.HitsAll cat os → ∃ p, rt.HasIssue cat true p)
+    (h : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).HitsAll cat os) :
+    ∃ p, (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).HasIssue cat u p := by
+  obtain ⟨h0, hfree, hcl, hon, -, hcond, -, hles, hps⟩ := Rel.asofCredit_facts hc
+  obtain ⟨hwfl, hwfr⟩ := Rel.asofChain_wf hwf.1
+  have hl : ∀ {x}, l.Allowed cat x → x.Perm (l.eval cat) := fun hx =>
+    Rel.allowed_perm_eval hcat hA hF hK hwfl hdl hx
+  have hr : ∀ {y}, rt.Allowed cat y → y.Perm (rt.eval cat) := fun hy =>
+    Rel.allowed_perm_eval hcat hA hF hK hwfr hdr hy
+  have hlr : l.looseSub = true ∧ rt.looseSub = true := by
+    simpa only [Rel.looseSub, Bool.and_eq_true] using hls
+  have hW1s : (Rel.window l [] lsort [.rowNumber]).looseSub = true := hlr.1
+  have hE1s : (Rel.emit (.project (.window l [] lsort [.rowNumber]) les) lm).looseSub = true :=
+    hlr.1
+  have hWs : (Rel.window (.join (.emit (.project (.window l [] lsort [.rowNumber]) les) lm)
+      rt ty on) [c] [kk] [.rowNumber]).looseSub = true := hls
+  have hXs : (Rel.emit (.project (.window (.join (.emit (.project (.window l [] lsort
+      [.rowNumber]) les) lm) rt ty on) [c] [kk] [.rowNumber]) ps) em).looseSub = true := hls
+  -- The filter's condition reads no column the number reaches.
+  rcases h with h | ⟨i, hi, row, hrow, hh⟩
+  rotate_left
+  · obtain ⟨row', hrow', hag⟩ := Rel.asofX_agree hcat hA hF hK hwf hc hl hr hi hrow
+    obtain ⟨p, hp⟩ := Expr.issues_of_hits hos
+      ((Expr.hits_congr_cols cond fun j hj => hag j (hcond j hj)).mp hh)
+    exact ⟨p, .inr ⟨row', Rel.mem_loose hXs row' hrow', hp⟩⟩
+  -- The projection `ps`: the bare number, which calls nothing, or none of it.
+  rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
+  rotate_left
+  · obtain ⟨row', hrow', -, v, rfl⟩ := Rel.asofW_agree hcat hA hF hK hwf hc hl hr hi hrow
+    by_cases hce : c ∈ e.cols
+    · obtain rfl := hps e he hce
+      exact False.elim hh
+    · obtain ⟨p, hp⟩ := Expr.issues_of_hits hos
+        ((Expr.hits_congr_cols e fun j hj => getD_set_ne (by rintro rfl; exact hce hj)).mp hh)
+      exact ⟨p, .inl (.inr ⟨row', Rel.mem_loose_if hWs true hrow', e, he, hp⟩)⟩
+  -- The ranking computes no aggregate.
+  rcases h with h | ⟨-, -, mm, hmm, -⟩
+  rotate_left
+  · simp [WinFn.aggs] at hmm
+  -- The join: its left rows, its right rows or its condition.
+  rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
+  · rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
+    · rcases h with h | ⟨-, -, mm, hmm, -⟩
+      · obtain ⟨p, hp⟩ := ihl h
+        exact ⟨p, .inl (.inl (.inl (.inl (.inl (.inl hp)))))⟩
+      · simp [WinFn.aggs] at hmm
+    · -- The numbered rows' projection `les`: the number alone, or none of it.
+      obtain ⟨⟨r1, hr1, hag1⟩, r2, hr2, hag2⟩ := Rel.asofW1_agree hcat hwfl hl hi hrow
+      by_cases hn : l.arity cat ∈ e.cols
+      · obtain ⟨p, hp⟩ := Expr.issues_of_hits hos ((Expr.hits_congr_cols e (r' := r2) fun j hj => by
+          rw [hles e he hn j hj]; exact hag2).mp hh)
+        exact ⟨p, .inl (.inl (.inl (.inl (.inr ⟨r2, Rel.mem_loose_if hW1s true hr2, e, he,
+          hp⟩))))⟩
+      · obtain ⟨p, hp⟩ := Expr.issues_of_hits hos ((Expr.hits_congr_cols e fun j hj =>
+          hag1 j (by rintro rfl; exact hn hj)).mp hh)
+        exact ⟨p, .inl (.inl (.inl (.inl (.inr ⟨r1, Rel.mem_loose_if hW1s true hr1, e, he,
+          hp⟩))))⟩
+  · obtain ⟨p, hp⟩ := ihr h
+    exact ⟨p, .inl (.inl (.inl (.inr (.inl hp))))⟩
+  · -- The join's condition reads no number.
+    obtain ⟨xr', hxr', hxl, v, rfl⟩ := Rel.asofE1_agree hcat hwfl h0 hfree hl hx hxr
+    have hcx : c < xr'.length := by rw [hxl]; exact hcl
+    obtain ⟨p, hp⟩ := Expr.issues_of_hits hos ((Expr.hits_congr_cols on (r' := xr' ++ yr) fun j hj => by
+      rw [← List.set_append_left _ _ hcx]
+      exact getD_set_ne (by rintro rfl; exact hon hj)).mp hh)
+    exact ⟨p, .inl (.inl (.inl (.inr (.inr ⟨xr', Rel.mem_loose hE1s xr' hxr', yr,
+      Rel.mem_loose hlr.2 yr ((hr hy).mem_iff.mp hyr), hp⟩))))⟩
 
 /-- **A1's mapping on `Rel.eval`** (ruling 341): on a plan without choices, a
 call or aggregate of an absorbable plan in the scope of an issue option is an
@@ -92,7 +201,24 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
     · obtain ⟨p, hp⟩ := Expr.issues_of_hits hos hh
       exact ⟨p, .inr ⟨row, Rel.mem_loose_if (r := r) hl u
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.1 hd hi hrow), e, he, hp⟩⟩
-  | u, .emit r _, hwf, hd, hl, hab, h | u, .orderBy r _, hwf, hd, hl, hab, h =>
+  | u, .emit r m, hwf, hd, hl, hab, h => by
+    rw [Rel.detPlan_emit, Bool.or_eq_true] at hd
+    rcases hd with hd | hd
+    · exact hasIssue_of_hitsAll hos u (r := r) hwf.1 hd hl hab h
+    · -- A credited as-of site (#4675): its inputs by this induction, its
+      -- layers by agreement with `Rel.eval`'s rows.
+      obtain ⟨l, lsort, les, lm, rt, ty, on, c, kk, ps, em, cond, rfl, hc, hdl, hdr⟩ :=
+        Rel.asofDet_spec hd
+      have hs := Rel.sizeOf_lt_asofChain l lsort les lm rt ty on c kk ps em cond m
+      have hwlr := Rel.asofChain_wf hwf.1
+      have hlr : l.looseSub = true ∧ rt.looseSub = true := by
+        simpa only [Rel.looseSub, Bool.and_eq_true] using hl
+      have hab' := hab
+      simp only [Rel.issueAbsorbs, Bool.and_eq_true] at hab'
+      exact Rel.asofCredit_hasIssue hcat hA hF hK hos u hwf hc hdl hdr hl
+        (hasIssue_of_hitsAll hos true (r := l) hwlr.1 hdl hlr.1 hab'.1.1.1)
+        (hasIssue_of_hitsAll hos true (r := rt) hwlr.2 hdr hlr.2 hab'.1.2) h
+  | u, .orderBy r _, hwf, hd, hl, hab, h =>
     hasIssue_of_hitsAll hos u (r := r) hwf.1 hd hl hab h
   | u, .fetch r _ _, hwf, hd, hl, hab, h =>
     hasIssue_of_hitsAll hos u (r := r) hwf (Rel.detPlan_fetch hd) hl hab h
@@ -156,6 +282,7 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
       rcases Measure.issue_of_scope (hab.2 m hm) (hp.trans hpg) hh with ⟨hs, hok⟩ | hn
       · exact ⟨_, .inr (.inr (.inl ⟨m, hm, hs, rfl, grp', hgrp', hok⟩))⟩
       · exact ⟨_, .inr (.inr (.inr (.inl ⟨m, hm, rfl, grp', hgrp', hn⟩)))⟩
+termination_by _ r => sizeOf r
 
 /-- **A1 over assumed issues** (ruling 341): where every issue the analysis
 reports is assumed and none occurs on the data (`Rel.AssumedHold`), no call of
