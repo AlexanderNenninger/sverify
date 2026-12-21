@@ -359,21 +359,16 @@ def installed_version(engine: str) -> str | None:
     or is not installed."""
     from sverify import profiles as plugged
 
-    p = plugged.find(engine)
-    if p is None or p.runtime is None or p.runtime.version is None:
-        return None
-    try:
-        return p.runtime.version()
-    except ImportError:
-        return None
+    return plugged._installed_version(engine)
 
 
 def session_version(engine: Any) -> str | None:
     """The engine version of a session of the caller's (a Spark session's
     `version`), None for an engine given by name: that one is installed
     (`installed_version`)."""
-    v = None if isinstance(engine, str) else getattr(engine, "version", None)
-    return v if isinstance(v, str) else None
+    from sverify import profiles as plugged
+
+    return plugged._session_version(engine)
 
 
 def probed_version(engine: str) -> str | None:
@@ -1281,6 +1276,31 @@ def not_verified(report: Report) -> str:
         + where
         + "; run(..., unverified=True) runs it anyway"
     )
+
+
+def refuse_unreproducible(
+    report: Report, engine: str, needed: Lenses | None, where: str = ""
+) -> None:
+    """Raise `RouteError` where a rerun of the unverified plan on `engine`
+    need not reproduce what `needed` asks: an unverified run keeps the ask
+    (#4502 Z16)."""
+    if needed is None:
+        return
+    problems, _ = reproducibility(report, engine, needed)
+    if problems:
+        hint = "" if report.deterministic else f"; {ties_fix(report)}"
+        why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
+        raise RouteError(
+            Route(
+                engine,
+                None,
+                report.semantics,
+                why,
+                report.deterministic,
+                cls="refused",
+                reproducible=needed,
+            )
+        )
 
 
 def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:

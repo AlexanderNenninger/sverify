@@ -67,14 +67,14 @@
    "line": 66,
    "query": "cad3f8e11575f714",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function tinyint",
    "issue": 3499
   },
   {
    "line": 74,
    "query": "427f7f0cb48a73ab",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function decimal",
    "issue": 3499
   },
   {

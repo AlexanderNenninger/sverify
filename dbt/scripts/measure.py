@@ -318,13 +318,13 @@ def measure(
     classes = {m.unique_id: classify(m.refused) for m in models}
     model_classes = collections.Counter(classes.values())
     roots = collections.Counter(normalize(_root(m.refused), 110) for m in models if m.refused)
-    status = {t.name: _word(t.status) for m in models for t in m.tests}
+    status = {t.test: _word(t.status) for m in models for t in m.tests}
     test_classes: collections.Counter[str] = collections.Counter()
-    for t in proj.tests.values():
+    for uid, t in proj.tests.items():
         if t.on in classes and classes[t.on] != CLASSES[0]:
             test_classes[classes[t.on]] += 1
         elif t.on in classes:
-            test_classes[f"read, {status.get(t.name, 'not_checked')}"] += 1
+            test_classes[f"read, {status.get(uid, 'not_checked')}"] += 1
         else:
             test_classes["on a source or seed"] += 1
     transpile_report: dict[str, Any] = {}
@@ -344,11 +344,10 @@ def measure(
                 normalize(_root(m.refused), 110) for m in ok if m.refused
             ).most_common(TOP),
         }
-    skippable = {t.name for t in result.skippable if t.name}
+    skippable = {t.test for t in result.skippable}
     test_ids = list(proj.tests)
     declared = len(test_ids)
-    by_name = {t.name: uid for uid, t in proj.tests.items()}
-    skipped_uids = [by_name[n] for n in skippable if n in by_name]
+    skipped_uids = [uid for uid in test_ids if uid in skippable]
     test_seconds = sum(times.get(uid, 0.0) for uid in test_ids)
     skipped_seconds = sum(times.get(uid, 0.0) for uid in skipped_uids)
     return {
