@@ -1314,3 +1314,18 @@ def test_an_imported_report_binds_the_context_as_verify_does() -> None:
     con = sv.connect("duckdb")
     con.put("orders", pa.table({"id": [1, 2]}))
     assert back.run(con).num_rows == 2
+
+
+# -- integer bounds beyond a double -------------------------------------------------
+
+
+@pytest.mark.parametrize("cond", [sv.max_rows, lambda n: sv.rows_per("id", at_most=n)])
+def test_an_integer_bound_a_double_would_round_is_refused(cond) -> None:
+    """The contract's numbers are doubles: a bound over 2**53 would come back
+    changed, so the export refuses it, and keeps one that is exactly 2**53."""
+    report = sv.verify(orders.select("id"), requires={"orders": [cond(2**53 + 3)]})
+    for export in (report.substrait_contract, report.to_substrait):
+        with pytest.raises(se.ExportError, match="2\\*\\*53"):
+            export()
+    exact = sv.verify(orders.select("id"), requires={"orders": [cond(2**53)]})
+    assert exact.substrait_contract()["requires"][0]["entry"]["fields"]["n"] == 2**53
