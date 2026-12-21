@@ -116,6 +116,30 @@ def test_the_census_counts_the_native_run() -> None:
     assert got["lost_alone"] == {"window keys": 1}
 
 
+def test_the_census_counts_each_moved_option_and_what_it_alone_keeps_off() -> None:
+    """Ruling 478 amendment D, H1: per option the engine's table moves, the plans and
+    postcondition columns it keeps off the native run, on branch (ii) from the branch's
+    "no basis" and on (i) from the native run's, and those it alone keeps off."""
+    lone_ii = {**_NONE, "branch": "ii", "native_run": [False, False]}
+    lone_ii["reasons"] = ["no basis: float_overflow"]
+    lone_ii["native_lost"] = ["branch (ii)"]
+    lone_i = {**_NONE, "branch": "i", "reasons": [], "native_run": [False]}
+    lone_i["native_lost"] = ["no basis: nan_order"]
+    two = {**_NONE, "branch": "ii", "native_run": [False]}
+    two["reasons"] = ["no basis: float_overflow, nan_order"]
+    two["native_lost"] = ["branch (ii)"]
+    other = {**_NONE, "branch": "ii", "native_run": [False]}
+    other["reasons"] = ["no basis: float_overflow", "DISTINCT or UNNEST"]
+    other["native_lost"] = ["branch (ii)"]
+    plans = [{"polars": p} for p in (lone_ii, lone_i, two, other)]
+    got = tally(plans)["native"]["polars"]
+    assert got["by_option"] == {
+        "float_overflow": {"plans": 3, "columns": 4, "plans_alone": 1, "columns_alone": 2},
+        "nan_order": {"plans": 2, "columns": 2, "plans_alone": 1, "columns_alone": 1},
+    }
+    assert got["lost"] == {"branch (ii)": 3, "no basis": 1}
+
+
 def test_a_plain_projection_takes_the_exact_route() -> None:
     """Ruling 478 amendment A, R2: a plain projection transfers exactly on every engine."""
     got = branches(T.select("k", "x"))

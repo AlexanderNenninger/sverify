@@ -223,10 +223,11 @@ def Engine.nativeLost (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
   let os := r.untransferred E.table.approx
   let rest := os.erase "sum_order"
   let a := r.absorbers cat A F T tk os
-  let based := rest.all fun o => (a.basisAssumed (r.assumedAbsorbs cat A F T K os) o).isSome
+  let unbased := rest.filter fun o =>
+    (a.basisAssumed (r.assumedAbsorbs cat A F T K os) o).isNone
   (if E.branchB L Fl cat A F .none tk r then []
     else if E.branchB L Fl cat A F T tk r then ["window keys"] else ["branch (ii)"]) ++
-  (if !based then ["no basis"] else []) ++
+  (if unbased.isEmpty then [] else [s!"no basis: {", ".intercalate unbased}"]) ++
   (if !os.contains "sum_order" then []
     else (if rest.isEmpty then [] else ["double sum with another moved option"]) ++
       (if E.sumRouteB r then [] else ["double sum outside the aggregate route"]) ++
