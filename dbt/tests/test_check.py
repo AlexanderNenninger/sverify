@@ -1790,6 +1790,38 @@ def test_an_enforced_table_has_the_contracts_column_order(make_project) -> None:
     assert statuses(res["child"]) == {"not_null(x)": "not_proved"}
 
 
+def test_an_enforced_view_keeps_its_selects_column_order(make_project) -> None:
+    """dbt checks a contracted view's column names and types only: the view has the
+    SELECT's order, `a, b`, though the contract lists `b, a` (#4526)."""
+    root = make_project(
+        {
+            **_expectations("expect_table_columns_to_match_ordered_list"),
+            **_contracted(
+                "m",
+                "view",
+                "select 1 as a, null::int as b",
+                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+                "    data_tests:\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [a, b]\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [b, a]\n",
+            ),
+            "models/child.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: x, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [(t.label, t.status) for t in res["m"].tests] == [
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "proved"),
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "not_proved"),
+    ]
+    assert statuses(res["child"]) == {"not_null(x)": "proved"}
+
+
 def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
     """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and
     `dbt_valid_to` (under configurable names) to a snapshot, so its YAML is
