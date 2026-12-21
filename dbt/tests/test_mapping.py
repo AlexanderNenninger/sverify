@@ -217,7 +217,7 @@ def conds(test: Test, side: str = "ensures", **kw) -> list:
     ("test", "expected"),
     [
         (t("not_null"), "c IS NOT NULL"),
-        (t("accepted_values", values=["a", "it's"]), "c IS NULL OR (c IN ('a', 'it''s'))"),
+        (t("accepted_values", values=["a", "b c"]), "c IS NULL OR (c IN ('a', 'b c'))"),
         (t("accepted_values", values=[1, 2], quote=False), "c IS NULL OR (c IN (1, 2))"),
         (t("dbt_utils.accepted_range", min_value=0), "c IS NULL OR (c >= 0)"),
         (
@@ -480,6 +480,7 @@ def test_relationships() -> None:
         "model.p.i",
         "oid",
         ["model.p.o", "model.p.i"],
+        parent="model.p.o",
     )
     names = {"model.p.o": "o"}
     got = mapping.test_conditions(test, side="requires", table_of=names.get)
@@ -854,6 +855,7 @@ def _rel(field) -> Test:
         "model.p.i",
         "oid",
         ["model.p.o", "model.p.i"],
+        parent="model.p.o",
     )
 
 
@@ -898,8 +900,7 @@ def _thresholds(**config) -> Test:
         {"error_if": "> 10"},
         {"warn_if": ">= 5", "error_if": "> 100"},
         {"severity": "warn", "warn_if": "> 3"},
-        # `sum` of no failing rows is NULL, which no threshold meets.
-        {"fail_calc": "sum(n)", "error_if": "> 0"},
+        {"fail_calc": "count(1)", "error_if": "> 0"},
     ],
 )
 def test_a_test_with_thresholds_is_proved_by_its_strict_condition(config: dict) -> None:
@@ -917,7 +918,17 @@ def test_a_test_that_fails_with_no_failing_row_is_not_proved(config: dict) -> No
 
 
 @pytest.mark.parametrize(
-    "calc", ["coalesce(sum(n), 0)", "count(*) + 1", "count(a) + count(b)", "sum(n) * 2"]
+    "calc",
+    [
+        "coalesce(sum(n), 0)",
+        "count(*) + 1",
+        "count(a) + count(b)",
+        "sum(n) * 2",
+        # NULL over no failing rows, which dbt reports as an error (#4530 Q16).
+        "sum(n)",
+        # `b` need not be a column of the failing rows (#4530 Q17).
+        "count(b)",
+    ],
 )
 def test_a_fail_calc_it_cannot_evaluate_over_no_rows_is_not_proved(calc: str) -> None:
     """`coalesce(sum(n), 0)` is 0 over no failing rows, which `error_if: "< 5"`

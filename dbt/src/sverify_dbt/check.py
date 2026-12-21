@@ -306,8 +306,10 @@ class _Checker:
         out: dict[str, list] = {}
         skipped: list[str] = []
 
+        read = {r.unique_id for r in inputs}  # an ephemeral model's inputs too
+
         def table_of(uid: str) -> str | None:
-            return self.names[uid] if uid in m.depends_on else None
+            return self.names[uid] if uid in read else None
 
         for r in inputs:
             name = self.names[r.unique_id]
@@ -329,7 +331,7 @@ class _Checker:
                 )
                 if got.conditions:
                     conds += got.conditions
-                elif got.reason and t.kind not in ("relationships", "dbt_constraints.foreign_key"):
+                elif got.reason and got.reason != mapping.NOT_READ:
                     skipped.append(f"{r.ref}: {t.short}: {got.reason}")
             if r.is_model and r.contract:
                 res = self.results.get(r.unique_id)
