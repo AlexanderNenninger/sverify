@@ -140,17 +140,24 @@ def asofSites (plan : Plan) : IO UInt32 := do
 /-- A result value, printed by its column's kind: integers (unbounded in the
 model, so `MAX + 1` is a value) exactly, doubles as doubles, and the values
 in a list or struct by their own kinds (a decimal in a list with its scale,
-#628). A column of unknown kind falls back to `Value.render`. -/
-partial def renderCell : Kind → Value → String
-  | _, .float c => s!"{FloatCode.toFloat c}d"
+#628). A column of unknown kind falls back to `Value.render`. With `codes`, a
+double is its code, as `valueJson` writes it, so the text keeps every bit
+(`--rows-codes`). -/
+partial def renderCellWith (codes : Bool) : Kind → Value → String
+  | _, .float c => if codes then toString c else s!"{FloatCode.toFloat c}d"
   | _, .dec s i => decimalString s i
   | _, .int i | _, .ts i | _, .date i => toString i
-  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCell k)) ++ "]"
+  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCellWith codes k)) ++ "]"
   | .struct ks, .struct vs =>
-    "[" ++ ", ".intercalate ((vs.zipIdx).map fun (v, i) => renderCell (ks.getD i .other) v) ++ "]"
+    "[" ++ ", ".intercalate
+      ((vs.zipIdx).map fun (v, i) => renderCellWith codes (ks.getD i .other) v) ++ "]"
   | _, v => v.render
 
+/-- `renderCellWith` with doubles as doubles, the checker's default text. -/
+def renderCell : Kind → Value → String := renderCellWith false
+
 #guard renderCell (.list (.dec 4 1)) (.list [.dec 1 10, .null, .dec 1 25]) == "[1.0, NULL, 2.5]"
+#guard renderCellWith true (.list .float) (.list [.float 7, .null]) == "[7, NULL]"
 #guard renderCell (.struct [.str, .dec 9 3]) (.struct [.str "a", .dec 3 1500]) == "[\"a\", 1.500]"
 
 /-- A value as JSON, doubles as their codes (`core/Sverify/Core/Float.lean`). -/
@@ -188,6 +195,18 @@ def firstError (p : Profile) (rows : Relation) (es : List Expr) : Option String 
     | .error k => some (toString (repr k))
     | .ok _ => none
 
+/-- The first error a measure raises on the rows `rows`: in its filter, or in
+its argument on the rows it keeps. -/
+def measureError (p : Profile) (m : Measure) (rows : Relation) : Option String :=
+  firstError p rows m.filter.toList <|> firstError p (m.kept rows) [m.arg]
+
+/-- The domain error of a double aggregate that IEEE makes NaN from the numbers
+of one group `grp` (`AggFn.makesNan`; D37, #4441 W26). A window's frame is not
+checked: `Rel.HasIssue` has no clause for a window's aggregates yet (#4441
+W11). -/
+def nanError (m : Measure) (grp : Relation) : Option String :=
+  if m.fn.makesNan (m.inputs grp) then some (toString (repr Issue.domain)) else none
+
 /-- The first error the reference profile `p` raises in the arguments and filters
 of a window's aggregates, each on the frame of each row (`WinFn.valueIn`), the
 rows in sort order. A row's partition comes from `idx` and its place in it from
@@ -204,7 +223,7 @@ def windowRaisedIn (p : Profile) (part : List Nat) (fns : List WinFn)
     (fns.findSome? fun
       | .agg m sort fr =>
         let frame := fr.rows sort pb x pa
-        firstError p frame m.filter.toList <|> firstError p (m.kept frame) [m.arg]
+        measureError p m frame
       | _ => none) <|> windowRaisedIn p part fns idx (seen.insert k (i + 1)) after
 
 /-- `windowRaisedIn` over `rows`, sorted. -/
@@ -254,7 +273,7 @@ def relRaised (cat : Catalog) (p : Profile) : Rel → Option String
   | .aggregate r gs ms =>
     let rows := r.evalFast cat
     relRaised cat p r <|> firstError p rows gs <|> ms.findSome? fun m =>
-      firstError p rows m.filter.toList <|> firstError p (m.kept rows) [m.arg]
+      measureError p m rows <|> (aggGroups gs rows).findSome? (nanError m ·)
 
 /-- `--raises`: the first error the reference raises anywhere in the plan
 (`relRaised`), printed as its name; nothing where it raises none. -/
@@ -271,7 +290,7 @@ that is `±∞` (`Measure.makesInf`). With `may`, an aggregate of doubles
 counts where some order of its finite values overflows instead
 (`Measure.finiteMayOverflow`, ruling 417): where an engine may raise
 `infinite` though the reference has a value. A window's aggregates are not
-evaluated: none where the plan has one. The test oracle of the assumed check
+evaluated, though the plan below a window is (#4441 W28). The test oracle of the assumed check
 (#2018). -/
 def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (Issue × Expr)
   | _, .read _ | _, .values _ _ => none
@@ -280,7 +299,7 @@ def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (
     relAssumed cat may u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     relAssumed cat may u r
-  | _, .window _ _ _ _ => none
+  | u, .window r _ _ _ => relAssumed cat may u r
   | u, .cross a b | u, .unionAll a b => relAssumed cat may u a <|> relAssumed cat may u b
   | _, .join a b _ on | _, .semi a b _ on =>
     relAssumed cat may true a <|> relAssumed cat may true b <|>
@@ -310,8 +329,9 @@ def assumed (may : Bool) (plan : Plan) : IO UInt32 := do
 /-- `spec`: evaluate with `Rel.eval`, the specification, in place of
 `Rel.evalFast` (equal by `Rel.evalFast_eq`; `--eval-spec`, for tests).
 `full := false` prints only the well-formedness verdict and the rows
-(`--rows`). -/
-def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32 := do
+(`--rows`); `codes` prints doubles as their codes (`--rows-codes`). -/
+def check (plan : Plan) (spec : Bool := false) (full : Bool := true) (codes : Bool := false) :
+    IO UInt32 := do
   let cat := plan.catalog
   if full then
     IO.println plan.root.render
@@ -334,7 +354,7 @@ def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32
   -- where `Rel.kinds` calls it an integer (#96).
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let rows := (if spec then plan.root.eval cat else plan.root.evalFast cat).map fun row =>
-    let cells := row.zipIdx.map fun (v, i) => renderCell (kinds.getD i .other) v
+    let cells := row.zipIdx.map fun (v, i) => renderCellWith codes (kinds.getD i .other) v
     s!"({", ".intercalate cells})"
   IO.println s!"rows ({rows.length}):"
   for row in rows do
@@ -683,7 +703,12 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
-            (K.windows R.cat) R.tableKinds).getD Lean.Json.null)
+            (K.windows R.cat) K.keys R.tableKinds
+            -- A column the native run carries: robust (ruling 478 E3) and free of
+            -- issues of its own (E4).
+            ((R.postFree K).zipWith (fun f b => f && b)
+              ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
+                (o.getObjValAs? Bool "robust").toOption.getD false))).getD Lean.Json.null)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
@@ -809,6 +834,9 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (check · true),
   planMode "--rows" .check "the well-formedness verdict and the rows only (#825)"
     (check · false false),
+  planMode "--rows-codes" .diagnostics
+    "--rows with each double as its integer code, every bit kept; for sverify's tests only"
+    (check · false false true),
   planMode "--eval-choices" .check "the rows with every value the ties allow, as JSON"
     evalChoices,
   planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,

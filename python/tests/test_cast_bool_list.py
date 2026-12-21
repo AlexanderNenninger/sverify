@@ -61,6 +61,17 @@ def test_a_list_casts_element_by_element():
             run(report, engine)
 
 
+def test_a_narrower_list_narrows_each_element():
+    """`array<int64>` to `array<int8>` has the kind `.list .int` on both sides:
+    each element still narrows as `CAST(x AS TINYINT)` does, so 300 is a cast
+    out of range, as on DuckDB, and not kept (#4382). A cast to the list's own
+    type changes nothing."""
+    narrow = sv.verify(T.select(x=T.l.cast("array<int8>")))
+    assert [i.kind for i in narrow.issues] == ["cast out of range"], narrow.issues
+    same = sv.verify(T.select(x=T.l.cast("array<int64>")))
+    assert same.issues == [], same.issues
+
+
 def test_a_list_constant_casts_element_by_element():
     """Ibis's own `test_cast[array]`."""
     expr = ibis.literal([0, 1, 2], type="array<int>").cast("array<string>")

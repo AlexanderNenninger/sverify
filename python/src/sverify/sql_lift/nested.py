@@ -12,7 +12,7 @@ from sverify._dialect import difference
 from sverify.plan_json import SqlUnsupported, Unsupported, literal
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import _KNOWN, _category, _shown
+from sverify.sql_lift.surface import _KNOWN, _category, _shown, transform_up
 from sverify.sql_lift.toolkit import PARSE_REWRITES, Column, E, Sub, fn, register
 
 
@@ -183,7 +183,7 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     x = sub(node.this)
     if not x.type.is_array():
         raise SqlUnsupported(
-            f"{_shown(node)}: indexing a {x.type} is not supported yet",
+            f"{_shown_index(node)}: indexing a {x.type} is not supported yet",
             issue=348,
             construct="LIST INDEX",
         )
@@ -194,7 +194,7 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     k = sub(node.expressions[0])
     if not (k.constant and isinstance(k.value, int) and not isinstance(k.value, bool)):
         raise Unsupported(
-            f"{_shown(node)}: a list element needs a constant index", construct="LIST INDEX"
+            f"{_shown_index(node)}: a list element needs a constant index", construct="LIST INDEX"
         )
     d = k.value + 1
     elem = x.type.value_type
@@ -207,13 +207,31 @@ def _bracket(lf: _Lift, node: sge.Bracket, sub: Sub, scope: list[Column]) -> E:
     return E(ref, elem)
 
 
-def _index(k: sge.Expression) -> sge.Expression:
-    """A constant index as SQLGlot reads one inside brackets: less 1 (SG-16)."""
+def _shown_index(node: sge.Bracket) -> str:
+    """`l[k]` as the query wrote it: SQLGlot reads a typed index `k` as
+    `k + -1` (SG-16), as `_index` writes one, and prints it back as `k + 0` or
+    `k + -1` (#4351). An `offset` of 1 prints `k` unchanged."""
+    k = node.expressions[0] if len(node.expressions) == 1 else None
+    if not (
+        isinstance(k, sge.Add)
+        and isinstance(k.expression, sge.Neg)
+        and k.expression.this == sge.Literal.number(1)
+    ):
+        return _shown(node)
+    return _shown(sge.Bracket(this=node.this.copy(), expressions=[k.this.copy()], offset=1))
+
+
+def _index(k: sge.Expr) -> sge.Expr:
+    """An index as SQLGlot reads one inside brackets: less 1 (SG-16), folded
+    for a constant, also in parentheses (#4351, L15), and `k + -1` otherwise,
+    which `_bracket` adds 1 back to. Kept unchanged,
+    `list_extract(l, CAST(1 AS INT))` read the second element (#4598)."""
+    k = k.unnest()  # `(1)`
     if isinstance(k, sge.Literal) and not k.is_string and k.this.lstrip("-").isdigit():
         return sge.Literal.number(int(k.this) - 1)
     if isinstance(k, sge.Neg) and isinstance(k.this, sge.Literal) and k.this.this.isdigit():
         return sge.Literal.number(-int(k.this.this) - 1)
-    return k
+    return sge.Add(this=k, expression=sge.Neg(this=sge.Literal.number(1)))
 
 
 def _rewrite(tree: sge.Expr) -> sge.Expr:
@@ -226,7 +244,7 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
             return n
         name = n.name.lower()
         if name in ("list_extract", "list_element", "array_extract") and len(n.expressions) == 2:
-            lst, k = (e.transform(node, copy=False) for e in n.expressions)
+            lst, k = n.expressions
             return sge.Bracket(this=lst, expressions=[_index(k)])
         if name in ("list_position", "list_indexof", "array_indexof"):
             if len(n.expressions) != 2:
@@ -235,11 +253,11 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
                     hint="call it with a list and a value",
                     construct=f"function {name}",
                 )
-            lst, x = (e.transform(node, copy=False) for e in n.expressions)
+            lst, x = n.expressions
             return sge.ArrayPosition(this=lst, expression=x)
         if name in ("list_first", "list_last") and len(n.expressions) == 1:
             # `l[1]` and `l[-1]`: NULL for an empty or NULL list.
-            lst = n.expressions[0].transform(node, copy=False)
+            lst = n.expressions[0]
             k = (
                 sge.Literal.number(1)
                 if name == "list_first"
@@ -247,10 +265,7 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
             )
             return sge.Bracket(this=lst, expressions=[_index(k)])
         if name == "array_value":
-            if any(
-                isinstance(e, sge.Anonymous) and e.name.lower() == "array_value"
-                for e in n.expressions
-            ):
+            if any(e.meta.get("array_value") for e in n.expressions):
                 # Fixed-size arrays, which raise where their sizes differ; the
                 # model's lists do not.
                 raise Unsupported(
@@ -259,10 +274,12 @@ def _rewrite(tree: sge.Expr) -> sge.Expr:
                     issue=327,
                     construct="function array_value",
                 )
-            return sge.Array(expressions=[e.transform(node, copy=False) for e in n.expressions])
+            out = sge.Array(expressions=list(n.expressions))
+            out.meta["array_value"] = True  # a fixed-size array, for the check above
+            return out
         return n
 
-    return tree.transform(node, copy=False)
+    return transform_up(tree, node)
 
 
 _KNOWN.update(

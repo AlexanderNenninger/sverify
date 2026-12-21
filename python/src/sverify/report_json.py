@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
-    from sverify.observation import Lenses
+    from sverify.observation import Lenses, Within
     from sverify.report import ColumnFacts, Issue, Needed, Report
     from sverify.routes import Route
 
@@ -137,27 +137,38 @@ def _facts(
 
 def lenses_json(obs: Lenses) -> Json:
     """Lenses (`sv.equivalent`, `Report.lenses`): their text and its components, with
-    a tolerance on doubles as `{"abs", "rel", "ulps"}`."""
+    a tolerance on doubles as `{"abs", "rel", "ulps"}`, and the plan's bound
+    under `floats="plan"` (`Lenses.bound`) beside them, in the same form: no
+    component, since equal lenses may differ in it, but `equal` reads it."""
     components: Json = {}
     for f in dataclasses.fields(obs):
         if f.name == "bound":
             continue
         v = getattr(obs, f.name)
         components[f.name] = dataclasses.asdict(v) if dataclasses.is_dataclass(v) else v
-    return {"text": str(obs), "components": components}
+    out: Json = {"text": str(obs), "components": components}
+    if obs.bound is not None:
+        out["bound"] = dataclasses.asdict(obs.bound)
+    return out
+
+
+def _within(w: Mapping[str, Any]) -> Within:
+    from sverify.observation import Within
+
+    return Within(w.get("abs"), w.get("rel"), w.get("ulps"))
 
 
 def lenses(d: Mapping[str, Any]) -> Lenses:
     """The lenses `lenses_json` wrote; components this version
     does not know are left out."""
-    from sverify.observation import Lenses, Within
+    from sverify.observation import Lenses
 
     known = {f.name for f in dataclasses.fields(Lenses)} - {"bound"}
     comps = {k: v for k, v in (d.get("components") or {}).items() if k in known}
     if isinstance(comps.get("floats"), dict):
-        w = comps["floats"]
-        comps["floats"] = Within(w.get("abs"), w.get("rel"), w.get("ulps"))
-    return Lenses(**comps)
+        comps["floats"] = _within(comps["floats"])
+    bound = d.get("bound")
+    return Lenses(**comps, bound=None if bound is None else _within(bound))
 
 
 # -- needed preconditions (B1) --------------------------------------------------
@@ -334,9 +345,11 @@ def checked_json(c: Postcondition) -> Json:
             "detail": c.detail,
             **({"profile_open": list(c._profile_open)} if c._profile_open else {}),
             **({"profile_why": c._profile_why} if c._profile_why else {}),
+            **({"raises": list(c._raises)} if c._raises else {}),
             **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
             **({"allowed": True} if c.allowed else {}),
             "checked": c.checked,
+            **({"robust": True, "robust_on": list(c.robust_on)} if c.robust else {}),
             "ignores": list(c.ignores),
             "reads": None if c.reads is None else list(c.reads),
             "nullable": None if c.nullable is None else list(c.nullable),
@@ -380,8 +393,11 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         detail=p.get("detail"),
         _profile_open=tuple(p.get("profile_open", ())),
         _profile_why=p.get("profile_why"),
+        _raises=tuple(p.get("raises", ())),
         _open_measure=p.get("open_measure"),
         allowed=p.get("allowed", False),
+        robust=p.get("robust", False),
+        robust_on=tuple(p.get("robust_on", ())),
     )
 
 
