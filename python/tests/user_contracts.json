@@ -1366,7 +1366,7 @@
         "factory": {
           "ensures": "unproved: TRUE, FALSE or NULL",
           "requires": "proved",
-          "weaker": "unproved: TRUE (needs _.c.notnull())",
+          "weaker": "unproved: TRUE (needs \"c\" IS NOT NULL)",
           "data": "checked"
         }
       },

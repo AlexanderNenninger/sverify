@@ -19,14 +19,15 @@ import contextlib
 import glob
 import json
 import os
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -37,10 +38,16 @@ PARTITION_BYTES = 128 * 2**20
 MAX_PARTITIONS = 4096
 
 
+def _literal(path: str) -> str:
+    """`path` as Hadoop's glob reads it literally: a state location named
+    with `[`, `*`, `?` or `{` is not a pattern (#4321)."""
+    return re.sub(r"([\\\[\]{}*?])", r"\\\1", path)
+
+
 def _files(directory: str) -> list[str]:
     """The data files Spark wrote in `directory`, without its markers and
     checksums."""
-    return sorted(glob.glob(os.path.join(directory, "part-*.parquet")))
+    return sorted(glob.glob(part_glob(directory, "part-*.parquet")))
 
 
 class SparkBackend(Backend):
@@ -74,9 +81,7 @@ class SparkBackend(Backend):
         None where the driver cannot see the files."""
         if any("://" in p.path for p in parts):
             return None
-        size = sum(
-            os.path.getsize(f) for p in parts for f in glob.glob(os.path.join(p.path, "*.parquet"))
-        )
+        size = sum(os.path.getsize(f) for p in parts for f in glob.glob(part_glob(p.path)))
         wanted = -(-size // PARTITION_BYTES)
         return int(min(MAX_PARTITIONS, max(self.spark.sparkContext.defaultParallelism, wanted)))
 
@@ -143,7 +148,7 @@ class SparkBackend(Backend):
         return _files(directory)
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
-        return self.spark.read.parquet(*[p.path for p in parts]).select(*schema.names)
+        return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(*schema.names)
 
     def run(self, plan: str, schema: pa.Schema, a: Any, b: Any) -> Any:
         from sverify.engines.plan import engine_plan, rename_tables
@@ -168,7 +173,7 @@ class SparkBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         from pyspark.sql import functions as F
 
-        df = self.spark.read.parquet(path)
+        df = self.spark.read.parquet(_literal(path))
         if not weighted:
             return df.count(), None, None
         r = df.agg(F.count(F.lit(1)), F.min(WEIGHT), F.max(WEIGHT)).first()
@@ -195,8 +200,9 @@ class SparkBackend(Backend):
         from pyspark.sql import functions as F
 
         # `sequence(1, w)` has w copies for w >= 1.
-        copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias("__copy")
-        return frame.select(*names, copies).drop("__copy")
+        tag = fresh("__copy", [*names, WEIGHT])
+        copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias(tag)
+        return frame.select(*names, copies).drop(tag)
 
     def filtered(
         self, left: Any, schema: pa.Schema, columns: Sequence[str], keys: Any, *, anti: bool
@@ -223,8 +229,10 @@ class SparkBackend(Backend):
 
         # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
         # equal to `0.0` (`NormalizeFloatingNumbers`).
-        repeated = frame.groupBy(*cols).count().filter(F.col("count") > 1)
-        n = repeated.agg(F.sum(F.col("count") - 1)).first()[0]
+        count = fresh("__n", cols)
+        repeated = frame.groupBy(*cols).agg(F.count(F.lit(1)).alias(count))
+        repeated = repeated.filter(F.col(count) > 1)
+        n = repeated.agg(F.sum(F.col(count) - 1)).first()[0]
         rows = schema.empty_table()
         if n and limit:
             dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)

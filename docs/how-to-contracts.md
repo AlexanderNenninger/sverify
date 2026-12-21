@@ -158,9 +158,10 @@ Where several ranges would do, the report shows one of them. For
   on a node at every refresh
   ([Nodes](how-to-nodes.md#nodes-composing-storing-refreshing)). With
   `on_unproved="warn"`, you get a warning.
-* Every exception sverify raises on purpose derives from
-  `sverify.errors.SverifyError`, and keeps its built-in base (`ValueError`,
-  `RuntimeError`); import the exceptions from `sverify.errors`.
+* Sverify's own refusals and failures derive from
+  `sverify.errors.SverifyError`, and keep their built-in base
+  (`ValueError`, `RuntimeError`); import them from `sverify.errors`. An
+  invalid argument raises a plain `ValueError`.
 
 ## Using what the checker tracks
 
@@ -178,7 +179,7 @@ Where several ranges would do, the report shows one of them. For
 * _Relations between columns:_ join and filter conditions such as
   `w1.ts = w0.ts + 60`, `a.ts = b.ts`, `t0 < t1` or `value != -9999` become
   facts about each row, so postconditions like `t1 - t0 == 60` or
-  `first_txn < duplicate_txn` follow.
+  `first_txn != duplicate_txn` follow.
 
 * _Conditions kept whole:_ each precondition and filter condition, of
   any shape, is also a fact about each row, as stated. A postcondition that

@@ -122,7 +122,16 @@ def Profile.snowflake.obs : ObsTable := [
   -- for Snowflake (doubles have no `HALF_TO_EVEN`).
   (some "fp.round", "rounding", (ObsRow.native ["sf-ev-036"]).tracking 3854),
   (none, "nan_creation", (ObsRow.native ["sf-ev-012", "sf-ev-030"]).tracking 3854),
+  -- `Shim.makes_infinite` covers the binary operations alone; the aggregates have rows of
+  -- their own. A finite partial sum that overflows beside an infinity raises where the
+  -- inputs do not explain the value (ruling 417), as on the other engines.
   (none, "float_overflow", ((ObsRow.native ["sf-ev-012"]).proved "Shim.makes_infinite").tracking 3854),
+  (some "agg.fsum", "float_overflow",
+    (ObsRow.native ["sf-ev-030", "sf-ev-042"]).proved "Shim.sum_unexplained"),
+  -- A variance or covariance whose value overflows: tested, as on DuckDB and Spark; no
+  -- theorem states the aggregate guard on Snowflake yet.
+  (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
+  (some "agg.stat", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-008"]).tracking 3854),
   (none, "zero_sign", ({ ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"] with
     shim := some "Dialect.canon", shimText := "a zero written with its sign folded to +0" }).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
@@ -220,7 +229,12 @@ def Profile.snowflake.rows : EngineProfile :=
 
 theorem Profile.snowflake_rows : Profile.snowflake.rows.rowsWf ∧ Profile.snowflake.rows.consistent ∧
     Profile.snowflake.rows.evidenced ∧ Profile.snowflake.rows.tracked := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  -- One kernel run for the four: `consistent` and `evidenced` share the obligations.
+  have h : (Profile.snowflake.rows.rowsWf && Profile.snowflake.rows.consistent &&
+      Profile.snowflake.rows.evidenced && Profile.snowflake.rows.tracked) = true := by
+    decide +kernel
+  simp only [Bool.and_eq_true] at h
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
 
 variable [Boxes.Ambient]
 

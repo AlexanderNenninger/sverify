@@ -182,6 +182,25 @@ def test_a_tests_outcome_is_its_worst_collects() -> None:
     assert replay.classify(rec, triaged)["outcome"] == "refused"
 
 
+def test_an_untriaged_collect_is_not_hidden_by_a_triaged_one() -> None:
+    rec = {"test": "tests/unit/x.py::t", "passed": True, "skip": None}
+    one = {"outcome": "unattributed", "reason": "r", "plan": "p1"}
+    two = {"outcome": "unattributed", "reason": "r", "plan": "p2"}
+    triaged = {"tests/unit/x.py::t@p1": {"as": "fact", "fact": "f", "reason": "r"}}
+    for order in ([one, two], [two, one]):
+        out = replay.classify({**rec, "replays": order}, triaged)
+        assert out["plan"] == "p2" and "triaged" not in out
+
+
+def test_a_triage_key_no_collect_has_is_stale() -> None:
+    rec = {"test": "tests/unit/x.py::t", "passed": True, "replays": [{"plan": "p1"}]}
+    other = {"test": "tests/unit/y.py::t", "passed": True, "replays": []}
+    triaged = dict.fromkeys(("tests/unit/x.py::t@p1", "tests/unit/x.py::t@p2", "z::t@p"), {})
+    assert replay.unused_triage([rec, other], triaged) == ["tests/unit/x.py::t@p2"]
+    many = {**rec, "replays": [{"plan": f"q{i}"} for i in range(replay.MAX_COLLECTS)]}
+    assert replay.unused_triage([many], triaged) == []  # more collects than were kept
+
+
 @needs_repo
 def test_polars_is_the_release_the_lock_pins() -> None:
     lock = (replay.ROOT / "uv.lock").read_text()
@@ -221,7 +240,9 @@ def test_every_triage_names_what_exists_and_is_used() -> None:
     """Each triaged collect is a translation gap with its reason, a fact that
     exists or a bug with its issue or upstream record, and belongs to a test a
     ledger stores: the twin of DuckDB's `test_unexplained` (#2615). A ledger
-    keeps a test's worst collect only, so a triage is checked by its test."""
+    keeps a test's worst collect only, so a plan is checked against it when
+    the test has one collect, and the replay reports a stale key otherwise
+    (`unused_triage`)."""
     from sverify_dev import bugs, facts
 
     fact_ids = {f["id"] for f in facts.load().values()}
@@ -230,7 +251,10 @@ def test_every_triage_names_what_exists_and_is_used() -> None:
     for key, t in replay.triage().items():
         test = key.rsplit("@", 1)[0]
         results = stored.get(replay._module(test), {}).get("results", {})
-        assert test.split("::", 1)[1] in results, f"{key}: no ledger stores the test"
+        stored_test = results.get(test.split("::", 1)[1])
+        assert stored_test is not None, f"{key}: no ledger stores the test"
+        if stored_test["outcome"] != "skipped" and stored_test.get("collects", 1) == 1:
+            assert key.rsplit("@", 1)[1] == stored_test.get("plan"), f"{key}: another plan"
         match t["as"]:
             case "skipped: translation":
                 assert t.get("reason"), key

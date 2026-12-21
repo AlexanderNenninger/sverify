@@ -1421,6 +1421,42 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def test_the_selector_leaves_out_a_fqn_an_unproved_test_shares(make_project) -> None:
+    """Two tests named `quality` of different models have one fqn: the
+    selector does not name it when only one is proved (#4519)."""
+    root = make_project(
+        {
+            "models/a.sql": "select 1 as id\n",
+            "models/b.sql": "select null::int as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: a
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+              - name: b
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert len(res.skippable) == 1
+    res.write_selectors(root / "selectors.yml")
+    assert _selected(root) <= {t.test for t in res.skippable}
+
+
+def test_a_fqn_selects_across_packages_as_dbt_does() -> None:
+    """dbt's `fqn` method also matches a value without the package, so
+    `p.quality` selects another package's `p.quality` test too (#4519)."""
+    from sverify_dbt.result import _fqn_selects
+
+    assert _fqn_selects("p.quality", ["p", "quality"])
+    assert _fqn_selects("p.quality", ["other", "p", "quality"])
+    assert _fqn_selects("p.q", ["other", "p", "q", "extra"])
+    assert not _fqn_selects("p.q", ["p", "quality"])
+
+
 def _selected(root: Path) -> set[str]:
     """The unique ids of the nodes `selector:sverify_proved` selects."""
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
