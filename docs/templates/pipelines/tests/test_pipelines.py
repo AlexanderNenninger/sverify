@@ -230,6 +230,22 @@ def test_data_that_breaks_the_contract_fails_the_refresh(env, tmp_path):
     assert "<code>[" in status  # the error's code and message
 
 
+def test_a_failing_check_fails_the_refresh(tmp_path, monkeypatch):
+    """A check that fails outside the refresh targets still fails the run,
+    and the alert names it."""
+    m = lake_module()
+    monkeypatch.setattr(m, "cmd_check", lambda args: 1)
+    monkeypatch.setattr(m, "config", lambda: {"pipeline": []})
+    alert = tmp_path / "alert.md"
+    args = argparse.Namespace(
+        check=str(tmp_path / "check.json"), out=str(tmp_path / "r.json"), alert=str(alert)
+    )
+    assert m.cmd_refresh(args) == 1
+    assert json.loads((tmp_path / "r.json").read_text())["exit"] == 1
+    assert "### `check`" in alert.read_text()
+    assert "`sverify check` of the pipelines exited 1" in alert.read_text()
+
+
 def test_next_run_reads_the_refresh_schedule():
     lake_py = lake_module()
     now = datetime(2026, 11, 21, 6, 0, tzinfo=UTC)  # a Saturday
