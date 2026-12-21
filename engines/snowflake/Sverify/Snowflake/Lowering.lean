@@ -16,7 +16,12 @@ Refused (`Lowering.snowflake_refuses`): double `%`, the bit functions, casts
 of a double to an integer or a decimal, `DATEADD`, `ATAN2`, integer `/` and
 `POWER`. Each is one `Profile.snowflake` keeps as the reference's where it is
 not reached (ruling 290 P2, `Snowflake.trueWhereReached`) or has no Lean-exact
-template yet (ruling 346 Q3).
+template yet (ruling 346 Q3). Refused too, the functions the Snowflake writer
+never writes (#4932), so that no entry proves a translation that never runs:
+the elementary functions and `LOG(b, x)`, `ROUND` half to even, `overflow` =
+`SILENT` or `SATURATE`, time zones, a date as a timestamp, a timestamp's
+microseconds, a decimal's text, rounding and widening, lists, `md5`, `sha256`,
+`regexp_extract`, `regexp_replace` and the black boxes.
 
 The writer does not read this table yet: that needs #2979. Until then it is the lowering `Engine.snowflake` runs, as the checker
 states it.
@@ -30,14 +35,29 @@ variable [Boxes.Ambient]
 def Lowering.snowflake : Lowering Profile.snowflake := snowflakeOn
 
 /-- **The functions `Profile.snowflake` keeps as the reference's where they are
-not reached are never lowered** (ruling 290 P2): their entries are refused. -/
+not reached are never lowered** (ruling 290 P2): their entries are refused, as are
+those of the functions the Snowflake writer never writes (#4932). -/
 theorem Lowering.snowflake_refuses :
     Lowering.snowflake.bin .fmod = none ∧ Lowering.snowflake.bin (.bit .shl) = none ∧
       Lowering.snowflake.bin (.bit .shr) = none ∧ Lowering.snowflake.un .ftoi = none ∧
       Lowering.snowflake.un .ftoiOrNull = none ∧ Lowering.snowflake.un (.ftod 0) = none ∧
       Lowering.snowflake.bin .idiv = none ∧ Lowering.snowflake.bin .ipow = none ∧
-      Lowering.snowflake.bin .dateAdd = none ∧ Lowering.snowflake.bin .fatan2 = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      Lowering.snowflake.bin .dateAdd = none ∧ Lowering.snowflake.bin .fatan2 = none ∧
+      (∀ f, Lowering.snowflake.un (.fmath f) = none) ∧ Lowering.snowflake.bin .flogb = none ∧
+      Lowering.snowflake.un .froundEven = none ∧ (∀ m w, Lowering.snowflake.un (.fit m w) = none) ∧
+      (∀ i, Lowering.snowflake.un (.atUtc i) = none) ∧ Lowering.snowflake.un .dateTime = none ∧
+      Lowering.snowflake.un .epochUs = none ∧ Lowering.snowflake.un .dtext = none ∧
+      Lowering.snowflake.un .dtextFull = none ∧ (∀ k, Lowering.snowflake.un (.dround k) = none) ∧
+      Lowering.snowflake.un .dwiden = none ∧ Lowering.snowflake.un .cardinality = none ∧
+      (∀ o, Lowering.snowflake.un (.listElement o) = none) ∧ Lowering.snowflake.un .flatten = none ∧
+      (∀ op, Lowering.snowflake.bin (.listFn op) = none) ∧ Lowering.snowflake.un .md5 = none ∧
+      Lowering.snowflake.un .sha256 = none ∧
+      (∀ p g, Lowering.snowflake.un (.regexExtract p g) = none) ∧
+      (∀ p r g, Lowering.snowflake.un (.regexReplace p r g) = none) ∧
+      (∀ n, Lowering.snowflake.un (.bbox n) = none) ∧ (∀ n, Lowering.snowflake.bin (.bbox2 n) = none) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, fun _ _ => rfl,
+    fun _ => rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl,
+    rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- **The lowered plan runs correctly on Snowflake, or raises**: a plan the
 table lowers gives `Rel.eval`'s rows under Snowflake's functions, on a catalog
