@@ -4,8 +4,8 @@
 `alsoProbed` or `missing`: an engine's later probed versions and the functions
 it lacks are fields of its `EngineProfile` and its `EngineEntry`
 ([#3575](https://github.com/AlexanderNenninger/sverify/issues/3575)). Each
-`EngineProfile` also states `exactRuns`, whether a route runs the engine's plans
-on the exact route (false for every engine), and the checker's `--options`
+`EngineProfile` also states `exactRuns`, whether a theorem covers the engine's
+exact run (true for Polars, false for DuckDB and Spark), and the checker's `--options`
 output reports it per profile as `exact_runs`
 ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
 An engine package from outside sverify moves those two fields from its table

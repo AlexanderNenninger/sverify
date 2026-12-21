@@ -219,11 +219,11 @@ structure EngineProfile where
   bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
   engine's rows state it, from a fact (ruling 409). -/
   sameLibm : Bool
-  /-- Does a route run the engine's plans on the exact route (`Request.exactRoute`)? An
-  engine states true only with a theorem that such a run meets the contract
-  (`ContractCheck.verified_polars_runs_exact` for Polars) and a route that runs the plan that
-  theorem is about. False for every engine (#3811, ruling 478 amendment G). No default: each
-  engine states it (ruling 419, 1c). -/
+  /-- Is the engine's exact run covered by a theorem? An exact run is a run, on any route, of
+  a plan on the engine's exact route (`Request.exactRoute`) as written. An engine states true
+  only with a theorem that such a run meets the contract
+  (`ContractCheck.verified_polars_runs_exact` for Polars); the route's line then names it
+  (#3811, ruling 478 amendment H). No default: each engine states it (ruling 419, 1c). -/
   exactRuns : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,

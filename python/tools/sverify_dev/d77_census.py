@@ -36,6 +36,7 @@ def branches(report: sverify.Report) -> dict[str, dict]:
     and `exact_class` whether the checker's verdict on the engine gives the class
     exact with no problem (ruling 478 amendment G)."""
     from sverify._checker import run_checker
+    from sverify.engine import written_plan
     from sverify.routes import realization, verdict
 
     if report._contract is None:
@@ -53,8 +54,16 @@ def branches(report: sverify.Report) -> dict[str, dict]:
         raise AssertionError(
             "the d77_branch or exact_route key changed the report beyond its field"
         )
+    # Whether the plan a checked run runs is another than the plan as written, which an
+    # exact run's theorem is about (ruling 478 amendment H, R3).
+    rewritten = (
+        report._run_plan is not None
+        and report.internal_plan is not None
+        and (report._run_plan != json.loads(written_plan(report.internal_plan)))
+    )
     for e, b in got.items():
         b["exact_route"] = (exact.get(e) or {}).get("route") is True
+        b["rewritten"] = rewritten
         r = realization(e, verdict(report, e), report)
         b["exact_class"] = r.cls == "exact" and not r.problems
     return got
@@ -140,6 +149,9 @@ def census() -> dict:
     #: Per engine, the plans on the exact route whose verdict on the engine is not class
     #: exact with no problem: each one goes to the theory advisor (ruling 478 amendment G).
     disagree: defaultdict[str, list[str]] = defaultdict(list)
+    #: Per engine, the plans on the exact route whose checked run runs a rewrite: their
+    #: route names no theorem (ruling 478 amendment H, R3).
+    rewritten: defaultdict[str, list[str]] = defaultdict(list)
     for q in load_queries():
         if q.not_expressible is not None:
             skipped["not expressible"] += 1
@@ -163,7 +175,14 @@ def census() -> dict:
         for e, b in got.items():
             if b["exact_route"] and not b["exact_class"]:
                 disagree[e].append(q.id)
-    return {**tally(plans), "exact_route_not_exact": dict(disagree), "skipped": dict(skipped)}
+            if b["exact_route"] and b["rewritten"]:
+                rewritten[e].append(q.id)
+    return {
+        **tally(plans),
+        "exact_route_not_exact": dict(disagree),
+        "exact_route_rewritten": dict(rewritten),
+        "skipped": dict(skipped),
+    }
 
 
 def main() -> None:

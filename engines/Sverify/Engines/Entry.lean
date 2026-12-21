@@ -67,7 +67,7 @@ structure EngineEntry where
   No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
   on an elementary function (ruling 409). -/
   sameLibm : Bool
-  /-- Does a route run the engine's plans on the exact route (`Request.exactRoute`)?
+  /-- Is the engine's exact run (a plan on `Request.exactRoute`, as written) covered by a theorem?
   (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `false`. -/
   exactRuns : Bool
   /-- The engine's elementary functions that are not the reference's, S + R in ulps

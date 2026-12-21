@@ -14761,7 +14761,7 @@
   },
   "polars": {
    "engine": "polars",
-   "exact_runs": false,
+   "exact_runs": true,
    "executes": "streaming",
    "missing": [
     {

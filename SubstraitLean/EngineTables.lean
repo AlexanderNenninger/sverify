@@ -41,9 +41,11 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
-    -- False: no route runs a plan by `ContractCheck.verified_polars_runs_exact` (ruling 478
-    -- amendment G). The checker gives `Request.exactRoute` where asked (`"exact_route"`).
-    exactRuns := false,
+    -- An exact run on Polars is covered end to end by `ContractCheck.verified_polars_runs_exact`
+    -- (`ContractCheck.keys_polars_runs_exact` for reported keys), where the checker's
+    -- `Request.exactRoute` holds: the translated route's line names them (#3811, ruling 478
+    -- amendment H).
+    exactRuns := true,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).

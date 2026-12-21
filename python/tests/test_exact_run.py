@@ -1,0 +1,112 @@
+"""The exact run (#3811, ruling 478 amendment H): a run on Polars by the
+translated route, of a plan on Polars's exact route as written, names the
+theorem that covers it end to end (`routes.with_exact_run`). Nothing else about
+the route changes."""
+
+from __future__ import annotations
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from sverify import routes
+
+POST, KEYS = routes.EXACT_RUN_THEOREMS["polars"]
+
+
+@pytest.fixture
+def con() -> sv.engine.Connection:
+    c = sv.connect()
+    c.put(
+        "t", pa.table({"k": pa.array([1, 2, 3], pa.int64()), "x": pa.array([4, 5, 6], pa.int64())})
+    )
+    return c
+
+
+def _plain(con) -> sv.Report:
+    t = con.table("t")
+    return sv.verify(t.select("k", "x"), ensures=[t.k.notnull()], requires={"t": [t.k.notnull()]})
+
+
+def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
+    """A plain projection is on Polars's exact route; run as written, its
+    route names the theorem, in F1's words, and stays the translated route."""
+    report = _plain(con)
+    report.run(con, "polars", optimize=False)
+    r = report.routes["polars"]
+    assert r.taken == "translated" and r.exact_run == (POST,), r
+    assert POST in r.theorems
+    assert f"exact run: covered end to end by {POST}" in str(r)
+
+
+def test_the_route_is_otherwise_unchanged(con, monkeypatch) -> None:
+    """Kind, class and evidence are the translated route's (R2, M7)."""
+    plain = _plain(con)
+    monkeypatch.setattr(routes, "exact_route", lambda report, engine: False)
+    plain.run(con, "polars", optimize=False)
+    before = plain.routes["polars"]
+    monkeypatch.undo()
+    named = _plain(con)
+    named.run(con, "polars", optimize=False)
+    after = named.routes["polars"]
+    assert (after.taken, after.cls, after.evidence) == (before.taken, before.cls, before.evidence)
+    assert not before.exact_run and after.exact_run
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        None,
+        {},
+        {"route": False, "columns": [True]},
+        {"route": "true", "columns": [True]},
+        {"route": 1, "columns": [True]},
+        {"route": True, "columns": [True, False]},
+        {"route": True, "columns": None},
+    ],
+)
+def test_only_an_explicit_true_with_every_column_carried_is_a_yes(con, monkeypatch, answer) -> None:
+    """A non-true answer, or a postcondition column the run does not carry, is a no (R5)."""
+    report = _plain(con)
+    got = {} if answer is None else {"polars": answer}
+    monkeypatch.setattr(routes, "_exact_request", lambda contract: got)
+    assert not routes.exact_route(report, "polars")
+    report.run(con, "polars", optimize=False)
+    assert not report.routes["polars"].exact_run
+
+
+def test_a_rewritten_plan_does_not_name_the_theorem(con) -> None:
+    """The theorem is about the plan as written: a run of another plan has no
+    exact run (R3)."""
+    report = _plain(con)
+    route = routes.choose(report, "polars")
+    other = sv.verify(con.table("t").select("x")).internal_plan
+    assert other is not None
+    assert not routes.with_exact_run(report, route, other, checked=True).exact_run
+
+
+def test_unchecked_preconditions_do_not_name_the_theorem(con) -> None:
+    """The theorem rests on data that meets the preconditions (`DataMeets`)."""
+    report = _plain(con)
+    report.run(con, "polars", optimize=False, check_requires=False)
+    assert not report.routes["polars"].exact_run
+
+
+def test_reported_keys_name_the_keys_theorem(con) -> None:
+    t = con.table("t")
+    report = sv.verify(
+        t.select("k", "x"), ensures=[sv.unique("k")], requires={"t": [sv.unique("k")]}
+    )
+    report.run(con, "polars", optimize=False)
+    assert report.routes["polars"].exact_run == (POST, KEYS)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "spark"])
+def test_engines_without_the_flag_are_never_asked(con, monkeypatch, engine) -> None:
+    """DuckDB's and Spark's entries state no exact run: the checker is not asked (R5)."""
+    asked: list[str] = []
+    monkeypatch.setattr(routes, "exact_route", lambda report, e: asked.append(e) or True)
+    report = _plain(con)
+    route = routes.Route(engine, "translated", "portable", "")
+    assert routes.with_exact_run(report, route, report.internal_plan or "", checked=True) is route
+    assert asked == []

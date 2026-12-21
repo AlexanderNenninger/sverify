@@ -58,11 +58,10 @@ theorem builtinEntries_honoursNulls :
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
--- The engines whose runs take the exact route (#3811): none. Polars has the theorem
--- (`ContractCheck.verified_polars_runs_exact`), and no route runs a plan by it (ruling 478
--- amendment G).
+-- The engines whose exact runs a theorem covers (#3811, ruling 478 amendment H): Polars, by
+-- `ContractCheck.verified_polars_runs_exact`.
 #guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
-  [("duckdb", false), ("polars", false), ("spark", false)]
+  [("duckdb", false), ("polars", true), ("spark", false)]
 
 -- While DuckDB 2.0.1 is probed, the rendering of `round(x, d)` covers 1 to 22 digits and
 -- cites duckdb-round-digits-3, since 2.0.1's own call lets the exact product decide a midpoint.
