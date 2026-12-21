@@ -364,7 +364,9 @@
  },
  "results/postgreSQL/select_having.sql.out": {
   "121": "agree",
-  "129": "agree"
+  "129": "agree",
+  "179": "agree",
+  "187": "agree"
  },
  "results/postgreSQL/select_implicit.sql.out": {
   "150": "agree",

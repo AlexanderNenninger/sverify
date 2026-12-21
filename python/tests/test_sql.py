@@ -214,7 +214,7 @@ def lean_and_duckdb(plan: dict, tables: dict[str, pa.Table]) -> tuple[list[tuple
 @needs_fixtures
 def test_fixture_lists_are_complete():
     assert {"filter_project", "virtual_left_join", "union_fetch", "df_window"} <= set(ACCEPTED)
-    assert set(REFUSED) == {"bad_field_ref", "option_overflow_saturate"}
+    assert set(REFUSED) == {"bad_field_ref"}
 
 
 @pytest.mark.parametrize("name", REFUSED)
@@ -229,7 +229,14 @@ def test_virtual_fixtures_match_the_golden_rows(name):
     agree(plan, duckdb_rows(json.dumps(plan)), parse_rows(golden(name)))
 
 
-@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n))])
+#: Accepted fixtures the SQL writer doesn't read: a window function nested in a
+#: projection's expression (its snapshot pins the refusal).
+#: `test_lean_written_fixtures_give_the_same_sql_results` runs them through the
+#: plan `substrait-check --write` makes.
+UNREAD = {"option_overflow_saturate"}
+
+
+@pytest.mark.parametrize("name", [n for n in ACCEPTED if schemas(fixture(n)) and n not in UNREAD])
 @settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(data=st.data())
 def test_fixtures_agree_on_random_tables(name, data):
@@ -1118,6 +1125,30 @@ def test_an_engine_runs_the_approx_marked_plan_as_the_unmarked_one(engine):
         put_table(con, name, t)
     got = run_plan(con, json.dumps(marked(plan)), engine)
     assert got.to_pylist() == run_plan(con, json.dumps(plan), engine).to_pylist()
+
+
+def test_a_duckdb_raise_is_null_where_its_dep_is():
+    """`Dialect.raise_` is NULL where `dep` is NULL, on DuckDB as on Spark
+    (#4511): `concat` read a NULL as '' and `error` raised."""
+    con = duckdb.connect()
+    for kind in ("int", "str", "float", "time"):
+        fail = DUCKDB.raise_("boom", "x", kind, "domain")
+        assert con.execute(f"SELECT {fail} FROM (SELECT NULL::BIGINT AS x)").fetchall() == [(None,)]
+        with pytest.raises(duckdb.Error, match="sverify: boom: 1"):
+            con.execute(f"SELECT {fail} FROM (SELECT 1::BIGINT AS x)").fetchall()
+
+
+def test_a_duckdb_lean_raise_raises_on_null():
+    """Lean's `UnFn.raise` raises on every input, NULL included
+    (`Lowering.ref_raise`): `raise_always`, which the lowered templates and the
+    plan's `raise` render, raises where `raise_` is NULL (#4511)."""
+    con = duckdb.connect()
+    for kind in ("int", "str"):
+        fail = DUCKDB.raise_always("boom", "x", kind, "domain")
+        with pytest.raises(duckdb.Error, match="sverify: boom: NULL"):
+            con.execute(f"SELECT {fail} FROM (SELECT NULL::BIGINT AS x)").fetchall()
+        with pytest.raises(duckdb.Error, match="sverify: boom: 1"):
+            con.execute(f"SELECT {fail} FROM (SELECT 1::BIGINT AS x)").fetchall()
 
 
 def test_a_top_n_root_reads_only_the_columns_it_keeps():

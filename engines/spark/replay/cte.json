@@ -6,8 +6,8 @@
  "summary": {
   "agree": 4,
   "disagree": 0,
-  "refused": 24,
-  "skipped": 19
+  "refused": 27,
+  "skipped": 16
  },
  "agree_ambiguous": 0,
  "results": [
@@ -42,15 +42,15 @@
    "line": 101,
    "query": "37e2f9458d11e881",
    "cls": "refused",
-   "construct": "FROM",
-   "design": "a name the declared schemas lack"
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 124,
    "query": "c8f15084ef7f99f7",
    "cls": "refused",
-   "construct": "FROM",
-   "design": "a name the declared schemas lack"
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 135,
@@ -85,8 +85,9 @@
   {
    "line": 210,
    "query": "871bf0b03e3c126a",
-   "cls": "skipped",
-   "reason": "error: DUPLICATED_CTE_NAMES"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 235,
@@ -141,8 +142,9 @@
   {
    "line": 386,
    "query": "0423aeabea8da666",
-   "cls": "skipped",
-   "reason": "error: TABLE_OR_VIEW_NOT_FOUND"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL Spark rejects; the lift refuses it, saying why"
   },
   {
    "line": 411,
@@ -215,8 +217,9 @@
   {
    "line": 526,
    "query": "8fa25950de48d996",
-   "cls": "skipped",
-   "reason": "error: DUPLICATED_CTE_NAMES"
+   "cls": "refused",
+   "construct": "WITH",
+   "design": "SQL the engines reject; the lift refuses it, saying why"
   },
   {
    "line": 548,
