@@ -138,6 +138,11 @@ def test_the_census_counts_each_moved_option_and_what_it_alone_keeps_off() -> No
         "nan_order": {"plans": 2, "columns": 2, "plans_alone": 1, "columns_alone": 1},
     }
     assert got["lost"] == {"branch (ii)": 3, "no basis": 1}
+    assert got["option_sets"] == {
+        "float_overflow": 1,
+        "nan_order": 1,
+        "float_overflow, nan_order": 1,
+    }
 
 
 def test_a_plain_projection_takes_the_exact_route() -> None:

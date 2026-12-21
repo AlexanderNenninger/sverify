@@ -80,6 +80,9 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
     by_option: defaultdict[str, defaultdict[str, Counter]] = defaultdict(
         lambda: defaultdict(Counter)
     )
+    #: Per engine, the plans moved options alone keep off the native run, by the set of
+    #: those options: the order in which clearing options gains plans (ruling 478 D, H1).
+    option_sets: defaultdict[str, Counter] = defaultdict(Counter)
     for got in plans:
         for e, b in got.items():
             taken[e][b["branch"]] += 1
@@ -106,6 +109,12 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
             only = len(set(moved)) == 1 and (
                 heads == ["no basis"] or (heads == ["branch (ii)"] and len(own_ii) == 1)
             )
+            if (
+                moved
+                and set(heads) <= {"branch (ii)", "no basis"}
+                and ("branch (ii)" not in heads or all(r.startswith("no basis:") for r in own_ii))
+            ):
+                option_sets[e][", ".join(sorted(set(moved)))] += 1
             for o in set(moved):
                 c = by_option[e][o]
                 c["plans"] += 1
@@ -139,6 +148,7 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
                 **dict(native[e]),
                 "lost": dict(lost[e].most_common()),
                 "lost_alone": dict(lost_alone[e].most_common()),
+                "option_sets": dict(option_sets[e].most_common()),
                 "by_option": {
                     o: dict(c)
                     for o, c in sorted(
