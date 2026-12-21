@@ -223,14 +223,18 @@ theorem Evidence.tracked_iff (e : Evidence) :
     e.tracked = true ↔ ∀ ids i, e = .tested ids i ∨ e = .probed ids i → i.isSome := by
   cases e <;> simp [Evidence.tracked]
 
-/-- Every row of `e` that rests on no theorem, and every rerun claim, names
-the issue tracking its proof: the checker `#check_engine_profiles` runs. -/
+/-- Every row of `e` that rests on no theorem, and every rerun claim, of its
+rows or of its reruns table, names the issue tracking its proof: the checker
+`#check_engine_profiles` runs (#4277). -/
 def EngineProfile.tracked (e : EngineProfile) : Bool :=
-  e.obs.all fun (_, _, r) => r.evidence.tracked && r.rerunEvidence.tracked
+  (e.obs.all fun (_, _, r) => r.evidence.tracked && r.rerunEvidence.tracked) &&
+    e.reruns.all fun (_, _, _, ev) => ev.tracked
 
-/-- **`tracked` decides `ObsRow.Tracked`** of every row. -/
+/-- **`tracked` decides `ObsRow.Tracked`** of every row, and the tracking of
+every claim of the reruns table. -/
 theorem EngineProfile.tracked_iff (e : EngineProfile) :
-    e.tracked = true ↔ ∀ x ∈ e.obs, x.2.2.Tracked := by
+    e.tracked = true ↔ (∀ x ∈ e.obs, x.2.2.Tracked) ∧
+      ∀ x ∈ e.reruns, ∀ ids i, x.2.2.2 = .tested ids i ∨ x.2.2.2 = .probed ids i → i.isSome := by
   simp only [EngineProfile.tracked, List.all_eq_true, Bool.and_eq_true, ObsRow.Tracked,
     Evidence.tracked_iff]
 
@@ -325,7 +329,7 @@ open Lean Elab Command Meta in
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked, with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`).
+and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`).
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -347,6 +351,13 @@ elab "#check_engine_profiles " t:term : command => do
       if let .proved thm _ := r.evidence then
         unless known thm do
           throwError "{e.name}'s rows at {o}: no theorem {thm}"
+      if let .proved thm _ := r.rerunEvidence then
+        unless known thm do
+          throwError "{e.name}'s reruns at {o}: no theorem {thm}"
+    for (_, o, _, ev) in e.reruns do
+      if let .proved thm _ := ev then
+        unless known thm do
+          throwError "{e.name}'s reruns table at {o}: no theorem {thm}"
     unless e.rowsWf do throwError "{e.name}: rows not well-formed"
     unless e.leCore do throwError "{e.name}: choices not within the core's"
     unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"

@@ -724,6 +724,8 @@ def running_index() -> pl.Expr:
 #: Block levels for a frame of unknown width: Polars counts rows in `UInt32`
 #: (`pl.len()`), so a frame holds fewer than 2³² rows.
 MAX_LEVELS = 32
+#: A ROWS offset past this reaches the whole partition (see `Windows.bound`).
+_ROWS_REACH = 2**62
 #: A RANGE frame's key for NULL: below (NULLs first) or above (NULLs last)
 #: every key plus any offset, which are `i64`s.
 _NULL_KEY = 2**100
@@ -821,6 +823,9 @@ class Windows:
             return self.ps if lower else self.pe
         d = k if side == "following" else -k
         if not rng:
+            # A partition holds fewer than 2³² rows, so an offset past 2⁶² reaches
+            # its end as 2⁶² does, and `g + d` cannot wrap past 2⁶³.
+            d = max(-_ROWS_REACH, min(_ROWS_REACH, d))
             return (
                 pl.max_horizontal(self.g + d, self.ps)
                 if lower
@@ -1016,13 +1021,17 @@ class Windows:
             x = v.cast(pl.Float64)
             s = self.fold(x.fill_null(0.0), fr, "sum")
 
-            # A sum the frame's values do not explain (`shims.sum_unexplained`,
-            # ruling 417). A frame of `+∞` and `-∞` gives NaN, as in the reference.
+            # A frame of `+∞` and `-∞` raises, as a group's does (the domain
+            # issue of D37, #4492 Y6); a sum its values do not explain
+            # (`shims.sum_unexplained`, ruling 417) raises too.
             def has(flag: pl.Expr) -> pl.Expr:
                 return self.total(flag.fill_null(False).cast(pl.Int64), fr) > 0
 
-            bad = shims.sum_unexplained(
-                s, has(x == float("inf")), has(x == float("-inf")), has(x.is_nan())
+            pos, neg = has(x == float("inf")), has(x == float("-inf"))
+            both = shims.sum_makes_nan(pos, neg)
+            bad = shims.sum_unexplained(s, pos, neg, has(x.is_nan()))
+            self.issues.append(
+                issue(some & both, DomainError, f"{f.agg} of +inf and -inf would make a NaN")
             )
             self.issues.append(
                 issue(some & bad, InfiniteAggregate, f"{f.agg} overflows to infinity")
@@ -1049,6 +1058,7 @@ class Windows:
             # (ruling 301). The fold skips NaN, as Polars's `min` and `max` do:
             # `MIN` reads `shims.min_ignore_nan` and `MAX` the group's shim
             # (`Polars.min_ignore_nan`, `Polars.max_nan_greatest`).
+            v = v.cast(pl.Float64)
             r = self.fold(v.fill_nan(None), fr, f.agg[1:])
             if f.agg == "fmin":
                 return shims.min_ignore_nan(r, some)
@@ -1438,6 +1448,10 @@ class Translator:
             if "selection" not in sel and "literal" not in sel:
                 raise Unsupported("window aggregates of expressions are not supported")
             if "literal" in sel:
+                # COUNT of a constant is the frame's width; any other aggregate
+                # of one, or a count of NULL, needs the value itself.
+                if name != "count" or literal(sel["literal"])[0] is None:
+                    raise Unsupported(f"{name} of a literal over a window is not supported")
                 return WindowSpec("agg", pl.Int64, agg="count", col=None, frame=frame)
             idx = ex.field(sel["selection"])
             t = dtypes[idx]
@@ -1452,8 +1466,9 @@ class Translator:
                     return WindowSpec("agg", dsum, agg="dsum", col=idx, frame=frame)
                 if name not in ("count", "min", "max"):
                     raise Unsupported(f"{name} of a DECIMAL over a window is not supported")
-            if name in ("min", "max") and t == pl.Float64 and not itof:
-                # By the codes' order: NaN the greatest double, one zero.
+            if name in ("min", "max") and (t == pl.Float64 or itof):
+                # By the codes' order: NaN the greatest double, one zero. An
+                # integer column under `itof` is cast to double first.
                 fn = "f" + name
             out = {"count": pl.Int64, "sum": pl.Int64, "fsum": pl.Float64, "avg": pl.Float64,
                    "fmin": pl.Float64, "fmax": pl.Float64, "iavg": pl.Int64,
@@ -1653,6 +1668,9 @@ class Translator:
         cond = ex(j["filter"]) if "filter" in j else None
         if cond is not None and cond.dtype not in (pl.Boolean, pl.Null):
             raise Unsupported(f"aggregate filter of type {cond.dtype}")
+        if name in ("sum", "avg") and arg.dtype in (pl.Int8, pl.Int16, pl.Int32):
+            # A virtual table's narrow column sums as the 64-bit integers it widens to.
+            arg = Val(arg.expr.cast(pl.Int64), pl.Int64, arg.issues)
         t = arg.dtype
         # The types sorted as `Value.le` sorts them; doubles too, NaN last.
         sortable = t in (pl.Int64, pl.Float64, pl.String, pl.Boolean, US, NS, INSTANT, pl.Date)

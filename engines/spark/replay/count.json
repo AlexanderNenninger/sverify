@@ -29,8 +29,8 @@
    "line": 37,
    "query": "270c4dae885066a6",
    "cls": "refused",
-   "construct": "COLUMN",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "construct": "function count",
+   "design": "a call of several arguments the hint rewrites as one"
   },
   {
    "line": 45,

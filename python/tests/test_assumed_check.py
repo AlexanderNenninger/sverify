@@ -111,6 +111,45 @@ def test_an_assumed_issue_the_output_does_not_need_refuses_the_run(engine, shape
         report.run(_con(BAD), engine, optimize=False)
 
 
+def _flags(n: int, col: pa.Array) -> pa.Table:
+    return pa.table({f"c{i}": col for i in range(n)})
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        pytest.param(lambda n: pa.table({}), id="no-columns"),
+        pytest.param(lambda n: _flags(n, pa.array([], pa.int64())), id="no-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0, 0] for i in range(n)}), id="two-rows"),
+        pytest.param(lambda n: pa.table({f"c{i}": [0] for i in range(n + 1)}), id="extra-column"),
+        pytest.param(lambda n: pa.table({f"c{i}": [2] for i in range(n)}), id="value-two"),
+    ],
+)
+def test_an_assumed_check_that_gives_no_answer_refuses_before_the_run(monkeypatch, result):
+    """The assumed check is read strictly (ruling 482, F5, amendment J): one
+    row, one column per issue, each 1, 0 or NULL. Anything else is no answer,
+    never a pass, and never a broken assumption."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    assert report._assumed_check is not None
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: result(n))
+    with pytest.raises(PreconditionError, match="no answer, refused before the run"):
+        report._assumed_broken(_con(GOOD), "duckdb")
+
+
+def test_a_null_flag_is_no_issue(monkeypatch):
+    """NULL is a site with no rows (`Site.verdict`): no issue (amendment J, L2)."""
+    from sverify import report as rep
+
+    report = _verify("sum-filter")
+    assert report._assumed_check is not None
+    n = len(report._assumed_check[1])
+    monkeypatch.setattr(rep, "run_plan", lambda *a, **k: _flags(n, pa.array([None], pa.int64())))
+    assert report._assumed_broken(_con(GOOD), "duckdb") == []
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_assumed_issue_in_a_branch_no_row_takes_runs(engine):
     # The product is in the branch for a > 0, and only row 2 (a = -1) would
@@ -239,7 +278,9 @@ def test_the_assumed_check_over_open_rows_is_refused_where_the_runner_leaves_the
     assert r.assumed and r._assumed_check is not None and not r.deterministic
     assert r._assumed_choices() == ["a LIMIT"]
     con = connect()
-    with pytest.raises(PreconditionError, match=r"each evaluate a LIMIT on spark.*reproducible="):
+    with pytest.raises(
+        PreconditionError, match=r"each evaluate a LIMIT on spark.*declare an order key unique"
+    ):
         r._check_assumed(con, "spark")
     monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
     r._on_inferred = "warn"
@@ -305,3 +346,135 @@ def test_a_pick_is_an_open_choice():
     assert r.internal_plan is not None
     root = parse_plan(json.loads(written_plan(r.internal_plan))).root
     assert open_choices(root) == ["a pick (ANY_VALUE, FIRST or LAST)"]
+
+
+def _over_row_numbers(keep=lambda t: t.filter(t.rn == 0), **kw) -> sv.Report:
+    """`x * 2.0` above a filter `keep` over `ROW_NUMBER() OVER (ORDER BY k)`, and
+    only `y` read (#4629): over `(0, 1e308, 7)` and `(0, 1.0, 5)` the tie order
+    decides which row reaches `x * 2.0`, as a `LIMIT 1` would."""
+    t = ibis.table({"k": "int64", "x": "float64", "y": "int64"}, name="t")
+    numbered = t.mutate(rn=ibis.row_number().over(order_by=t.k))
+    kept = keep(numbered)
+    return sv.verify(kept.select(z=kept.x * 2.0, y=kept.y).select("y"), **kw)
+
+
+def _choices(report: sv.Report) -> list[str]:
+    from sverify.sql.core import ROW_WINDOW_CHOICE
+
+    return [c for c in report._assumed_choices() if c == ROW_WINDOW_CHOICE]
+
+
+def test_a_filter_on_a_row_number_over_ties_is_refused_where_the_runner_leaves_them_open(
+    monkeypatch,
+):
+    """A window over ties whose value a filter reads decides which rows reach a
+    site, as a `LIMIT` does: on a runner whose rows are open the check is
+    refused, it warns under `on_inferred="warn"`, and with the order key
+    declared unique it runs (ruling 480 B1, D1)."""
+    from sverify import profiles
+    from sverify.errors import InferredWarning
+
+    if profiles.find("spark") is None:
+        pytest.skip("Spark is not installed")
+    monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+    con = connect()
+    r = _over_row_numbers()
+    assert r.assumed and not r.deterministic
+    assert _choices(r)
+    with pytest.raises(PreconditionError, match="a window that chooses rows on spark"):
+        r._check_assumed(con, "spark")
+    r._on_inferred = "warn"
+    with pytest.warns(InferredWarning, match="the check may pass on rows the run does not keep"):
+        r._check_assumed(con, "spark")
+    unique = _over_row_numbers(requires={"t": [sv.unique("k")]})
+    assert unique.assumed and unique._assumed_choices() == []
+    unique._check_assumed(con, "spark")
+
+
+@pytest.mark.parametrize(
+    ("keep", "chooses"),
+    [
+        pytest.param(lambda t: t.filter(t.rn == 0), True, id="row-number"),
+        pytest.param(
+            lambda t: (p := t.mutate(r1=t.rn + 1)).filter(p.r1 == 1),
+            True,
+            id="through-a-projection",
+        ),
+        pytest.param(lambda t: t.filter(t.y > 0), False, id="another-column"),
+    ],
+)
+def test_a_row_choice_is_a_filter_reading_a_tie_dependent_column(keep, chooses):
+    """The walk follows a row number through a projection to the filter that
+    reads it; a filter on a column the window does not compute leaves the
+    window a value only, which warns (ruling 480 B2, D1)."""
+    r = _over_row_numbers(keep)
+    assert r.assumed
+    assert bool(_choices(r)) is chooses
+    # A window the plan keeps is still an open choice, which warns.
+    assert not chooses or "a window" in r._assumed_choices()
+
+
+def test_a_filter_on_a_rank_is_no_choice():
+    """`RANK()` gives tied rows one value, so a filter on it keeps the same rows
+    under every tie order (ruling 480 D1)."""
+    t = ibis.table({"k": "int64", "x": "float64", "y": "int64"}, name="t")
+    ranked = t.mutate(rk=ibis.rank().over(order_by=t.k))
+    kept = ranked.filter(ranked.rk == 0)
+    r = sv.verify(kept.select(z=kept.x * 2.0, y=kept.y).select("y"))
+    assert r.assumed
+    assert r._assumed_choices() == []
+
+
+def _limit_over_groups(**kw) -> sv.Report:
+    """`MAX(x)` by `y`, then `LIMIT 1` without an order, an unused `x * 2.0`, and
+    `y` returned (#4629, F34)."""
+    t = ibis.table({"x": "float64", "y": "int64"}, name="t")
+    g = t.group_by("y").aggregate(x=t.x.max()).limit(1)
+    return sv.verify(g.select(z=g.x * 2.0, y=g.y).select("y"), **kw)
+
+
+def test_the_run_keeps_the_numbering_where_the_assumed_check_holds_a_choice():
+    """On a runner that numbers the rows (DuckDB), the run keeps the numbering
+    where the assumed check's plan holds an open choice, so the check and the
+    run take one row and one tie order, and the route says why and how to drop
+    it. A window whose value is only a value keeps it too, and an order key
+    declared unique drops it (ruling 480, amendment D, #4672)."""
+    r = _limit_over_groups(on_inferred="warn")
+    assert r.assumed and "a LIMIT" in r._assumed_choices()
+    rows, why = r._run_rows("duckdb", checked=True, reproducible=None)
+    assert rows is None and why is not None and "assumed preconditions" in why
+    window = _over_a_window()
+    assert window.assumed and window._assumed_choices() == ["a window"]
+    rows, why = window._run_rows("duckdb", checked=True, reproducible=None)
+    assert rows is None and why is not None
+    assert "a window" in why and "declare an order key unique" in why
+    unique = _over_a_window(requires={"t": [sv.unique("k")]})
+    assert unique._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
+    con = connect()
+    for x, y in (([1.0, 1e308], [5, 7]), ([1e308, 1.0], [7, 5])):
+        con.put("t", pa.table({"x": x, "y": y}))
+        try:
+            got = r.run(con, "duckdb").column("y").to_pylist()
+        except PreconditionError:
+            continue
+        assert got == [5]
+
+
+def test_a_determined_report_over_a_limit_keeps_no_choice(monkeypatch):
+    """`ORDER BY y LIMIT 1` over a unique `y`, an unused `x * 2.0`, and `y`
+    returned: the report is determined, so its one result is what every choice
+    free of the issue gives. No refusal on an open-rows runner and no numbering
+    kept (ruling 480, amendment B, E1)."""
+    from sverify import profiles
+
+    t = ibis.table({"x": "float64", "y": "int64"}, name="t")
+    inner = t.order_by("y").limit(1)
+    r = sv.verify(
+        inner.select(z=inner.x * 2.0, y=inner.y).select("y"), requires={"t": [sv.unique("y")]}
+    )
+    assert r.assumed and r.deterministic
+    assert r._assumed_choices() == []
+    assert r._run_rows("duckdb", checked=True, reproducible=None) == ("multiset", None)
+    if profiles.find("spark") is not None:
+        monkeypatch.setattr("sverify.report.run_plan", lambda *a, **k: pa.table({"c0": [0]}))
+        r._check_assumed(connect(), "spark")

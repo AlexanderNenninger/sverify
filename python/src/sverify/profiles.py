@@ -44,7 +44,8 @@ portable semantics and the other engines work as before.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
-each row's copies in the column `WEIGHT`, and a merge plan reads the two
+each row's copies in the column `WEIGHT`, `fresh` names a temporary column
+apart from a table's own, and a merge plan reads the two
 tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
 `RANGE_GUARD` are the messages of the guards an engine lists
 (`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
@@ -68,7 +69,7 @@ from importlib.metadata import (
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
     MIN_MOD_GUARD,
@@ -96,6 +97,7 @@ __all__ = [
     "PLUGIN_API",
     "RANGE_GUARD",
     "WEIGHT",
+    "fresh",
     "Profile",
     "ProfilePlugin",
     "Runtime",
@@ -638,6 +640,25 @@ class ProfilePluginWarning(SverifyWarning):
     """An entry point of `sverify.profiles` did not load."""
 
 
+#: The names no plugin registers: the portable semantics, and its name
+#: before 1.0, which `verify` reads without any plugin (#4277).
+_RESERVED = frozenset({"portable", "reference"})
+
+
+def _reserved(name: str) -> bool:
+    """Whether `name` is the portable semantics' own, warning that a record
+    of it is skipped."""
+    if name.lower() not in _RESERVED:
+        return False
+    warnings.warn(
+        f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
+        "registers: skipped",
+        ProfilePluginWarning,
+        stacklevel=3,
+    )
+    return True
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -721,6 +742,8 @@ def plugins() -> dict[str, ProfilePlugin]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel
+        if _reserved(ep.name):
+            continue  # not loaded either: a failed load would block the name
         if value is not None:
             seen.add(value)
         try:
@@ -739,6 +762,8 @@ def plugins() -> dict[str, ProfilePlugin]:
             )
             continue
         e = plugin.engine
+        if _reserved(e):
+            continue
         if e in found and not _builtin(source[e]):
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
@@ -919,10 +944,40 @@ def find(engine: Any) -> ProfilePlugin | None:
 RUNTIME_FIELDS = ("engine", "engine_version", "sverify", "package")
 
 
+def _installed_version(engine: str) -> str | None:
+    """`routes.installed_version`, here so `runtime` reads it without
+    importing the routes."""
+    p = find(engine)
+    if p is None or p.runtime is None or p.runtime.version is None:
+        return None
+    try:
+        return p.runtime.version()
+    except ImportError:
+        return None
+
+
+def _session_version(engine: Any) -> str | None:
+    """`routes.session_version`, here so `runtime` reads it without
+    importing the routes."""
+    v = None if isinstance(engine, str) else getattr(engine, "version", None)
+    return v if isinstance(v, str) else None
+
+
+def _package(engine: str) -> str | None:
+    """The package (`name==version`) engine `engine` comes from, None for one
+    of sverify's own. Asks the engine nothing, unlike `runtime`."""
+    return _registry().packages.get(engine.lower())
+
+
 def runtime(engine: Any) -> dict[str, str | None]:
     """The engine's name and library version, the version of sverify, and, for an
     engine that comes from another package than sverify (its facts ship with it),
-    that package as `name==version`. A field is None where it is unknown."""
+    that package as `name==version`. A field is None where it is unknown.
+
+    The engine version is the one the routes read (a session's, then
+    `Runtime.version`), and the distribution of a module it runs on only for a
+    runtime with no `version`. One that cannot tell yet (Snowflake before its
+    first connection) leaves it unknown."""
     from sverify import _meta
 
     plugin = find(engine)
@@ -931,6 +986,10 @@ def runtime(engine: Any) -> dict[str, str | None]:
     out["engine"] = plugin.engine if plugin else (engine if isinstance(engine, str) else None)
     if plugin is None:
         return out
+    out["package"] = _package(plugin.engine)
+    out["engine_version"] = _session_version(engine) or _installed_version(plugin.engine)
+    if out["engine_version"] is not None or (plugin.runtime and plugin.runtime.version):
+        return out
     modules = plugin.runtime.modules if plugin.runtime is not None else ()
     for module in modules or (plugin.engine,):
         try:
@@ -938,7 +997,6 @@ def runtime(engine: Any) -> dict[str, str | None]:
             break
         except PackageNotFoundError:
             continue
-    out["package"] = _registry().packages.get(plugin.engine)
     return out
 
 

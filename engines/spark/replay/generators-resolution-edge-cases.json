@@ -223,7 +223,7 @@
    "line": 445,
    "query": "61acaef867c86cab",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function explode",
    "issue": 3499
   },
   {

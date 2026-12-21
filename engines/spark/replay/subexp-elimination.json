@@ -29,7 +29,7 @@
    "line": 36,
    "query": "8ad139e6c2735cf3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function isnull",
    "issue": 3499
   },
   {

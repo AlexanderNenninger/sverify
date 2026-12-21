@@ -144,6 +144,11 @@ def test_median_of_a_float_is_refused_as_it_interpolates():
             "SELECT amount + 1 AS amount FROM orders GROUP BY amount HAVING amount = 5",
             "both an input column and an output alias",
         ),
+        # Both sides of the join have `id`: DuckDB raises on the ambiguity (#4599).
+        (
+            "SELECT o.id AS id FROM orders o JOIN orders p ON o.id = p.id WHERE id > 0",
+            "more than one of the join's inputs",
+        ),
         ("SELECT stddev_samp(cost) FROM orders", "of a DECIMAL is not supported"),
         ("SELECT var_pop(customer) FROM orders", "variance of"),
         ("SELECT corr(customer, amount) FROM orders", "corr of"),
@@ -177,6 +182,8 @@ def test_median_of_a_float_is_refused_as_it_interpolates():
         # SQLGlot reads EXPORT_STATE as an alias (docs/upstream/bugs/SG-9.json).
         ("SELECT first(qty ORDER BY id) EXPORT_STATE FROM orders", "EXPORT_STATE"),
         ("SELECT sum(qty) export_state FROM orders", "EXPORT_STATE"),
+        # The model's aggregate without keys needs a measure (#4351, L55).
+        ("SELECT 1 AS v FROM orders GROUP BY GROUPING SETS (())", "without an aggregate"),
     ],
 )
 def test_refusals_say_what(query, message):
@@ -427,3 +434,15 @@ def test_a_distinct_string_agg_lifts_as_duckdb_reads_it(query):
     result = check(query, TABLES)
     assert result.stage == "round trip", f"{result.stage}: {result.detail}"
     assert "DISTINCT measure" in result.detail
+
+
+def test_a_renamed_column_only_one_join_input_has_reads_in_where():
+    """`l.a AS a … WHERE a` is `l.a` where only one input has `a`, as DuckDB
+    reads it; only an `a` two inputs have is refused (#4599)."""
+    schemas = {
+        "t": ibis.schema({"a": "int64", "b": "int64"}),
+        "u": ibis.schema({"b": "int64", "c": "int64"}),
+    }
+    lift("SELECT l.a AS a FROM t l JOIN u r ON l.b = r.b WHERE a > 0", schemas)
+    with pytest.raises(Refused, match="more than one of the join's inputs"):
+        lift("SELECT l.a AS a FROM t l JOIN t r ON l.b = r.b WHERE a > 0", schemas)

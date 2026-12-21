@@ -9,8 +9,9 @@
     1608
   ],
   "amended_by": [
-    "F54"
+    "F54",
+    "F476"
   ],
   "source": "fable-ruling-1608-sql-ordinals.md",
-  "note": "Night log entry 49. Last clause of A3 withdrawn by F-1632-margin-open-choices (see F-1608-sql-ordinals.A3)."
+  "note": "Night log entry 49. Last clause of A3 withdrawn by F-1632-margin-open-choices (see F-1608-sql-ordinals.A3). Amended 2026-12-19 (F476): the conditions bind under `multiset` too, and for value functions over a RANGE frame the first one holds by a refusal."
 }
