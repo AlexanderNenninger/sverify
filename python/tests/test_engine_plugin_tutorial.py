@@ -133,8 +133,13 @@ def test_the_installed_package_and_the_tutorial_run(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         cwd=tmp_path,
-        # The tests use no pytest plugin: loading none saves a second.
-        env={**_install(tmp_path / "site"), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        # The tests use no pytest plugin: loading none saves a second. CI's
+        # options (`--cov`) need plugins, so the inner run takes none of them.
+        env={
+            **_install(tmp_path / "site"),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTEST_ADDOPTS": "",
+        },
         timeout=600,
     )
     assert done.returncode == 0, done.stdout + done.stderr
