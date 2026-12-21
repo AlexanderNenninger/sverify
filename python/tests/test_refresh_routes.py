@@ -197,3 +197,52 @@ def test_an_unproved_link_is_refused_as_not_proved(tmp_path) -> None:
     ):
         warnings.simplefilter("ignore")
         node.refresh()
+
+
+# Ruling 492 amendment A: where a stage is stored, a report fused into it is
+# reproduced exactly, as the stage's proof reads it as one fixed table (B3).
+
+
+@sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000]})
+def total(orders):
+    return orders.group_by("customer").aggregate(s=orders.amount.cast("float64").sum())
+
+
+@sv.transform()
+def scaled(t):
+    return t.select(t.customer, s=t.s * 1e12)
+
+
+@pytest.mark.polars_uninspectable
+def test_a_fused_double_sum_into_a_stored_stage_is_refused(tmp_path) -> None:
+    """B10: `total`'s sum varies between runs on Polars; fused into a stored
+    `scaled`, which reads it as one fixed table, it is refused, naming
+    `total` and the way out, `unverified=True` included. Stored, it runs."""
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "ada", 7)])
+    fused = scaled(total(orders)).write(DeltaSink(str(tmp_path / "fused")))
+    why = (
+        r"total \(fused into scaled \(stored as fused\)\): a rerun must give the same total, "
+        r"exactly.*write total to a sink of its own"
+    )
+    with pytest.raises(RouteError, match=why):
+        fused.refresh(engine="polars")
+    with pytest.raises(RouteError, match=why):
+        fused.refresh(engine="polars", unverified=True)
+    with pytest.raises(Exception):  # noqa: B017 - nothing was written
+        DeltaTable(str(tmp_path / "fused"))
+    stored = total(orders).write(DeltaSink(str(tmp_path / "total")))
+    out = scaled(stored).write(DeltaSink(str(tmp_path / "scaled"))).refresh(engine="polars")
+    assert out["scaled"].write is not None
+    # A stage that stores nothing asks nothing of its fused reports (B4).
+    assert scaled(total(orders)).refresh(engine="polars")["scaled"].route is not None
+
+
+def test_a_fused_transform_without_doubles_runs_fused(tmp_path) -> None:
+    """B10: `paid` holds no double; fused into a stored `doubled`, it is
+    reproduced exactly, and the stage's rerun evidence stands."""
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])
+    for engine in ("duckdb", "polars"):
+        node = doubled(paid(orders)).write(DeltaSink(str(tmp_path / engine)))
+        r = node.refresh(engine=engine)[engine].route
+        assert r is not None and r.taken == "translated", r
+        assert DeltaTable(str(tmp_path / engine)).to_pyarrow_table().num_rows == 2

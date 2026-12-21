@@ -38,7 +38,7 @@ import json
 import logging
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from sverify.io._common import SinkWrite
     from sverify.io._sink import Sink
     from sverify.report import Report
-    from sverify.routes import Route, RouteKind
+    from sverify.routes import Evidence, Route, RouteKind
 
 #: One INFO line per node and per commit of a refresh, for a job's task log.
 _log = logging.getLogger("sverify")
@@ -408,7 +408,10 @@ class Node:
         by a route (`sverify.routes.choose`), or the refresh is
         refused. `StageRefresh.route` records it. A node fused into a later
         stage, one that is not written, is held to the same rule: storing it
-        or not changes no refusal.
+        or not changes no refusal. Where that stage is stored, a rerun must
+        reproduce the fused node's values exactly, as the stage's proof reads
+        them as one fixed table; writing the node to a sink of its own fixes
+        them.
 
         Each node is refreshed once per call, upstream first, against each
         source's latest version when the call starts, and every stored node
@@ -1789,13 +1792,15 @@ def _routes(
     a rerun must reproduce (D20): a stored node's sink commits each epoch
     once, so it needs the sink's `reproducible` (rows as a multiset, doubles
     within the plan's bound, by default), or `reproducible` where the
-    refresh states one; another node needs `reproducible`, or nothing. A
-    fused report needs what its stage needs, as its values reach the same
-    sink. The engine's run-to-run variation must refine it, on every route.
+    refresh states one; another node needs `reproducible`, or nothing. Where
+    a stage needs anything, a report fused into it must be reproduced
+    exactly, its rows as the stage asks: the stage's proof reads it as one
+    fixed table (ruling 492 B3). The engine's run-to-run variation must
+    refine it, on every route.
 
     The stage's route is its own report's; where a fused report runs
-    unverified, the stage runs by `"unverified"` with that report's reason,
-    and the other fused routes are among its `warnings`."""
+    unverified, the stage runs by `"unverified"` with that report's reason.
+    Its rerun evidence is "proved" only where every report's is."""
     out: dict[int, Route] = {}
     with _engine_settings.read_once():
         for n in order:
@@ -1821,15 +1826,78 @@ def _stage_route(
         needed = getattr(n.sink, "reproducible", PLAN_BOUND)
     stage = _display(n)
     own = _route(chain[0], stage, engine, route, needed, unverified)
-    notes: list[str] = []
+    # A fused report is reproduced exactly, its rows as the stage asks: the
+    # stage's proof reads it as one fixed table (ruling 492 B3).
+    exact = None if needed is None else Lenses(rows=needed.rows)
+    tested = False
     for prov in chain[1:]:
         name = f"{prov.transform.name} (fused into {stage})"
-        r = _route(prov, name, engine, route, needed, unverified)
+        r = _route(prov, name, engine, route, None, unverified)
+        if exact is not None:
+            tested = _reproduced(prov, name, engine, exact) != "proved" or tested
         if r.taken == "unverified" and own.taken != "unverified":
             own = replace(r, why=f"{name}: {r.why}")
-        else:
-            notes.append(f"fused {prov.transform.name}: route on {r.engine}: {r}")
-    return replace(own, warnings=(*own.warnings, *notes)) if notes else own
+    # The stage's rerun evidence is "proved" only where its whole chain's is (B6).
+    if tested and own.rerun_evidence == "proved":
+        own = replace(own, rerun_evidence="tested")
+    return own
+
+
+def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evidence:
+    """The rerun evidence of a report fused into a stored stage, which a
+    rerun on `engine` must reproduce exactly (`exact`, ruling 492 B3), as
+    the checker decides it (`routes.reproducibility`); else a `RouteError`
+    that says what varies and how to fix it (B5)."""
+    from sverify import routes
+
+    e = routes.engine_name(engine)
+    got = routes._rerun(prov.report, e, exact)
+    if isinstance(got, str):
+        varies = [got]
+    else:
+        varies = [_varies(p) for p in got.get("problems", ())]
+        if not varies:
+            return "proved" if got.get("evidence") == "proved" else "tested"
+    t = prov.transform.name
+    why = (
+        f"{name}: a rerun must give the same {t}, exactly, as the stage reads it as one fixed "
+        f"table, and on {e} {'; '.join(varies)}; write {t} to a sink of its own "
+        "(`.write(sink)`), whose table fixes its values"
+    )
+    raise routes.RouteError(
+        routes.Route(
+            e,
+            None,
+            prov.report.semantics,
+            why,
+            prov.report.deterministic,
+            cls="refused",
+            reproducible=exact,
+        )
+    )
+
+
+def _varies(p: Mapping[str, Any]) -> str:
+    """What varies between two runs, from a problem of the checker's rerun
+    check (`Realize.rerunCheck`), without the lenses that would accept it:
+    a fused node's are fixed."""
+    from sverify import observation, routes
+
+    code = p.get("code")
+    if code == "not_determined":
+        return "its result is not determined up to row order"
+    if code == "class_picks":
+        return "the zero or NaN its plan picks varies with the engine's order"
+    where = routes._where(p.get("group"), p.get("option", ""))
+    if code == "rerun_missed":
+        return f"two runs agree on {where} only up to {observation.from_json(p['observed'])}"
+    if code == "rerun_open":
+        return f"a rerun may give another kind of value at {where} (NULL or NaN against a number)"
+    if code == "rerun_unknown":
+        return f"nothing states what two runs give at {where}"
+    if code in ("unbounded", "not_met"):
+        return f"{p['column']} varies between runs at {where}"
+    return f"{where}: {code}"
 
 
 def _made_by(n: Node) -> str | None:
