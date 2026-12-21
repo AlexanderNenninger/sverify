@@ -547,10 +547,12 @@ def _arrivals_at(
 
     cond = sv.arrives_within("ts", timedelta(hours=1))
     spec = Retention("t", "ts", cond.lateness, "b", width, origin)
+    retiring = [SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)]
     pipe = SimpleNamespace(
         requires={"t": [cond]},
         latest={("t", "ts"): latest},
-        _views=[SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)],
+        _views=retiring,
+        _retiring=lambda t, col=None: retiring,
     )
     batch = pa.table(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
