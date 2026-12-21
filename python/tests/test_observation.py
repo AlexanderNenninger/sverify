@@ -183,6 +183,24 @@ def test_widths_and_dictionaries_are_one_kind() -> None:
     assert sv.equivalent().equal(a, b)
 
 
+@pytest.mark.parametrize(
+    "one, other, value",
+    [
+        (pa.string(), pa.string_view(), "a"),
+        (pa.binary(), pa.large_binary(), b"a"),
+        (pa.binary(), pa.binary_view(), b"a"),
+        (pa.list_(pa.int64()), pa.list_view(pa.int64()), [1]),
+        (pa.list_(pa.int64()), pa.large_list_view(pa.int64()), [1]),
+    ],
+)
+def test_layouts_of_one_type_are_one_kind(one, other, value) -> None:
+    """Polars' `to_arrow()` gives view layouts; they hold the same values."""
+    a = pa.table({"c": pa.array([value], one)})
+    b = pa.table({"c": pa.array([value], other)})
+    for q in (sv.equivalent(), sv.equivalent(rows="sequence", elements="multiset")):
+        assert q.equal(a, b)
+
+
 def test_canonical_truncates_and_normalises() -> None:
     a = pa.table(
         {

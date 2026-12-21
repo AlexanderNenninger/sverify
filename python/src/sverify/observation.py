@@ -389,20 +389,29 @@ class Lenses:
         return str(self)
 
 
+def _is(t: pa.DataType, *names: str) -> bool:
+    """Whether `t` passes one of these `pa.types` tests. A name an older
+    pyarrow lacks passes nothing."""
+    return any(getattr(pa.types, f"is_{n}", lambda _: False)(t) for n in names)
+
+
 def _kind(t: pa.DataType) -> Any:
     """What a column's values are, up to the widths Arrow gives them: `1` of a
     `bool` and of an `int64` are Python-equal and different values. Integers
-    of any width are one kind, as are doubles, strings, and a dictionary and its
-    values; decimals, temporal types and the rest keep their type."""
+    of any width are one kind, as are doubles, the layouts of strings, of binaries
+    and of lists, and a dictionary and its values; decimals, temporal types and the
+    rest keep their type."""
     if pa.types.is_dictionary(t):
         return _kind(t.value_type)
     if pa.types.is_integer(t):
         return "integer"
     if pa.types.is_floating(t):
         return "floating"
-    if pa.types.is_string(t) or pa.types.is_large_string(t):
+    if _is(t, "string", "large_string", "string_view"):
         return "string"
-    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+    if _is(t, "binary", "large_binary", "binary_view"):
+        return "binary"
+    if _is(t, "list", "large_list", "fixed_size_list", "list_view", "large_list_view"):
         return ("list", _kind(t.value_type))
     if pa.types.is_struct(t):
         return (
