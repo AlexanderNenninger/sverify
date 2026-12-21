@@ -364,7 +364,9 @@ class Moves:
 def _entries(
     split: _Split, version: int, at: datetime, old: Quarantined | None = None
 ) -> list[tuple[str, Entry]]:
-    out = []
+    """One entry per distinct row set aside. A row set aside under several
+    keys adds up its copies and conditions (#4298)."""
+    out: dict[str, Entry] = {}
     for r, w, conds, reason in zip(
         rows_of(split.bad).to_pylist(),
         split.bad.column(WEIGHT).to_pylist(),
@@ -373,21 +375,17 @@ def _entries(
         strict=True,
     ):
         k = _key(r)
-        prev = old.entries.get(k) if old is not None else None
-        out.append(
-            (
-                k,
-                Entry(
-                    r,
-                    w,
-                    conds,
-                    reason,
-                    prev.version if prev else version,
-                    prev.at if prev else at,
-                ),
+        if (e := out.get(k)) is not None:
+            more = [c for c in conds if c not in e.conditions]
+            out[k] = Entry(
+                e.row, e.copies + w, e.conditions + more, f"{e.reason}; {reason}", e.version, e.at
             )
+            continue
+        prev = old.entries.get(k) if old is not None else None
+        out[k] = Entry(
+            r, w, conds, reason, prev.version if prev else version, prev.at if prev else at
         )
-    return out
+    return list(out.items())
 
 
 def split_snapshot(
