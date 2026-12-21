@@ -309,6 +309,10 @@ class Runtime[S](ABC):
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
+    - `run_version(session)`: the engine version on the connection a run
+      uses, `session` or with None this package's own, for an engine whose
+      version only a connection tells. A verified run or refresh checks it
+      against the profile before anything runs (D70, #4276).
     - `read_settings(names, session)`: the values of the named settings in
       `session` (None: the session the next run uses); empty where it cannot
       tell yet. None: they are read where the engine runs.
