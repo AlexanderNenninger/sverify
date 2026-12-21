@@ -39,7 +39,9 @@ EXIT_CODES = "exit codes, from the best to the worst:\n" + "\n".join(
 #: Format 1, before 1.0, named a write's `inserts` and `deletes` `inserted` and
 #: `deleted` (#2345).
 FORMAT = 2
-FORMATS = ("text", "json", "github", "sarif", "junit")
+FORMATS = ("text", "json")
+#: `check` also writes its findings for CI.
+CHECK_FORMATS = (*FORMATS, "github", "sarif", "junit")
 
 
 #: With several targets in JSON or SARIF, each target's output until all are
@@ -102,7 +104,7 @@ def _classify(e: BaseException) -> tuple[int, str]:
 
     if isinstance(e, BudgetExceeded):
         return ExitCode.BUDGET, MemoryLimitError.code if e.what == "memory" else "timeout"
-    if isinstance(e, UsageError | FileNotFoundError):
+    if isinstance(e, UsageError):
         return ExitCode.USAGE, "usage"
     if not isinstance(e, SverifyError):
         return ExitCode.ERROR, "error"
@@ -394,7 +396,7 @@ def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) ->
                 load_sql(path, d, args.schema, args.dialect, args.semantics)
             else:
                 _only_for_sql(args)
-                load(path, d)
+                load(path, d, quiet=args.format != "text")
     except BudgetExceeded as e:
         d.error = e
     return d
@@ -658,11 +660,9 @@ def _memory_note(engine: str | None) -> str | None:
 
 def cmd_refresh(args: argparse.Namespace) -> int:
     from sverify._hooks import planned
-    from sverify.errors import RouteError
+    from sverify.errors import RouteError, UnverifiedRunError
     from sverify.nodes import _refreshed
 
-    if args.format not in ("text", "json"):
-        raise UsageError(f"refresh prints text or json, not {args.format}")
     path, target = split_target(args.target)
     if target is None:
         raise UsageError("refresh takes <file>:<node>")
@@ -695,7 +695,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         code, kind = _classify(e)
         if isinstance(e, RouteError):
             # Not proved, or proved with no route to the engine (refused).
-            unproved = any(c.status == "not_proved" for c in d.select(target))
+            unproved = isinstance(e, UnverifiedRunError) or any(
+                c.status == "not_proved" for c in d.select(target)
+            )
             code, kind = (
                 (ExitCode.NOT_PROVED, "not_proved") if unproved else (ExitCode.REFUSED, "refused")
             )
@@ -755,21 +757,34 @@ def cmd_explain(args: argparse.Namespace) -> int:
     return _emit(args, ExitCode.PROVED, result, lambda: f"[{code}] {text}")
 
 
+#: The command line being parsed: an argument error is written in its `--format`.
+_argv: Sequence[str] = ()
+
+
+def _requested_format(argv: Sequence[str]) -> str:
+    for i, arg in enumerate(argv):
+        if arg == "--format" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("--format="):
+            return arg.partition("=")[2]
+    return "text"
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
+        command = next((a for a in _argv if a in ("check", "refresh", "explain")), None)
+        if command is not None and _requested_format(_argv) == "json":  # JSON for JSON (Z97)
+            args = argparse.Namespace(format="json", command=command)
+            _emit(args, ExitCode.USAGE, {"error": _error("usage", message, "UsageError")}, str)
+            self.exit(ExitCode.USAGE)
         self.print_usage(sys.stderr)
         self.exit(ExitCode.USAGE, f"{self.prog}: error: {message}\n")
 
 
-def parser() -> argparse.ArgumentParser:
+def _common(formats: Sequence[str], help: str) -> _Parser:
+    """The options every command takes, with the `--format`s it writes."""
     common = _Parser(add_help=False)
-    common.add_argument(
-        "--format",
-        dest="format",
-        choices=FORMATS,
-        default="text",
-        help="text (the default), json, or for check: github (annotations), sarif, junit",
-    )
+    common.add_argument("--format", dest="format", choices=formats, default="text", help=help)
     common.add_argument(
         "--timeout",
         type=float,
@@ -784,6 +799,11 @@ def parser() -> argparse.ArgumentParser:
         "to disk, and Spark's driver memory; it does not reach Polars "
         "(default: $SVERIFY_MEMORY_LIMIT, else each engine's own)",
     )
+    return common
+
+
+def parser() -> argparse.ArgumentParser:
+    common = _common(FORMATS, "text (the default) or json")
     p = _Parser(
         prog="sverify",
         description="Check, fix and run sverify pipelines.",
@@ -794,7 +814,12 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True, parser_class=_Parser)
     c = sub.add_parser(
         "check",
-        parents=[common],
+        parents=[
+            _common(
+                CHECK_FORMATS,
+                "text (the default), json, or the CI formats github (annotations), sarif, junit",
+            )
+        ],
         help="prove every transform and node of a file",
         epilog=EXIT_CODES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -888,6 +913,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     the engine), 5 time or memory budget exceeded, 6 a refresh quarantined
     rows, 7 a refresh held a node (a condition failed or a run-time check
     fired), 8 error."""
+    global _argv
+    _argv = sys.argv[1:] if argv is None else argv
     try:
         args = parser().parse_args(argv)
     except SystemExit as e:
@@ -899,7 +926,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(e, KeyboardInterrupt | SystemExit):
             raise
         code, kind = _classify(e)
+        error = _error(kind, e)
+        if args.format in ("github", "sarif", "junit"):  # only `check` takes these
+            print(_error_output(args.format, ", ".join(args.target), error))
+            return code
         message = f"{kind}: {e}"
-        if isinstance(e, ValueError) and "memory limit" in str(e):
-            code, kind = ExitCode.USAGE, "usage"
-        return _emit(args, code, {"error": _error(kind, e)}, lambda: message)
+        return _emit(args, code, {"error": error}, lambda: message)
