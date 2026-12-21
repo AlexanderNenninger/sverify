@@ -982,8 +982,8 @@ def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
         f"exact run: covered end to end by {', '.join(theorems)}, on the reference's "
-        f"verdict, for a plan {engine}'s table changes nothing for; the one trusted claim "
-        f"is that {engine} runs the plan as written"
+        f"verdict, for a plan {engine}'s table changes nothing for; it trusts that {engine} "
+        "runs the plan the checker writes, lowered (Engine.RunsWritten, docs/trusted-base.md)"
     )
 
 
@@ -1003,15 +1003,25 @@ def exact_route(report: Report, engine: str) -> bool:
 
 @functools.lru_cache(maxsize=64)
 def _exact_request(contract: str) -> Mapping[str, Any]:
-    """The checker's `"exact_route"` answer for a report's contract, once per plan."""
-    from sverify.engine import checker_failed, run_checker
+    """The checker's `"exact_route"` answer for a report's contract, once per plan.
+    The run goes on where the call fails: no answer is a no, with a warning."""
+    from sverify.engine import run_checker
 
     request = {**json.loads(contract), "exact_route": True}
-    code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
-    if code not in (0, 4):
-        raise checker_failed("--contract", stderr)
-    got = json.loads(stdout).get("exact_route")
-    return got if isinstance(got, dict) else {}
+    try:
+        code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
+        got = json.loads(stdout).get("exact_route") if code in (0, 4) else None
+    except (OSError, ValueError) as err:
+        stderr, got = str(err), None
+    if not isinstance(got, dict):
+        warnings.warn(
+            "the theorem that covers an exact run could not be looked up, so the route names "
+            f"none: {stderr.strip()[:200] or 'the checker gave no exact_route answer'}",
+            SverifyWarning,
+            stacklevel=2,
+        )
+        return {}
+    return got
 
 
 def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) -> Route:

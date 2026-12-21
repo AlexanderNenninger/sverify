@@ -11,6 +11,7 @@ import pytest
 import sverify as sv
 from sverify import routes
 from sverify.engine import written_plan
+from sverify.errors import SverifyWarning
 from sverify.io import StaticSource
 
 POST, KEYS = routes.EXACT_RUN_THEOREMS["polars"]
@@ -39,6 +40,8 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
     assert r.taken == "translated" and r.exact_run == (POST,), r
     assert POST in r.theorems
     assert f"exact run: covered end to end by {POST}" in str(r)
+    assert "runs the plan the checker writes, lowered (Engine.RunsWritten" in str(r)
+    assert "one trusted claim" not in str(r)
 
 
 def test_the_route_is_otherwise_unchanged(con, monkeypatch) -> None:
@@ -140,3 +143,15 @@ def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -
         proved, _translated(proved), written_plan(proved.internal_plan), checked=True
     )
     assert named.exact_run == (POST,)
+
+
+def test_a_failed_lookup_is_a_no_with_a_warning(con, monkeypatch) -> None:
+    """Where the checker's extra call fails, the run goes on and names no exact run."""
+    import sverify.engine as engine
+
+    report = _plain(con)
+    monkeypatch.setattr(engine, "run_checker", lambda flags, stdin: (1, "", "boom"))
+    routes._exact_request.cache_clear()
+    with pytest.warns(SverifyWarning, match="could not be looked up.*boom"):
+        assert not routes.exact_route(report, "polars")
+    routes._exact_request.cache_clear()
