@@ -221,11 +221,12 @@ def _shown_index(node: sge.Bracket) -> str:
     return _shown(sge.Bracket(this=node.this.copy(), expressions=[k.this.copy()], offset=1))
 
 
-def _index(k: sge.Expression) -> sge.Expression:
+def _index(k: sge.Expr) -> sge.Expr:
     """An index as SQLGlot reads one inside brackets: less 1 (SG-16), folded
-    for a constant and `k + -1` otherwise, which `_bracket` adds 1 back to.
-    Kept unchanged, `list_extract(l, CAST(1 AS INT))` read the second element
-    (#4598)."""
+    for a constant, also in parentheses (#4351, L15), and `k + -1` otherwise,
+    which `_bracket` adds 1 back to. Kept unchanged,
+    `list_extract(l, CAST(1 AS INT))` read the second element (#4598)."""
+    k = k.unnest()  # `(1)`
     if isinstance(k, sge.Literal) and not k.is_string and k.this.lstrip("-").isdigit():
         return sge.Literal.number(int(k.this) - 1)
     if isinstance(k, sge.Neg) and isinstance(k.this, sge.Literal) and k.this.this.isdigit():

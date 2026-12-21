@@ -684,7 +684,8 @@ class _TableSink[T](Sink, ABC):
             raise ValueError(f"compact_every must be at least 1, got {compact_every}")
         self.compact_every = compact_every
         self._writes = 0
-        """Writes of this process since the last compaction."""
+        """Writes since the last compaction, read back from the record
+        (`Contract.writes`) so that the count outlives the process (#4323)."""
         self._read: int | None | object = _UNREAD
         """The epoch of this sink's `app_id` that `committed` read last: a
         write commits only on top of it (#517, #534)."""
@@ -771,6 +772,7 @@ class _TableSink[T](Sink, ABC):
         table = self._open()
         done, contract, kept = (None, None, True) if table is None else self._head_of(table)
         self._read, self._read_kept, self._read_table = done, kept, table
+        self._writes = (contract.writes or 0) if contract is not None else 0
         if done is None or contract is None:
             return None
         return replace(contract, epoch=done)
@@ -818,7 +820,15 @@ class _TableSink[T](Sink, ABC):
         if now != then:
             raise self._conflict(contract, f"the table now has epoch {now}")
 
+    def _counted(self) -> int | None:
+        """This write's place since the last compaction (`Contract.writes`):
+        the first after a compaction is 1, and the `compact_every`th compacts."""
+        if self.compact_every is None:
+            return None
+        return 1 if self._writes >= self.compact_every else self._writes + 1
+
     def _write(self, change: SinkChange) -> SinkWrite:
+        change.contract = replace(change.contract, writes=self._counted())
         contract, read = change.contract, self._read
         table, self._read_table = self._read_table, None
         if table is None:
@@ -851,9 +861,8 @@ class _TableSink[T](Sink, ABC):
         out = super()._commit()
         if out.mode == "skipped" or self.compact_every is None:
             return out
-        self._writes += 1
+        self._writes = self._counted() or 0
         if self._writes >= self.compact_every:
-            self._writes = 0
             try:
                 self._maintain()
             except Exception as e:  # noqa: BLE001 - the write is committed

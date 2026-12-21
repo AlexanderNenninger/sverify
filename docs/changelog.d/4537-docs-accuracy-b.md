@@ -1,0 +1,3 @@
+### Documentation: the portable semantics, rejections, coverage and teaching pages follow the code
+
+The portable-semantics page now states what the SQL lift reads and refuses for casts, `TRY_CAST`, `ASOF` joins, `AT TIME ZONE`, month arithmetic and the Ibis producer's calendar functions of an instant. The what-sverify-proves, getting-started and guards pages say that `AND` and `OR` guards count in the frontends. The coverage page's legend and table heading say what the table measures, and the coverage-targets page's counts and marks follow the probes. The engine pages say that a shim's value is held by a theorem or by tests ([#4537](https://github.com/AlexanderNenninger/sverify/issues/4537)).

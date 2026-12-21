@@ -25,13 +25,19 @@ proofs checked. CI's `lean` job fails when the column drifts.
    (`python/src/sverify/contracts.py`).
 2. `substrait-check --contract` reads the request (`ContractCheck.parse`)
    and analyses it (`ContractCheck.Request.check`).
-3. `ContractCheck.check_proved_sound` carries a postcondition the answer
-   marks proved to `Knowledge.contract_sound_all` on the data. `parse`
+3. `ContractCheck.check_proved_allowed` carries a postcondition the answer
+   marks proved to `contract_sound_allowed_fk` on the data, over every
+   result the reference allows; `ContractCheck.check_proved_sound` is its
+   case for the results of an order. `parse`
    builds the postcondition's plan over the request's transformation
    (`Post.plan`). A plan in `ensures` that selects from anything else is
    refused (#1484). `ContractCheck.check_proved_on` carries the postcondition
-   to the rows each engine's model computes. The engine's side condition
-   comes from the report (`check_proved_on_duckdb`, `check_proved_on_polars`,
+   to the rows each engine's model computes, closed or not. Where the plan
+   has an open measure, the model computes one of the values the reference
+   allows for it; the engine's own value there may be another double, and
+   the step from the model's value to the engine's is outside the theorems
+   (#929). The engine's side condition comes from the report
+   (`check_proved_on_duckdb`, `check_proved_on_polars`,
    `check_proved_on_spark`).
 4. The checker's answer becomes a report in one place
    (`python/src/sverify/_verdict.py`, `verdict`). `underProfile` adds the
@@ -76,7 +82,7 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `contract_sound_all` | … in every row order the portable semantics allows | `Contracts/Sound.lean` | propext, Classical.choice, Quot.sound |
 | `contract_sound_allowed` | … on every result the portable semantics allows, for a plan whose open measures choose no rows | `AllowedAnalysis.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_sound` | What `substrait-check --contract` reports proved holds on the data's every allowed order | `ContractCheck.lean` | propext, Classical.choice, Quot.sound |
-| `ContractCheck.check_proved_on` | … on the rows an engine's model computes for the translated plan, for a plan without open measures (`closed`), under the engine's side condition | `ProvedOn.lean` | propext, Classical.choice, Quot.sound |
+| `ContractCheck.check_proved_on` | … on the rows an engine's model computes for the translated plan, under the engine's side condition, whether or not the plan is `closed` (ruling 490) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_on_duckdb` | … on DuckDB's model (default route: verified under the portable semantics, lowered by `Lowering.duckdb`), its side condition from a guard-free report without issues under the portable semantics, on data with the rows per key the request states (`RowsPer`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_polars` | … on Polars's model, its side condition from a guard-free report whose plan Polars's table lowers exactly (`exact_lowering`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_spark` | … on Spark's model, for a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles and that Spark's table lowers exactly (no IEEE division), its side condition from a guard-free report | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |

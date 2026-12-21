@@ -33,6 +33,7 @@ source versions.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -1220,6 +1221,18 @@ class StageRefresh:
         return "\n".join(lines)
 
 
+def _refreshed(e: BaseException) -> Refresh | None:
+    """The nodes a refresh that raised `e` refreshed before it, if any wrote
+    or were held: they stay written (`Group.refresh`)."""
+    return getattr(e, "_sverify_refreshed", None)
+
+
+def _keep_refreshed(e: BaseException, done: list[StageRefresh]) -> None:
+    if done:
+        with contextlib.suppress(AttributeError):  # an exception that takes none
+            e._sverify_refreshed = Refresh(list(done))  # type: ignore[attr-defined]
+
+
 @dataclass
 class Refresh:
     """What a refresh did, node by node, upstream first: returned by
@@ -1526,6 +1539,7 @@ class Group:
         runs = None
         if lineage is not None and lineage is not False:
             runs = _hooks.lineage().runs(lineage, order)
+        done: list[StageRefresh] = []
         try:
             chosen = _routes(order, engine, route, reproducible, unverified)
             if (planned := PLANNED.get()) is not None:
@@ -1538,7 +1552,6 @@ class Group:
                 for leaf in n._leaves():
                     if isinstance(leaf, _Source) and id(leaf) not in pins:
                         pins[id(leaf)] = leaf.source.latest()
-            done: list[StageRefresh] = []
             waiting: dict[int, str] = {}
             for n in order:
                 blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
@@ -1568,7 +1581,9 @@ class Group:
             if runs is not None:
                 runs.fail(e)
             if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+                _keep_refreshed(oom, done)
                 raise oom from e
+            _keep_refreshed(e, done)
             raise
 
     def status(self) -> Status:
