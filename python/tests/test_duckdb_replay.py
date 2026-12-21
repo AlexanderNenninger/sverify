@@ -1,26 +1,59 @@
 """The DuckDB replay's gate (`sverify_dev.duckdb_replay`, #242): which changes against the
 ledgers fail it."""
 
-from sverify_dev import duckdb_replay
+from sverify_dev import duckdb_replay, slt
 
 
 def test_regressions_and_new_disagreements_fail():
     before = {"a": "agree", "b": "refused", "c": "disagree", "d": "skipped", "e": "agree"}
     after = {"a": "disagree", "b": "disagree", "c": "agree", "d": "agree", "e": "agree"}
-    worse, better = duckdb_replay.compare(before, after, sorted(after))
+    worse, better = duckdb_replay.compare(before, after)
     assert worse == ["a: agree -> disagree", "b: refused -> disagree"]
     assert better == ["c: disagree -> agree", "d: skipped -> agree"]
 
 
 def test_an_agreement_that_becomes_a_refusal_fails():
-    worse, _ = duckdb_replay.compare({"q": "agree"}, {"q": "refused"}, ["q"])
+    worse, _ = duckdb_replay.compare({"q": "agree"}, {"q": "refused"})
     assert worse == ["q: agree -> refused"]
+
+
+def test_a_query_the_replay_no_longer_gives_fails_if_it_agreed():
+    before = {"a": "agree", "b": "refused", "c": "disagree"}
+    worse, better = duckdb_replay.compare(before, {})
+    assert worse == ["a: agree -> gone"]
+    assert better == []
+
+
+def test_queries_sharing_a_line_keep_their_own_class():
+    one = {"file": "f.test", "line": 29, "sql": "select mad(r::tinyint)", "cls": "agree"}
+    two = {"file": "f.test", "line": 29, "sql": "select mad(r::decimal(4,1))", "cls": "agree"}
+    before = {duckdb_replay._key(r): duckdb_replay._state(r) for r in (one, two)}
+    after = {duckdb_replay._key(one): "agree", duckdb_replay._key(two): "refused"}
+    worse, _ = duckdb_replay.compare(before, after)
+    assert worse == ["f.test:29: agree -> refused"]
+
+
+def test_a_long_query_is_keyed_as_the_ledgers_clip_it():
+    long = "select " + "x, " * 100
+    fresh = {"file": "f.test", "line": 1, "sql": slt._clip(long, 1000), "cls": "agree"}
+    stored = {"file": "f.test", "line": 1, "sql": slt._clip(long, 120), "cls": "agree"}
+    assert duckdb_replay._key(fresh) == duckdb_replay._key(stored)
+
+
+def test_an_agreement_whose_engine_run_is_now_refused_fails():
+    ran = {"file": "f", "line": 1, "sql": "s", "cls": "agree", "engine": "[[1]]"}
+    refused = {**ran, "engine": "refused: no writer"}
+    worse, _ = duckdb_replay.compare(
+        {"q": duckdb_replay._state(ran)}, {"q": duckdb_replay._state(refused)}
+    )
+    assert worse == ["q: agree -> agree (engine refused)"]
+    assert duckdb_replay._state(refused) in duckdb_replay.DECIDED
 
 
 def test_benchmark_mismatches_fail():
     # The benchmarks' stages: a query that newly stops at the eval check disagrees.
     worse, better = duckdb_replay.compare(
-        {"q1": "lift", "q2": "eval"}, {"q1": "eval", "q2": "agree"}, ["q1", "q2"]
+        {"q1": "lift", "q2": "eval"}, {"q1": "eval", "q2": "agree"}
     )
     assert worse == ["q1: lift -> eval"]
     assert better == ["q2: eval -> agree"]

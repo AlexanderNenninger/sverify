@@ -261,13 +261,19 @@ def test_the_engine_gate_fails_on_a_lost_agreement_or_a_new_disagreement() -> No
     rel = "results/a.sql.out"
     was = {rel: {"1": "agree", "2": "refused: x", "3": "disagree: 1 rows, golden 2"}}
     assert sr.engine_changes({rel: {"1": "agree", "2": "refused: y"}}, was) == []
-    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == [
+        "a:1: engine agree -> gone"
+    ]
+    assert sr.engine_changes({rel: {}}, {rel: {"2": "refused: x"}}) == []
     assert sr.engine_changes({rel: {"1": "refused: x"}}, was) == ["a:1: engine agree -> refused: x"]
-    assert sr.engine_changes({rel: {"4": "disagree: 0 rows, golden 1"}}, was) == [
+    assert sr.engine_changes({rel: {"1": "agree", "4": "disagree: 0 rows, golden 1"}}, was) == [
         "a:4: engine None -> disagree: 0 rows, golden 1"
     ]
-    assert sr.engine_changes({rel: {"5": "raises: E"}}, was) == ["a:5: engine None -> raises: E"]
-    assert sr.engine_changes({rel: {"6": "refused: z"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "5": "raises: E"}}, was) == [
+        "a:5: engine None -> raises: E"
+    ]
+    assert sr.engine_changes({rel: {"1": "agree", "6": "refused: z"}}, was) == []
 
 
 def test_a_stored_engine_outcome_keeps_its_issue() -> None:

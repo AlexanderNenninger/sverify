@@ -1009,12 +1009,15 @@ def engine_changes(
 ) -> list[str]:
     """What fails the engine side's gate: an agreement Spark no longer gives,
     or a query that agreed in the model and now disagrees or raises on Spark.
-    A refusal of the lowering is no finding, as the model side's refusals."""
+    A refusal of the lowering is no finding, as the model side's refusals. A
+    stored agreement the replay of its file no longer gives is lost too."""
     fails = []
     for rel, lines in found.items():
-        for line, now in lines.items():
-            was = _untracked(stored.get(rel, {}).get(line))
-            new = now != was and not now.startswith(("agree", "refused"))
+        old = stored.get(rel, {})
+        for line in sorted(old.keys() | lines.keys()):
+            was = _untracked(old.get(line))
+            now = lines.get(line, replay_ledger.GONE)
+            new = now != was and not now.startswith(("agree", "refused", replay_ledger.GONE))
             if new or (was == "agree" and now != "agree"):
                 fails.append(f"{_area(rel)}:{line}: engine {was} -> {now}")
     return fails
@@ -1164,10 +1167,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         stored = json.loads(CONTROL.read_text()) if CONTROL.exists() else {}
         if args.check:  # the live comparison: Spark still gives what control.json says
             moved = [
-                f"{_area(rel)}:{line}: control {stored.get(rel, {}).get(line)} -> {ok}"
+                f"{_area(rel)}:{line}: control {was} -> {now}"
                 for rel, lines in found.items()
-                for line, ok in lines.items()
-                if stored.get(rel, {}).get(line) != ok
+                for line in sorted(stored.get(rel, {}).keys() | lines.keys())
+                if (was := stored.get(rel, {}).get(line)) != (now := lines.get(line))
             ]
             print("\n".join(moved) or f"control: {len(found)} file(s) as control.json says")
             return 1 if moved else 0
@@ -1222,7 +1225,8 @@ def _engine_main(root: Path, rels: Sequence[str], *, write: bool, check: bool) -
                 old = stored.get(rel, {}).get(line)
                 if old is not None and _untracked(old) == now:
                     lines[line] = old
-        merged = {**stored, **{rel: lines for rel, lines in found.items() if lines}}
+        # A replayed file replaces its stored entries, also when it now has none.
+        merged = {rel: lines for rel, lines in {**stored, **found}.items() if lines}
         ENGINE.write_text(json.dumps(merged, indent=1, sort_keys=True) + "\n")
         write_summary(stored_ledgers())
     fails = engine_changes(found, stored)
@@ -1234,5 +1238,7 @@ def _engine_main(root: Path, rels: Sequence[str], *, write: bool, check: bool) -
 
 
 if __name__ == "__main__":
-    with contextlib.suppress(KeyboardInterrupt):
+    try:
         raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
