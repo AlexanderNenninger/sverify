@@ -79,6 +79,11 @@ class Relation:
         types for some of them type no table (#3720)."""
         if self.catalog:
             return dict(self.catalog)
+        if self.resource_type == "snapshot":
+            # dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to`
+            # (under the configured names) to the table: the YAML's columns are not all
+            # of them (#4527).
+            return None
         names = self._names()
         if not names or self.untyped():
             return None

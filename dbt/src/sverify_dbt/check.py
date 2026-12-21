@@ -234,6 +234,13 @@ class _Checker:
                     self.file_typed.add(r.unique_id)
             if types is None:
                 untyped = r.untyped()
+                if r.resource_type == "snapshot":
+                    why = why or (
+                        f"{r.ref} is a snapshot, and dbt adds columns to its table "
+                        "(dbt_scd_id, dbt_updated_at, dbt_valid_from and dbt_valid_to, under the "
+                        "configured names): run `dbt snapshot` and then `dbt docs generate`, so "
+                        "that target/catalog.json has all of its columns"
+                    )
                 some = untyped and any(c.data_type for c in r.columns.values())
                 what = f"no column type for {', '.join(untyped)}" if some else "no column types"
                 why = why or (

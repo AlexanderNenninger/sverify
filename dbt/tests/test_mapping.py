@@ -616,6 +616,27 @@ def test_contract_order_follows_the_declared_columns() -> None:
     assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
 
 
+def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to` to a
+    snapshot: with one column declared, a wildcard read of it was planned with one (#4527).
+    Only the catalog knows its columns."""
+    from sverify_dbt.manifest import Column, Relation
+
+    def snapshot(catalog: dict[str, str] | None) -> Relation:
+        return Relation(
+            "snapshot.p.snap",
+            "snapshot",
+            "snap",
+            None,
+            {"id": Column("id", "integer", [])},
+            catalog=catalog,
+        )
+
+    assert snapshot(None).declared_types() is None
+    full = {"id": "INTEGER", "dbt_scd_id": "VARCHAR"}
+    assert snapshot(full).declared_types() == full
+
+
 def test_rewrite_reads_a_series_function() -> None:
     tree = _parse("select i from range(3) t(i)", "duckdb")
     assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
