@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-19-composition-theorems-1-0",
+  "date": "2026-12-19",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "Theorems on the composition of plans and queries are 1.0 work, designed by the theory advisor together with a second opinion from Astra 6.3 through Codex (#4641).",
+  "issues": [
+    4641
+  ],
+  "source": "The maintainer's request of 2026-12-19, relayed by the coordinator to the theory advisor and quoted in fable-ruling-482-4641-composition-theorems.md.",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. The request as relayed: \"Can we get some theorems on composition of plans and queries to avoid the composition mistakes? Can you have Fable design that in conjunction with Astra 6.3 (via codex). It should be 1.0 work.\" The design is F482."
+}

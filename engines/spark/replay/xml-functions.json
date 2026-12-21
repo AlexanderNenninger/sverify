@@ -27,42 +27,42 @@
    "line": 18,
    "query": "204a58a6e4f05d6d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_xml",
    "issue": 3499
   },
   {
    "line": 44,
    "query": "2f9d377d86a14a42",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_xml",
    "issue": 3499
   },
   {
    "line": 70,
    "query": "5082cb6493933b0c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_xml",
    "issue": 3499
   },
   {
    "line": 89,
    "query": "ece88a491b0a8b1e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_xml",
    "issue": 3499
   },
   {
    "line": 111,
    "query": "7d759ff62fa3f018",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function to_xml",
    "issue": 3499
   },
   {
    "line": 136,
    "query": "6733be67e9facf7f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
@@ -75,98 +75,98 @@
    "line": 152,
    "query": "00b7dc70a1e7bb60",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 174,
    "query": "c22cc2d1c9b9cac8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 197,
    "query": "685c6d74b06f5043",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 216,
    "query": "92ab095fecb0b975",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 238,
    "query": "992172415f3c6b08",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 271,
    "query": "473c03d81bfde850",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 279,
    "query": "192ef7eba96ed8c5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 287,
    "query": "c532b69f4bb61991",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_xml",
    "issue": 3499
   },
   {
    "line": 295,
    "query": "b2e3c36579e6b5ff",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 303,
    "query": "9bd126367c60b6cb",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 311,
    "query": "c85df9a5e31472d8",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 319,
    "query": "0571b04e7404d5d3",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 327,
    "query": "924aa3568ffa3bc5",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 335,
    "query": "12cc4a118440faae",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
@@ -179,35 +179,35 @@
    "line": 354,
    "query": "9c753b0e1fe8a54b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 365,
    "query": "c7e3a265b956f28e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_xml",
    "issue": 3499
   },
   {
    "line": 376,
    "query": "5c590737a2562eca",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_xml",
    "issue": 3499
   },
   {
    "line": 399,
    "query": "5d450d84f07e6413",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_xml",
    "issue": 3499
   },
   {
    "line": 433,
    "query": "b2fb92a18b8e1070",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_xml",
    "issue": 3499
   },
   {

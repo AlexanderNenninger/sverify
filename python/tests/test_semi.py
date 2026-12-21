@@ -171,3 +171,24 @@ def test_status_says_the_view_is_maintained():
     customers.apply(Changes(inserts=table(CUSTOMERS, [("b", 1)])))
     out = node.refresh()
     assert "recomputed" not in out[node.name].summary()
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_side_with_an_unread_struct_column_changes(engine):
+    """A struct column the view never reads is left out of the side's deltas
+    (`narrowed`); the delta tables are named by that narrowed side, so a change
+    to it applies (#4322)."""
+    meta = pa.struct([("x", pa.int64())])
+    schema = pa.schema([*CUSTOMERS, ("meta", meta)])
+
+    def cust(rows):
+        return table(schema, [(c, t, {"x": 1}) for c, t in rows])
+
+    orders = StaticSource(table(ORDERS, [(1, "a", 5), (2, "b", 7)]), name="orders")
+    customers = StaticSource(cust([("a", 1)]), name="customers")
+    node = orders.pipe(lambda o, customers: gold_orders(o, customers), customers=customers)
+    node.refresh(engine=engine)
+    assert view(node).semi is not None
+    customers.apply(Changes(inserts=cust([("b", 2)]), deletes=cust([("a", 1)])))
+    node.refresh(engine=engine)
+    assert rows(node) == recomputed(node, orders, customers)

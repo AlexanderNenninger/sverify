@@ -53,11 +53,11 @@ def both(con, expr) -> list[tuple]:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        # Found; not found; NULL for a NULL list. A NULL element matches
-        # only NULL (IS NOT DISTINCT FROM).
+        # Found; not found; NULL for a NULL list. A NULL element matches no
+        # value. `contains(NULL)` is refused (#4352, M22,
+        # `test_ibis_literals_and_slices.py`).
         (1, [True, False, None, True, False, False]),
         (2, [True, False, None, False, False, True]),
-        (None, [False, False, None, True, True, True]),
     ],
 )
 def test_contains(con, value, expected):
