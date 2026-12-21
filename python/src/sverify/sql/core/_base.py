@@ -5929,9 +5929,13 @@ class _Writer:
                     none = f"{n} <= {d.int_lit(1 if m.fn == 'covar_samp' else 0)}"
                 # Finite pairs whose result overflows (#575), kept without
                 # guards; an infinite side raises below.
-                stat = d.clamp_stat(m.fn, d.covar(m.fn, v))
                 clean = f"({self.no_nan_count(x)} AND {self.no_nan_count(y)})"
-                value = self.agg_finite(d.case_when(none, d.null("float"), stat), nan_free=clean)
+                engine = d.covar(m.fn, v)
+                value = self.agg_finite(
+                    d.case_when(none, d.null("float"), engine),
+                    nan_free=clean,
+                    result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
+                )
                 if not d.guards:
                     return value
 
@@ -5954,12 +5958,19 @@ class _Writer:
                         f"a DISTINCT {m.fn.upper()} of doubles on {d.name}: no shift by the "
                         "mean of distinct values yet (#1023)"
                     )
-                body = d.clamp_stat(m.fn, d.float_var(m.fn, shifted or v))
+                engine = d.float_var(m.fn, shifted or v)
                 none = f"{n} <= {d.int_lit(1 if sample else 0)}"
-                value = d.case_when(none, d.null("float"), d.var_nan(v, "", body))
+
+                def shape(x: str) -> str:
+                    return d.case_when(none, d.null("float"), d.var_nan(v, "", x))
+
                 # Finite values whose variance overflows (#575) or comes out
                 # NaN (#4863), kept without guards; an infinity raises below.
-                value = self.agg_finite(value, nan_free=self.no_nan_count(v))
+                value = self.agg_finite(
+                    shape(engine),
+                    nan_free=self.no_nan_count(v),
+                    result=shape(d.clamp_stat(m.fn, engine)),
+                )
                 if not d.guards:
                     return value
                 # An infinity makes a deviation `∞ - ∞`, NaN, which no operation
@@ -6411,10 +6422,17 @@ class _Writer:
         d = self.d
         sample = fn.endswith("_samp")
         name = ("STDDEV_" if fn.startswith("std") else "VAR_") + ("SAMP" if sample else "POP")
-        body = d.clamp_stat(fn, f"{name}({v}) {w}")
+        engine = f"{name}({v}) {w}"
         none = f"COUNT({v}) {w} <= {d.int_lit(1 if sample else 0)}"
-        value = d.case_when(none, d.null("float"), d.var_nan(v, w, body))
-        value = self.agg_finite(value, nan_free=self.no_nan_count(v, w))
+
+        def shape(x: str) -> str:
+            return d.case_when(none, d.null("float"), d.var_nan(v, w, x))
+
+        value = self.agg_finite(
+            shape(engine),
+            nan_free=self.no_nan_count(v, w),
+            result=shape(d.clamp_stat(fn, engine)),
+        )
         if not d.guards:
             return value
         # An infinity makes a deviation `∞ - ∞`, NaN, which no operation
@@ -7065,6 +7083,7 @@ class _Writer:
         infs: tuple[str, str] | None = None,
         dep: str | None = None,
         nan_free: str | None = None,
+        result: str | None = None,
     ) -> str:
         """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
@@ -7076,10 +7095,15 @@ class _Writer:
         that none is NaN (None: NaN is not checked). So a finite partial sum
         that overflows raises, whatever infinity the inputs hold beside it;
         an engine that adds the infinity first gives the portable profile's value
-        (one-sided, as F249)."""
+        (one-sided, as F249).
+
+        `result` is what is returned where nothing raises (None: `value`): a
+        statistic's clamped form, so that the check reads the engine's own
+        number, which a clamp would turn from `-∞` into `0` or `±1`."""
         d = self.d
+        result = value if result is None else result
         if not d.finite:
-            return value
+            return result
         pos, neg = infs or (d.bool_lit(False), d.bool_lit(False))
         clean = nan_free or d.bool_lit(True)
         inf, ninf = d.float_lit(math.inf), d.float_lit(-math.inf)
@@ -7092,7 +7116,7 @@ class _Writer:
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
         return d.case_when(
-            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), value
+            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), result
         )
 
     def finite(self, sql: str, args: list[str]) -> str:

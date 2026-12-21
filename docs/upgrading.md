@@ -78,7 +78,7 @@ becomes
 A SQL engine's `VAR`, `STDDEV`, `COVAR` or `CORR` raises "overflow to
 infinity" where its value is NaN though no input is, as a double `SUM` does and as
 Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
-there, and an engine's algorithm can overflow on the way
+there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
 
 ## From 0.9 to 0.10
