@@ -165,12 +165,12 @@ from sverify.report import (
     _read_under,
     _sum,
     _truncates,
+    checked_counts,
     column_facts,
     condition_query,
     proved_not_null,
     render_fact,
     violating_rows,
-    violation_counts,
     violations,
 )
 from sverify.report import InferredWarning as _InferredWarning
@@ -3034,9 +3034,12 @@ def discharge(
     facts: Sequence[Fact] | None,
     what: str,
     semantics: str = "portable",
+    contract: Mapping[str, Any] | None = None,
 ) -> list[Discharged]:
     """Establish row conditions on a bound table, reported under `name`, each
     meaning what it meant under `semantics`, the one it was proved under.
+    A condition the checked request `contract` holds a plan of is checked on
+    the data by that plan (`checked_counts`, #4641).
 
     With metadata `facts`, each condition is proved from the schema alone if
     possible, else from the schema and the facts of the first sources (in
@@ -3110,7 +3113,14 @@ def discharge(
     # One plan counts them all (`violation_counts`); a condition whose check
     # raised runs alone, so the engine's own error is the one raised.
     checks = todo + again
-    for c, n, error in violation_counts(table, checks, engine, semantics) if checks else []:
+    read_as = op.name if isinstance(op := table.op(), ops.DatabaseTable) else name
+    counts = checked_counts(table, read_as, checks, contract, engine, semantics) if checks else []
+    for c, n, error, planned in counts:
+        if error is not None and planned:
+            # The checked plan raised: no other plan answers for it (ruling 482, G3).
+            raise _PreconditionError(
+                f"{_label(c)} raised on {name}: {error}", source=name, condition=c
+            )
         if error is not None:
             n = violations(table, c, engine, semantics)
         if n and id(c) in audited:
@@ -3640,10 +3650,13 @@ class ContractedTransform:
         conds: Sequence[Condition],
         found: list[Discharged],
         semantics: str,
+        contract: Mapping[str, Any] | None = None,
     ) -> bool:
         """Establish preconditions on a bound input, from its metadata where
         possible (`discharge`), adding how to `found`; False if it is not bound.
-        The conditions mean what they meant under `semantics` (#4623)."""
+        The conditions mean what they meant under `semantics` (#4623). With
+        the checked request `contract`, each row precondition runs as its
+        checked plan; a link's check has none until slice 7 (ruling 482, H8)."""
         if not is_bound(table):
             return False
         found += discharge(
@@ -3654,6 +3667,7 @@ class ContractedTransform:
             table_facts(table),
             f"row(s) of {param}",
             semantics,
+            contract,
         )
         return True
 
@@ -3896,6 +3910,8 @@ class ContractedTransform:
         policies: Policies = {}
         unproved_links: list[str] = []
         table_params: dict[str, str] = {}  # placeholder table -> the parameter
+        # The bound base inputs to check on the data once the proof is in.
+        on_data: list[tuple[ir.Table, str, list[Condition]]] = []
         schemas: dict[Node, ibis.Schema] = {}
         taken = set(leaf_tables(result))
         for param, value in self._table_inputs(inputs):
@@ -3907,8 +3923,8 @@ class ContractedTransform:
                 # Data from outside: checked when bound to a backend.
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
-                if self.check_requires:
-                    self._check_on_data(value, param, conds, found, self._semantics(result))
+                if self.check_requires and is_bound(value):
+                    on_data.append((value, param, conds))
                 continue
             link = self._link(param, value, conds, found, entry, counterexamples)
             _merge(external, link.external)
@@ -3947,6 +3963,13 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        # The bound inputs' preconditions, checked on the data by the plans the
+        # checker read, so after the proof, and before an unproved proof
+        # raises: data that breaks one is still the error (ruling 482, H2).
+        for value, param, conds in on_data:
+            self._check_on_data(
+                value, param, conds, found, report._verified_under, report._checked_request()
+            )
         # Inferred bounds on the inputs are preconditions like the rest:
         # checked on the data (or proved from metadata) and passed on,
         # before any check on the output reads them.
@@ -3959,7 +3982,9 @@ class ContractedTransform:
                 _merge(base, {t: conds})
                 param, value = bound_inputs[t]
             if self.check_requires:
-                self._check_on_data(value, param, conds, found, report._verified_under)
+                self._check_on_data(
+                    value, param, conds, found, report._verified_under, report._checked_request()
+                )
         # This call's report, with what the call adds to the proof's.
         report = self.report = _with_upstream_choices(
             replace(
