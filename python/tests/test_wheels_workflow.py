@@ -47,3 +47,16 @@ def test_every_wheel_test_runs_on_a_stamped_checkout():
             needs = job.get("needs", [])
             assert "nightly" in ([needs] if isinstance(needs, str) else needs), name
     assert testing and all(testing.values()), testing
+
+
+@needs_repo
+def test_the_wheel_tests_give_spark_the_heap_ci_gives_it() -> None:
+    """Spark's default 1 GB heap ran out in the nightly's wheel tests (OutOfMemoryError,
+    12-21), as it did in CI before `PYSPARK_SUBMIT_ARGS` (#4238): both set one value."""
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    script = (REPO / "python" / "scripts" / "release" / "wheel_tests.sh").read_text(
+        encoding="utf-8"
+    )
+    args = "--driver-memory 2g pyspark-shell"
+    assert f"PYSPARK_SUBMIT_ARGS: {args}" in ci
+    assert f'PYSPARK_SUBMIT_ARGS="${{PYSPARK_SUBMIT_ARGS:-{args}}}"' in script
