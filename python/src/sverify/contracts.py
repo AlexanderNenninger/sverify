@@ -1113,6 +1113,7 @@ def infer_bounds(
     if out._on_inferred == "error" and out.needs and out._stated_facts is not None:
         # No fact rests on a bound the caller did not state (ruling 184, F1).
         out.facts = dict(out._stated_facts)
+        out.ensures = [replace(c, nullable=_nullable(c.reads, out.facts)) for c in out.ensures]
         out.output = {
             c: t.copy(nullable=True) if c in out.facts and out.facts[c].nullable else t
             for c, t in out.output.items()
@@ -1163,6 +1164,14 @@ def _typed(dtypes: Mapping[str, Any], facts: Mapping[str, ColumnFacts]) -> dict[
     infers says nothing either way: Ibis types `lag()` of a non-NULL column
     as non-NULL (#4327)."""
     return {c: t.copy(nullable=c not in facts or facts[c].nullable) for c, t in dtypes.items()}
+
+
+def _nullable(reads: Sequence[str] | None, facts: Mapping[str, Any]) -> tuple[str, ...] | None:
+    """Of the columns `reads`, those `facts` say may be NULL; None where a
+    column has no fact (`Postcondition.nullable`)."""
+    if reads is None or any(c not in facts for c in reads):
+        return None
+    return tuple(c for c in reads if facts[c].nullable)
 
 
 def _needing(c: Postcondition, needs: Sequence[Needed]) -> Postcondition:
@@ -1219,9 +1228,7 @@ def _observed(report: Report, observed: Lenses, ensures: Sequence[Condition]) ->
                 c,
                 reads=None if r is None else tuple(r),
                 approx=isinstance(cond, _Approx),
-                nullable=None
-                if r is None or any(c not in report.facts for c in r)
-                else tuple(c for c in r if report.facts[c].nullable),
+                nullable=_nullable(r, report.facts),
                 ignores=ignores,
             )
         )
@@ -2951,23 +2958,31 @@ class Fact:
 SCHEMA = "schema"
 
 
-# Metadata facts of tables read from a table format (`sverify.io`), keyed
-# by backend identity and table name. Tables without an entry only have
-# their preconditions checked on the data: an in-memory schema is not enforced.
-# Each entry keeps a weak reference to its backend: a backend that is gone
-# may leave its `id` to a new one, which must not inherit its facts.
-_facts: dict[tuple[int, str], tuple[weakref.ref[Any], list[Fact]]] = {}
-
-
 def register_facts(con: Connection, name: str, facts: Sequence[Fact] | None) -> None:
-    """Record (or with None, forget) what metadata says about table `name`."""
-    key = (id(con._source), name)
+    """Record (or with None, forget) what metadata says about table `name`.
+    Tables without facts only have their preconditions checked on the data:
+    an in-memory schema is not enforced. Replacing or dropping the table
+    forgets them."""
     if facts is None:
-        _facts.pop(key, None)
+        con._facts.pop(name, None)
     else:
-        for k in [k for k, (ref, _) in _facts.items() if ref() is None]:
-            del _facts[k]
-        _facts[key] = (weakref.ref(con._source), list(facts))
+        con._facts[name] = list(facts)
+
+
+def _refuse_replaced(table: ir.Table, param: str) -> None:
+    """Raise if the connection replaced `table` with one of another schema
+    since the Ibis table was taken: the proof would read the old schema's
+    types, a run the new table's rows (#4475)."""
+    op = table.op()
+    con = getattr(getattr(op, "source", None), "_sverify_connection", None)
+    name = getattr(op, "name", None)
+    if con is None or name is None or not con.has(name):
+        return
+    if ibis.Schema.from_pyarrow(con.schema(name)) != op.schema:  # type: ignore[attr-defined]
+        raise ValueError(
+            f"{param}: table {name!r} was replaced since this Ibis table was taken, with "
+            f"another schema; take it again with con.table({name!r})"
+        )
 
 
 def table_facts(table: ir.Table) -> list[Fact] | None:
@@ -2975,10 +2990,8 @@ def table_facts(table: ir.Table) -> list[Fact] | None:
     op = table.op()
     if not isinstance(op, ops.DatabaseTable):
         return None
-    entry = _facts.get((id(op.source), op.name))
-    if entry is None or entry[0]() is not op.source:
-        return None
-    return entry[1]
+    con = getattr(op.source, "_sverify_connection", None)
+    return None if con is None else con._facts.get(op.name)
 
 
 _proved_from: dict[tuple, tuple[bool, ...]] = {}
@@ -3867,8 +3880,11 @@ class ContractedTransform:
             and "counterexamples" not in self.signature.bind_partial(*args).arguments
         ):
             kwargs["counterexamples"], counterexamples = counterexamples, None
-        bound = self.signature.bind(*args, **kwargs)
+        given = self.signature.bind(*args, **kwargs).arguments
+        bound = self._bound(args, kwargs)
         for name, value in bound.arguments.items():
+            if name not in given and not isinstance(value, ir.Table):
+                continue  # a default that is no input: the function's own
             if isinstance(value, ir.Table):
                 value = value.schema()
             if isinstance(value, Mapping) and not isinstance(value, ibis.Schema):
@@ -3893,6 +3909,14 @@ class ContractedTransform:
             self.report = e.report
             return e.report
 
+    def _bound(self, args: Sequence[Any], kwargs: Mapping[str, Any]) -> inspect.BoundArguments:
+        """The call's arguments by parameter, a defaulted one among them: an
+        input the function takes by default is an input like the others, its
+        `requires` checked (#4475)."""
+        bound = self.signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        return bound
+
     def _build(
         self,
         args: Sequence[Any],
@@ -3905,7 +3929,7 @@ class ContractedTransform:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
         at every refresh instead of now."""
-        inputs = self.signature.bind(*args, **kwargs).arguments
+        inputs = self._bound(args, kwargs).arguments
         found: list[Discharged] = []
         entry = None
         if (collected := COLLECTING.get()) is not None:
@@ -3944,6 +3968,7 @@ class ContractedTransform:
             conds = [freeze(c, value.schema(), read_as) for c in self.requires.get(param, ())]
             if outside:
                 # Data from outside: checked when bound to a backend.
+                _refuse_replaced(value, param)
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
                 if self.check_requires and is_bound(value):
