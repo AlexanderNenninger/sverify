@@ -36,13 +36,15 @@
    "line": 59,
    "query": "feba9ba72fd3e461",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "GROUP BY",
+   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
   },
   {
    "line": 75,
    "query": "3e1192f4338a6505",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "GROUP BY",
+   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
   },
   {
    "line": 91,

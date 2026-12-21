@@ -20,7 +20,8 @@
    "line": 27,
    "query": "66b58f16cd14b5e0",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "GROUP BY",
+   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
   },
   {
    "line": 36,

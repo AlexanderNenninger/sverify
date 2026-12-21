@@ -85,7 +85,8 @@
    "line": 128,
    "query": "2579fb891a9dbee6",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "function safe_add",
+   "issue": 3499
   },
   {
    "line": 136,
@@ -289,7 +290,8 @@
    "line": 432,
    "query": "f63983616765a217",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "function safe_divide",
+   "issue": 3499
   },
   {
    "line": 440,
@@ -407,7 +409,8 @@
    "line": 614,
    "query": "eaedcaf9571ef1d0",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "function safe_subtract",
+   "issue": 3499
   },
   {
    "line": 622,
@@ -553,7 +556,8 @@
    "line": 836,
    "query": "466ff85c62a56031",
    "cls": "refused",
-   "construct": "GROUP BY"
+   "construct": "function safe_multiply",
+   "issue": 3499
   },
   {
    "line": 844,
