@@ -11,6 +11,7 @@ import sverify as sv
 from sverify_dbt import mapping
 from sverify_dbt.check import _parse, _rewrite, _Unreadable
 from sverify_dbt.manifest import Test
+from sverify_dbt.result import CheckResult
 
 
 def t(kind: str, column: str | None = "c", **kwargs) -> Test:
@@ -145,6 +146,67 @@ def test_a_ref_with_a_package_or_version_picks_that_relation() -> None:
     assert resolve("ref('fact', v=2)", among, rels) == "model.a.fact.v2"
     assert resolve("ref('dim')", among, rels) is None
     assert resolve("ref('dim')", ["model.a.dim"], rels) == "model.a.dim"
+
+
+def _suggestion_project() -> CheckResult:
+    """Two packages' models named `dim`, a versioned `dv2` and one model that reads all of
+    them, each needing a test (Q72)."""
+    from sverify_dbt.manifest import Relation
+    from sverify_dbt.result import ModelResult, NeededTest
+
+    def rel(uid: str, name: str, version: int | None = None, reads: list[str] | None = None):
+        kind = uid.split(".")[0]
+        return Relation(uid, kind, name, None, {}, version=version, depends_on=reads or [])
+
+    dim_mine, dim_other = "model.mine.dim", "model.other.dim"
+    versioned = "model.mine.dv.v2"
+    top = "model.mine.top"
+    relations = {
+        dim_mine: rel(dim_mine, "dim"),
+        dim_other: rel(dim_other, "dim"),
+        versioned: rel(versioned, "dv", 2),
+        top: rel(top, "top", reads=[dim_other, versioned]),
+        "model.mine.other_top": rel("model.mine.other_top", "other_top", reads=[dim_mine]),
+    }
+
+    def need(on: str) -> NeededTest:
+        return NeededTest(on=on, column="id", test="not_null", why=None, condition="")
+
+    models = [
+        ModelResult(
+            name="top", unique_id=top, path=None, ref="ref('top')",
+            needed=[need("ref('dim')"), need("ref('dv', v=2)")],
+        ),
+        ModelResult(
+            name="other_top", unique_id="model.mine.other_top", path=None, ref="ref('other_top')",
+            needed=[need("ref('dim')")],
+        ),
+    ]  # fmt: skip
+    return CheckResult(project="mine", root="/p", models=models, _relations=relations)
+
+
+def test_a_suggestion_goes_to_the_relation_the_model_reads() -> None:
+    """`ref('dim')` is `other`'s in `top` and `mine`'s in `other_top` (Q72)."""
+    found = {
+        (s.why[0].split()[0].rstrip(":"), s.relation.unique_id)
+        for s in _suggestion_project().suggestions()
+    }
+    assert found == {
+        ("top", "model.other.dim"),
+        ("top", "model.mine.dv.v2"),
+        ("other_top", "model.mine.dim"),
+    }
+
+
+def test_a_versioned_or_another_packages_relation_gets_a_comment_not_yaml() -> None:
+    import yaml
+
+    text = _suggestion_project().suggestions_yaml()
+    assert "# Not written as YAML: ref('dv', v=2) (package mine), column id, not_null" in text
+    assert "under version 2" in text
+    assert "in the package other" in text
+    data = yaml.safe_load(text)
+    assert [m["name"] for m in data["models"]] == ["dim"]  # only the project's own, unversioned
 
 
 def conds(test: Test, side: str = "ensures", **kw) -> list:
