@@ -731,3 +731,19 @@ def test_a_ranking_function_is_at_most_the_rows_of_its_input():
     assert [c.proved for c in report.ensures] == [True]
     report = sv.verify(t.mutate(rn=rn), requires={"t": capped}, ensures=[_.rn <= 998])
     assert [c.proved for c in report.ensures] == [False]
+
+
+def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
+    # #4770: no column bound keeps ROW_NUMBER inside INT; the hint names the
+    # row cap that does, and that cap proves it.
+    t = ibis.table({"k": "int64", "t": "int64"}, name="t")
+    q = "SELECT k, CAST(ROW_NUMBER() OVER (PARTITION BY k ORDER BY t) AS INTEGER) AS rn FROM t"
+    lifted = sv.sql(q, tables={"t": t})
+    report = sv.verify(lifted)
+    [issue] = [i for i in report.errors if i.kind == "cast out of range"]
+    assert issue.hint == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        " reads: state `sv.max_rows(2**31 - 1)` or a lower cap on the table it reads"
+    )
+    capped = sv.verify(lifted, requires={"t": [sv.max_rows(2**31 - 1)]})
+    assert capped.verdict == sv.Verdict.PROVED, capped.details()
