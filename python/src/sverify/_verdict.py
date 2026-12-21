@@ -15,6 +15,7 @@ facts in the user's terms, the schemas, the hints.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -39,8 +40,10 @@ def contract_request(
     the preconditions, the postconditions and the transform, and the
     contract's `facts` (`contract_facts`). `verify` and
     `Report.from_substrait` build theirs here, so a recheck asks what verify
-    asked."""
-    return {"requires": list(requires), "ensures": list(ensures), "transform": transform, **facts}
+    asked. The plans are the ones given: `facts` holds none, and a plan
+    under one of their keys in it is left out (#4475)."""
+    rest = {k: v for k, v in facts.items() if k not in _PLANS}
+    return {"requires": list(requires), "ensures": list(ensures), "transform": transform, **rest}
 
 
 def contract_facts(request: Mapping[str, Any]) -> dict[str, Any]:
@@ -101,6 +104,7 @@ def verdict(
         _optimized_rules=_rule_ids(out.get("rewrites", [])),
         _rewrite_rules=_rule_ids(out.get("run_rules", [])),
         _fk_joins=_fk_joins(out.get("fk_joins"), request.get("columns") or {}),
+        _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),
@@ -146,7 +150,7 @@ def _fk_joins(
 
 
 def apply_open_measures(
-    out: Mapping[str, Any], plan: Mapping[str, Any], checked: Sequence[Any]
+    out: Mapping[str, Any], plan: Mapping[str, Any], checked: list[Any]
 ) -> str | None:
     """Apply an open measure to the checker's answer `out` (rulings 377, 383).
 
@@ -163,9 +167,12 @@ def apply_open_measures(
         return None
     boxes = [b["name"] for b in out.get("black_boxes") or ()]
     opened = _user_text.open_measures(plan, boxes)
-    for p in checked:
-        if p.proved and not p.allowed:
-            p.proved, p._open_measure = False, opened
+    checked[:] = [
+        dataclasses.replace(p, proved=False, _open_measure=opened)
+        if p.proved and not p.allowed
+        else p
+        for p in checked
+    ]
     if out.get("facts_allowed") is True:
         return None
     return _user_text.no_facts(plan, boxes)

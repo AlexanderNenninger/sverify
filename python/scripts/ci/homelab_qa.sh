@@ -150,13 +150,16 @@ slots_release() {
 # take <slots> slots (0 wait seconds: a few seconds of grace, then exit
 # status 75). Then the backstop (slots_backstop), inside the lock.
 slots_acquire() {
-  local n=$2 wait_max=$3 deadline i fd got=0 avail last=0 now
+  local n=$2 wait_max=$3 deadline backstop_deadline i fd got=0 avail last=0 now
   slots_id=$1
   [ "$n" -ge 1 ] && [ "$n" -le "$slot_count" ] || { echo "slots: --slots must be 1..$slot_count" >&2; return 2; }
   mkdir -p "$slots_dir/waiters"
   slots_info "$1" "$n" "$4" "$5" "$6" > "$slots_dir/waiters/$1"
   now=$(date +%s)
+  # One deadline for the whole acquisition: the gate, the slots and the backstop
+  # share the wait, so a run waits at most `wait_max` (3 s of grace when 0) in all.
   deadline=$((now + (wait_max > 0 ? wait_max : 3)))
+  backstop_deadline=$((now + wait_max))
   # The gate: one waiter at a time looks for slots, in arrival order.
   exec 19>"$slots_dir/gate"
   while ! flock -w 5 19; do
@@ -193,11 +196,10 @@ slots_acquire() {
   exec 19>&-
   echo "slots: holding slot(s) ${slots_taken[*]} of $slot_count" >&2
   # The backstop, with the slots held, so two runs can't both pass it.
-  deadline=$(( $(date +%s) + (wait_max > 0 ? wait_max : 0) ))
   while :; do
     avail=$(slots_backstop)
     [ -z "$avail" ] && return 0
-    if [ "$(date +%s)" -ge "$deadline" ]; then
+    if [ "$(date +%s)" -ge "$backstop_deadline" ]; then
       echo "slots: not starting: $avail" >&2
       slots_release
       return 75
@@ -220,8 +222,12 @@ else
 fi
 dir=/tmp/$prefix-$id
 unit=
+child=
 trap 'slots_release; rm -rf "$dir"' EXIT
-trap 'slots_release; [ -n "$unit" ] && systemctl --user stop "$unit" 2>/dev/null; exit 143' TERM HUP INT
+# Outside a scope the capped command is a background process of its own session
+# (`setsid`): the trap kills its whole group, so no build outlives the run.
+trap 'slots_release; [ -n "$unit" ] && systemctl --user stop "$unit" 2>/dev/null
+  [ -n "$child" ] && kill -TERM -- "-$child" 2>/dev/null; exit 143' TERM HUP INT
 
 # Whether a user scope's MemoryMax reaches its cgroup (the memory controller
 # is delegated to the user's systemd).
@@ -252,13 +258,15 @@ capped() {
     # fail at start ("failed to create thread"), 8G runs both (#1074).
     echo "homelab_qa: WARNING: $step runs UNCAPPED: no systemd user scope, and" \
       "ulimit -v $max is too small for Lean's runtime (#1074)" >&2
-    nice -n "$niceness" "$@" &
+    setsid nice -n "$niceness" "$@" &
+    child=$!
   else
     echo "homelab_qa: $step capped with ulimit -v $max (no systemd user scope)"
-    (ulimit -v $(($(numfmt --from=iec "$max") / 1024)) && exec nice -n "$niceness" "$@") &
+    (ulimit -v $(($(numfmt --from=iec "$max") / 1024)) && exec setsid nice -n "$niceness" "$@") &
+    child=$!
   fi
   wait $!; status=$?
-  unit=
+  unit= child=
   return $status
 }
 
@@ -273,14 +281,21 @@ cache=$cache_root/$toolchain
 mkdir -p "$cache_root"
 
 lake_dirs=$(python3 python/scripts/lean/packages.py --lake-dirs) || exit 1
-if [ -d "$cache/.lake" ]; then
-  echo "homelab_qa: warm Lean build from $(readlink "$cache")"
-  for d in $lake_dirs; do
-    if [ -d "$cache/$d" ]; then mkdir -p "$d" && cp -a "$cache/$d/." "$d/"; fi
-  done
-else
-  echo "homelab_qa: no warm Lean build for $toolchain, building cold"
-fi
+# The restore reads one snapshot, resolved once, under a shared lock: a refresh
+# (exclusive, below) neither swaps the symlink nor deletes the old snapshot
+# while it copies.
+(
+  flock -s 8
+  snapshot=$(readlink -f "$cache")
+  if [ -d "$snapshot/.lake" ]; then
+    echo "homelab_qa: warm Lean build from $snapshot"
+    for d in $lake_dirs; do
+      if [ -d "$snapshot/$d" ]; then mkdir -p "$d" && cp -a "$snapshot/$d/." "$d/"; fi
+    done
+  else
+    echo "homelab_qa: no warm Lean build for $toolchain, building cold"
+  fi
+) 8> "$cache_root/.lock"
 
 start=$(date +%s)
 capped build "$build_memory_max" \
@@ -316,9 +331,15 @@ if [ $status -eq 0 ] && [ "$check_generated" = true ]; then
     done
     if $copied; then
       old=$(readlink "$cache" 2>/dev/null)
-      ln -sfn "$snap" "$cache.tmp" && mv -T "$cache.tmp" "$cache"
-      [ -n "$old" ] && [ "$old" != "$snap" ] && rm -rf "$old"
-      echo "homelab_qa: refreshed the warm Lean build ($(du -sh "$snap" | cut -f1))"
+      # The old snapshot goes only once the swap has succeeded: a failed swap
+      # leaves the symlink naming it.
+      if ln -sfn "$snap" "$cache.tmp" && mv -T "$cache.tmp" "$cache"; then
+        if [ -n "$old" ] && [ "$old" != "$snap" ]; then rm -rf "$old"; fi
+        echo "homelab_qa: refreshed the warm Lean build ($(du -sh "$snap" | cut -f1))"
+      else
+        echo "homelab_qa: could not swap in the new warm Lean build, keeping the old one" >&2
+        rm -rf "$snap" "$cache.tmp"
+      fi
     else
       rm -rf "$snap"
     fi

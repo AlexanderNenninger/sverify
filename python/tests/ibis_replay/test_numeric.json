@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_numeric",
   "summary": {
-    "agree": 104,
+    "agree": 101,
     "disagree": 0,
-    "refused": 18,
+    "refused": 21,
     "unproved": 36,
     "skipped": 1
   },
@@ -136,16 +136,22 @@
       "reason": "domain error: N >> int_col"
     },
     "test_clip[duckdb-lower-float]": {
-      "outcome": "agree"
+      "outcome": "refused",
+      "construct": "Unsupported: clip() of a int32 column to a float64 bound is not supported; cast the column to the bound…s",
+      "design": "Ibis types the result as the column, and its SQL computes it in the bound's wider type (#4344)"
     },
     "test_clip[duckdb-lower-int]": {
       "outcome": "agree"
     },
     "test_clip[duckdb-lower-upper-expr]": {
-      "outcome": "agree"
+      "outcome": "refused",
+      "construct": "Unsupported: clip() of a int32 column to a int64 bound is not supported; cast the column to the bound…s",
+      "design": "Ibis types the result as the column, and its SQL computes it in the bound's wider type (#4344)"
     },
     "test_clip[duckdb-lower-upper-float]": {
-      "outcome": "agree"
+      "outcome": "refused",
+      "construct": "Unsupported: clip() of a int32 column to a float64 bound is not supported; cast the column to the bound…s",
+      "design": "Ibis types the result as the column, and its SQL computes it in the bound's wider type (#4344)"
     },
     "test_clip[duckdb-lower-upper-int]": {
       "outcome": "agree"
@@ -481,12 +487,12 @@
     },
     "test_random[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: RandomScalar is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation o",
+      "construct": "ProducerUnsupported: ibis.random() is not supported; each run gives another value, so no contract can be proved about it",
       "design": "each run gives another value"
     },
     "test_random_different_per_row[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: RandomScalar is not supported: each run gives another value, so no contract can be proved about it; rewrite it with a supported operation o",
+      "construct": "ProducerUnsupported: ibis.random() is not supported; each run gives another value, so no contract can be proved about it",
       "design": "each run gives another value"
     },
     "test_scalar_round_is_integer[duckdb]": {

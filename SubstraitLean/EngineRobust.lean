@@ -154,7 +154,8 @@ variable [Boxes.Ambient]
 /-- `"robust"` of a `--contract` request: per postcondition, in the order of
 `"ensures"`, `{"robust": …, "proved_on": […]}`: whether it is certainly TRUE
 over the values every engine may give (`engineVal`), and the engines where
-that is a theorem (`signKeptOn`; tested on the others): each double column `Report.epsilon` bounds widened by
+that is a theorem (`signKeptOn`; tested on the others), and its own evaluation
+raises on no row (`Request.postRaisesIn`, #4469): each double column `Report.epsilon` bounds widened by
 its `"abs"`, and a sum's, average's or variance's kept to its sign (not a
 covariance's). A column with no bound on its distance (`"abs": null`) keeps
 its sign alone (`signVal`; `TreeSum.sign` keeps it on every engine): a
@@ -190,9 +191,11 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
     | none => a
   -- Each postcondition's columns as expressions over the transformation's
   -- output (`Post.plan`).
-  let out := R.posts.flatMap fun p =>
+  let safe := (R.postRaises R.kenv).flatten.map (·.isEmpty)
+  let out := (R.posts.flatMap fun p =>
     let cs := (List.range env.length).map Expr.field ++ p.exprs
-    p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue
+    p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue).zipIdx.map
+      fun (b, i) => b && safe.getD i false
   return toJson (out.map fun b => Json.mkObj [("robust", toJson b),
     ("proved_on", toJson (if b then signKeptOn es else []))])
 

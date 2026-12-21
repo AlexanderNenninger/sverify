@@ -132,6 +132,22 @@ def test_ties_on_the_right_keep_the_guarantees():
     assert [p.op for p in report._tie_places] == ["window"]
 
 
+@pytest.mark.parametrize("tolerance", [None, TOL], ids=["no tolerance", "tolerance"])
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_a_key_on_the_right_side_alone_determines_the_match(how, tolerance):
+    """With `(device, ts)` unique on the right side alone, each left row
+    matches one right row however the left rows are numbered, ties among
+    them included: the report is deterministic and lists no place a rerun
+    may differ (#4675, ruling 488)."""
+    report = sv.verify(
+        sv.asof_join(acc_t, gyr_t, on="ts", by="device", tolerance=tolerance, how=how),
+        requires={"gyr": KEYS["gyr"]},
+        on_inferred="ignore",
+    )
+    assert report.deterministic, str(report)
+    assert not report._tie_places and not report._class_places
+
+
 def test_aligning_100hz_with_130hz():
     """An accelerometer at 100 Hz and a gyroscope at 130 Hz: each
     accelerometer sample gets the latest gyroscope sample, at most 10 ms old."""
@@ -162,6 +178,25 @@ def _bound(rows_left: int, rows_right: int, groups: int):
     for name, n in (("l", rows_left), ("r", rows_right)):
         con.put(name, pa.table({"device": [i % groups for i in range(n)], "ts": list(range(n))}))
     return con, con.table("l"), con.table("r")
+
+
+def test_a_tolerance_under_a_quantile_is_not_written_natively():
+    """`Rel.tolerateSites_refines` covers a plan whose measures an order of the rows
+    decides (`Rel.closedB`): above a quantile the site says so (`closed`), and
+    Polars's writer refuses its own as-of join with the tolerance (#4265)."""
+    from sverify.errors import UnsupportedError
+
+    con, left, right = _bound(50, 50, 2)
+    joined = sv.asof_join(left, right, on="ts", by="device", tolerance=5)
+    report = sv.verify(
+        joined.aggregate(q=joined.ts_right.quantile(0.5)), requires={"l": [_.ts >= 0]}
+    )
+    (site,) = report._asof_checks
+    assert site["ranked"] and site["tolerance_kinded"] and not site["closed"]
+    with pytest.raises(UnsupportedError, match=r"quantile is not \(#4265\)"):
+        report.run(con, "polars")
+    plain = sv.verify(joined, requires={"l": [_.ts >= 0]})
+    assert [c["closed"] for c in plain._asof_checks] == [True]
 
 
 @pytest.mark.parametrize(
@@ -703,3 +738,12 @@ def test_a_report_read_back_keeps_its_as_of_joins():
     assert back._asof_checks == report._asof_checks
     again = sv.Report.from_substrait(report.to_substrait())
     assert again.run(con, "polars").num_rows == 1000
+
+
+def test_the_join_keeps_a_column_named_as_its_own_helpers():
+    """#4271: a left column named `_asof_row` or `_asof_rank` stays in the
+    output; the join's own columns take names neither side has."""
+    left = ibis.table({"ts": "int64", "_asof_row": "string", "_asof_rank": "int64"}, name="l")
+    right = ibis.table({"ts": "int64", "_asof_row_": "string"}, name="r")
+    out = sv.asof_join(left, right, on="ts")
+    assert out.columns == ("ts", "_asof_row", "_asof_rank", "ts_right", "_asof_row_")

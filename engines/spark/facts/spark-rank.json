@@ -42,7 +42,10 @@
   },
   "description": [
     "`rank`, `dense_rank`, `percent_rank` and `cume_dist` follow SQL: NULL keys are ranked, first in ascending order (two NULLs share rank 1). `row_number` numbers ties in the order the rows arrive, which after a shuffle varies (spark-window-values).",
-    "`ntile(n)` gives the first `rows mod n` buckets one row more: 7 rows into 3 buckets are 3, 2, 2; `ntile(10)` over 7 rows numbers them 1 to 7. `ntile(0)` is rejected when the query is analysed."
+    "`ntile(n)` gives the first `rows mod n` buckets one row more: 7 rows into 3 buckets are 3, 2, 2; `ntile(10)` over 7 rows numbers them 1 to 7. `ntile(0)` is rejected when the query is analysed.",
+    "`row_number`, `rank`, `dense_rank` and `ntile` return INT, `percent_rank` and `cume_dist` DOUBLE (the probe's output schema). Each of the six needs an ORDER BY in its window (WINDOW_FUNCTION_FRAME_NOT_ORDERED) and takes no explicit frame (_LEGACY_ERROR_TEMP_1036: the frame must match the function's own); both are rejected when the query is analysed (spark-window-analysis).",
+    "Past 2^31 - 1 rows in one partition the INT counters overflow: `row_number`, `rank` and `dense_rank` keep them in INT buffers and add 1 with Catalyst's `Add`, whose evaluation context follows the session, so under ANSI the addition is `MathUtils.addExact` and raises ARITHMETIC_OVERFLOW (read in the source; no probe sorts that many rows in one partition).",
+    "What overflows past 2^31 - 1 rows, per function (the source at v4.3.0): for `row_number` the value returned, its own INT counter; for `dense_rank` the value returned, which counts peer groups and so overflows only past 2^31 - 1 of them; for `rank`, `ntile`, `percent_rank` and `cume_dist` an INT row counter kept beside the value, so Spark raises on a partition of more than 2^31 - 1 rows though the value is small (a `rank` over all-tied rows is 1). `ntile`, `percent_rank` and `cume_dist` also read the partition's size as an INT (spark-rank-row-counter)."
   ],
   "reference": "`rank`, `dense_rank`, `row_number` over the window's order, NULLs placed by the key's direction; `percent_rank`, `cume_dist`, `ntile` as SQL; ties in any order (`tie_order`). Spark is native.",
   "status": "no-finding",
@@ -119,6 +122,78 @@
         }
       ],
       "notes": "Spark's SQL query tests at tag v4.3.0: the golden files under results/ run with ANSI on, those under results/nonansi/ with it off."
+    },
+    {
+      "checked_at": "2026-12-20",
+      "method": "probe",
+      "checked_by": "Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/window_s1.py",
+          "note": "F1 and F6: python engines/spark/probes/window_s1.py"
+        },
+        {
+          "sql": "SELECT row_number() rn, rank() r, dense_rank() dr, percent_rank() pr, cume_dist() cd, ntile(2) nt … OVER (PARTITION BY g ORDER BY o)",
+          "observed": "schema rn:int, r:int, dr:int, pr:double, cd:double, nt:int"
+        },
+        {
+          "sql": "SELECT max(rn) FROM (SELECT row_number() OVER (ORDER BY CAST(id % 100 AS TINYINT)) rn FROM range(300))",
+          "observed": "schema max(rn):int; 300: the number's type does not follow the key's"
+        },
+        {
+          "sql": "SELECT g, rank() OVER (PARTITION BY g) FROM t",
+          "observed": "raises WINDOW_FUNCTION_FRAME_NOT_ORDERED (the same for the other five)"
+        },
+        {
+          "sql": "SELECT g, o, rank() OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t",
+          "observed": "raises _LEGACY_ERROR_TEMP_1036 (the same for the other five)"
+        }
+      ],
+      "notes": "Past 2^31 - 1 rows in one partition is read in the source (the next entry), not probed (ruling 481 L2)."
+    },
+    {
+      "checked_at": "2026-12-20",
+      "method": "source-reading",
+      "checked_by": "Claude session for #4637 (ruling 481 L2)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641",
+          "note": "`RowNumberLike`: `rowNumber` is an IntegerType buffer, updated by `rowNumber + one`"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995",
+          "note": "`RankLike`: `rank` and `rowNumber` are IntegerType buffers; `increaseRowNumber = rowNumber + one`"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/dsl/package.scala#L77",
+          "note": "the DSL's `+` builds `Add(expr, other)`"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L420-L423",
+          "note": "`Add`'s evaluation context defaults to `NumericEvalContext.fromSQLConf(SQLConf.get)`: ANSI's failOnError"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L470-L471",
+          "note": "IntegerType with failOnError: `MathUtils.addExact`, which raises on overflow"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719",
+          "note": "`CumeDist` extends `RowNumberLike`: `rowNumber` / `n`, both INT, the value a DOUBLE"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L871",
+          "note": "`NTile` extends `RowNumberLike` and `SizeBasedWindowFunction`: `rowNumber + one` beside its `bucket`"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1073-L1083",
+          "note": "`DenseRank` keeps only `rank`, updated to `rank + one` at a new peer group"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123",
+          "note": "`PercentRank` extends `RankLike`: `rank` and the `rowNumber` counter, and `n`, the value a DOUBLE"
+        }
+      ],
+      "notes": "Read at tag v4.3.0 (commit 98bc0212). The window function's update expressions are built when the query is analysed, under the session's `spark.sql.ansi.enabled`, which sverify's SPARK_CONF sets."
     }
   ]
 }

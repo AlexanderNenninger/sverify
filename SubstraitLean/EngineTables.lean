@@ -41,8 +41,10 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
-    -- A plan on branch (i) runs natively under its own profile (`Engine.polars_contract_runs`).
-    recheckRoute := true,
+    -- False until the route reads the checker's `Request.exactRoute` (#3811 step 3, ruling 478
+    -- G5); a plan on that route then runs natively under its own profile
+    -- (`ContractCheck.verified_polars_runs_exact`).
+    recheckRoute := false,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).

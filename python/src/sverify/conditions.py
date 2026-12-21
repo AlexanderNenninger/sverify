@@ -10,15 +10,15 @@ layers are in `docs/layers.md`.
 
 from __future__ import annotations
 
-import functools
-import inspect
 import json
 import math
 import re
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import ibis
@@ -183,6 +183,12 @@ class Unique(TableCondition):
         return Discharged(t, self._label, ON_DATA)
 
 
+def ensures_keys(ensures: Sequence[object], names: Sequence[str]) -> list[list[int]]:
+    """The output positions of each key postcondition (`unique`), in order:
+    what the checker proves of them, for `verify` and an import alike."""
+    return [_positions(c.cols, names) for c in ensures if isinstance(c, Unique)]
+
+
 def unique(*cols: str) -> Unique:
     """A key: at most one row per combination of `cols`.
 
@@ -313,19 +319,41 @@ _COMPARISON = re.compile(
 )
 
 
-def _meets(measure: float | None, comparison: str) -> bool:
+def _decimal(text: str) -> Decimal:
+    """`text`, a number `_COMPARISON` matched, as the decimal it writes."""
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
+def _double(text: str) -> float:
+    """`text`, a number `_COMPARISON` matched, as the double it rounds to."""
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
+def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
     """Whether `measure` meets `comparison` ("< 10", "between 0 and 5", "!= 0"),
-    as SQL compares: a NULL measure meets none."""
+    as SQL compares: a NULL measure meets none. The comparison's numbers are
+    doubles, or with `exact` the decimals as written."""
     m = _COMPARISON.fullmatch(comparison)
     if m is None:
         raise ValueError(
             f"threshold: cannot read the comparison {comparison!r}; write an operator and a "
             "number (`< 10`, `>= 0.95`) or `[not] between a and b`"
         )
+    num: Callable[[str], Any] = _decimal if exact else _double
+    # Read the operands first: a NULL measure meets none, but a comparison
+    # that cannot be read is refused all the same (#4502 Z81).
+    k, lo, hi = (num(m[g] or "0") for g in ("k", "lo", "hi"))  # an absent group reads unused
     if measure is None:
         return False
+    if exact:
+        measure = Decimal(measure)  # type: ignore[assignment]
     if m["op"]:
-        k = float(m["k"])
         return {
             "==": measure == k,
             "=": measure == k,
@@ -336,7 +364,7 @@ def _meets(measure: float | None, comparison: str) -> bool:
             ">": measure > k,
             ">=": measure >= k,
         }[m["op"]]
-    inside = float(m["lo"]) <= measure <= float(m["hi"])
+    inside = lo <= measure <= hi
     return inside != bool(m["neg"])
 
 
@@ -391,7 +419,14 @@ def threshold(
     if not passes and not fails:
         raise ValueError("threshold: give the comparisons the check passes or fails on")
     for where, measure in (("when every row meets it", none_failing), ("on an empty table", empty)):
-        ok = all(_meets(measure, c) for c in passes) and not any(_meets(measure, c) for c in fails)
+        # The tool may compare its numbers as doubles or as written: both
+        # readings agree, or a rounded literal (`<= -1e-400`) could pass a
+        # check the measure fails (#4475 X34).
+        ok = all(
+            all(_meets(measure, c, exact) for c in passes)
+            and not any(_meets(measure, c, exact) for c in fails)
+            for exact in (False, True)
+        )
         if not ok:
             raise ValueError(
                 f"threshold: the check fails {where} (its measure is "
@@ -588,16 +623,19 @@ class ArrivesWithin(TableCondition):
 
 
 def arrives_within(col: str, within: Duration) -> ArrivesWithin:
-    """A bound on lateness: every row a batch inserts or deletes has `col` at
-    most this far behind the largest `col` seen before the batch.
+    """A bound on lateness: every row a batch inserts has `col` at most this
+    far behind the largest `col` seen before the batch.
 
     Only for `requires` on a source. The first refresh checks that `col` has
     no NULLs, and every later batch is checked against the watermark, the
-    largest `col` seen minus the lateness: a row before it, or a NULL, breaks
-    the precondition and the batch is rejected (`PreconditionError`), so
-    nothing is applied. An incremental node that aggregates by a time bucket
-    of `col` (`ts.truncate("h")`, `ts.bucket(...)`) then drops the buckets
-    that end at or before the watermark from its state, since no admissible
+    largest `col` seen minus the lateness. An inserted row before it, or a
+    NULL, breaks the precondition and the batch is rejected
+    (`PreconditionError`), so nothing is applied. A deleted row before it is
+    an expiry, the source's own retention, where it lies in a final bucket of
+    every view that drops buckets of `col`; one in a bucket still open rejects
+    the batch. An incremental node that aggregates by a time bucket of `col`
+    (`ts.truncate("h")`, `ts.bucket(...)`) then drops the buckets that end at
+    or before the watermark from its state, since no admissible
     batch changes them (`Retention.final_unchanged` in
     `analysis/Sverify/Analysis/Retention.lean`), and keeps at most
     `⌈lateness / width⌉ + 1` buckets (`Retention.open_buckets_le`).
@@ -963,6 +1001,21 @@ class Approx(_observation.Tolerant):
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         return _relax(resolve(self.cond, table), self.slack)
 
+    def moves(self, schema: Any) -> bool:
+        """Whether the tolerance moves a bound of the condition over a table of
+        `schema`. A zero tolerance, or one below the doubles' spacing at each
+        number, leaves an exact comparison, which the routes treat as one
+        (#4475 X12); so does a condition it cannot read."""
+        try:
+            table = ibis.table(schema, name="t")
+            exact = _relax(resolve(self.cond, table), lambda k: 0.0)
+            return not self(table).equals(exact)
+        # Resolving fails on a column the schema lacks or a type Ibis refuses
+        # (an `IbisError`, `KeyError` or `TypeError`, by Ibis's version); exact is
+        # the stricter request, so that costs a proof at most, never gains one.
+        except Exception:  # noqa: BLE001 - not read: held as exact
+            return False
+
     def slack(self, k: float) -> float:
         """How far a comparison with `k` moves: the largest of `abs`,
         `rel · max(1, |k|)` and `ulps` units in the last place of `k`."""
@@ -974,6 +1027,11 @@ class Approx(_observation.Tolerant):
         if self.ulps is not None:
             out = max(out, self.ulps * math.ulp(k))
         return out
+
+
+def _integers(x: Any, k: Any) -> bool:
+    """Whether `x`, a column's expression, is an integer and `k` an `int`."""
+    return x.dtype.is_integer() and isinstance(k, int) and not isinstance(k, bool)
 
 
 def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.BooleanValue:
@@ -997,6 +1055,11 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
         if isinstance(node, ops.Between):
             lo, hi = number(node.lower_bound), number(node.upper_bound)
             if lo is not None and hi is not None:
+                if _integers(node.arg, lo) and _integers(node.arg, hi):
+                    return node.arg.to_expr().between(
+                        math.ceil(Fraction(lo) - Fraction(slack(lo))),
+                        math.floor(Fraction(hi) + Fraction(slack(hi))),
+                    )
                 return node.arg.to_expr().between(lo - slack(lo), hi + slack(hi))
         up = (ops.Less, ops.LessEqual)
         down = (ops.Greater, ops.GreaterEqual)
@@ -1007,11 +1070,20 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
             if k is not None:
                 e = x.to_expr()
                 d = slack(k)
-                if isinstance(node, ops.Equals):
-                    return e.between(k - d, k + d)
                 # `k <= x` bounds `x` from below, as `x >= k` does.
                 bound_above = isinstance(node, up) != flipped
                 strict = isinstance(node, (ops.Less, ops.Greater))
+                if _integers(x, k):
+                    # Exact integer bounds: `k ± d` in doubles rounds a `k`
+                    # past 2⁵³, and moves even a zero tolerance (#4475 X13).
+                    lo, hi = Fraction(k) - Fraction(d), Fraction(k) + Fraction(d)
+                    if isinstance(node, ops.Equals):
+                        return e.between(math.ceil(lo), math.floor(hi))
+                    if bound_above:
+                        return e <= (math.ceil(hi) - 1 if strict else math.floor(hi))
+                    return e >= (math.floor(lo) + 1 if strict else math.ceil(lo))
+                if isinstance(node, ops.Equals):
+                    return e.between(k - d, k + d)
                 if bound_above:
                     return e < k + d if strict else e <= k + d
                 return e > k - d if strict else e >= k - d
@@ -1114,9 +1186,10 @@ _DATA_ONLY = frozenset(
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class Postcondition:
-    """One postcondition in a `Report`, and what became of its proof."""
+    """One postcondition in a `Report`, and what became of its proof.
+    Frozen: a transform's cached report serves every call (#4502 Z2)."""
 
     label: str
     """The condition as written, e.g. "(_.amount >= 0)" or "unique(id)"."""
@@ -1194,7 +1267,8 @@ class Postcondition:
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
     neighbours, and the proof covers one". The verdict covers every result the
-    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    portable semantics allows (`verdict_proved_sound`), and this proof covers the
+    orders only, so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
@@ -1207,6 +1281,10 @@ class Postcondition:
     """With `_profile_open`, why in words: the options the profile pins to a
     value other than the portable profile's, which the proof does not cover yet, and
     those it leaves open (#3175)."""
+    _raises: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    """Unproved because evaluating the condition itself may raise on a row the
+    preconditions allow, as "overflow in `(x + 1)`" (#4469): a proved
+    postcondition is TRUE and raises on no row."""
     ties: bool = False
     """Unproved only because rows may tie: the checker proves it where every
     window orders its rows totally (`Report.ties` names where they
@@ -1231,6 +1309,8 @@ class Postcondition:
         * `"always_false"`: it is FALSE on every row.
         * `"may_be_false"`: it may be FALSE on some rows (and maybe NULL).
         * `"may_be_null"`: it may be NULL on some rows, and is never FALSE.
+        * `"may_raise"`: evaluating it may raise on a row the preconditions
+          allow (an overflow, a division by zero), so it is no value there.
         * `"not_proved_kind"`: a condition sverify checks on data only
           (`references`, `rows_per`, `arrives_within`).
         * `"profile_open"`: it holds under the portable semantics, and the
@@ -1242,6 +1322,8 @@ class Postcondition:
         """
         if self.proved:
             return "lenses" if self.ignores else None
+        if self._raises:
+            return "may_raise"
         if self._open_measure is not None:
             return "open_measure"
         if self._profile_open:
@@ -1273,6 +1355,12 @@ class Postcondition:
         """Why it is not proved, in words: what the checker found the condition may
         be on a row that meets the preconditions, and, where it may be NULL,
         how to rule that out."""
+        if self._raises:
+            return (
+                f"evaluating it may raise on a row the preconditions allow: "
+                f"{'; '.join(self._raises)}. A bound on the columns it reads, or the "
+                "same statement without that operation, proves it"
+            )
         if self._open_measure is not None:
             return self._open_measure
         # Before `detail`: the reference proves it, so what the analysis found
@@ -1364,7 +1452,8 @@ class PreconditionError(SverifyError):
             the error is about several, an assumed `SUM` among them).
         condition: The condition as stated in `requires` (an Ibis deferred,
             a SQL string, a `unique` key, ...) or as inferred, an `Inferred`
-            whose text is its SQL; None as for `source`.
+            whose text is its SQL; None as for `source`, and where the
+            condition's check raised, which breaks no condition.
         rows: Up to `ROWS_SHOWN` (10) of the rows that break it, as an Arrow
             table with the input's columns; None where the condition is on
             the table as a whole (`max_rows`, `rows_per`) or the rows could
@@ -1398,6 +1487,10 @@ class PlannedCondition:
     """The condition's label, as the export wrote it."""
     plan: str
     """The plan, as protobuf JSON in Lean's form."""
+    _index: int | None = field(default=None, compare=False, repr=False)
+    """Its position among the `requires` plans of the request
+    `Report.from_substrait` checked, by which a run checks it (ruling 482,
+    amendment K, M1)."""
 
 
 #: What a declared text column holds (`Inferred.fact`).
@@ -1482,8 +1575,10 @@ class _Same:
 
 def condition_key(cond: Condition) -> Hashable:
     """What a condition states, to match conditions and key memos by: its
-    text where the text is the condition (SQL, an inferred bound, a table
-    condition, a plan), an Ibis expression or deferred by its structure, and
+    text where the text is the condition (SQL, an inferred bound, a plan), a
+    table condition by its fields (`unique("a, b")` of one column is not
+    `unique("a", "b")`, though both are labelled `unique(a, b)`), an Ibis
+    expression or deferred by its structure, and
     any other condition by its identity. Never by `label` alone: every lambda
     is labelled `<lambda>`, and the closures of one factory share a name
     (#3087)."""
@@ -1492,15 +1587,17 @@ def condition_key(cond: Condition) -> Hashable:
     if isinstance(cond, PlannedCondition):
         return ("plan", cond.plan)
     if isinstance(cond, TableCondition | Lenses):
-        return ("table", type(cond).__name__, label(cond))
+        return ("table", repr(cond))
     if isinstance(cond, Approx):
         return ("approx", condition_key(cond.cond), cond.rel, cond.abs, cond.ulps)
     try:
-        if isinstance(cond, Deferred):
+        if isinstance(cond, Frozen):  # what the function stated when it was read
+            key: Hashable = ("frozen", cond.expr.op())
+        elif isinstance(cond, Deferred):
             # A resolver's literals compare by Python's equality, where 2**53
             # equals 2.0**53 and True equals 1; its text keeps their types, which
             # change what the condition states (`x > 2**53` on an integer `x`).
-            key: Hashable = ("deferred", cond._resolver, repr(cond))
+            key = ("deferred", cond._resolver, repr(cond))
         elif isinstance(cond, ir.Expr):
             key = ("expr", cond.op())
         else:
@@ -1578,11 +1675,12 @@ def show_duration(d: timedelta) -> str:
 
 @dataclass(frozen=True, eq=False)
 class Frozen:
-    """A function condition as `verify` read it (#4325): its value over the
-    input schema the plan was verified for. A later check of a report states
-    the condition that was proved, whatever the function would read by then
-    (state it captured, a module it reads), and names columns, never
-    positions. Its label is the function's."""
+    """A function or positional condition as `verify` read it (#4325,
+    #4641): its value over the table's full declared schema. A later check of
+    a report states the condition that was proved, whatever the function
+    would read by then (state it captured, a module it reads), and names
+    columns, never positions, so no pruning moves what it reads. Its label is
+    the condition's."""
 
     fn: Callable[[ir.Table], Any]
     """The function as `requires` gave it."""
@@ -1600,20 +1698,55 @@ class Frozen:
 
 def freeze(cond: Condition, schema: ibis.Schema | None, name: str) -> Condition:
     """`cond` as a `Frozen` over a table `name` of `schema` where it is a
-    function (or a method, or a `functools.partial`), so a later check reads
-    what `verify` proved; any other condition as it is. A function that
-    raises over the schema stays as it is: verify reports it."""
-    plain = inspect.isfunction(cond) or inspect.ismethod(cond)
-    if schema is None or not (plain or isinstance(cond, functools.partial)):
+    function of the user's (`_reads_state`) or reads a column by its position
+    (`_by_position`), and an `sv.approx` of one with the function frozen, so
+    a later check reads what `verify` proved; any other condition as it is.
+    `schema` is the table's full declared one: bound before pruning, `_[2]`
+    names the column it means (#4641, F1). A function that raises over the
+    schema stays as it is: verify reports it."""
+    if isinstance(cond, Approx):
+        inner = freeze(cond.cond, schema, name)
+        return cond if inner is cond.cond else replace(cond, cond=inner)
+    if schema is None or not (_reads_state(cond) or _by_position(cond, schema)):
         return cond
     rel = ibis.table(schema, name=name)
     try:
-        expr = cond(rel)  # pyrefly: ignore[not-callable]
+        expr = resolve(cond, rel)
     except Exception:  # noqa: BLE001 - verify reports the condition's own error
         return cond
     if not isinstance(expr, ir.BooleanValue):
         return cond
     return Frozen(cond, expr, rel.op())  # pyrefly: ignore[bad-argument-type]
+
+
+def _by_position(cond: Any, schema: ibis.Schema) -> bool:
+    """Whether the deferred `cond` reads a column by its position (`_[2]`):
+    over `schema` with its columns rotated by one it reads other columns, or
+    none. A rotation moves every position, so no positional condition reads
+    the same columns over both; a named one does."""
+    if not isinstance(cond, Deferred) or len(schema) < 2:
+        return False
+
+    def fields(names: Sequence[str]) -> list[str] | None:
+        try:
+            rel = ibis.table(ibis.schema({n: schema[n] for n in names}), name="t")
+            expr = resolve(cond, rel)
+        except Exception:  # noqa: BLE001 - verify reports the condition's own error
+            return None
+        return [f.name for f in expr.op().find(ops.Field) if isinstance(f, ops.Field)]
+
+    names = list(schema)
+    return fields(names) != fields(names[1:] + names[:1])
+
+
+def _reads_state(cond: Any) -> bool:
+    """Whether `cond` is a function of the user's, which may read state that
+    changes: a function, a method, a `functools.partial` or an object of the
+    user's own class with `__call__`. A deferred, an Ibis value, a class and
+    sverify's own conditions state the same condition every time."""
+    if isinstance(cond, type | Deferred | ir.Expr):
+        return False
+    return callable(cond) and not type(cond).__module__.startswith("sverify.")
 
 
 def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:

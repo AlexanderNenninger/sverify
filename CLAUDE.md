@@ -308,7 +308,8 @@ Task recipes live in `.claude/skills/` and load when needed: `add-function`
 functions"), `engine-fact` (formerly "Engine facts"), `upstream-bug`,
 `upstream-report`, `prove-lean`, `chaos-run`, `query-semantics`,
 `release-sverify`, `create-pull-request` (branch, checks, `Fixes #N`, the
-review), `mergeq` (the labels, admission, refusals and batches) and
+review), `mergeq` (the labels, admission, refusals and batches),
+`measure-quality` (the dated quality snapshot and its trend) and
 `write-docs` (any change to a README, `docs/`, the tour's markdown cells or
 a docstring).
 
