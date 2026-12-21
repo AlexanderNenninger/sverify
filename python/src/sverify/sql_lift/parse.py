@@ -165,6 +165,14 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         tree = tree.this
     token = PARSE_SCHEMAS.set(schemas)
     try:
+        # Refused before any rewrite, the dialect's too, can drop it (#4351,
+        # L31, L32: a decorrelated subquery lost its USING SAMPLE).
+        if any(n.args.get("sample") for n in tree.walk()):
+            raise SqlUnsupported(
+                "SAMPLE is not supported yet",
+                hint="sample the input before sverify reads it, or write the step in Ibis",
+                construct="SAMPLE",
+            )
         # The dialect's rewrites first: they settle what a node means (Spark's
         # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
         for rewrite in s.rewrites:
@@ -178,11 +186,13 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
                 present = {type(n) for n in tree.walk()}
     finally:
         PARSE_SCHEMAS.reset(token)
-    if any(t.name.lower() == CONTEXT for t in tree.find_all(sge.Table)):
+    # A CTE of the name would capture the context's read (#4351, L2).
+    names = [t.name for t in tree.find_all(sge.Table)] + [c.alias for c in tree.find_all(sge.CTE)]
+    if any(n.lower() == CONTEXT for n in names):
         raise SqlUnsupported(
             f"{CONTEXT} is the name of the input sverify supplies for CURRENT_TIMESTAMP "
             "and CURRENT_DATE",
-            hint="give the table another name",
+            hint="give the table or CTE another name",
             construct="TABLE",
             sql=CONTEXT,
         )
@@ -942,7 +952,12 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
       `a JOIN b USING (k)`, `JOIN c USING (x)` could join on `a.x` or
       `b.x`. DuckDB and Spark refuse it, and `qualify` picks one. A source
       whose columns aren't known here (a function, a set operation) leaves
-      its SELECT's keys unchecked."""
+      its SELECT's keys unchecked.
+    - A USING, NATURAL, RIGHT or FULL join after a comma (#4351, L4 and
+      L5). The engines join it to the sources after the comma alone
+      (`a, (b RIGHT JOIN c …)`), and the lift and `qualify` to all before it.
+      An inner, LEFT, SEMI or ANTI join with ON gives the same rows either
+      way."""
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(sge.CTE)}
 
     def source(node: Any, seen: frozenset[str]) -> list[str] | None:
@@ -989,17 +1004,13 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
         if cols is None:
             return None
         out = [(c, first.this.alias_or_name) for c in cols]
-        group = 0  # `a, b JOIN c USING (k)` joins c to b alone
         for j in select.args.get("joins") or []:
             right = source(j.this, seen)
             if right is None:
                 return None
             using = j.args.get("using")
             natural = (j.method or "").upper() == "NATURAL"
-            comma = not (using or natural or j.args.get("on") or j.method or j.side or j.kind)
-            if comma:
-                group = len(out)
-            left = out[group:]
+            left = out
             low = [n.lower() for n, _ in left]
             keys = (
                 [c.name for c in using]
@@ -1029,6 +1040,23 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
 
     for node in tree.find_all(sge.Select):
         joins = node.args.get("joins") or []
+        comma = False
+        for j in joins:
+            if comma and (
+                j.args.get("using")
+                or (j.method or "").upper() == "NATURAL"
+                or (j.side or "").upper() in ("RIGHT", "FULL")
+            ):
+                raise SqlUnsupported(
+                    f"{_shown(j)} after a comma join is not supported yet",
+                    hint="write the comma join as CROSS JOIN and put the later join in "
+                    "parentheses, or write it with ON",
+                    construct="JOIN",
+                    sql=_shown(j),
+                )
+            comma = comma or not (
+                j.args.get("using") or j.args.get("on") or j.method or j.side or j.kind
+            )
         if not any(j.args.get("using") or (j.method or "").upper() == "NATURAL" for j in joins):
             continue
         for e in node.expressions:
