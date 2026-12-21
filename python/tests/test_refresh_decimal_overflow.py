@@ -186,12 +186,15 @@ def test_a_build_checks_a_decided_decimal_sum_on_the_whole_input(engine, monkeyp
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-def test_a_build_past_38_digits_stops_at_its_whole_input_check(engine):
-    """Note after amendment D (b): at a 38-digit state over a 38-digit
-    column, two rows of 5 * 10^37 leave 38 digits at a first build. The
-    whole-input check's own SUM is past 38 digits there, so each engine
-    stops with its own error before the check can hold, as on main
-    (duckdb-decimal-arith, polars-decimal-arith, spark-decimal-arith)."""
+def test_a_build_past_38_digits_ends_as_on_main(engine):
+    """Note after amendment D (b), a pin of main's ending: at a 38-digit
+    state over a 38-digit column, two rows of 5 * 10^37 leave 38 digits at a
+    first build. The whole-input check's own SUM is past 38 digits there, so
+    each engine stops with its own error before the check can hold, as main
+    does (duckdb-decimal-arith, polars-decimal-arith, spark-decimal-arith).
+    How a 38-digit sum's overflow is decided is #4745's subject. That a
+    build holds where an assumed check reports a breach, test_refresh_overflow
+    shows with a double's overflow, which data reaches."""
     node = dec_sums(from_frame(lambda: _decs([HALF, HALF]), name="samples"))
     with pytest.raises(Exception) as raised:
         node.refresh(engine=engine)
