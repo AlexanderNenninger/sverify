@@ -26,8 +26,8 @@ from typing import Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, free_name, part_glob
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -200,7 +200,7 @@ class SparkBackend(Backend):
         from pyspark.sql import functions as F
 
         # `sequence(1, w)` has w copies for w >= 1.
-        tag = free_name("__copy", {*names, WEIGHT})
+        tag = fresh("__copy", [*names, WEIGHT])
         copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias(tag)
         return frame.select(*names, copies).drop(tag)
 

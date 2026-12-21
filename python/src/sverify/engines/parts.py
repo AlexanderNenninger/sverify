@@ -5,8 +5,8 @@ the 1.x promise, like `sverify.profiles` (`docs/stability.md`).
 An engine subclasses `Backend` with its frames and `PartsStore` with its
 runtime, mixing in `PartsRows` for row matches on its frames; `PartsState`
 is the state it holds, made of `Part`s, and `Lazy` a frame not computed yet,
-as a merge plan's input; `free_name` names a helper column apart from the
-user's, and `part_glob` matches a part's files. `sverify._parts` has the design.
+as a merge plan's input; `part_glob` matches a part's files. A helper
+column's name apart from the user's is `sverify.profiles.fresh`. `sverify._parts` has the design.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from sverify._parts import (
     PartsStore,
     part_glob,
 )
-from sverify._user_text import free_name
 
 __all__ = [
     "Backend",
@@ -29,6 +28,5 @@ __all__ = [
     "PartsRows",
     "PartsState",
     "PartsStore",
-    "free_name",
     "part_glob",
 ]

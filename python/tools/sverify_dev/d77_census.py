@@ -4,7 +4,11 @@ branch (ii) (the earlier statement), and why plans stay on (ii) (the report's
 `d77_branch`, which the checker writes only where the request asks for it).
 `kept_out_by_table_free_check` counts, per engine, the plans the table-free
 `Rel.anyValueFree` keeps without a no-list basis that the table-dependent
-`Rel.anyValueIn` would give one (ruling 364).
+`Rel.anyValueIn` would give one (ruling 364). `native` counts, per engine, the plans
+on the exact route (`Request.exactRoute`, #3811, ruling 478): the plans it would cover, the
+postcondition columns it would carry, and why plans miss it, each reason also counted where
+it alone holds a plan out. Only Polars's run has a theorem (`polars_runs_exact_allowed`);
+for DuckDB and Spark the counts say what the route would cover, and no route reads them.
 
     python -m sverify_dev.d77_census          # the counts, as JSON
 """
@@ -67,9 +71,24 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
     entries_alone = Counter()
     #: Per engine, the plans ruling 364's table-free check keeps out.
     table_free = Counter()
+    #: Per engine, the native run's plans, columns and lost reasons (ruling 478 E2).
+    native: defaultdict[str, Counter] = defaultdict(Counter)
+    lost: defaultdict[str, Counter] = defaultdict(Counter)
+    lost_alone: defaultdict[str, Counter] = defaultdict(Counter)
     for got in plans:
         for e, b in got.items():
             taken[e][b["branch"]] += 1
+            why, cols = b["native_lost"], b["native_run"]
+            native[e]["plans"] += not why
+            native[e]["exact_route"] += b["exact_route"]
+            native[e]["double_agg"] += b["double_agg"]
+            native[e]["double_avg"] += "double avg" in why
+            native[e]["columns"] += len(cols)
+            native[e]["columns_carried"] += sum(cols)
+            for r in why:
+                lost[e][r] += 1
+            if len(why) == 1:
+                lost_alone[e][why[0]] += 1
             for r in b["reasons"]:
                 reasons[e][r.split(":")[0]] += 1
             # The table-free reason names options "no basis" names too: it holds no plan
@@ -92,6 +111,14 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
         "held_alone_by_option": {e: dict(c.most_common()) for e, c in alone.items()},
         "held_by_entries_alone": dict(entries_alone),
         "kept_out_by_table_free_check": {e: table_free[e] for e in taken},
+        "native": {
+            e: {
+                **dict(native[e]),
+                "lost": dict(lost[e].most_common()),
+                "lost_alone": dict(lost_alone[e].most_common()),
+            }
+            for e in taken
+        },
     }
 
 

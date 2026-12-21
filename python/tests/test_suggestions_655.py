@@ -34,6 +34,24 @@ def test_a_postcondition_failing_only_on_null_needs_not_null() -> None:
     assert assumed.verdict == sv.Verdict.PROVED and "_.s.notnull()" in assumed.requires["t"]
 
 
+def test_a_tie_key_on_a_column_named_with_a_comma() -> None:
+    """#4352, M45: the key is one column, `g, h`, not two."""
+    t = ibis.table({"g, h": "int64", "v": "int64"}, name="t")
+    report = sv.verify(t.select(r=ibis.row_number().over(order_by=t["g, h"]), v=t.v))
+    assert report.ties == {"t": ["unique(g, h)"]}
+
+
+def test_a_tie_key_through_a_projection_names_only_the_order_columns() -> None:
+    """#4352, M50: `p.k` comes from `t.k`; the projection's other columns are
+    no part of the key."""
+    t = ibis.table({"k": "int64", "v": "int64", "w": "int64"}, name="t")
+    p = t.select(k=t.k, v=t.v + t.w)
+    report = sv.verify(
+        p.select(r=ibis.row_number().over(order_by=p.k), v=p.v), on_inferred="ignore"
+    )
+    assert report.ties == {"t": ["unique(k)"]}
+
+
 def test_a_postcondition_that_may_be_false_gets_no_null_advice() -> None:
     report = sv.verify(T.select("k", n=T.s.length()), ensures=[_.n >= 1])
     assert _needed(report) == {}

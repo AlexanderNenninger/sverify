@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, free_name, part_glob
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import reaches, read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
@@ -188,7 +188,7 @@ class PolarsBackend(Backend):
     def copies(self, frame: pl.LazyFrame, names: Sequence[str]) -> pl.LazyFrame:
         import polars as pl
 
-        tag = free_name("__copy", {*names, WEIGHT})
+        tag = fresh("__copy", [*names, WEIGHT])
         return (
             frame.with_columns(pl.int_ranges(0, pl.col(WEIGHT)).alias(tag))
             .explode(tag)
@@ -209,7 +209,10 @@ class PolarsBackend(Backend):
         names = keys.collect_schema().names()
         types = [schema.field(c).type for c in columns]
         taken = set(schema.names)
-        lk = [free_name(f"__k{i}", taken) for i in range(len(columns))]
+        lk: list[str] = []
+        for i in range(len(columns)):
+            lk.append(fresh(f"__k{i}", taken))
+            taken.add(lk[-1])
         marked = left.with_columns(
             [_key(pl.col(c), t).alias(k) for c, t, k in zip(columns, types, lk, strict=True)]
         )
@@ -238,7 +241,7 @@ class PolarsBackend(Backend):
 
         # Polars groups NULLs together and every NaN as one; `_key` makes `-0.0` `0.0`.
         keys = [_key(pl.col(c), schema.field(c).type) for c in cols]
-        count = free_name("__n", set(cols))
+        count = fresh("__n", cols)
         with self.sized():
             n = (
                 frame.group_by(keys)

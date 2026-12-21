@@ -57,6 +57,11 @@ class Scripted(Sink):
         return None
 
 
+@sv.transform()
+def ids(paid):
+    return paid.select("id")
+
+
 def append(uri: str, ids: list[int]) -> None:
     write_deltalake(
         uri, pa.table({"id": ids, "amount": [5] * len(ids)}, schema=SCHEMA), mode="append"
@@ -151,3 +156,37 @@ def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
     assert decide(node, sink) == "replace"
     sink.record = replace(first, sources={"a": 2, "b": 2}, epoch=4)
     assert decide(node, sink) == "skip"
+
+
+def test_a_writer_behind_the_record_gives_no_rows_downstream(tmp_path):
+    """A record ahead of the writer: it skips, and the sink holds another
+    writer's rows, which a sink without a reader cannot give. The writer's own
+    rows are older ones, so a node reading this one raises instead of reading
+    them; once the writer reaches that state, it reads them (#4322)."""
+    src, node, sink, c1 = setup(tmp_path)
+    after = ids(node)
+    after.refresh()
+    sink.record = at(c1, 3)
+    with pytest.raises(RuntimeError, match="another writer is ahead of this process"):
+        after.refresh()
+    append(src, [4])
+    sink.record = at(c1, 3)
+    after.refresh()
+    assert sorted(after.to_arrow().column("id").to_pylist()) == [1, 2, 3, 4]
+
+
+def test_a_lost_acknowledgement_of_the_first_write(tmp_path):
+    """The first write lands and its acknowledgement is lost: the writer keeps
+    the change since that state, skips to it, and then writes its next change
+    on it rather than replacing the rows (#4322)."""
+    src = str(tmp_path / "orders")
+    DeltaTable.create(src, SCHEMA, configuration=CDF)
+    append(src, [1, 2])
+    sink = Scripted()
+    sink.raise_once = True
+    node = paid(DeltaSource(src)).write(sink)
+    with pytest.raises(OSError):
+        node.refresh()
+    assert sink.modes == ["replace"]
+    append(src, [3])
+    assert decide(node, sink) == "merge"
