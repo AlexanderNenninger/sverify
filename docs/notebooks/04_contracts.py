@@ -802,7 +802,9 @@ def _(mo):
     mo.md(r"""
     `Report.errors` lists the issues a proof has to rule out. `Report.verdict`
     is `proved` when every postcondition is proved and the report's
-    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. It is
+    `errors`, `needs`, `floats_unmet` and `assumed` are all empty. Under
+    `semantics="substrait"` the portable profile's proof must also carry
+    over. It is
     `proved_with_checks` when the proof also rests on the issues in
     `Report.assumed`, which a run checks on the data first.
 

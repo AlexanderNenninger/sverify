@@ -78,7 +78,7 @@ import re
 import sys
 import warnings
 import weakref
-from collections.abc import Callable, Collection, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -94,6 +94,7 @@ from sverify import _context, _engines, _hooks, _pipe, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
+from sverify._meta import fresh
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import SverifyWarning as _SverifyWarning
@@ -105,7 +106,6 @@ from sverify.conditions import (
     Inferred,
     TableCondition,
     TextFact,
-    _positions,
     condition_key,
     distinct_labels,
     expand_keys,
@@ -127,6 +127,7 @@ from sverify.conditions import References as _References
 from sverify.conditions import RowsPer as _RowsPer
 from sverify.conditions import Threshold as _Threshold
 from sverify.conditions import Unique as _Unique
+from sverify.conditions import ensures_keys as _ensures_keys
 from sverify.conditions import label as _label
 from sverify.conditions import unique as _unique
 from sverify.engine import (
@@ -143,6 +144,7 @@ from sverify.proposers import (
     INFER,
     SEARCH,
     Obligation,
+    _not_null_condition,
     _text_condition,
 )
 from sverify.report import (
@@ -450,8 +452,27 @@ def _implied_sql(raw: Sequence[dict], schemas: Mapping[str, Any]) -> dict[str, s
 
 
 def _squeeze(code: str) -> str:
-    """Ibis code without spaces or one pair of outer parentheses."""
-    code = "".join(code.split())
+    """Ibis code without the spaces between tokens or one pair of outer
+    parentheses. A string literal keeps its spaces: in a regular expression
+    they are characters."""
+    out: list[str] = []
+    quote = ""
+    escaped = False
+    for ch in code:
+        if quote:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+            out.append(ch)
+        elif not ch.isspace():
+            out.append(ch)
+    code = "".join(out)
     return code[1:-1] if code.startswith("(") and code.endswith(")") else code
 
 
@@ -1112,6 +1133,7 @@ def infer_bounds(
     if out._on_inferred == "error" and out.needs and out._stated_facts is not None:
         # No fact rests on a bound the caller did not state (ruling 184, F1).
         out.facts = dict(out._stated_facts)
+        out.ensures = [replace(c, nullable=_nullable(c.reads, out.facts)) for c in out.ensures]
         out.output = {
             c: t.copy(nullable=True) if c in out.facts and out.facts[c].nullable else t
             for c, t in out.output.items()
@@ -1162,6 +1184,14 @@ def _typed(dtypes: Mapping[str, Any], facts: Mapping[str, ColumnFacts]) -> dict[
     infers says nothing either way: Ibis types `lag()` of a non-NULL column
     as non-NULL (#4327)."""
     return {c: t.copy(nullable=c not in facts or facts[c].nullable) for c, t in dtypes.items()}
+
+
+def _nullable(reads: Sequence[str] | None, facts: Mapping[str, Any]) -> tuple[str, ...] | None:
+    """Of the columns `reads`, those `facts` say may be NULL; None where a
+    column has no fact (`Postcondition.nullable`)."""
+    if reads is None or any(c not in facts for c in reads):
+        return None
+    return tuple(c for c in reads if facts[c].nullable)
 
 
 def _needing(c: Postcondition, needs: Sequence[Needed]) -> Postcondition:
@@ -1218,9 +1248,7 @@ def _observed(report: Report, observed: Lenses, ensures: Sequence[Condition]) ->
                 c,
                 reads=None if r is None else tuple(r),
                 approx=isinstance(cond, _Approx),
-                nullable=None
-                if r is None or any(c not in report.facts for c in r)
-                else tuple(c for c in r if report.facts[c].nullable),
+                nullable=_nullable(r, report.facts),
                 ignores=ignores,
             )
         )
@@ -1398,7 +1426,8 @@ def _null_preconditions(
         for t, base in _input_columns(root, _reads(cond, report.output) or []):
             if inputs is not None and t not in inputs:
                 continue
-            new = getattr(ibis._, base).notnull()
+            new = _not_null_condition(base)
+            new.column = base
             if _label(new) in {_label(x) for x in [*requires.get(t, []), *found.get(t, [])]}:
                 continue
             found.setdefault(t, []).append(new)
@@ -1845,7 +1874,7 @@ def _prove_once(
         }
 
     keys = entries("keys")
-    ensures_keys = [_positions(c.cols, out_cols) for c in ensures if isinstance(c, _Unique)]
+    ensures_keys = _ensures_keys(ensures, out_cols)
     foreign_keys = entries("references")
     caps = {t: min(ns) for t, ns in entries("max_rows").items() if ns}
     per_key = {t: ps for t, ps in entries("rows_per").items() if ps}
@@ -2949,23 +2978,89 @@ class Fact:
 SCHEMA = "schema"
 
 
-# Metadata facts of tables read from a table format (`sverify.io`), keyed
-# by backend identity and table name. Tables without an entry only have
-# their preconditions checked on the data: an in-memory schema is not enforced.
-# Each entry keeps a weak reference to its backend: a backend that is gone
-# may leave its `id` to a new one, which must not inherit its facts.
-_facts: dict[tuple[int, str], tuple[weakref.ref[Any], list[Fact]]] = {}
-
-
 def register_facts(con: Connection, name: str, facts: Sequence[Fact] | None) -> None:
-    """Record (or with None, forget) what metadata says about table `name`."""
-    key = (id(con._source), name)
+    """Record (or with None, forget) what metadata says about table `name`.
+    Tables without facts only have their preconditions checked on the data:
+    an in-memory schema is not enforced. Replacing or dropping the table
+    forgets them."""
     if facts is None:
-        _facts.pop(key, None)
+        con._facts.pop(name, None)
     else:
-        for k in [k for k, (ref, _) in _facts.items() if ref() is None]:
-            del _facts[k]
-        _facts[key] = (weakref.ref(con._source), list(facts))
+        con._facts[name] = list(facts)
+
+
+def _refuse_replaced(table: ir.Table, param: str) -> None:
+    """Raise if the connection replaced `table` with one of another schema
+    since the Ibis table was taken: the proof would read the old schema's
+    types, a run the new table's rows (#4475)."""
+    op = table.op()
+    con = getattr(getattr(op, "source", None), "_sverify_connection", None)
+    name = getattr(op, "name", None)
+    if con is None or name is None or not con.has(name):
+        return
+    if ibis.Schema.from_pyarrow(con.schema(name)) != op.schema:  # type: ignore[attr-defined]
+        raise ValueError(
+            f"{param}: table {name!r} was replaced since this Ibis table was taken, with "
+            f"another schema; take it again with con.table({name!r})"
+        )
+
+
+#: The range every DATE and TIMESTAMP read has, by one name in every message.
+CALENDAR = "the portable profile's calendar, 0001–9999, the range every DATE and TIMESTAMP read has"
+
+
+def _calendar_typed(t: dt.DataType) -> bool:
+    """Whether the checker takes a value of type `t` to lie in the calendar
+    (`typeEnv`): a date, or a timestamp without a time zone. A timestamp with
+    one gets no range from its type."""
+    return t.is_date() or (isinstance(t, dt.Timestamp) and t.timezone is None)
+
+
+def _nested_calendar(t: dt.DataType) -> bool:
+    """Whether a list or struct type holds a date or a timestamp without a
+    time zone, at any depth."""
+    if isinstance(t, dt.Array):
+        kids: Iterable[dt.DataType] = [t.value_type]
+    elif isinstance(t, dt.Struct):
+        kids = t.fields.values()
+    else:
+        return False
+    return any(_calendar_typed(k) or _nested_calendar(k) for k in kids)
+
+
+def _passes_through(table: ir.Table, col: str) -> bool:
+    """Whether `col` of `table` is a column read as it is, through projections
+    and operations that only keep, drop or order rows; False where unsure."""
+    op = table.op()
+    while True:
+        if isinstance(op, (ops.UnboundTable, ops.DatabaseTable, ops.InMemoryTable)):
+            return True
+        if isinstance(op, (ops.Filter, ops.Sort, ops.Limit, ops.Distinct)):
+            op = op.parent
+        elif isinstance(op, ops.Project) and isinstance(v := op.values.get(col), ops.Field):
+            col, op = v.name, v.rel
+        else:
+            return False
+
+
+def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
+    """That each date and timestamp column of `schema` (one without a time
+    zone, which the checker gives no range) lies in the portable
+    profile's calendar, 0001-01-01 to 9999-12-31 (D32), as SQL conditions by column.
+    The checker takes a column read to lie there by its type (`typeEnv`), a
+    composed input's placeholder too, while a computed one need not: so a
+    link asks its producer to prove it (#4475)."""
+    out = {}
+    for c, t in schema.items():
+        q = '"' + c.replace('"', '""') + '"'
+        if not _calendar_typed(t):
+            continue
+        if t.is_date():
+            lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
+        else:
+            lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
+        out[c] = f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}"
+    return out
 
 
 def table_facts(table: ir.Table) -> list[Fact] | None:
@@ -2973,10 +3068,8 @@ def table_facts(table: ir.Table) -> list[Fact] | None:
     op = table.op()
     if not isinstance(op, ops.DatabaseTable):
         return None
-    entry = _facts.get((id(op.source), op.name))
-    if entry is None or entry[0]() is not op.source:
-        return None
-    return entry[1]
+    con = getattr(op.source, "_sverify_connection", None)
+    return None if con is None else con._facts.get(op.name)
 
 
 _proved_from: dict[tuple, tuple[bool, ...]] = {}
@@ -3318,15 +3411,6 @@ def _merge(into: dict[str, list[Condition]], extra: Mapping[str, Sequence[Condit
                 have.append(c)
 
 
-def _fresh(name: str, taken: set[str]) -> str:
-    out, n = name, 1
-    while out in taken:
-        n += 1
-        out = f"{name}_{n}"
-    taken.add(out)
-    return out
-
-
 @dataclass
 class _Abstraction:
     """An expression with its contracted parts replaced by placeholder tables
@@ -3381,7 +3465,9 @@ def _abstract(
     for op in expr.op().find(lambda n: _lookup(n) is not None):
         prov = _lookup(op)
         if prov is not None and op not in placeholders and op is not expr.op():
-            placeholders[op] = (_fresh(prov.transform.name, taken), list(prov.guarantees))
+            name = fresh(prov.transform.name, taken)
+            taken.add(name)
+            placeholders[op] = (name, list(prov.guarantees))
     mapping: dict[Node, Node] = {
         op: ibis.table((schemas or {}).get(op) or _placeholder_schema(op), name=name).op()
         for op, (name, _) in placeholders.items()
@@ -3725,6 +3811,27 @@ class ContractedTransform:
             inner, known = _abstract(value), []
         have = {condition_key(k) for k in known}
         needed = [c for c in conds if condition_key(c) not in have]
+        # The placeholder's dates and timestamps are taken to lie in the
+        # calendar, which a computed column need not: the producer proves it.
+        calendar = _in_calendar(value.schema())
+        needed += [c for c in calendar.values() if condition_key(c) not in have]
+        if nested := [
+            c
+            for c, t in value.schema().items()
+            if _nested_calendar(t) and not _passes_through(inner.body, c)
+        ]:
+            # The checker grants a list's elements and a struct's fields the
+            # calendar too, and no condition states it of them yet (ruling 477).
+            report = self._verify(inner.body, inner.assumptions, [], f"link {param}")
+            producer = prov.transform.name if prov is not None else "its expression"
+            error = CompositionError(report, self.name, param, producer, [])
+            error.args = (
+                f"{self.name} reads {', '.join(nested)} of {param!r}, computed dates or "
+                "timestamps inside a list or a struct, and takes them to lie in "
+                f"{CALENDAR}; sverify cannot yet state that of nested values. Pass "
+                "the base column through, or make the producer's result a stored node",
+            )
+            raise error
         out = _Abstraction(
             value, {param: known + needed}, inner.external, inner.unproved_links, inner.policies
         )
@@ -3767,6 +3874,11 @@ class ContractedTransform:
         error = CompositionError(
             report, self.name, param, prov.transform.name, [_label(c) for c in known]
         )
+        if cols := [c for c, cond in calendar.items() if cond in unproved]:
+            error.args = (
+                f"{error}. For {', '.join(cols)}: that is {CALENDAR}, "
+                "which a computed one may leave",
+            )
         if self.on_unproved == "warn":
             warnings.warn(UnprovedWarning(_warning_text(error), report), stacklevel=4)
         elif self.on_unproved == "check" and self._check_on_data(
@@ -3865,8 +3977,11 @@ class ContractedTransform:
             and "counterexamples" not in self.signature.bind_partial(*args).arguments
         ):
             kwargs["counterexamples"], counterexamples = counterexamples, None
-        bound = self.signature.bind(*args, **kwargs)
+        given = self.signature.bind(*args, **kwargs).arguments
+        bound = self._bound(args, kwargs)
         for name, value in bound.arguments.items():
+            if name not in given and not isinstance(value, ir.Table):
+                continue  # a default that is no input: the function's own
             if isinstance(value, ir.Table):
                 value = value.schema()
             if isinstance(value, Mapping) and not isinstance(value, ibis.Schema):
@@ -3891,6 +4006,14 @@ class ContractedTransform:
             self.report = e.report
             return e.report
 
+    def _bound(self, args: Sequence[Any], kwargs: Mapping[str, Any]) -> inspect.BoundArguments:
+        """The call's arguments by parameter, a defaulted one among them: an
+        input the function takes by default is an input like the others, its
+        `requires` checked (#4475)."""
+        bound = self.signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        return bound
+
     def _build(
         self,
         args: Sequence[Any],
@@ -3903,7 +4026,7 @@ class ContractedTransform:
         """The result and its proof. A `node` result (`nodes.derive`, on
         placeholder tables) has its runtime-checked postconditions checked
         at every refresh instead of now."""
-        inputs = self.signature.bind(*args, **kwargs).arguments
+        inputs = self._bound(args, kwargs).arguments
         found: list[Discharged] = []
         entry = None
         if (collected := COLLECTING.get()) is not None:
@@ -3942,6 +4065,7 @@ class ContractedTransform:
             conds = [freeze(c, value.schema(), read_as) for c in self.requires.get(param, ())]
             if outside:
                 # Data from outside: checked when bound to a backend.
+                _refuse_replaced(value, param)
                 _merge(base, {op.name: conds})  # type: ignore[attr-defined]
                 bound_inputs.setdefault(op.name, (param, value))  # type: ignore[attr-defined]
                 if self.check_requires and is_bound(value):
@@ -3958,7 +4082,8 @@ class ContractedTransform:
                 _merge({name: assumed}, {name: link.assumptions[param]})
             else:
                 prov = _lookup(op)
-                name = _fresh(prov.transform.name if prov else param, taken)
+                name = fresh(prov.transform.name if prov else param, taken)
+                taken.add(name)
                 placeholders[op] = (name, link.assumptions[param])
                 table_params[name] = param
                 if prov is None:

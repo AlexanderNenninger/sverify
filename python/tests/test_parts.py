@@ -122,6 +122,65 @@ def test_key_filters_run_on_the_parts_and_keep_their_state(store):
     assert bag(rest.to_arrow()) == bag(arrow.without_keys(expected, ["k", "x"], keys))
 
 
+def test_helper_columns_take_names_apart_from_the_users(store):
+    """#4321 (I22, J21, I45, J42): a user's columns named `__copy` and `__k0`
+    survive the copies of a weighted row and a filter by key."""
+    rows = pa.table(
+        {
+            "__copy": pa.array([7, 8], pa.int64()),
+            "__k0": pa.array([1, 2], pa.int64()),
+            WEIGHT: pa.array([2, 1], pa.int64()),
+        }
+    )
+    state = store.kept(rows)
+    state = Merger(sv.connect(None), rows.schema, store)(state, rows.slice(0, 1), keep=True)
+    # weights 4 and 1: the copies are computed, not the parts' own files
+    assert sorted(r["__copy"] for r in rows_of(store.expanded(state)).to_pylist()) == [
+        7,
+        7,
+        7,
+        7,
+        8,
+    ]
+    keys = pa.table({"k": pa.array([2], pa.int64())})
+    kept = store.with_keys(state, ["__k0"], keys)
+    assert kept.to_arrow().select(["__copy", "__k0"]).to_pylist() == [{"__copy": 8, "__k0": 2}]
+
+
+def test_a_helper_column_is_told_apart_from_a_user_column_in_another_case(store):
+    """#4321: a user's `__COPY` survives the helper `__copy`. On Spark this
+    rests on the store's session resolving columns case-sensitively."""
+    rows = pa.table({"__COPY": pa.array([7, 8], pa.int64()), WEIGHT: pa.array([3, 1], pa.int64())})
+    state = store.kept(rows)
+    expanded = rows_of(store.expanded(state))
+    assert expanded.column_names == ["__COPY"]
+    assert sorted(expanded["__COPY"].to_pylist()) == [7, 7, 7, 8]
+
+
+@pytest.mark.parametrize("key", ["count", "__n"])
+def test_a_key_named_like_the_count_column_counts_its_duplicates(store, key):
+    """#4321 (T10): Spark's `groupBy(...).count()` named its count `count`, so
+    a key column of that name was ambiguous; the count takes a name of its own."""
+    rows = pa.table({key: pa.array([1, 1, 2], pa.int64()), WEIGHT: pa.array([1, 1, 1], pa.int64())})
+    state = store.kept(rows)
+    assert store.duplicate_keys(state, [key]) == 1
+    assert store.duplicate_key_rows(state, [key], None, 5).column(key).to_pylist() == [1, 1]
+
+
+def test_a_state_location_named_with_glob_characters_keeps_its_rows(store, tmp_path, monkeypatch):
+    """#4321 (I23): the run directory's own `[`, `*` and `?` are not a
+    pattern; its parts are measured, merged and read with their rows."""
+    import sverify._parts as parts
+
+    run = tmp_path / "state[1]*?"
+    run.mkdir()
+    monkeypatch.setattr(parts, "_DIR", str(run))
+    state = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 1)]))
+    assert [p.rows for p in state.parts] == [2]
+    state = _merger(store)(state, weighted([(3, "c", 3.0, 2)]), keep=True)
+    assert sorted(r["k"] for r in rows_of(store.expanded(state)).to_pylist()) == [1, 2, 3, 3]
+
+
 def test_parts_are_added_up_when_the_change_matches_the_base_or_there_are_many(store):
     merge = _merger(store)
     base = store.kept(weighted([(i, "a", 1.5, 1) for i in range(4)]))

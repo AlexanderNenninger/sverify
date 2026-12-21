@@ -365,6 +365,20 @@ def installed_version(engine: str) -> str | None:
     return plugged._installed_version(engine)
 
 
+def run_version(engine: Any) -> str | None:
+    """The version of the engine a run on `engine` (a name or a caller's
+    session) reaches, read on the connection the run uses
+    (`Runtime.run_version`), for `choose` to check before the run; None
+    where the runtime reads none that way. Writing SQL reads none: it opens
+    no connection."""
+    from sverify import profiles as plugged
+
+    p = plugged.find(engine)
+    if p is None or p.runtime is None or p.runtime.run_version is None:
+        return None
+    return p.runtime.run_version(None if isinstance(engine, str) else engine)
+
+
 def session_version(engine: Any) -> str | None:
     """The engine version of a session of the caller's (a Spark session's
     `version`), None for an engine given by name: that one is installed

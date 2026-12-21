@@ -67,7 +67,8 @@ from importlib.metadata import (
     version,
 )
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn
 
 from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
@@ -283,17 +284,28 @@ class Runtime[S](ABC):
 
     The class says what the engine runs, each None where it does not:
 
-    - `run(con, plan_json, session, *, keep, finite, tie_free)` runs a plan in
-      Lean's written form over a `Connection`'s tables, with `session` the
-      object `session` recognised (None: the engine's own);
-      `sverify.engines.run` runs plans with it.
-    - `run_tables(plan_json, tables, *, guard_free=False, finite=True)` runs
-      one over Arrow tables by name. `guard_free=True` leaves out the per-row
-      checks a `guard_free` contract report discharged, keeping the assumed
-      issues' checks (`Profile.guard_free_theorem`). `finite` is a `Finite`:
-      True checks every overflow to ±∞, False none, and "aggregates" only a
-      `SUM`'s or `AVG`'s. For `sverify.partition.run_sharded` and guard-free
-      runs.
+    - `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs
+      a plan in Lean's written form over a `Connection`'s tables, with
+      `session` the object `session` recognised (None: the engine's own);
+      `sverify.engines.run` runs plans with it. Beside the three keywords it
+      always takes, the core passes these, each only where it applies, so a
+      runner declares the ones its engine meets (#4279):
+      - `rows`, `"sequence"` or `"multiset"`: to a runner whose rows are
+        Lean's order (`Dialect.rows` is `"sequence"`, and every runtime
+        without a dialect), where the caller says whether the result needs
+        the ordinal (`Report.run`, an incremental view);
+      - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
+        engine whose checker names a `"marks_theorem"` (ruling 223);
+      - `issue_free` and `credentials`: where the class attributes of those
+        names say.
+    - `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)`
+      runs one over Arrow tables by name. `guard_free=True` leaves out the
+      per-row checks a `guard_free` contract report discharged, keeping the
+      assumed issues' checks (`Profile.guard_free_theorem`). `finite` is a
+      `Finite`: True checks every overflow to ±∞, False none, and
+      "aggregates" only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a
+      guard-free run where the caller gives it. For
+      `sverify.partition.run_sharded` and guard-free runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
       (Polars's in-memory nodes of a streaming plan). Each table comes as
@@ -309,6 +321,10 @@ class Runtime[S](ABC):
     - `session(obj)`: whether `obj` is a session of the engine passed as
       `engine=` in place of its name (a Spark session).
     - `version()`: the engine version this process runs, where it can tell.
+    - `run_version(session)`: the engine version on the connection a run
+      uses, `session` or with None this package's own, for an engine whose
+      version only a connection tells. A verified run or refresh checks it
+      against the profile before anything runs (D70, #4276).
     - `read_settings(names, session)`: the values of the named settings in
       `session` (None: the session the next run uses); empty where it cannot
       tell yet. None: they are read where the engine runs.
@@ -319,7 +335,8 @@ class Runtime[S](ABC):
       to Ibis), raising `ValueError` with the exit. Called once for each base
       table of an expression that `to_substrait` compiles.
 
-    `local`: a `Connection` takes the engine as the one it runs plans on.
+    `local`: a `Connection` takes the engine as the one it runs plans on, so
+    it needs `run`.
     `modules`: the modules a run needs (`sverify.testing.installed_engines`).
     `credentials`: the secrets `run` takes, by keyword, each with the name
     the caller's configuration looks it up by (`sverify.io.Secret`, #775). A
@@ -341,7 +358,7 @@ class Runtime[S](ABC):
 
     local: ClassVar[bool] = False
     modules: ClassVar[tuple[str, ...]] = ()
-    credentials: ClassVar[Mapping[str, str]] = {}
+    credentials: ClassVar[Mapping[str, str]] = MappingProxyType({})
     run: ClassVar[Callable[..., Any] | None] = None
     issue_free: ClassVar[bool] = False
     """`run` takes the keyword `issue_free`: True where the report found no
@@ -350,6 +367,12 @@ class Runtime[S](ABC):
     take a form it writes only for such a plan: an as-of join with a
     tolerance as the engine's own join and a condition on the matched pair
     (ruling 424, amendment G)."""
+    run_version: ClassVar[Callable[[Any], str | None] | None] = None
+    """The engine's version on the connection a run uses: the caller's
+    session it is given, or with None this package's own, which it opens.
+    For an engine whose version only a connection tells (`version` is None
+    before): a verified run or refresh reads it before anything runs
+    (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     run_tables: ClassVar[Callable[..., Any] | None] = None
     fallbacks: ClassVar[Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None] = (
         None
@@ -389,8 +412,14 @@ class Runtime[S](ABC):
         """The Ibis backend a connection's own Ibis queries and the pipelines'
         state tables run on, holding the connection's tables
         (`sverify.engine.Connection`), as an object with the backend's `name`,
-        the `backend`, made on first need, and `put(name, table)` and
-        `drop(name)` for the tables. A connection's tables belong to no engine,
+        the `backend`, made on first need, and `put(name, table, calendar)`
+        and `drop(name)` for the tables. `calendar` holds, for each date or
+        timestamp column of a table the engine reads where it is whose files
+        don't show its values in range, the column and what its values are
+        called (`"dates"`, `"timestamps"`). `put` checks that every value of
+        those columns lies within 0001-01-01 to 9999-12-31 (D32) and raises
+        where one does not; it is empty for an Arrow table, whose rows sverify
+        checked (#4279). A connection's tables belong to no engine,
         so a connection asks the default engine's runtime (ruling 403,
         amendment F). Default: None, and an Ibis query over a connection's
         tables is refused."""
@@ -426,12 +455,16 @@ class Runtime[S](ABC):
         return False
 
     @abstractmethod
-    def merge(self, plan: str, schema: pa.Schema, a: S, b: S, *, keep: bool) -> S | pa.Table:
+    def merge(
+        self, plan: str, schema: pa.Schema, a: S | pa.Table, b: S | pa.Table, *, keep: bool
+    ) -> S | pa.Table:
         """The weighted tables `a` and `b` added up by the merge `plan`
         (`sverify._state.Merger`: its tables are `MERGE_A` and `MERGE_B`), run
         on the store's engine: the result as the store's state with `keep`,
-        else an Arrow table. Raises `Unsupported` where the engine refuses
-        the plan."""
+        else an Arrow table. Either operand may be an Arrow table instead of
+        the store's state: a run's result before it is kept, or the empty
+        table a first consolidation merges with (#4279). Raises `Unsupported`
+        where the engine refuses the plan."""
 
     def kept(self, table: pa.Table) -> S:
         """A weighted Arrow table as the store's state: the table itself, for
@@ -592,7 +625,7 @@ class ProfilePlugin:
     use it as a package from outside does."""
 
     engine: str
-    """The engine's name, the profile's in the checker's tables."""
+    """The engine's name, the profile's in the checker's tables, in lower case."""
     title: str = ""
     """The engine's name as prose writes it (`"DuckDB"`); empty: `engine`."""
     default: bool = False
@@ -659,6 +692,17 @@ def _reserved(name: str) -> bool:
     return True
 
 
+def _invalid(plugin: ProfilePlugin) -> str | None:
+    """Why `plugin` is a record sverify cannot use, or None."""
+    # `find` and a connection look a name up in lower case.
+    if plugin.engine != plugin.engine.lower():
+        return f"names the engine {plugin.engine!r}; an engine's name is lower case"
+    r = plugin.runtime
+    if r is not None and r.local and r.run is None:
+        return "has a runtime that is `local` and has no `run`"
+    return None
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -677,7 +721,19 @@ class _Registry(dict[str, ProfilePlugin]):
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.
     `packages` names the package (`name==version`) that registered each
-    engine from outside sverify."""
+    engine from outside sverify.
+
+    It is read-only: what is derived from it (the front-ends, the engine
+    lists) is derived once."""
+
+    def _read_only(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise TypeError(
+            "the plugin registry is read-only: a package registers an engine "
+            f"under the entry-point group {GROUP!r}"
+        )
+
+    __setitem__ = __delitem__ = __ior__ = _read_only  # type: ignore[assignment]
+    clear = pop = popitem = setdefault = update = _read_only  # type: ignore[assignment]
 
     def __init__(
         self,
@@ -724,7 +780,9 @@ class _Registry(dict[str, ProfilePlugin]):
 @functools.cache
 def plugins() -> dict[str, ProfilePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
-    point that loads no `ProfilePlugin` warns and is skipped. An installed
+    point that loads no `ProfilePlugin` warns and is skipped, and so does a
+    record whose engine name is not lower case or whose local runtime has no
+    `run`. The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
@@ -763,6 +821,13 @@ def plugins() -> dict[str, ProfilePlugin]:
             continue
         e = plugin.engine
         if _reserved(e):
+            continue
+        if reason := _invalid(plugin):
+            warnings.warn(
+                f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
+                ProfilePluginWarning,
+                stacklevel=2,
+            )
             continue
         if e in found and not _builtin(source[e]):
             msg = (
@@ -926,17 +991,25 @@ def read_by(dialect: str) -> Reading:
 
 def find(engine: Any) -> ProfilePlugin | None:
     """The installed engine `engine` names: by name (any case), or a session
-    an engine recognises (`Runtime.session`)."""
+    an engine recognises (`Runtime.session`).
+
+    Raises:
+        PluginConflictError: Two engines recognise the session.
+    """
     if isinstance(engine, str):
         return plugins().get(engine.lower())
-    return next(
-        (
-            p
-            for p in plugins().values()
-            if p.runtime is not None and p.runtime.session and p.runtime.session(engine)
-        ),
-        None,
-    )
+    found = [
+        p
+        for p in plugins().values()
+        if p.runtime is not None and p.runtime.session and p.runtime.session(engine)
+    ]
+    if len(found) > 1:
+        raise PluginConflictError(
+            f"the engines {', '.join(repr(p.engine) for p in found)} each recognise this "
+            f"{type(engine).__name__} as their session (Runtime.session); name the engine, "
+            "or uninstall all but one of them"
+        )
+    return found[0] if found else None
 
 
 #: What a sink records about the engine and the release that wrote a state

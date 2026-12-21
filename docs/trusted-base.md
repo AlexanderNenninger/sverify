@@ -373,6 +373,14 @@ Sverify's words claim no more than these theorems give
     another. The same holds for an expression that reads a window over ties,
     such as `LAG(x) * y`: the check covers the values of one tie order, and the
     run's guard stops an overflow in a value it reads.
+  - The report's `assumed_check.standalone` says the check plan is
+    well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
+    is true, any result the reference allows for the check, such as an
+    engine's run of it as its own statement, that gives no `1` gives the
+    assumptions under the reference for an overflow to ±∞ at a scalar site
+    (`assumed_pass_standalone`, ruling 482, amendment Q). A `SUM`'s site and
+    a request under an engine's profile have no such theorem; tests cover
+    them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan

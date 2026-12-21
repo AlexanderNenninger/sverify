@@ -1041,6 +1041,15 @@ def test_the_conditions_agree_with_the_failure_queries_on_nulls() -> None:
         assert rows(f"not coalesce({failing}, FALSE)") == rows(f"coalesce(({cond}), FALSE)")
 
 
+def test_a_quoted_column_is_compared_as_dbt_passes_it() -> None:
+    """dbt passes the macro `"c"`, quotes included, and the macro compares it
+    with the adapter's raw column names: the test fails where the unquoted
+    name would pass (#4529)."""
+    test = t("dbt_expectations.expect_column_to_exist", "c", column_name='"c"')
+    got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+    assert got.schema is not None and got.schema(["c"]) is not None
+
+
 def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
     """Q73: `on`, `1e3`, `a: b` and `#x` are not plain YAML strings; `orders` stays plain."""
     import yaml
