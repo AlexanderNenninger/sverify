@@ -21,6 +21,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import profiles
+from sverify.errors import PreconditionError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource, sink_from
 
@@ -97,7 +98,9 @@ def test_an_engine_error_commits_nothing(tmp_path, monkeypatch, kind):
 
     monkeypatch.setitem(profiles.plugins(), "duckdb", dataclasses.replace(duckdb, runtime=Failing))
     src.apply(Changes(inserts=_table([(2, 2.0)])))
-    with pytest.raises(RuntimeError, match="died mid-run"):
+    # The batch's checked plan is the first to run: a plan that raises refuses
+    # the batch, with the engine's error (ruling 482, G3; amendment P).
+    with pytest.raises(PreconditionError, match="died mid-run"):
         node.refresh()
     assert state() == before
 

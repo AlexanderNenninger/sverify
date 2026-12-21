@@ -2357,7 +2357,7 @@ class _RowCheck:
     pipeline: Pipeline
     t: str
 
-    def _refuse(self, why: str) -> PreconditionError:
+    def _no_answer(self, why: str) -> PreconditionError:
         return PreconditionError(
             f"the split of {self.t}'s rows is no answer: {why}: refused before the run",
             source=self.t,
@@ -2372,7 +2372,7 @@ class _RowCheck:
             except SverifyError:
                 raise
             except Exception as e:  # noqa: BLE001 - the engine's own error, named
-                raise self._refuse(f"the check plan of {name} raised: {e}") from e
+                raise self._no_answer(f"the check plan of {name} raised: {e}") from e
 
     def clean(self, rows: pa.Table) -> bool:
         if not rows.num_rows:
@@ -2389,7 +2389,7 @@ class _RowCheck:
         for name, request in requests:
             for i, h in self._holds(name, request, kept).items():
                 if n := _not_true(h):
-                    raise self._refuse(f"{n} kept row(s) break {_label_at(request, name, i)}")
+                    raise self._no_answer(f"{n} kept row(s) break {_label_at(request, name, i)}")
         # Each row set aside, in the group of a request it is said to break,
         # breaks one of that request's preconditions (U5 (2)), as many rows
         # each as the proposal says (U7).
@@ -2401,7 +2401,7 @@ class _RowCheck:
                 if any(f"{name}: {x}" in _stated(request, name) for x in labels)
             ]
             if not stated:
-                raise self._refuse(
+                raise self._no_answer(
                     f"a row is set aside for {', '.join(labels)}, a precondition "
                     "no checked request states"
                 )
@@ -2413,12 +2413,12 @@ class _RowCheck:
             for h in holds.values():
                 meets = h if meets is None else pc.and_(meets, h)  # pyrefly: ignore[missing-attribute]
             if meets is not None and len(meets) - _not_true(meets):
-                raise self._refuse(f"a row set aside meets every precondition of {name}")
+                raise self._no_answer(f"a row set aside meets every precondition of {name}")
             for i, h in holds.items():
                 x = _label_at(request, name, i)
                 said = sum(x in conditions[j] for j in rows)
                 if said != (n := _not_true(h)):
-                    raise self._refuse(
+                    raise self._no_answer(
                         f"{said} row(s) are set aside for {x}, and its check finds {n}"
                     )
 
