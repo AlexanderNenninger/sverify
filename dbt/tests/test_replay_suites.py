@@ -134,6 +134,9 @@ def test_the_packages_fixture_is_the_projects_packages_yml() -> None:
     files = replay_suites._files({"models": {"m.sql": "select 1"}, "packages": packages})
     assert yaml.safe_load(files["packages.yml"]) == packages
     assert "packages.yml" not in replay_suites._files({"models": {"m.sql": "select 1"}})
+    # A `local:` package is a directory the test's own setup writes (#4813).
+    local = {"packages": [{"local": "local_utils"}]}
+    assert "packages.yml" not in replay_suites._files({"packages": local})
 
 
 def test_a_contract_declared_in_a_models_sql_makes_a_project_to_replay() -> None:
