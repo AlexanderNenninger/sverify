@@ -553,6 +553,10 @@ class Contract:
     package: str | None = None
     """For an engine that comes from another package than sverify, that package
     as `name==version`: its facts ship with it."""
+    writes: int | None = None
+    """The sink's writes since its last compaction, this one included, where
+    it compacts (`compact_every`): the next process counts on from it. None
+    where the sink does not compact or the record does not say."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
