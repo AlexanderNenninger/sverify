@@ -119,6 +119,50 @@ def test_an_assumed_sum_is_proved_with_checks_under_polars() -> None:
     assert "proved with checks" in m.line(True), m.line(True)
 
 
+@pytest.mark.parametrize(
+    ("how", "summed", "r_requires"),
+    [("left", "t", []), ("inner", "v", [_.v.between(0, 100)])],
+    ids=["left join, left t", "inner join, right v"],
+)
+@pytest.mark.parametrize(
+    ("keys", "proved"),
+    [({"r": [sv.unique("k", "t")]}, True), ({"l": [sv.unique("k", "t")]}, False)],
+    ids=["right key", "left key"],
+)
+def test_an_assumed_sum_over_an_as_of_join_rests_on_the_right_key(
+    how, summed, r_requires, keys, proved
+) -> None:
+    """Ruling 488 F: with `(k, t)` unique on the right side, the as-of match is
+    determined (#4675), so the absorber of ruling 341 reaches the assumed
+    `SUM` above it, and Polars's open `overflow` is unreached on data that
+    passes the checks: proved with checks. A key on the left side alone leaves
+    the match open, a choice the absorber needs closed, so `overflow` stays
+    open. Under the left join the sum is of the left side's `t`: the right
+    side's `v` is NULL where no row matches, and a group of NULLs is a `SUM` of
+    no values, which Polars's `empty_group_aggregates` leaves open (ruling 488
+    U11)."""
+    pytest.importorskip("sverify_polars")
+    lt = ibis.table(ibis.schema({"k": "int64", "t": "int64"}), name="l")
+    rt = ibis.table(ibis.schema({"k": "int64", "t": "int64", "v": "int64"}), name="r")
+    joined = sv.asof_join(lt, rt, on="t", by="k", how=how)
+    expr = joined.group_by("k").aggregate(s=joined[summed].sum())
+    requires = {"l": [_.t.between(0, 100)], "r": list(r_requires)}
+    for side, conds in keys.items():
+        requires[side] = [*requires[side], *conds]
+    r = sv.verify(expr, requires=requires, semantics="polars", on_inferred="ignore")
+    assert "SUM overflow" in [i.kind for i in r.assumed], r.assumed
+    assert r.deterministic is proved, str(r)
+    m = r.meaning
+    assert m is not None, str(r)
+    if proved:
+        assert m.proved and m.with_checks, m
+        assert m.bases.get("overflow") == ASSUMED, m
+        assert m.open == (), m
+    else:
+        assert not m.proved and not m.with_checks, m
+        assert m.open == ("overflow",), m
+
+
 def test_an_assumed_sum_with_a_choice_is_not_proved_under_polars() -> None:
     """Ruling 341 A5: the absorber needs a plan without choices (`Rel.detPlan`).
     A `LIMIT` with no order picks any rows, so `overflow` stays open."""

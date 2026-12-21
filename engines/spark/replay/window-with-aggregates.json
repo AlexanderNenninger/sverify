@@ -162,8 +162,8 @@
    "line": 520,
    "query": "f21b53901e7dcd8f",
    "cls": "refused",
-   "construct": "function rank",
-   "issue": 4676
+   "construct": "VALUES",
+   "issue": 3499
   }
  ]
 }

@@ -154,11 +154,10 @@ class CheckResult:
         each model needs (`Report.needs`), and the tests on the inputs under
         which an unproved test would hold (`Postcondition.needs`).
         One per relation, column and test."""
-        by_ref = {r.ref: r for r in self._relations.values()}
         out: dict[tuple, Suggestion] = {}
 
-        def add(ref: str, column: str | None, test: str, why: str) -> None:
-            r = by_ref.get(ref)
+        def add(model: str, ref: str, column: str | None, test: str, why: str) -> None:
+            r = self._input(model, ref)
             if r is None:
                 return
             key = (r.unique_id, column, test)
@@ -170,6 +169,7 @@ class CheckResult:
         for m in self.models:
             for n in m.needed:
                 add(
+                    m.unique_id,
                     n.on,
                     n.column,
                     n.test,
@@ -178,8 +178,19 @@ class CheckResult:
             for t in m.tests + m.constraints:
                 for ref, tests in t.would_hold.items():
                     for column, test in tests:
-                        add(ref, column, test, f"{m.name}: proves {t.label}")
+                        add(m.unique_id, ref, column, test, f"{m.name}: proves {t.label}")
         return list(out.values())
+
+    def _input(self, model: str, ref: str) -> Relation | None:
+        """The relation `ref` writes in `model`, as the model's own inputs name it:
+        two packages' models of one name differ by unique id (Q72). A ref no input
+        has is the one relation of that text, if there is only one; never a guess."""
+        among = self._relations[model].depends_on if model in self._relations else []
+        for ids in (among, list(self._relations)):
+            found = [r for uid in ids if (r := self._relations.get(uid)) and r.ref == ref]
+            if found:
+                return found[0] if len({r.unique_id for r in found}) == 1 else None
+        return None
 
     def suggestions_yaml(self) -> str:
         """`suggestions` as a dbt properties file, with each test's reason as
@@ -188,7 +199,9 @@ class CheckResult:
         suggestions = self.suggestions()
         refused = [m.name for m in self.models if m.refused]
         if suggestions or not refused:
-            return suggestions_yaml(suggestions)
+            return suggestions_yaml(
+                suggestions, own={m.unique_id.split(".")[1] for m in self.models}
+            )
         read = len(self.models) - len(refused)
         what = (
             "every model was refused, so nothing was read"
@@ -336,8 +349,14 @@ class CheckResult:
                 ]
             }
             if names
-            # dbt has no empty selector: select a name no node has.
-            else {"method": "fqn", "value": "sverify_dbt_nothing_proved"}
+            # dbt has no empty selector: select a test no node is named like,
+            # so a model of that name is left in the build (#4530).
+            else {
+                "intersection": [
+                    {"method": "resource_type", "value": "test"},
+                    {"method": "fqn", "value": "sverify_dbt_nothing_proved"},
+                ]
+            }
         )
         return {
             "name": name,
@@ -475,10 +494,41 @@ class Suggestion:
     """What it lets sverify prove, or which runtime error it rules out, in words."""
 
 
-def suggestions_yaml(suggestions: list[Suggestion]) -> str:
-    """Suggestions as dbt YAML, grouped by relation and column."""
+def _pasteable(r: Relation, own: set[str] | None) -> bool:
+    """Whether a properties entry for `r` goes into this project's YAML as written: an
+    unversioned relation of the project itself. A version's column tests interact with
+    its `columns` block, and another package's relation is described in that package."""
+    return r.version is None and (own is None or r.unique_id.split(".")[1] in own)
+
+
+def _comment(s: Suggestion) -> list[str]:
+    """A suggestion that cannot be pasted, as a comment: the relation with its version
+    or package, the column, the test and why, and where it would go."""
+    r = s.relation
+    package = r.unique_id.split(".")[1]
+    where = (
+        f"under version {r.version} in the YAML that describes it"
+        if r.version is not None
+        else f"in the package {package}"
+    )
+    on = f"column {s.column}" if s.column else "the relation"
+    return [
+        f"# Not written as YAML: {r.ref} (package {package}), {on}, {s.test}",
+        f"#   it would go {where}.",
+        *[f"#   {why}" for why in s.why],
+    ]
+
+
+def suggestions_yaml(suggestions: list[Suggestion], own: set[str] | None = None) -> str:
+    """Suggestions as dbt YAML, grouped by relation and column. `own` is the packages
+    whose YAML the project holds (default: all): the others' suggestions, and a
+    versioned model's, are comments that say where each would go."""
     if not suggestions:
         return "# sverify-dbt suggests no tests: nothing more is provable by adding one\n"
+    comments = [c for s in suggestions if not _pasteable(s.relation, own) for c in _comment(s)]
+    suggestions = [s for s in suggestions if _pasteable(s.relation, own)]
+    if not suggestions:
+        return "\n".join(comments) + "\n"
     groups: dict[str, dict[str, Any]] = {}
     for s in suggestions:
         r = s.relation
@@ -509,7 +559,7 @@ def suggestions_yaml(suggestions: list[Suggestion]) -> str:
         else:
             for g in gs:
                 lines += _relation_lines(g, "  ")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + comments) + "\n"
 
 
 def _scalar(text: str) -> str:
