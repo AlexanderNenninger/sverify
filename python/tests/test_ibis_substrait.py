@@ -130,7 +130,9 @@ def test_plans_mean_what_ibis_means(case, t, u, lr):
         for row in t:
             try:
                 got, expected = lean_and_duckdb(case.build(), [row], u, lr)
-            except LeanRaised:
+            except LeanRaised as lean:
+                # Outside the function's domain; any other raise is a bug.
+                assert str(lean).endswith(".domain"), (case.label, row, lean)
                 continue
             for g, e in zip(got, expected, strict=True):
                 assert all(map(same_or_domain_null, g, e)), (g, e)
@@ -278,7 +280,12 @@ def lean_and_duckdb(expr, t, u, lr) -> tuple[list[tuple], list[tuple]]:
         got = normalize(lean_values(json.dumps(plan)), schema, lean=True)
     except LeanRaised as lean:
         non_finite = any(isinstance(v, float) and not math.isfinite(v) for r in rows for v in r)
-        if str(lean).endswith("divByZero") and non_finite:
+        nan = any(isinstance(v, float) and math.isnan(v) for r in rows for v in r)
+        # A NaN DuckDB makes from numbers (`mean` of -inf and +inf) is the
+        # reference's domain error (`AggFn.makesNan`, D37), which an error allows.
+        if (str(lean).endswith("divByZero") and non_finite) or (
+            str(lean).endswith("domain") and nan
+        ):
             return RAISED, RAISED
         raise
     return got, expected

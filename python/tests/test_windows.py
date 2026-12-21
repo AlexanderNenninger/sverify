@@ -5,7 +5,10 @@ LAG/LEAD/ROW_NUMBER, and ties in the window order are refused. Ranks, NTILE
 aggregates over them agree with DuckDB too, on tables with ties and NULL keys
 where the result does not depend on the order of ties."""
 
+import decimal
 import json
+import subprocess
+from collections.abc import Callable
 
 import ibis
 import pytest
@@ -460,6 +463,9 @@ def test_negative_ibis_offsets_count_the_other_way():
     rows = [(0, t, t * 2) for t in range(6)] + [(1, 0, 5), (1, 1, None)]
     con = connect()
     con.create("r", SCHEMA, rows)
+    # D74 row 20 (ruling 467, amendment A): Ibis on DuckDB raises on it.
+    with pytest.raises(Exception, match="FOLLOWING expression cannot be negative"):
+        duckdb_ibis(con, expr)
     sql = (
         "SELECT s, t, SUM(v) OVER (PARTITION BY s ORDER BY t "
         "ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING) AS a FROM r"
@@ -641,3 +647,104 @@ def test_ordered_first_last_in_mutate_match_duckdb(pick, rows):
     assert canonical([tuple(r.values()) for r in got]) == canonical(
         [tuple(r.values()) for r in expected]
     )
+
+
+@pytest.mark.parametrize(
+    ("invocation", "message"),
+    [
+        ("AGGREGATION_INVOCATION_DISTINCT", "DISTINCT window aggregates are not supported"),
+        ("AGGREGATION_INVOCATION_BOGUS", "unsupported aggregate invocation"),
+    ],
+)
+@pytest.mark.parametrize("fn", ["sum", "row_number"])
+def test_a_window_function_over_distinct_values_is_refused(fn, invocation, message):
+    """#4438: the reader rebuilt a window's measure without its invocation, so
+    `SUM(DISTINCT v) OVER ()` was read as `SUM(v)` (4 on each of `[2, 2]`)."""
+    t = ibis.table({"v": "int64"}, name="t")
+    w = t.v.sum().over() if fn == "sum" else ibis.row_number().over(order_by=t.v)
+    plan = json.loads(json.dumps(to_substrait(t.select(s=w))))
+
+    def mark(node: object) -> int:
+        if isinstance(node, dict):
+            if "windowFunction" in node:
+                node["windowFunction"]["invocation"] = invocation
+                return 1
+            return sum(mark(v) for v in node.values())
+        return sum(mark(v) for v in node) if isinstance(node, list) else 0
+
+    assert mark(plan) == 1
+    with pytest.raises(subprocess.CalledProcessError) as err:
+        lean_values(json.dumps(inline_tables(plan, {"t": [(2,), (2,)]})))
+    assert message in err.value.stderr
+
+
+def _cast_over_window(window: Callable[[ibis.Table], ibis.Value], to: str) -> dict:
+    """One projection holding `CAST(window AS to)`, as other producers write it
+    (Ibis puts the window in a projection of its own)."""
+    t = ibis.table({"k": "int64", "d": "decimal(3,1)", "i": "int32"}, name="t")
+    plan = json.loads(json.dumps(to_substrait(t.select(x=window(t).cast(to)))))
+    root = plan["relations"][0]["root"]
+    outer = root["input"]["project"]
+    inner = outer["input"]["project"]
+    cast = outer["expressions"][0]["cast"]
+    cast["input"] = inner["expressions"][0]
+    root["input"] = {
+        "project": {
+            "common": {"emit": {"outputMapping": [3]}},
+            "input": inner["input"],
+            "expressions": [{"cast": cast}],
+        }
+    }
+    return plan
+
+
+@pytest.mark.parametrize(
+    ("window", "to", "expected"),
+    [
+        # W8: the cast read the AVG as its SUM's decimal(13, 1), and truncated
+        # the quotient at scale 5 by one place.
+        (lambda t: t.d.mean().over(), "int64", [(1,), (1,)]),
+        # W32: a LAG of a read column had no kind, and its cast was refused.
+        (lambda t: t.i.lag().over(order_by=t.k), "string", [(None,), ("7",)]),
+        (lambda t: t.i.lag().over(order_by=t.k), "int64", [(None,), (7,)]),
+    ],
+)
+def test_a_cast_over_a_window_reads_the_windows_result_kind(window, to, expected):
+    """#4439: the kinds an expression over windows reads are the windows' own."""
+    rows = [(1, decimal.Decimal("1.5"), 7), (2, decimal.Decimal("1.5"), 8)]
+    plan = inline_tables(_cast_over_window(window, to), {"t": rows})
+    assert sorted(lean_values(json.dumps(plan)), key=repr) == sorted(expected, key=repr)
+
+
+def test_a_ranking_function_is_at_most_the_rows_of_its_input():
+    # #4676: a declared row bound bounds ROW_NUMBER, so its cast to INT is
+    # proved under `max_rows` below 2^31 and not without one.
+    t = ibis.table({"k": "!int64"}, name="t")
+    rn = ibis.row_number().over(order_by="k")
+    keyed = [sv.unique("k")]
+    capped = [*keyed, sv.max_rows(1000)]
+    cast = t.mutate(rn=rn.cast("int32"))
+    assert sv.verify(cast, requires={"t": capped}).verdict == sv.Verdict.PROVED
+    assert sv.verify(cast, requires={"t": keyed}).verdict != sv.Verdict.PROVED
+    # Ibis's ROW_NUMBER counts from 0.
+    report = sv.verify(t.mutate(rn=rn), requires={"t": capped}, ensures=[_.rn <= 999])
+    assert [c.proved for c in report.ensures] == [True]
+    report = sv.verify(t.mutate(rn=rn), requires={"t": capped}, ensures=[_.rn <= 998])
+    assert [c.proved for c in report.ensures] == [False]
+
+
+def test_the_hint_for_a_rank_out_of_range_names_the_row_cap():
+    # #4770: no column bound keeps ROW_NUMBER inside INT; the hint names the
+    # row cap that does, and that cap proves it.
+    t = ibis.table({"k": "int64", "t": "int64"}, name="t")
+    q = "SELECT k, CAST(ROW_NUMBER() OVER (PARTITION BY k ORDER BY t) AS INTEGER) AS rn FROM t"
+    lifted = sv.sql(q, tables={"t": t})
+    report = sv.verify(lifted)
+    [issue] = [i for i in report.errors if i.kind == "cast out of range"]
+    assert issue.hint == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        " reads: state `sv.max_rows(2**31 - 1)` on the table it reads"
+        " (over a join, caps whose product is at most that)"
+    )
+    capped = sv.verify(lifted, requires={"t": [sv.max_rows(2**31 - 1)]})
+    assert capped.verdict == sv.Verdict.PROVED, capped.details()
