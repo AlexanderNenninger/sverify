@@ -55,14 +55,14 @@
    "query": "0c629fdd6c79039d",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "issue": 3499
   },
   {
    "line": 99,
    "query": "7c2ace82158e9796",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "issue": 3499
   }
  ]
 }

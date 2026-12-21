@@ -26,14 +26,14 @@
    "query": "26aa628b30e8cab5",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "design": "GROUP BY ALL beside a column named all, which Spark groups by"
   },
   {
    "line": 53,
    "query": "339d6048eae71340",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "design": "GROUP BY ALL beside a column named all, which Spark groups by"
   },
   {
    "line": 63,
@@ -101,7 +101,7 @@
    "query": "238357ba5aada91f",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "issue": 3499
   },
   {
    "line": 191,
@@ -178,14 +178,14 @@
    "query": "ff070b91acb2a33c",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "issue": 3499
   },
   {
    "line": 364,
    "query": "82a48a3d32483866",
    "cls": "refused",
    "construct": "GROUP BY",
-   "design": "GROUP BY ALL beside a column that may be named all: Spark groups by it"
+   "issue": 3499
   }
  ]
 }
