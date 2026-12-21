@@ -106,7 +106,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("is not allowed here", "an aggregate where SQL allows none"),
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
-    ("may be named all", "GROUP BY ALL beside a column that may be named all: Spark groups by it"),
+    ("is named all", "GROUP BY ALL beside a column named all, which Spark groups by"),
     ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),

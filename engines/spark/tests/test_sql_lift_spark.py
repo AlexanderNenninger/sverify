@@ -1512,13 +1512,14 @@ def test_group_by_all_beside_a_column_named_all_is_refused() -> None:
         "v1": ibis.schema({"a": "int32", "b": "int32"}),
         "v2": ibis.schema({"x": "int32", "all": "int32"}),
     }
-    for query in (
-        "SELECT x FROM v2 GROUP BY all",
-        "SELECT a AS all, b FROM v1 GROUP BY all",
-        "SELECT x FROM (SELECT * FROM v2) AS s GROUP BY ALL",
-    ):
-        with pytest.raises(Unsupported, match="may be named all"):
+    for query in ("SELECT x FROM v2 GROUP BY all", "SELECT a AS all, b FROM v1 GROUP BY all"):
+        with pytest.raises(Unsupported, match="is named all") as e:
             lift_spark(query, schemas)
+        assert e.value.issue is None
+    # Names the lift can't read wait on #3499, as the subquery itself does.
+    with pytest.raises(Unsupported, match="can't read") as e:
+        lift_spark("SELECT x FROM (SELECT * FROM v2) AS s GROUP BY ALL", schemas)
+    assert e.value.issue == 3499
     assert lift_spark("SELECT a, sum(b) AS s FROM v1 GROUP BY ALL", schemas).plan
     assert lift_spark("SELECT a AS all, sum(b) AS s FROM v1 GROUP BY a", schemas).plan
     assert lift_spark("SELECT sum(1) AS s GROUP BY ALL", schemas).plan  # no input
