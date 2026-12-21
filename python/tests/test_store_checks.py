@@ -150,7 +150,7 @@ class _Plans:
 
 @pytest.mark.parametrize("bad", [(2, 500), (2, -5)], ids=["plans-pass", "plans-fail"])
 def test_a_condition_no_plan_checks_is_split_as_proposed(bad):
-    """A store condition that no checked request plans (`HIGH` here) is split
+    """A store condition no checked request states (`HIGH` here, Z2) is split
     on `row_failures`' word, as without the plans: where the plans pass, it is
     the only one proposed and nothing is certified; where they fail, its
     rows are set aside without a group to certify them in."""
@@ -180,3 +180,21 @@ def test_the_overlay_reads_a_base_table_duckdb_holds():
     pipe = Pipeline(con, "duckdb")
     with pipe._bound("orders", "o") as t:
         assert bag(t.select("id", "amount").to_pyarrow()) == bag(rows)
+
+
+def test_a_stated_precondition_with_no_plan_refuses_the_split():
+    """Z3: a precondition a checked request states with no plan (a declared
+    text fact here) is one a proof rests on, so no split stands on the
+    proposal for it; one no checked request states is split as proposed (Z2)."""
+    from types import SimpleNamespace
+
+    from sverify.incremental import _RowCheck
+
+    request = {"labels": {"requires": [f"orders: {LOW}"], "text": {"orders": [f"orders: {HIGH}"]}}}
+    check = _RowCheck(SimpleNamespace(checks={"orders": [("orders", request)]}), "orders")  # type: ignore[arg-type]
+    assert check.covers(LOW)
+    assert not check.covers("(_.id > 0)")
+    rows = _quarantine.weighted(table([(1, 30)]), 1)
+    no_plan = r"\(_\.amount < 100\), a precondition of orders, has no plan"
+    with pytest.raises(PreconditionError, match=no_plan):
+        _quarantine.split_rows(sv.connect(), rows, [_.amount < 100], check)

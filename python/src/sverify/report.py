@@ -1828,7 +1828,8 @@ class Report:
                     raise PreconditionError(
                         f"{what}: refused before the run" + self._source(t, c),
                         source=t,
-                        condition=c,
+                        # A check that raised breaks no condition (ruling 482, X1).
+                        condition=None if error else c,
                         rows=violating_rows(table, c),
                     )
         if self.assumed:

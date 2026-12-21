@@ -279,7 +279,8 @@ class RowCheck(Protocol):
     proposes."""
 
     def covers(self, label: str) -> bool:
-        """Whether a plan checks the row condition labelled `label`."""
+        """Whether a plan checks the row condition labelled `label`; raise
+        where a checked request states it with no plan."""
         ...
 
     def clean(self, rows: pa.Table) -> bool:
@@ -301,14 +302,16 @@ def split_rows(
     (`check.covers`; ruling 482, amendment P, U5 to U7): where they pass on
     every row, only the other conditions are proposed and nothing needs
     certifying; else `row_failures` proposes the split over every condition
-    and `check` certifies it. A condition no plan checks is split on
-    `row_failures`' word, as without `check`."""
+    and `check` certifies it. A condition no checked request states (a
+    view's with no checked request) is split on `row_failures`' word, as
+    without `check`; one a checked request states with no plan refuses."""
     from sverify.conditions import label
 
+    # The conditions no checked request states, split on the proposal's word.
+    unplanned = [c for c in row_conds if check is not None and not check.covers(label(c))]
     clean = check is not None and check.clean(rows_of(rows))
     if clean:
-        assert check is not None
-        row_conds = [c for c in row_conds if not check.covers(label(c))]
+        row_conds = unplanned
     fails = row_failures(con, rows_of(rows), row_conds) if row_conds else []
     if not fails:
         if check is not None and not clean:

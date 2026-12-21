@@ -2386,7 +2386,15 @@ class _RowCheck:
 
     def covers(self, label: str) -> bool:
         requests = self.pipeline.checks[self.t]
-        return any(label in _planned(request, name) for name, request in requests)
+        if any(label in _planned(request, name) for name, request in requests):
+            return True
+        # A precondition a checked request states without a plan is one a
+        # proof rests on: no split stands on the proposal for it (Z3). One
+        # no checked request states is a view's that no proof reads (Z2).
+        for name, request in requests:
+            if f"{name}: {label}" in _stated(request, name):
+                raise self._no_answer(f"{label}, a precondition of {name}, has no plan")
+        return False
 
     def clean(self, rows: pa.Table) -> bool:
         if not rows.num_rows:
