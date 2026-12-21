@@ -3029,6 +3029,15 @@ class _Parser:
                         raise Unsupported(
                             f"{name} of a DECIMAL and a double is not supported; cast one of them"
                         )
+                    if name == "modulus" and (
+                        _option(v, "division_type", "TRUNCATE") != "TRUNCATE"
+                        or _div_by_zero_mode(v) != "ERROR"
+                    ):
+                        # `DecOp("mod")` is the truncated remainder and a zero divisor is an error.
+                        raise WriterUnsupported(
+                            "modulus of a DECIMAL with division_type FLOOR or "
+                            "on_division_by_zero NULL is not supported in SQL"
+                        )
                     dec = self.decimal_call(name, parsed, _field(v, "outputType"), cols)
                     if dec is not None:
                         return dec

@@ -370,6 +370,10 @@ def _s3_options(properties: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
+def _catalog_name(catalog: Catalog) -> str:
+    return getattr(catalog, "name", type(catalog).__name__)
+
+
 def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     """Each manifest path, to the file as a `Scan` names it: a local path, or
     the `s3://` URI itself. None where one is in another store (ruling 445,
@@ -380,20 +384,6 @@ def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     if len({local_path(u) is None for u in out.values()}) > 1:
         return None
     return out
-
-
-def _fileio_storage(t: Table, catalog: Catalog) -> Storage:
-    """The table's S3 options as its FileIO has them now, credentials a REST
-    catalog vends included (ruling 445, Q1). The values are read when the
-    table is loaded and live in the scan only; `repr` and reports show the
-    name alone (C1)."""
-    properties = dict(t.io.properties)
-
-    def fileio() -> dict[str, str]:
-        return _s3_options(properties)
-
-    name = getattr(catalog, "name", type(catalog).__name__)
-    return Storage(fileio, name=f"catalog {name}'s FileIO")
 
 
 def _last_record[R](
@@ -571,8 +561,7 @@ class IcebergSource(_TableSource):
         super().__init__(name or identifier.rsplit(".", 1)[-1], where, schema)
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
-        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
-        return [use(self, f"catalog {catalog}", access)]
+        return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
 
     def table(self) -> Table:
         """The table as the catalog loads it now (a `pyiceberg.table.Table`).
@@ -589,7 +578,21 @@ class IcebergSource(_TableSource):
                 "to format version 2 first (in pyiceberg, "
                 "`with table.transaction() as tx: tx.upgrade_table_version(2)`)"
             )
+        self._io_properties = dict(t.io.properties)
         return t
+
+    def _fileio_storage(self) -> Storage:
+        """The table's S3 options as the FileIO of its latest load has them,
+        credentials a REST catalog vends included (ruling 445, Q1). A scan
+        outlives the load it was made from (a refresh keeps the one of an
+        unchanged input), so they are looked up where it is attached, and
+        renewed by each load (#4323, K30). `repr` and reports show the name
+        alone (C1)."""
+
+        def fileio() -> dict[str, str]:
+            return _s3_options(self._io_properties)
+
+        return Storage(fileio, name=f"catalog {_catalog_name(self.catalog)}'s FileIO")
 
     def schema(self) -> pa.Schema:
         """The table's current schema, as Arrow; the declared one (`schema=`)
@@ -731,7 +734,7 @@ class IcebergSource(_TableSource):
             f"{self.name}@v{v}",
             _field_ids(t),
             tuple(equality),
-            storage=_fileio_storage(t, self.catalog) if remote else None,
+            storage=self._fileio_storage() if remote else None,
         )
         return ScanSnapshot(v, scan, self._facts(t, v, live, f"file stats @v{v}"))
 
@@ -1558,8 +1561,7 @@ class IcebergSink(_TableSink[Table]):
         self.min_snapshots = min_snapshots
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
-        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
-        return [use(self, f"catalog {catalog}", access)]
+        return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
 
     def source(self) -> IcebergSource:
         """The table as a source, for the nodes that read the stored node."""

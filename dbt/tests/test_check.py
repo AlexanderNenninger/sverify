@@ -382,7 +382,7 @@ def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) ->
             version: 2
             models:
               - name: m
-                config: {contract: {enforced: true}}
+                config: {contract: {enforced: true}, materialized: table}
                 columns:
                   - {name: b, data_type: integer}
                   - {name: a, data_type: integer}
@@ -1442,6 +1442,67 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def _with_package(make_project, tmp_path: Path) -> Path:
+    """A project with a local package `pkg`, installed by `dbt deps`."""
+    import textwrap
+
+    from conftest import PROFILE, dbt
+
+    pkg = tmp_path / "pkg"
+    files = {
+        "dbt_project.yml": "name: pkg\nversion: '1.0'\nconfig-version: 2\n",
+        "seeds/t.csv": "id,extra\n1,2\n",
+        "seeds/_s.yml": """\
+        version: 2
+        seeds:
+          - name: t
+            columns:
+              - {name: id, data_type: integer}
+        """,
+        "models/m.sql": "select 1 as id\n",
+    }
+    for path, text in files.items():
+        (pkg / path).parent.mkdir(parents=True, exist_ok=True)
+        (pkg / path).write_text(textwrap.dedent(text))
+    # `make_project` compiles, which needs the package installed: install first.
+    root = tmp_path / "tiny"
+    root.mkdir()
+    (root / "packages.yml").write_text(f"packages:\n  - local: {pkg}\n")
+    (root / "dbt_project.yml").write_text(
+        "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+    )
+    (root / "profiles.yml").write_text(PROFILE.format(path=root / "tiny.duckdb"))
+    dbt(root, "deps")
+    return make_project(
+        {
+            "seeds/t.csv": "x,y\n1,2\n",
+            "seeds/_s.yml": "version: 2\nseeds:\n  - {name: t, config: {alias: t_root}}\n",
+            "models/root.sql": "select * from {{ ref('pkg', 't') }}\n",
+        }
+    )
+
+
+def test_a_packaged_seed_is_read_from_its_own_package(make_project, tmp_path: Path) -> None:
+    """A dependency's seed is typed from its own CSV, not the root project's
+    file of the same path (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    seed = project.relations["seed.pkg.t"]
+    assert seed.header == ["id", "extra"]
+    assert seed.path == "dbt_packages/pkg/seeds/t.csv"
+    assert seed.declared_types() is None  # `extra` has no type
+
+
+def test_a_packaged_model_names_its_file_in_the_package(make_project, tmp_path: Path) -> None:
+    """A finding on a dependency's model names the file under the project root (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    m = project.relations["model.pkg.m"]
+    assert m.path == "dbt_packages/pkg/models/m.sql"
+
+
 def test_the_selector_leaves_out_a_fqn_an_unproved_test_shares(make_project) -> None:
     """Two tests named `quality` of different models have one fqn: the
     selector does not name it when only one is proved (#4519)."""
@@ -1718,6 +1779,206 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert not res.skippable
     assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
     assert "    2 nodes, such as model.tiny." in str(res)
+
+
+def _contracted(
+    name: str, materialized: str, select: str, columns: str, tests: str = ""
+) -> dict[str, str]:
+    """A model with an enforced contract: `columns` and `tests` are YAML lines."""
+    fail = ", on_schema_change='fail'" if materialized == "incremental" else ""
+    return {
+        f"models/{name}.sql": f"{{{{ config(materialized='{materialized}'{fail}) }}}}\n{select}\n",
+        f"models/_{name}.yml": (
+            "version: 2\nmodels:\n"
+            f"  - name: {name}\n    config: {{contract: {{enforced: true}}}}\n"
+            f"    columns:\n{columns}{tests}"
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("materialized", "proved"),
+    [("table", "proved"), ("view", "proved"), ("incremental", "not_proved")],
+)
+def test_a_contract_constraint_proved_of_the_select_is_a_guarantee_of_the_built_table_only(
+    make_project, materialized: str, proved: str
+) -> None:
+    """An incremental run appends to the table it built before, whose rows the
+    SELECT's proof does not cover, and whose DDL may lack a constraint added
+    since (#4518, Q8). A table or a view is its SELECT."""
+    root = make_project(
+        {
+            **_contracted(
+                "m",
+                materialized,
+                "select 1 as id",
+                "      - name: id\n        data_type: integer\n"
+                "        constraints: [{type: not_null}]\n",
+            ),
+            "models/child.sql": "select id from {{ ref('m') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: id, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["child"]) == {"not_null(id)": proved}
+
+
+def test_a_view_contracts_unproved_not_null_is_no_key_for_downstream_uniqueness(
+    make_project,
+) -> None:
+    """A view enforces no constraint: `cents` may hold NULLs, which dbt's
+    `unique` lets repeat, so the child cannot read it as a strict key (#4518,
+    Q9). The contract of a table enforces its `not_null`."""
+    child = {
+        "models/child.sql": "select cents from {{ ref('m') }}\n",
+        "models/_child.yml": (
+            "version: 2\nmodels:\n  - name: child\n    columns:\n"
+            "      - {name: cents, data_tests: [unique]}\n"
+        ),
+    }
+    cols = (
+        "      - name: cents\n        data_type: integer\n"
+        "        constraints: [{type: not_null}]\n        data_tests: [unique]\n"
+    )
+    got = {}
+    for materialized in ("view", "table"):
+        root = make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                **_contracted(
+                    "m", materialized, "select cents from {{ source('raw', 'payments') }}", cols
+                ),
+                **child,
+            }
+        )
+        got[materialized] = statuses(sverify_dbt.check(root, counterexamples=0)["child"])
+    assert got == {"view": {"unique(cents)": "not_proved"}, "table": {"unique(cents)": "proved"}}
+
+
+def _expectations(*tests: str) -> dict[str, str]:
+    """A dbt_expectations package whose generic tests, named `tests`, select no
+    row: what the package's tests are to dbt, which reads their arguments."""
+    macros = "".join(
+        f"{{% test {t}(model, column_list=none, value=none) %}}\n"
+        "select 1 where false\n{% endtest %}\n"
+        for t in tests
+    )
+    return {
+        "packages.yml": "packages:\n  - local: dbt_packages/dbt_expectations\n",
+        "dbt_packages/dbt_expectations/dbt_project.yml": (
+            "name: dbt_expectations\nversion: '0.10.0'\nconfig-version: 2\n"
+        ),
+        "dbt_packages/dbt_expectations/macros/t.sql": macros,
+    }
+
+
+def test_an_enforced_table_has_the_contracts_column_order(make_project) -> None:
+    """dbt creates a contracted table with the contract's columns in the
+    contract's order and inserts by name, so its position does not follow the
+    SELECT (#4526, Q21)."""
+    root = make_project(
+        {
+            **_expectations("expect_table_columns_to_match_ordered_list"),
+            **_contracted(
+                "m",
+                "table",
+                "select 1 as a, null::int as b",
+                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+                "    data_tests:\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [a, b]\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [b, a]\n",
+            ),
+            "models/child.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: x, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [(t.label, t.status) for t in res["m"].tests] == [
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "not_proved"),
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "proved"),
+    ]
+    assert statuses(res["child"]) == {"not_null(x)": "not_proved"}
+
+
+@pytest.mark.parametrize(
+    ("materialized", "as_select", "as_contract", "child"),
+    [("view", "proved", "not_proved", "proved"), ("table", "not_proved", "proved", "not_proved")],
+)
+def test_an_enforced_view_keeps_its_selects_column_order(
+    make_project, materialized: str, as_select: str, as_contract: str, child: str
+) -> None:
+    """dbt checks a contracted view's column names and types only: the view has the
+    SELECT's order, `a, b`, though the contract lists `b, a`; a table has the
+    contract's (#4526). The child reads by position, so its `x` is `a`, whose
+    `not_null` test carries over, under the view, and `b` under the table."""
+    root = make_project(
+        {
+            **_expectations("expect_table_columns_to_match_ordered_list"),
+            **_contracted(
+                "m",
+                materialized,
+                "select 1 as a, null::int as b",
+                "      - {name: b, data_type: integer}\n"
+                "      - {name: a, data_type: integer, data_tests: [not_null]}\n",
+                "    data_tests:\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [a, b]\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [b, a]\n",
+            ),
+            "models/child.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: x, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    ordered = [
+        t.status
+        for t in res["m"].tests
+        if t.label == "dbt_expectations.expect_table_columns_to_match_ordered_list"
+    ]
+    assert ordered == [as_select, as_contract]
+    assert statuses(res["child"]) == {"not_null(x)": child}
+
+
+def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and
+    `dbt_valid_to` (under configurable names) to a snapshot, so its YAML is
+    never its whole schema: a reader without catalog.json is refused, never
+    given the YAML's one column (#4527, Q22)."""
+    root = make_project(
+        {
+            **_expectations("expect_table_column_count_to_equal"),
+            "snapshots/snap.sql": (
+                "{% snapshot snap %}{{ config(target_schema='main', unique_key='id', "
+                "strategy='check', check_cols='all') }} select 1 as id {% endsnapshot %}\n"
+            ),
+            "snapshots/_snap.yml": (
+                "version: 2\nsnapshots:\n  - name: snap\n    columns:\n"
+                "      - {name: id, data_type: integer}\n"
+            ),
+            "models/child.sql": "select * from {{ ref('snap') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    data_tests:\n"
+                "      - dbt_expectations.expect_table_column_count_to_equal: {value: 1}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "dbt_scd_id" in (res["child"].refused or "")
+    assert statuses(res["child"]) == {
+        "dbt_expectations.expect_table_column_count_to_equal": "not_checked"
+    }
 
 
 def _rewritten(sql: str, inputs: dict[str, str]) -> str:

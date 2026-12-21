@@ -95,6 +95,14 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
     native: defaultdict[str, Counter] = defaultdict(Counter)
     lost: defaultdict[str, Counter] = defaultdict(Counter)
     lost_alone: defaultdict[str, Counter] = defaultdict(Counter)
+    #: Per engine and option the engine's table moves: the plans it keeps off the native
+    #: run, those it alone keeps off, and their postcondition columns (ruling 478 D, H1).
+    by_option: defaultdict[str, defaultdict[str, Counter]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    #: Per engine, the plans moved options alone keep off the native run, by the set of
+    #: those options: the order in which clearing options gains plans (ruling 478 D, H1).
+    option_sets: defaultdict[str, Counter] = defaultdict(Counter)
     for got in plans:
         for e, b in got.items():
             taken[e][b["branch"]] += 1
@@ -105,10 +113,34 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
             native[e]["double_avg"] += "double avg" in why
             native[e]["columns"] += len(cols)
             native[e]["columns_carried"] += sum(cols)
-            for r in why:
+            heads = [r.split(":")[0] for r in why]
+            for r in heads:
                 lost[e][r] += 1
-            if len(why) == 1:
-                lost_alone[e][why[0]] += 1
+            if len(heads) == 1:
+                lost_alone[e][heads[0]] += 1
+            # On branch (ii) the options are those its "no basis" names; on (i), the
+            # native run's own "no basis".
+            own_ii = [r for r in b["reasons"] if not r.startswith(TABLE_FREE)]
+            moved = _listed(why, "no basis:") + (
+                _listed(own_ii, "no basis:") if "branch (ii)" in why else []
+            )
+            # An option alone keeps the plan off when it is the one moved option and
+            # nothing else does: the plan's one reason, or branch (ii) for that reason only.
+            only = len(set(moved)) == 1 and (
+                heads == ["no basis"] or (heads == ["branch (ii)"] and len(own_ii) == 1)
+            )
+            if (
+                moved
+                and set(heads) <= {"branch (ii)", "no basis"}
+                and ("branch (ii)" not in heads or all(r.startswith("no basis:") for r in own_ii))
+            ):
+                option_sets[e][", ".join(sorted(set(moved)))] += 1
+            for o in set(moved):
+                c = by_option[e][o]
+                c["plans"] += 1
+                c["columns"] += len(cols)
+                c["plans_alone"] += only
+                c["columns_alone"] += len(cols) * only
             for r in b["reasons"]:
                 reasons[e][r.split(":")[0]] += 1
             # The table-free reason names options "no basis" names too: it holds no plan
@@ -136,6 +168,13 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
                 **dict(native[e]),
                 "lost": dict(lost[e].most_common()),
                 "lost_alone": dict(lost_alone[e].most_common()),
+                "option_sets": dict(option_sets[e].most_common()),
+                "by_option": {
+                    o: dict(c)
+                    for o, c in sorted(
+                        by_option[e].items(), key=lambda kv: (-kv[1]["plans_alone"], kv[0])
+                    )
+                },
             }
             for e in taken
         },
