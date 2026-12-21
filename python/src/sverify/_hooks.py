@@ -71,11 +71,13 @@ PLANNED: ContextVar[Callable[[], None] | None] = ContextVar("sverify_planned", d
 
 
 @contextmanager
-def collecting() -> Iterator[list[Collected]]:
-    """Record the proofs of contracted transforms in the list it yields."""
+def collecting(*, everywhere: bool = False) -> Iterator[list[Collected]]:
+    """Record the proofs of contracted transforms in the list it yields. With
+    `everywhere`, for a process that only checks (the `sverify` command),
+    every thread's `refresh` is refused while the block is open."""
     out: list[Collected] = []
     token = COLLECTING.set(out)
-    before = frozenset(threading.enumerate())
+    before = frozenset() if everywhere else frozenset(threading.enumerate())
     _OPEN.append(before)
     try:
         yield out
@@ -84,7 +86,8 @@ def collecting() -> Iterator[list[Collected]]:
         COLLECTING.reset(token)
 
 
-#: For each open `collecting` block, the threads alive when it opened.
+#: For each open `collecting` block, the threads it leaves alone: those alive
+#: when it opened, or none with `everywhere`.
 _OPEN: list[frozenset[threading.Thread]] = []
 
 
@@ -95,7 +98,8 @@ def is_collecting() -> bool:
     A new thread does not inherit context variables, so the second test is
     what refuses a `refresh` the file starts in a thread of its own (#4502).
     It also refuses one in an unrelated thread started during the block;
-    threads that were already running are left alone."""
+    threads that were already running are left alone, unless the block is
+    `everywhere`."""
     if COLLECTING.get() is not None:
         return True
     thread = threading.current_thread()

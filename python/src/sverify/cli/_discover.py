@@ -144,10 +144,17 @@ class Discovery:
         ]
 
 
-def load(path: str | Path, out: Discovery | None = None, *, quiet: bool = False) -> Discovery:
+def load(
+    path: str | Path,
+    out: Discovery | None = None,
+    *,
+    quiet: bool = False,
+    everywhere: bool = True,
+) -> Discovery:
     """Import the file at `path` within `collecting`, into `out` (which
     holds what was collected so far, should the import be stopped). With
-    `quiet`, what the file prints goes to stderr: stdout is a document."""
+    `quiet`, what the file prints goes to stderr: stdout is a document.
+    `everywhere` is `collecting`'s: a library caller passes False."""
     path = Path(path)
     out = out if out is not None else Discovery(path)
     if not path.is_file():
@@ -166,7 +173,7 @@ def load(path: str | Path, out: Discovery | None = None, *, quiet: bool = False)
     sys.path.insert(0, folder)
     sys.modules[name] = module
     try:
-        with collecting() as collected:
+        with collecting(everywhere=everywhere) as collected:
             out._collected = collected
             try:
                 with contextlib.redirect_stdout(sys.stderr) if quiet else contextlib.nullcontext():

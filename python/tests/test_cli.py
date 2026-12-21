@@ -1154,6 +1154,20 @@ def test_a_thread_already_running_refreshes_while_another_thread_checks():
     assert seen == [False]
 
 
+@pytest.mark.parametrize("everywhere", [True, False])
+def test_a_checks_own_process_refuses_a_thread_that_was_already_running(everywhere):
+    """A file may hand its refresh to a pool that existed before the check, so
+    the `sverify` command refuses every thread (#4502)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sverify._hooks import collecting, is_collecting
+
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(is_collecting).result()
+        with collecting(everywhere=everywhere):
+            assert pool.submit(is_collecting).result() is everywhere
+
+
 def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, capsys):
     body = """
     @sv.transform(
