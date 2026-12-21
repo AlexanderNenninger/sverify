@@ -614,6 +614,21 @@ def test_contract_order_follows_the_declared_columns() -> None:
     assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
     assert list(_contract_order(types, rel(["b", "a"], False))) == ["a", "b"]  # no contract
     assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
+    # dbt-duckdb matches the contract's names case-insensitively: `B, A` is `b, a`.
+    assert list(_contract_order(types, rel(["B", "A"], True))) == ["b", "a"]
+
+
+def test_only_types_that_do_not_compare_make_a_type_error_a_rejection() -> None:
+    """`check_types`' TypeError is a refusal; any other TypeError is a bug that a
+    refusal would hide."""
+    import pytest
+
+    from sverify_dbt.check import _only_rejected
+
+    _only_rejected(TypeError("FOREIGN KEY on t: t.a is int and u.b is date, which do not compare"))
+    _only_rejected(ValueError("a value sverify rejects"))
+    with pytest.raises(TypeError, match="unsupported operand"):
+        _only_rejected(TypeError("unsupported operand type(s) for +: 'int' and 'str'"))
 
 
 def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
