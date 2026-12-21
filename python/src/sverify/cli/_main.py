@@ -770,7 +770,7 @@ def parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="seconds for proof, planning and checking, never for moving data "
-        "(default: $SVERIFY_TIMEOUT or 30; 0 turns it off)",
+        "(default: $SVERIFY_TIMEOUT or 30, none for a dbt project; 0 turns it off)",
     )
     common.add_argument(
         "--memory-limit",

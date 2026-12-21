@@ -22,12 +22,14 @@ class Fix:
     `requires=` takes, and whether `apply` could place them."""
 
     transform: str
+    handle: object
+    """The transform itself: two transforms may share a name."""
     conditions: dict[str, list[str]]
     placed: bool = False
     why: str | None = None
     edits: list[tuple[int, int, str]] = field(default_factory=list)
     """The edits that place it, as byte ranges of the file and their new
-    text; the `from ibis import _` it needs goes with the first fix."""
+    text; the `from ibis import _` it needs is among them."""
 
 
 @dataclass
@@ -45,7 +47,9 @@ def condition_code(n: Needed, dialect: str) -> str:
         return repr(n.sql)
     nulls = '"' + n.column.replace('"', '""') + '" IS NULL OR '
     if n.sql.startswith(nulls) and n.op != "IS NOT NULL":
-        return f"_.{n.column}.isnull() | ({n.code})"
+        from sverify.proposers import _names  # deferred: it loads Ibis
+
+        return f"{_names(n.column)[0]}.isnull() | ({n.code})"
     return n.code
 
 
@@ -56,7 +60,7 @@ def fixes(checked: list[Checked]) -> list[Fix]:
     for c in checked:
         if c.report is None or not c.report.needs:
             continue
-        fix = out.setdefault(id(c.transform), Fix(c.name, {}))
+        fix = out.setdefault(id(c.transform), Fix(c.name, c.transform, {}))
         for n in c.report.needs:
             param = c.params.get(n.table, n.table)
             code = condition_code(n, c.report._dialect)
@@ -86,32 +90,42 @@ def place(path: Path, checked: list[Checked]) -> Plan:
     def at(lineno: int, col: int) -> int:
         return starts[lineno - 1] + col
 
-    transforms = {id(c.transform): c.transform for c in checked}
     edits: list[tuple[int, int, str]] = []
-    first_underscore: Fix | None = None
+    imports: list[tuple[int, int, str]] = []
     for fix in plan.fixes:
-        t = next(t for t in transforms.values() if t.name == fix.transform)
+        t = fix.handle
         call = _decorator(tree, t)
         if call is None:
             fix.why = f"no @transform(...) decorator of {fix.transform} in {path.name}"
             continue
-        edit = _requires_edit(call, fix.conditions, at, len(inspect.signature(t.fn).parameters))
+        n_params = len(inspect.signature(t.fn).parameters)  # type: ignore[attr-defined]
+        edit = _requires_edit(call, fix.conditions, at, n_params)
         if isinstance(edit, str):
             fix.why = edit
             continue
         edits += edit
         fix.placed, fix.edits = True, list(edit)
-        if any(c.startswith("_.") for cs in fix.conditions.values() for c in cs):
-            first_underscore = first_underscore or fix
+        if not _imports_underscore(tree) and any(
+            _uses_underscore(c) for cs in fix.conditions.values() for c in cs
+        ):
+            imported = _import_edit(tree, call, at)
+            fix.edits.append(imported)
+            imports.append(imported)
     if not edits:
         return plan
-    if first_underscore is not None and not _imports_underscore(tree):
-        imported = _import_edit(tree, at)
-        edits.append(imported)
-        first_underscore.edits.append(imported)
+    if imports:  # the earliest import precedes every use
+        edits.append(min(imports))
     out = source
     for start, end, text in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
         out = out[:start] + text.encode() + out[end:]
+    try:
+        ast.parse(out)
+    except SyntaxError as e:
+        for fix in plan.fixes:
+            if fix.placed:
+                fix.placed, fix.edits = False, []
+                fix.why = f"the edit would not parse ({e.msg}): add the conditions by hand"
+        return plan
     plan.text = out.decode()
     return plan
 
@@ -159,6 +173,8 @@ def _requires_edit(call: ast.Call, conds: dict[str, list[str]], at, n_params: in
         return [_append(value, next(iter(conds.values())), at)]
     if not isinstance(value, ast.Dict):
         return "requires= is not a literal dict or list: add the conditions by hand"
+    if None in value.keys:
+        return "requires= unpacks another dict (`**`): add the conditions by hand"
     edits = []
     keys = {
         k.value: v
@@ -175,9 +191,13 @@ def _requires_edit(call: ast.Call, conds: dict[str, list[str]], at, n_params: in
         else:
             return f"requires[{param!r}] is not a literal list: add the conditions by hand"
     if missing:
-        end = at(value.end_lineno, value.end_col_offset) - 1
-        sep = ", " if value.keys else ""
-        edits.append((end, end, sep + ", ".join(missing)))
+        if value.values:  # after the last value, so a trailing comma stays valid
+            last = value.values[-1]
+            pos = at(last.end_lineno, last.end_col_offset)
+            edits.append((pos, pos, ", " + ", ".join(missing)))
+        else:
+            end = at(value.end_lineno, value.end_col_offset) - 1
+            edits.append((end, end, ", ".join(missing)))
     return edits
 
 
@@ -187,7 +207,9 @@ def _append(seq: ast.List | ast.Tuple, codes: list[str], at) -> tuple[int, int, 
         pos = at(last.end_lineno, last.end_col_offset)
         return (pos, pos, ", " + _seq(codes))
     end = at(seq.end_lineno, seq.end_col_offset) - 1
-    return (end, end, _seq(codes))
+    # `(c)` is no tuple: a lone element takes a trailing comma.
+    comma = "," if isinstance(seq, ast.Tuple) and len(codes) == 1 else ""
+    return (end, end, _seq(codes) + comma)
 
 
 def _imports_underscore(tree: ast.Module) -> bool:
@@ -199,10 +221,27 @@ def _imports_underscore(tree: ast.Module) -> bool:
     )
 
 
-def _import_edit(tree: ast.Module, at) -> tuple[int, int, str]:
-    imports = [n for n in tree.body if isinstance(n, ast.Import | ast.ImportFrom)]
-    if imports:
-        last = imports[-1]
-        pos = at(last.end_lineno, last.end_col_offset)
+def _uses_underscore(code: str) -> bool:
+    return code.lstrip("(").startswith(("_.", "_["))
+
+
+def _import_edit(tree: ast.Module, call: ast.Call, at) -> tuple[int, int, str]:
+    """`from ibis import _` where it precedes the decorator holding `call`:
+    after the last import above that definition, else just above it (below
+    any module docstring and `__future__` import, which come first)."""
+
+    def start(n: ast.stmt) -> int:
+        return min([n.lineno, *(d.lineno for d in getattr(n, "decorator_list", []))])
+
+    top = next(n for n in tree.body if start(n) <= call.lineno <= n.end_lineno)  # type: ignore[operator]
+    first = start(top)
+    above = [
+        n
+        for n in tree.body
+        if isinstance(n, ast.Import | ast.ImportFrom) and n.end_lineno < first  # type: ignore[operator]
+    ]
+    if above:
+        pos = at(above[-1].end_lineno, above[-1].end_col_offset)  # type: ignore[arg-type]
         return (pos, pos, "\nfrom ibis import _")
-    return (0, 0, "from ibis import _\n")
+    pos = at(first, 0)
+    return (pos, pos, "from ibis import _\n")

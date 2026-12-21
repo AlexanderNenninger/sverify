@@ -803,7 +803,7 @@ def verify(
     when a postcondition is unproved: it returns the report.
 
     Args:
-        transform: The transformation, as an Ibis table expression, a SQL
+        query: The transformation, as an Ibis table expression, a SQL
             query, or a `sverify.openlineage.Query` read from the events of
             a dbt or Airflow job (its `schema` facets are the tables, and its
             dialect picks the lift).
