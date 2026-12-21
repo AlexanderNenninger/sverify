@@ -21,7 +21,7 @@ from sverify.plan_json import (
     literal,
     type_json,
 )
-from sverify.sql_lift.surface import _function, _normalized, _shown
+from sverify.sql_lift.surface import _current, _function, _normalized, _shown, interval_terms
 from sverify.sql_lift.toolkit import _AGGREGATES, PARSE_REWRITES, Bound, E, _option, fn
 
 if TYPE_CHECKING:
@@ -56,6 +56,12 @@ def _named_windows(tree: sge.Expr) -> sge.Expr:
             if d.args.get("alias") is not None:
                 raise SqlUnsupported(
                     f"WINDOW {d.this.name} is defined from another named window; write it out",
+                    construct="WINDOW",
+                )
+            if _normalized(d.this) in named:  # DuckDB refuses it (#4351, L40)
+                raise SqlUnsupported(
+                    f"the window {d.this.name} is defined twice",
+                    hint="give each window its own name",
                     construct="WINDOW",
                 )
             named[_normalized(d.this)] = d
@@ -143,9 +149,26 @@ def _bool_json(lf: _Lift, e: E) -> Json:
     return lf.to(e, dt.boolean).json
 
 
+def _own(nodes: Sequence[sge.Expression | None], kind: type[sge.Expression]) -> list[Any]:
+    """The `kind` nodes in `nodes`, in order: the query's own, not those of
+    its subqueries (#4351, L12: a scalar subquery's `UNNEST` is not one of
+    the outer SELECT's)."""
+
+    def nested(x: sge.Expression, top: sge.Expression) -> bool:
+        return x is not top and isinstance(x, sge.Subquery | sge.Select)
+
+    return [
+        x
+        for n in nodes
+        if n is not None
+        for x in n.walk(prune=lambda x, n=n: nested(x, n))
+        if isinstance(x, kind)
+    ]
+
+
 def _explodes(parts: list[sge.Expression | None]) -> list[sge.Explode]:
     """The `UNNEST`s of the select list (SQLGlot's `Explode`)."""
-    return [x for p in parts if p is not None for x in p.find_all(sge.Explode)]
+    return _own(parts, sge.Explode)
 
 
 def _numbered(rel: Json, n: int) -> Json:
@@ -197,8 +220,18 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
     if kind not in ("ROWS", "RANGE"):
         raise SqlUnsupported(f"{kind} frames are not supported", construct="WINDOW FRAME")
 
-    def bound(value: Any, side: str | None) -> Json:
+    def bound(value: Any, side: str | None, start: bool) -> Json:
         if isinstance(value, str) and value.upper() == "UNBOUNDED":
+            # Only the start PRECEDING and the end FOLLOWING; DuckDB refuses
+            # the others (#4351, L39).
+            if (side or "").upper() != ("PRECEDING" if start else "FOLLOWING"):
+                raise SqlUnsupported(
+                    f"a frame {'start' if start else 'end'} of UNBOUNDED {side or ''}".rstrip()
+                    + " is not valid SQL",
+                    hint="write UNBOUNDED PRECEDING as the start, or UNBOUNDED FOLLOWING as "
+                    "the end, instead",
+                    construct="WINDOW FRAME",
+                )
             return {"unbounded": {}}
         if value is None or (isinstance(value, str) and value.upper() == "CURRENT ROW"):
             return {"currentRow": {}}
@@ -216,8 +249,8 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
         return {(side or "preceding").lower(): {"offset": str(n)}}
 
     return {
-        "lowerBound": bound(spec.args.get("start"), spec.args.get("start_side")),
-        "upperBound": bound(spec.args.get("end"), spec.args.get("end_side")),
+        "lowerBound": bound(spec.args.get("start"), spec.args.get("start_side"), start=True),
+        "upperBound": bound(spec.args.get("end"), spec.args.get("end_side"), start=False),
         "boundsType": f"BOUNDS_TYPE_{kind}",
     }
 
@@ -238,6 +271,18 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
             "use days or less",
             construct="WINDOW FRAME",
         )
+    days = any(n and u in ("day", "week") for n, u in interval_terms(value))
+    if key.is_timestamp() and key.timezone is not None and days:
+        # DuckDB adds a day in the session's time zone, which a daylight
+        # saving change makes 23 or 25 hours; hours and smaller units are
+        # exact (#4351, L23).
+        raise SqlUnsupported(
+            f"frame offset {_shown(value)} over a TIMESTAMPTZ: a day follows the session "
+            "time zone in DuckDB",
+            hint="order by the timestamp AT TIME ZONE 'UTC', or use an offset in hours",
+            issue=1725,
+            construct="WINDOW FRAME",
+        )
     if key.is_date():
         if micros % day:
             raise SqlUnsupported(
@@ -249,11 +294,14 @@ def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int
 
 
 def _bound_guard(fr: Json, key: Json, t: Any) -> Json | None:
-    """Where DuckDB raises computing a RANGE frame's bounds: it adds an
+    """Where the engine raises computing a RANGE frame's bounds: it adds an
     offset to (subtracts it from) an integer key in the key's type, and a
-    bound that leaves the type is an overflow (`sql_export/range_frames.test`).
-    The condition on the key (a column) that a row's bound overflows, or None
-    for a frame without integer offsets."""
+    bound that leaves the type is an overflow (`sql_export/range_frames.test`,
+    spark-range-offset-cast). An offset the key's type cannot hold widens the
+    arithmetic to the offset's type where the dialect does
+    (`Surface.range_offset_widens`), and is refused otherwise. The condition
+    on the key (a column) that a row's bound overflows, or None for a frame
+    without integer offsets or where no row overflows."""
     if fr.get("boundsType") != "BOUNDS_TYPE_RANGE" or not t.is_integer():
         return None
     bits = t.nbytes * 8
@@ -266,15 +314,27 @@ def _bound_guard(fr: Json, key: Json, t: Any) -> Json | None:
         if side is None:
             continue
         n = int(b[side]["offset"])
+        # The bound is computed in the key's type, or past it in the type
+        # DuckDB gives the literal: INTEGER, BIGINT or HUGEINT.
+        lo_w, hi_w = lo, hi
+        if n > hi:
+            wide = 32 if n < 2**31 else 64 if n < 2**63 else 128
+            if not _current().range_offset_widens or n >= 2**127:
+                raise SqlUnsupported(
+                    f"a RANGE frame offset of {n} over a key of type {t}: the engine casts "
+                    "the offset to the key's type, which cannot hold it",
+                    hint="cast the ORDER BY key to a wider integer type",
+                    construct="RANGE",
+                )
+            lo_w, hi_w = -(2 ** (wide - 1)), 2 ** (wide - 1) - 1
         # ASC: `PRECEDING` subtracts, `FOLLOWING` adds; DESC the other way.
+        # An edge past the key's type is one no key reaches: no row overflows.
         if (side == "preceding") != desc:
-            edge, op = lo + n, "lt"
+            edge, op = lo_w + n, "lt"
         else:
-            edge, op = hi - n, "gt"
+            edge, op = hi_w - n, "gt"
         if lo <= edge <= hi:
             conds.append(fn(op, [k, literal(edge, t)], dt.boolean))
-        else:
-            conds.append(fn("is_not_null", [k], dt.boolean))
     if not conds:
         return None
     out = conds[0]
@@ -287,23 +347,10 @@ def _windows(nodes: list[sge.Expression | None]) -> list[sge.Window]:
     """The window functions in `nodes`, each once, in order; not those of
     subqueries."""
     found: list[sge.Window] = []
-    for n in nodes:
-        if n is None:
-            continue
-        for w in n.find_all(sge.Window):
-            nested = any(isinstance(p, sge.Subquery | sge.Select) for p in _parents(w, n))
-            if not nested and w not in found:
-                found.append(w)
+    for w in _own(nodes, sge.Window):
+        if w not in found:
+            found.append(w)
     return found
-
-
-def _parents(node: Any, top: Any) -> list[Any]:
-    out: list[Any] = []
-    p = node.parent
-    while p is not None and p is not top:
-        out.append(p)
-        p = p.parent
-    return out
 
 
 def _aggregates(nodes: list[sge.Expression | None]) -> list[sge.Expression]:

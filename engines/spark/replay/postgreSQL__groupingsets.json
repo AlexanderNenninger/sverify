@@ -43,7 +43,7 @@
    "line": 167,
    "query": "d35b0f5823279ef3",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "ROLLUP",
    "issue": 3499
   },
   {
@@ -254,7 +254,7 @@
    "line": 640,
    "query": "2fc119e8b33797be",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "CUBE",
    "issue": 3499
   },
   {

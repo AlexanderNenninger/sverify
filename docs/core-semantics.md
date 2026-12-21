@@ -387,7 +387,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | core | `fp.round` | `round` | `rounding`, `round_zero_sign`, `float_to_int` (where `round` returns a `BIGINT`) |
 | core | `fp.floor` | `floor`, `ceil` | `round_zero_sign` (`ceil` of a negative value above `-1`), `float_to_int` (where they return a `BIGINT`) |
 | core | `cmp` | `equal`, `lt`, `greatest`, `least`, `nanvl`, `is_null`, `not`, `and`, `or` | `nan_equality`, `nan_order`, `zero_sign` (doubles only) |
-| core | `sverify` | `sverify_raise`, `sverify_is_number` (a shim's guards, #185), `sverify_pair` (a two-argument aggregate's argument), `sverify_split_first` (the prefix before the first match, which Polars's `strpos` template writes and no frontend produces, ruling 286) | none |
+| core | `sverify` | `sverify_raise`, `sverify_is_number` (a shim's guards, #185), `sverify_pair` (a two-argument aggregate's argument), `sverify_approx` (a source mark, D52), `sverify_split_first` (the prefix before the first match, which Polars's `strpos` template writes and no frontend produces, ruling 286) | none |
 | strings | `str.sub` | `substring` | `negative_start`, `substring_range`, `string_positions` |
 | strings | `str.match` | `like`, `strpos`, `starts_with`, `ends_with`, `replace` | `case_sensitivity`, `string_positions` |
 | strings | `str.case` | `upper`, `lower` | `char_set`, `case_mapping` |
@@ -398,7 +398,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | temporal | `time.arith` | date and timestamp `±` intervals, `date_diff`, `date_bin` | `date_range`, `time_interval_months` |
 | temporal | `time.part` | `date_part`, `date_trunc`, `strftime` | none (their range is the reference's timestamps, D32) |
 | nested | `list.order` | `list_lt`, `ORDER BY`/`MIN`/`MAX` of lists | `list_null_order`, and the element's options |
-| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter` | none |
+| nested | `list.plain` | `array_length`, `cardinality`, `any_match`, `all_match`, `transform`, `filter`, `list_prepend`, `list_concat`, `list_contains`, `list_position`, `flatten` | none |
 | aggregates | `agg.isum` | `sum`, `avg` of integers and decimals | `overflow`, `avg_int_result`, `empty_group_aggregates` |
 | aggregates | `agg.fsum` | `sum`, `avg` of doubles | `sum_order`, `rounding`, `nan_creation`, `empty_group_aggregates` (`sum` only, ruling 414), `float_overflow` |
 | aggregates | `agg.var` | `variance`, `std_dev` | `distribution` (Substrait's: the sample's or the population's), `rounding`, `stat_algo`, `nan_creation`, `stat_degenerate`, `float_overflow` |

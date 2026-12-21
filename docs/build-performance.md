@@ -183,8 +183,8 @@ uv run python -m sverify_dev.bench --notebooks --budgets --json ../bench.json
 
 ## CI's shards
 
-CI splits the `core` tests three ways and the `spark` tests two
-(`SVERIFY_SHARD`), and the DuckDB replay two ways (`--shard`).
+CI splits the `core` and the `spark` tests three ways each
+(`SVERIFY_SHARD`; Spark's third shard also runs the golden-file replays), and the DuckDB replay two ways (`--shard`).
 [`python/tests/shards.json`](../python/tests/shards.json),
 [`spark_shards.json`](../python/tests/spark_shards.json)
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
@@ -194,8 +194,8 @@ longest first to the least loaded, from durations a CI run recorded
 keeps the old rule, a hash of the node id or every `n`th file. When the
 shards drift apart, record a run with those variables set and run
 `python -m sverify_dev.shard_durations --tests … --spark … --slt …`.
-Spark's table was first balanced from the 25 slowest tests of one run's
-`--durations` report, which hold about 90 % of its time.
+Every `test` job writes its timings next to the coverage data, in the
+`coverage-N` artifact of a run outside pull requests.
 
 ## CI's wall time
 

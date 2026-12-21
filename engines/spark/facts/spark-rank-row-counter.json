@@ -1,0 +1,49 @@
+{
+  "id": "spark-rank-row-counter",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "percent_rank and cume_dist raise past 2^31 - 1 rows in a partition",
+  "verdict": "Spark raises ARITHMETIC_OVERFLOW on a partition of more than 2^31 - 1 rows, where the value of percent_rank or cume_dist is a DOUBLE in [0, 1]",
+  "area": "windows",
+  "constructs": [
+    "percent_rank",
+    "cume_dist"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      true
+    ]
+  },
+  "description": [
+    "`percent_rank` and `cume_dist` keep an INT row counter beside their DOUBLE value and read the partition's size as an INT (spark-rank). Past 2^31 - 1 rows in a partition the counter's addition raises ARITHMETIC_OVERFLOW under ANSI, though the value is in [0, 1]."
+  ],
+  "reference": "Spark's SQL lift reads them as the shared functions, which have a value there; the reading is not made to raise. A run on Spark raises by itself, so no wrong result follows, and a guard would put a row count on every such window (ruling 481 amendment D, P3).",
+  "status": "decided",
+  "evidence": "source",
+  "provenance": [
+    {
+      "checked_at": "2026-12-20",
+      "method": "source-reading",
+      "checked_by": "Claude session for #4637 (ruling 481 amendment D)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641",
+          "note": "`RowNumberLike`: an INT `rowNumber` updated by `rowNumber + one`, ANSI's `addExact` (spark-rank)"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719",
+          "note": "`CumeDist`: `rowNumber.cast(DoubleType) / n.cast(DoubleType)`"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995",
+          "note": "`RankLike`: INT `rank` and `rowNumber`; `rowNumber + one` on every row"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123",
+          "note": "`PercentRank` extends `RankLike`"
+        }
+      ],
+      "notes": "Read at tag v4.3.0 (commit 98bc0212). Not probed: a partition of 2^31 rows does not fit homelab's caps."
+    }
+  ]
+}

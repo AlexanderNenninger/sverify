@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -258,6 +260,11 @@ def test_installed_versions_are_the_probed_ones() -> None:
     assert set(found) == {"duckdb", "polars", "spark"}
     for engine, prof in found.items():
         installed = routes.installed_version(engine)
+        # The engine release canary (#2053) installs the release under test.
+        canary = os.environ.get("WHEEL_TESTS_ENGINE", "")
+        if canary.partition("==")[0] == ("pyspark" if engine == "spark" else engine):
+            assert installed == canary.partition("==")[2], engine
+            continue
         # DuckDB 2.0.1 is locked, with facts probed; its `alsoProbed` follows C2′ (#2045).
         assert installed in prof.versions or installed == UNPROBED.get(engine), engine
 
@@ -552,6 +559,24 @@ def test_a_postcondition_that_reads_an_unbounded_double_is_refused_as_for_a_boun
     )
 
 
+@pytest.mark.parametrize("spelling", ["a", "A"])
+def test_a_sql_postcondition_reads_its_column_in_any_case(spelling: str) -> None:
+    """#4473: SQL resolves `A` to the output `a`, and so do the reads the route
+    judges by. They dropped the name, and the route ran a mean that DuckDB
+    computes above the proved bound (three rows of 0.1 average to
+    0.10000000000000002)."""
+    report = sv.verify(
+        "SELECT g, AVG(x) AS a FROM t GROUP BY g",
+        tables={"t": {"g": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL"}},
+        requires=["x >= 0", "x <= 0.1"],
+        ensures=[f"{spelling} <= 0.1"],
+        counterexamples=0,
+    )
+    assert report.ensures[0].reads == ("a",) and report.ensures[0].nullable == ()
+    r = routes.choose(report, "duckdb")
+    assert r.refused and "reads a," in r.why, r.why
+
+
 def test_what_the_engine_keeps_of_an_unbounded_double_still_runs() -> None:
     """The sign of a sum of values of one sign holds of every engine's value
     (`TreeSum.sign`): a postcondition that reads only that is not held, and
@@ -566,6 +591,22 @@ def test_what_the_engine_keeps_of_an_unbounded_double_still_runs() -> None:
     s2, uncapped, _capped = _unbounded_means()
     stated = sv.verify(s2, requires=uncapped, ensures=[sv.approx(_.avg <= 100)], on_inferred="warn")
     assert not routes.choose(stated, "duckdb").refused
+
+
+@pytest.mark.parametrize("tolerance", [{"rel": None, "abs": 0.0}, {"rel": None, "abs": 1e-300}])
+def test_an_approx_that_moves_no_bound_is_held_as_exact(tolerance) -> None:
+    """#4475 X12: an `approx` whose tolerance moves no bound (zero, or below the
+    doubles' spacing at 100) is the exact `avg <= 100`, which the route refuses
+    as it refuses the comparison written without `approx`."""
+    s, uncapped, _capped = _unbounded_means()
+
+    def refused(ensures) -> bool:
+        report = sv.verify(s, requires=uncapped, ensures=ensures, on_inferred="warn")
+        return routes.choose(report, "duckdb").refused
+
+    assert refused([_.avg <= 100])
+    assert refused([sv.approx(_.avg <= 100, **tolerance)])
+    assert not refused([sv.approx(_.avg <= 100)])
 
 
 def test_an_unbounded_double_under_exact_doubles_is_a_problem_like_a_bound_above_zero(con) -> None:

@@ -226,9 +226,11 @@ class Route:
     """The route taken; `"unverified"` for a plan that is not proved, run
     with `unverified=True`; None when the plan is refused."""
     semantics: str
-    """The profile the proof the run relies on is under: the engine's own
-    for `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
-    `"translated"`; for a refusal, the profile the plan was verified under."""
+    """The profile the run is evaluated under: the engine's own for
+    `"native"`, `"transfer"` and `"recheck"`, `"portable"` for
+    `"translated"`; for a refusal, the profile the plan was verified under.
+    A transfer's proof is under the profile it transfers from, the plan's
+    own `semantics`."""
     why: str
     """Why this route, or why none, in words: `Postcondition.reason` is a code, `why` is words."""
     deterministic: bool = True
@@ -252,7 +254,8 @@ class Route:
     evidence: Evidence | None = None
     """`"proved"` where every option's class is proved in Lean, `"tested"`
     where one rests on anything else: a test, a probe, a row without
-    evidence. None where no class applies (a refusal, an unverified run).
+    evidence. None where no class applies (a refusal, an unverified run),
+    and for a `"native"` or `"transfer"` route, which records none.
     It speaks of the options alone: the writer that prints the lowered plan
     (its joins, windows, row numbering and reused inputs) is tested on every
     route (`docs/trusted-base.md`, "What a proved engine run covers")."""
@@ -359,21 +362,30 @@ def installed_version(engine: str) -> str | None:
     or is not installed."""
     from sverify import profiles as plugged
 
+    return plugged._installed_version(engine)
+
+
+def run_version(engine: Any) -> str | None:
+    """The version of the engine a run on `engine` (a name or a caller's
+    session) reaches, read on the connection the run uses
+    (`Runtime.run_version`), for `choose` to check before the run; None
+    where the runtime reads none that way. Writing SQL reads none: it opens
+    no connection."""
+    from sverify import profiles as plugged
+
     p = plugged.find(engine)
-    if p is None or p.runtime is None or p.runtime.version is None:
+    if p is None or p.runtime is None or p.runtime.run_version is None:
         return None
-    try:
-        return p.runtime.version()
-    except ImportError:
-        return None
+    return p.runtime.run_version(None if isinstance(engine, str) else engine)
 
 
 def session_version(engine: Any) -> str | None:
     """The engine version of a session of the caller's (a Spark session's
     `version`), None for an engine given by name: that one is installed
     (`installed_version`)."""
-    v = None if isinstance(engine, str) else getattr(engine, "version", None)
-    return v if isinstance(v, str) else None
+    from sverify import profiles as plugged
+
+    return plugged._session_version(engine)
 
 
 def probed_version(engine: str) -> str | None:
@@ -1281,6 +1293,31 @@ def not_verified(report: Report) -> str:
         + where
         + "; run(..., unverified=True) runs it anyway"
     )
+
+
+def refuse_unreproducible(
+    report: Report, engine: str, needed: Lenses | None, where: str = ""
+) -> None:
+    """Raise `RouteError` where a rerun of the unverified plan on `engine`
+    need not reproduce what `needed` asks: an unverified run keeps the ask
+    (#4502 Z16)."""
+    if needed is None:
+        return
+    problems, _ = reproducibility(report, engine, needed)
+    if problems:
+        hint = "" if report.deterministic else f"; {ties_fix(report)}"
+        why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
+        raise RouteError(
+            Route(
+                engine,
+                None,
+                report.semantics,
+                why,
+                report.deterministic,
+                cls="refused",
+                reproducible=needed,
+            )
+        )
 
 
 def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:

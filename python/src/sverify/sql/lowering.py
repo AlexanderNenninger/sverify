@@ -175,7 +175,8 @@ def render(
 ) -> str | None:
     """`fn` of the arguments' SQL as its template writes it, or None where
     the engine's own function is the portable profile's (no template). `raise_` writes
-    an error with its message and the value it depends on. Without `guards`
+    Lean's `raise`, an error with its message and the value it depends on, which
+    fails on every row it's evaluated on, NULL included (`Dialect.raise_always`). Without `guards`
     (`to_sql(..., guards=False)`, for plans proved not to raise) the arms of
     a `CASE` that raise are left out: they would never be taken. That the
     templates without them still give the portable profile's rows is

@@ -149,6 +149,11 @@ QUERIES: dict[str, tuple[str, list[tuple]]] = {
         "SELECT CASE s WHEN 'x' THEN 1 WHEN NULL THEN 2 ELSE 0 END AS r FROM t",
         [(1,), (1,), (0,), (0,), (0,)],
     ),
+    # Each simple CASE is the searched one, the nested one too (#4351, L59).
+    "Case simple nested": (
+        "SELECT CASE c WHEN -1 THEN CASE a WHEN 1 THEN 10 ELSE 20 END ELSE 30 END AS r FROM t",
+        [(10,), (30,), (30,), (20,), (30,)],
+    ),
     "Case widens": (
         "SELECT CASE WHEN a > 0 THEN a ELSE b END + 2147483647 AS r FROM t WHERE a > 0",
         [(2**31,), (2**31 + 6,)],
@@ -544,6 +549,10 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
         # `+` of strings, and a literal past int, which T-SQL types as a decimal.
         "SELECT s + u AS r FROM t",
         "SELECT 3000000000 AS r FROM t",
+        # T-SQL reads 2147483648 as a decimal before the minus (#4351, L21).
+        "SELECT -2147483648 / 7 AS r FROM t",
+        # An output alias in WHERE, which T-SQL does not bind (#4351, L43).
+        "SELECT a + 1 AS z FROM t WHERE z > 0",
         # Joins other than [INNER] JOIN and LEFT [OUTER] JOIN with an ON
         # (fabric-joins).
         "SELECT t.a FROM t RIGHT JOIN v ON v.k = t.a",
@@ -577,6 +586,9 @@ def test_the_example_assumption_finds_the_rows_without_a_name_or_key() -> None:
         "SELECT CONCAT(s, u) AS r FROM t",
         # A variable outside the preamble ruling 396 reads.
         "DECLARE @x int = 1; SELECT a FROM t WHERE a > @x",
+        # T-SQL's WHERE reads no output alias, and `a` is both sides' (#4599).
+        "SELECT a AS z FROM t WHERE z > 0",
+        "SELECT l.a AS a FROM t l JOIN t r ON l.a = r.a WHERE a > 0",
     ],
 )
 def test_refused(query: str) -> None:

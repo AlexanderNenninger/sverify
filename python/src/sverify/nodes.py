@@ -33,6 +33,7 @@ source versions.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -47,13 +48,23 @@ import pyarrow as pa
 
 from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
+from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
+from sverify._unsupported import CheckFired
 from sverify.conditions import Discharged, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.incremental import BatchRefresh, IncrementalView, Pipeline, Stored, VersionedSource
+from sverify.incremental import (
+    BatchRefresh,
+    IncrementalView,
+    Pipeline,
+    ResumeRefused,
+    Stored,
+    VersionedSource,
+    _checked_text,
+)
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
 from sverify.observation import PLAN_BOUND, Lenses
@@ -257,21 +268,13 @@ class Node:
             print(node.to_sql("snowflake"))
             ```
         """
-        from sverify.engine import writer_plan
-        from sverify.sql import dialect_of, to_sql
+        from sverify.engine import write_sql
 
         report = self.report
-        dialect = dialect_of(dialect)
         if report is None:
-            return to_sql(writer_plan(self.internal_plan, dialect), dialect)
-        d = report._sql_route(dialect)[0]
-        plan = writer_plan(self.internal_plan, d)
-        return to_sql(
-            plan,
-            d,
-            deterministic=report._tie_free,
-            rows=report._rows,
-        )
+            return write_sql(self.internal_plan, dialect)
+        # As the report writes its own plan (#4501).
+        return report._written(self.internal_plan, dialect, stated=False)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -721,7 +724,8 @@ class Node:
             # A run-time check fired: the node holds, as for a failed condition
             # (ruling 258). The run stopped part-way, so the stage is dropped; the
             # next refresh resumes from the sink's state.
-            out.held = _fired_text(check, self._stage)
+            broken = next((c.broken for c in (e, e.__cause__) if isinstance(c, CheckFired)), "")
+            out.held = _fired_text(check, self._stage, broken)
             out.held_error = e
             self._stage = None
             return out
@@ -851,7 +855,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except Held:
+            except (Held, ResumeRefused):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
@@ -911,18 +915,18 @@ class _Stage:
             _register(bound.op(), prov)
         _seed(pipe, target)
         name = node.name
-        taken = set(versions)
-        view_name, n = name, 1
-        while view_name in taken:
-            n += 1
-            view_name = f"{name}_{n}"
+        view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
         view = pipe.view(view_name, bound, resume=resume, engine=engine)
         report = node.report
         view.tie_free = report is not None and report._proved and report._tie_free
-        prunable = {t for t, src in pipe.sources.items() if isinstance(src, _TableSource)}
+        prunable = {
+            t
+            for t, src in pipe.sources.items()
+            if isinstance(src, _TableSource) and not _reads_whole(pipe, t)
+        }
         if implied is None and prunable:
             found = {t: p for t, p in _implied(pipe, bound).items() if t in prunable}
             if found:
@@ -946,6 +950,17 @@ class _Stage:
 # change with each version, so a predicate implied from them could be wrong
 # at the next refresh.
 _STABLE_FACTS = ("Delta constraint", "source filter")
+
+
+def _reads_whole(pipe: Pipeline, t: str) -> bool:
+    """Whether a precondition on `t` is decided on all its rows: a condition
+    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
+    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    from sverify.conditions import TableCondition
+
+    return pipe._quarantining(t) or any(
+        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
+    )
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
@@ -1086,6 +1101,7 @@ class StageRefresh:
         parts += [f"{n} touched group(s) recomputed" for n in self.report.touched.values()]
         parts += [f"{n} row(s) in touched frames recomputed" for n in self.report.framed.values()]
         parts += [f"recomputed and diffed ({why})" for why in self.report.diffed.values()]
+        parts += [_checked_text(what) for what in self.report.assumed.values()]
         if self.quarantined:
             parts.append(f"{self.quarantined} row(s) quarantined")
         if self.report.postconditions:
@@ -1170,6 +1186,18 @@ class StageRefresh:
             lines.append(f"  wrote {self.write}")
         lines += [f"  {r}" for r in self.retention]
         return "\n".join(lines)
+
+
+def _refreshed(e: BaseException) -> Refresh | None:
+    """The nodes a refresh that raised `e` refreshed before it, if any wrote
+    or were held: they stay written (`Group.refresh`)."""
+    return getattr(e, "_sverify_refreshed", None)
+
+
+def _keep_refreshed(e: BaseException, done: list[StageRefresh]) -> None:
+    if done:
+        with contextlib.suppress(AttributeError):  # an exception that takes none
+            e._sverify_refreshed = Refresh(list(done))  # type: ignore[attr-defined]
 
 
 @dataclass
@@ -1478,6 +1506,7 @@ class Group:
         runs = None
         if lineage is not None and lineage is not False:
             runs = _hooks.lineage().runs(lineage, order)
+        done: list[StageRefresh] = []
         try:
             chosen = _routes(order, engine, route, reproducible, unverified)
             if (planned := PLANNED.get()) is not None:
@@ -1490,7 +1519,6 @@ class Group:
                 for leaf in n._leaves():
                     if isinstance(leaf, _Source) and id(leaf) not in pins:
                         pins[id(leaf)] = leaf.source.latest()
-            done: list[StageRefresh] = []
             waiting: dict[int, str] = {}
             for n in order:
                 blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
@@ -1520,7 +1548,9 @@ class Group:
             if runs is not None:
                 runs.fail(e)
             if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+                _keep_refreshed(oom, done)
                 raise oom from e
+            _keep_refreshed(e, done)
             raise
 
     def status(self) -> Status:
@@ -1578,14 +1608,17 @@ def _held_text(h: Held, stage: _Stage | None) -> str:
     return f"{h.error} ({h.policy}); nothing was committed, {at}"
 
 
-def _fired_text(check: str, stage: _Stage | None) -> str:
-    """Why a stage holds when a run-time check fired, and where it stays."""
+def _fired_text(check: str, stage: _Stage | None, broken: str = "") -> str:
+    """Why a stage holds when a run-time check fired (and the assumed
+    preconditions the batch breaks, where sverify's own check fired), and
+    where it stays."""
     at = (
         "it has no state yet"
         if stage is None
         else "it stays at " + ", ".join(f"{t}@v{n}" for t, n in stage.view.versions.items())
     )
-    return f"a run-time check fired: {check}; nothing was committed, {at}"
+    why = f"; the batch breaks an assumed precondition, {broken}" if broken else ""
+    return f"a run-time check fired: {check}{why}; nothing was committed, {at}"
 
 
 def _write_quarantine(name: str, stage: _Stage, target: Sink, first: bool) -> None:
@@ -1703,23 +1736,7 @@ def _routes(
             needed = getattr(n.sink, "reproducible", PLAN_BOUND)
         warns = not unverified and _warns(n)
         if (unverified or warns) and not routes.verified(report):
-            if needed is not None:
-                problems, _ = routes.reproducibility(report, e, needed)
-                if problems:
-                    hint = "" if report.deterministic else f"; {routes.ties_fix(report)}"
-                    raise routes.RouteError(
-                        routes.Route(
-                            e,
-                            None,
-                            report.semantics,
-                            f"{name}: a rerun must give the same result: "
-                            + "; ".join(problems)
-                            + hint,
-                            report.deterministic,
-                            cls="refused",
-                            reproducible=needed,
-                        )
-                    )
+            routes.refuse_unreproducible(report, e, needed, f"{name}: ")
             chosen = routes.unverified(report, engine)
             why = " (on_unproved='warn')" if warns else ""
             warnings.warn(
@@ -1730,7 +1747,9 @@ def _routes(
             out[id(n)] = chosen
             continue
         try:
-            chosen = routes.choose(report, engine, route, reproducible=needed)
+            chosen = routes.choose(
+                report, engine, route, reproducible=needed, version=routes.run_version(engine)
+            )
         except routes.EngineVersionError as err:
             if not unverified:
                 raise
@@ -1871,7 +1890,7 @@ def derive(transform: ContractedTransform, args: Sequence[Any], kwargs: dict[str
                     f"{transform.name} reads two tables named {leaf.name!r}: "
                     "give one of the sources or sinks another name (name=...)"
                 )
-    expr = transform._build(lifted_args, lifted_kwargs, node=True)
+    expr, _ = transform._build(lifted_args, lifted_kwargs, node=True)
     return _Derived(transform, expr, inputs)
 
 
