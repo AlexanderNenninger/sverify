@@ -158,6 +158,23 @@ def _common(*types: Any) -> Any:
             'convert one with .cast("timestamp(\'UTC\', 6)") or .cast("timestamp") ' + INSTANT_NOTE,
             construct="TIMESTAMP WITH TIME ZONE",
         )
+    # Ibis's precedence of a date and a timestamp, or of a decimal and a
+    # double, follows the operands' order; DuckDB, which runs Ibis's SQL,
+    # compares at the timestamp, or the floating type (#4340, #4341).
+    if stamps and any(t.is_date() for t in types):
+        return dt.highest_precedence(stamps)
+    floats = [t for t in types if t.is_floating()]
+    if floats and any(t.is_decimal() for t in types):
+        f = dt.highest_precedence(floats)
+        if f.is_float32():
+            # DuckDB compares at FLOAT, and the model holds no decimal cast to
+            # FLOAT (#4440).
+            raise Unsupported(
+                "a decimal and a float32 are compared or combined; DuckDB computes at FLOAT, "
+                'which the model does not hold: cast the float32 with .cast("float64")',
+                construct="CAST",
+            )
+        return f
     return dt.highest_precedence([t for t in types if not t.is_null()] or [dt.null])
 
 
@@ -175,11 +192,15 @@ def _common(*types: Any) -> Any:
 
 
 def _float_const(op: Any) -> bool:
+    """A finite float constant Ibis writes in fixed-point form (`0.05`), which
+    DuckDB reads as a DECIMAL. Written with an exponent (`1e-05`, Python's
+    `repr`) it is a DOUBLE (#4352, M17)."""
     return (
         isinstance(op, ops.Literal)
         and op.dtype.is_floating()
         and isinstance(op.value, float)
         and math.isfinite(op.value)
+        and "e" not in repr(op.value)
     )
 
 
@@ -218,11 +239,23 @@ def _decimal_args(*args: Any) -> bool:
     )
 
 
-def _common_exact(args: Iterable[Any], t: Any) -> Any:
-    """The type `args` are brought to as one value (`CASE`, `COALESCE`): the
-    largest scale and the most integer digits, or a double."""
+def _compared_as_decimals(*args: Any) -> bool:
+    """Whether a comparison of `args` compares decimals: `_decimal_args`, or
+    integers next to a fixed-point float constant, which DuckDB reads as a
+    DECIMAL and compares exactly (#4352, M16: `2**53 + 1 = 9007199254740992.0`
+    is false)."""
+    return _decimal_args(*args) or (
+        any(_float_const(a) for a in args)
+        and all(exact(a).is_integer() or a.dtype.is_null() or _float_const(a) for a in args)
+    )
+
+
+def _common_exact(args: Iterable[Any], t: Any, compared: bool = False) -> Any:
+    """The type `args` are brought to as one value (`CASE`, `COALESCE`, or
+    with `compared`, `IN`): the largest scale and the most integer digits,
+    or a double."""
     args = [a for a in args if not a.dtype.is_null()]
-    if not _decimal_args(*args):
+    if not (_compared_as_decimals if compared else _decimal_args)(*args):
         return dt.float64 if any(exact(a).is_floating() for a in args) else t
     return _decimal(*_decimals.common(_digits(exact(a), a) for a in args))
 
@@ -277,7 +310,20 @@ def _branches(op: Any) -> list[Any]:
 
 def _exact(op: Any) -> Any:
     t = op.dtype
-    _common(*(b.dtype for b in _branches(op)))  # refuses an instant mixed with a timestamp
+    branches = _branches(op)
+    _common(*(b.dtype for b in branches))  # refuses an instant mixed with a timestamp
+    stamps = any(b.dtype.is_timestamp() for b in branches)
+    dates = any(b.dtype.is_date() for b in branches)
+    if stamps and (t.is_date() or (dates and isinstance(op, ops.NullIf))):
+        # Ibis types `ifelse(c, ts, d)` a date, and its SQL gives the
+        # timestamp, time of day and all (#4340). `NULLIF(a, b)` is `a` to
+        # the SQL, and Ibis types `d.nullif(ts)` a timestamp.
+        raise Unsupported(
+            f"{op_label(type(op).__name__)} of a date and a timestamp has one type to Ibis "
+            'and the other to its SQL; cast the timestamp with .cast("date"), or the '
+            'date with .cast("timestamp")',
+            construct=op_construct(op),
+        )
     if not t.is_decimal():
         return t
     match op:
@@ -298,6 +344,12 @@ def _exact(op: Any) -> Any:
             return _decimal(*rule(a, b))
         case ops.Negate() | ops.Abs() | ops.Min() | ops.Max():
             return exact(op.arg)
+        case ops.Clip():
+            # The column's scale, and the integer digits of the widest bound.
+            a = exact(op.arg)
+            bounds = [_digits(exact(b), b) for b in (op.lower, op.upper) if b is not None]
+            ints = max([a.precision - a.scale] + [p - s for p, s in bounds])
+            return _decimal(ints + a.scale, a.scale)
         case ops.Sum():
             a = exact(op.arg)
             return _decimal(*_decimals.sum_digits((a.precision, a.scale))) if a.is_decimal() else t

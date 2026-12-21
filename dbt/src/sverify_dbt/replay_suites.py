@@ -5,7 +5,7 @@ sverify-dbt's API and not in its wheel.
 
 dbt's test suites (`dbt-tests-adapter`, and dbt-core's `tests/functional`)
 define each case as a pytest class whose fixtures `models`, `seeds`,
-`snapshots`, `macros`, `tests`, `analyses` and `project_config_update` are
+`snapshots`, `macros`, `tests`, `analyses`, `packages` and `project_config_update` are
 the files of a small dbt project. `projects(root, package)` imports the test
 modules under `root`, evaluates those fixtures without running pytest and
 yields one project per distinct set of files: a `Base*` class and the `Test*`
@@ -37,7 +37,7 @@ DIRECTORIES = {
     "analyses": "analyses",
     "functions": "functions",
 }
-_FIXTURES = (*DIRECTORIES, "project_config_update")
+_FIXTURES = (*DIRECTORIES, "project_config_update", "packages")
 #: Pytest's own fixtures the project fixtures may ask for, with a stand-in.
 _STAND_INS = {
     "unique_schema": "replay",
@@ -137,7 +137,17 @@ def _files(fixtures: dict[str, Any]) -> dict[str, str]:
 
     for kind, directory in DIRECTORIES.items():
         add(directory, fixtures.get(kind))
+    # The `packages` fixture is `packages.yml`: the project installs what its tests call.
+    # A package of the suite's own directories (`local:`) is written by the test's setup,
+    # which this extractor does not run, so `dbt deps` could not install it.
+    if isinstance(packages := fixtures.get("packages"), dict) and not _all_local(packages):
+        out["packages.yml"] = yaml.safe_dump(packages)
     return out
+
+
+def _all_local(packages: dict[str, Any]) -> bool:
+    """Whether every package is a `local:` directory."""
+    return all("local" in p for p in packages.get("packages") or [])
 
 
 def _config(value: Any) -> dict[str, Any]:

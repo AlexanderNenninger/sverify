@@ -431,10 +431,10 @@ _OPEN_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, run on "
     'another engine, or run with `on_inferred="warn"`'
 )
-#: The ways out where the plan holds an as-of join, whose match a unique key on
-#: its right side alone does not close (ruling 480, amendments E and F).
+#: The ways out where the plan holds an as-of join, whose match a unique
+#: `(by, on)` on its right side determines (ruling 488, #4675).
 _ASOF_EXITS = (
-    "declare `(by, on)` unique on both sides, run on another engine, or run with "
+    "declare `(by, on)` unique on the right side, run on another engine, or run with "
     '`on_inferred="warn"`'
 )
 
@@ -1886,9 +1886,9 @@ class Report:
 
         if _rows_open(engine) and (choices := self._assumed_choices()):
             check = "check of the assumed preconditions"
-            # An as-of join's match is such a window, and a unique order key on
-            # its right side does not close it (ruling 480, amendment E): the
-            # exits name only what works for the plan.
+            # An as-of join's match is such a window, which a unique `(by, on)`
+            # on its right side determines (ruling 488): the exits name only
+            # what works for the plan.
             self._refuse_open_rows(
                 engine,
                 check,

@@ -292,23 +292,45 @@ theorem Post.HoldsOn.perm {p : Post} {out out' : Relation} (h : p.HoldsOn out')
     (hp : out.Perm out') : p.HoldsOn out :=
   fun row hrow => h row (((hp.map _).map _).mem_iff.mp hrow)
 
+/-- **A plan that refines the transformation up to row order inherits its verified
+postconditions** (#4641, T5): every result `s` allows, `T.root` allows in some order
+(`Rel.RefinesBag`), and a postcondition speaks of rows, not their order
+(`Post.HoldsOn.perm`). It carries the row facts proved of every allowed result
+(`verified_holds_allowed`) and nothing about order. -/
+theorem verified_holds_refining {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat}
+    {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data)
+    {s : Rel} (hs : s.RefinesBag data T.root) {out : Relation} (ho : s.Allowed data out) :
+    p.HoldsOn out := by
+  obtain ⟨out', ho', hp⟩ := Rel.refinesBag_iff.mp hs out ho
+  exact (verified_holds_allowed h hD out' ho').perm hp
+
+/-- **An engine's run of a refining plan keeps the verified postconditions** (#4641,
+T5): where the engine's choices are within the reference's at every option `s` reads
+(`transferB`), its run (`Engine.Runs`, D16's claim) is a result the reference allows for
+`s`, so `verified_holds_refining` applies. `runs_exact_allowed` is the same shape for the
+plan as written, on the exact route. -/
+theorem verified_holds_runs_refining {input : Json} {R : Request} {rep : Report} {T : Plan}
+    {k : Nat} {p : Post} (h : Verified input R rep T k p) {data : Catalog}
+    (hD : DataMeets R data) {s : Rel} (hs : s.RefinesBag data T.root) {E : Engine}
+    (htr : transferB s Profile.reference.table E.table = true) {out : Relation}
+    (hrun : E.Runs data s out) : p.HoldsOn out :=
+  verified_holds_refining h hD hs (Rel.allowedP_reference.mp (Rel.transfer_of_transferB htr hrun))
+
 /-- **A verified postcondition holds on an engine's run of the plan to run**
-(#1787, `check_run_plan_sound`): where the report is closed and the checker
-gives a plan to run, an engine that is sound under its side condition and
-translates that plan computes rows on which the postcondition holds. The data
-meets the request and its declared foreign keys (`references`), which
-`check_inputs` checks with the other preconditions. -/
+(#1787, `check_run_plan_sound`): where the checker gives a plan to run, an
+engine that is sound under its side condition and translates that plan
+computes rows on which the postcondition holds, closed report or not
+(`verified_holds_allowed`). The data meets the request and its declared
+foreign keys (`references`), which `check_inputs` checks with the other
+preconditions. -/
 theorem verified_holds_run_plan {input : Json} {R : Request} {rep : Report} {T : Plan} {k : Nat}
-    {p : Post} (h : Verified input R rep T k p) (hclosed : rep.closed = true) {data : Catalog}
-    (hD : DataMeets R data) {s : Rel}
+    {p : Post} (h : Verified input R rep T k p) {data : Catalog} (hD : DataMeets R data) {s : Rel}
     (hs : R.runPlanIn R.kenv = .ok s) {E : Engine} {side : Catalog → Rel → Prop}
     (hE : E.Sound side) {s' : Rel} (hl : E.lower s = some s') (hside : side data s) :
     p.HoldsOn (s'.eval data E.impl) := by
   obtain ⟨hbag, -⟩ := check_run_plan_sound h.parsed h.checked hD h.transform hs
   obtain ⟨out, hout, hp⟩ := hE.of_refinesBag hl hside hbag
-  rw [check_closed h.parsed h.checked] at hclosed
-  simp only [Request.closedIn, h.transform, Option.any_some] at hclosed
-  exact (verified_holds h hD out (Rel.allowed_orderAllowed hclosed hout)).perm hp
+  exact (verified_holds_allowed h hD out hout).perm hp
 
 /-- **A verified postcondition holds on DuckDB's model of the plan to run**
 (default route), under DuckDB's report condition, on data that meets the
@@ -320,7 +342,7 @@ theorem verified_holds_run_plan_duckdb {input : Json} {R : Request} {rep : Repor
     {data : Catalog} (hD : DataAssumed R data T) {s : Rel}
     (hs : R.runPlanIn R.kenv = .ok s) :
     p.HoldsOn ((Lowering.duckdb.lowerRel s).eval data (Engine.duckdb {} rfl).impl) :=
-  verified_holds_run_plan h hE.1 hD.meets hs Engine.duckdb_sound rfl
+  verified_holds_run_plan h hD.meets hs Engine.duckdb_sound rfl
     (run_plan_noRaise_duckdb h.parsed h.checked hD.meets h.transform hs hD.rowsPer hD.small
       hE.2.1 hE.2.2.2)
 
@@ -347,7 +369,7 @@ theorem verified_holds_run_plan_polars {input : Json} {R : Request} {rep : Repor
     (hs : R.runPlanIn R.kenv = .ok s) (hx : s.ExactOnB Lowering.polars = true) {s' : Rel}
     (hr : Engine.polars.lower s = some s') :
     p.HoldsOn (s'.eval data Engine.polars.impl) :=
-  verified_holds_run_plan h hE.1 hD.meets hs Engine.polars_sound hr
+  verified_holds_run_plan h hD.meets hs Engine.polars_sound hr
     (Engine.polarsSide_of (.inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE.2⟩))
 
 /-- **A verified postcondition holds on Spark's model of the plan to run**
@@ -358,7 +380,7 @@ theorem verified_holds_run_plan_spark {input : Json} {R : Request} {rep : Report
     (hs : R.runPlanIn R.kenv = .ok s) (hdbl : data.Dbl) (hcd : s.constsDblB = true)
     (hx : s.ExactOnB Lowering.spark = true) {s' : Rel} (hr : Lowering.spark.lowerRel? s = .ok s') :
     p.HoldsOn (s'.eval data Engine.spark.impl) :=
-  verified_holds_run_plan h hE.1 hD.meets hs Engine.spark_sound
+  verified_holds_run_plan h hD.meets hs Engine.spark_sound
     (by simp [Engine.spark, hr, Except.toOption])
     ⟨hdbl, Rel.constsDbl_of_constsDblB hcd,
       .inl ⟨hx, run_plan_guardFreeSide h.toChecked hD.meets hs hD.small hE.2⟩⟩

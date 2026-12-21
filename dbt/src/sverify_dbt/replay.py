@@ -19,7 +19,7 @@ and records every test of the project:
   precondition of the models downstream;
 
 beside `dbt`, the test's status in dbt's own run (`pass`, `fail`, `error`,
-`skipped`, `warn`). A test sverify-dbt proves that fails in dbt's run is
+`skipped`, `warn`). A test sverify-dbt proves that fails, warns or errors in dbt's run is
 `unsound`: a soundness bug, fixed first. An enforced contract's constraints
 are recorded too (`kind: constraint`), beside dbt's build of the model. A record
 whose dbt status is `error` carries dbt's message as `dbt_error`. A failed build ends in
@@ -337,6 +337,8 @@ def _case(project: Path, source: Source, tmp: str) -> tuple[dict[str, Any], str 
     from sverify_dbt.manifest import ProjectError
 
     try:
+        if (project / "packages.yml").exists():
+            _dbt(project, "deps", source=source, quiet=True)
         return _replay(project, source, quiet=True), None
     except DbtRefused as e:
         return {}, str(e)
@@ -426,7 +428,7 @@ def _records(
         rec["dbt"] = statuses.get(uid, "not run")
         if rec["dbt"] == "error":
             rec["dbt_error"] = errors.get(uid, "")
-        if rec["outcome"] == "proved" and rec["dbt"] in ("fail", "warn"):
+        if rec["outcome"] == "proved" and rec["dbt"] in ("fail", "warn", "error"):
             rec["unsound"] = True
         out[uid.split(".", 2)[-1]] = rec
     # An enforced contract's constraints, beside dbt's own build of the model,
@@ -509,9 +511,6 @@ def ledger(source: Source, run: dict[str, Any]) -> dict[str, Any]:
         # confirmed count (ruling 486).
         "proved_confirmed_by_dbt": sum(
             r["outcome"] == "proved" and r["dbt"] in ("pass", "success") for r in results.values()
-        ),
-        "proved_dbt_could_not_run": sum(
-            r["outcome"] == "proved" and r["dbt"] == "error" for r in results.values()
         ),
         "results": results,
         **({"unextracted": run["unextracted"]} if run.get("unextracted") else {}),
