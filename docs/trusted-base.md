@@ -397,15 +397,23 @@ Sverify's words claim no more than these theorems give
     engine that numbers the rows to keep the reference's order, the run keeps
     the numbering wherever the check reads open rows or a window over ties, so
     the check and the run take the same rows and the same tie order
-    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A plan
-    whose result is determined is exempt: every choice free of the issue gives
-    its one result. That holds where at most one site of the check reads open
+    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A check
+    whose plan the checker finds free of choices (`standalone`, above) is
+    exempt: by that theorem for an overflow to ±∞ at a scalar site under the
+    reference, and by tests for a `SUM`'s site or an engine's profile. A plan whose result is determined at the class
+    level is exempt by an argument: every choice free of the issue gives its
+    one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
     site's rows may be chosen apart, so a passing check need not rest on one
     choice free of issues. No report sverify counts as determined has been
-    found that shows this, and the limit stands until the checker decides it
-    (ruling 480, amendments B and C;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
+    found that shows this (ruling 480, amendments B and C; ruling 482,
+    amendment R;
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    checker judges the check's plan by its structure, so a check above an open
+    measure or a double group key that no site reads still holds a choice.
+    Where none of the choices above names it, the run on an engine whose rows
+    are open refuses the check unless the report warns, and an engine that
+    numbers the rows keeps the numbering (ruling 482, amendment S). A window
     over ties whose value is only a value leaves the rows a site evaluates the
     same under every tie order, so on an engine whose rows are open the run
     warns there: the limit is a value
