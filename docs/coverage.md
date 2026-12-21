@@ -35,9 +35,8 @@ Every engine runs the plans of the 207 verified operations, except:
 | Spark | 203 | atan2 · date + column months · date from columns · try_cast string |
 <!-- coverage:end -->
 
-The engines refuse what they can't do as Lean does: `<` on strings is
-undefined in the model (it is NULL there, while SQL compares), and Snowflake
-and Spark tables have no row order, so `to_sql` writes FETCH and windows with
+The engines refuse what they can't do as Lean does: Snowflake and Spark
+tables have no row order, so `to_sql` writes FETCH and windows with
 ties and a `LIMIT`'s rows open, as the reference allows, and refuses
 `rows="sequence"` for them. A `SUM` or `AVG` of doubles runs natively on every engine, within the
 plan's bound of the reference's correctly rounded sum
