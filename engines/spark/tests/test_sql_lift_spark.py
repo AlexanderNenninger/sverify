@@ -1338,6 +1338,24 @@ def test_a_rank_is_proved_under_a_row_bound_of_at_most_2_31_minus_1() -> None:
     assert verdict(2**31) == "unproved"
 
 
+def test_the_hint_for_a_spark_rank_names_the_row_cap() -> None:
+    """#4770: a Spark rank is an INT, and no column bound keeps it in range;
+    the hint names the row cap of its one input table, and that cap proves it."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+    body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+    [issue] = [i for i in sv.verify(body).errors if i.kind == "cast out of range"]
+    assert issue.hint == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        " reads: state `sv.max_rows(2**31 - 1)` on the table it reads"
+        " (over a join, caps whose product is at most that)"
+    )
+    capped = sv.verify(body, requires={"t": [sv.max_rows(2**31 - 1)]})
+    assert capped.verdict == "proved", capped.details()
+
+
 def test_percent_rank_and_cume_dist_are_doubles() -> None:
     lifted = lift_spark(
         "SELECT percent_rank() OVER (ORDER BY a) AS pr, cume_dist() OVER (ORDER BY a) AS cd FROM t",
