@@ -165,7 +165,7 @@
    "line": 441,
    "query": "9fa6ab419b77678c",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function sum",
    "issue": 3499
   },
   {

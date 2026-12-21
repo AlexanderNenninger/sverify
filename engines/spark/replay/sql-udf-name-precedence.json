@@ -15,14 +15,14 @@
    "line": 18,
    "query": "1891c88ebb4d529b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function identity_fn",
    "issue": 3499
   },
   {
    "line": 34,
    "query": "4bf12b63231d2b06",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function col_vs_param",
    "issue": 3499
   },
   {
@@ -35,56 +35,56 @@
    "line": 68,
    "query": "a9f6bd96e28d78f1",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function paramless_vs_param_date",
    "issue": 3499
   },
   {
    "line": 85,
    "query": "80b7270a7b1c3951",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function paramless_vs_param_time",
    "issue": 3499
   },
   {
    "line": 113,
    "query": "c8f1442058fd4b8a",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function paramless_vs_param_grouping",
    "issue": 3499
   },
   {
    "line": 145,
    "query": "0d4cc84ad8dbc329",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function lca_vs_param",
    "issue": 3499
   },
   {
    "line": 162,
    "query": "37dea5c7ff1cf030",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function outer_vs_param",
    "issue": 3499
   },
   {
    "line": 179,
    "query": "40195a12df3d7747",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function outer_param_pure",
    "issue": 3499
   },
   {
    "line": 195,
    "query": "1891c88ebb4d529b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function identity_fn",
    "issue": 3499
   },
   {
    "line": 219,
    "query": "a300ddd296b7addd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function outer_fn",
    "issue": 3499
   },
   {

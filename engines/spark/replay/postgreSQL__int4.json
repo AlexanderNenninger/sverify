@@ -209,21 +209,21 @@
    "line": 464,
    "query": "fbe24deea4f1d0bd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
    "line": 472,
    "query": "b45047a2dfa8fc19",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
    "line": 480,
    "query": "48bba1a65ff0c4fe",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {
@@ -269,7 +269,7 @@
    "line": 544,
    "query": "1f9c5c38fd2efc4b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function smallint",
    "issue": 3499
   },
   {

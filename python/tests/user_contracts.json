@@ -12,21 +12,24 @@
       "odcs not listed": 1,
       "odcs unread": 14,
       "partial": 1,
-      "proved": 46,
+      "proved": 44,
+      "proved (factory unproved, lambda unproved)": 1,
       "schema": 10,
-      "unproved": 3,
+      "unproved": 4,
       "vacuous": 1
     },
     "by source": {
       "ge": {
         "cannot express": 9,
-        "proved": 8,
+        "proved": 7,
         "schema": 8,
+        "unproved": 1,
         "vacuous": 1
       },
       "pandera": {
         "cannot express": 8,
-        "proved": 22,
+        "proved": 21,
+        "proved (factory unproved, lambda unproved)": 1,
         "schema": 1
       },
       "soda": {
@@ -55,7 +58,8 @@
       "pandera/startswith_value",
       "pandera/str_matches",
       "pandera/transaction_id_length",
-      "pandera/c_ge_0_le_1"
+      "pandera/c_ge_0_le_1",
+      "pandera/is_positive_df"
     ]
   },
   "checks": {
@@ -339,20 +343,20 @@
       "source": "soda-core/data-contracts-language.md",
       "forms": {
         "sql": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "unproved: TRUE, FALSE or NULL",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "threshold in requires": "refused: ValueError: requires: a threshold lets rows break its condition, so it is no precondition; give the strict condition (first_name IS NOT NULL AND NOT REGEXP_MATCHES(first_name, '[\\s]')) if every row meets it",
           "data": "checked"
         },
         "lambda": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "unproved: TRUE, FALSE or NULL",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "threshold in requires": "refused: ValueError: requires: a threshold lets rows break its condition, so it is no precondition; give the strict condition (<lambda>) if every row meets it",
           "data": "checked"
         },
         "factory": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "unproved: TRUE, FALSE or NULL",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "threshold in requires": "refused: ValueError: requires: a threshold lets rows break its condition, so it is no precondition; give the strict condition (cond) if every row meets it",
           "data": "checked"
         }
@@ -790,22 +794,22 @@
       "source": "great_expectations/BasicDatasetProfiler_expectations.json",
       "forms": {
         "sql": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "proved",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         },
         "lambda": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "proved",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         },
         "factory": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "proved",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         }
       },
-      "outcome": "proved"
+      "outcome": "unproved"
     },
     "ge/distinct_values_in_set": {
       "source": "great_expectations/BasicDatasetProfiler_expectations.json",
@@ -993,19 +997,19 @@
           "data": "checked"
         },
         "lambda": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "proved",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "weaker": "unproved: TRUE, FALSE or NULL",
           "data": "checked"
         },
         "factory": {
-          "ensures": "unproved: TRUE, FALSE or NULL",
-          "requires": "proved",
+          "ensures": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
+          "requires": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "weaker": "unproved: TRUE, FALSE or NULL",
           "data": "checked"
         }
       },
-      "outcome": "proved"
+      "outcome": "proved (factory unproved, lambda unproved)"
     },
     "pandera/mean_gt_5": {
       "source": "pandera/checks.md",
@@ -1433,19 +1437,19 @@
         "sql": {
           "ensures": "unproved: TRUE, FALSE or NULL",
           "requires": "proved",
-          "weaker": "proved",
+          "weaker": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         },
         "lambda": {
           "ensures": "unproved: TRUE, FALSE or NULL",
           "requires": "proved",
-          "weaker": "proved",
+          "weaker": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         },
         "factory": {
           "ensures": "unproved: TRUE, FALSE or NULL",
           "requires": "proved",
-          "weaker": "proved",
+          "weaker": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL",
           "data": "checked"
         }
       },
@@ -1538,7 +1542,7 @@
               "note": "under 5% NULL, as a query that divides by COUNT(*): on an empty table PostgreSQL raises division by zero, so the rule fails where no row breaks it"
             }
           ],
-          "kept": "proved"
+          "kept": "unproved: TRUE, FALSE, any integer, a string, a list, a struct or NULL"
         }
       }
     },

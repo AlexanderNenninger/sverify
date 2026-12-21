@@ -74,7 +74,9 @@ def rows() -> list[tuple]:
 #: double it overflows past 709.78, which the reference refuses (#575).
 EXPRS: dict[str, Any] = {
     "sqrt, exp, ln": lambda: X.select(x.k, a=x.p.sqrt(), b=x.u.exp(), c=x.p.ln()),
-    "log(b)": lambda: X.select(x.k, b=x.p.log(3), c=x.p.log(x.p + 2)),
+    # A column base, finite: of `+∞` to base `+∞` the quotient is NaN, a domain
+    # error (`OUTSIDE`, #4441 W3).
+    "log(b)": lambda: X.select(x.k, b=x.p.log(3), c=x.p.log(x.u + 2.5)),
     # Of `±inf` they would be NaN, which no operation creates (#257).
     "sin, cos, tan, cot": lambda: X.select(
         x.k, a=x.u.sin(), b=x.u.cos(), c=x.u.tan(), d=(x.u + 2.0).cot()
@@ -195,6 +197,8 @@ OUTSIDE = [
     ("log10", lambda: X.select(a=x.x.log10()), (-2.0, 0, 0)),
     ("log2", lambda: X.select(a=x.x.log2()), (0.0, 0, 0)),
     ("log base 1", lambda: X.select(a=x.p.log(x.x)), (1.0, 0, 0)),
+    # `ln ∞ / ln ∞` is NaN (#4441 W3).
+    ("log of inf base inf", lambda: X.select(a=x.x.log(x.x)), (inf, 0, 0)),
     ("asin", lambda: X.select(a=x.x.asin()), (1.5, 0, 0)),
     ("acos", lambda: X.select(a=x.x.acos()), (inf, 0, 0)),
     ("atan2(0, 0)", lambda: X.select(a=x.x.atan2(x.x)), (0.0, 0, 0)),

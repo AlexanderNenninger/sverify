@@ -334,6 +334,25 @@ def test_vacuumed_files_recompute_the_views(tmp_path):
     assert v.rows() == [(3,), (4,)]
 
 
+def test_vacuumed_files_and_an_empty_snapshot_empty_the_views(tmp_path):
+    """#4294: the new snapshot is empty, so its "all rows are inserts" change
+    is empty too; the views reading it are still recomputed, and a view
+    reading those views follows."""
+    path = tmp_path / "t"
+    write_deltalake(path, pa.table({"id": [1]}), configuration=CDF)
+    pipe = Pipeline(sv.connect())
+    t = pipe.source("t", DeltaSource(str(path)))
+    v = pipe.view("v", t)
+    w = pipe.view("w", v.table.filter(v.table.id > 0))
+    DeltaTable(str(path)).delete("id = 1")
+    DeltaTable(str(path)).vacuum(retention_hours=0, enforce_retention_duration=False, dry_run=False)
+    [s] = pipe.refresh().sources
+    assert "the files of v0 are gone" in s.detail
+    assert v.rows() == [] and w.rows() == []
+    pipe.refresh()
+    assert v.rows() == [] and w.rows() == []
+
+
 def test_delta_deletes_are_checked_against_the_files(tmp_path, monkeypatch):
     path = tmp_path / "t"
     write_deltalake(path, pa.table({"id": [1, 2]}), configuration=CDF)

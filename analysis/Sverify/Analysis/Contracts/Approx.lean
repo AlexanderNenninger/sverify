@@ -526,9 +526,10 @@ theorem Measure.absA_of_abs {env : List AVal} {fs : List Fact} {m : Measure} {no
 /-- A window function's value under `t` is in `WinFn.absA`'s description. -/
 theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List AVal}
     {part : List Nat} {b a : List Row} {x : Row} (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y)
-    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {f : WinFn} {v : Value}
+    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {rows : Option Nat}
+    (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n) {f : WinFn} {v : Value}
     (h : f.AllowedP t (b.filter (samePart part x)) x (a.filter (samePart part x)) v) :
-    (WinFn.absA sz true env f).Mem v := by
+    (WinFn.absA sz true env rows f).Mem v := by
   cases f with
   | agg m sort fr =>
     simp only [WinFn.absA]
@@ -560,20 +561,21 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
   | _ =>
     simp only [WinFn.absA, WinFn.AllowedP] at h ⊢
     rw [h]
-    exact WinFn.abs_sound hall hn _
+    exact WinFn.abs_sound hall hn rows hrows _
 
 /-- The window functions' values under `t` are in `WinFn.absA`'s descriptions. -/
 theorem EnvMem.windowP {t : ProfileTable} (ht : t.Approx) {env : List AVal} {part : List Nat}
     {b a : List Row} {x : Row} (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y)
-    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {fns : List WinFn} {vs : List Value}
+    {sz : Bool} (hn : sz = true → b.length + 1 + a.length < 2 ^ 62) {rows : Option Nat}
+    (hrows : ∀ n, rows = some n → b.length + 1 + a.length ≤ n) {fns : List WinFn} {vs : List Value}
     (hv : Forall2 (fun f v => f.AllowedP t (b.filter (samePart part x)) x (a.filter (samePart part x)) v)
       fns vs) :
-    EnvMem (fns.map (WinFn.absA sz true env)) vs := by
+    EnvMem (fns.map (WinFn.absA sz true env rows)) vs := by
   intro j
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   rcases hv.getElem? j with ⟨f, v, hf, hb, hr⟩ | ⟨hf, hb⟩
   · simp only [hf, hb, Option.map_some, Option.getD_some]
-    exact WinFn.absA_sound_approx ht hall hn hr
+    exact WinFn.absA_sound_approx ht hall hn hrows hr
   · simp [hf, hb, AVal.mem_top]
 
 mutual
@@ -669,7 +671,13 @@ theorem Rel.aeval_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Ca
         simp only [List.length_append, List.length_cons] at hl
         have := (hsz hz).1 i hi
         omega
-      exact (hall x (.inl rfl)).append (EnvMem.windowP hap hall hn hvs)
+      have hrows : ∀ n, r.maxRows = some n → b.length + 1 + a.length ≤ n := fun n hm => by
+        have hl := hp.length_eq
+        rw [hsplit] at hl
+        simp only [List.length_append, List.length_cons] at hl
+        have := Rel.maxRows_sound_allI hm hi
+        omega
+      exact (hall x (.inl rfl)).append (EnvMem.windowP hap hall hn hrows hvs)
         (by rw [aeval_length hwf.1, Rel.AllowedI.arity hcat hwf.1 hi x (hp.mem_iff.mp (hin x (.inl rfl)))])
 
 theorem Rel.ratioPart_sound_approxWith {t : ProfileTable} (hap : t.Approx) {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}

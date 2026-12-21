@@ -112,14 +112,21 @@ def confirmJson (input : Json) : Except String Json := do
   if kind != "rewrite" then throw s!"the checker confirms rewrites only, not {kind}"
   let some T := R.transform | throw "a rewrite needs the transformation (\"transform\")"
   let K := Request.memoKnowledge R.knowsTable R.know
-  let answer := fun (verdict : String) (by_ : List String) (s : Rel) (n : Nat)
+  let json := fun (verdict : String) (by_ : List String) (plan : Json) (n : Nat)
       (why : Option String) =>
     Json.mkObj [("kind", Json.str "rewrite"), ("verdict", Json.str verdict),
       ("proved_by", Json.arr (by_.map Json.str).toArray),
       ("reason", match why with | some w => Json.str w | none => .null),
-      ("plan", Write.writePlan (Write.planSchemas T) R.cat s.writeSorts T.names),
-      ("steps", Lean.toJson n), ("bound", .null)]
-  let refused := fun (why : String) => answer "refused" [] T.root 0 (some why)
+      ("plan", plan), ("steps", Lean.toJson n), ("bound", .null)]
+  let refused := fun (why : String) => json "refused" []
+    (Write.writePlan (Write.planSchemas T) R.cat T.root.writeSorts T.names) 0 (some why)
+  -- The plan confirmed must read back as itself from the JSON it is answered
+  -- in (#4260).
+  let answer := fun (verdict : String) (by_ : List String) (s : Rel) (n : Nat)
+      (why : Option String) =>
+    match Write.writeReadBack (Write.planSchemas T) R.cat s.writeSorts T.names with
+    | some j => json verdict by_ j n why
+    | none => refused "the writer cannot write the confirmed plan so that it reads back as itself"
   let script := (proposal.getObjVal? "script").toOption
   let planJ := (proposal.getObjVal? "plan").toOption
   if script.isNone && planJ.isNone then return refused "the proposal has no script and no plan"
