@@ -5,6 +5,9 @@ A toolkit for engine packages, documented and outside the 1.x promise
 returns, `Lifted`, is `sverify.profiles.Lifted`, part of the plugin interface.
 Users reach the lift through `sv.sql(query, dialect="duckdb", semantics=...)`.
 
+    import ibis
+    from sverify_duckdb.sql import lift_duckdb
+
     plan = lift_duckdb("SELECT region, sum(amount) AS total FROM orders GROUP BY region",
                        {"orders": ibis.schema({"region": "string", "amount": "float64"})},
                        semantics="duckdb")

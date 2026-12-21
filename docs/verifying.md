@@ -75,7 +75,8 @@ node as DuckDB computes it.
 |---|---|---|
 | One proof for every engine | `"portable"` (the default) | `translated` |
 | What DuckDB computes, on DuckDB | `"duckdb"` | `native` |
-| The same plan on a second engine | either | `transfer`, else refused |
+| The same plan on a second engine | `"portable"` | `translated` |
+| The same plan on a second engine | `"duckdb"` | `transfer`, else refused |
 | What any Substrait consumer may compute | `"substrait"` | no engine route: the plan is certified against the spec, exported like any plan |
 
 `report.run(con, engine)` and `node.refresh(engine=...)` choose the route
