@@ -69,3 +69,15 @@ DUCKDB_ORACLE: dict[str, Any] = _merged("DUCKDB_ORACLE")
 
 if len({c.label for c in CASES}) != len(CASES):
     raise ValueError("two coverage cases have the same label")
+
+_LABELS = {c.label for c in CASES}
+for _name in (
+    "REFUSED",
+    "NO_DUCKDB_SQL",
+    "UNORDERED_LISTS",
+    "APPROXIMATE",
+    "APPROXIMATE_SPARK",
+    "DUCKDB_ORACLE",
+):
+    if _stale := set(globals()[_name]) - _LABELS:
+        raise ValueError(f"{_name}: {sorted(_stale)} is not the label of a case")

@@ -15,14 +15,14 @@
    "line": 2,
    "query": "7a8a411d8d3e34a9",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_csv",
    "issue": 3499
   },
   {
    "line": 10,
    "query": "4fa898f3cc259bec",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_csv",
    "issue": 3499
   },
   {

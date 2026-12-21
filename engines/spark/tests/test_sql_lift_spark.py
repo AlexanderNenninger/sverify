@@ -22,6 +22,8 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
+import sqlglot as sg
+import sqlglot.expressions as sge
 
 from _repo import needs_repo
 from sverify._lean_eval import lean_values, with_tables
@@ -95,6 +97,8 @@ QUERIES = {
     "Group": "SELECT b, max(a) AS m FROM t GROUP BY b",
     "Join": "SELECT t.a, u.v FROM t JOIN u ON t.a = u.k",
     "Join left": "SELECT t.a, u.v FROM t LEFT JOIN u ON t.a = u.k",
+    # Spark's CROSS JOIN with ON is the inner join (#4331).
+    "Join cross on": "SELECT t.a, u.v FROM t CROSS JOIN u ON t.a = u.k",
     "Order": "SELECT a, b FROM t ORDER BY a",
     "Ordered": "SELECT a, c FROM t ORDER BY c DESC, a",
     # An integer literal's column is named by its digits (order-by-alias.sql.out).
@@ -123,6 +127,11 @@ QUERIES = {
     "Case": "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'none' ELSE b END AS r FROM t",
     "If": "SELECT if(p, a, c) AS r FROM t",
     "Coalesce": "SELECT coalesce(a, c, 0) AS r FROM t",
+    # `END` ends an operand: the `+` is binary (#4351, L61).
+    "Case plus": "SELECT CASE WHEN a > 1 THEN 1 ELSE 2 END + 1 AS r FROM t",
+    # A DECIMAL(38, 38) each, by their unscaled digits, not two doubles (#4351, L20).
+    "Literal of 38 digits": "SELECT 0.12345678901234567890123456789012345678"
+    " = 0.12345678901234567890123456789012345679 AS r FROM t",
     "Add": "SELECT a + c AS r, c + 1 AS s FROM t WHERE a < 1000",
     "Sub": "SELECT a - c AS r FROM t WHERE a < 1000",
     "Mul": "SELECT c * c AS r FROM t",
@@ -134,6 +143,32 @@ QUERIES = {
     "Min": "SELECT min(a) AS r FROM t",
     "Max": "SELECT max(c) AS r FROM t",
     **{f"{k} double": q for k, q in DOUBLE_QUERIES.items()},
+    # Windows (ruling 481 S1): ties only where the function is the same on them.
+    "Window": "SELECT a, count(*) OVER (PARTITION BY b) AS n, min(c) OVER (PARTITION BY b) AS m,"
+    " max(a) OVER () AS x, count(c) OVER (ORDER BY a) AS r FROM t",
+    "Window named": "SELECT a, cume_dist() OVER w AS r, max(c) OVER w AS m FROM t"
+    " WINDOW w AS (ORDER BY c)",
+    # Literal bounds, empty frames among them (spark-window-values: NULL, and 0 for count).
+    "WindowSpec": "SELECT a,"
+    " count(c) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS n,"
+    " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS e,"
+    " count(*) OVER (ORDER BY a ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING) AS z,"
+    " max(c) OVER (ORDER BY c RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS m FROM t",
+    "RowNumber": "SELECT a, row_number() OVER (ORDER BY a) AS r FROM t",
+    "Rank": "SELECT a, rank() OVER (ORDER BY c) AS r FROM t",
+    "DenseRank": "SELECT a, dense_rank() OVER (ORDER BY c) AS r FROM t",
+    "Ntile": "SELECT a, ntile(2) OVER (ORDER BY a) AS r FROM t",
+    "PercentRank": "SELECT a, percent_rank() OVER (ORDER BY c) AS r FROM t",
+    "CumeDist": "SELECT a, cume_dist() OVER (ORDER BY c) AS r FROM t",
+    "Lag": "SELECT a, lag(c) OVER (ORDER BY a) AS r, lag(c, 2, 0) OVER (ORDER BY a) AS s FROM t",
+    "Lead": "SELECT a, lead(a, 1, -1) OVER (ORDER BY a) AS r,"
+    " lead(c, 0) OVER (ORDER BY a) AS s FROM t",
+    "NthValue": "SELECT a, nth_value(c, 2) OVER (ORDER BY a ROWS BETWEEN UNBOUNDED PRECEDING"
+    " AND UNBOUNDED FOLLOWING) AS r, nth_value(c, 9) OVER (ORDER BY a) AS s FROM t",
+    "FirstValue": "SELECT a, first_value(c) OVER (PARTITION BY b ORDER BY a) AS r FROM t",
+    "LastValue": "SELECT a, last_value(c) OVER (ORDER BY a) AS r FROM t",
+    "IgnoreNulls": "SELECT a, first_value(c) IGNORE NULLS OVER (ORDER BY a) AS r,"
+    " last_value(c, true) OVER (ORDER BY a) AS s FROM t",
 }
 
 #: A query of each construct Spark reads through its generated lift (H5), by
@@ -181,6 +216,8 @@ GENERATED = {
 ARMS = {
     "Neg": "SELECT a, -d AS r, -f AS s, -(-d) AS u FROM t",
     "Case": "SELECT a, CASE WHEN p THEN d ELSE e END AS r, CASE WHEN a > 1 THEN -d END AS s FROM t",
+    # A nested COALESCE is lazy too: `e` is never NULL (#4351, L60).
+    "Coalesce nested": "SELECT a, coalesce(coalesce(e, d / 0e0), 0e0) AS r FROM t",
     "Case widened": "SELECT a, CASE WHEN p THEN c ELSE d END AS r FROM t",
     "Case untaken": "SELECT a, CASE WHEN a < -100 THEN d / 0e0 ELSE -d END AS r FROM t",
     "If": "SELECT a, if(p, d, -e) AS r, if(p, c, f) AS s FROM t",
@@ -246,6 +283,8 @@ DECIMAL_RAISES = {
     "sum cast back": "SELECT k, CAST(sum(x) AS DECIMAL(18,2)) AS c FROM w GROUP BY k",
     "narrower precision": "SELECT CAST(y AS DECIMAL(18,2)) AS n FROM w",
     "integer": "SELECT CAST(i AS DECIMAL(18,2)) AS n FROM m",
+    # A bare DECIMAL is Spark's DECIMAL(10, 0) (#4333).
+    "bare": "SELECT CAST(i AS DECIMAL) AS n FROM m",
 }
 
 
@@ -422,6 +461,17 @@ def test_power_of_one_is_nan_for_nan_and_raises_for_infinity() -> None:
         "SELECT CAST(x AS DECIMAL(18,1)) AS r FROM m",
         "SELECT CAST(x AS DOUBLE) AS r FROM m",
         "SELECT CAST(d AS DECIMAL(18,2)) AS r FROM t",
+        # Spark counts the rows where every argument is non-NULL (#4332).
+        "SELECT count(a, c) AS n FROM t",
+        # Spark's WHERE reads no output alias: UNRESOLVED_COLUMN (#4599).
+        "SELECT a AS z FROM t WHERE z > 0",
+        # A CTE `T` beside the table `t`: Spark reads `t` as the table (#4351, L34).
+        "WITH T AS (SELECT 7 AS a) SELECT a FROM t",
+        # Over a window, only `WINDOW_AGGREGATES` (ruling 481 G2) and no RANGE
+        # offset yet (S2).
+        "SELECT abs(a) OVER () AS r FROM t",
+        "SELECT a, count(*) OVER (ORDER BY a RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n"
+        " FROM t",
     ],
 )
 def test_refused(query: str) -> None:
@@ -601,7 +651,7 @@ def test_the_lift_gives_what_spark_computes(spark, query: str, semantics: str) -
     as bags of rows (in order under ORDER BY)."""
     got = _lean(query, semantics)
     want = _spark(spark, query)
-    if "ORDER BY" in query:
+    if sg.parse_one(query, read="spark").args.get("order") is not None:
         # Each query sorts by keys no two rows share: one order.
         assert [repr(r) for r in got] == [repr(r) for r in want]
     else:
@@ -796,6 +846,9 @@ DECIMAL_ARITH_RAISES = {
         ("SELECT f % i AS r FROM n", (20, 10)),
         # A literal at its unscaled digits.
         ("SELECT 0.5 AS r FROM n", (1, 1)),
+        # A bare DECIMAL is a DECIMAL(10, 0), and DECIMAL(p) a DECIMAL(p, 0) (#4333).
+        ("SELECT CAST(i AS DECIMAL) AS r FROM n", (10, 0)),
+        ("SELECT CAST(i AS DECIMAL(5)) AS r FROM n", (5, 0)),
         ("SELECT -1.50 AS r FROM n", (3, 2)),
         ("SELECT sum(d) AS r FROM n", (20, 2)),
     ],
@@ -1139,3 +1192,324 @@ def test_spark_raises_at_a_partial_sum_in_some_order(spark) -> None:
             outcomes.add("raised")
     assert "raised" in outcomes
     assert outcomes <= {"raised", _MAX - 1}
+
+
+#: What Spark rejects when it analyses the query, where the shared rule builds a
+#: plan (spark-window-analysis, ruling 481 L4 and N6), and what each refusal says.
+SPARK_REJECTS = {
+    "lead unordered": ("SELECT lead(a) OVER () AS r FROM t", "LEAD(a) needs an ORDER BY"),
+    "rank unordered": (
+        "SELECT rank() OVER (PARTITION BY b) AS r FROM t",
+        "RANK() needs an ORDER BY",
+    ),
+    "ntile unordered": ("SELECT ntile(2) OVER () AS r FROM t", "NTILE(2) needs an ORDER BY"),
+    "named unordered": (
+        "SELECT row_number() OVER w AS r FROM t WINDOW w AS (PARTITION BY b)",
+        "ROW_NUMBER() needs an ORDER BY",
+    ),
+    "rank framed": (
+        "SELECT rank() OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "RANK() takes no window frame",
+    ),
+    "lag framed": (
+        "SELECT lag(a) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "LAG(a) takes no window frame",
+    ),
+    "bounds reversed": (
+        "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING) AS n FROM t",
+        "lower bound lies after its upper bound",
+    ),
+    "bounds reversed preceding": (
+        "SELECT count(*) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND 2 PRECEDING) AS n FROM t",
+        "lower bound lies after its upper bound",
+    ),
+    "named window undefined": ("SELECT count(*) OVER w AS n FROM t", "the window w is not defined"),
+    "named window extended": (
+        "SELECT count(*) OVER (w ORDER BY a) AS n FROM t WINDOW w AS (PARTITION BY b)",
+        "adds to a named window",
+    ),
+    "named window framed": (
+        "SELECT count(*) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM t"
+        " WINDOW w AS (ORDER BY a)",
+        "adds to a named window",
+    ),
+    "aggregate in ORDER BY": (
+        "SELECT b, sum(a) AS s, rank() OVER (ORDER BY b) AS r FROM t GROUP BY b ORDER BY sum(a)",
+        "in the ORDER BY of a GROUP BY query with a window function",
+    ),
+    "aggregate in an ORDER BY expression": (
+        "SELECT b, rank() OVER (ORDER BY b) AS r FROM t GROUP BY b ORDER BY count(*) + 1",
+        "in the ORDER BY of a GROUP BY query with a window function",
+    ),
+}
+
+
+@pytest.mark.parametrize(("query", "says"), list(SPARK_REJECTS.values()), ids=list(SPARK_REJECTS))
+def test_what_spark_rejects_is_refused(query: str, says: str) -> None:
+    with pytest.raises(Unsupported, match="Spark rejects the query") as e:
+        lift_spark(query, SCHEMAS)
+    assert says in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # By an alias or a group key Spark orders the GROUP BY query (spark-window-analysis).
+        "SELECT c, sum(a) AS s, cume_dist() OVER (ORDER BY c) AS r FROM t GROUP BY c ORDER BY s",
+        "SELECT c, cume_dist() OVER (ORDER BY c) AS r FROM t GROUP BY c ORDER BY c",
+        # An empty frame by its bounds is no error to Spark (spark-window-values).
+        "SELECT a, count(*) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS n FROM t",
+    ],
+)
+def test_what_spark_takes_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT sum(a) OVER (PARTITION BY b) AS r FROM t", "SUM(t.a) over a window of int64"),
+        ("SELECT avg(a) OVER (PARTITION BY b) AS r FROM t", "AVG(t.a) over a window of int64"),
+        ("SELECT avg(c) OVER () AS r FROM t", "AVG(t.c) over a window of int32"),
+        ("SELECT k, sum(x) OVER (PARTITION BY k) AS r FROM m", "over a window of decimal(18, 2)"),
+        ("SELECT k, avg(x) OVER (PARTITION BY k) AS r FROM m", "over a window of decimal(18, 2)"),
+    ],
+)
+def test_a_windowed_sum_of_integers_or_decimals_is_refused(query: str, says: str) -> None:
+    """Spark sums them into an accumulator whose partial sums raise by the
+    frame's order (ruling 481 K3a, N5): its gate refuses them, before the
+    shared partial-sum guard."""
+    with pytest.raises(Unsupported, match="is not read in Spark SQL yet") as e:
+        lift_spark(query, {**SCHEMAS, **DECIMAL_SCHEMAS})
+    assert says in str(e.value)
+
+
+def test_a_windowed_sum_of_doubles_is_read() -> None:
+    lifted = lift_spark(
+        "SELECT a, sum(d) OVER (PARTITION BY b) AS s, avg(e) OVER (ORDER BY a) AS v FROM t",
+        SCHEMAS,
+    )
+    assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
+
+
+@pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
+def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
+    """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
+    partition; the lift reads the shared function under a `CAST` to INT, which
+    raises there too (ruling 481 amendment F)."""
+    arg = "2" if name == "ntile" else ""
+    lifted = lift_spark(f"SELECT {name}({arg}) OVER (ORDER BY a) AS r FROM t", SCHEMAS)
+    assert lifted.schema["r"].is_int32()
+    assert json.dumps(lifted.plan).count('"cast"') == 1
+
+
+@pytest.mark.parametrize(
+    ("query", "ranks"),
+    [
+        ("SELECT a, lag(row_number() OVER (ORDER BY a)) OVER (ORDER BY a) AS r FROM t", 1),
+        ("SELECT a, rank() OVER (ORDER BY row_number() OVER (ORDER BY a)) AS r FROM t", 2),
+        ("SELECT rank() OVER (PARTITION BY ntile(2) OVER (ORDER BY a) ORDER BY a) AS r FROM t", 2),
+    ],
+)
+def test_a_rank_inside_another_window_keeps_its_cast_and_is_refused(query: str, ranks: int) -> None:
+    """X4 (ruling 481 amendment H): each rank keeps its cast to INT when it
+    sits inside another window, and the shared lift refuses the nesting, as
+    Spark's analysis does."""
+    tree = spark_sql_module._check_windows(sg.parse_one(query, read="spark"))
+    casts = [c for c in tree.find_all(sge.Cast) if isinstance(c.this, sge.Window)]
+    assert len(casts) == ranks
+    with pytest.raises(Unsupported, match="is not supported yet"):
+        lift_spark(query, SCHEMAS)
+
+
+def test_a_rank_is_proved_under_a_row_bound_of_at_most_2_31_minus_1() -> None:
+    """R3 (ruling 481 amendment F): the cast is proved once the table holds at
+    most 2^31 - 1 rows, and not past it (#4676)."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+
+    def verdict(rows: int) -> str:
+        body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+        return sv.verify(body, requires={"t": [sv.max_rows(rows)]}).verdict
+
+    assert verdict(2**31 - 1) == "proved"
+    assert verdict(2**31) == "unproved"
+
+
+def test_the_hint_for_a_spark_rank_names_the_row_cap() -> None:
+    """#4770: a Spark rank is an INT, and no column bound keeps it in range;
+    the hint names the row cap of its one input table, and that cap proves it."""
+    import sverify as sv
+
+    t = ibis.table({"k": "int32", "t": "int64"}, name="t")
+    q = "SELECT k, rank() OVER (PARTITION BY k ORDER BY t) AS r FROM t"
+    body = sv.sql(q, dialect="spark", semantics="spark", tables={"t": t})
+    [issue] = [i for i in sv.verify(body).errors if i.kind == "cast out of range"]
+    assert issue.hint == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        " reads: state `sv.max_rows(2**31 - 1)` on the table it reads"
+        " (over a join, caps whose product is at most that)"
+    )
+    capped = sv.verify(body, requires={"t": [sv.max_rows(2**31 - 1)]})
+    assert capped.verdict == "proved", capped.details()
+
+
+def test_percent_rank_and_cume_dist_are_doubles() -> None:
+    lifted = lift_spark(
+        "SELECT percent_rank() OVER (ORDER BY a) AS pr, cume_dist() OVER (ORDER BY a) AS cd FROM t",
+        SCHEMAS,
+    )
+    assert lifted.schema["pr"].is_float64() and lifted.schema["cd"].is_float64()
+
+
+def test_an_empty_frame_is_null_and_a_count_of_zero() -> None:
+    """The model's value over a ROWS frame that holds no row is spark-window-values'
+    (ruling 481 N7): NULL for `sum`, `avg`, `min`, `max` and the value functions, 0
+    for `count`."""
+    rows = _lean(
+        "SELECT a, sum(e) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS s,"
+        " avg(e) OVER (ORDER BY a ROWS BETWEEN 5 FOLLOWING AND 7 FOLLOWING) AS v,"
+        " min(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS lo,"
+        " count(c) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND 1 PRECEDING) AS n,"
+        " first_value(c) OVER (ORDER BY a ROWS BETWEEN 5 FOLLOWING AND 7 FOLLOWING) AS f"
+        " FROM t"
+    )
+    assert [r[1:] for r in rows] == [(None, None, None, 0, None)] * 5
+
+
+_WINDOW_CONSTRUCTS = {
+    "Window": "WINDOW",
+    "WindowSpec": "ROWS",
+    "IgnoreNulls": "IGNORE NULLS",
+    "RowNumber": "row_number",
+    "Rank": "rank",
+    "DenseRank": "dense_rank",
+    "Ntile": "ntile",
+    "PercentRank": "percent_rank",
+    "CumeDist": "cume_dist",
+    "Lag": "lag",
+    "Lead": "lead",
+    "NthValue": "nth_value",
+    "FirstValue": "first_value",
+    "LastValue": "last_value",
+}
+
+
+@needs_repo
+def test_each_window_construct_is_named_by_its_fact() -> None:
+    """G2: every fact the window entries of `RULES` and `WINDOW_AGGREGATES`
+    rest on names the function among its `constructs`."""
+    named = {
+        **{k: (RULES[k], c) for k, c in _WINDOW_CONSTRUCTS.items()},
+        **{
+            k: (fact, f"{k.lower()} OVER")
+            for k, (fact, _) in spark_sql_module.WINDOW_AGGREGATES.items()
+        },
+    }
+    for construct, (fact, name) in named.items():
+        constructs = json.loads((FACTS / f"{fact}.json").read_text())["constructs"]
+        assert name in constructs, (construct, fact, name)
+
+
+def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> None:
+    """`l.k` and `r.K`, each in its own table, are two names to Spark: a
+    reference qualified with the table that has it, in its case, is read,
+    and the others are refused (#4599)."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    plan = json.dumps(lift_spark("SELECT l.x AS a FROM l JOIN r ON l.k = r.K", schemas).plan)
+    join = plan[plan.index('"join"') :]
+    # l.k is field 0 of the join's input, r.K field 2.
+    assert join.index('"field": 0') < join.index('"field": 2')
+    for query in (
+        "SELECT k FROM l JOIN r ON l.k = r.K",
+        "SELECT l.K AS a FROM l JOIN r ON l.k = r.K",
+    ):
+        with pytest.raises(Unsupported, match="differ only in case"):
+            lift_spark(query, schemas)
+    # A star names no column: both stars would give two outputs k, which
+    # the lift refuses; one table's star keeps its columns, in its case.
+    for stars in ("*", "l.*, r.*"):
+        query = f"SELECT {stars} FROM l JOIN r ON l.k = r.K"
+        with pytest.raises(Unsupported, match="two output columns named k"):
+            lift_spark(query, schemas)
+    star = lift_spark("SELECT r.*, l.x FROM l JOIN r ON l.k = r.K", schemas)
+    assert [n for n, _ in star.schema.items()] == ["K", "y", "x"]
+    assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT 128Y AS r", "128Y is past its type's range"),
+        ("SELECT 32768S AS r", "32768S is past its type's range"),
+        ("SELECT 1E309 AS r", "past the range of a DOUBLE"),
+        ("SELECT 1234567890123456789012345678901234567890.0 AS r", "more than 38 digits"),
+        ("SELECT a FROM t WHERE a IN ()", "IN \\(\\) with no values"),
+        ("WITH r1 AS (SELECT * FROM r2), r2 AS (SELECT 1 AS x) SELECT 2 AS y", "defines after it"),
+        ("SELECT * FROM u GROUP BY k, v, 1", "grouped by a position"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY a, m", "reads another alias"),
+        ("SELECT a AS l, l + 1 AS m FROM t GROUP BY ALL", "reads another alias"),
+        ("SELECT * FROM u AS w(x)", "names 1 of the table's 2 columns"),
+        # The golden file `order-by-and-having-on-top-of-aggregate-with-join`.
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING max(k) > 5 "
+            "ORDER BY max(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
+        (
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k + 1 HAVING 1 + min(k) > 5 "
+            "ORDER BY 1 + min(k)",
+            "beside a HAVING over a NATURAL JOIN",
+        ),
+    ],
+)
+def test_text_spark_rejects_is_refused(query: str, says: str) -> None:
+    """#4667: Spark rejects each when it parses or analyses the query (the golden
+    files `literals`, `predicate-functions`, `cte`, `group-by-ordinal`,
+    `column-resolution-aggregate`, `table-aliases`), where the shared rule reads it."""
+    with pytest.raises(Unsupported, match=says) as e:
+        lift_spark(query, SCHEMAS)
+    assert "which Spark rejects" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT 1E308 AS d, -1E308 AS e",
+        "SELECT 1234567890123456789012345678901234567.0 AS r",
+        "SELECT a FROM t WHERE a IN (1, 2)",
+        "WITH r1 AS (SELECT 1 AS x), r2 AS (SELECT * FROM r1) SELECT * FROM r2",
+        # The golden file `cte-nested.sql.out` L232: t reads its own t2.
+        "WITH t AS (WITH t2 AS (SELECT 1 AS x) SELECT * FROM t2), t2 AS (SELECT 2 AS x) "
+        "SELECT * FROM t",
+        "SELECT * FROM u GROUP BY k, v",
+        "SELECT a AS l, l + 1 AS m FROM t",
+        "SELECT * FROM u AS w(x, y)",
+        # A name an input table has is the table, or its column: Spark resolves
+        # it before a later CTE or a lateral alias.
+        "WITH x AS (SELECT * FROM t), t AS (SELECT 1 AS a) SELECT * FROM x",
+        "SELECT max(a) AS a, a * 2 AS m FROM t GROUP BY m",
+        # Over a NATURAL JOIN: an output beside a HAVING, and any key without one.
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING count(v) > 5 ORDER BY s",
+        "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k ORDER BY max(k)",
+    ],
+)
+def test_text_spark_takes_beside_those_is_read(query: str) -> None:
+    lift_spark(query, SCHEMAS)
+
+
+def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_spark_s():
+    """Spark reads `ORDER BY k` of a grouped `k` (the golden file's L14 row
+    agrees); the lift refuses `HAVING k` over the join's key for its own
+    reason, not as SQL Spark rejects."""
+    with pytest.raises(Unsupported) as e:
+        lift_spark(
+            "SELECT count(v) AS s FROM u NATURAL JOIN z GROUP BY k HAVING k > 5 ORDER BY k",
+            SCHEMAS,
+        )
+    assert "NATURAL JOIN" not in str(e.value)

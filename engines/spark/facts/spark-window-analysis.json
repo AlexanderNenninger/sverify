@@ -1,0 +1,103 @@
+{
+  "id": "spark-window-analysis",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "Window queries Spark rejects when it analyses them",
+  "verdict": "Rejected at analysis: an unordered or framed ranking, lag or lead; a ROWS frame whose bounds are reversed by direction; a RANGE offset over two keys or a string; an aggregate in ORDER BY beside a window",
+  "area": "windows",
+  "constructs": [
+    "row_number",
+    "rank",
+    "dense_rank",
+    "percent_rank",
+    "cume_dist",
+    "ntile",
+    "lag",
+    "lead",
+    "nth_value",
+    "ROWS",
+    "RANGE",
+    "ORDER BY"
+  ],
+  "settings": {
+    "spark.sql.ansi.enabled": [
+      true
+    ]
+  },
+  "description": [
+    "The six ranking functions, `lag` and `lead` need an ORDER BY in their window (WINDOW_FUNCTION_FRAME_NOT_ORDERED). The ranking functions take no explicit frame (_LEGACY_ERROR_TEMP_1036), nor do `lag` and `lead` (_LEGACY_ERROR_TEMP_1035).",
+    "`ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING` is rejected (DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON); `ROWS BETWEEN CURRENT ROW AND 1 PRECEDING` and a negative literal bound are not, and hold no row (spark-window-values). A RANGE frame with an offset over two order keys raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER, and over a STRING key DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE; RANGE with UNBOUNDED or CURRENT ROW bounds takes several keys.",
+    "In a GROUP BY query whose SELECT has a window function, an aggregate call in ORDER BY is rejected, whether or not the SELECT holds it and inside an expression too (`ORDER BY sum(x)`, `ORDER BY sum(x) + 1`, `ORDER BY count(*)`): UNRESOLVED_COLUMN.WITH_SUGGESTION or UNSUPPORTED_EXPR_FOR_OPERATOR. ORDER BY the aggregate's alias or a grouping key is taken, and without a window function `ORDER BY sum(x)` is too."
+  ],
+  "reference": "Where Spark rejects a query the shared window rule reads, Spark's SQL lift refuses it, saying Spark rejects the query (ruling 481 L4).",
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-20",
+      "method": "probe",
+      "checked_by": "Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on)",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/window_s1.py",
+          "note": "F1 and F1b: python engines/spark/probes/window_s1.py"
+        },
+        {
+          "sql": "SELECT g, lead(x) OVER (PARTITION BY g) FROM t",
+          "observed": "raises WINDOW_FUNCTION_FRAME_NOT_ORDERED (lag, and each ranking function, the same)"
+        },
+        {
+          "sql": "SELECT g, o, lag(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t",
+          "observed": "raises _LEGACY_ERROR_TEMP_1035 (lead the same)"
+        },
+        {
+          "sql": "sum(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING)",
+          "observed": "raises DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON"
+        },
+        {
+          "sql": "sum(x) OVER (PARTITION BY g ORDER BY o, x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+          "observed": "raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER"
+        },
+        {
+          "sql": "count(*) OVER (ORDER BY s RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
+          "observed": "raises DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE"
+        },
+        {
+          "sql": "count(*) OVER (PARTITION BY g ORDER BY o, x RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
+          "observed": "1, 2, 3, 1"
+        },
+        {
+          "sql": "SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY sum(x)",
+          "observed": "raises UNRESOLVED_COLUMN.WITH_SUGGESTION (and with ORDER BY sum(x) + 1)"
+        },
+        {
+          "sql": "SELECT g, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY count(*)",
+          "observed": "raises UNSUPPORTED_EXPR_FOR_OPERATOR"
+        },
+        {
+          "sql": "SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY s",
+          "observed": "(1, 40, 1), (2, 40, 2); ORDER BY g the same"
+        },
+        {
+          "sql": "SELECT g, sum(x) AS s FROM t GROUP BY g ORDER BY sum(x)",
+          "observed": "(1, 40), (2, 40)"
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-12-20",
+      "method": "replay",
+      "checked_by": "S0b census for #4637 (sverify_dev.spark_replay, local gate change)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L603",
+          "note": "`lead(t) OVER ()` raises WINDOW_FUNCTION_FRAME_NOT_ORDERED"
+        },
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178",
+          "note": "GROUP BY with a window and ORDER BY SUM(col1), AVG(col2): UNSUPPORTED_EXPR_FOR_OPERATOR (also lines 238, 299 and 358; UNRESOLVED_COLUMN at 89 and 269)"
+        }
+      ]
+    }
+  ]
+}

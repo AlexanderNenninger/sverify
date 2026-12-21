@@ -139,14 +139,14 @@
    "line": 259,
    "query": "47eed90ba25a49cf",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
    "line": 275,
    "query": "cbcab0624f3d9d9f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_tuple",
    "issue": 3499
   },
   {
@@ -179,7 +179,7 @@
    "line": 323,
    "query": "0ed71b70259e47e2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
@@ -290,112 +290,112 @@
    "line": 460,
    "query": "7d14b0e06422e78c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 468,
    "query": "0d45a30b3eb00998",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 476,
    "query": "1cf7c00261303245",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 499,
    "query": "fd479381952fe9af",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 533,
    "query": "8f7e619221771e78",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 558,
    "query": "0993e021ff98aa80",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 566,
    "query": "429931f73f8fdd3d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 592,
    "query": "8af5aa5033aded0f",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 617,
    "query": "2c60667843944055",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 625,
    "query": "1453318865371cdd",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 633,
    "query": "c1727208e28164e4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 641,
    "query": "4477aff372874777",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 649,
    "query": "3fce4502080c0c63",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 657,
    "query": "1a814f4fe996e909",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 665,
    "query": "4acdcde593c65cc2",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
    "line": 673,
    "query": "f678190b6bd6bde4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function json_array_length",
    "issue": 3499
   },
   {
@@ -693,14 +693,14 @@
    "line": 1076,
    "query": "6d1c926b4c0cadab",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {
    "line": 1084,
    "query": "0bb7f742e9e4bfcc",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function schema_of_json",
    "issue": 3499
   },
   {

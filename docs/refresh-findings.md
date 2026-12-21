@@ -53,11 +53,13 @@ log grows by one full copy per refresh meanwhile.
 
 Each property holds of every reachable state, for any number of writers,
 crashes, late writes of crashed processes, lost acknowledgements, foreign
-commits and deploys. They are listed with their theorems in
+commits and deploys, and for a source that cannot restore, contents that
+change to any contents, earlier ones included ([#4322](https://github.com/AlexanderNenninger/sverify/issues/4322)). They are listed with their theorems in
 [Proofs](proofs.md).
 
-- No change is applied to a table it was not computed from, and the sink's
-  record names its table.
+- No change is applied to a table it was not computed from. While the node's
+  commit is the newest, so no other application has changed the rows since,
+  the sink's record names its table.
 - A change lands only on the newest commit of the node, computed against its
   table.
 - Adjacent commits of one plan are of later versions (durable) or of other
@@ -65,8 +67,9 @@ commits and deploys. They are listed with their theorems in
   row.
 - A restarted process resumes from the record and never rewrites it in full
   ([#889](https://github.com/AlexanderNenninger/sverify/issues/889)).
-- Every table and record an observer sees, with crashes, zombies and lost
-  acknowledgements, is one a failure-free run reaches.
+- For a durable source, every table and record an observer sees, with
+  crashes, zombies and lost acknowledgements, is one a failure-free run
+  reaches. For a source that cannot restore, this is not proved.
 - Once the environment is quiet, the processes' own steps reach the deployed
   plan's state of the source and keep it.
 
