@@ -201,6 +201,16 @@ def test_layouts_of_one_type_are_one_kind(one, other, value) -> None:
         assert q.equal(a, b)
 
 
+def test_casefold_reads_a_view_column_as_a_string_column() -> None:
+    """A Polars view column folds as a DuckDB string column does, nested too."""
+    q = sv.equivalent(strings="casefold")
+    a = pa.table({"s": pa.array(["A"], pa.string_view()), "l": [["B"]]})
+    b = pa.table({"s": ["a"], "l": pa.array([["b"]], pa.list_(pa.string_view()))})
+    assert q.equal(a, b)
+    assert q.equal(b, a)
+    assert not q.equal(a, pa.table({"s": ["c"], "l": [["b"]]}))
+
+
 def test_canonical_truncates_and_normalises() -> None:
     a = pa.table(
         {

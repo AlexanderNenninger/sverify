@@ -305,7 +305,7 @@ class Lenses:
             return pc.call_function("floor_temporal", [c], pc.RoundTemporalOptions(unit=unit))
         if _is_nested(t) and (self.elements == "multiset" or self.strings != "exact"):
             return pa.chunked_array([[self._canon_value(v, t) for v in c.to_pylist()]], type=t)
-        if (pa.types.is_string(t) or pa.types.is_large_string(t)) and self.strings != "exact":
+        if _is(t, "string", "large_string", "string_view") and self.strings != "exact":
             return pa.chunked_array(
                 [[None if v is None else string_key(self.strings, v) for v in c.to_pylist()]],
                 type=t,
@@ -319,7 +319,7 @@ class Lenses:
             return None
         if pa.types.is_dictionary(t):
             return self._canon_value(v, t.value_type, inside_list)
-        if pa.types.is_string(t) or pa.types.is_large_string(t):
+        if _is(t, "string", "large_string", "string_view"):
             return v if self.strings == "exact" else string_key(self.strings, v)
         if _is_list(t):
             out = [self._canon_value(e, t.value_type, True) for e in v]
