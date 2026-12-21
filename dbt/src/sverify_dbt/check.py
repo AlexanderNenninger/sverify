@@ -347,11 +347,11 @@ class _Checker:
             res.notes.append(
                 "ephemeral: dbt inlines it into "
                 + (", ".join(readers) if readers else "no model")
-                + " and runs no test on it; it is checked there"
+                + "; it is checked there, and sverify-dbt leaves the tests on it to dbt"
             )
             for t in self.tests_by.get(m.unique_id, []):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
-                tr.skip("dbt runs no test on an ephemeral model")
+                tr.skip("a test on an ephemeral model is left to dbt")
                 res.tests.append(tr)
             if m.contract:
                 # dbt builds no relation for it, so no contract holds of one;
@@ -435,6 +435,9 @@ class _Checker:
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
+            # Skipped, a test leaves its failure table as the last run wrote it (Q39).
+            if t.test in self.p.tests and self.p.tests[t.test].store_failures:
+                t.skippable = False
             if t.status == "proved" and t.test:
                 (self.proved if t.skippable else self.select_only).add(t.test)
 
@@ -812,6 +815,15 @@ def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
         elif counts[name] > 1 and r.resource_type in ("seed", "snapshot"):
             name = f"{r.resource_type}__{name}"
         out[r.unique_id] = name
+    # A generated name that another relation already has (a model `dim_v2` beside
+    # `dim` version 2, a model `s__t` beside source `s.t`) gets a suffix (Q53).
+    used: set[str] = set()
+    for uid in sorted(out):
+        name, k = out[uid], 2
+        while out[uid] in used:
+            out[uid] = f"{name}__{k}"
+            k += 1
+        used.add(out[uid])
     return out
 
 
@@ -989,6 +1001,7 @@ _WHY = {
     "always_false": "every row fails it",
     "may_be_false": "sverify cannot rule out a row that fails it, from the tests upstream",
     "may_be_null": "sverify cannot rule out a row that fails it, from the tests upstream",
+    "may_raise": "its own arithmetic may raise on a row the tests upstream allow",
     "not_proved_kind": "sverify checks this kind of condition on data only",
 }
 
@@ -1014,11 +1027,13 @@ def _needed(report: Any, checker: _Checker, m: Relation) -> list[NeededTest]:
     out = []
     for n in report.needs:
         issue = n.issue
+        # A test on the table, not on the column, unless it is a range or not-null (Q74).
+        column, test = mapping.needed_test(n)
         out.append(
             NeededTest(
                 on=_user_table(n.table, checker),
-                column=n.column,
-                test=mapping.dbt_test(n.column, n.op, n.value, n.sql),
+                column=column,
+                test=test,
                 why=(f"{issue.kind} in `{issue.shown or issue.expr}` otherwise" if issue else None),
                 condition=n.sql,
             )

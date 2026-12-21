@@ -15,7 +15,7 @@
    "line": 2,
    "query": "d074fb12801a7917",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function xpath_string",
    "issue": 3499
   }
  ]

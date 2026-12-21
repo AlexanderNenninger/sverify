@@ -57,42 +57,42 @@
    "line": 61,
    "query": "8eabe55cb8b2a99b",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 69,
    "query": "185a551c834ba94d",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 77,
    "query": "28b1661181412f9e",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 85,
    "query": "127e77a5d7f12f31",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 93,
    "query": "cbcf359172fee64c",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {
    "line": 101,
    "query": "34b9a2e73cefdeb4",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function make_date",
    "issue": 3499
   },
   {

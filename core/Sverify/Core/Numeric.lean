@@ -132,9 +132,11 @@ def atan2? (y x : Int) : Option Int :=
   if FloatCode.canon y = 0 ∧ FloatCode.canon x ≤ 0 then none else some (FloatCode.lift₂ Float.atan2 y x)
 
 /-- `logb(x, b)`, the logarithm of `x` to base `b`, as `ln x / ln b`: a
-domain error unless `x` and `b` are positive and `b` is not 1. -/
+domain error unless `x` and `b` are positive and `b` is not 1, and where both
+are `+∞`, whose quotient `∞ / ∞` is NaN (D37; #4441 W3). -/
 def logb? (x b : Int) : Option Int :=
-  if 0 < FloatCode.canon x ∧ 0 < FloatCode.canon b ∧ FloatCode.canon b ≠ FloatCode.one then
+  if 0 < FloatCode.canon x ∧ 0 < FloatCode.canon b ∧ FloatCode.canon b ≠ FloatCode.one ∧
+      ¬(FloatCode.canon x = FloatCode.posInf ∧ FloatCode.canon b = FloatCode.posInf) then
     some (FloatCode.lift₂ (fun x b => Float.log x / Float.log b) x b)
   else none
 
@@ -164,6 +166,9 @@ theorem logb?_isSome_canon (x b : Int) :
 #guard atan2? FloatCode.one FloatCode.negZero == some (FloatCode.ofFloat 1.5707963267948966)
 #guard logb? (FloatCode.ofFloat 8.0) (FloatCode.ofFloat 2.0) == some (FloatCode.ofFloat 3.0)
 #guard logb? 0 (FloatCode.ofFloat 2.0) == none && logb? FloatCode.one FloatCode.one == none
+#guard logb? FloatCode.posInf FloatCode.posInf == none
+#guard logb? FloatCode.posInf (FloatCode.ofFloat 2.0) == some FloatCode.posInf
+#guard logb? (FloatCode.ofFloat 8.0) FloatCode.posInf == some 0
 
 /-- Bitwise operations on 64-bit integers. -/
 inductive BitOp where

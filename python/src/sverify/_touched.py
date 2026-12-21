@@ -242,6 +242,9 @@ def _split(
             return "the aggregate has no GROUP BY"
         if not _row_local(list(agg.groups.values()), agg.parent):
             return "a grouping key reads other rows"
+        if _reads_another(list(agg.metrics.values()), agg.parent):
+            # A change to that relation alone touches no group (#4322).
+            return "an aggregate reads another relation"
         return agg, dict(agg.groups), names, "aggregate"
     found = _under(op, _windowed)
     if found is None:
@@ -255,11 +258,8 @@ def _split(
     part = next(iter(parts))
     if not part and _frame(proj) is None:
         return "the windows have no PARTITION BY and no bounded RANGE frame over a time column"
-    for v in proj.values.values():
-        if v.find(ops.Subquery, filter=_own_tree) or any(
-            f.rel != proj.parent for f in v.find(ops.Field, filter=_own_tree)
-        ):
-            return "a window reads another relation"
+    if _reads_another(list(proj.values.values()), proj.parent):
+        return "a window reads another relation"
     if any(isinstance(w.func, ops.Analytic) and not w.order_by for w in wins):
         return "an analytic window function has no ORDER BY"
     by = {}
@@ -269,6 +269,16 @@ def _split(
             return "the view does not output its PARTITION BY keys"
         by[name] = p
     return proj, by, names, "window"
+
+
+def _reads_another(values: list[ops.Value], parent: ops.Relation) -> bool:
+    """Whether a value reads a relation other than `parent`: a subquery, or a
+    column of another table."""
+    return any(
+        v.find(ops.Subquery, filter=_own_tree)
+        or any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree))
+        for v in values
+    )
 
 
 def _windowed(op: ops.Relation) -> bool:

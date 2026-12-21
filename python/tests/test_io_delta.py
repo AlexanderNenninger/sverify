@@ -1148,3 +1148,23 @@ def test_a_column_declared_not_null_must_be_not_null_in_the_table(tmp_path):
     write_deltalake(required, pa.table({"id": pa.array([1], pa.int64())}, schema=strict))
     assert DeltaSource(required, schema=loose).snapshot().table.num_rows == 1
     assert DeltaSource(required, schema=strict).snapshot().table.num_rows == 1
+
+
+def test_a_merges_counts_take_names_the_rows_do_not_have():
+    """The Arrow merge's counts of copies before and after a change sit beside
+    the view's columns: a user column named as they are keeps its values, and
+    the counts take other names (#4322)."""
+    from sverify.io.delta import _multiplicities
+
+    class Runtime:
+        def weights_in(self, state, change):
+            return pa.array([2], pa.int64())
+
+    change = pa.table({"__sverify_old": [7], "__sverify_new": [8], "__weight": [1]})
+    out, old, new = _multiplicities(change, None, runtime=Runtime())  # type: ignore[arg-type]
+    assert len(set(out.column_names)) == out.num_columns
+    assert out.column(old).to_pylist() == [1]
+    assert out.column(new).to_pylist() == [2]
+    assert out.select(["__sverify_old", "__sverify_new"]).to_pylist() == [
+        {"__sverify_old": 7, "__sverify_new": 8}
+    ]

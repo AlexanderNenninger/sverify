@@ -650,16 +650,28 @@ def Measure.abs (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Boo
   -- A black box's laws over values; its `empty` value without (#325).
   | .bbox n => BlackBox.aggAbs n valued
 
-/-- `ROW_NUMBER` and the ranks are positive integers, at most `Text.rowCap`
-by the size hypothesis for relations (`Rel.Small`) when `sz` says to use
-it; `LAG`/`LEAD` read a
+/-- The largest value `ROW_NUMBER`, a rank or a tile can take over a window
+input of at most `rows` rows: at most that many, and at most `Text.rowCap`
+by the size hypothesis for relations (`Rel.Small`) when `sz` says to use it
+(#4676). -/
+def WinFn.rankHi (sz : Bool) (rows : Option Nat) : Option Int :=
+  match sz, rows with
+  | true, some n => some (min Text.rowCap n)
+  | true, none => some Text.rowCap
+  | false, some n => some n
+  | false, none => none
+
+/-- `ROW_NUMBER` and the ranks are positive integers, at most the rows of the
+window's input where `rows` bounds them, and at most `Text.rowCap` by the size
+hypothesis for relations (`Rel.Small`) when `sz` says to use
+it (`WinFn.rankHi`); `LAG`/`LEAD` read a
 value of the same column of another input row, or give the default;
 `PERCENT_RANK` and `CUME_DIST` are doubles. An aggregate over a frame is
 described like one over a group (`Measure.abs`); `FIRST_VALUE` and friends
 may be anything. -/
-def WinFn.abs (sz : Bool) (env : List AVal) : WinFn → AVal
+def WinFn.abs (sz : Bool) (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ =>
-    { int := some ⟨some 1, if sz then some Text.rowCap else none⟩, nk := some .int }
+    { int := some ⟨some 1, WinFn.rankHi sz rows⟩, nk := some .int }
   | .percentRank _ | .cumeDist _ => { int := some Bound.top, nk := some .float }
   -- An aggregate over a frame, rows of the input: a sum of non-negative
   -- integers is not negative, `MIN` and `MAX` are among the inputs (#229).
@@ -687,16 +699,17 @@ def Measure.absA (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Bo
 /-- A window function under an engine's approximate choices: a double `SUM` or `AVG`
 over a frame may be kept as a sliding sum (`SlidingSum`), which the model leaves
 any value; another aggregate over a frame is `Measure.absA`'s. -/
-def WinFn.absA (sz approx : Bool) (env : List AVal) (f : WinFn) : AVal :=
+def WinFn.absA (sz approx : Bool) (env : List AVal) (rows : Option Nat := none) (f : WinFn) :
+    AVal :=
   match approx, f with
   | true, .agg m _ _ => if m.fn = .fsum ∨ m.fn = .avg then AVal.top else m.absA env [] false none true
-  | _, _ => f.abs sz env
+  | _, _ => f.abs sz env rows
 
 @[simp] theorem Measure.absA_false (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Bool)
     (rows : Option Nat) : m.absA env fs nonEmpty rows false = m.abs env fs nonEmpty rows := rfl
 
-@[simp] theorem WinFn.absA_false (sz : Bool) (env : List AVal) :
-    WinFn.absA sz false env = WinFn.abs sz env := rfl
+@[simp] theorem WinFn.absA_false (sz : Bool) (env : List AVal) (rows : Option Nat) :
+    WinFn.absA sz false env rows = WinFn.abs sz env rows := rfl
 
 /-- The `ratio` fact of a `SUM` in column `s` and a `COUNT` in column `c` of the
 same values, which a decimal `AVG` divides (#237): the sum is of as many
@@ -789,7 +802,9 @@ def Rel.aeval (cat : Catalog) (A : String → List AVal) (F : String → List Fa
   | .unionAll a b => List.zipWith AVal.join (a.aeval cat A F T sz approx L) (b.aeval cat A F T sz approx L)
   | .window r _ _ fns =>
       let env := r.aeval cat A F T sz approx L
-      env ++ fns.map (WinFn.absA sz approx env)
+      -- The window's input rows bound its ranks, as the aggregate's bound its counts.
+      let n := if approx then r.maxRows else r.maxRowsK cat T
+      env ++ fns.map (WinFn.absA sz approx env n)
   | .semi a _ _ _ => a.aeval cat A F T sz approx L
   | .orderBy r _ | .distinct r => r.aeval cat A F T sz approx L
   -- An element of the column's list in its place (#925).
@@ -879,7 +894,7 @@ def Rel.laneStep (cat : Catalog) (A : String → List AVal) (F : String → List
   | .window r part sort fns, l, _ =>
       ⟨l.arity + fns.length,
         l.facts.filter (·.inRange l.arity) ++ winFacts part sort (T r part sort) l.arity fns,
-        l.env ++ fns.map (WinFn.absA sz approx l.env), winRatioFacts l.arity l.env l.facts fns, l.rows,
+        l.env ++ fns.map (WinFn.absA sz approx l.env l.rows), winRatioFacts l.arity l.env l.facts fns, l.rows,
         l.least⟩
   | .semi _ _ _ _, l, _ =>
       ⟨l.arity, l.facts, l.env, [], l.rows, 0⟩
@@ -943,6 +958,14 @@ omit [Boxes.Ambient] in
 omit [Boxes.Ambient] in
 @[csimp] theorem Rel.ratioPart_csimp : @Rel.ratioPart = @Rel.ratioPartLane := by
   funext _ cat A F T sz approx L r; simp only [Rel.ratioPartLane, Rel.lane_eq]
+
+-- `ROW_NUMBER` over three rows is at most 3, under the size hypothesis or
+-- without it, on the exact and the approximate path (#4676).
+#guard letI := Boxes.Ambient.none
+  [(false, false), (true, false), (false, true), (true, true)].all fun (sz, approx) =>
+    (((Rel.window (.values 1 [[.int 1], [.int 2], [.int 3]]) [] [] [.rowNumber]).aeval
+      (fun _ => ⟨0, []⟩) (fun _ => []) (fun _ => []) (fun _ _ _ => false) sz approx).getD 1
+      AVal.top).int == some ⟨some 1, some 3⟩
 
 theorem Rel.aeval_length {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
     {T : WindowKeys} {sz approx : Bool} {L : String → Nat} :

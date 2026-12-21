@@ -402,3 +402,24 @@ def test_status_names_each_nodes_mode_and_why_a_recompute_recomputes():
     src.apply(Changes(inserts=samples([("a", 2, 9)])))
     out = nodes[2].refresh()["busiest"]
     assert "recomputed and diffed (" in out.summary()
+
+
+def test_an_aggregate_over_a_scalar_subquery_follows_its_source():
+    """A value of the aggregate that reads another relation through a scalar
+    subquery changes when only that relation does: no group is touched then,
+    so the view is recomputed and diffed, and it follows the change (#4322)."""
+    t_schema = pa.schema([("k", pa.int64()), ("x", pa.int64())])
+    s_schema = pa.schema([("y", pa.int64())])
+    t = StaticSource(pa.table({"k": [1, 2], "x": [10, 20]}, schema=t_schema), name="t")
+    s = StaticSource(pa.table({"y": [1]}, schema=s_schema), name="s")
+
+    def below(t, s):
+        return t.group_by("k").aggregate(m=t.x.max().coalesce(0) < s.y.max().as_scalar())
+
+    node = t.pipe(below, s=s)
+    node.refresh()
+    assert view(node).strategy == "recompute and diff"
+    assert "an aggregate reads another relation" in str(node.status())
+    s.apply(Changes(inserts=pa.table({"y": [100]}, schema=s_schema)))
+    node.refresh()
+    assert rows(node) == recomputed(node, t, s) == [(1, True), (2, True)]
