@@ -83,10 +83,7 @@
   "312": "agree",
   "323": "agree",
   "334": "agree",
-  "356": "agree",
-  "433": "agree",
-  "441": "agree",
-  "449": "agree"
+  "356": "agree"
  },
  "results/double-quoted-identifiers-enabled.sql.out": {
   "447": "agree"
@@ -150,7 +147,6 @@
   "27": "agree",
   "35": "agree",
   "45": "agree",
-  "548": "agree",
   "55": "agree",
   "68": "agree",
   "81": "agree"
@@ -158,13 +154,9 @@
  "results/group-by.sql.out": {
   "117": "agree",
   "145": "agree",
-  "217": "agree",
-  "225": "agree",
   "39": "agree",
   "47": "agree",
-  "691": "agree",
   "74": "agree",
-  "794": "agree",
   "85": "agree",
   "93": "agree"
  },
@@ -962,10 +954,7 @@
   "38": "agree"
  },
  "results/view-schema-binding-config.sql.out": {
-  "246": "agree",
-  "378": "agree",
-  "526": "agree",
-  "813": "agree"
+  "246": "agree"
  },
  "results/view-schema-binding.sql.out": {
   "136": "agree",

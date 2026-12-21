@@ -6,8 +6,8 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 39,
-  "skipped": 11
+  "refused": 37,
+  "skipped": 13
  },
  "agree_ambiguous": 0,
  "results": [
@@ -327,16 +327,14 @@
   {
    "line": 1138,
    "query": "1ef26cf155c20d8b",
-   "cls": "refused",
-   "construct": "WITHIN GROUP",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.legacy.percentileDiscCalculation=true"
   },
   {
    "line": 1158,
    "query": "81810059391b4ea6",
-   "cls": "refused",
-   "construct": "WITHIN GROUP",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.legacy.percentileDiscCalculation=true"
   },
   {
    "line": 1203,

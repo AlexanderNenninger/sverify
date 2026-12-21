@@ -6,8 +6,8 @@
  "summary": {
   "agree": 0,
   "disagree": 0,
-  "refused": 191,
-  "skipped": 32
+  "refused": 181,
+  "skipped": 42
  },
  "agree_ambiguous": 0,
  "results": [
@@ -1324,72 +1324,62 @@
   {
    "line": 3680,
    "query": "1299d84877c18227",
-   "cls": "refused",
-   "construct": "function foo3_3a",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3702,
    "query": "9662d84a82ee9b25",
-   "cls": "refused",
-   "construct": "function foo3_3b",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3724,
    "query": "4a6d2a352516fd73",
-   "cls": "refused",
-   "construct": "function foo3_3at",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3770,
    "query": "1299d84877c18227",
-   "cls": "refused",
-   "construct": "function foo3_3a",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3778,
    "query": "9662d84a82ee9b25",
-   "cls": "refused",
-   "construct": "function foo3_3b",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3786,
    "query": "4a6d2a352516fd73",
-   "cls": "refused",
-   "construct": "function foo3_3at",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3826,
    "query": "b5c94c87108ba077",
-   "cls": "refused",
-   "construct": "function foo3_3c",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3834,
    "query": "aad7146aeef876c9",
-   "cls": "refused",
-   "construct": "function foo3_3d",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3842,
    "query": "dc4cc7177f23b210",
-   "cls": "refused",
-   "construct": "function foo3_3ct",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3850,
    "query": "c1b0f0442ebd1fec",
-   "cls": "refused",
-   "construct": "function foo3_3dt",
-   "issue": 3499
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.ansi.enabled=false"
   },
   {
    "line": 3866,
