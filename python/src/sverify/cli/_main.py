@@ -8,6 +8,7 @@ import contextlib
 import difflib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -245,7 +246,11 @@ class Check:
             "unchecked": self.unchecked,
             "credentials": [{"node": v, **u.to_dict()} for v, u in self.credential_uses()],
             "error": self.error,
-            "budget": {"timeout": self.budget.seconds, "elapsed": round(self.budget.elapsed, 3)},
+            # No limit is 0, as `--timeout 0` says it; JSON has no infinity.
+            "budget": {
+                "timeout": 0 if math.isinf(self.budget.seconds) else self.budget.seconds,
+                "elapsed": round(self.budget.elapsed, 3),
+            },
             **({} if self.drift is None else {"drift": self.drift}),
         }
 
