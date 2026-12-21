@@ -126,5 +126,6 @@ def test_no_row_cap_meets_a_tolerance_below_one_row(plan_report) -> None:
     r = routes.choose(
         plan_report, "polars", reproducible=sv.equivalent(floats=sv.within(rel=1e-20))
     )
-    assert r.suggested == {"t": ["max_rows(0)"]}
+    # `max_rows(0)` is a condition of its own, so the route suggests nothing (#4951).
+    assert r.refused and r.suggested == {}
     assert "no row cap on t makes the plan's bound meet the tolerance" in r.why

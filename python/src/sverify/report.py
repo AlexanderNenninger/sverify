@@ -2785,7 +2785,8 @@ class Report:
             line += f"; {', '.join(met)} meet {want}"
         elif not met:
             line += f"; NOT met: no engine meets {want}"
-            line += _routes._cap_text(_routes.max_rows_fix(self, "", obs))
+            if cap := _routes.max_rows_fix(self, "", obs):
+                line += cap.text
         else:
             line += f"; {', '.join(met)} meet {want}, {', '.join(missed)} do not"
         return [line] + [f"  on {e}: {p}" for e in missed for p in self._floats_on[e]]
