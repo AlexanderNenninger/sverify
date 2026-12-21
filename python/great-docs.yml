@@ -247,6 +247,7 @@ reference:
       - engines.plan.delta_plans
       - engines.plan.read_tables
       - engines.plan.rename_tables
+      - engines.plan.widen_inputs
       - engines.plan.engine_plan
       - engines.plan.function_names
       - engines.plan.quantile_fraction
@@ -337,6 +338,7 @@ reference:
       - engines.parts.Part
       - engines.parts.Lazy
       - profiles.WEIGHT
+      - profiles.fresh
       - profiles.MERGE_A
       - profiles.MERGE_B
       - profiles.MIN_MOD_GUARD

@@ -22,6 +22,7 @@ from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
 from sverify.engines.plan import widen_inputs
+from sverify.errors import UnsupportedError
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
 from sverify_duckdb.dialect import DUCKDB
@@ -152,9 +153,23 @@ def run(
             rows=rows,
         )
     )
-    # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
-    ordered = DUCKDB.row_ordinal() in sql
     tables = widen_inputs(plan, tables)
+    # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
+    # The ordinal is selected as `rowid AS "o"` at one site of the writer
+    # (`Read`); a column named `rowid` is quoted. The check reads the table's
+    # physical columns, which the writer does not know: a column the plan does
+    # not declare shadows `rowid` as well.
+    # The alias `o` is the writer's `ORD` (`sverify.sql.core._base`), private.
+    ordered = f"{DUCKDB.row_ordinal()} AS {DUCKDB.quote('o')}" in sql
+    if ordered:
+        for name, table in tables.items():
+            # A column named `rowid` shadows the pseudo-column, so the rows
+            # would be numbered by that column's values, not by their order.
+            if any(c.lower() == DUCKDB.row_ordinal() for c in table.schema.names):
+                raise UnsupportedError(
+                    f"table {name} has a column named rowid, which DuckDB numbers its rows "
+                    "by, so the plan cannot follow its row order: rename the column"
+                )
     with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
         drops: list[Callable[[], None]] = []
         try:
@@ -201,7 +216,6 @@ def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> N
     portable profile's calendar, 0001-01-01 to 9999-12-31 (D32), where DuckDB
     computes and the portable profile raises (duckdb-calendar-range): one range
     predicate per column."""
-    from sverify.errors import UnsupportedError
 
     for column, what in columns:
         if what == "dates":

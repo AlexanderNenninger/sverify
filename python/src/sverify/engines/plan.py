@@ -19,6 +19,7 @@ this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames
   them in place.
+* `widen_inputs` casts an Arrow input to the width the plan declares.
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 import importlib
 import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._decimals import avg_digits, mod_digits, sum_digits
@@ -89,8 +91,9 @@ def to_sql(
             such as a node's `internal_plan` or `written_plan`'s output.
         dialect: The engine to write SQL for, by name (`"duckdb"`,
             `"snowflake"`, `"spark"`), or its `Dialect`.
-        deterministic: Promise that windows have no ties on their PARTITION
-            BY and ORDER BY columns (`Report.deterministic`). Default: False.
+        deterministic: Promise that no two rows tie on any sort's keys or any
+            window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
+            Default: False.
         finite: Write the check that finite doubles do not overflow to
             `±∞`, the portable profile's precondition (#575). Default: True; False
             for a plan verified with `semantics="duckdb"`.
@@ -107,17 +110,21 @@ def to_sql(
             the dialect cannot express it.
     """
     # Every sort key states its NULL placement before the writer sees it
-    # (`stated_plan`, ruling 289 O1), and a dialect that takes the engine plan
-    # gets the checker's shims (`writer_plan`, #2902); a stated plan without an
-    # aggregate costs no checker call.
-    from sverify.engine import writer_plan
-    from sverify.sql.core import to_sql as _to_sql
+    # (`stated_plan`, ruling 289 O1), a dialect that takes the engine plan gets
+    # the checker's shims (#2902), and the dialect's refusals hold
+    # (`writer_plan`); a stated plan without an aggregate costs no checker call.
+    from sverify.engine import write_sql
 
-    plan = writer_plan(plan if isinstance(plan, str) else json.dumps(plan), dialect)
-    return _to_sql(plan, dialect, deterministic=deterministic, finite=finite, rows=rows)
+    return write_sql(
+        plan if isinstance(plan, str) else json.dumps(plan),
+        dialect,
+        deterministic=deterministic,
+        finite=finite,
+        rows=rows,
+    )
 
 
-def widen_inputs(plan: dict | str, tables: dict[str, Any]) -> dict[str, Any]:
+def widen_inputs(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     """`tables` with each Arrow table read at the width the plan declares: a
     float32 column the plan declares double, and an integer column narrower than
     its declared type, are cast to the declared type, so no engine does the plan's

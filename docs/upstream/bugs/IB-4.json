@@ -7,12 +7,13 @@
   "title": "A negative `following` or `preceding` writes `-1 following`, which DuckDB refuses",
   "summary": "`ibis.window(preceding=10, following=-1)` compiles to `ROWS BETWEEN 10 preceding AND -1 following`. The SQL standard and DuckDB take only non-negative offsets, so DuckDB refuses the query; the signed offset means `1 PRECEDING`.",
   "repro": "For `t = ibis.table({'s': 'string', 'm': 'timestamp', 'v': 'int64'}, name='t')`, `ibis.to_sql(t.mutate(a=t.v.mean().over(ibis.window(group_by='s', order_by='m', preceding=10, following=-1))), dialect='duckdb')` writes `ROWS BETWEEN 10 preceding AND -1 following`, and DuckDB raises `Invalid Input Error: Window ROWS FOLLOWING expression cannot be negative`. `preceding=-2` writes `-2 preceding` likewise.",
-  "handling": "sverify's Ibis producer reads a negative constant offset as the same number of rows on the other side (`following=-1` is `1 PRECEDING`, `windows._bound`), so the catalogue's `fin-volume-spike` verifies and runs; its `native` status (Ibis's own DuckDB SQL) stays an error.",
+  "handling": "sverify's Ibis producer reads a negative constant offset as the same number of rows on the other side (`following=-1` is `1 PRECEDING`, `windows._bound`), so the catalogue's `fin-volume-spike` verifies and runs; its `native` status (Ibis's own DuckDB SQL) stays an error. D74 lists it as row 20 (ruling 467, amendment A); `preceding=(k, j)` runs on both sides.",
   "found_by": "catalogue probe of fin-volume-spike",
   "issues": [],
   "files": [
     "python/src/sverify/ibis_substrait/windows.py",
-    "python/tests/test_windows.py"
+    "python/tests/test_windows.py",
+    "docs/decisions.md"
   ],
   "facts": [],
   "checked": [

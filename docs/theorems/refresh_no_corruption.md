@@ -115,9 +115,9 @@ already there:
 
 ```python
 print(process().refresh().summary())
-# big: computed, requires checked on data (1 proved from metadata), created v2: +1 −0
+# big: computed, requires checked on data (2 proved from metadata), created v2: +1 −0
 print(process().refresh().summary())
-# big: resumed from ..., requires checked on data (1 proved from metadata), already committed
+# big: resumed from ..., requires checked on data (2 proved from metadata), already committed
 ```
 
 When the source changes, a new process merges the change on the record it
@@ -126,7 +126,7 @@ resumed from:
 ```python
 write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
 print(process().refresh().summary())
-# big: changes from orders v0→v1 (change feed), requires checked on 1 row(s) (1 proved from metadata), merge v3: +1 −0
+# big: changes from orders v0→v1 (change feed), requires checked on 1 row(s) (2 proved from metadata), merge v3: +1 −0
 print(rows())
 # [{'id': 1, 'doubled': 60}, {'id': 3, 'doubled': 100}]
 ```
@@ -139,7 +139,7 @@ from. The next process replaces the table:
 write_deltalake(lake / "big", pa.table({"id": [99], "doubled": [0]}), mode="append")
 write_deltalake(lake / "orders", pa.table({"id": [4], "amount": [60]}), mode="append")
 print(process().refresh().summary())
-# big: computed, requires checked on data (1 proved from metadata), overwrite v5: +3 −0, the sink overwrote its table
+# big: computed, requires checked on data (2 proved from metadata), overwrite v5: +3 −0, the sink overwrote its table
 print(rows())
 # [{'id': 1, 'doubled': 60}, {'id': 3, 'doubled': 100}, {'id': 4, 'doubled': 120}]
 ```
