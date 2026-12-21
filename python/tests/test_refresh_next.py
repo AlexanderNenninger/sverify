@@ -134,6 +134,30 @@ def test_a_lost_acknowledgement(tmp_path):
     assert decide(node, sink) == "merge"
 
 
+def test_a_record_of_other_versions_with_the_same_sum_is_not_skipped_to():
+    """#4321 (I13, J14, K9): a record at `a@2, b@1` is not the state at
+    `a@1, b@2`, nor ahead of it, though their versions add up alike."""
+
+    @sv.transform()
+    def both(a, b):
+        return a.union(b)
+
+    def table(ids):
+        return pa.table({"id": ids, "amount": [5] * len(ids)}, schema=SCHEMA)
+
+    sink = Scripted()
+    a = sv.io.StaticSource(table([1]), name="a", version=1)
+    b = sv.io.StaticSource(table([2]), name="b", version=2)
+    node = both(a, b).write(sink)
+    node.refresh()
+    first = sink._last
+    assert first is not None
+    sink.record = replace(first, sources={"a": 2, "b": 1})
+    assert decide(node, sink) == "replace"
+    sink.record = replace(first, sources={"a": 2, "b": 2}, epoch=4)
+    assert decide(node, sink) == "skip"
+
+
 def test_a_writer_behind_the_record_gives_no_rows_downstream(tmp_path):
     """A record ahead of the writer: it skips, and the sink holds another
     writer's rows, which a sink without a reader cannot give. The writer's own

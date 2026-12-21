@@ -553,6 +553,10 @@ class Contract:
     package: str | None = None
     """For an engine that comes from another package than sverify, that package
     as `name==version`: its facts ship with it."""
+    writes: int | None = None
+    """The sink's writes since its last compaction, this one included, where
+    it compacts (`compact_every`): the next process counts on from it. None
+    where the sink does not compact or the record does not say."""
     format: int = CONTRACT_FORMAT
     """The version of the record's format (`CONTRACT_FORMAT`,
     `sverify/schemas/sink-contract.schema.json`). It changes only with a
@@ -628,7 +632,7 @@ class Contract:
 
 class ConcurrentWriteError(SverifyError, RuntimeError):
     """Another writer committed to a sink between the moment this refresh
-    read what the sink holds (`Sink.committed`) and its own commit: two
+    read what the sink holds (`Sink.contract()`) and its own commit: two
     processes refreshing the same sink. This refresh's write was not
     committed, and the sink keeps the other writer's state; the next refresh
     replaces it with this process's state, or skips if the sink already holds

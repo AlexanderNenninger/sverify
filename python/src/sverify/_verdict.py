@@ -40,8 +40,10 @@ def contract_request(
     the preconditions, the postconditions and the transform, and the
     contract's `facts` (`contract_facts`). `verify` and
     `Report.from_substrait` build theirs here, so a recheck asks what verify
-    asked."""
-    return {"requires": list(requires), "ensures": list(ensures), "transform": transform, **facts}
+    asked. The plans are the ones given: `facts` holds none, and a plan
+    under one of their keys in it is left out (#4475)."""
+    rest = {k: v for k, v in facts.items() if k not in _PLANS}
+    return {"requires": list(requires), "ensures": list(ensures), "transform": transform, **rest}
 
 
 def contract_facts(request: Mapping[str, Any]) -> dict[str, Any]:

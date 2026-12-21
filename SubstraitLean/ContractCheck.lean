@@ -390,8 +390,7 @@ structure Report where
   deterministic : Bool := true
   /-- Is the transformation closed (`Rel.closedB`): no measure the reference
   leaves open (`VAR_*`, `STDDEV_*`, `COVAR_*`, `CORR`, `QUANTILE_CONT`), so
-  every result it allows is one of an order's (`Rel.allowed_orderAllowed`)?
-  The float safety an engine's theorem reads (`check_proved_on`). -/
+  every result it allows is one of an order's (`Rel.allowed_orderAllowed`)? -/
   closed : Bool := false
   /-- Does every window order its partitions totally? A `FETCH` over ties
   keeps every proof (it takes some rows of an allowed order) and the written
@@ -2344,6 +2343,41 @@ structure DataMeets (R : Request) (data : Catalog) : Prop where
   /-- The declared foreign keys (`sv.references`) hold. -/
   fks : R.foreignKeysOf.Hold data
 
+/-- **A proved postcondition holds on every result the reference allows** for
+its plan, whichever values the plan's open measures take (rulings 377, 381,
+382, M3): `check_proved_sound` over `Rel.Allowed`, through the same analysis,
+with window keys and the foreign-key rewrite (`contract_sound_allowed_fk`). -/
+theorem check_proved_allowed {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).Allowed data out →
+      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
+  intro out ho
+  let q := p.plan T
+  have hq : R.ensures[k]? = some q := by
+    simp [Request.ensures, hT, hp, q]
+  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
+    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
+    exact Request.resultsOf_all q _ hproved
+  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
+  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have hQ : (q.root.capReads R.caps).WF data :=
+    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
+  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
+      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
+    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
+      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
+      Rel.fkLeft_congr hD.arity]
+  rw [henv] at hall
+  have hall' : (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) R.foreignKeysOf).aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows).all AVal.certainlyTrue = true := hall
+  exact contract_sound_allowed_fk hD.wf hK.cols hK.facts hQ (T := R.kenv.windows data)
+    (Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys) hD.fks hK.minRows hall'
+    (Rel.allowed_capReads hD.caps ho)
+
 /-- **The checker's verdict is the contract theorem** (#1088). When `check`
 reports every column of the request's `k`-th postcondition proved, the
 postcondition, its conditions projected over the request's transformation `T`
@@ -2373,25 +2407,8 @@ theorem check_proved_sound {input : Json} {R : Request} {rep : Report}
     {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
     (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
     ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).OrderAllowed data out →
-      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
-  intro out ho
-  let q := p.plan T
-  have hq : R.ensures[k]? = some q := by
-    simp [Request.ensures, hT, hp, q]
-  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
-    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
-    exact Request.resultsOf_all q _ hproved
-  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
-  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
-  have hQ : (q.root.capReads R.caps).WF data :=
-    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
-      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
-      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
-      Rel.fkLeft_congr hD.arity]
-  exact Knowledge.contract_sound_all_fk hD.wf hK hD.fks hQ (henv ▸ hall)
-    (Rel.orderAllowed_capReads hD.caps ho)
+      ∀ row ∈ out, ∀ v ∈ row, v = .bool true :=
+  fun ho => check_proved_allowed hR hc hD hT hp hproved (Rel.orderAllowed_allowed ho)
 
 /-- The step of `check_proved_raises_not` and `check_proved_raises_not_allowed` on one
 row the transformation's analysis describes: the verdict's mask leaves each
@@ -2522,41 +2539,6 @@ theorem check_proved_raises_not_allowed {input : Json} {R : Request} {rep : Repo
     exact FactsHold.append (Rel.facts_sound_allI .reference hD.wf hK.facts hW hwfr hor.toI row hrow)
       (Rel.ratioPart_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
         nofun hor row hrow)
-
-/-- **A proved postcondition holds on every result the reference allows** for
-its plan, whichever values the plan's open measures take (rulings 377, 381,
-382, M3): `check_proved_sound` over `Rel.Allowed`, through the same analysis,
-with window keys and the foreign-key rewrite (`contract_sound_allowed_fk`). -/
-theorem check_proved_allowed {input : Json} {R : Request} {rep : Report}
-    (hR : parse input = .ok R) (hc : check input = .ok rep)
-    {data : Catalog} (hD : DataMeets R data)
-    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
-    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
-    ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).Allowed data out →
-      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
-  intro out ho
-  let q := p.plan T
-  have hq : R.ensures[k]? = some q := by
-    simp [Request.ensures, hT, hp, q]
-  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
-    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
-    exact Request.resultsOf_all q _ hproved
-  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
-  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
-  have hQ : (q.root.capReads R.caps).WF data :=
-    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
-      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
-      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
-      Rel.fkLeft_congr hD.arity]
-  rw [henv] at hall
-  have hall' : (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) R.foreignKeysOf).aeval data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) false false R.kenv.minRows).all AVal.certainlyTrue = true := hall
-  exact contract_sound_allowed_fk hD.wf hK.cols hK.facts hQ (T := R.kenv.windows data)
-    (Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys) hD.fks hK.minRows hall'
-    (Rel.allowed_capReads hD.caps ho)
 
 /-- `p` keeps each of its conditions: over a transformation of arity `n`, the
 column of every expression in `p.exprs` is among those `p.mapping` keeps.

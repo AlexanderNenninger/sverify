@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import ibis
 import pytest
@@ -377,3 +378,29 @@ def test_a_setting_off_what_the_profile_or_the_lift_assumes_skips_the_queries() 
         "true",
     )
     assert sr._set_statement("SELECT 1") is None
+
+
+def test_a_query_spark_rejects_before_it_runs_disagrees_where_the_lift_reads_it(
+    tmp_path: Path,
+) -> None:
+    """#4667: Spark's analysis or parse error, beside a query the lift reads,
+    is a disagreement, since no data makes the two agree; an error at run time
+    that `RAISES` doesn't name is skipped (G4)."""
+
+    def golden(error: str) -> str:
+        cls, java = error.split(" ")
+        body = f'{{\n  "errorClass" : "{cls}",\n  "sqlState" : "42803"\n}}'
+        head = "-- !query\nSELECT 1 AS a\n-- !query schema\nstruct<>\n-- !query output\n"
+        return f"{head}{java}\n{body}\n"
+
+    rel = "results/a.sql.out"
+    (tmp_path / "results").mkdir()
+    cases = {
+        "MISSING_AGGREGATION org.apache.spark.sql.catalyst.ExtendedAnalysisException": "disagree",
+        "PARSE_SYNTAX_ERROR org.apache.spark.sql.catalyst.parser.ParseException": "disagree",
+        "INVALID_INDEX org.apache.spark.SparkArrayIndexOutOfBoundsException": "skipped",
+    }
+    for error, cls in cases.items():
+        (tmp_path / rel).write_text(golden(error))
+        [row] = sr.replay_file(tmp_path, rel)
+        assert row["cls"] == cls, row
