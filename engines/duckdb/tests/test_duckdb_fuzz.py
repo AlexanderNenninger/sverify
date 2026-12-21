@@ -54,8 +54,10 @@ def test_aimed_restores():
     assert (fuzz.VALUES[INT], fuzz.LITERALS[INT], dict(fuzz._KINDS)) == before
 
 
-def test_write(tmp_path):
+def test_write(tmp_path, monkeypatch):
     # Both raise, so the query agrees; the ledger records a disagreement.
+    # The summary counts the cases of the last `search`: 9 agreed, 1 did not.
+    monkeypatch.setattr(duckdb_fuzz, "AGREE", [9, 1])
     out = dataclasses.replace(
         _check("SELECT (i % j) AS c0 FROM t AS q", [(7, 0, *T_ROW[2:])]), agree=False
     )

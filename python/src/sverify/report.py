@@ -369,6 +369,11 @@ SUM_ASSUMED = (
 )
 
 
+#: The type a window's decimal `SUM` is checked at: 64 bits of its unscaled value,
+#: not the aggregate's `DECIMAL(min(38, p + 10), s)` (#4441 W9).
+WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
+
+
 #: A decimal `SUM`'s argument in Lean's notation: `DECIMAL_p_s(…)`.
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
@@ -476,6 +481,8 @@ def _sum_assumed(issue: Issue) -> str:
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
         return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+    if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
+        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
     return SUM_ASSUMED.format("64 bits")
 
 
@@ -1241,11 +1248,18 @@ class Report:
                 f"the plan reads {shown} unbound, and to_sql writes no parameters yet: "
                 "bind it at verify (params=) to write its value"
             )
+        d, finite, kind = self._sql_route(dialect)
         # The SQL runs on data nothing here checks, so it is the plan as
-        # written: the rewrite rests on the preconditions (ruling 150, C1).
-        plan = self._plan_to_run("translated", checked=optimize, engine="to_sql")
-        # The checker wrote the plan with its sorts stated.
-        sql = self._written(plan, dialect, stated=True)
+        # written unless asked: the rewrite rests on the preconditions (ruling
+        # 150, C1). It is the plan the route runs (`routes.runs_rewrite`): a
+        # rewrite inherits the postconditions on the routes that rest on the
+        # report (T5: `verified_holds_refining`, `verified_holds_runs_refining`
+        # in `Statements.lean`, #4641), and a native or re-checked route
+        # checked the plan as written (N3).
+        plan = self._plan_to_run(kind, checked=optimize, engine="to_sql")
+        # The checker wrote the plan with its sorts stated. A dialect that
+        # refuses the rewrite refuses this call: it asked for the rewrite.
+        sql = self._write(plan, d, finite, stated=True)
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1262,12 +1276,16 @@ class Report:
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
         its sorts."""
-        from sverify.engine import writer_plan
-        from sverify.sql import to_sql
+        d, finite, _ = self._sql_route(dialect)
+        return self._write(plan, d, finite, stated=stated)
 
-        d, finite = self._sql_route(dialect)
-        written = writer_plan(plan, d, stated=stated)
-        sql = to_sql(written, d, deterministic=self._tie_free, finite=finite, rows=self._rows)
+    def _write(self, plan: str, d: Any, finite: Finite, *, stated: bool) -> str:
+        """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
+        from sverify.engine import write_sql
+
+        sql = write_sql(
+            plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
+        )
         return self._bind_context(sql, d) if self._context is not None else sql
 
     def _bind_context(self, sql: str, d: Any) -> str:
@@ -1414,8 +1432,9 @@ class Report:
           that input from one table (`shared`, `_share_margins`), they read one
           choice, and the numbering goes.
         - The check of the assumed preconditions is one too: where its plan
-          holds a row choice (`_assumed_row_choices`), the numbering stays, so
-          the check and the run take the same rows (ruling 480 C1).
+          holds an open choice (`_assumed_choices`), a window whose value is
+          only a value included, the numbering stays, so the check and the run
+          take the same rows and the same tie order (ruling 480, amendment D).
 
         Returns:
             `"multiset"` to leave the numbering out, None for the runner's own
@@ -1430,11 +1449,12 @@ class Report:
                 f"the rows keep Lean's order: the margin check evaluates {choices} "
                 "in a statement of its own, which reads the run's choices only so"
             )
-        if choices := self._assumed_row_choices():
+        if choices := self._assumed_choices():
             return None, (
                 "the rows keep Lean's order: the check of the assumed preconditions "
-                f"evaluates {choices} in a statement of its own, which reads the run's "
-                "choices only so"
+                f"evaluates {' and '.join(choices)} in a statement of its own, which "
+                "reads the run's choices only so; declare an order key unique, or "
+                "order by a key that includes one, to drop the numbering"
             )
         return "multiset", None
 
@@ -1635,10 +1655,10 @@ class Report:
                 recheck(written)
             return f(written)
 
-    def _sql_route(self, dialect: Any) -> tuple[Any, Finite]:
-        """The dialect `dialect` names, and whether its SQL checks the
-        portable profile's `±∞` precondition, for this report's plan; refused as
-        `run` refuses it."""
+    def _sql_route(self, dialect: Any) -> tuple[Any, Finite, str]:
+        """The dialect `dialect` names, whether its SQL checks the portable
+        profile's `±∞` precondition, and the route taken (`Route.taken`), for
+        this report's plan; refused as `run` refuses it."""
         from sverify import routes
         from sverify.sql import dialect_of
 
@@ -1657,6 +1677,13 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif self.internal_plan:
+                # The writer's own refusals, which a route checks where there is
+                # one (`routes.choose`, #4277).
+                try:
+                    d.refuse_plan(json.loads(self.internal_plan))
+                except ValueError as e:
+                    reason = str(e) or f"{d.name} refuses the plan"
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",
@@ -1671,7 +1698,21 @@ class Report:
             if not routes.verified(self):
                 raise UnverifiedRunError(self, chosen)
             raise routes.RouteError(chosen)
-        return d, _finite(self.semantics == "portable" or chosen.taken == "translated")
+        if checked := [c.label for c in self.ensures if c.checked and not c.portable]:
+            # `run` checks these on the output; the SQL carries no check and
+            # would return the rows they withhold (#4500).
+            shown = ", ".join(checked)
+            raise routes.RouteError(
+                replace(
+                    chosen,
+                    cls="refused",
+                    why=f"{shown} is checked on the output data, not proved, and SQL "
+                    "carries no such check: run the plan with run(), or prove it",
+                )
+            )
+        taken = chosen.taken
+        assert taken is not None  # a refused route raised above
+        return d, _finite(self.semantics == "portable" or taken == "translated"), taken
 
     @property
     def _verified_under(self) -> str:
@@ -1723,7 +1764,16 @@ class Report:
         refuse_schema(json.loads(plan), con, engine)
         for t, conds in self._conditions.items():
             if not con.has(t):
-                continue
+                if not conds:
+                    continue  # nothing to check on it
+                # Nothing to count on: passing would vouch for data no one read (#4646).
+                raise PreconditionError(
+                    f"no table {t} in the connection to check "
+                    + ", ".join(label(c) for c in conds)
+                    + " on: refused before the run",
+                    source=t,
+                    condition=conds[0],
+                )
             table = _in_order(con.table(t), self.inputs.get(t))
             for c, n, error in violation_counts(table, conds, engine, self._verified_under):
                 if (n or error) and isinstance(c, _context.ClockRange):
@@ -2090,37 +2140,40 @@ class Report:
             # like the others while the run reads it. A binding the connection
             # already holds (a pipeline's) is put back afterwards.
             row = _context.bind(self._context, params=values)
-            self._context_bound = {
-                c: repr(v) if c in values else str(v)
-                for c in row.column_names
-                for v in [row[c][0].as_py()]
-            }
-            held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
-            con.put(_context.CONTEXT, row)
-            token = _BINDING.set(con)
-            try:
-                return self.run(
-                    con,
-                    engine,
-                    route=route,
-                    unverified=unverified,
-                    reproducible=reproducible,
-                    check_requires=check_requires,
-                    streaming=streaming,
-                    optimize=optimize,
-                )
-            finally:
-                _BINDING.reset(token)
-                if held is None:
-                    con.drop(_context.CONTEXT)
-                else:
-                    con.put(_context.CONTEXT, held)
+            # Another run's binding on the connection waits for this one to end (#4502, Z8).
+            with con._binding:
+                self._context_bound = {
+                    c: repr(v) if c in values else str(v)
+                    for c in row.column_names
+                    for v in [row[c][0].as_py()]
+                }
+                held = con.get(_context.CONTEXT) if con.has(_context.CONTEXT) else None
+                con.put(_context.CONTEXT, row)
+                token = _BINDING.set(con)
+                try:
+                    return self.run(
+                        con,
+                        engine,
+                        route=route,
+                        unverified=unverified,
+                        reproducible=reproducible,
+                        check_requires=check_requires,
+                        streaming=streaming,
+                        optimize=optimize,
+                    )
+                finally:
+                    _BINDING.reset(token)
+                    if held is None:
+                        con.drop(_context.CONTEXT)
+                    else:
+                        con.put(_context.CONTEXT, held)
         kind: str | None = None
         target = engine if engine is not None else con.engine
         if missing := _engines.not_installed(target):
             raise missing
         chosen = None
         if unverified and not routes.verified(self):
+            routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
             kind = chosen.taken
@@ -2284,7 +2337,7 @@ class Report:
             PostconditionError: The result breaks one, or the report holds
                 no condition to check it with.
         """
-        todo = [p for p in self.ensures if p.checked and not p.portable]
+        todo = [p for p in self.ensures if p.checked and not self._holds(p)]
         if not todo:
             return
         name = f"__sverify_output_{uuid.uuid4().hex}"
@@ -2468,14 +2521,6 @@ class Report:
         root = parse_plan(self._assumed_check[0]).root
         return sorted(set(open_choices(root)))
 
-    def _assumed_row_choices(self) -> str:
-        """The row choices of the assumed check's plan (`_assumed_choices`), in
-        words, or `""`: a LIMIT, a pick or a window that chooses rows, not a
-        window whose value is only a value (ruling 480 C1, C2)."""
-        from sverify.sql.core import WINDOW_CHOICE
-
-        return " and ".join(c for c in self._assumed_choices() if c != WINDOW_CHOICE)
-
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation
         that may raise a division by zero anyway."""
@@ -2565,10 +2610,17 @@ class Report:
         m = self.meaning
         return m is not None and m._portable is not None and not m.proved
 
+    @staticmethod
+    def _holds(c: Postcondition) -> bool:
+        """Whether postcondition `c` is a guarantee: proved, and not resting
+        on what the observation ignores. Every reader of a postcondition's
+        proof asks here (#4471)."""
+        return c.portable
+
     @property
     def _proved(self) -> bool:
         """Either proved verdict: what a run, an export and a summary need."""
-        return all(c.portable for c in self.ensures) and self._otherwise_sound
+        return all(self._holds(c) for c in self.ensures) and self._otherwise_sound
 
     @property
     def _verified(self) -> bool:
@@ -2599,13 +2651,13 @@ class Report:
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""
-        return [c for c in self.ensures if not (c.portable or c.checked)]
+        return [c for c in self.ensures if not (self._holds(c) or c.checked)]
 
     def _unproved_reasons(self) -> list[str]:
         """Why the report is not proved, one reason per field `_proved` reads:
         each postcondition not proved, each runtime error, the proof that does
         not carry over, each need and the doubles no engine meets."""
-        reasons = [f"not proved: {c.label}" for c in self.ensures if not c.portable]
+        reasons = [f"not proved: {c.label}" for c in self.ensures if not self._holds(c)]
         reasons += [f"may fail: {i}" for i in self.errors]
         if self._transfer:
             reasons.append("the proof does not carry over to Substrait (see report.details())")

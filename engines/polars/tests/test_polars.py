@@ -165,6 +165,10 @@ def same_bag(a: list[tuple], b: list[tuple]) -> bool:
     return canonical(a) == canonical(b)
 
 
+#: Accepted fixtures Polars refuses: overflow SATURATE, which it doesn't run.
+POLARS_REFUSES = {"option_overflow_saturate"}
+
+
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda p: p.stem)
 @SETTINGS
 @given(data=st.data())
@@ -186,6 +190,10 @@ def test_golden_fixtures(fixture, data):
     tables = {t: data.draw(table_data(s)) for t, s in schemas.items()}
     for t, table in tables.items():
         put_table(con, t, table)
+    if fixture.stem in POLARS_REFUSES:
+        with pytest.raises(polars_engine.Unsupported, match="SATURATE"):
+            run_plan(con, plan, "polars")
+        return
     pl_rows = rows_of(run_plan(con, plan, "polars"))
     try:
         duck = rows_of(run_plan(con, plan, "duckdb"))
@@ -702,9 +710,18 @@ def test_polars_fails_only_where_reported(i, rows):
     except Exception:  # noqa: BLE001 - DuckDB raises on more rows (`Rel.loose`)
         return
 
+    doubles = [t.is_floating() for t in expr.schema().values()]
+
     def numbers(rows: list[tuple]) -> list[tuple]:
-        # Ibis types `qty ** n` as a double; an engine may give an integer.
-        return [tuple(float(v) if type(v) is int else v for v in r) for r in rows]
+        # Ibis types `qty ** n` as a double; an engine may give an integer there.
+        # Integer columns stay exact: a float would merge 2**63-1 and 2**63-2.
+        return [
+            tuple(
+                float(v) if is_double and type(v) is int else v
+                for v, is_double in zip(r, doubles, strict=True)
+            )
+            for r in rows
+        ]
 
     assert same_bag(numbers(duck), numbers(polars))
 

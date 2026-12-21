@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
+import threading
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
@@ -194,6 +195,10 @@ class Connection:
         )
         # A bound table keeps its backend alive, and the backend its connection.
         self._source._sverify_connection = self
+        # Held while a run binds its context row (`Report.run`, D80): the row
+        # is one table of the connection, so two runs binding theirs at once
+        # take turns (#4502, Z8).
+        self._binding = threading.RLock()
 
     def table(self, name: str) -> ir.Table:
         """Table `name` as an Ibis table bound to the connection. Its schema is
@@ -289,8 +294,9 @@ class Connection:
             table: Its contents, or a table DuckDB reads where it is (a
                 `Scan` of files, a `Resident` table), which the Ibis backend
                 views.
+
+        A table the checks refuse leaves the one already under `name` as it was.
         """
-        self.drop(name)
         if isinstance(table, Native):
             _refuse_coarse_timestamps(table.schema)
             if isinstance(table, Scan):
@@ -301,12 +307,16 @@ class Connection:
             table = _widen_timestamps(table)
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
+        old = self._tables.get(name)
+        self.drop(name)
         self._tables[name] = table
         if tables is not None:
             try:
                 tables.put(name, table, calendar)  # the engine checks those columns' rows
             except BaseException:
                 self.drop(name)
+                if old is not None:
+                    self.put(name, old)  # it passed these checks before
                 raise
 
     def drop(self, name: str) -> None:
@@ -700,18 +710,15 @@ def engine_plan(plan_json: str, engine: str) -> str:
 
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
-    """The plan a SQL writer for `dialect` (a `Dialect`, or an engine's name)
-    takes (#2902): the checker's engine plan (`engine_plan`) where the dialect
-    sets `Dialect.engine_plan` (DuckDB's, Spark's), so the shims its proofs
-    cover reach the SQL; else the plan as stated (`stated_plan`). Each entry
-    point to a writer (`run_plan`, `run_guard_free`,
-    `sverify.engines.plan.to_sql`, `Node.to_sql`, `Report.to_sql`) goes
-    through this.
-
-    The dialect's own refusals (`Dialect.refuse_plan`) run on the plan this
-    returns, the one the writer writes (#4606): every path to a writer or a
-    runner passes here, an optimized plan, a node without a report and a
-    dialect object under an installed engine's name included.
+    """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
+    name, or None for an engine without SQL) takes, the one boundary every
+    path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
+    `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
+    `Report.to_sql`, the data checks through `run_plan`. It is the checker's
+    engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
+    (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
+    else the plan as stated (`stated_plan`); then the dialect's own refusals
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
@@ -734,19 +741,43 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     return out
 
 
+#: Each dialect's answer for a plan it was asked about, keyed by its
+#: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
+#: same plan again asks no parse. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+
+
 def _refuse(dialect: Any, plan_json: str) -> None:
     """`dialect`'s refusal of the plan it is to write, as the writer's."""
     from sverify.sql.core._base import Dialect, WriterUnsupported
 
-    if type(dialect).refuse_plan is Dialect.refuse_plan:
+    refuse = type(dialect).refuse_plan
+    if refuse is Dialect.refuse_plan:
         return  # refuses nothing: no parse
-    try:
-        dialect.refuse_plan(json.loads(plan_json))
-    except ValueError as e:
+    key = (refuse, dialect.name, plan_json)
+    if key not in _REFUSALS:
+        if len(_REFUSALS) >= 256:
+            _REFUSALS.clear()
+        try:
+            dialect.refuse_plan(json.loads(plan_json))
+            _REFUSALS[key] = None
+        except ValueError as e:
+            _REFUSALS[key] = str(e) or f"{dialect.name} refuses the plan"
+    if (reason := _REFUSALS[key]) is not None:
         raise WriterUnsupported(
-            str(e) or f"{dialect.name} refuses the plan",
-            hint="verify the plan for another engine, or rewrite the step it refuses",
-        ) from e
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
+
+
+def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:
+    """The SQL `dialect` writes for a plan, past the boundary (`writer_plan`):
+    the one way from a plan to SQL text. `options` are the writer's
+    (`sverify.sql.core.to_sql`)."""
+    from sverify.sql import dialect_of
+    from sverify.sql.core import to_sql
+
+    d = dialect_of(dialect)
+    return to_sql(writer_plan(plan_json, d, stated=stated), d, **options)
 
 
 def written_plan(plan_json: str) -> str:
@@ -801,7 +832,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident: ...
+) -> Any: ...
 
 
 def run_plan(
@@ -813,7 +844,7 @@ def run_plan(
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table | Resident:
+) -> Any:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
@@ -838,8 +869,10 @@ def run_plan(
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.
             Default: the connection's engine.
-        keep: On DuckDB, leave the result in DuckDB, as a `Resident` table.
-            Other engines ignore it. Default: False.
+        keep: Leave the result in the engine, for an incremental view's
+            state: on DuckDB a `Resident` table, on Polars and Spark a lazy
+            handle that the state's merge writes, not a table to read.
+            Default: False.
         finite: On DuckDB, Polars and Spark, check that no operation on finite
             doubles gives `±∞` (`Issue.infinite`), the portable profile's
             precondition. Default: True; `Report.run` passes `"aggregates"` for
@@ -860,7 +893,7 @@ def run_plan(
 
     Returns:
         The result as an Arrow table, with the plan's output names; with
-        `keep` on DuckDB, a `Resident` table.
+        `keep`, what `keep` says.
 
     Raises:
         ValueError: `engine` is unknown, the checker rejects the plan, or
@@ -989,10 +1022,11 @@ def _run_plan(
     # engine's own.
     session = None if isinstance(engine, str) else engine
     extra: dict[str, Any] = {}
-    if unchecked is not None and _shape(written) == _shape(plan_json):
+    if unchecked is not None and (written == plan_json or _shape(written) == _shape(plan_json)):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
-        # has other nodes, so it runs with every check written instead.
+        # has other nodes, so it runs with every check written instead. The
+        # writer most often returns the plan as it is: then no parse.
         extra["unchecked"] = unchecked
     plan_json = written
     if rows is not None and _engines.rows(plugin) == "sequence":

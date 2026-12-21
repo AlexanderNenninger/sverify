@@ -151,6 +151,21 @@ def test_the_reference_lift_is_checked_too(query):
                 "",
             )
         ),
+        # DuckDB refuses these (#4351, L39, L40).
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED FOLLOWING AND CURRENT ROW)"
+            " AS s FROM orders",
+            "start of UNBOUNDED FOLLOWING",
+        ),
+        (
+            "SELECT sum(id) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND UNBOUNDED PRECEDING)"
+            " AS s FROM orders",
+            "end of UNBOUNDED PRECEDING",
+        ),
+        (
+            "SELECT sum(id) OVER w AS s FROM orders WINDOW w AS (ORDER BY id), w AS (ORDER BY qty)",
+            "defined twice",
+        ),
     ],
 )
 def test_refusals_say_what(query, message):
@@ -263,3 +278,38 @@ def test_range_frame_bound_guard_is_written_for_spark_and_snowflake():
 
     with pytest.raises(ValueError, match="runs on duckdb, snowflake and spark only"):
         _support.check(plan, "polars")
+
+
+@pytest.mark.parametrize(
+    "offset",
+    ["INTERVAL 1 DAY", "INTERVAL '1 day 1 hour'", "INTERVAL 1 WEEK", "INTERVAL '2d'",
+     "INTERVAL '1w'", "INTERVAL '1 days 0 hours'"],
+)  # fmt: skip
+def test_a_day_over_a_timestamptz_is_refused(offset):
+    """DuckDB adds a day in the session's time zone, 23 or 25 hours across a
+    daylight saving change (#4351, L23); an offset in hours is fixed."""
+    schema = {"tz": ibis.schema({"ts": "timestamp('UTC')"})}
+    frame = "PRECEDING AND CURRENT ROW) AS n FROM tz"
+    with pytest.raises(Refused, match="session time zone"):
+        lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {offset} {frame}", schema)
+    for hours in ("INTERVAL 23 HOUR", "INTERVAL 30 HOURS", "INTERVAL 1440 MINUTES", "INTERVAL '3h'",
+                  "INTERVAL '0 days 25 hours'"):  # fmt: skip
+        lift(f"SELECT count(*) OVER (ORDER BY ts RANGE BETWEEN {hours} {frame}", schema)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, sum(amount) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, avg(amount) OVER (ORDER BY id) AS a FROM orders",
+        "SELECT id, sum(cost) OVER (PARTITION BY customer) AS s FROM orders",
+        "SELECT id, rank() OVER (ORDER BY customer) AS r FROM orders",
+    ],
+)
+def test_spark_s_window_gate_leaves_duckdb_s_reading(query):
+    """Spark's gate refuses a windowed SUM or AVG of integers or decimals, and
+    Spark's INT ranks (ruling 481 K3a, amendment E); DuckDB's lift reads them as
+    before (C3)."""
+    lifted = lift(query, SCHEMAS)
+    if "rank" in query:
+        assert lifted.schema["r"].is_int64()

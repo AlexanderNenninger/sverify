@@ -103,3 +103,33 @@ def test_a_project_without_tests_is_not_replayed(
     files: dict[str, str], config: dict[str, object], expected: bool
 ) -> None:
     assert replay_suites.Case("c", files, config).has_tests is expected
+
+
+def test_files_are_written_as_dbt_writes_them() -> None:
+    """Nested directories and a dictionary as a YAML file's value, as dbt's
+    `write_project_files_recursively` takes them; both were dropped (Q68)."""
+    files = replay_suites._files(
+        {
+            "models": {
+                "m.sql": "select 1",
+                "schema.yml": {"models": [{"name": "m"}]},
+                "marts": {"core": {"n.sql": "select 2"}, "notes.md": "text"},
+            },
+            "seeds": {"s.csv": "a\n1"},
+        }
+    )
+    assert sorted(files) == [
+        "models/m.sql",
+        "models/marts/core/n.sql",
+        "models/marts/notes.md",
+        "models/schema.yml",
+        "seeds/s.csv",
+    ]
+    assert yaml.safe_load(files["models/schema.yml"]) == {"models": [{"name": "m"}]}
+
+
+def test_a_contract_declared_in_a_models_sql_makes_a_project_to_replay() -> None:
+    """`config(contract={'enforced': true})` in a model's SQL is a contract too (Q69)."""
+    sql = "{{ config(contract={'enforced': true}) }} select 1 as id"
+    assert replay_suites.Case("c", {"models/m.sql": sql}, {}).has_tests
+    assert not replay_suites.Case("c", {"models/m.sql": "select 1 as id"}, {}).has_tests

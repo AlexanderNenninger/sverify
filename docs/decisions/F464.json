@@ -1,0 +1,17 @@
+{
+  "id": "F464",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4303: `_Stage.build` never replaces a sink that holds final buckets with a stage computed from the current source; where the stored record shows final buckets and the stage is not resumed from it, the build raises a `ValueError` naming the ways out and leaves the sink and the state as they were. The stored record carries `Contract.retention` (the bucket column, `final_through` and the count of rows expired from final buckets), a record without it under a view that drops buckets is refused, and a view computed again for a changed plan, meaning or engine is refused where that count is above zero or unknown. Recovery of a view from its sink is a feature for after 1.0 (#4376), and no switch to rebuild and drop the history is added.",
+  "issues": [
+    4303,
+    4376
+  ],
+  "prs": [
+    4386
+  ],
+  "source": "fable-ruling-464-4303-restart-expired-snapshot.md",
+  "note": "Asked by the coordinator for the store lane, on a finding of Codex's review that was not reproduced. It rests on the promise of `docs/how-to-time-buckets.md` that final buckets stay as they were, and applies row K of F422's gate. The refusal covers every quiet path where `build` gives up the stored record, and a recreated source table; a view with no final bucket is computed again as today. Conditions: tests on the three engines, the docs say the source's retention must outlast the longest gap between refreshes, a changelog fragment, the theorems untouched, and an issue for recovery (#4376). Amended 2026-12-19 (amendment A): the row rule the store lane proposed does not decide, since it misses final buckets when the watermark runs ahead of the sink's newest bucket; the stored record gains the field, a sink without it is refused on these paths where the view retires buckets, the row rule may word the message, and `ValueError` is accepted. Amended 2026-12-19 (amendment B): every `IncrementalView._mismatch` reason recomputes at the recorded versions and replaces the sink, so `retention` gains the count of rows expired from final buckets, the build refuses where it is above zero, a recompute proceeds where it is zero, and the key lands in #4386 or before any release ships the field. As the store lane reports, a Delta or Iceberg table whose files were vacuumed before the refresh read them leaves the count unknown (null), and the build then refuses. The ruling's last question to the lane, whether that case resets the state or applies the inserts onto it, is open in the note."
+}

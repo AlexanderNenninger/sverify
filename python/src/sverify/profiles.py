@@ -44,7 +44,8 @@ portable semantics and the other engines work as before.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
 `PLUGIN_API` is the revision of this interface, which an engine package
 checks against the one it was built for. A runtime's weighted tables carry
-each row's copies in the column `WEIGHT`, and a merge plan reads the two
+each row's copies in the column `WEIGHT`, `fresh` names a temporary column
+apart from a table's own, and a merge plan reads the two
 tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
 `RANGE_GUARD` are the messages of the guards an engine lists
 (`ProfilePlugin.guards`), and `DECIMAL_MOD_38` the model's refusal of a
@@ -68,7 +69,7 @@ from importlib.metadata import (
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from sverify._meta import PLUGIN_API, WEIGHT
+from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
     MIN_MOD_GUARD,
@@ -96,6 +97,7 @@ __all__ = [
     "PLUGIN_API",
     "RANGE_GUARD",
     "WEIGHT",
+    "fresh",
     "Profile",
     "ProfilePlugin",
     "Runtime",
@@ -638,6 +640,25 @@ class ProfilePluginWarning(SverifyWarning):
     """An entry point of `sverify.profiles` did not load."""
 
 
+#: The names no plugin registers: the portable semantics, and its name
+#: before 1.0, which `verify` reads without any plugin (#4277).
+_RESERVED = frozenset({"portable", "reference"})
+
+
+def _reserved(name: str) -> bool:
+    """Whether `name` is the portable semantics' own, warning that a record
+    of it is skipped."""
+    if name.lower() not in _RESERVED:
+        return False
+    warnings.warn(
+        f"{GROUP} entry point {name!r} is the portable semantics, which no plugin "
+        "registers: skipped",
+        ProfilePluginWarning,
+        stacklevel=3,
+    )
+    return True
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
@@ -721,6 +742,8 @@ def plugins() -> dict[str, ProfilePlugin]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel
+        if _reserved(ep.name):
+            continue  # not loaded either: a failed load would block the name
         if value is not None:
             seen.add(value)
         try:
@@ -739,6 +762,8 @@ def plugins() -> dict[str, ProfilePlugin]:
             )
             continue
         e = plugin.engine
+        if _reserved(e):
+            continue
         if e in found and not _builtin(source[e]):
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "

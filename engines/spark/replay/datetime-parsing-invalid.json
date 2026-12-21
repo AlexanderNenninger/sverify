@@ -139,7 +139,7 @@
    "line": 284,
    "query": "83fc41938c909bd0",
    "cls": "refused",
-   "construct": "function anonymous",
+   "construct": "function from_csv",
    "issue": 3499
   },
   {

@@ -379,8 +379,11 @@ domain? -/
 def BinFn.domainSafe : BinFn → Option Bound → Option Bound → Bool
   -- `atan2(y, x)` raises where `y` is a zero and `x ≤ 0` (D76).
   | .fatan2, x, y => x.all (!·.has0) || y.all (·.lo.any (0 < ·))
-  | .flogb, x, y => x.all (·.allGe 1) && y.all fun y =>
-      y.allGe 1 && (y.allGe (FloatCode.one + 1) || y.allLe (FloatCode.one - 1))
+  -- `logb(x, b)` raises unless `x` and `b` are positive, `b` is not 1 and
+  -- not both are `+∞` (`logb?`, #4441 W3).
+  | .flogb, x, y => x.all (·.allGe 1) && y.all (fun y =>
+      y.allGe 1 && (y.allGe (FloatCode.one + 1) || y.allLe (FloatCode.one - 1))) &&
+      (x.all (·.allLe (FloatCode.posInf - 1)) || y.all (·.allLe (FloatCode.posInf - 1)))
   | .bit op, _, y => !op.isShift || y.all fun y => y.allGe 0 && y.allLe 63
   | _, _, _ => true
 

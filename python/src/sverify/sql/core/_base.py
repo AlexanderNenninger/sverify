@@ -391,6 +391,14 @@ class Dialect:
         (`tests/test_guards_issues.py`)."""
         raise self.not_written("an error at run time")
 
+    def raise_always(self, message: str, dep: str, kind: Kind, issue: GuardIssue) -> str:
+        """`raise_` that fails on every row it's evaluated on, NULL `dep`
+        included: Lean's `UnFn.raise` (`Lowering.ref_raise`), which the
+        lowered templates and the plan's `raise` render (#4511). Its dependency
+        is never NULL and still reads `dep`, so the engine cannot fold it."""
+        text = f"coalesce({self.cast(dep, 'str')}, {self.str_lit('NULL')})"
+        return self.raise_(message, text, kind, issue)
+
     def trunc_div(self, a: str, b: str) -> str:
         """`a / b` rounded toward zero, for `b <> 0`; must raise on `MIN / -1`."""
         raise self.not_written("integer division")
@@ -5340,7 +5348,16 @@ class _Writer:
                     if keep is None or i in keep
                 ]
                 if ordered:
-                    items.append(f"{d.row_ordinal()} AS {d.quote(ORD)}")
+                    ordinal = d.row_ordinal()
+                    if any(c.lower() == ordinal.lower() for c in columns):
+                        # The engine reads the table's own column where the
+                        # name is ambiguous, so the rows would be numbered by
+                        # the user's values.
+                        raise WriterUnsupported(
+                            f"table {'.'.join(name)} has a column named {ordinal}, which "
+                            f"{d.name} numbers its rows with; rename the column"
+                        )
+                    items.append(f"{ordinal} AS {d.quote(ORD)}")
                 return self.select(items, ".".join(d.quote(p) for p in name))
             case Values(rows=rows, kinds=ks):
                 for row in rows:
@@ -5711,7 +5728,11 @@ class _Writer:
         keys = [col(c) for c in g_cols]
         if firsts:
             # The first row of each value of a DISTINCT measure's argument.
-            items = [f"{col(c)} AS {c}" for c in g_cols + m_cols]
+            # Every column the aggregate reads, once each: measures of one
+            # argument share theirs (#4492 Y23), and a `VAR_*`'s shifted values
+            # and a filter's column are read too (Y24).
+            carried = dict.fromkeys([*g_cols, *m_cols, *t_cols.values(), *f_cols.values()])
+            items = [f"{col(c)} AS {c}" for c in carried]
             if needs:
                 items.append(f"{self.ordinal(b)} AS {d.quote(ORD)}")
             for ms, c, dc in zip(measures, m_cols, d_cols, strict=True):
@@ -6020,7 +6041,12 @@ class _Writer:
                 n = arity(src)
                 if any(k.col >= n for k in sort):
                     return None
-                inner = self.top_n(src, sort, off, cnt, n, False)
+                # The columns the input was pruned to, and the keys the outer
+                # ORDER BY reads (#4492, Y22).
+                keep = self.keep(r)
+                if keep is not None:
+                    keep = keep | {k.col for k in sort}
+                inner = self.top_n(src, sort, off, cnt, n, False, keep)
                 a = self.alias()
             case _:
                 return None
@@ -6476,7 +6502,7 @@ class _Writer:
             case Un(op="not", arg=a):
                 return d.not3(go(a, "bool"))
             case Un(op="raise", arg=a, param=msg):
-                return d.raise_(msg, go(a, kind(a)), ctx or "int", raised_issue(msg))
+                return d.raise_always(msg, go(a, kind(a)), ctx or "int", raised_issue(msg))
             case Un(op="is_null", arg=a):
                 return d.is_null(go(a))
             case Un(op="neg", arg=a):
@@ -6545,10 +6571,12 @@ class _Writer:
                 return self.domain(y, bad, d.fn("atan2", y, x))
             case Bin(op="flogb", left=a, right=b):
                 x, base = self.float_operand(a, ref, cols), self.float_operand(b, ref, cols)
-                zero = d.float_lit(0.0)
+                zero, inf = d.float_lit(0.0), d.float_lit(math.inf)
+                # `∞ / ∞` is NaN: both `+∞` raises too (#4441 W3).
                 bad = (
                     f"(NOT {d.float_lt(zero, x)} OR NOT {d.float_lt(zero, base)} "
-                    f"OR {d.float_eq(base, d.float_lit(1.0))})"
+                    f"OR {d.float_eq(base, d.float_lit(1.0))} "
+                    f"OR ({d.float_eq(x, inf)} AND {d.float_eq(base, inf)}))"
                 )
                 # `Expr.issues` reads a call with both arguments present: a NULL in either
                 # makes the result NULL before the domain is looked at (#1990).
@@ -6805,13 +6833,9 @@ class _Writer:
         return d.case_when(f"({cond})", fail, r)
 
     def ts_interval(self, ts: str, iv: str, sub: bool, r: str) -> str:
-        """`ts_sum` of a timestamp and an interval, where the dialect counts an
-        interval's microseconds; a dialect that cannot is written as before."""
-        try:
-            us = self.d.interval_micros(iv)
-        except Unsupported:
-            return r
-        return self.ts_sum(ts, us, sub, r)
+        """`ts_sum` of a timestamp and an interval, counted in microseconds
+        (`Dialect.interval_micros`): every dialect checks `ts ± iv` (#4492 Y15)."""
+        return self.ts_sum(ts, self.d.interval_micros(iv), sub, r)
 
     def ts_only(self, ts: str, r: str, what: str, kind: Kind) -> str:
         """`r`, raising where the timestamp `ts` is outside the portable profile's

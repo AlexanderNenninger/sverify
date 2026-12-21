@@ -58,6 +58,7 @@ from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
     Pipeline,
+    ResumeRefused,
     Stored,
     VersionedSource,
     _checked_text,
@@ -265,13 +266,11 @@ class Node:
             print(node.to_sql("snowflake"))
             ```
         """
-        from sverify.engine import writer_plan
-        from sverify.sql import dialect_of, to_sql
+        from sverify.engine import write_sql
 
         report = self.report
-        dialect = dialect_of(dialect)
         if report is None:
-            return to_sql(writer_plan(self.internal_plan, dialect), dialect)
+            return write_sql(self.internal_plan, dialect)
         # As the report writes its own plan (#4501).
         return report._written(self.internal_plan, dialect, stated=False)
 
@@ -854,7 +853,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except Held:
+            except (Held, ResumeRefused):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
@@ -925,7 +924,11 @@ class _Stage:
         view = pipe.view(view_name, bound, resume=resume, engine=engine)
         report = node.report
         view.tie_free = report is not None and report._proved and report._tie_free
-        prunable = {t for t, src in pipe.sources.items() if isinstance(src, _TableSource)}
+        prunable = {
+            t
+            for t, src in pipe.sources.items()
+            if isinstance(src, _TableSource) and not _reads_whole(pipe, t)
+        }
         if implied is None and prunable:
             found = {t: p for t, p in _implied(pipe, bound).items() if t in prunable}
             if found:
@@ -949,6 +952,17 @@ class _Stage:
 # change with each version, so a predicate implied from them could be wrong
 # at the next refresh.
 _STABLE_FACTS = ("Delta constraint", "source filter")
+
+
+def _reads_whole(pipe: Pipeline, t: str) -> bool:
+    """Whether a precondition on `t` is decided on all its rows: a condition
+    on the table (`unique`, `max_rows`, `arrives_within`), or one that sets
+    rows aside. A predicate the view implies would hide rows from it (#4296)."""
+    from sverify.conditions import TableCondition
+
+    return pipe._quarantining(t) or any(
+        isinstance(c, TableCondition) for c in pipe.requires.get(t, [])
+    )
 
 
 def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
@@ -1710,23 +1724,7 @@ def _routes(
             needed = getattr(n.sink, "reproducible", PLAN_BOUND)
         warns = not unverified and _warns(n)
         if (unverified or warns) and not routes.verified(report):
-            if needed is not None:
-                problems, _ = routes.reproducibility(report, e, needed)
-                if problems:
-                    hint = "" if report.deterministic else f"; {routes.ties_fix(report)}"
-                    raise routes.RouteError(
-                        routes.Route(
-                            e,
-                            None,
-                            report.semantics,
-                            f"{name}: a rerun must give the same result: "
-                            + "; ".join(problems)
-                            + hint,
-                            report.deterministic,
-                            cls="refused",
-                            reproducible=needed,
-                        )
-                    )
+            routes.refuse_unreproducible(report, e, needed, f"{name}: ")
             chosen = routes.unverified(report, engine)
             why = " (on_unproved='warn')" if warns else ""
             warnings.warn(
@@ -1878,7 +1876,7 @@ def derive(transform: ContractedTransform, args: Sequence[Any], kwargs: dict[str
                     f"{transform.name} reads two tables named {leaf.name!r}: "
                     "give one of the sources or sinks another name (name=...)"
                 )
-    expr = transform._build(lifted_args, lifted_kwargs, node=True)
+    expr, _ = transform._build(lifted_args, lifted_kwargs, node=True)
     return _Derived(transform, expr, inputs)
 
 

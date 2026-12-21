@@ -4,7 +4,8 @@ Each `<name>.json` is a `--contract` request as `sverify.verify` sends it, and
 `<name>.expected` is the checker's answer through `--serve` (`python/tests/test_golden.py`;
 `SVERIFY_UPDATE_SNAPSHOTS=1 poe test-golden` re-records). They cover a projection, an integer
 division, an unbounded integer `SUM`, a capped double `SUM`, an overflow to
-`±∞`, keys over a sort, the Polars and Substrait profiles, and SQL.
+`±∞`, keys over a sort, the Polars and Substrait profiles, SQL, and a precondition
+plan with two conditions (`two_conditions`, its `input_checks` entry with two columns).
 
 They were recorded from `sverify.verify` calls on main at bfe0fa26 (#1088), to
 show that splitting `ContractCheck.check` into `parse` and `Request.check`

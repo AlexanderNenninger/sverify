@@ -49,7 +49,7 @@ _TESTS = r"python/tests"
 LEAN = (
     r"^(?!(float-bounds|python|docs/templates/engine/outside)/)"
     r"(.*\.lean|(.*/)?(lakefile\.(lean|toml)|lake-manifest\.json|lean-toolchain)"
-    r"|tests/contracts/int_division\.json)$"
+    r"|tests/(contracts/int_division|compose/[^/]+)\.json)$"
 )
 
 _LEAN_SETUP = r"^(\.github/actions/setup-lean/|python/scripts/lean/packages\.py$)"
@@ -326,7 +326,7 @@ def pull_request(
     )
     out["code"] = code
     if not code:
-        out["ledger"] = any(area_of(f, "ledger") for f in files)
+        out["ledger"] = any(area_of(f, "ledger") or area_of(f, "docs") for f in files)
     batch = head_ref.startswith("batch/") or base_ref.startswith("release/")
     out["batch"] = batch
     flags = {name: runs(job, files, batch) for name, job in JOBS.items()}

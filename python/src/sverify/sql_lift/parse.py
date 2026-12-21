@@ -157,15 +157,21 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             f"{s.title} runs it, or write the step in Ibis",
             construct="SQL SYNTAX",
         ) from e
-    # The dialect's rewrites first: they settle what a node means (Spark's
-    # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
-    for rewrite in s.rewrites:
-        tree = rewrite(tree)
-    if s.rules is not None:
-        _check_rules(s, tree)
-    present = {type(n) for n in tree.walk()}
+    # A query in parentheses is the query: `(SELECT …)`, and `TABLE t`
+    # alone, which the shorthand writes so (#4351, L65).
+    while isinstance(tree, sge.Subquery) and all(
+        v is None or k == "this" for k, v in tree.args.items()
+    ):
+        tree = tree.this
     token = PARSE_SCHEMAS.set(schemas)
     try:
+        # The dialect's rewrites first: they settle what a node means (Spark's
+        # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
+        for rewrite in s.rewrites:
+            tree = rewrite(tree)
+        if s.rules is not None:
+            _check_rules(s, tree)
+        present = {type(n) for n in tree.walk()}
         for rewrite, on in PARSE_REWRITES:
             if on is None or any(issubclass(t, on) for t in present):
                 tree = rewrite(tree)
@@ -195,10 +201,11 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if s.case_sensitive:
         _check_case(s, tree, schemas)
     _resolve_tables(tree, schemas)
-    _check_aliases(tree, schemas)
+    _check_aliases(s, tree, schemas)
     _check_using(tree, schemas)
     _check_predicate_precedence(s, tree, query)
     _check_export_state(tree)
+    _check_rejected(s, tree, schemas)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
         for name, schema in schemas.items()
@@ -523,12 +530,18 @@ def _check_case(s: Surface, tree: sge.Expr, schemas: Mapping[str, Any]) -> None:
                 )
 
 
+#: The mark on a table `_resolve_tables` pointed at an input: no CTE of the
+#: same name captures it (#4329, `WITH t AS (…) SELECT … FROM main.t`).
+INPUT = "sverify_input"
+
+
 def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
     """Point each table the query reads at the input it names, as DuckDB
     resolves names (#706): `shop.main.orders`, `main.orders` and `orders` are
     one table where the inputs' keys say so, and the same table name in two
     schemas stays two inputs. The table keeps its name as its alias, so the
-    query's own column references still resolve."""
+    query's own column references still resolve, and carries the `INPUT`
+    mark."""
     by_full: dict[tuple[str, str, str], str] = {}
     for key in schemas:
         full = full_name(key)
@@ -550,7 +563,10 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
                 f"(for example '{node.sql(_current().read)}'), as {_current().title} resolves it",
                 construct="FROM",
             )
-        if key is None or (not qualified and key == node.name):
+        if key is None:
+            return
+        node.meta[INPUT] = True
+        if not qualified and key == node.name:
             return
         alias = node.args.get("alias") or sge.TableAlias(this=sge.to_identifier(node.name))
         node.set("catalog", None)
@@ -594,13 +610,16 @@ def tables_read(
     yield from walk(tree, frozenset())
 
 
-def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
-    """Refuse a name in WHERE, GROUP BY or HAVING that is both an output
-    alias and an input column: DuckDB reads it as the column there, and
-    SQLGlot's `qualify` as the alias (`select a + 1 as a … having a = 42`).
-    The columns are those of the SELECT's own FROM, so a column of another
+def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
+    """Refuse a name in WHERE, GROUP BY or HAVING that the engine and
+    SQLGlot's `qualify` read differently. `qualify` reads an output alias
+    there; the engines read an input column first (`select a + 1 as a …
+    having a = 42`), and in WHERE a name some input of a join has is that
+    input's even where an alias renames it (`l.a AS a … WHERE a`: ambiguous).
+    A WHERE that reads no alias (`Surface.where_aliases`) raises on one. The
+    input columns are those of the SELECT's own FROM, so a column of another
     input, or of the context sverify supplies, is no clash (#4351, L58)."""
-    every = {_normalized(c) for s in schemas.values() for c in s.names}
+    every = {_normalized(c) for t in schemas.values() for c in t.names}
     inputs = {id(t) for t in tables_read(tree)}
     ctes: dict[str, list[sge.CTE]] = {}
     for cte in tree.find_all(sge.CTE):
@@ -635,13 +654,13 @@ def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
         return out
 
     for sel in tree.find_all(sge.Select):
-        aliases = {
-            _normalized(e.alias)
+        bare = {_normalized(e.name) for e in sel.expressions if _unqualified(e)}
+        renamed = {
+            _normalized(e.alias): e.this
             for e in sel.expressions
-            if isinstance(e, sge.Alias)
-            and not (isinstance(e.this, sge.Column) and e.this.name == e.alias)
+            if isinstance(e, sge.Alias) and _normalized(e.alias) not in bare
         }
-        if not aliases:
+        if not renamed:
             continue
         columns = visible(sel)
         for clause in ("where", "group", "having"):
@@ -650,12 +669,58 @@ def _check_aliases(tree: Any, schemas: Mapping[str, Any]) -> None:
                 continue
             for col in node.find_all(sge.Column):
                 name = _normalized(col.name)
-                if not col.table and name in aliases and name in columns:
+                if col.table or name not in renamed:
+                    continue
+                item = renamed[name]
+                same = isinstance(item, sge.Column) and _normalized(item.name) == name
+                if name in columns and not same:
                     raise Unsupported(
                         f"{name} in {clause.upper()} is both an input column and an output "
                         "alias, which SQLGlot and DuckDB resolve differently; rename the alias",
                         construct=clause.upper(),
                     )
+                if clause != "where":
+                    continue
+                if same and _inputs_with(sel, name, schemas) > 1:
+                    raise Unsupported(
+                        f"{name} in WHERE names an input column, which more than one of "
+                        "the join's inputs has: the engine raises on the ambiguity; write it "
+                        "qualified",
+                        hint=f"qualify it, as {_shown(item)}",
+                        construct="WHERE",
+                    )
+                if not same and not s.where_aliases:
+                    raise Unsupported(
+                        f"{name} in WHERE is an output alias, which {s.title} SQL does not "
+                        "read in WHERE",
+                        hint="write the aliased expression in the WHERE",
+                        construct="WHERE",
+                    )
+
+
+def _inputs_with(sel: sge.Select, name: str, schemas: Mapping[str, Any]) -> int:
+    """How many of the inputs `sel` reads may have a column `name`: a table
+    by its schema, and any other input (a subquery, a CTE) as if it has."""
+    sources = [sel.args.get("from_"), *(sel.args.get("joins") or [])]
+    count = 0
+    for src in sources:
+        node = src.this if src is not None else None
+        if node is None:
+            continue
+        schema = schemas.get(node.name) if isinstance(node, sge.Table) else None
+        if schema is None or name in {_normalized(c) for c in schema.names}:
+            count += 1
+    return count
+
+
+def _unqualified(e: sge.Expression) -> bool:
+    """Is the select item `e` a bare column, `a` or `a AS a`?"""
+    col = e.this if isinstance(e, sge.Alias) else e
+    return (
+        isinstance(col, sge.Column)
+        and not col.table
+        and _normalized(col.name) == _normalized(e.alias_or_name)
+    )
 
 
 #: The constructs (`_function`) of the functions whose value differs between
@@ -699,6 +764,60 @@ def _unread_call(s: Surface, f: sge.Anonymous) -> SqlUnsupported | None:
             sql=_shown(f),
         )
     return None
+
+
+def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
+    """Refuse text that `qualify` would read and that the engines reject, or
+    read otherwise than each other (#4667):
+
+    - a WITH that defines a name twice (DuckDB's Duplicate CTE name, Spark's
+      DUPLICATED_CTE_NAMES);
+    - an integer ORDER BY key that names no output column, such as `ORDER BY
+      0` (DuckDB's ORDER term out of range, Spark's ORDER_BY_POS_OUT_OF_RANGE);
+    - a table alias's column list that names fewer columns than the table
+      has, where the dialect needs all (`Surface.alias_names_every_column`)."""
+    for with_ in tree.find_all(sge.With):
+        names = [_normalized(c.alias) for c in with_.expressions]
+        twice = next((n for n in names if names.count(n) > 1), None)
+        if twice is not None:
+            raise SqlUnsupported(
+                f"the WITH defines {twice} twice, which the engines reject",
+                hint="give each CTE its own name",
+                construct="WITH",
+            )
+    for order in tree.find_all(sge.Order):
+        query = order.parent
+        if not isinstance(query, sge.Select):
+            continue
+        n = len(query.expressions)
+        # An UNNEST of a struct, a star or COLUMNS gives more columns than it is written as.
+        expands = query.is_star or any(
+            e.find(sge.Unnest, sge.Star, sge.Columns, sge.Explode) for e in query.expressions
+        )
+        for o in order.expressions:
+            key = o.this
+            lit = key.this if isinstance(key, sge.Neg) else key
+            if not (isinstance(lit, sge.Literal) and not lit.is_string and lit.this.isdigit()):
+                continue
+            pos = -int(lit.this) if isinstance(key, sge.Neg) else int(lit.this)
+            if pos < 1 or (pos > n and not expands):
+                raise SqlUnsupported(
+                    f"ORDER BY {pos} names no output column, which the engines reject",
+                    hint="order by a column, or by its position in the select list",
+                    construct="ORDER BY",
+                )
+    if s.alias_names_every_column:
+        for t in tree.find_all(sge.Table):
+            alias = t.args.get("alias")
+            given = alias.columns if alias is not None else []
+            schema = schemas.get(t.name) if t.meta.get(INPUT) else None
+            if given and schema is not None and len(given) != len(schema.names):
+                raise SqlUnsupported(
+                    f"FROM {_shown(t)} names {len(given)} of the table's "
+                    f"{len(schema.names)} columns, which {s.title} rejects",
+                    hint="name every column, or none",
+                    construct="FROM",
+                )
 
 
 def _check_export_state(tree: Any) -> None:
