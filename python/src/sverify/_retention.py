@@ -231,7 +231,7 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     """The column, width and origin of a bucket expression, and whether it
     is of an instant's UTC wall clock (`ts.cast("timestamp").truncate(...)`),
     or why it is not a bucket with a fixed width."""
-    naive = False
+    naive, step = False, timedelta(microseconds=1)
     arg = getattr(v, "arg", None)
     if isinstance(arg, ops.Cast) and isinstance(arg.arg, ops.Field):
         src: Any = arg.arg.dtype
@@ -244,18 +244,27 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
             and to.timezone is None
         ):
             v, naive = v.copy(arg=arg.arg), True  # type: ignore[attr-defined]
+            # A cast to seconds or milliseconds floors the time (D61), and
+            # one to microseconds floors a nanosecond (#4475, X24).
+            step = timedelta(microseconds=10 ** max(0, 6 - (6 if to.scale is None else to.scale)))
     match v:
         case ops.TimestampTruncate(arg=ops.Field() as f, unit=unit):
             width = _UNITS.get(unit.name)
             if width is None:
                 return f"buckets of a {unit.name.lower()} have no fixed width"
-            return f, width, timedelta(0), naive
+            origin = timedelta(0)
         case ops.TimestampBucket(arg=ops.Field() as f, interval=interval, offset=offset):
             k, o = _interval_us(interval), _interval_us(offset)
             if k is None or o is None or k <= 0:
                 return "bucket() needs a constant interval of days or less"
-            return f, timedelta(microseconds=k), timedelta(microseconds=o), naive
-    return "not a time bucket"
+            width, origin = timedelta(microseconds=k), timedelta(microseconds=o)
+        case _:
+            return "not a time bucket"
+    # The bucket is of the floored time: it is the row's own only where every
+    # bucket edge is a whole step, which flooring never crosses.
+    if width % step or origin % step:
+        return "the cast before the bucket floors the time past a bucket's edge"
+    return f, width, origin, naive
 
 
 def plan(

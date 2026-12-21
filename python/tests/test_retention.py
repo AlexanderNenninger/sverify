@@ -7,6 +7,8 @@ import random
 from collections import Counter
 from datetime import datetime, timedelta
 
+import ibis
+import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
 from deltalake import write_deltalake
@@ -338,9 +340,36 @@ def test_a_bucket_expression_with_an_offset():
 
 
 def sv_minutes(n):
-    import ibis
-
     return ibis.interval(minutes=n)
+
+
+@pytest.mark.parametrize(
+    ("scale", "bucket", "kept"),
+    [
+        (9, lambda ts: ts.truncate("s"), True),
+        (9, lambda ts: ts.bucket(minutes=15, offset=sv_minutes(5)), True),
+        (6, lambda ts: ts.truncate("s"), True),
+        (6, lambda ts: ts.bucket(seconds=1, offset=ibis.interval(milliseconds=500)), True),
+        (0, lambda ts: ts.truncate("s"), True),
+        (0, lambda ts: ts.bucket(minutes=15, offset=sv_minutes(5)), True),
+        (0, lambda ts: ts.bucket(seconds=1, offset=ibis.interval(milliseconds=500)), False),
+        (3, lambda ts: ts.bucket(milliseconds=1500), True),
+        (0, lambda ts: ts.bucket(milliseconds=1500), False),
+    ],
+)
+def test_a_bucket_of_a_flooring_cast_is_kept_only_where_no_edge_moves(scale, bucket, kept):
+    """X24: a cast of an instant to a naive timestamp of seconds or milliseconds
+    floors the time (D61). Where a bucket's edge is not a whole second or
+    millisecond, a row floors into an earlier bucket than its own time, which
+    retention could already have retired."""
+    from sverify._retention import _bucket
+
+    t = ibis.table({"ts": dt.Timestamp(timezone="UTC", scale=9)}, name="t")
+    key = bucket(t.ts.cast(dt.Timestamp(scale=scale))).op()
+    b = _bucket(key)
+    assert (not isinstance(b, str)) == kept, b
+    if not kept:
+        assert "floors the time past a bucket's edge" in b
 
 
 # -- sinks and restarts --------------------------------------------------------
@@ -698,7 +727,6 @@ def test_a_foreign_delta_write_keeps_the_retired_buckets(tmp_path):
 def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
     """#4302: a view that reads the clock replaces its sink on every run;
     it retires no bucket, so the sink keeps every bucket."""
-    import ibis
 
     @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
     def daily(samples):
