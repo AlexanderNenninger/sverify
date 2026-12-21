@@ -98,7 +98,7 @@ hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta t
 ## Limits
 
 - Spark refuses `rows="sequence"` when the plan does not fix the row order, since its tables have no row order. A result sorted on a key of its input runs, with `rows="multiset"`.
-- Spark refuses a double `POWER` and a double `atan2`: `power(±1, ±∞)` is NaN there and `atan2` reads -0.0 as 0.0 (`pow_one_inf`, `round_zero_sign`).
+- Spark refuses a double `POWER` and a double `atan2`: `POWER`'s rounding is not the model's `pow` and `power(±1, ±∞)` is NaN there, and `atan2` reads -0.0 as 0.0 (`pow_one_inf`, `round_zero_sign`).
 - A decimal sum or product whose type would pass 38 digits at a scale above 6 is refused, as is division of a decimal by an integer (an `AVG` of decimals) whose result passes 12 decimal places, 32 integer digits, or 37 digits at a scale above 6, and a double-to-decimal cast to more than 18 digits.
 - String columns must use the default `UTF8_BINARY` collation.
 - The soundness theorem covers plans without guards.

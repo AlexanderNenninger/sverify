@@ -1468,8 +1468,9 @@ def _(mo):
       total fits, so the SQL adds in `DECIMAL(38,0)`.
     * `TIMESTAMP` is in the session time zone, and so is what `date_trunc`
       returns. The SQL stays in `TIMESTAMP_NTZ`.
-    * `POWER` of doubles is Java's `StrictMath.pow`, where `power(±1, ±inf)`
-      is NaN and C's gives 1, and is refused.
+    * `POWER` of doubles is Java's `StrictMath.pow`, and is refused. It rounds
+      differently from the model's `pow`, and `power(±1, ±inf)` is NaN where
+      C's gives 1.
 
     Spark runs locally, unlike Snowflake. The tests run every coverage case
     and every query of the Snowflake suite on a local Spark session
