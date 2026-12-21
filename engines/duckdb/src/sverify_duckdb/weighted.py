@@ -130,14 +130,15 @@ def duplicate_keys(
     over all keys, or only over the keys of `among` (a table with the
     columns `cols`). Keys are equal as rows are (NULLs equal)."""
     key = ", ".join(map(_q, cols))
-    dup = f"SELECT {key}, count(*) AS n FROM t GROUP BY {key} HAVING count(*) > 1"
+    groups = f"FROM t GROUP BY {key} HAVING count(*) > 1"
     t = table if isinstance(table, Native) else table.select(cols)
     if among is None:
-        out = _sql(f"SELECT coalesce(sum(n - 1), 0) AS d FROM ({dup})", t=t)
+        out = _sql(f"SELECT coalesce(sum(m - 1), 0) AS d FROM (SELECT count(*) AS m {groups})", t=t)
     else:
         same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM a.{_q(c)}" for c in cols)
         out = _sql(
-            f"SELECT count(*) AS d FROM ({dup}) d WHERE EXISTS (SELECT 1 FROM a WHERE {same})",
+            f"SELECT count(*) AS d FROM (SELECT {key} {groups}) d "
+            f"WHERE EXISTS (SELECT 1 FROM a WHERE {same})",
             t=t,
             a=among.select(cols),
         )
