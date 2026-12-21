@@ -4,10 +4,10 @@
  "license": "Apache-2.0",
  "file": "results/group-by-ordinal.sql.out",
  "summary": {
-  "agree": 9,
+  "agree": 8,
   "disagree": 0,
   "refused": 23,
-  "skipped": 1
+  "skipped": 2
  },
  "agree_ambiguous": 0,
  "results": [
@@ -221,7 +221,8 @@
   {
    "line": 548,
    "query": "393107cb0efe8086",
-   "cls": "agree"
+   "cls": "skipped",
+   "reason": "settings: SET spark.sql.groupByOrdinal=false"
   }
  ]
 }

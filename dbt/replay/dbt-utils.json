@@ -7,15 +7,14 @@
   "project": "integration_tests",
   "license": "Apache-2.0",
   "summary": {
-    "proved": 3,
-    "not proved": 13,
-    "not checked": 45,
+    "proved": 1,
+    "not proved": 8,
+    "not checked": 52,
     "refused": 15,
     "input": 37
   },
   "unsound": 0,
-  "proved_confirmed_by_dbt": 3,
-  "proved_dbt_could_not_run": 0,
+  "proved_confirmed_by_dbt": 1,
   "results": {
     "accepted_values_test_get_column_values_count_a__1.f87b77fddc": {
       "test": "accepted_values(count_a)",
@@ -150,7 +149,7 @@
       "test": "assert_equal",
       "model": "test_haversine_distance_km",
       "outcome": "refused",
-      "construct": "sverify cannot read round of a DECIMAL yet (write this step in Ibis)",
+      "construct": "sverify cannot read function round yet (write this step in Ibis)",
       "dbt": "pass",
       "issue": 27
     },
@@ -158,7 +157,7 @@
       "test": "assert_equal",
       "model": "test_haversine_distance_mi",
       "outcome": "refused",
-      "construct": "sverify cannot read round of a DECIMAL yet (write this step in Ibis)",
+      "construct": "sverify cannot read function round yet (write this step in Ibis)",
       "dbt": "pass",
       "issue": 27
     },
@@ -230,7 +229,7 @@
       "test": "assert_equal",
       "model": "test_width_bucket",
       "outcome": "refused",
-      "construct": "sverify cannot read subtract of float32 and float32 yet (write this step in Ibis)",
+      "construct": "sverify cannot read SUBTRACT yet (tracked in #417 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
       "issue": 417
     },
@@ -384,7 +383,7 @@
       "test": "dbt_utils.equality",
       "model": "test_deduplicate",
       "outcome": "refused",
-      "construct": "sverify cannot read data.* with JOIN … USING or NATURAL JOIN yet (SG-N); list the columns",
+      "construct": "sverify cannot read JOIN USING yet (SG-N); list the columns",
       "dbt": "pass",
       "design": "SQLGlot's qualify drops a USING or NATURAL join's key columns from such a star, so the lift refuses it (docs/upstream/bugs/SG-15.json); the model can list its columns"
     },
@@ -618,22 +617,26 @@
     "dbt_utils_not_empty_string_test_not_empty_string_failing_string_trim_whitespace_true.e90d102696": {
       "test": "dbt_utils.not_empty_string(string_trim_whitespace_true)",
       "model": "test_not_empty_string_failing",
-      "outcome": "not proved",
-      "why": "sverify cannot rule out a row that fails it, from the tests upstream",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "dbt_utils_not_empty_string_test_not_empty_string_passing_string_trim_whitespace_false__False.a41c0bc021": {
       "test": "dbt_utils.not_empty_string(string_trim_whitespace_false)",
       "model": "test_not_empty_string_passing",
-      "outcome": "proved",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "dbt_utils_not_empty_string_test_not_empty_string_passing_string_trim_whitespace_true.59d932f47c": {
       "test": "dbt_utils.not_empty_string(string_trim_whitespace_true)",
       "model": "test_not_empty_string_passing",
-      "outcome": "not proved",
-      "why": "sverify cannot rule out a row that fails it, from the tests upstream",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "dbt_utils_not_null_proportion_data_not_null_proportion_0_5__0_5__point_5.f98f7ac847": {
       "test": "dbt_utils.not_null_proportion(point_5)",
@@ -654,41 +657,41 @@
       "test": "dbt_utils.recency",
       "model": "recency_time_excluded",
       "outcome": "refused",
-      "construct": "sverify cannot check it: NOW() gives another value on every run, so no proof covers its result; pass the value in as a column or a constant",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "design": "the time differs on every run, so no proof covers the model"
+      "issue": 342
     },
     "dbt_utils_recency_recency_time_excluded_day__created_at__True__1.28bded1efb": {
       "test": "dbt_utils.recency",
       "model": "recency_time_excluded",
       "outcome": "refused",
-      "construct": "sverify cannot check it: NOW() gives another value on every run, so no proof covers its result; pass the value in as a column or a constant",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "design": "the time differs on every run, so no proof covers the model"
+      "issue": 342
     },
     "dbt_utils_recency_recency_time_included_day__created_at__1.ba5325bbe9": {
       "test": "dbt_utils.recency",
       "model": "recency_time_included",
       "outcome": "refused",
-      "construct": "sverify cannot check it: NOW() gives another value on every run, so no proof covers its result; pass the value in as a column or a constant",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "design": "the time differs on every run, so no proof covers the model"
+      "issue": 342
     },
     "dbt_utils_recency_recency_time_included_day__created_at__col1__1.55dfc39b7b": {
       "test": "dbt_utils.recency",
       "model": "recency_time_included",
       "outcome": "refused",
-      "construct": "sverify cannot check it: NOW() gives another value on every run, so no proof covers its result; pass the value in as a column or a constant",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "design": "the time differs on every run, so no proof covers the model"
+      "issue": 342
     },
     "dbt_utils_recency_recency_time_included_day__created_at__col1__col2__1.823cc5292f": {
       "test": "dbt_utils.recency",
       "model": "recency_time_included",
       "outcome": "refused",
-      "construct": "sverify cannot check it: NOW() gives another value on every run, so no proof covers its result; pass the value in as a column or a constant",
+      "construct": "sverify cannot read INTERVAL yet (tracked in #342 (https://github.com/AlexanderNenninger/sverify/issues/N); until then, write this step in Ibis)",
       "dbt": "pass",
-      "design": "the time differs on every run, so no proof covers the model"
+      "issue": 342
     },
     "dbt_utils_relationships_where_data_test_relationships_where_table_2_id__id__id_4__ref_data_test_relationships_where_table_1_.8c200acee6": {
       "test": "dbt_utils.relationships_where(id)",
@@ -718,29 +721,34 @@
     "expect_table_columns_to_match_set_test_union_no_source_column_id__name__favorite_color__favorite_number.078611f042": {
       "test": "expect_table_columns_to_match_set",
       "model": "test_union_no_source_column",
-      "outcome": "proved",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_expect_table_columns_to_match_set for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "not_empty_string_test_nullcheck_table_field_1.a51d259bb5": {
       "test": "not_empty_string(field_1)",
       "model": "test_nullcheck_table",
-      "outcome": "not proved",
-      "why": "sverify cannot rule out a row that fails it, from the tests upstream",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "not_empty_string_test_nullcheck_table_field_2.2eaba41ebc": {
       "test": "not_empty_string(field_2)",
       "model": "test_nullcheck_table",
-      "outcome": "not proved",
-      "why": "sverify cannot rule out a row that fails it, from the tests upstream",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "not_empty_string_test_nullcheck_table_field_3.f26a4ed21c": {
       "test": "not_empty_string(field_3)",
       "model": "test_nullcheck_table",
-      "outcome": "not proved",
-      "why": "sverify cannot rule out a row that fails it, from the tests upstream",
-      "dbt": "pass"
+      "outcome": "not checked",
+      "why": "dbt runs macro.dbt_utils_integration_tests.test_not_empty_string for it, not a test sverify-dbt reads; dbt still runs it; write it as dbt_utils.expression_is_tr",
+      "dbt": "pass",
+      "design": "a test macro the manifest does not name is not one of the tests sverify-dbt maps; dbt still runs it"
     },
     "not_null_test_get_relations_by_prefix_and_union_event.02af59bb21": {
       "test": "not_null(event)",
