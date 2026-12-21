@@ -201,7 +201,6 @@ only the hypotheses they add.
 | `hl : E.lower r = some r'` | The engine translates the plan | The checker computes the translation |
 | `hsafe` (`Engine.contract_sound`, `Engine.contract_sound_runs`) | As in [Contracts](#contracts) | As in Contracts: `hclosed` or `Rel.FloatOpenSafeP` |
 | `hD : DataMeets R data` (`check_proved_on`) | The data meets the request's schemas and preconditions | Checked on the data |
-| `hclosed` (`check_proved_on`) | The plan has no open measures | The checker decides it |
 | DuckDB's side, `NoRaiseSide` | The lowered plan doesn't raise | Proved by `check_noRaise_duckdb` from a guard-free report with no issues. It also needs `hsmall`, `looseSub`, the declared rows per key (`hP : RowsPer`, checked on the data), a request verified under the reference (`href : R.underReference = true`) and the data meeting the request (`hD : DataMeets`, checked on the data) |
 | Polars's side, `PolarsSide` | `GuardFreeSide` with an exact lowering (`Rel.ExactOnB`, or `Rel.ExactOnDiv` for its divisions), or `NoRaiseSide` | The checker decides the plan part (`Engine.GuardFreePlan`); the data part (`Engine.GuardFreeData`) is the preconditions and `hsmall` |
 | Spark's side, `SparkSide` | Every double in the data is a double's code (`Catalog.Dbl`), the constants are doubles (`Rel.ConstsDbl`), and `GuardFreeSide` with an exact lowering, or `NoRaiseSide` | The checker decides the constants and the plan part; `Catalog.Dbl` is a fact of every Arrow `float64` column (ruling 248); the rest as for Polars |

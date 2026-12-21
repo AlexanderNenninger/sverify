@@ -49,7 +49,7 @@ _TESTS = r"python/tests"
 LEAN = (
     r"^(?!(float-bounds|python|docs/templates/engine/outside)/)"
     r"(.*\.lean|(.*/)?(lakefile\.(lean|toml)|lake-manifest\.json|lean-toolchain)"
-    r"|tests/(contracts/int_division|compose/[^/]+)\.json)$"
+    r"|tests/(contracts/(int_division|open_measure)|compose/[^/]+)\.json)$"
 )
 
 _LEAN_SETUP = r"^(\.github/actions/setup-lean/|python/scripts/lean/packages\.py$)"
