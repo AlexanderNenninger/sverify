@@ -116,6 +116,23 @@ def test_engines_give_the_rows_of_run(engine):
     assert rows(node) == want == [("ada", 5), ("bob", 7)]
 
 
+def test_a_fused_sql_node_checks_its_fused_report():
+    """Ruling 483, F (G2, G4): `per_customer` assumes its SUM fits 64 bits and
+    reads `paid`'s result, computed in the same view, which no refresh holds.
+    The view checks the report of its fused query over the stored `orders`
+    instead: it builds, takes that check, and refreshes. (`paid`'s bound
+    `amount < 10**9` keeps a sum past 64 bits out of reach here; the hold is
+    `test_refresh_overflow`'s.)"""
+    orders, _customers = sources()
+    node = per_customer(paid(orders))
+    assert node.refresh().outcome != "held"
+    view = node._stage.view
+    assert [a.report for a in view.assumed]
+    orders.apply(Changes(inserts=table(ORDERS, [(4, "bob", 1)])))
+    assert node.refresh().outcome != "held"
+    assert rows(node) == [("ada", 5), ("bob", 8)]
+
+
 def test_refused_sql_says_what_is_refused():
     orders, _customers = sources()
 

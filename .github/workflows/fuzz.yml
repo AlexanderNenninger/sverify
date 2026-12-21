@@ -123,22 +123,32 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
           # The newest earlier night with a ledger: a night that lost a batch to
-          # a lost runner is a failed run, and its ledger still counts.
-          for run in $(gh run list -R "$REPO" -w fuzz.yml -b main -s completed -L 10 \
-                         --json databaseId -q ".[] | select(.databaseId != $GITHUB_RUN_ID) | .databaseId"); do
-            if gh run download "$run" -R "$REPO" -n fuzz-ledger -D prev 2>/dev/null; then
+          # a lost runner is a failed run, and its ledger still counts. A
+          # lookup that fails stops the step; earlier runs and no ledger in
+          # any of them is told in the report.
+          runs=$(gh run list -R "$REPO" -w fuzz.yml -b main -s completed -L 10 \
+                   --json databaseId -q ".[] | select(.databaseId != $GITHUB_RUN_ID) | .databaseId")
+          history=""
+          for run in $runs; do
+            if gh run download "$run" -R "$REPO" -n fuzz-ledger -D prev; then
               echo "Previous ledger: run $run"
               cp prev/fuzz-ledger.json fuzz-ledger.json
+              history=found
               break
             fi
           done
+          if [ -n "$runs" ] && [ -z "$history" ]; then
+            echo "::warning::no ledger in the last 10 runs: every finding reads new"
+            history_flag=--no-history
+          fi
           # A rule in fuzz_explained.json that names a closed issue explains
           # nothing (#747): the open issues, for the report's warnings.
           gh issue list -R "$REPO" --state open -L 5000 --json number -q '[.[].number]' > open-issues.json
           python3 python/tools/sverify_dev/fuzz_nightly.py merge --open-issues open-issues.json \
-            --ledger fuzz-ledger.json --report fuzz-report.md batches
+            --fuzz-result "$FUZZ_RESULT" ${history_flag:-} --ledger fuzz-ledger.json --report fuzz-report.md batches
           cat fuzz-report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

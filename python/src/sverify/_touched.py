@@ -251,6 +251,7 @@ def _split(
         if not _row_local(list(agg.groups.values()), agg.parent):
             return "a grouping key reads other rows"
         if not _group_local(list(agg.metrics.values()), agg.parent):
+            # A change to another relation alone touches no group (#4322).
             return OTHER_GROUPS
         return agg, dict(agg.groups), names, "aggregate"
     found = _under(op, _windowed)

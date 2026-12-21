@@ -41,9 +41,10 @@ class Target:
     covered: bool
     """What the probes give today; `tests/test_coverage_targets.py` pins it,
     so coverage changes by a deliberate edit here."""
-    sql: str | None = None
-    """A DuckDB SQL probe over `SCHEMAS`: covered when the lift reads it and
-    the checker accepts the plan."""
+    sql: str | tuple[str, ...] | None = None
+    """DuckDB SQL probes over `SCHEMAS`: covered when the lift reads each and
+    the checker accepts the plans. A target that names several constructs
+    gives one probe for each."""
     ibis: str | None = None
     """The label of a case of `sverify_dev.coverage_cases`: covered when it
     verifies."""
@@ -59,7 +60,7 @@ def target(
     uses: str,
     covered: bool,
     *,
-    sql: str | None = None,
+    sql: str | tuple[str, ...] | None = None,
     ibis: str | None = None,
     issue: int | None = None,
     why: str = "",
@@ -72,12 +73,13 @@ def probe_sql(query: str) -> str | None:
     import ibis
 
     from sverify.engine import run_checker
+    from sverify.errors import UnsupportedError
     from sverify_duckdb.sql import lift_duckdb as lift
 
     schemas = {n: ibis.schema(s) for n, s in SCHEMAS.items()}
     try:
         lifted = lift(query, schemas, "duckdb")
-    except Exception as e:  # noqa: BLE001 - a refusal, or a bug: reported
+    except UnsupportedError as e:  # any other exception is a bug and fails the test
         return f"lift: {str(e).splitlines()[0]}"
     code, out, err = run_checker((), json.dumps(lifted.plan))
     if code == 0:
@@ -97,8 +99,8 @@ def probe_ibis(label: str) -> str | None:
 def probe(t: Target) -> list[str]:
     """The refusals of `t`'s probes: empty when every probe verifies."""
     out = []
-    if t.sql is not None and (why := probe_sql(t.sql)) is not None:
-        out.append(why)
+    queries = (t.sql,) if isinstance(t.sql, str) else t.sql or ()
+    out += [why for q in queries if (why := probe_sql(q)) is not None]
     if t.ibis is not None and (why := probe_ibis(t.ibis)) is not None:
         out.append(why)
     return out

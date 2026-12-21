@@ -104,6 +104,17 @@ def is_release(version: str) -> bool:
     return re.fullmatch(r"\d+(\.\d+)*", version) is not None
 
 
+def in_range(version: str, versions: list[str]) -> bool:
+    """Whether `version` is in the range of a profile probed at `versions` (D70): a minor that
+    holds a probed version, at or above that minor's lowest probed patch. The rule of
+    `sverify.routes._in_range`, which the canary's jobs cannot import (no sverify installed);
+    `test_canary.py` holds the two equal."""
+    found = [_key(v)[:3] for v in versions]
+    mine = _key(version)[:3]
+    floors = [p for p in found if p[:2] == mine[:2]]
+    return bool(floors) and mine >= min(floors)
+
+
 def pypi_latest(package: str) -> str:
     """The latest final release of `package` on PyPI."""
     url = f"https://pypi.org/pypi/{package}/json"
@@ -143,7 +154,8 @@ def issue_number(engine: str, version: str) -> int | None:
 
 #: The fields that name a probe: a row of the probe file is the same row when they agree.
 IDENTITY = ("settings", "construct", "function", "option", "sql", "setup", "name", "probe", "id")
-#: The fields whose change is a drift; the examples of a probe say why, and are not compared.
+#: The fields whose change is a drift. A row's `candidates` are compared per candidate by
+#: `_candidate_drift`.
 VALUES = (
     "matching", "observed", "verdict", "result", "outcome",
     "differ", "in-memory", "streaming", "examples",
@@ -190,6 +202,35 @@ def _classify_row(f: str, old: Json, new: Json) -> str:
         return cls
     moved = _outcomes(old) ^ _outcomes(new)
     return "error-side" if moved and all(_is_error(o) for _, o in moved) else cls
+
+
+def _candidate_drift(what: Json, old: Json, new: Json) -> list[Json]:
+    """The changes of a probe row's `candidates`: per candidate, its `differ` count and its
+    `examples`. A change that only moves raises, or comes with a `matching` that moves
+    error-side, is error-side too; any other is value-side."""
+    before, after = old.get("candidates") or {}, new.get("candidates") or {}
+    moved = _outcomes(old) ^ _outcomes(new)
+    raises_only = bool(moved) and all(_is_error(o) for _, o in moved)
+    error_side = raises_only or (
+        old.get("matching") != new.get("matching")
+        and _classify_row("matching", old, new) == "error-side"
+    )
+    found = []
+    for cand in sorted(before.keys() | after.keys()):
+        for f in ("differ", "examples"):
+            a, b = (before.get(cand) or {}).get(f), (after.get(cand) or {}).get(f)
+            if a != b:
+                cls = "error-side" if error_side else "value-side"
+                found.append(
+                    {
+                        "row": what,
+                        "field": f"candidates[{cand}].{f}",
+                        "old": a,
+                        "new": b,
+                        "class": cls,
+                    }
+                )
+    return found
 
 
 def _rows(doc: Any) -> dict[str, Json]:
@@ -239,6 +280,7 @@ def drift(old: Any, new: Any) -> list[Json]:
                 continue
             cls = _classify_row(f, p, r) if f != "observed" else classify(a, b)
             found.append({"row": what, "field": f, "old": a, "new": b, "class": cls})
+        found += _candidate_drift(what, p, r)
     for ident in before.keys() - after.keys():
         gone = "a row the probe no longer has"
         found.append(
@@ -311,13 +353,25 @@ def body(engine: str, version: str, results: Json) -> str:
         if r.get("summary"):
             lines += ["", "```", r["summary"], "```"]
     steps = ("probes", "suite", "outside")
-    failed = [s for s in steps if results.get(s, {}).get("exit") not in (0, None)]
+    # A step with no exit code never ran (the install failed, or an earlier step was skipped):
+    # that is no clean run.
+    exits = {s: results.get(s, {}).get("exit") for s in steps}
+    failed = [s for s, e in exits.items() if e not in (0, None)]
+    missing = [s for s, e in exits.items() if e is None]
     lines += ["", "## Verdict", ""]
-    if value or failed:
+    if value or failed or missing:
+        where = (
+            "inside the package's range (D70), so users run on it today with a warning: this "
+            "is a bug (K3)"
+            if in_range(version, have)
+            else "outside the package's range (D70), so users get a refusal until a new minor "
+            "is probed"
+        )
         lines += [
             f"Value-side drift: {len(value)} probe row(s); failing step(s): "
-            f"{', '.join(failed) or 'none'}. {engine} {version} is inside the package's range "
-            "(D70), so users run on it today with a warning: this is a bug (K3). Each row needs a "
+            f"{', '.join(failed) or 'none'}"
+            + (f"; did not run: {', '.join(missing)}" if missing else "")
+            + f". {engine} {version} is {where}. Each row needs a "
             "lowering that reads the engine only where the versions agree, and its input added "
             "to the fact's probe (the ruling's K2 amendment)."
         ]
