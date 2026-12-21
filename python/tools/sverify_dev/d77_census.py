@@ -29,24 +29,35 @@ TABLE_FREE = "table-free any-value check:"
 
 def branches(report: sverify.Report) -> dict[str, dict]:
     """Per engine, the plan's branch of D77 and why it stays on (ii): the report's
-    contract checked again with `"d77_branch": true`, the request that asks for it.
-    The key adds that field and changes nothing else (ruling 366, O3): the output
-    without it is checked to be the same, less `d77_branch`."""
+    contract checked again with `"d77_branch": true` and `"exact_route": true`, the
+    request that asks for both. The keys add their fields and change nothing else
+    (ruling 366, O3): the output without them is checked to be the same, less those
+    fields. Each engine's `exact_route` is the checker's decision `Request.exactRoute`,
+    and `exact_class` whether the checker's verdict on the engine gives the class
+    exact with no problem (ruling 478 amendment G)."""
     from sverify._checker import run_checker
+    from sverify.routes import realization, verdict
 
     if report._contract is None:
         raise ValueError("the report keeps no contract")
     outs = []
-    for extra in ({}, {"d77_branch": True}):
+    for extra in ({}, {"d77_branch": True, "exact_route": True}):
         code, out, err = run_checker(("--contract",), json.dumps({**report._contract, **extra}))
         if code not in (0, 4):
             raise RuntimeError(f"the checker failed: {err.strip()}")
         outs.append(json.loads(out))
     plain, asked = outs
-    got = asked.pop("d77_branch", None)
-    if "d77_branch" in plain or asked != plain:
-        raise AssertionError("the d77_branch key changed the report beyond its field")
-    return got or {}
+    got = asked.pop("d77_branch", None) or {}
+    exact = asked.pop("exact_route", None) or {}
+    if "d77_branch" in plain or "exact_route" in plain or asked != plain:
+        raise AssertionError(
+            "the d77_branch or exact_route key changed the report beyond its field"
+        )
+    for e, b in got.items():
+        b["exact_route"] = (exact.get(e) or {}).get("route") is True
+        r = realization(e, verdict(report, e), report)
+        b["exact_class"] = r.cls == "exact" and not r.problems
+    return got
 
 
 def _listed(reasons: list[str], prefix: str) -> list[str]:
@@ -126,6 +137,9 @@ def census() -> dict:
     schemas = load_schemas()
     plans: list[dict[str, dict]] = []
     skipped = Counter()
+    #: Per engine, the plans on the exact route whose verdict on the engine is not class
+    #: exact with no problem: each one goes to the theory advisor (ruling 478 amendment G).
+    disagree: defaultdict[str, list[str]] = defaultdict(list)
     for q in load_queries():
         if q.not_expressible is not None:
             skipped["not expressible"] += 1
@@ -141,10 +155,15 @@ def census() -> dict:
             skipped[type(e).__name__] += 1
             continue
         try:
-            plans.append(branches(report))
+            got = branches(report)
         except (ValueError, RuntimeError) as e:  # a report without a contract, a failed check
             skipped[type(e).__name__] += 1
-    return {**tally(plans), "skipped": dict(skipped)}
+            continue
+        plans.append(got)
+        for e, b in got.items():
+            if b["exact_route"] and not b["exact_class"]:
+                disagree[e].append(q.id)
+    return {**tally(plans), "exact_route_not_exact": dict(disagree), "skipped": dict(skipped)}
 
 
 def main() -> None:

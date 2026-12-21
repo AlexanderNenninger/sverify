@@ -219,13 +219,12 @@ structure EngineProfile where
   bit for bit; otherwise it has no bound (`Epsilon.opExtra`). No default: every
   engine's rows state it, from a fact (ruling 409). -/
   sameLibm : Bool
-  /-- Does a run under the engine's own profile (`semantics="<engine>"`) take the re-check
-  route, for a plan on D77's branch (i) (#3811, ruling 419)? Then the written plan reaches
-  only the engine's own functions. An engine states true only with a theorem that its run on
-  that branch meets the contract (`ContractCheck.verified_polars_runs_exact` for Polars), and the
-  route runs a plan only where the checker decides that theorem's premises
-  (`Request.exactRoute`, #3811 step 3). No default: each engine states it (ruling 419, 1c). -/
-  recheckRoute : Bool
+  /-- Does a route run the engine's plans on the exact route (`Request.exactRoute`)? An
+  engine states true only with a theorem that such a run meets the contract
+  (`ContractCheck.verified_polars_runs_exact` for Polars) and a route that runs the plan that
+  theorem is about. False for every engine (#3811, ruling 478 amendment G). No default: each
+  engine states it (ruling 419, 1c). -/
+  exactRuns : Bool
   /-- The engine's elementary functions that are not the reference's: for
   `ln`, `log10`, `log2`, `logb` (`log(b, x)`), `sin`, `cos`, `tan`, `asin`,
   `acos` and `atan`, S + R in ulps, the engine's distance from the exact value

@@ -26,7 +26,7 @@ def snowflake : EngineEntry :=
     -- Snowflake's shims, doubles and their bounds, as its rows state them.
     shims := Profile.snowflake.rows.shims,
     alsoProbed := Profile.snowflake.rows.alsoProbed,
-    sameLibm := Profile.snowflake.rows.sameLibm, recheckRoute := Profile.snowflake.rows.recheckRoute,
+    sameLibm := Profile.snowflake.rows.sameLibm, exactRuns := Profile.snowflake.rows.exactRuns,
     elemUlps := Profile.snowflake.rows.elemUlps }
 
 #check_engine_profiles [snowflake]
