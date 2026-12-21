@@ -345,5 +345,7 @@ def _equality(
         eq = F.col(f"`{c}`").eqNullSafe(F.col(f"__d_{c}"))
         same = eq if same is None else same & eq
     joined = df.join(keys, same, "left")
-    gone = F.col(_FILE).isin(list(e.applies_to)) & F.col(_HIT).isNotNull()
+    # A run of several unaffected files has no file tag: NULL is not in the list.
+    applies = F.coalesce(F.col(_FILE).isin(list(e.applies_to)), F.lit(False))
+    gone = applies & F.col(_HIT).isNotNull()
     return joined.filter(~gone).drop(_HIT, *(f"__d_{c}" for c in e.columns))
