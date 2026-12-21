@@ -1661,23 +1661,36 @@ def optimizedJson (K : KnowledgeEnv) : Json × List String :=
   | some p, some (q, log) => (Write.writePlan (Write.planSchemas p) R.cat q p.names, log.map (·.name))
   | _, _ => (.null, [])
 
-/-- The report's `assumed_check` (#2018, ruling 195): the plan whose one row
-checks the assumed issues on the plan as written (`assumedCheck`), in the
-writer's JSON, and for each of its columns the index in the report's `issues`
-of the issue it checks. Null where the report has no assumed issue. -/
-def assumedCheckJson (K : KnowledgeEnv) : Json :=
+/-- The check of the assumed issues under `K` (#2018, ruling 195): the plan
+whose one row checks them on the plan as written (`assumedCheck`), and for
+each of its columns the index in the report's `issues` of the issue it checks.
+None where the report has no assumed issue. -/
+def assumedCheckIn (K : KnowledgeEnv) : Option (Rel × List Nat) :=
   let issues := R.issuesIn K
   match R.transform with
-  | some p =>
-    if issues.any (·.1.assumed) then
-      match assumedCheck R.cat p.root issues with
-      | some (q, cols) => Json.mkObj [
-          ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
-            ((List.range cols.length).map (s!"c{·}"))),
-          ("issues", Lean.toJson cols)]
-      | none => .null
-    else .null
-  | none => .null
+  | some p => if issues.any (·.1.assumed) then assumedCheck R.cat p.root issues else none
+  | none => none
+
+/-- Does the check of the assumed issues run as its own statement (D3, ruling
+482 amendment Q): its plan well-formed and without choices (`Rel.detPlan`), so
+any run of it gives the reference's one result up to the order of its rows
+(`assumed_pass_standalone`)? The same under every profile: a property of the
+check plan. False where there is no check. -/
+def assumedStandaloneIn (K : KnowledgeEnv) : Bool := match R.assumedCheckIn K with
+  | some (q, _) => q.checkWF R.cat && q.detPlan R.cat K.cols K.facts K.keys
+  | none => false
+
+/-- The report's `assumed_check`: `assumedCheckIn`'s plan in the writer's JSON,
+its columns' issue indices, and `standalone` (`assumedStandaloneIn`). Null
+where the report has no assumed issue. -/
+def assumedCheckJson (K : KnowledgeEnv) : Json :=
+  match R.transform, R.assumedCheckIn K with
+  | some p, some (q, cols) => Json.mkObj [
+      ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
+        ((List.range cols.length).map (s!"c{·}"))),
+      ("issues", Lean.toJson cols),
+      ("standalone", Lean.toJson (R.assumedStandaloneIn K))]
+  | _, _ => .null
 
 end Request
 
