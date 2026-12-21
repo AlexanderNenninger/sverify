@@ -13,7 +13,8 @@ sees. Not checked, since no choice depends on them: display settings, threads
 the plan's bound), and `TimeZone` and `Calendar`, which the written SQL never
 reads: an instant (a UTC-zoned timestamp, #1725) is only compared, ordered,
 grouped and aggregated, which are zone-free (duckdb-time-zones), and its
-conversions and calendar functions are refused.
+conversions, and in SQL its calendar functions, are refused (the Ibis producer
+writes a calendar function over the UTC wall clock, D69).
 `dialect_compatibility_mode` and `regex_match_operator_semantics` wait on a
 check of DuckDB's source.
 """
