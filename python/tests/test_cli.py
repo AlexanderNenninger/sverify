@@ -1042,3 +1042,127 @@ def test_what_a_pipeline_prints_does_not_reach_the_combined_output(tmp_path, cap
     assert code == 0 and "hello" not in out
     code, out = run(capsys, "check", a, "--format", fmt)
     assert code == 0 and "hello" not in out
+
+
+# What a call takes, sees and leaves behind (#4502: Z21, Z47, Z53, Z65-Z68, Z94, Z99).
+
+
+def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monkeypatch):
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    monkeypatch.setattr("shutil.which", lambda _: "sverify-dbt")
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("sverify-dbt ran"))
+    for flag in ("--fix", "--diff", "--against-sink", "--require-proved"):
+        code, doc = run_json(capsys, "check", str(tmp_path), flag)
+        assert code == 2 and flag in doc["error"]["message"], flag
+    code, doc = run_json(capsys, "check", f"{tmp_path}:model")
+    assert code == 2 and "dbt project" in doc["error"]["message"]
+
+
+@pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
+def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+    """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
+    code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
+    assert code == 2 and out.startswith("usage: ")
+    assert run(capsys, "explain", "may_be_false", "--memory-limit", "2GB")[0] == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "-nan"])
+def test_a_timeout_must_be_a_number_of_seconds(capsys, value):
+    assert main(["explain", "may_be_false", "--timeout", value]) == 2
+    assert main(["explain", "may_be_false", "--timeout", "inf"]) == 0  # no limit
+
+
+def test_a_budget_of_no_finite_seconds_installs_nothing():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    for seconds in (float("nan"), float("inf")):
+        with Budget(seconds, lambda: None).armed():
+            pass
+        assert signal.getsignal(signal.SIGALRM) is before
+
+
+def test_an_inner_budget_leaves_the_outer_one_running():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    outer = Budget(60, lambda: None)
+    with outer.armed():
+        handler = signal.getsignal(signal.SIGALRM)
+        with Budget(30, lambda: None).armed():
+            assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 30
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+        with outer.armed():  # the same budget, entered again
+            pass
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+    assert signal.getsignal(signal.SIGALRM) is before
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+
+
+def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
+    from sverify import _duckdb
+
+    monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
+    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
+    assert "SVERIFY_MEMORY_LIMIT" not in os.environ
+    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert now == was
+
+
+def test_collecting_is_seen_from_a_worker_thread():
+    """A pipeline that refreshes from a thread is as refused as one that does not (Z21)."""
+    import threading
+
+    from sverify._hooks import collecting, is_collecting
+
+    seen: list[bool] = []
+    run_in_thread = threading.Thread(target=lambda: seen.append(is_collecting()))
+    with collecting():
+        run_in_thread.start()
+        run_in_thread.join()
+    assert seen == [True] and not is_collecting()
+
+
+def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, capsys):
+    body = """
+    @sv.transform(
+        ensures=[_.amount >= 0],
+        requires={"orders": [_.amount >= 0, _.amount < 2**62]},
+        schemas={"orders": {"id": "int64", "amount": "int64"}, "other": {"id": "int64"}},
+    )
+    def paid(orders, *, other):
+        return orders.filter(orders.amount > 10)
+    """
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 0, doc
+    [item] = doc["items"]
+    assert (item["name"], item["status"]) == ("paid", "proved")
+
+
+def test_a_transform_of_another_file_has_no_line_in_this_one(tmp_path, capsys):
+    (tmp_path / "helper.py").write_text(
+        textwrap.dedent(
+            """\
+            import sverify as sv
+            from ibis import _
+
+
+            @sv.transform(ensures=[_.amount > 20])
+            def paid(orders):
+                return orders.filter(orders.amount > 10)
+            """
+        )
+    )
+    body = "from helper import paid\n\np = orders.pipe(paid)\n"
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 1
+    assert doc["findings"] and all(f["line"] is None for f in doc["findings"])
+    code, doc = run_json(capsys, "check", str(write(tmp_path, NOT_PROVED, "own.py")))
+    assert doc["findings"] and all(isinstance(f["line"], int) for f in doc["findings"])

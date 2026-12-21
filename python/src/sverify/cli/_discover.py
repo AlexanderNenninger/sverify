@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import inspect
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sverify._hooks import Collected, collecting
 from sverify.cli._common import UsageError
@@ -204,7 +205,18 @@ def _check_declared(out: Discovery) -> None:
         if id(t) in applied or t.schemas is None:
             continue
         try:
-            t.verify(*(t.schemas[p] for p in t.signature.parameters))
+            # Keyword-only parameters take no position.
+            positional = [
+                t.schemas[p]
+                for p, v in t.signature.parameters.items()
+                if v.kind is inspect.Parameter.POSITIONAL_ONLY
+            ]
+            named: dict[str, Any] = {
+                p: t.schemas[p]
+                for p, v in t.signature.parameters.items()
+                if v.kind is not inspect.Parameter.POSITIONAL_ONLY
+            }
+            t.verify(*positional, **named)
         except Exception as e:  # noqa: BLE001 - reported, with what was found before it
             out.error = e
             return

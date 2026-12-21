@@ -16,6 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
+from sverify._hooks import memory_limit
 from sverify.cli import _contract, _explain, _findings, _formats
 from sverify.cli._common import (  # noqa: F401  (re-exported)
     ExitCode,
@@ -27,6 +28,7 @@ from sverify.cli._limits import (
     Budget,
     BudgetExceeded,
     memory_limit_from,
+    seconds,
     timeout_from,
 )
 from sverify.cli._sql import load_sql
@@ -191,9 +193,13 @@ class Check:
         return self._uses
 
     def findings(self) -> list[dict[str, Any]]:
-        out = [f for c in self.checked for f in _findings.of(c)]
+        out = [f for c in self.checked for f in _findings.of(c, self.d.path)]
         if self.require_proved:
-            out += [_findings.checked_only(c) for c in self.checked if c.status == "checked"]
+            out += [
+                _findings.checked_only(c, self.d.path)
+                for c in self.checked
+                if c.status == "checked"
+            ]
         out += [_findings.unchecked(t, self.d) for t in self.unchecked]
         return out + _findings.credentials(self.credential_uses()) + self._drift_findings
 
@@ -402,10 +408,18 @@ def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) ->
     return d
 
 
-def _only_for_sql(args: argparse.Namespace) -> None:
+def _only_for_sql(args: argparse.Namespace, this: str = "a Python file") -> None:
     for flag in ("schema", "dialect", "semantics"):
         if getattr(args, flag, None) is not None:
-            raise UsageError(f"--{flag} reads a .sql file; this target is a Python file")
+            raise UsageError(f"--{flag} reads a .sql file; this target is {this}")
+
+
+def _only_for_python(
+    args: argparse.Namespace, this: str, flags: Sequence[str] = ("fix", "diff", "against_sink")
+) -> None:
+    for flag in flags:
+        if getattr(args, flag, False):
+            raise UsageError(f"--{flag.replace('_', '-')} reads a Python file; this is {this}")
 
 
 def _on_hard_stop(args: argparse.Namespace, d: Discovery, target: str | None, budget: Budget):
@@ -527,9 +541,13 @@ def _combine(fmt: str, parts: list[str]) -> str:
 def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
     path, target = split_target(args.target)
     if path.is_dir() or path.name == "dbt_project.yml":
+        _only_for_python(args, "a dbt project", ("fix", "diff", "against_sink", "require_proved"))
+        _only_for_sql(args, "a dbt project")
+        if target is not None:
+            raise UsageError(f"a dbt project takes no :<node>, as in {args.target}")
         return _dbt(args, path)
-    if path.suffix == ".sql" and (args.fix or args.diff or args.against_sink):
-        raise UsageError("--fix, --diff and --against-sink read a Python file; this is a .sql file")
+    if path.suffix == ".sql":
+        _only_for_python(args, "a .sql file")
     d, check = _check_file(args, path, target)
     if skip_empty and _nothing_to_check(d, check, target):
         note = f"{path}: skipped, it defines no contracted transform"
@@ -787,7 +805,7 @@ def _common(formats: Sequence[str], help: str) -> _Parser:
     common.add_argument("--format", dest="format", choices=formats, default="text", help=help)
     common.add_argument(
         "--timeout",
-        type=float,
+        type=seconds,
         default=None,
         help="seconds for proof, planning and checking, never for moving data "
         "(default: $SVERIFY_TIMEOUT or 30, none for a dbt project; 0 turns it off)",
@@ -920,8 +938,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else ExitCode.USAGE
     try:
-        memory_limit_from(args.memory_limit)
-        return args.run(args)
+        with memory_limit(memory_limit_from(args.memory_limit)):
+            return args.run(args)
     except BaseException as e:  # noqa: BLE001 - every outcome has an exit code
         if isinstance(e, KeyboardInterrupt | SystemExit):
             raise
