@@ -115,3 +115,35 @@ def test_a_fired_check_commits_nothing(tmp_path, kind):
     src.apply(Changes(inserts=_table([(2, 1e200)])))  # overflows to infinity
     assert node.refresh().outcome == "held"
     assert state() == before
+
+
+@pytest.mark.parametrize("policy", ["hold", "quarantine"])
+def test_an_engine_error_in_a_check_is_never_held(monkeypatch, policy):
+    """A check plan that raises is no answer: it refuses the refresh with the
+    engine's error, whatever the condition's policy, and holds or sets aside
+    nothing (ruling 482, amendment P, X1)."""
+    sink, state = _custom(None)
+
+    @sv.transform(requires={"t": [_.value >= 0]}, on_violation=policy)
+    def kept(t):
+        return t.select("id", "value")
+
+    src = StaticSource(_table([(1, 1.0)]), name="t")
+    node = src.pipe(kept).write(sink)
+    assert node.refresh().outcome == "ok"
+    before = state()
+    duckdb = profiles.find("duckdb")
+    assert duckdb is not None and duckdb.runtime is not None
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("the engine died mid-run")
+
+    class Failing(duckdb.runtime):  # type: ignore[name-defined, misc]
+        run = staticmethod(fails)
+
+    monkeypatch.setitem(profiles.plugins(), "duckdb", dataclasses.replace(duckdb, runtime=Failing))
+    src.apply(Changes(inserts=_table([(2, 2.0)])))
+    with pytest.raises(PreconditionError, match="died mid-run") as e:
+        node.refresh()
+    assert e.value.condition is None
+    assert state() == before
