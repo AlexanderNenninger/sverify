@@ -29,9 +29,9 @@ Each model is checked on its own, the way dbt builds it. Its compiled SQL is `sv
 
 A proved test rests on the theorems `contract_sound_profile` and `keys_sound_profile`, applied to the model's SQL as sverify reads it ([the proof map](proofs.md)). How sverify reads SQL, and DuckDB's match to its profile, rest on tests ([what is trusted](trusted-base.md)).
 
-Only tests carry from one model to the next. A key that sverify proves of a model's result, but that no test states, is unknown to the models downstream. Add the test, and the key carries.
+Only tests, and the constraints of an enforced contract that sverify proves, carry from one model to the next. A key that sverify proves of a model's result, but that neither a test nor an enforced constraint states, is unknown to the models downstream. Add the test, and the key carries.
 
-When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file.
+When the proof needs a precondition that no test states, such as a bound that rules out an overflow, the model's tests stay unproved. The report lists the test to add under `needs` (sverify's `Report.needs`), as YAML for the input's column. `sverify-dbt suggest` prints these tests as a properties file. A test for a versioned model or another package's relation is a comment that says where it would go, since pasted as written it could land on the wrong model.
 
 ## Tests sverify-dbt reads
 
@@ -62,13 +62,13 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 ## Materializations
 
 - A table or view is checked.
-- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`.
+- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
 - Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
 - A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
-- An ephemeral model is inlined, so its readers are read through it. It prints a note, and no test runs on it.
+- An ephemeral model is inlined, so its readers are read through it. It prints a note, and sverify-dbt leaves the tests on it to dbt, which runs them.
 - A snapshot is an input only. dbt adds columns of its own to it (`dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to`, under the names its config gives), so a model that reads one needs `target/catalog.json` from `dbt snapshot` and `dbt docs generate`: the YAML never lists them, and sverify-dbt refuses the model without it ([#4527](https://github.com/AlexanderNenninger/sverify/issues/4527)).
 - A table with an enforced contract has the contract's column order, as dbt creates it, and the SELECT's order is only the query's. A contract's constraints hold of the relation downstream only where it is its SELECT (a table or view), or where the table's DDL enforces them (a table's `not_null` and `primary_key`). A view enforces none, and an incremental model's table may not have them ([#4518](https://github.com/AlexanderNenninger/sverify/issues/4518), [#4526](https://github.com/AlexanderNenninger/sverify/issues/4526)).
 - A Python model is refused.
@@ -96,10 +96,10 @@ It checks them with sverify-dbt. It records every test, and every constraint of 
 
 | Source | Proved | Not proved | Not checked | Refused | Inputs |
 |---|---|---|---|---|---|
-| dbt-utils 1.4.1 | 3 | 13 | 46 | 14 | 37 |
-| dbt-expectations 0.10.10 | 0 | 33 | 9 | 115 | 0 |
-| dbt-tests-adapter 1.20.0 | 37 | 11 | 98 | 10 | 13 |
-| dbt-core v1.12.6 | 34 | 12 | 46 | 35 | 34 |
+| dbt-utils 1.4.1 | 1 | 8 | 52 | 15 | 37 |
+| dbt-expectations 0.10.10 | 0 | 18 | 24 | 115 | 0 |
+| dbt-tests-adapter 1.20.0 | 41 | 11 | 99 | 9 | 13 |
+| dbt-core v1.12.6 | 44 | 26 | 32 | 30 | 34 |
 
 These projects test macros more than they model data. Most of their tests compare two relations or match patterns with flags, which sverify-dbt leaves to dbt by design. Most of dbt-expectations' models cast to float32 or use `random()`. The Lean model does not cover float32 ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)). Every refusal and test not checked names its issue or the reason it is by design ([`constructs.json`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/replay/constructs.json)). dbt-core's refusals are mostly tables its suite creates outside dbt, which no `ref()` or `source()` names.
 

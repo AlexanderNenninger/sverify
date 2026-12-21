@@ -21,6 +21,8 @@ admission:
 ignore_own_ci: true
 cancel_workflows: [ci.yml]
 on_failure: bisect
+repo_wide:
+  other_prs: 0            # only failures on main itself count as repo-wide; other PRs' runs don't (homelab#239, owner's decision 2026-12-20)
 stuck_runner_labels: [aws, hetzner]
 stuck_after: 600
 base_moved_ignore_prefix: "Regenerate generated"

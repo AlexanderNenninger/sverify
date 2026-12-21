@@ -368,6 +368,59 @@ def test_a_decimal_sum_notes_the_type_sverify_and_duckdb_differ_on(make_project)
     )
 
 
+def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) -> None:
+    """dbt creates a contracted table with the declared columns, in declaration order
+    (`b, a`), though the SELECT gives `a, b`: a schema test and a reader by position see
+    the table's order (#4526)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as a, null::int as b\n",
+            "models/n.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                config: {contract: {enforced: true}, materialized: table}
+                columns:
+                  - {name: b, data_type: integer}
+                  - {name: a, data_type: integer}
+        """,
+        }
+    )
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert list(result["m"].types) == ["b", "a"]
+
+
+def test_a_foreign_key_to_an_ephemeral_parent_is_listed_as_not_assumed(make_project) -> None:
+    """dbt inlines an ephemeral model, so a `relationships` test to it has no table to
+    refer to: the downstream model's report says the assumption is left out (#4530, Q47)."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/parent.sql": (
+                "{{ config(materialized='ephemeral') }}\n"
+                "select id from {{ source('raw', 'payments') }}\n"
+            ),
+            "models/child.sql": "select id from {{ source('raw', 'payments') }}\n",
+            "models/reader.sql": "select id from {{ ref('child') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: id
+                    data_tests:
+                      - relationships: {to: ref('parent'), field: id}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [not_null]}
+        """,
+        }
+    )
+    reader = sverify_dbt.check(root, counterexamples=0)["reader"]
+    assert any("is ephemeral" in n for n in reader.not_assumed)
+
+
 def test_model_tests_are_inputs_downstream(make_project) -> None:
     """A test on a model is a precondition of the models that read it, when
     it blocks `dbt build`; a warning is not. Only tests carry over: `b`
@@ -994,6 +1047,29 @@ def test_a_seed_loaded_as_a_sources_table_is_not_a_second_input(make_project) ->
     assert statuses(res["by_source"]) == {"not_null(id)": "proved"}
     assert statuses(res["by_name"]) == {"not_null(id)": "proved"}
     assert "no ref or source" in (res["reads_snapshot"].refused or "")
+
+
+def test_a_snapshot_without_a_catalog_is_not_read_by_its_yaml_columns(make_project) -> None:
+    """dbt adds its own columns to a snapshot, so one `id` in the YAML is not its table:
+    a `select *` of it is refused, naming `dbt docs generate` (#4527)."""
+    root = make_project(
+        {
+            "snapshots/snap.sql": (
+                "{% snapshot snap %}{{ config(target_schema='main', unique_key='id', "
+                "strategy='check', check_cols='all') }} select 1 as id {% endsnapshot %}\n"
+            ),
+            "models/n.sql": "select count(*) as n from {{ ref('snap') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: n
+                columns:
+                  - {name: n, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "is a snapshot" in (res["n"].refused or "")
 
 
 def test_a_quoted_column_is_read_unquoted(make_project) -> None:
