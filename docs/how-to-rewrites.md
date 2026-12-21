@@ -164,6 +164,7 @@ engine. It names the first check that failed
 | `"near"` | the verdict rests on doubles within a bound |
 | `"closed"` | the rewrite decomposes an aggregate the plan keeps whole |
 | `"reads"`, `"functions"` | the rewrite reads an option or calls a function the plan does not |
+| `"written"` | the rewrite would not read back as itself from the JSON an engine runs |
 
 Where `gate` is None, `runs` holds each engine's own reason, from its last
 run, and `"to_sql"` for the SQL:

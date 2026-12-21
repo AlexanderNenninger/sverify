@@ -50,12 +50,7 @@ CASES3 = {
 def test_output_equals_the_types_a_run_returns(name, engine):
     t = table()
     report = sv.verify(CASES3[name](t))
-    try:
-        got = run_types(report, data(), engine, unverified=True)
-    except Exception as e:  # noqa: BLE001 - a plan an engine does not run (#271)
-        if engine == "polars" and "Unsupported" in type(e).__name__:
-            pytest.skip(str(e))
-        raise
+    got = run_types(report, data(), engine, unverified=True)
     assert dict(report.output) == got
 
 
@@ -108,3 +103,66 @@ def test_output_decimals_equal_the_run_on_a_sweep_of_decimal_aggregates(name, pq
         want = report.output[f.name]
         if want.is_decimal():
             assert want == ibis_type(f.type), f.name
+
+
+def test_a_windows_decimal_sum_names_its_64_bit_limit():
+    """A window's decimal `SUM` is checked at 64 bits of its unscaled value, not
+    at its type's digits as an aggregate's: the report says so, with the
+    running total that is refused at the column's scale (#4441 W9)."""
+    t = ibis.table({"b": "int64", "d": "decimal(18,10)"}, name="t")
+    report = sv.verify(t.select(t.b, s=t.d.sum().over(ibis.window(order_by=t.b, rows=(None, 0)))))
+    (issue,) = [i for i in report.assumed if i.kind == "SUM overflow"]
+    assert issue.hint is not None
+    assert "64 bits of its unscaled value" in issue.hint and "#4441" in issue.hint
+    assert "past about 9.2e8" in issue.hint
+    assert "64 bits of its unscaled value" in str(report)
+    aggregate = sv.verify(t.aggregate(s=t.d.sum()))
+    assert all("unscaled" not in (i.hint or "") for i in aggregate.assumed)
+    # Both in one plan: the aggregate's SUM reads its column through the decimal
+    # marker (`DECIMAL_p_s($i)`), so it never takes the window's `$i` hint.
+    both = t.select(t.d, w=t.d.sum().over(ibis.window(order_by=t.b, rows=(None, 0))))
+    sums = [
+        i for i in sv.verify(both.aggregate(s=both.d.sum())).assumed if i.kind == "SUM overflow"
+    ]
+    assert sorted("unscaled" in (i.hint or "") for i in sums) == [False, True]
+
+
+def mixed():
+    return ibis.table({"d": "decimal(10, 2)", "f": "float64", "g": "float32"}, name="t")
+
+
+_MIXED = {
+    "add": lambda t: t.d + t.f,
+    "add, double first": lambda t: t.f + t.d,
+    "subtract": lambda t: t.d - t.f,
+    "subtract, double first": lambda t: t.f - t.d,
+    "multiply": lambda t: t.d * t.f,
+    "multiply, double first": lambda t: t.f * t.d,
+    "divide": lambda t: t.d / t.f,
+    "divide, double first": lambda t: t.f / t.d,
+    "coalesce": lambda t: ibis.coalesce(t.d, t.f),
+    "sum": lambda t: (t.d * t.f).sum(),
+    "a float32 column": lambda t: t.g,
+}
+
+
+@pytest.mark.parametrize("name", list(_MIXED))
+def test_a_decimal_with_a_double_is_reported_as_the_double_that_runs(name):
+    """Ibis declares `d + f` as the decimal, and the plan computes the double
+    Ibis's DuckDB SQL computes: the report states the run's type (ruling 467,
+    M34). A float32 column keeps its own."""
+    t = mixed()
+    e = _MIXED[name](t)
+    expr = t.aggregate(x=e) if name == "sum" else t.select(x=e)
+    report = sv.verify(expr, on_inferred="ignore")
+    tbl = pa.table(
+        {
+            "d": pa.array([decimal.Decimal("1.25")], pa.decimal128(10, 2)),
+            "f": [0.5],
+            "g": pa.array([1.5], pa.float32()),
+        }
+    )
+    assert (
+        report.output["x"].copy(nullable=True)
+        == run_types(report, tbl, "duckdb", unverified=True)["x"]
+    )

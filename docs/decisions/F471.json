@@ -1,0 +1,13 @@
+{
+  "id": "F471",
+  "date": "2026-12-19",
+  "decided_by": "fable",
+  "scope": "process",
+  "status": "in-force",
+  "summary": "#4360: the checker gains a dev-only flag that gives a plan's rows with doubles as their codes through `valueJson`, its default output unchanged, and the Ibis test compares doubles exactly for labels outside `APPROXIMATE`, after identifying the zeros and the NaNs. A label that then fails moves to `APPROXIMATE` with the engine fact or row that makes it approximate, or comes to the theory advisor where no such fact exists.",
+  "issues": [
+    4360
+  ],
+  "source": "fable-ruling-471-4360-exact-doubles-in-tests.md",
+  "note": "Asked by the release-fixes session on finding V80: `normalize` in `python/tests/test_ibis_substrait.py` rounds every double to four decimals, since the checker prints six, so an exact label passes with an error under 5e-5. The ruling rests on D30 to D39, under which an exact label means the engine's double is the reference's. The `APPROXIMATE` path also takes unrounded values and keeps its tolerance; whether that tolerance should be the plan's bound is not opened. Other tests that read the six decimals of `lean_values` are listed in the PR, and those that claim an exact comparison move to the codes in this PR or the next; D74's sentence describing the Ibis-on-DuckDB comparison at six places is corrected when its test changes. An allow-list of exact labels and documenting the floor are declined. Conditions: a golden or snapshot test shows the default output byte-identical; the Improvement lines give the labels compared at tolerance zero and the test file's time, before and after; the flag is named in the checker's usage text with the other dev flags; no Codex opinion is needed. How many labels fail was unknown at the ruling."
+}

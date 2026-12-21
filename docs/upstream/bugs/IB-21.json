@@ -1,0 +1,31 @@
+{
+  "id": "IB-21",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "unverified",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.",
+  "title": "Ibis declares a decimal combined with a double as the decimal, while its DuckDB SQL computes a double",
+  "summary": "Ibis types `d * f`, of a `decimal(10, 2)` `d` and a `float64` `f`, as `decimal(10, 2)`, the operands' highest-precedence type. Its DuckDB SQL, `d * f`, is a DOUBLE, and `execute` rounds that double to the declared decimal at the result: `0.75 * 0.5` returns `0.38`. Inside an expression the double stays, so a filter and the result read different values.",
+  "repro": "```python\nimport decimal, ibis, pyarrow as pa\nt = ibis.memtable(pa.table({'d': pa.array([decimal.Decimal('0.75')], pa.decimal128(10, 2)), 'f': [0.5]}))\nprint((t.d * t.f).type())  # decimal(10, 2)\nibis.duckdb.connect().execute(t.select(x=t.d * t.f))  # 0.38\nibis.duckdb.connect().execute(t.filter(t.d * t.f > 0.376))  # no rows\n```",
+  "handling": "The frontend returns the double its plan computes, as Ibis's DuckDB SQL does, and `Report.output` states it as `float64`; D74 lists the difference at the result (ruling 467).",
+  "found_by": "Codex's review of the Ibis producer (2026-12)",
+  "issues": [
+    4352
+  ],
+  "files": [
+    "python/tests/test_ibis_d74_rows.py",
+    "docs/decisions.md",
+    "docs/portable-semantics.md"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-19",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above (test_row_16)"
+    }
+  ]
+}

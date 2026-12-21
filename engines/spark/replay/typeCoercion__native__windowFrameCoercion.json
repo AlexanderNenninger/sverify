@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/typeCoercion/native/windowFrameCoercion.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 5,
   "disagree": 0,
-  "refused": 24,
+  "refused": 19,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -14,169 +14,159 @@
   {
    "line": 10,
    "query": "770eceaa05c689bc",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 18,
    "query": "b58dcc5b8987bc99",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 26,
    "query": "114540fd1db85e93",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 34,
    "query": "c970983ef9d3c4f6",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 42,
    "query": "b838cee038b23ec6",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function cast",
    "issue": 3499
   },
   {
    "line": 50,
    "query": "9266888793022ba1",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function cast",
    "issue": 3499
   },
   {
    "line": 58,
    "query": "9133f7dff2a1496b",
-   "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 66,
    "query": "89568cb67f2eded2",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function cast",
    "issue": 3499
   },
   {
    "line": 74,
    "query": "f6d90a2d79e98634",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function cast",
    "issue": 3499
   },
   {
    "line": 82,
    "query": "52ae3a61baefae90",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "function cast",
    "issue": 3499
   },
   {
    "line": 90,
    "query": "3eadf1563e773f03",
    "cls": "refused",
-   "construct": "WINDOW",
-   "issue": 3499
+   "construct": "TIMESTAMPTZ",
+   "issue": 1725
   },
   {
    "line": 98,
    "query": "210603dbf06b08fa",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "CAST",
    "issue": 3499
   },
   {
    "line": 106,
    "query": "d6a1b810587f863f",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 114,
    "query": "72c983af93641a8f",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 122,
    "query": "e9465a66fecd7a57",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 130,
    "query": "e3d3dbc6c2e4f02d",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 138,
    "query": "69270ea00033692f",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 146,
    "query": "9f0fb3f2a992f175",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 154,
    "query": "eab072d545419613",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 162,
    "query": "6f02db7cc6ce7c12",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 187,
    "query": "a229b6ef1d8c4061",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 211,
    "query": "b8e7a9f99c12eaa0",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 236,
    "query": "8d7c9adb5191b739",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   },
   {
    "line": 260,
    "query": "876180afc3ac4f12",
    "cls": "refused",
-   "construct": "WINDOW",
+   "construct": "WINDOW FRAME",
    "issue": 3499
   }
  ]

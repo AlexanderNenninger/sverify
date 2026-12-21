@@ -155,6 +155,25 @@ def test_a_global_count_divisor_gets_no_bound():
     )
 
 
+@pytest.mark.parametrize(
+    ("rows", "cap"), [(2**31 - 1, "2**31 - 1"), (2**31, "2147483648"), (32767, "32767")]
+)
+def test_a_rank_hint_names_the_row_cap(rows, cap):
+    """#4770: the inference's reason for a ranking window's value, in the
+    user's terms; a cap of the form 2**k - 1 is written as one."""
+    from sverify.contracts import _why_hint
+
+    why = (
+        "it reads a row number or rank, which is at most the window input's row count:"
+        f" a bound of {rows} rows on that input rules it out"
+    )
+    assert _why_hint(why, str) == (
+        "it reads a row number or rank, which is at most the number of rows the window"
+        f" reads: state `sv.max_rows({cap})` on the table it reads"
+        " (over a join, caps whose product is at most that)"
+    )
+
+
 def test_a_computed_divisor_gets_no_bound():
     report = verify(T.select(r=T.a % (T.b * T.b)), counterexamples=0, on_inferred="off")
     [issue] = [i for i in report.errors if i.kind == "division by zero"]
