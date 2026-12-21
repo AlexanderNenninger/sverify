@@ -47,7 +47,10 @@ print(doubled_paid.report)
 
 If the upstream contract doesn't imply the downstream precondition, the call
 fails at once with a `CompositionError` (in `sverify.errors`) that names the
-broken link.
+broken link. A downstream contract reads each DATE and TIMESTAMP column as
+lying in the portable profile's calendar, 0001–9999, so the upstream contract
+proves that of a column it computes, or `on_unproved="check"` checks it on the
+data ([#4475](https://github.com/AlexanderNenninger/sverify/issues/4475)).
 
 ## Nodes: composing, storing, refreshing
 
@@ -99,8 +102,8 @@ large = orders.pipe(lambda t: t.filter(_.amount > 20))
 
 SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and
 writes into the plan every choice DuckDB's SQL leaves implicit: `/` divides
-as doubles, NULLs sort last, an integer literal has the narrowest type that
-holds it. The lift reads SELECT, WHERE, joins of every kind, subqueries and
+as doubles, NULLs sort last, an integer literal is an `INTEGER`, or a `BIGINT`
+where it does not fit. The lift reads SELECT, WHERE, joins of every kind, subqueries and
 CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT,
 CASE and CAST, and the numeric, string, date and list functions of
 [the coverage targets](coverage-targets.md). It refuses the rest and says

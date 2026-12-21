@@ -1503,6 +1503,33 @@ def test_text_spark_takes_beside_those_is_read(query: str) -> None:
     lift_spark(query, SCHEMAS)
 
 
+def test_group_by_all_beside_a_column_named_all_is_refused() -> None:
+    """#4667: Spark reads `GROUP BY all` as the column `all` where an input
+    column or an output alias has that name, and rejects the query when another
+    column is not grouped (the golden file `column-resolution-aggregate`, L59
+    and L75); the lift refuses it. Without such a column it is GROUP BY ALL."""
+    schemas = {
+        "v1": ibis.schema({"a": "int32", "b": "int32"}),
+        "v2": ibis.schema({"x": "int32", "all": "int32"}),
+    }
+    for query in (
+        "SELECT x FROM v2 GROUP BY all",
+        "SELECT a AS all, b FROM v1 GROUP BY all",
+        # A column list names the CTE's columns.
+        "WITH t(x, all) AS (SELECT a, b FROM v1) SELECT x FROM t GROUP BY ALL",
+    ):
+        with pytest.raises(Unsupported, match="is named all") as e:
+            lift_spark(query, schemas)
+        assert e.value.issue is None
+    # Names the lift can't read wait on #3499, as the subquery itself does.
+    with pytest.raises(Unsupported, match="can't read") as e:
+        lift_spark("SELECT x FROM (SELECT * FROM v2) AS s GROUP BY ALL", schemas)
+    assert e.value.issue == 3499
+    assert lift_spark("SELECT a, sum(b) AS s FROM v1 GROUP BY ALL", schemas).plan
+    assert lift_spark("SELECT a AS all, sum(b) AS s FROM v1 GROUP BY a", schemas).plan
+    assert lift_spark("SELECT sum(1) AS s GROUP BY ALL", schemas).plan  # no input
+
+
 def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_spark_s():
     """Spark reads `ORDER BY k` of a grouped `k` (the golden file's L14 row
     agrees); the lift refuses `HAVING k` over the join's key for its own

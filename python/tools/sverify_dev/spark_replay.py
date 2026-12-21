@@ -14,13 +14,14 @@ typed values (ruling 288 G1–G4). A query is
 
 * `agree`: the model gives the golden rows (as a bag, in order under ORDER
   BY), or raises where Spark raises an error the map `RAISES` names;
-* `disagree`: it gives other rows, or raises where Spark gives rows;
+* `disagree`: it gives other rows, raises where Spark gives rows, or the
+  lift reads a query Spark rejects when it parses or analyses it;
 * `refused`: the lift refuses it (`construct` names the refusal), or the
   checker refuses its plan (`checker`);
 * `skipped`: the replay cannot judge it: its file or `--SET` puts a setting
   off the Spark profile (`nonansi/`, H1, Q4), its setup is not read (H2), it
   is nondeterministic, a window reads the order of rows its data ties (ruling
-  481 C1), Spark's error has no entry in `RAISES` (G4), its text
+  481 C1), Spark's error at run time has no entry in `RAISES` (G4), its text
   cannot be parsed back (G1, G3), or the control did not reproduce the golden
   output with sverify's Spark session (H1: `control.json`).
 
@@ -105,6 +106,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("is not allowed here", "an aggregate where SQL allows none"),
     ("Spark resolves names by their case", "a name the user writes in its declared case"),
     ("does not fit; write a value", "a constant its type does not hold"),
+    ("is named all", "GROUP BY ALL beside a column named all, which Spark groups by"),
     ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
@@ -137,6 +139,11 @@ RAISES: dict[str, tuple[str, frozenset[str]]] = {
     "NUMERIC_VALUE_OUT_OF_RANGE.WITH_SUGGESTION": ("spark-decimal-arith", frozenset({"overflow"})),
     "REMAINDER_BY_ZERO": ("spark-decimal-modulus", frozenset({"divByZero"})),
 }
+
+
+#: The exceptions Spark raises when it parses or analyses a query, before it
+#: reads any row: the lift reading such a query is a disagreement (#4667).
+_ANALYSIS = re.compile(r"org\.apache\.spark\.sql\.(\w+\.)*(\w*AnalysisException|ParseException)\b")
 
 
 def _issue(raised: object) -> str:
@@ -803,6 +810,10 @@ def replay_file(
             out.append({**rec, "cls": "disagree", "reason": f"lift: {type(e).__name__}: {e}"[:200]})
             continue
         error = case.error
+        if error is not None and _ANALYSIS.match(case.output):
+            # Spark rejects the text before it runs: no data makes it agree.
+            out.append({**rec, "cls": "disagree", "reason": f"Spark rejects it: {error}"[:200]})
+            continue
         if error is not None and error not in RAISES:
             out.append({**rec, "cls": "skipped", "reason": f"error: {error}"})
             continue

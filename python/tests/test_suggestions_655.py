@@ -34,6 +34,20 @@ def test_a_postcondition_failing_only_on_null_needs_not_null() -> None:
     assert assumed.verdict == sv.Verdict.PROVED and "_.s.notnull()" in assumed.requires["t"]
 
 
+def test_a_not_null_need_is_a_serializable_condition_that_proves_it() -> None:
+    """The need names its column, writes its SQL, and its condition goes back to verify (X39)."""
+    import json
+
+    expr = T.select("k", n=T.s.length())
+    report = sv.verify(expr, ensures=[_.n >= 0])
+    (n,) = report.needs
+    assert (n.column, n.op, n.sql) == ("s", "IS NOT NULL", '"s" IS NOT NULL')
+    (need,) = json.loads(report.to_json())["needs"]
+    assert need["column"] == "s" and need["sql"] == '"s" IS NOT NULL'
+    again = sv.verify(expr, requires=report.suggested_requires, ensures=[_.n >= 0])
+    assert again.verdict == sv.Verdict.PROVED, str(again)
+
+
 def test_a_tie_key_on_a_column_named_with_a_comma() -> None:
     """#4352, M45: the key is one column, `g, h`, not two."""
     t = ibis.table({"g, h": "int64", "v": "int64"}, name="t")

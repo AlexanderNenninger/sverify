@@ -16,6 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
+from sverify._hooks import memory_limit
 from sverify.cli import _contract, _explain, _findings, _formats
 from sverify.cli._common import (  # noqa: F401  (re-exported)
     ExitCode,
@@ -27,6 +28,7 @@ from sverify.cli._limits import (
     Budget,
     BudgetExceeded,
     memory_limit_from,
+    seconds,
     timeout_from,
 )
 from sverify.cli._sql import load_sql
@@ -39,7 +41,9 @@ EXIT_CODES = "exit codes, from the best to the worst:\n" + "\n".join(
 #: Format 1, before 1.0, named a write's `inserts` and `deletes` `inserted` and
 #: `deleted` (#2345).
 FORMAT = 2
-FORMATS = ("text", "json", "github", "sarif", "junit")
+FORMATS = ("text", "json")
+#: `check` also writes its findings for CI.
+CHECK_FORMATS = (*FORMATS, "github", "sarif", "junit")
 
 
 #: With several targets in JSON or SARIF, each target's output until all are
@@ -102,7 +106,7 @@ def _classify(e: BaseException) -> tuple[int, str]:
 
     if isinstance(e, BudgetExceeded):
         return ExitCode.BUDGET, MemoryLimitError.code if e.what == "memory" else "timeout"
-    if isinstance(e, UsageError | FileNotFoundError):
+    if isinstance(e, UsageError):
         return ExitCode.USAGE, "usage"
     if not isinstance(e, SverifyError):
         return ExitCode.ERROR, "error"
@@ -189,9 +193,13 @@ class Check:
         return self._uses
 
     def findings(self) -> list[dict[str, Any]]:
-        out = [f for c in self.checked for f in _findings.of(c)]
+        out = [f for c in self.checked for f in _findings.of(c, self.d.path)]
         if self.require_proved:
-            out += [_findings.checked_only(c) for c in self.checked if c.status == "checked"]
+            out += [
+                _findings.checked_only(c, self.d.path)
+                for c in self.checked
+                if c.status == "checked"
+            ]
         out += [_findings.unchecked(t, self.d) for t in self.unchecked]
         return out + _findings.credentials(self.credential_uses()) + self._drift_findings
 
@@ -394,16 +402,24 @@ def _load(path: Path, budget: Budget, d: Discovery, args: argparse.Namespace) ->
                 load_sql(path, d, args.schema, args.dialect, args.semantics)
             else:
                 _only_for_sql(args)
-                load(path, d)
+                load(path, d, quiet=args.format != "text")
     except BudgetExceeded as e:
         d.error = e
     return d
 
 
-def _only_for_sql(args: argparse.Namespace) -> None:
+def _only_for_sql(args: argparse.Namespace, this: str = "a Python file") -> None:
     for flag in ("schema", "dialect", "semantics"):
         if getattr(args, flag, None) is not None:
-            raise UsageError(f"--{flag} reads a .sql file; this target is a Python file")
+            raise UsageError(f"--{flag} reads a .sql file; this target is {this}")
+
+
+def _only_for_python(
+    args: argparse.Namespace, this: str, flags: Sequence[str] = ("fix", "diff", "against_sink")
+) -> None:
+    for flag in flags:
+        if getattr(args, flag, False):
+            raise UsageError(f"--{flag.replace('_', '-')} reads a Python file; this is {this}")
 
 
 def _on_hard_stop(args: argparse.Namespace, d: Discovery, target: str | None, budget: Budget):
@@ -529,14 +545,18 @@ def _combine(fmt: str, parts: list[str]) -> str:
 def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
     path, target = split_target(args.target)
     if path.is_dir() or path.name == "dbt_project.yml":
+        _only_for_python(args, "a dbt project", ("fix", "diff", "against_sink", "require_proved"))
+        _only_for_sql(args, "a dbt project")
+        if target is not None:
+            raise UsageError(f"a dbt project takes no :<node>, as in {args.target}")
         return _dbt(args, path)
     with neighbours(path):
         return _check_path(args, path, target, skip_empty)
 
 
 def _check_path(args: argparse.Namespace, path: Path, target: str | None, skip_empty: bool) -> int:
-    if path.suffix == ".sql" and (args.fix or args.diff or args.against_sink):
-        raise UsageError("--fix, --diff and --against-sink read a Python file; this is a .sql file")
+    if path.suffix == ".sql":
+        _only_for_python(args, "a .sql file")
     d, check = _check_file(args, path, target)
     if skip_empty and _nothing_to_check(d, check, target):
         note = f"{path}: skipped, it defines no contracted transform"
@@ -664,10 +684,9 @@ def _memory_note(engine: str | None) -> str | None:
 
 def cmd_refresh(args: argparse.Namespace) -> int:
     from sverify._hooks import planned
-    from sverify.errors import RouteError
+    from sverify.errors import RouteError, UnverifiedRunError
+    from sverify.nodes import _refreshed
 
-    if args.format not in ("text", "json"):
-        raise UsageError(f"refresh prints text or json, not {args.format}")
     path, target = split_target(args.target)
     if target is None:
         raise UsageError("refresh takes <file>:<node>")
@@ -700,37 +719,21 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         code, kind = _classify(e)
         if isinstance(e, RouteError):
             # Not proved, or proved with no route to the engine (refused).
-            unproved = any(c.status == "not_proved" for c in d.select(target))
+            unproved = isinstance(e, UnverifiedRunError) or any(
+                c.status == "not_proved" for c in d.select(target)
+            )
             code, kind = (
                 (ExitCode.NOT_PROVED, "not_proved") if unproved else (ExitCode.REFUSED, "refused")
             )
-        result["error"] = _error(kind, e)
+        result["error"] = _error(kind, _shown(e, args.examples))
+        result["error"]["type"] = type(e).__name__
         result["items"] = [_item(c) for c in d.select(target)]
-        message = f"{kind}: {e}  [{kind}]"
+        # The nodes refreshed before the error stay written (K45).
+        if (before := _refreshed(e)) is not None:
+            result["nodes"] = [_node_json(s, args.examples) for s in before.nodes]
+        message = f"{kind}: {result['error']['message']}  [{kind}]"
         return _emit(args, code, result, lambda: message)
-    for s in done.nodes:
-        w = s.write
-        result["nodes"].append(
-            {
-                "node": s.node,
-                "summary": s.summary(),
-                "started": s.started,
-                "outcome": s.outcome,
-                "held": s.held,
-                "quarantined": s.quarantined,
-                "quarantine_table": s.quarantine_table,
-                "quarantine": [q.to_dict(examples=args.examples) for q in s.quarantine],
-                "route": str(s.route) if s.route is not None else None,
-                "write": None
-                if w is None
-                else {
-                    "mode": w.mode,
-                    "version": w.version,
-                    "inserts": w.inserts,
-                    "deletes": w.deletes,
-                },
-            }
-        )
+    result["nodes"] = [_node_json(s, args.examples) for s in done.nodes]
     outcome = done.outcome
     code = _outcome_code(outcome)
     result["outcome"] = outcome
@@ -746,6 +749,28 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     return _emit(args, code, result, human)
 
 
+def _shown(e: BaseException, examples: bool) -> str:
+    """What a refresh's error says in its JSON and output. Without
+    `--examples` (no rows of your data), an exception from outside sverify,
+    such as a source's own, shows its type alone: its message may quote the
+    data (K48). sverify's own messages (its packages' exceptions, an
+    engine's too) name counts and conditions."""
+    if examples or type(e).__module__.split(".")[0].startswith("sverify"):
+        return str(e)
+    return (
+        f"{type(e).__name__} raised during the refresh; its message is not shown, since it "
+        "may hold rows of your data (run with --examples to show it)"
+    )
+
+
+def _node_json(s: Any, examples: bool) -> dict[str, Any]:
+    """A node's entry of a refresh (`StageRefresh`) in `refresh.json`: its
+    own JSON (`StageRefresh.to_dict`, the credentials it used among it) with
+    its one-line summary and route."""
+    route = str(s.route) if s.route is not None else None
+    return {**s.to_dict(examples=examples), "summary": s.summary(), "route": route}
+
+
 def cmd_explain(args: argparse.Namespace) -> int:
     text = _explain.explain(args.code)
     if text is None:
@@ -756,27 +781,40 @@ def cmd_explain(args: argparse.Namespace) -> int:
     return _emit(args, ExitCode.PROVED, result, lambda: f"[{code}] {text}")
 
 
+#: The command line being parsed: an argument error is written in its `--format`.
+_argv: Sequence[str] = ()
+
+
+def _requested_format(argv: Sequence[str]) -> str:
+    for i, arg in enumerate(argv):
+        if arg == "--format" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("--format="):
+            return arg.partition("=")[2]
+    return "text"
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
+        command = next((a for a in _argv if a in ("check", "refresh", "explain")), None)
+        if command is not None and _requested_format(_argv) == "json":  # JSON for JSON (Z97)
+            args = argparse.Namespace(format="json", command=command)
+            _emit(args, ExitCode.USAGE, {"error": _error("usage", message, "UsageError")}, str)
+            self.exit(ExitCode.USAGE)
         self.print_usage(sys.stderr)
         self.exit(ExitCode.USAGE, f"{self.prog}: error: {message}\n")
 
 
-def parser() -> argparse.ArgumentParser:
+def _common(formats: Sequence[str], help: str) -> _Parser:
+    """The options every command takes, with the `--format`s it writes."""
     common = _Parser(add_help=False)
-    common.add_argument(
-        "--format",
-        dest="format",
-        choices=FORMATS,
-        default="text",
-        help="text (the default), json, or for check: github (annotations), sarif, junit",
-    )
+    common.add_argument("--format", dest="format", choices=formats, default="text", help=help)
     common.add_argument(
         "--timeout",
-        type=float,
+        type=seconds,
         default=None,
         help="seconds for proof, planning and checking, never for moving data "
-        "(default: $SVERIFY_TIMEOUT or 30; 0 turns it off)",
+        "(default: $SVERIFY_TIMEOUT or 30, none for a dbt project; 0 turns it off)",
     )
     common.add_argument(
         "--memory-limit",
@@ -785,6 +823,11 @@ def parser() -> argparse.ArgumentParser:
         "to disk, and Spark's driver memory; it does not reach Polars "
         "(default: $SVERIFY_MEMORY_LIMIT, else each engine's own)",
     )
+    return common
+
+
+def parser() -> argparse.ArgumentParser:
+    common = _common(FORMATS, "text (the default) or json")
     p = _Parser(
         prog="sverify",
         description="Check, fix and run sverify pipelines.",
@@ -795,7 +838,12 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True, parser_class=_Parser)
     c = sub.add_parser(
         "check",
-        parents=[common],
+        parents=[
+            _common(
+                CHECK_FORMATS,
+                "text (the default), json, or the CI formats github (annotations), sarif, junit",
+            )
+        ],
         help="prove every transform and node of a file",
         epilog=EXIT_CODES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -889,18 +937,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     the engine), 5 time or memory budget exceeded, 6 a refresh quarantined
     rows, 7 a refresh held a node (a condition failed or a run-time check
     fired), 8 error."""
+    global _argv
+    _argv = sys.argv[1:] if argv is None else argv
     try:
         args = parser().parse_args(argv)
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else ExitCode.USAGE
     try:
-        memory_limit_from(args.memory_limit)
-        return args.run(args)
+        with memory_limit(memory_limit_from(args.memory_limit)):
+            return args.run(args)
     except BaseException as e:  # noqa: BLE001 - every outcome has an exit code
         if isinstance(e, KeyboardInterrupt | SystemExit):
             raise
         code, kind = _classify(e)
+        error = _error(kind, e)
+        if args.format in ("github", "sarif", "junit"):  # only `check` takes these
+            print(_error_output(args.format, ", ".join(args.target), error))
+            return code
         message = f"{kind}: {e}"
-        if isinstance(e, ValueError) and "memory limit" in str(e):
-            code, kind = ExitCode.USAGE, "usage"
-        return _emit(args, code, {"error": _error(kind, e)}, lambda: message)
+        return _emit(args, code, {"error": error}, lambda: message)

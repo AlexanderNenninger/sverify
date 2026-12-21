@@ -217,6 +217,7 @@ ROOT_THEOREMS = {
     "Confirm": "the checker's confirm mode (#2245): imports RunPlan for the request",
     "Compose": "links two checked requests (#4641): imports Statements",
     "InputChecks": "preconditions from the check plans (#4641, T8): imports ContractCheck",
+    "Assumed": "assumed issues from the check of the issues (#4641, T7): imports Statements",
 }
 
 
