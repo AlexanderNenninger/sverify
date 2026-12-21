@@ -566,7 +566,6 @@ class Contract:
     refuses where `expired` is not 0 (ruling 464). None for any other node,
     and in records written before this field."""
 
-
     writes: int | None = None
     """The sink's writes since its last compaction, this one included, where
     it compacts (`compact_every`): the next process counts on from it. None
