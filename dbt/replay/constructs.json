@@ -30,8 +30,8 @@
       "design": "sverify-dbt reads generic tests (dbt/README.md, Limits)"
     },
     {
-      "match": "dbt runs no test on an ephemeral model",
-      "design": "dbt does not run the test"
+      "match": "a test on an ephemeral model is left to dbt",
+      "design": "an ephemeral model has no table of its own: sverify-dbt checks it in its readers"
     },
     {
       "match": "casts to FLOAT (fp32) are not modelled",

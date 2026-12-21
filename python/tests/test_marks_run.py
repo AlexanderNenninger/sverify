@@ -137,7 +137,9 @@ def test_catalogue_runs_give_the_same_rows_with_marks():
             continue
         try:
             full = duckdb_engine.run(plan, data)
-        except Exception:  # noqa: BLE001 - a run that raises on the data either way
+        except Exception as e:  # noqa: BLE001 - the run raises on the data: so must the bare one
+            with pytest.raises(type(e)):
+                duckdb_engine.run(plan, data, unchecked=marks)
             continue
         bare = duckdb_engine.run(plan, data, unchecked=marks)
         assert catalogue._canonical(catalogue._rows(bare)) == catalogue._canonical(

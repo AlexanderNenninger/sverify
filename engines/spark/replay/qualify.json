@@ -15,36 +15,36 @@
    "line": 19,
    "query": "1f0443f6ca2fa664",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function rank",
+   "issue": 4676
   },
   {
    "line": 32,
    "query": "eb575b6b334bc04d",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function rank",
+   "issue": 4676
   },
   {
    "line": 59,
    "query": "7288b0f9f139a3f9",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function row_number",
+   "issue": 4676
   },
   {
    "line": 71,
    "query": "c5bcefff58b78675",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function row_number",
+   "issue": 4676
   },
   {
    "line": 85,
    "query": "57e4a0a1d2c21646",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function row_number",
+   "issue": 4676
   },
   {
    "line": 99,
@@ -57,8 +57,8 @@
    "line": 113,
    "query": "e4285a005f522f42",
    "cls": "refused",
-   "construct": "QUALIFY",
-   "issue": 3499
+   "construct": "function rank",
+   "issue": 4676
   }
  ]
 }
