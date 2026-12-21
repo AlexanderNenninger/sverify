@@ -121,7 +121,10 @@ def test_a_fired_check_commits_nothing(tmp_path, kind):
 def test_an_engine_error_in_a_check_is_never_held(monkeypatch, policy):
     """A check plan that raises is no answer: it refuses the refresh with the
     engine's error, whatever the condition's policy, and holds or sets aside
-    nothing (ruling 482, amendment P, X1)."""
+    nothing (ruling 482, amendment P, X1). The engine fails in the checked
+    plan of the batch, as `checked_counts` reports it."""
+    from sverify import contracts
+
     sink, state = _custom(None)
 
     @sv.transform(requires={"t": [_.value >= 0]}, on_violation=policy)
@@ -132,16 +135,13 @@ def test_an_engine_error_in_a_check_is_never_held(monkeypatch, policy):
     node = src.pipe(kept).write(sink)
     assert node.refresh().outcome == "ok"
     before = state()
-    duckdb = profiles.find("duckdb")
-    assert duckdb is not None and duckdb.runtime is not None
+    real = contracts.checked_counts
+    died = RuntimeError("the engine died mid-run")
 
     def fails(*args, **kwargs):
-        raise RuntimeError("the engine died mid-run")
+        return [(c, None, died, True) for c, _n, _e, _p in real(*args, **kwargs)]
 
-    class Failing(duckdb.runtime):  # type: ignore[name-defined, misc]
-        run = staticmethod(fails)
-
-    monkeypatch.setitem(profiles.plugins(), "duckdb", dataclasses.replace(duckdb, runtime=Failing))
+    monkeypatch.setattr(contracts, "checked_counts", fails)
     src.apply(Changes(inserts=_table([(2, 2.0)])))
     with pytest.raises(PreconditionError, match="died mid-run") as e:
         node.refresh()
