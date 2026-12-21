@@ -301,3 +301,15 @@ def test_a_table_page_proves_only_what_its_commit_recorded():
     proved = page.split("<h2>Proved about every row</h2>")[1].split("</ul>")[0]
     assert "x is never NULL" in proved and "x &gt;= 0" not in proved
     assert "s: x &gt;= 0" in page  # what each refresh checks
+
+
+def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monkeypatch):
+    import sverify as sv
+
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    other = argparse.Namespace(verdict="unproved")
+    monkeypatch.setattr(sv.Report, "from_substrait", lambda plan: other)
+    problems = lake_module().export_plans("pipelines/gdp.py", tmp_path / "plans")
+    assert len(problems) == 2 and all("reads back as unproved" in p for p in problems)
+    assert not list(tmp_path.glob("plans/*"))
