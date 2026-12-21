@@ -19,7 +19,7 @@ this form:
 
 * `read_tables` names the tables a plan reads, and `rename_tables` renames
   them in place.
-* `widen_inputs` casts an Arrow input to the width the plan declares.
+* `widen_tables` casts an Arrow input to the width the plan declares.
 * `engine_plan` is the plan with the engine's own shims written in, the form
   the engine's translation takes (each route to a SQL writer already passes
   through it).
@@ -124,7 +124,7 @@ def to_sql(
     )
 
 
-def widen_inputs(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
+def widen_tables(plan: dict | str, tables: Mapping[str, Any]) -> dict[str, Any]:
     """`tables` with each Arrow table read at the width the plan declares: a
     float32 column the plan declares double, and an integer column narrower than
     its declared type, are cast to the declared type, so no engine does the plan's
@@ -161,7 +161,7 @@ __all__ = [
     "read_tables",
     "rename_tables",
     "substrait_json",
-    "widen_inputs",
+    "widen_tables",
     "to_sql",
     "written_plan",
 ]

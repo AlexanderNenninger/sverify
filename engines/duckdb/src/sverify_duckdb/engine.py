@@ -21,7 +21,7 @@ import pyarrow as pa
 from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
-from sverify.engines.plan import widen_inputs
+from sverify.engines.plan import widen_tables
 from sverify.errors import UnsupportedError
 from sverify.profiles import Finite
 from sverify.sql.core import to_sql
@@ -153,7 +153,7 @@ def run(
             rows=rows,
         )
     )
-    tables = widen_inputs(plan, tables)
+    tables = widen_tables(plan, tables)
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
     # (`Read`); a column named `rowid` is quoted. The check reads the table's

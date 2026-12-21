@@ -5,7 +5,7 @@ for a declared double (#4490)."""
 import ibis
 import pyarrow as pa
 
-from sverify.engines.plan import widen_inputs
+from sverify.engines.plan import widen_tables
 from sverify.ibis_substrait import to_substrait_json
 from sverify_duckdb import engine as E
 
@@ -26,7 +26,7 @@ def _data() -> pa.Table:
 
 
 def test_widened_casts_float32_and_narrow_integers_to_the_declared_type() -> None:
-    got = widen_inputs(_plan(), {"t": _data()})["t"]
+    got = widen_tables(_plan(), {"t": _data()})["t"]
     assert got.schema.types == [pa.float64(), pa.float64(), pa.int64()]
 
 
