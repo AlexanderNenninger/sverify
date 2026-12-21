@@ -132,6 +132,22 @@ def test_ties_on_the_right_keep_the_guarantees():
     assert [p.op for p in report._tie_places] == ["window"]
 
 
+@pytest.mark.parametrize("tolerance", [None, TOL], ids=["no tolerance", "tolerance"])
+@pytest.mark.parametrize("how", ["left", "inner"])
+def test_a_key_on_the_right_side_alone_determines_the_match(how, tolerance):
+    """With `(device, ts)` unique on the right side alone, each left row
+    matches one right row however the left rows are numbered, ties among
+    them included: the report is deterministic and lists no place a rerun
+    may differ (#4675, ruling 488)."""
+    report = sv.verify(
+        sv.asof_join(acc_t, gyr_t, on="ts", by="device", tolerance=tolerance, how=how),
+        requires={"gyr": KEYS["gyr"]},
+        on_inferred="ignore",
+    )
+    assert report.deterministic, str(report)
+    assert not report._tie_places and not report._class_places
+
+
 def test_aligning_100hz_with_130hz():
     """An accelerometer at 100 Hz and a gyroscope at 130 Hz: each
     accelerometer sample gets the latest gyroscope sample, at most 10 ms old."""

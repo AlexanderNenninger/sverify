@@ -434,7 +434,7 @@ _OPEN_ROWS_EXITS = (
 #: The ways out where the plan holds an as-of join, whose match a unique key on
 #: its right side alone does not close (ruling 480, amendments E and F).
 _ASOF_EXITS = (
-    "declare `(by, on)` unique on both sides, run on another engine, or run with "
+    "declare `(by, on)` unique on the right side, run on another engine, or run with "
     '`on_inferred="warn"`'
 )
 
