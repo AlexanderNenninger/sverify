@@ -85,7 +85,9 @@ def _as_values(row: tuple, types: Sequence[dt_types.DataType]) -> tuple:
     """An output row of `Rel.eval`, which counts a date in days and a
     timestamp in its column's unit, with its dates and timestamps as the input
     rows hold them. A nanosecond column's values are the search's datetimes,
-    whole microseconds (ruling 457)."""
+    whole microseconds (ruling 457). One outside Python's years 1 to 9999,
+    which a computed column may hold, is shown as the model's count
+    (`OutOfCalendar`)."""
 
     def value(v: object, t: dt_types.DataType) -> object:
         if isinstance(v, int) and not isinstance(v, bool):

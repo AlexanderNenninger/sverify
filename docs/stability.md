@@ -44,8 +44,9 @@ Within 1.x each format follows these rules:
   sverify. The versions, and how 1.0 reached them:
   - 3 for the sink's contract record, which 1.0 renamed twice;
   - 3 for the Substrait metadata, which 1.0 renamed twice;
-  - 5 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
-    lenses and facts their 1.0 shape, and then renamed a route's keys;
+  - 6 for the report's JSON, which 1.0 renamed, gave a verdict, gave its
+    lenses and facts their 1.0 shape, renamed a route's keys and gave the
+    rewrites their object;
   - 2 for the command line's JSON and the refresh report, in which 1.0
     renamed a write's counts;
   - 3 for the OpenLineage facet, which 1.0 renamed twice;
@@ -98,12 +99,14 @@ key `proved` stays until 2.0, derived from `verdict`. The Python attribute
 
 `Report.from_json` reads format 2 as well. In format 2, a report's
 postconditions, issues and assumptions take the shape of a SARIF 2.1.0
-result, so `sverify check --format sarif` only wraps them in a run. Each
-result has these fields:
+result. `sverify check --format sarif` builds its own results from the
+command's findings (its codes include `needs`, `transfer` and `timeout`),
+not from these. Each result has these fields:
 
 - `ruleId`, the code in snake_case (`may_be_false`, `division_by_zero`);
-- `level`, SARIF's `error`, `warning`, `note` or `none`;
-- `kind`, `pass` or `fail`;
+- `level`, SARIF's `error`, `warning`, `note` or `none` (an assumption is a
+  `note`);
+- `kind`, `pass` or `fail`, and `informational` for an assumption;
 - `message.text`;
 - sverify's own fields under `properties`.
 
@@ -116,7 +119,8 @@ fixture with the API a job uses:
 - a sink resumes from the Delta table and reads its contract;
 - `sv.Report.from_substrait` reads each export and proves its contract
   again;
-- `Report.from_json` reads each report back to the same document.
+- `Report.from_json` reads each report back; a report of an older format
+  is read as the newest one and writes that format.
 
 The release on PyPI wrote the fixtures of 0.4.0.
 
@@ -397,10 +401,11 @@ Sverify's inputs rest on the same evidence whichever engine runs the plan:
 
 - Ibis expressions: the producer that turns them into a plan is trusted and
   tested; Ibis's own backend tests replay through it ([#860](https://github.com/AlexanderNenninger/sverify/issues/860)).
-- DuckDB's SQL: each function the lift reads is proved to mean what DuckDB
-  computes (`liftReference_refines_duckdb`, [the proof map](proofs.md)).
+- DuckDB's SQL: each function of the generated lift table is proved to mean
+  what DuckDB computes (`liftReference_refines_duckdb`, [the proof map](proofs.md));
+  rules written by hand in Python, such as the casts and nested values, are tested only.
   SQLGlot's parse and the lift's walk are tested by DuckDB's sqllogictests.
-- Spark's SQL: each function the lift reads is proved the same way
+- Spark's SQL: each function of its generated lift table is proved the same way
   (`liftSparkReference_refines_spark`), and Spark's golden files test the rest
   ([#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)).
 - Snowflake's SQL and T-SQL as input are outside the 1.x promise.

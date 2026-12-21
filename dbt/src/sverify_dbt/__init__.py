@@ -9,8 +9,10 @@ models run.
 
 Each model's compiled SQL is proved with `sverify.verify` against the tests
 on the models and sources it reads. A test proved there holds on every run
-whose inputs pass their tests, so `dbt build` may skip it
-(`dbt build --exclude selector:sverify_proved`).
+whose inputs pass their tests. An incremental model's proved tests hold for
+its full refresh, and its incremental runs can still break them, so
+`dbt build` may skip only `result.skippable`, the tests the selector
+`sverify_proved` holds (`dbt build --exclude selector:sverify_proved`).
 """
 
 from importlib.metadata import PackageNotFoundError, version

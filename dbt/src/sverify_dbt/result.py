@@ -224,7 +224,10 @@ class CheckResult:
 
     @property
     def proved_tests(self) -> list[TestResult]:
-        """The tests proved before any model runs: `dbt build` may skip them."""
+        """The tests proved before any model runs. Not all of them may be
+        skipped: an incremental model's incremental runs can still break its
+        proved tests. `skippable` and `write_selectors` hold the ones
+        `dbt build` may skip (#4270)."""
         return [t for m in self.models for t in m.tests if t.status == "proved"]
 
     @property
@@ -292,14 +295,44 @@ class CheckResult:
         lines.append(self.summary())
         return "\n".join(lines)
 
-    def to_dict(self, exit_code: int = 0) -> dict[str, Any]:
+    def _exit(self, fail_on: str = "contract") -> int:
+        """The exit `sverify-dbt check --fail-on fail_on` returns: 1 where
+        something is not proved, else 3 where a model is refused and
+        `fail_on="refused"` asks, else 0. A refused model's tests are not
+        checked, and its reason is the refusal; but a refused model with an
+        enforced contract fails the contract gate, since its contract is
+        unchecked (#1995)."""
+        if fail_on == "never":
+            return 0
+        failed = bool(self.contract_errors or self.unproved_constraints or self.refused_contracts)
+        if fail_on in ("unproved", "refused"):
+            failed = (
+                failed
+                or any(
+                    m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
+                    for m in self.models
+                )
+                or bool(self.project_tests)
+            )  # never checked (#3723)
+        if failed:
+            return ExitCode.NOT_PROVED.value
+        if fail_on == "refused" and any(m.refused for m in self.models):
+            return ExitCode.UNSUPPORTED.value
+        return 0
+
+    def to_dict(self, exit_code: int | None = None) -> dict[str, Any]:
         """The result as JSON-ready data: the envelope of `sverify check
         --format json` (`cli.schema.json`), with each model as an item and
         the dbt project's own keys beside it. `exit_code` is the exit the
-        CLI returns."""
+        CLI returns: by default the one `sverify-dbt check` returns, which
+        fails on a contract that does not match, a constraint not proved and
+        an enforced contract left unchecked (#4270)."""
         from importlib.metadata import version
 
         from sverify_dbt import formats
+
+        if exit_code is None:
+            exit_code = self._exit()
 
         items = []
         for m in self.models:
@@ -367,17 +400,22 @@ class CheckResult:
 
     def _selected_fqns(self) -> list[str]:
         """The skippable tests' full fqns, `package.dir.name`, as the
-        selector names them (#3722). dbt's `fqn` method matches a bare name
-        in any package and a value as a prefix, so each is qualified and the
-        selector keeps it among tests; a test whose fqn another test's
-        extends, or that holds a glob character, is left to dbt."""
-        fqns = {uid: ".".join(t.fqn or [t.name]) for uid, t in self._tests.items()}
+        selector names them (#3722). dbt's `fqn` method matches a value as a
+        prefix of a test's fqn, with or without its package, so each is
+        qualified and the selector keeps it among tests. A fqn is left to
+        dbt when it holds a glob character or when any test it would match,
+        its own twin included, is not skippable (#4519)."""
+        fqns = {uid: (t.fqn or [t.name]) for uid, t in self._tests.items()}
+        skippable = {t.test for t in self.skippable}
         out = set()
-        for t in self.skippable:
-            fqn = fqns.get(t.test or "")
-            if fqn is None or any(c in fqn for c in "*?[]"):
+        for uid in skippable:
+            parts = fqns.get(uid or "")
+            if parts is None:
                 continue
-            if not any(f.startswith(fqn + ".") for f in fqns.values()):
+            fqn = ".".join(parts)
+            if any(c in fqn for c in "*?[]"):
+                continue
+            if all(u in skippable for u, other in fqns.items() if _fqn_selects(fqn, other)):
                 out.add(fqn)
         return sorted(out)
 
@@ -407,6 +445,18 @@ class CheckResult:
         data["selectors"] = selectors
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         return path
+
+
+def _fqn_selects(value: str, fqn: list[str]) -> bool:
+    """Whether dbt's `fqn` method with `value` (no glob) selects a node with
+    `fqn`: `value` is a prefix of the dotted fqn, with or without the
+    package."""
+    want = value.split(".")
+    for parts in (fqn, fqn[1:]):
+        flat = [seg for part in parts for seg in part.split(".")]
+        if flat[: len(want)] == want:
+            return True
+    return False
 
 
 def _model_lines(m: ModelResult) -> list[str]:

@@ -828,6 +828,66 @@ def test_contracts_re_exports_no_public_name():
             exec(f"from sverify.contracts import {name}")
 
 
+def test_a_defaulted_input_has_its_preconditions_checked() -> None:
+    """#4475 X5: an input the function takes by default is checked like a
+    given one."""
+    pa = pytest.importorskip("pyarrow")
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 1, 2]}))
+    table = con.table("t")
+
+    @sv.transform(requires={"x": [sv.unique("id")]}, ensures=[sv.unique("id")])
+    def keyed(x=table):
+        return x.select("id")
+
+    for call in (keyed, lambda: keyed(table)):
+        with pytest.raises(PreconditionError, match=r"1 row\(s\) of x violate unique\(id\)"):
+            call()
+
+
+def test_a_table_replaced_with_another_schema_is_taken_again() -> None:
+    """#4475 X22: a proof from the old table's NOT NULL would not hold of
+    the new table's rows."""
+    pa = pytest.importorskip("pyarrow")
+    con = sv.connect()
+    strict = pa.schema([pa.field("id", pa.int64(), nullable=False)])
+    con.put("t", pa.table({"id": [1, 2]}, schema=strict))
+    old = con.table("t")
+    con.put("t", pa.table({"id": pa.array([1, None], pa.int64())}))
+    keep = sv.transform(ensures=[_.id.notnull()])(lambda x: x.select("id"))
+    with pytest.raises(ValueError, match=r"table 't' was replaced .* con.table\('t'\)"):
+        keep(old)
+    with pytest.raises(VerificationError):
+        keep(con.table("t"))
+
+
+def test_a_replaced_table_loses_its_metadata_facts() -> None:
+    """#4475 X6: the facts a table format's metadata gave about a table
+    don't discharge its replacement's preconditions."""
+    pa = pytest.importorskip("pyarrow")
+    from sverify import contracts
+    from sverify.io import Fact
+
+    con = sv.connect()
+    con.put("t", pa.table({"x": pa.array([5], pa.int64())}))
+    contracts.register_facts(con, "t", [Fact("x IS NOT NULL", "Delta constraint")])
+    assert contracts.table_facts(con.table("t"))
+    con.put("t", pa.table({"x": pa.array([None], pa.int64())}))
+    assert contracts.table_facts(con.table("t")) is None
+    need = sv.transform(requires={"x": [_.x.notnull()]})(lambda x: x)
+    with pytest.raises(PreconditionError):
+        need(con.table("t"))
+
+
+def test_a_postcondition_states_the_nullability_of_the_facts_it_reports() -> None:
+    """#4475 X41: with the inferred NOT NULL withdrawn, `nullable` follows
+    the facts the report keeps."""
+    t = ibis.table({"x": "int64"}, name="t")
+    r = sv.verify(t.select("x"), ensures=[_.x * 0 == 0], on_inferred="error")
+    assert r.facts["x"].nullable
+    assert r.ensures[0].nullable == ("x",)
+
+
 def test_a_variadic_parameter_checks_its_tables_preconditions() -> None:
     """#4502 Z5: each table of a `*args` takes the parameter's `requires`."""
     pa = pytest.importorskip("pyarrow")

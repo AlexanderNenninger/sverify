@@ -283,17 +283,28 @@ class Runtime[S](ABC):
 
     The class says what the engine runs, each None where it does not:
 
-    - `run(con, plan_json, session, *, keep, finite, tie_free)` runs a plan in
-      Lean's written form over a `Connection`'s tables, with `session` the
-      object `session` recognised (None: the engine's own);
-      `sverify.engines.run` runs plans with it.
-    - `run_tables(plan_json, tables, *, guard_free=False, finite=True)` runs
-      one over Arrow tables by name. `guard_free=True` leaves out the per-row
-      checks a `guard_free` contract report discharged, keeping the assumed
-      issues' checks (`Profile.guard_free_theorem`). `finite` is a `Finite`:
-      True checks every overflow to ±∞, False none, and "aggregates" only a
-      `SUM`'s or `AVG`'s. For `sverify.partition.run_sharded` and guard-free
-      runs.
+    - `run(con, plan_json, session, *, keep, finite, tie_free, **extra)` runs
+      a plan in Lean's written form over a `Connection`'s tables, with
+      `session` the object `session` recognised (None: the engine's own);
+      `sverify.engines.run` runs plans with it. Beside the three keywords it
+      always takes, the core passes these, each only where it applies, so a
+      runner declares the ones its engine meets (#4279):
+      - `rows`, `"sequence"` or `"multiset"`: to a runner whose rows are
+        Lean's order (`Dialect.rows` is `"sequence"`, and every runtime
+        without a dialect), where the caller says whether the result needs
+        the ordinal (`Report.run`, an incremental view);
+      - `unchecked`, the plan's marks (`Rel.marks`): on a checked run, to an
+        engine whose checker names a `"marks_theorem"` (ruling 223);
+      - `issue_free` and `credentials`: where the class attributes of those
+        names say.
+    - `run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)`
+      runs one over Arrow tables by name. `guard_free=True` leaves out the
+      per-row checks a `guard_free` contract report discharged, keeping the
+      assumed issues' checks (`Profile.guard_free_theorem`). `finite` is a
+      `Finite`: True checks every overflow to ±∞, False none, and
+      "aggregates" only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a
+      guard-free run where the caller gives it. For
+      `sverify.partition.run_sharded` and guard-free runs.
     - `fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
       parsed) the engine runs outside its chosen executor over these tables
       (Polars's in-memory nodes of a streaming plan). Each table comes as
@@ -389,8 +400,14 @@ class Runtime[S](ABC):
         """The Ibis backend a connection's own Ibis queries and the pipelines'
         state tables run on, holding the connection's tables
         (`sverify.engine.Connection`), as an object with the backend's `name`,
-        the `backend`, made on first need, and `put(name, table)` and
-        `drop(name)` for the tables. A connection's tables belong to no engine,
+        the `backend`, made on first need, and `put(name, table, calendar)`
+        and `drop(name)` for the tables. `calendar` holds, for each date or
+        timestamp column of a table the engine reads where it is whose files
+        don't show its values in range, the column and what its values are
+        called (`"dates"`, `"timestamps"`). `put` checks that every value of
+        those columns lies within 0001-01-01 to 9999-12-31 (D32) and raises
+        where one does not; it is empty for an Arrow table, whose rows sverify
+        checked (#4279). A connection's tables belong to no engine,
         so a connection asks the default engine's runtime (ruling 403,
         amendment F). Default: None, and an Ibis query over a connection's
         tables is refused."""
@@ -426,12 +443,16 @@ class Runtime[S](ABC):
         return False
 
     @abstractmethod
-    def merge(self, plan: str, schema: pa.Schema, a: S, b: S, *, keep: bool) -> S | pa.Table:
+    def merge(
+        self, plan: str, schema: pa.Schema, a: S | pa.Table, b: S | pa.Table, *, keep: bool
+    ) -> S | pa.Table:
         """The weighted tables `a` and `b` added up by the merge `plan`
         (`sverify._state.Merger`: its tables are `MERGE_A` and `MERGE_B`), run
         on the store's engine: the result as the store's state with `keep`,
-        else an Arrow table. Raises `Unsupported` where the engine refuses
-        the plan."""
+        else an Arrow table. Either operand may be an Arrow table instead of
+        the store's state: a run's result before it is kept, or the empty
+        table a first consolidation merges with (#4279). Raises `Unsupported`
+        where the engine refuses the plan."""
 
     def kept(self, table: pa.Table) -> S:
         """A weighted Arrow table as the store's state: the table itself, for

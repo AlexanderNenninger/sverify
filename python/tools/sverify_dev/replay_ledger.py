@@ -220,12 +220,25 @@ class Recorder(dict[str, Any]):
 
 def worst(replays: Sequence[Mapping[str, Any]], nothing: str) -> dict[str, Any]:
     """A test's outcome: its worst case's, or `skipped` with the first reason
-    of its skipped cases (`nothing` when it has none)."""
+    of its skipped cases (`nothing` when it has none). A case the harness
+    itself failed on (a skip whose reason starts `harness:`) holds an
+    otherwise agreeing test back, as the case went unchecked; between equal
+    cases, one a triage has not explained is worse than one it has."""
     decided = [r for r in replays if r["outcome"] != "skipped"]
+    broken = next(
+        (
+            r
+            for r in replays
+            if r["outcome"] == "skipped" and r.get("reason", "").startswith("harness:")
+        ),
+        None,
+    )
+    if broken is not None and all(r["outcome"] == "agree" for r in decided):
+        return dict(broken)
     if not decided:
         reasons = sorted({r.get("reason", "") for r in replays})
         return {"outcome": "skipped", "reason": reasons[0] if reasons else nothing}
-    return dict(min(decided, key=lambda r: RANK[r["outcome"]]))
+    return dict(min(decided, key=lambda r: (RANK[r["outcome"]], "triaged" in r)))
 
 
 def by_module(

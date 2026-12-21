@@ -544,7 +544,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
-            done.epoch >= contract.epoch or _same_contents(view, done, contract)
+            _at_or_after(done, contract) or _same_contents(view, done, contract)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
@@ -684,7 +684,8 @@ class _TableSink[T](Sink, ABC):
             raise ValueError(f"compact_every must be at least 1, got {compact_every}")
         self.compact_every = compact_every
         self._writes = 0
-        """Writes of this process since the last compaction."""
+        """Writes since the last compaction, read back from the record
+        (`Contract.writes`) so that the count outlives the process (#4323)."""
         self._read: int | None | object = _UNREAD
         """The epoch of this sink's `app_id` that `committed` read last: a
         write commits only on top of it (#517, #534)."""
@@ -771,6 +772,7 @@ class _TableSink[T](Sink, ABC):
         table = self._open()
         done, contract, kept = (None, None, True) if table is None else self._head_of(table)
         self._read, self._read_kept, self._read_table = done, kept, table
+        self._writes = (contract.writes or 0) if contract is not None else 0
         if done is None or contract is None:
             return None
         return replace(contract, epoch=done)
@@ -818,7 +820,15 @@ class _TableSink[T](Sink, ABC):
         if now != then:
             raise self._conflict(contract, f"the table now has epoch {now}")
 
+    def _counted(self) -> int | None:
+        """This write's place since the last compaction (`Contract.writes`):
+        the first after a compaction is 1, and the `compact_every`th compacts."""
+        if self.compact_every is None:
+            return None
+        return 1 if self._writes >= self.compact_every else self._writes + 1
+
     def _write(self, change: SinkChange) -> SinkWrite:
+        change.contract = replace(change.contract, writes=self._counted())
         contract, read = change.contract, self._read
         table, self._read_table = self._read_table, None
         if table is None:
@@ -851,9 +861,8 @@ class _TableSink[T](Sink, ABC):
         out = super()._commit()
         if out.mode == "skipped" or self.compact_every is None:
             return out
-        self._writes += 1
+        self._writes = self._counted() or 0
         if self._writes >= self.compact_every:
-            self._writes = 0
             try:
                 self._maintain()
             except Exception as e:  # noqa: BLE001 - the write is committed
@@ -894,6 +903,16 @@ def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     return {
         t: s for t, s in view.pipeline.sources.items() if isinstance(s, Source) and not s._durable()
     }
+
+
+def _at_or_after(done: Contract, contract: Contract) -> bool:
+    """Whether the record `done` is the state `contract` describes or a later
+    one: every source at the version this state read or later. The epoch, a
+    sum of versions, doesn't tell two states of several sources apart
+    (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
+    return done.sources.keys() == contract.sources.keys() and all(
+        done.sources[t] >= n for t, n in contract.sources.items()
+    )
 
 
 def _same_contents(view: IncrementalView, done: Contract, contract: Contract) -> bool:

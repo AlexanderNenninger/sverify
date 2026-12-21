@@ -517,7 +517,6 @@ _CLAUSES = {
     "qualify": ("QUALIFY", "filter the window's column in a subquery (#319)"),
     "laterals": ("LATERAL", "write it as a join (#813)"),
     "pivots": ("PIVOT", "write one aggregate per value, SUM(CASE WHEN k = v THEN x END)"),
-    "sample": ("SAMPLE", "sample the input before sverify reads it"),
 }
 
 _ONLY_SELECT = "{} is not supported; only SELECT queries are: write it as a SELECT"
