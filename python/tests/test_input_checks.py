@@ -119,11 +119,11 @@ def test_a_reordered_table_on_a_plain_ibis_backend_is_checked_by_name():
 
 
 @needs_repo
-def test_only_the_store_and_a_links_check_reach_discharge_without_the_checked_request():
-    """Ruling 482, amendment I (K3): until slice 6b, the store's source checks
-    call `discharge` without the checked request, as main did; and a link's
-    check, a named premise until slice 7 (amendment G, H8). Every other call
-    passes the request, so its row preconditions run as the checker read them."""
+def test_only_a_links_check_reaches_discharge_without_the_checked_request():
+    """Ruling 482, amendments I and P: the store's checks pass the checked
+    request too since slice 6b; a link's check is the one call without it, a
+    named premise until slice 7 (amendment G, H8). Every other call passes
+    the request, so its row preconditions run as the checker read them."""
     import ast
 
     src = ROOT / "python" / "src" / "sverify"
@@ -138,14 +138,13 @@ def test_only_the_store_and_a_links_check_reach_discharge_without_the_checked_re
                     continue
                 f = call.func
                 name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
-                given = len(call.args) + len(call.keywords)
-                if (name == "discharge" and given < 8) or (name == "_check_on_data" and given < 6):
+                at = {"discharge": 8, "_check_on_data": 6}.get(name or "")
+                given = len(call.args) >= (at or 0) or any(
+                    k.arg == "contract" for k in call.keywords
+                )
+                if at is not None and not given:
                     without.add((path.name, fn.name))
-    assert without == {
-        ("incremental.py", "_check_requires"),  # 6b: registration
-        ("incremental.py", "_check_batch"),  # 6b: a batch's `t$inserts`
-        ("contracts.py", "_link"),  # slice 7: a link's check
-    }
+    assert without == {("contracts.py", "_link")}
 
 
 THREE = [_.x >= 0, _.x < 100, _.x != 7]
