@@ -340,8 +340,7 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
     )
     _a, _b = _t, _t.view()
     _pair = {
-        "ids": (_a.txn_id != _b.txn_id)
-        & ((_b.ts > _a.ts) | (_a.txn_id < _b.txn_id)),
+        "ids": (_a.txn_id != _b.txn_id) & ((_b.ts > _a.ts) | (_a.txn_id < _b.txn_id)),
         "none": ibis.literal(True),
     }[order.value]
     _expr = _a.join(
