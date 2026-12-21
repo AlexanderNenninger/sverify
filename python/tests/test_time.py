@@ -272,6 +272,27 @@ def test_a_scan_outside_the_range_fails_the_read(tmp_path):
     assert "bad" not in con._tables
 
 
+def test_a_refused_replacement_keeps_the_table_it_would_replace(tmp_path):
+    """`put` refuses a table out of the calendar whether it reads the rows
+    (Arrow) or the engine does (a `Scan`), and the table already under that
+    name stays as it was (#4502, Z36)."""
+    import pyarrow.parquet as pq
+
+    from sverify._scan import Scan
+
+    bad = tmp_path / "bad.parquet"
+    pq.write_table(pa.table({"d": pa.array([DAY_MAX + 1], pa.int32()).cast(pa.date32())}), bad)
+    con = connect()
+    kept = pa.table({"d": pa.array([0], pa.int32()).cast(pa.date32())})
+    con.put("t", kept)
+    with pytest.raises(UnsupportedError, match="outside 0001–9999"):
+        con.put("t", pa.table({"d": pa.array([DAY_MAX + 1], pa.int32()).cast(pa.date32())}))
+    assert con.rows("t") == [(date(1970, 1, 1),)]
+    with pytest.raises(UnsupportedError, match="outside 0001–9999"):
+        con.put("t", Scan(files=(str(bad),), schema=kept.schema))
+    assert con.rows("t") == [(date(1970, 1, 1),)]
+
+
 def test_calendar_truncation_of_a_computed_timestamp_outside_the_range_fails():
     """`Issue.overflow`: a computed timestamp past 9999-12-31 raises when it
     is truncated (D32); a column read is in range by its type."""

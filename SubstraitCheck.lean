@@ -188,6 +188,18 @@ def firstError (p : Profile) (rows : Relation) (es : List Expr) : Option String 
     | .error k => some (toString (repr k))
     | .ok _ => none
 
+/-- The first error a measure raises on the rows `rows`: in its filter, or in
+its argument on the rows it keeps. -/
+def measureError (p : Profile) (m : Measure) (rows : Relation) : Option String :=
+  firstError p rows m.filter.toList <|> firstError p (m.kept rows) [m.arg]
+
+/-- The domain error of a double aggregate that IEEE makes NaN from the numbers
+of one group `grp` (`AggFn.makesNan`; D37, #4441 W26). A window's frame is not
+checked: `Rel.HasIssue` has no clause for a window's aggregates yet (#4441
+W11). -/
+def nanError (m : Measure) (grp : Relation) : Option String :=
+  if m.fn.makesNan (m.inputs grp) then some (toString (repr Issue.domain)) else none
+
 /-- The first error the reference profile `p` raises in the arguments and filters
 of a window's aggregates, each on the frame of each row (`WinFn.valueIn`), the
 rows in sort order. A row's partition comes from `idx` and its place in it from
@@ -204,7 +216,7 @@ def windowRaisedIn (p : Profile) (part : List Nat) (fns : List WinFn)
     (fns.findSome? fun
       | .agg m sort fr =>
         let frame := fr.rows sort pb x pa
-        firstError p frame m.filter.toList <|> firstError p (m.kept frame) [m.arg]
+        measureError p m frame
       | _ => none) <|> windowRaisedIn p part fns idx (seen.insert k (i + 1)) after
 
 /-- `windowRaisedIn` over `rows`, sorted. -/
@@ -254,7 +266,7 @@ def relRaised (cat : Catalog) (p : Profile) : Rel → Option String
   | .aggregate r gs ms =>
     let rows := r.evalFast cat
     relRaised cat p r <|> firstError p rows gs <|> ms.findSome? fun m =>
-      firstError p rows m.filter.toList <|> firstError p (m.kept rows) [m.arg]
+      measureError p m rows <|> (aggGroups gs rows).findSome? (nanError m ·)
 
 /-- `--raises`: the first error the reference raises anywhere in the plan
 (`relRaised`), printed as its name; nothing where it raises none. -/
@@ -271,7 +283,7 @@ that is `±∞` (`Measure.makesInf`). With `may`, an aggregate of doubles
 counts where some order of its finite values overflows instead
 (`Measure.finiteMayOverflow`, ruling 417): where an engine may raise
 `infinite` though the reference has a value. A window's aggregates are not
-evaluated: none where the plan has one. The test oracle of the assumed check
+evaluated, though the plan below a window is (#4441 W28). The test oracle of the assumed check
 (#2018). -/
 def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (Issue × Expr)
   | _, .read _ | _, .values _ _ => none
@@ -280,7 +292,7 @@ def relAssumed (cat : Catalog) (may : Bool := false) : Bool → Rel → Option (
     relAssumed cat may u r <|> exprAssumed ((if u then r.loose else r).evalFast cat) es
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     relAssumed cat may u r
-  | _, .window _ _ _ _ => none
+  | u, .window r _ _ _ => relAssumed cat may u r
   | u, .cross a b | u, .unionAll a b => relAssumed cat may u a <|> relAssumed cat may u b
   | _, .join a b _ on | _, .semi a b _ on =>
     relAssumed cat may true a <|> relAssumed cat may true b <|>

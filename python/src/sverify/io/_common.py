@@ -13,7 +13,7 @@ import math
 import re
 import urllib.parse
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Self
@@ -902,7 +902,7 @@ def last_record[C, R](
     return LastRecord(None, walked, kept)
 
 
-def other_tables(committed: Contract, contract: Contract) -> list[str]:
+def other_tables(committed: Contract, contract: Contract, local: Collection[str] = ()) -> list[str]:
     """The sources of `contract` that are not the tables `committed` was
     computed from: their table id changed, or, where the ids do not tell
     (one side records none), their version went down (a table's versions
@@ -910,16 +910,17 @@ def other_tables(committed: Contract, contract: Contract) -> list[str]:
     Then the sink's rows are not a state of these inputs, whatever the
     epochs say. With the same id on both sides, a lower version is
     the same table: this refresh is behind the record, and the sink holds a
-    later state, which is not written over. A source that cannot restore
-    numbers its reads per process, so a lower version says nothing there: the
-    digest of the contents does, and the same digest is the same rows."""
+    later state, which is not written over. A source in `local` cannot
+    restore and numbers its reads per process, so a lower version says
+    nothing there: the writer numbers it above the record instead
+    (`Sink._commit`), and never writes an epoch below it (#4322)."""
     out = []
     for t, n in contract.sources.items():
         was, now = committed.table_ids.get(t), contract.table_ids.get(t)
         if was is not None and now is not None:
             if was != now:
                 out.append(t)
-        elif n < committed.sources.get(t, n):
+        elif t not in local and n < committed.sources.get(t, n):
             digest = contract.digests.get(t)
             if digest is None or digest != committed.digests.get(t):
                 out.append(t)
