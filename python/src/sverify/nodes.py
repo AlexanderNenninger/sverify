@@ -46,7 +46,7 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
+from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
     import pandas
     import polars
 
-    from sverify.contracts import ContractedTransform
+    from sverify.contracts import ContractedTransform, Provenance
     from sverify.io._common import SinkWrite
     from sverify.io._sink import Sink
     from sverify.report import Report
@@ -406,7 +406,9 @@ class Node:
         or `unverified=True` (`Report.run`), or its transform says
         `on_unproved="warn"`; its proof is taken to `engine`
         by a route (`sverify.routes.choose`), or the refresh is
-        refused. `StageRefresh.route` records it.
+        refused. `StageRefresh.route` records it. A node fused into a later
+        stage, one that is not written, is held to the same rule: storing it
+        or not changes no refusal.
 
         Each node is refreshed once per call, upstream first, against each
         source's latest version when the call starts, and every stored node
@@ -1699,11 +1701,74 @@ def _proof(node: Node) -> Report | None:
     return None if prov is None else prov.report
 
 
-def _warns(node: Node) -> bool:
-    """Whether the transform that made the node's result says
-    `on_unproved="warn"`: its refreshes run it unverified (#690)."""
-    prov = _lookup(node._query()._expr.op())
-    return prov is not None and getattr(prov.transform, "on_unproved", None) == "warn"
+def _chain(node: Node) -> list[Provenance]:
+    """The provenances whose reports a refresh of `node` checks: its own,
+    then those of the contracted nodes fused into its stage, transitively
+    (`Provenance.upstream`; ruling 492 A1). A stored node it reads is a stage
+    of its own, with its own chain."""
+    first = _lookup(node._query()._expr.op())
+    out: list[Provenance] = []
+    todo = [] if first is None else [first]
+    while todo:
+        prov = todo.pop(0)
+        if any(prov is p for p in out):
+            continue
+        out.append(prov)
+        todo += prov.upstream
+    return out
+
+
+def _route(
+    prov: Provenance,
+    name: str,
+    engine: Any,
+    route: RouteKind | Literal["auto"],
+    needed: Lenses | None,
+    unverified: bool,
+) -> Route:
+    """The route of one report of a stage to `engine`: refused unless proved,
+    or with `unverified`, or `on_unproved="warn"` on its transform (#690);
+    then the engine's version range (D70) and a route that takes the proof
+    to the engine. `name` names it in the refusal and the warning."""
+    from sverify import routes
+    from sverify.report import UnverifiedRunError
+
+    report = prov.report
+    e = routes.engine_name(engine)
+    warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
+    if (unverified or warns) and not routes.verified(report):
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ")
+        chosen = routes.unverified(report, engine)
+        why = " (on_unproved='warn')" if warns else ""
+        warnings.warn(
+            f"refreshing {name} on {e} unverified{why}: {chosen.why}",
+            routes.UnverifiedRunWarning,
+            stacklevel=6,
+        )
+        return chosen
+    try:
+        chosen = routes.choose(report, engine, route, reproducible=needed)
+    except routes.EngineVersionError as err:
+        if not unverified:
+            raise
+        # A proved plan on a version outside the range (D70), as `Report.run`.
+        chosen = routes.unverified(report, engine, str(err))
+        warnings.warn(
+            f"refreshing {name} on {e} unverified: {chosen.why}",
+            routes.UnverifiedRunWarning,
+            stacklevel=6,
+        )
+        return chosen
+    if chosen.refused:
+        refused = replace(chosen, why=f"{name}: {chosen.why}")
+        if not routes.verified(report):
+            reason = refused.why.replace(
+                "run(..., unverified=True) runs it anyway",
+                "refresh(unverified=True), or on_unproved='warn' on the transform, runs it anyway",
+            )
+            raise UnverifiedRunError(report, replace(refused, why=reason))
+        raise routes.RouteError(refused)
+    return chosen
 
 
 @_stages.staged("plan")
@@ -1716,65 +1781,55 @@ def _routes(
 ) -> dict[int, Route]:
     """Each node's route to `engine` (by `id`), checked before anything runs.
 
-    A node whose contract is not proved, or whose engine's version is outside
-    its profile's range (D70), is refused, or, with `unverified`, runs by the
-    route `"unverified"` with a warning. What a rerun must
-    reproduce (D20): a stored node's sink commits each epoch once,
-    so it needs the sink's `reproducible` (rows as a multiset, doubles
+    Every report of a node's stage is checked: its own, and those of the
+    contracted nodes fused into it (`_chain`, ruling 492), so storing a node
+    or not changes no refusal. A report that is not proved, or whose
+    engine's version is outside its profile's range (D70), is refused, or,
+    with `unverified`, runs by the route `"unverified"` with a warning. What
+    a rerun must reproduce (D20): a stored node's sink commits each epoch
+    once, so it needs the sink's `reproducible` (rows as a multiset, doubles
     within the plan's bound, by default), or `reproducible` where the
-    refresh states one; another node needs `reproducible`, or nothing. The
-    engine's run-to-run variation must refine it, on every route."""
-    from sverify import routes
-    from sverify.report import UnverifiedRunError
+    refresh states one; another node needs `reproducible`, or nothing. A
+    fused report needs what its stage needs, as its values reach the same
+    sink. The engine's run-to-run variation must refine it, on every route.
 
+    The stage's route is its own report's; where a fused report runs
+    unverified, the stage runs by `"unverified"` with that report's reason,
+    and the other fused routes are among its `warnings`."""
     out: dict[int, Route] = {}
-    e = routes.engine_name(engine)
-    for n in order:
-        report = _proof(n)
-        if report is None:
-            continue
-        name = _display(n)
-        needed = reproducible
-        if needed is None and isinstance(n, _Stored):
-            needed = getattr(n.sink, "reproducible", PLAN_BOUND)
-        warns = not unverified and _warns(n)
-        if (unverified or warns) and not routes.verified(report):
-            routes.refuse_unreproducible(report, e, needed, f"{name}: ")
-            chosen = routes.unverified(report, engine)
-            why = " (on_unproved='warn')" if warns else ""
-            warnings.warn(
-                f"refreshing {name} on {e} unverified{why}: {chosen.why}",
-                routes.UnverifiedRunWarning,
-                stacklevel=4,
-            )
-            out[id(n)] = chosen
-            continue
-        try:
-            chosen = routes.choose(report, engine, route, reproducible=needed)
-        except routes.EngineVersionError as err:
-            if not unverified:
-                raise
-            # A proved plan on a version outside the range (D70), as `Report.run`.
-            chosen = routes.unverified(report, engine, str(err))
-            warnings.warn(
-                f"refreshing {name} on {e} unverified: {chosen.why}",
-                routes.UnverifiedRunWarning,
-                stacklevel=4,
-            )
-            out[id(n)] = chosen
-            continue
-        if chosen.refused:
-            refused = replace(chosen, why=f"{name}: {chosen.why}")
-            if not routes.verified(report):
-                reason = refused.why.replace(
-                    "run(..., unverified=True) runs it anyway",
-                    "refresh(unverified=True), or on_unproved='warn' on the transform, "
-                    "runs it anyway",
-                )
-                raise UnverifiedRunError(report, replace(refused, why=reason))
-            raise routes.RouteError(refused)
-        out[id(n)] = chosen
+    with _engine_settings.read_once():
+        for n in order:
+            if (chosen := _stage_route(n, engine, route, reproducible, unverified)) is not None:
+                out[id(n)] = chosen
     return out
+
+
+def _stage_route(
+    n: Node,
+    engine: Any,
+    route: RouteKind | Literal["auto"],
+    reproducible: Lenses | None,
+    unverified: bool,
+) -> Route | None:
+    """The route of `n`'s stage (`_routes`): its own report's, with its
+    fused reports'; None for a stage with no contract."""
+    chain = _chain(n)
+    if not chain:
+        return None
+    needed = reproducible
+    if needed is None and isinstance(n, _Stored):
+        needed = getattr(n.sink, "reproducible", PLAN_BOUND)
+    stage = _display(n)
+    own = _route(chain[0], stage, engine, route, needed, unverified)
+    notes: list[str] = []
+    for prov in chain[1:]:
+        name = f"{prov.transform.name} (fused into {stage})"
+        r = _route(prov, name, engine, route, needed, unverified)
+        if r.taken == "unverified" and own.taken != "unverified":
+            own = replace(r, why=f"{name}: {r.why}")
+        else:
+            notes.append(f"fused {prov.transform.name}: route on {r.engine}: {r}")
+    return replace(own, warnings=(*own.warnings, *notes)) if notes else own
 
 
 def _made_by(n: Node) -> str | None:

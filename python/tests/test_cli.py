@@ -502,6 +502,32 @@ def test_refresh_refuses_an_unproved_node(tmp_path, capsys):
     assert doc["error"]["code"] == "not_proved"
 
 
+def test_refresh_and_check_agree_on_an_unproved_fused_node(tmp_path, capsys):
+    """#4878 (ruling 492 A8): `paid` is fused into `later`, not written; the
+    refresh is refused as not proved, as `check` reports `paid`."""
+    sink = tmp_path / "lake" / "later"
+    body = (
+        NOT_PROVED
+        + f"""
+@sv.transform()
+def later(paid):
+    return paid.select(paid.id, paid.amount)
+
+
+stored = p.pipe(later).write(DeltaSink({str(sink)!r}))
+"""
+    )
+    path = write(tmp_path, body)
+    code, doc = run_json(capsys, "check", str(path))
+    assert code == 1 and any(i["status"] == "not_proved" for i in doc["items"])
+    code, doc = run_json(capsys, "refresh", f"{path}:stored")
+    assert code == 1
+    assert doc["error"]["type"] == "UnverifiedRunError"
+    assert doc["error"]["code"] == "not_proved"
+    assert "paid (fused into later" in doc["error"]["message"]
+    assert not sink.exists()
+
+
 MEMORY = """
 import pyarrow as pa
 import sverify as sv

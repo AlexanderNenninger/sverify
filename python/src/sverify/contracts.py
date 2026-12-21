@@ -3431,11 +3431,12 @@ class ViewContract:
     for the view, the view's state is the observation: a bag."""
 
 
-def view_contract(expr: ir.Table) -> ViewContract:
+def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
     """Collect the base-table preconditions of every contracted
     transformation inside `expr`. Refuses preconditions on derived inputs that
-    were checked on data instead of proved: a view could not keep them true
-    from base-table changes."""
+    were checked on data instead of proved, as not proved
+    (`UnverifiedRunError` on `engine`, ruling 492 A9): a view could not keep
+    them true from base-table changes, so `unverified=True` does not lift it."""
     prov = _lookup(expr.op())
     if prov is not None:
         requires, unproved, policies = prov.external, prov.unproved_links, prov.policies
@@ -3443,11 +3444,19 @@ def view_contract(expr: ir.Table) -> ViewContract:
         inner = _abstract(expr)
         requires, unproved, policies = inner.external, inner.unproved_links, inner.policies
     if unproved:
-        raise ValueError(
+        from sverify.report import UnverifiedRunError
+        from sverify.routes import Route
+
+        why = (
             "cannot maintain incrementally: conditions on derived inputs were "
             f"not proved ({'; '.join(unproved)}); state them in the `ensures` of the "
             "transformation that produces those inputs, so they are proved"
         )
+        # The links are inside some contracted transform's provenance.
+        found = [p for op in expr.op().find(lambda n: _lookup(n) is not None) if (p := _lookup(op))]
+        report = (prov or found[0]).report
+        route = Route(engine, None, report.semantics, why, report.deterministic, cls="refused")
+        raise UnverifiedRunError(report, route)
     if per_key := [
         _label(c)
         for cs in requires.values()

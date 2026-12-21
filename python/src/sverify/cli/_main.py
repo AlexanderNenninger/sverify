@@ -658,7 +658,7 @@ def _memory_note(engine: str | None) -> str | None:
 
 def cmd_refresh(args: argparse.Namespace) -> int:
     from sverify._hooks import planned
-    from sverify.errors import RouteError
+    from sverify.errors import RouteError, VerificationError
     from sverify.nodes import _refreshed
 
     if args.format not in ("text", "json"):
@@ -694,8 +694,11 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             raise
         code, kind = _classify(e)
         if isinstance(e, RouteError):
-            # Not proved, or proved with no route to the engine (refused).
-            unproved = any(c.status == "not_proved" for c in d.select(target))
+            # Not proved (here or in a node fused into it, ruling 492 A8), or
+            # proved with no route to the engine (refused).
+            unproved = isinstance(e, VerificationError) or any(
+                c.status == "not_proved" for c in d.select(target)
+            )
             code, kind = (
                 (ExitCode.NOT_PROVED, "not_proved") if unproved else (ExitCode.REFUSED, "refused")
             )

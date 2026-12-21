@@ -75,6 +75,16 @@ becomes
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
 
+A refresh checks the contract of every node it computes, including a node that is not
+written and runs inside a later node's plan. A pipeline such as
+`orders.pipe(paid).pipe(later).write(sink)`, where `paid`'s contract is not proved, used
+to refresh without a refusal. It now raises `UnverifiedRunError`, as it did when `paid`
+was written, and `sverify refresh` exits `not_proved`. To run it anyway, as before, pass
+`refresh(unverified=True)` or mark the transform `@sv.transform(..., on_unproved="warn")`.
+A precondition on a node's result that does not follow from what that node proves raises
+`UnverifiedRunError` at the refresh, not `ValueError`: catch `VerificationError`
+([#4878](https://github.com/AlexanderNenninger/sverify/issues/4878)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
