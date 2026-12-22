@@ -1270,14 +1270,51 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
         | _ => false
     | _ => !jumps cols x || argsExact || exact x
 
+/-- The issues of the functions of `e` with a domain (`DoubleUse.partialIn`) whose argument the
+engine only computes near the reference's, with the argument any value the engine may give it
+(`Expr.engineAbs` over `eenv`, `engineEnv`'s columns). The domains are the contract checker's
+own (`UnFn.mayIssue`, `BinFn.mayIssue`). `exact` says which arguments are the reference's. A
+`CASE` refines both branches, since a condition the engine may decide otherwise is refused
+already (`jumpsExact`).
+
+`engineAbs` describes a number, and a NaN is above every number in the model's order (ruling
+521, M2). So inside such an argument (`inArg`) an operation that may overflow or give a NaN on
+the engine counts too: `sqrt` of a product accepts no product the engine may not finish. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv : List AVal) (inArg : Bool) :
+    Expr → List (Issue × Expr)
+  | .lit _ | .field _ => []
+  | .un f a =>
+    let aa := a.engineAbs recip eenv
+    let own := !exact a && UnFn.onDouble f == .partialIn
+    engineIssues recip exact eenv (inArg || own) a ++
+      if own then (f.mayIssue aa (f.abs aa) ++ f.mayInf aa).map (·, .un f a) else []
+  | .bin f a b =>
+    let aa := a.engineAbs recip eenv
+    let ab := b.engineAbs recip eenv
+    let own := !(exact a && exact b) && BinFn.onDouble f == .partialIn
+    -- An exact divisor is the reference's, whose zero the report lists.
+    let nz := exact b || ab.int.all (!·.has0)
+    engineIssues recip exact eenv (inArg || own) a ++
+      engineIssues recip exact eenv (inArg || own) b ++
+      if own || (inArg && !(exact a && exact b) && BinFn.onDouble f == .total)
+      then (f.mayIssue aa ab AVal.top nz none ++ Expr.mayInfBin f b aa ab).map (·, .bin f a b)
+      else []
+  | .ifThen c t e =>
+    engineIssues recip exact eenv inArg c ++ engineIssues recip exact (c.refine eenv) inArg t ++
+      engineIssues recip exact (c.refineNeg eenv) inArg e
+  | .hof _ l b =>
+    engineIssues recip exact eenv inArg l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) inArg b
+
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
 frame's height (`Rel.polarsHeldOver`; none for a window's functions): projections,
 measures' arguments and window functions' aggregates. `none` for the errors where
-`colEps` gives none. -/
+`colEps` gives none. Last, its input relation. -/
 def valueSites (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
-    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))) × List Bool)
+    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))) ×
+      List Bool × Rel)
   | .read _ | .values _ _ => []
   | .filter r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
     valueSites es engine schemas cat A F T r
@@ -1292,17 +1329,45 @@ def valueSites (es : List EngineProfile) (engine : String) (schemas : Write.Sche
 where
   site (r : Rel) (xs : List Expr) (held : List Bool) :=
     (xs, (Write.relKinds schemas cat r).map Write.WKind.toKind, r.aeval cat A F T,
-      colEps es engine cat A F T r, held)
+      colEps es engine cat A F T r, held, r)
 
 /-- Does every value of the plan that a function that jumps computes come out the
-same on `engine` as on the reference (`jumpsExact`)? A site whose columns have no
-errors here (`colEps` gives none) passes only without such a function. -/
+same on `engine` as on the reference (`jumpsExact`), and every function with a domain
+have an argument inside it there too, unless the report lists the issue (`engineIssues`)?
+A site whose columns have no errors here (`colEps` gives none) passes only without a
+function that jumps. -/
 def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs, held) =>
-    xs.all fun x => match cs with
-      | some cs => jumpsExact es engine kinds env cs x held
-      | none => !(subExprs x).any (jumps kinds)
+  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs, held, i) =>
+    let exact (y : Expr) : Bool :=
+      cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
+    let eenv := engineEnv es engine cat A F T i
+    let fs := i.facts cat F T
+    xs.all fun x =>
+      (match cs with
+        | some cs => jumpsExact es engine kinds env cs x held
+        | none => !(subExprs x).any (jumps kinds)) &&
+      -- An issue the engine's argument adds to those the report lists (#5204).
+      match engineIssues (divRecip es engine) exact eenv false x with
+      | [] => true
+      | new => let listed := x.mayIssues env fs; new.all listed.contains
+
+/-- Does the plan call a function with a domain whose argument is neither the reference's on
+`engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
+rests on the steps of `engineAbs`, not on the measure's theorems alone, so a route it accepts
+is tested there (ruling 521, amendments J and K). -/
+def domainsByRule (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
+    (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) :
+    Bool :=
+  (valueSites es engine schemas cat A F T r).any fun (xs, _, env, cs, held, i) =>
+    let own := ownCols es engine cat A F T i
+    let byRule (y : Expr) : Bool :=
+      !(cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)) &&
+        !(match y with | .field k => own.getD k false | _ => false)
+    xs.any fun x => (subExprs x).any fun
+      | .un f a => UnFn.onDouble f == .partialIn && byRule a
+      | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
+      | _ => false
 
 /-- Does a value of the plan floor a quotient that `engine` divides through the divisor's
 reciprocal (`reciprocal`), where `jumpsExact` fails? Polars's `%` and `//` of doubles floor
@@ -1311,7 +1376,7 @@ cause the refusal names (ruling 441). -/
 def floorsReciprocal (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) :
     Bool :=
-  (valueSites es engine schemas cat A F T r).any fun (xs, kinds, env, cs, held) =>
+  (valueSites es engine schemas cat A F T r).any fun (xs, kinds, env, cs, held, _) =>
     xs.any fun x => !(cs.any fun cs => jumpsExact es engine kinds env cs x held) &&
       (subExprs x).any fun
         | .un .ffloor (.bin .fdiv _ b) | .un .ffloor (.bin .fdivIeee _ b) =>
@@ -1479,6 +1544,13 @@ Where it may not, a route needs a shim or a precondition on the threshold. -/
 def rowsExactByEngine (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let some _ := P.I? | return Json.mkObj []
   return Json.mkObj <| es.map fun e => (e.name, toJson (rowsExactOn es P e.name))
+
+/-- `domainsByRule` of the parsed plan; false without one. -/
+def domainsByRuleOn (es : List EngineProfile) (P : Parsed) (engine : String) : Bool :=
+  match P.I? with
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    domainsByRule es engine (Write.planSchemas plan) cat A F T root
+  | none => false
 
 /-- Whether a value of the plan floors a quotient `engine` divides through the reciprocal
 (`floorsReciprocal`): the cause `Realize` names where `rowsExactByEngine` fails (ruling
