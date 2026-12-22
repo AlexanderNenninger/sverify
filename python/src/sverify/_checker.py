@@ -488,7 +488,34 @@ def _options() -> dict:
             f"the checker at {checker_path()} is older than this sverify "
             f"(its --options answer has no {', '.join(missing)}); {_REBUILD}"
         )
+    if unversioned := _unversioned(found["profiles"]):
+        # An engine profile without versions would switch D70's check off (#4993).
+        raise CheckerVersionError(
+            f"the checker at {checker_path()} gives the engine profiles "
+            f"{', '.join(unversioned)} no versions their facts were probed at; {_REBUILD}"
+        )
     return found
+
+
+def _unversioned(profiles: Any) -> list[str]:
+    """The engine profiles of an `--options` answer whose `versions` is not a
+    nonempty list of version strings. A profile of no engine (`engine` null:
+    the reference, the core, Substrait's) has none, and needs none."""
+    if not isinstance(profiles, dict):
+        return ["(all: `profiles` is not an object)"]
+    return [
+        name
+        for name, p in profiles.items()
+        if not isinstance(p, dict)
+        or (
+            p.get("engine") is not None
+            and not (
+                isinstance(vs := p.get("versions"), list)
+                and vs
+                and all(isinstance(v, str) and v for v in vs)
+            )
+        )
+    ]
 
 
 def observations() -> dict[str, list[dict]]:

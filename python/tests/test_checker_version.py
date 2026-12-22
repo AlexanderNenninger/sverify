@@ -103,3 +103,64 @@ def test_a_table_without_its_agg_nulls_row_is_refused(
     with pytest.raises(CheckerVersionError, match="its duckdb table has no agg_nulls row"):
         _checker.keeps_nulls("duckdb", "first")
     assert not _checker.keeps_nulls("an-engine-from-outside", "first")
+
+
+def test_a_checker_from_before_the_may_raise_fix_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Protocol 6 checkers include those built before a postcondition that may
+    raise stopped being proved (#4469, ruling 475): they prove `x + 1 > 0` at
+    `x = 2**63 - 1`. The fix bumped the protocol, so such a checker is refused,
+    and the message names both protocols (#4990)."""
+    assert engine.PROTOCOL >= 7
+    monkeypatch.setenv("SVERIFY_CHECKER", fake_checker(tmp_path, "substrait-check protocol 6"))
+    with pytest.raises(
+        CheckerVersionError, match=re.escape(f"protocol 6, sverify needs {engine.PROTOCOL}")
+    ):
+        engine.checker_path()
+
+
+@pytest.mark.usefixtures("fresh_tables")
+@pytest.mark.parametrize(
+    "profile",
+    [
+        {"engine": "duckdb"},
+        {"engine": "duckdb", "versions": []},
+        {"engine": "duckdb", "versions": None},
+        {"engine": "duckdb", "versions": [""]},
+        {"engine": "duckdb", "versions": [2]},
+        {"engine": "duckdb", "versions": "2.0.0"},
+    ],
+)
+def test_an_engine_profile_without_versions_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: dict
+) -> None:
+    """An engine profile whose `--options` answer has no versions would
+    switch D70's version check off (#4993): the answer is refused. A profile
+    of no engine has none, and needs none."""
+    options = {
+        "choices": {},
+        "observations": {},
+        "options": [],
+        "profiles": {"reference": {"engine": None}, "duckdb": profile},
+    }
+    monkeypatch.setenv("SVERIFY_CHECKER", answering_checker(tmp_path, options))
+    with pytest.raises(CheckerVersionError, match="gives the engine profiles duckdb no versions"):
+        engine.options_table()
+
+
+@pytest.mark.usefixtures("fresh_tables")
+def test_an_unversioned_profile_of_no_engine_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = {
+        "choices": {},
+        "observations": {},
+        "options": [],
+        "profiles": {
+            "reference": {"engine": None},
+            "duckdb": {"engine": "duckdb", "versions": ["2.0.0"]},
+        },
+    }
+    monkeypatch.setenv("SVERIFY_CHECKER", answering_checker(tmp_path, options))
+    assert engine.options_table()["profiles"]["duckdb"]["versions"] == ["2.0.0"]
