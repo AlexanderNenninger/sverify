@@ -3184,8 +3184,7 @@ class Report:
                 + _context.where(t, f"sv.references({col!r}, to=({s!r}, {p!r}))")
                 for t, col, s, p in self._fk_candidates()
             ]
-            why = c.why if not c.proved else _observation.why(c.ignores)
-            out.append((f"{plain(c.label)}: {why}", more))
+            out.append((f"{plain(c.label)}: {c.why}", more))
         out += [(n, []) for n in self._needs_lines()]
         out += [
             (f"may fail: {i.message}", [f"hint: {i.hint}"] if i.hint else []) for i in self.errors
