@@ -217,6 +217,8 @@ def Profile.spark.obs : ObsTable := [
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
       "an array_agg written without NULLs, and NULL for no values"
     ["spark-collect-empty"]).proved "Rel.AllowedI.aggShims"),
+  -- `collect_list` skips a NULL itself, as the reference does.
+  (some "agg.list", "agg_nulls", (ObsRow.native ["spark-collect-empty"]).tracking 2544),
   -- Unstated, Spark puts NULLs first in an ascending key; the writer states
   -- each key's placement (`Shim.null_order`).
   (none, "null_order", (ObsRow.shimmed "null_order"
@@ -298,7 +300,6 @@ facts pin. -/
 def Profile.spark.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "rel.keys") "zero_sign" ["spark-float-keys", "spark-zero-order"],
-  rerunExactOn (some "agg.list") "agg_nulls" ["spark-collect-empty"],
   rerunExactOn (some "time.arith") "date_range" ["spark-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],

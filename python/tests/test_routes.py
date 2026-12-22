@@ -113,10 +113,12 @@ def test_a_list_proved_for_polars_does_not_carry_over_to_spark(con) -> None:
         semantics="polars",
     )
     assert report.verdict == sv.Verdict.PROVED
-    spark = routes.choose(report, "spark", "transfer")
-    assert spark.refused, spark
-    [nulls] = [f for f in spark.failures if f["option"] == "agg_nulls"]
+    assert report._engines is not None
+    transfer = report._engines["spark"]["transfer"]["polars"]
+    assert not transfer["ok"]
+    [nulls] = [f for f in transfer["failures"] if f["option"] == "agg_nulls"]
     assert (nulls["group"], nulls["from"], nulls["to"]) == ("agg.list", ["KEEP"], ["SKIP"])
+    assert nulls["facts"] == ["spark-collect-empty"]
     assert routes.choose(report, "spark").taken == "translated"
 
 
