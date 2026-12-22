@@ -578,3 +578,21 @@ def test_verify_and_a_connection_s_files_need_no_default_engine(
         con = sv.connect(engine)
         con.put("t", scan.scan)
         assert con._arrow["t"].column("a").to_pylist() == [1, 2]
+
+
+def test_a_node_over_a_frame_is_built_before_an_engine_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A source without a declared schema takes its first batch for the
+    schema when a transform reads it: before `refresh(engine=...)` can name an
+    engine, so with two engines and no variable it asks for none (#5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.io import from_frame
+
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    rows = pa.table({"id": [1, 1, 2], "amount": [30, 30, 5]})
+    source = from_frame(lambda: rows, name="orders")
+    assert source.schema().names == ["id", "amount"]
+    assert source.latest() == 1
+    assert source.snapshot().table.sort_by("id").to_pylist() == rows.to_pylist()

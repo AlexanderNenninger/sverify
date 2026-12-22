@@ -476,6 +476,10 @@ class Source(Pipeable, ABC):
         elif batch.kind == "snapshot":
             if rows.equals(st.table):
                 inserts = deletes = empty
+            elif not st.table.num_rows:
+                # The first snapshot is all new. A node's schema may be read from
+                # it before any engine is named, so it asks for none (#5003).
+                inserts, deletes = rows, empty
             else:
                 inserts, deletes = split(snapshot_diff(st.table, rows))
             table = rows
