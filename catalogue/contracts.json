@@ -1142,7 +1142,10 @@
       }
     },
     "pattern": "observation",
-    "proved": false
+    "proved": false,
+    "unproved": [
+      "(_.total.isnull() | (_.total >= 0))"
+    ]
   },
   "sum-within-rel": {
     "engines": {

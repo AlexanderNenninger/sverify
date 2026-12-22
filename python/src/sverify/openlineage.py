@@ -348,7 +348,7 @@ def contract_facet(
     from sverify.conditions import MaxRows, Unique
     from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
-    from sverify.report import proved_not_null
+    from sverify.report import Report, proved_not_null
 
     report = node.report
     if report is None:
@@ -356,7 +356,7 @@ def contract_facet(
     schema = node.schema
     ensures = []
     for c in report.ensures:
-        status = "proved" if c.proved else "checked" if c.checked else "not_proved"
+        status = "proved" if Report._holds(c) else "checked" if c.checked else "not_proved"
         e: dict[str, Any] = {"label": c.label, "status": status}
         cond = c.condition
         if isinstance(cond, Unique):

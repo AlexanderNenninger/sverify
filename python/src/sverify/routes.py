@@ -1058,7 +1058,7 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     e = route.engine
     if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
         return route
-    if report.verdict == "unproved" or not all(c.proved for c in report.ensures):
+    if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
         return route
     # A shimmed or observed run is not the lowered plan the theorem trusts; where the
     # checker's verdict on the engine and its exact route disagree, the route names
@@ -1370,6 +1370,7 @@ def not_verified(report: Report) -> str:
     parts = [f"may fail: {i}" for i in report.errors]
     see = ["report.errors"] if report.errors else []
     for c in report._unmet_ensures():
+        # The checker's own fact picks the words; both are in `report.unproved`.
         if not c.proved:
             parts.append(f"ensures {plain(c.label)} is not proved: {c.why}")
         else:
