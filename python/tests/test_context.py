@@ -353,8 +353,8 @@ def test_the_report_json_keeps_the_context() -> None:
     report = _verify("select id, now() as loaded_at from orders", [])
     written = report_json.to_json(report)
     schema = Path(sv.__file__).resolve().parent / "schemas" / "report.schema.json"
-    jsonschema.validate(json.loads(written), json.loads(schema.read_text(encoding="utf-8")))
-    assert json.loads(written)["context"]["columns"]
+    jsonschema.validate(written, json.loads(schema.read_text(encoding="utf-8")))
+    assert written["context"]["columns"]
     back = report_json.from_json(written)
     assert back._context == report._context
 
