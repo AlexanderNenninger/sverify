@@ -17,7 +17,7 @@ A test is proved only from the verdict on its adapter's engine ([F375](ledger.md
 
 On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a `where` or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
 
-Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [engines from outside](how-to-engine-from-outside.md)).
+Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](build-an-engine-plugin.md)).
 
 ## How a project becomes contracts
 
@@ -39,9 +39,10 @@ When the proof needs a precondition that no test states, such as a bound that ru
 |---|---|
 | `not_null`, `dbt_expectations.expect_column_values_to_not_be_null` | `c IS NOT NULL` |
 | `dbt_expectations.expect_column_values_to_be_null` | `c IS NULL` |
-| `accepted_values`, `dbt_expectations.expect_column_values_to_be_in_set` | `c IS NULL OR c IN (...)` |
+| `accepted_values` | `c IS NULL OR c IN (...)` |
+| `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
 | `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
@@ -57,7 +58,7 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `dbt_constraints.unique_key` | a key over the columns |
 | `dbt_constraints.foreign_key` | a foreign key over the columns, as a precondition only |
 
-A NULL passes each test, as in dbt, except `not_null` and `primary_key`, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
+A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-expectations' set test, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
@@ -68,10 +69,12 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
+- Where a project or package overrides the `table` or `incremental` materialization, sverify-dbt doesn't rely on what the default one guarantees: a contract's `not_null` constraint is no guarantee, and a model whose contract lists the columns in another order than its SELECT is refused.
 - Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
 - A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and sverify-dbt leaves the tests on it to dbt, which runs them.
-- A snapshot is an input only.
+- A snapshot is an input only. dbt adds columns of its own to it (`dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to`, under the names its config gives), so a model that reads one needs `target/catalog.json` from `dbt snapshot` and `dbt docs generate`: the YAML never lists them, and sverify-dbt refuses the model without it ([#4527](https://github.com/AlexanderNenninger/sverify/issues/4527)).
+- A table with an enforced contract has the contract's column order, as dbt creates it, and the SELECT's order is only the query's. A contract's constraints hold of the relation downstream only where it is its SELECT (a table or view), or where the table's DDL enforces them (a table's `not_null` and `primary_key`). A view enforces none, and an incremental model's table may not have them ([#4518](https://github.com/AlexanderNenninger/sverify/issues/4518), [#4526](https://github.com/AlexanderNenninger/sverify/issues/4526)).
 - A Python model is refused.
 
 ## Limits

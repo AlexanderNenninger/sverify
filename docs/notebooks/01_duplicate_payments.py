@@ -285,10 +285,9 @@ def _(dups, first_refresh):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The amount bound comes from the table's Delta CHECK constraint. The
-    timestamp bound comes from the file statistics, the maximum `ts` of
-    each file. The key is checked on the data, since Delta doesn't enforce
-    keys. A later batch checks only the files it added.
+    The amount bound comes from the table's Delta CHECK constraint. The key
+    is checked on the data, since Delta doesn't enforce keys. A later batch
+    checks only the files it added.
 
     The node holds the one double charge in the data. The near miss and
     card 12's pair without a merchant are left out:
@@ -640,9 +639,9 @@ def _(mo):
 
     You now have a refund queue you can rely on. The checker proved its
     guarantees before a single row ran. It would have caught a self-join
-    bug at definition time. The preconditions came from Delta's constraints
-    and file statistics where Delta has them, and from the data where it
-    doesn't. The same plan gives the same rows on DuckDB and Polars. The
+    bug at definition time. The preconditions came from Delta's schema and
+    constraints where those state them, and from the data where they
+    don't. The same plan gives the same rows on DuckDB and Polars. The
     result stays right as charges arrive and get reversed, where the
     watermark job got two rows wrong. The next job builds on the stored
     table without checking again.

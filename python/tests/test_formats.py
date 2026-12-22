@@ -195,8 +195,9 @@ def test_reference_reads_as_portable_only_in_the_formats_before_1_0() -> None:
     `"portable"` (#2081, ruling 214 T2)."""
     from sverify.substrait_export import FORMAT, _manifest
 
-    assert _manifest({"format": FORMAT - 1, "semantics": "reference"})["semantics"] == "portable"
-    assert _manifest({"format": FORMAT, "semantics": "reference"})["semantics"] == "reference"
+    old = {"substrait": "0.106.0", "semantics": "reference"}
+    assert _manifest({**old, "format": FORMAT - 1})["semantics"] == "portable"
+    assert _manifest({**old, "format": FORMAT})["semantics"] == "reference"
 
     v3 = json.loads((FORMATS / "main-05c1e667" / "report" / "ran.json").read_text())
     assert v3["format"] == 3 and v3["semantics"] == "reference"
@@ -521,6 +522,8 @@ def test_report_only_gains_keys() -> None:
     )
     now = json.loads(report.to_json())
     _valid(now, "report.schema.json")
+    undescribed = set(now) - set(_schema("report.schema.json")["properties"])
+    assert not undescribed, f"the schema does not describe {sorted(undescribed)}"
     for version, case in REPORTS:
         if case == "proved":
             old = _as_format_6(

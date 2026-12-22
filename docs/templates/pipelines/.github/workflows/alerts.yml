@@ -40,7 +40,9 @@ jobs:
             fi
             exit 0
           fi
-          if [ ! -s alert.md ]; then
+          if [ ! -s alert.md ] && [ -s refresh.json ]; then
+            printf '<!-- sverify-alert -->\nThe refresh ran, but a step after it failed (the catalog or publishing the data): %s\n' "$RUN_URL" > alert.md
+          elif [ ! -s alert.md ]; then
             printf '<!-- sverify-alert -->\nThe refresh failed before sverify ran: %s\n' "$RUN_URL" > alert.md
           elif ! grep -q "$RUN_URL" alert.md; then
             printf '\nRun: %s\n' "$RUN_URL" >> alert.md

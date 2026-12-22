@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -70,19 +71,39 @@ PLANNED: ContextVar[Callable[[], None] | None] = ContextVar("sverify_planned", d
 
 
 @contextmanager
-def collecting() -> Iterator[list[Collected]]:
-    """Record the proofs of contracted transforms in the list it yields."""
+def collecting(*, everywhere: bool = False) -> Iterator[list[Collected]]:
+    """Record the proofs of contracted transforms in the list it yields. With
+    `everywhere`, for a process that only checks (the `sverify` command),
+    every thread's `refresh` is refused while the block is open."""
     out: list[Collected] = []
     token = COLLECTING.set(out)
+    before = frozenset() if everywhere else frozenset(threading.enumerate())
+    _OPEN.append(before)
     try:
         yield out
     finally:
+        _OPEN.remove(before)
         COLLECTING.reset(token)
 
 
+#: For each open `collecting` block, the threads it leaves alone: those alive
+#: when it opened, or none with `everywhere`.
+_OPEN: list[frozenset[threading.Thread]] = []
+
+
 def is_collecting() -> bool:
-    """Whether a `collecting` block is open."""
-    return COLLECTING.get() is not None
+    """Whether `refresh` is running for a file a `collecting` block imports:
+    in the block's own context, or in a thread started while a block is open.
+
+    A new thread does not inherit context variables, so the second test is
+    what refuses a `refresh` the file starts in a thread of its own (#4502).
+    It also refuses one in an unrelated thread started during the block;
+    threads that were already running are left alone, unless the block is
+    `everywhere`."""
+    if COLLECTING.get() is not None:
+        return True
+    thread = threading.current_thread()
+    return any(thread not in before for before in tuple(_OPEN))
 
 
 @contextmanager
@@ -102,6 +123,28 @@ def set_memory_limit(limit: str) -> None:
 
     os.environ["SVERIFY_MEMORY_LIMIT"] = limit
     _duckdb.apply_limits()
+
+
+@contextmanager
+def memory_limit(limit: str | None) -> Iterator[None]:
+    """`set_memory_limit(limit)` within the block, and what it was before
+    after it: a call of the command leaves the process as it found it."""
+    from sverify import _duckdb
+
+    if limit is None:
+        yield
+        return
+    name = "SVERIFY_MEMORY_LIMIT"
+    before = os.environ.get(name)
+    set_memory_limit(limit)
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = before
+        _duckdb.apply_limits()
 
 
 @dataclass(frozen=True)
@@ -141,6 +184,12 @@ def export() -> Any:
     """`sverify.substrait_export`, which writes and reads a report as
     Substrait."""
     return importlib.import_module("sverify.substrait_export")
+
+
+def contracts() -> Any:
+    """`sverify.contracts`, whose request facts an import derives again from
+    the export's own preconditions (`substrait_export._precondition_facts`)."""
+    return importlib.import_module("sverify.contracts")
 
 
 def report_json() -> Any:

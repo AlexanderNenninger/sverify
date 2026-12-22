@@ -83,6 +83,15 @@ lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.D
 help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = "lake build Sverify.DuckDB.LiftSearch Sverify.DuckDB.LiftCache Sverify.Spark.LiftSearch && lake lean python/scripts/lean/RegenLift.lean -- -M 8192"
 
+[tool.poe.groups.lean.tasks.regen-lean-tables]
+help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds); CI's `lean` job fails while they are stale"
+shell = """
+lake build substrait-check \\
+  && SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
+     SVERIFY_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
+     uv run --locked --project python python -m sverify_dev.lean_tables --write
+"""
+
 [tool.poe.groups.lean.tasks.regen-trusted-base]
 help = "docs/trusted-base.md's axioms column from #print axioms; after `lake -R -Kcheck_generated=true build`"
 cmd = "python -m sverify_dev.trusted_base --write"

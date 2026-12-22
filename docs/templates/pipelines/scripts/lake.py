@@ -78,16 +78,17 @@ def sverify(*args: str) -> tuple[int, dict[str, Any]]:
     except SystemExit as e:  # argparse
         code = e.code if isinstance(e.code, int) else 2
     text = out.getvalue()
-    # The JSON document is the last thing printed; a pipeline may print before it.
-    start = text.find("{\n")
-    try:
-        doc = json.loads(text[start:] if start >= 0 else text)
-    except json.JSONDecodeError:
-        doc = {
-            "exit": code or ExitCode.ERROR,
-            "error": {"code": "error", "type": "CLI", "message": text},
-        }
-    return code, doc
+    # The document is the last line that is a JSON object: one line per target,
+    # and a pipeline may print before it, JSON too.
+    for line in reversed(text.splitlines()):
+        with contextlib.suppress(json.JSONDecodeError):
+            if isinstance(doc := json.loads(line), dict):
+                return code, doc
+    code = code or ExitCode.ERROR  # no document: not a success
+    return code, {
+        "exit": code,
+        "error": {"code": "error", "type": "CLI", "message": text},
+    }
 
 
 def worst(codes: list[int]) -> int:
@@ -213,12 +214,18 @@ def export_plans(file: str, out: Path) -> list[str]:
             continue
         if str(verdict) != str(node.report.verdict):
             problems.append(f"{file}:{name}: the export reads back as {verdict}")
+            continue  # not written: the workflow uploads the folder even so
         out.mkdir(parents=True, exist_ok=True)
         (out / f"{path.stem}.{name}.substrait.json").write_text(plan)
     return problems
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    return run_check(args)[0]
+
+
+def run_check(args: argparse.Namespace) -> tuple[int, list[dict[str, Any]]]:
+    """The check's exit code and the document of each pipeline file."""
     docs, codes = [], []
     for file in pipeline_files():
         code, doc = sverify("check", file, *(["--require-proved"] if args.require_proved else []))
@@ -246,7 +253,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         Path(args.comment).write_text(text)
     summary(text)
     print(text)
-    return code
+    return code, docs
 
 
 # refresh
@@ -272,10 +279,11 @@ def alert(runs: list[dict[str, Any]]) -> str:
         doc, err = r["result"], r["result"].get("error") or {}
         lines.append(f"### `{r['target']}`: {doc.get('status', 'error').replace('_', ' ')}")
         lines.append("")
-        lines.append(
-            f"`[{err.get('code', 'error')}]` {err.get('type', '')}: {err.get('message', '')}"
-        )
-        lines.append("")
+        if err:
+            lines.append(f"`[{err.get('code')}]` {err.get('type', '')}: {err.get('message', '')}")
+            lines.append("")
+        if doc.get("alert"):  # what a quarantine or a hold set aside, and where
+            lines += [doc["alert"], ""]
         for p in doc.get("findings", []):
             lines.append(f"- {p['item']}: {p['message']} `[{p['code']}]`")
         lines.append("")
@@ -288,7 +296,8 @@ def alert(runs: list[dict[str, Any]]) -> str:
         ]
     lines += [
         "What to do:",
-        "- exit 1 (not proved), 3 (unsupported) or 7 (refused): the data or the pipeline "
+        f"- exit {ExitCode.NOT_PROVED.value} (not proved), {ExitCode.UNSUPPORTED.value} "
+        f"(unsupported) or {ExitCode.REFUSED.value} (refused): the data or the pipeline "
         "changed. Run `sverify check` on the file, or comment `@claude fix this` here.",
         f"- exit {ExitCode.BUDGET.value} (budget): raise `SVERIFY_MEMORY_LIMIT` or the timeout.",
         f"- exit {ExitCode.QUARANTINED.value} (quarantined) or {ExitCode.HELD.value} (held): "
@@ -308,7 +317,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     if args.check:
         # The check first, in this process: the refresh reuses its proofs. A
         # failing check fails the refresh, whatever the targets do (K46).
-        check = cmd_check(
+        check, docs = run_check(
             argparse.Namespace(
                 out=args.check, comment=None, plans=None, require_proved=False, annotate=True
             )
@@ -320,9 +329,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
                 "message": f"`sverify check` of the pipelines exited {check}; its "
                 f"annotations and {args.check} name the failures",
             }
-            runs.append(
-                {"target": "check", "exit": check, "result": {"status": "check", "error": error}}
-            )
+            findings = [f for d in docs for f in d.get("findings", [])]
+            result = {"status": "check failed", "error": error, "findings": findings}
+            runs.append({"target": "check", "exit": check, "result": result})
             codes.append(check)
     for p in config().get("pipeline", []):
         for node in p.get("refresh", []):
@@ -371,13 +380,16 @@ def tables(root: str) -> list[str]:
     """The Delta tables directly under `root`."""
     from deltalake import DeltaTable
 
-    cfg = config().get("table", {})
     names: list[str] = []
     if "://" not in root:
         if Path(root).is_dir():
             names = sorted(p.parent.name for p in Path(root).glob("*/_delta_log"))
     else:
-        names = sorted(cfg)
+        import pyarrow.fs as pafs
+
+        fs, path = pafs.FileSystem.from_uri(root)
+        infos = fs.get_file_info(pafs.FileSelector(path, allow_not_found=True))
+        names = sorted(i.base_name for i in infos if i.type == pafs.FileType.Directory)
     return [n for n in names if DeltaTable.is_deltatable(f"{root}/{n}")]
 
 
@@ -413,16 +425,18 @@ def chart_svg(arrow: Any, spec: dict[str, str]) -> str:
     con.register("t", arrow)
     where = f"WHERE {spec['where']}" if spec.get("where") else ""
     series = spec.get("series")
-    s = f"CAST({series} AS VARCHAR)" if series else "''"
+    s = f"COALESCE(CAST({series} AS VARCHAR), '')" if series else "''"
+    # `x` keeps its type, so that numbers and dates sort as such.
     rows = con.execute(
-        f"SELECT {s} AS s, CAST({spec['x']} AS VARCHAR) AS x, CAST({spec['y']} AS DOUBLE) AS y "
+        f"SELECT {s} AS s, {spec['x']} AS x, CAST({spec['y']} AS DOUBLE) AS y "
         f"FROM t {where} ORDER BY 1, 2"
     ).fetchall()
-    rows = [r for r in rows if r[2] is not None]
+    rows = [r for r in rows if r[1] is not None and r[2] is not None]
     if not rows:
         return ""
     xs = sorted({r[1] for r in rows})
-    names = list(dict.fromkeys(r[0] for r in rows))[: len(PALETTE)]
+    every = list(dict.fromkeys(r[0] for r in rows))
+    names = every[: len(PALETTE)]
     lo, hi = min(0.0, min(r[2] for r in rows)), max(r[2] for r in rows)
     hi = hi if hi > lo else lo + 1
     w, h, left, bottom, top = 480, 260, 44, 26, 10
@@ -440,7 +454,7 @@ def chart_svg(arrow: Any, spec: dict[str, str]) -> str:
     for i, x in enumerate(xs):
         if i % step == 0 or i == len(xs) - 1:
             out.append(
-                f'<text x="{px(i):.1f}" y="{h - 8}" text-anchor="middle">{html.escape(x)}</text>'
+                f'<text x="{px(i):.1f}" y="{h - 8}" text-anchor="middle">{html.escape(str(x))}</text>'
             )
     for j, name in enumerate(names):
         pts = " ".join(f"{px(xs.index(r[1])):.1f},{py(r[2]):.1f}" for r in rows if r[0] == name)
@@ -451,6 +465,8 @@ def chart_svg(arrow: Any, spec: dict[str, str]) -> str:
         for j, n in enumerate(names)
         if n
     )
+    if len(every) > len(names):
+        legend += f"<span>{len(every) - len(names)} more series not drawn</span>"
     return "".join(out) + (f'<p class="legend">{legend}</p>' if legend else "")
 
 
@@ -481,11 +497,26 @@ def page(title: str, body: str, banner: str | None, depth: str = "") -> str:
 
 
 def contract_words(view: str, checks: list[dict[str, Any]]) -> dict[str, list[str]] | None:
-    for doc in checks:
-        for item in doc.get("items", []):
-            if item["name"] == view and item.get("summary"):
-                return item["summary"]
-    return None
+    """The plain-language contract of the node `view`; None where two files
+    have a node of that name, since the stored record names no file."""
+    found = [
+        item["summary"]
+        for doc in checks
+        for item in doc.get("items", [])
+        if item["name"] == view and item.get("summary")
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+#: Delta commits that rewrite files without changing rows.
+MAINTENANCE = {"OPTIMIZE", "VACUUM START", "VACUUM END"}
+
+
+def last_change(history: list[dict[str, Any]]) -> int | None:
+    """The time of the newest commit that is not maintenance (newest first)."""
+    return next(
+        (h.get("timestamp") for h in history if h.get("operation") not in MAINTENANCE), None
+    )
 
 
 def freshness(ms: int | None) -> str:
@@ -501,6 +532,8 @@ def data_mode(mode: str, stage: str | None) -> str:
     site (GitHub Pages may be public)."""
     mode = os.environ.get("SVERIFY_CATALOG_DATA") or mode
     if mode != "auto":
+        if mode not in ("snapshot", "none") and not mode.startswith("link:"):
+            raise SystemExit(f"catalog data: auto, snapshot, none or link:<url>, not {mode!r}")
         return mode
     if (os.environ.get("SVERIFY_STORE") or "repository") != "repository":
         return "none"
@@ -584,6 +617,18 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     from sverify.io import DeltaSource
 
     out = Path(args.out)
+    # A site generated before may hold files this run no longer writes (a table's
+    # data after `--data none`, a removed table's pages), and the pages workflow
+    # publishes the whole folder: start from an empty one. Only a folder that is
+    # empty or an earlier site (it holds the files this script copies first) is
+    # cleared; any other is not the catalog's to delete.
+    if out.exists() and any(out.iterdir()):
+        if not {"style.css", "query.js"} <= {p.name for p in out.iterdir()}:
+            raise SystemExit(
+                f"{out} holds files that are not a catalog: name an empty folder, "
+                "or the folder of an earlier catalog, in --out"
+            )
+        shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(CATALOG / "style.css", out / "style.css")
     shutil.copy(CATALOG / "query.js", out / "query.js")
@@ -608,7 +653,7 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         dt = DeltaTable(uri)
         contract = DeltaSource(uri).contract()
         arrow = dt.to_pyarrow_table()
-        last = next(iter(dt.history(1)), {}) if dt.version() >= 0 else {}
+        changed = last_change(dt.history()) if dt.version() >= 0 else None
         meta = cfg.get(name, {})
         files: list[str] = []
         if args.data == "snapshot":
@@ -630,14 +675,14 @@ def cmd_catalog(args: argparse.Namespace) -> int:
                 "source_url": meta.get("source_url"),
                 "rows": arrow.num_rows,
                 "version": dt.version(),
-                "updated": freshness(last.get("timestamp")),
+                "updated": freshness(changed),
                 "schema": [(f.name, str(f.type)) for f in arrow.schema],
                 "contract": None if contract is None else published(contract),
                 "words": contract_words(contract.node, checks) if contract else None,
                 "files": files,
                 "chart": chart_svg(arrow, meta["chart"]) if meta.get("chart") else "",
                 "chart_label": (meta.get("chart") or {}).get("label", ""),
-                "preview": rows_html(arrow) if args.data != "none" else "",
+                "preview": rows_html(arrow) if files else "",
             }
         )
     for e in entries:
@@ -693,7 +738,7 @@ def table_page(e: dict[str, Any], names: list[str], args: argparse.Namespace) ->
     source = ""
     if e["source"]:
         s = html.escape(e["source"])
-        source = f'<p class="muted">Source: {f"<a href={html.escape(e["source_url"])!r}>{s}</a>" if e["source_url"] else s}</p>'
+        source = f'<p class="muted">Source: {f"<a href={html.escape(e['source_url'])!r}>{s}</a>" if e["source_url"] else s}</p>'
     schema = "".join(
         f"<tr><td>{html.escape(n)}</td><td>{html.escape(t)}</td></tr>" for n, t in e["schema"]
     )
@@ -715,10 +760,10 @@ attach({json.dumps(e["name"])}, {json.dumps(e["files"])});
 <p class="muted"><code>{html.escape(e["name"])}</code> · {e["rows"]:,} rows · version {e["version"]} · updated {e["updated"]}</p>
 {"".join(f"<p>{html.escape(p)}</p>" for p in e["description"].split(chr(10) + chr(10)) if p.strip())}
 {source}
-{f"<h2>{html.escape(e["chart_label"] or "Chart")}</h2><figure>{e["chart"]}</figure>" if e["chart"] else ""}
+{f"<h2>{html.escape(e['chart_label'] or 'Chart')}</h2><figure>{e['chart']}</figure>" if e["chart"] else ""}
 <h2>Proved about every row</h2>
 <ul>{"".join(f"<li>{f}</li>" for f in facts) or "<li>Nothing recorded.</li>"}</ul>
-{f"<h2>Checked on the data at each refresh</h2><ul>{"".join(f"<li>{x}</li>" for x in checks)}</ul>" if checks else ""}
+{f"<h2>Checked on the data at each refresh</h2><ul>{''.join(f'<li>{x}</li>' for x in checks)}</ul>" if checks else ""}
 <h2>Lineage</h2>
 <ul>{"".join(lineage) or "<li>No sources recorded.</li>"}</ul>
 <h2>Columns</h2>
@@ -790,7 +835,7 @@ def next_run(cron: str, now: datetime) -> datetime | None:
         return None
     weekdays = {d % 7 for d in weekdays}  # 7 is Sunday too
     day = now.date()
-    for _ in range(400):
+    for _ in range(366 * 8):  # a 29 February is up to eight years away
         on_day, on_weekday = day.day in days, (day.weekday() + 1) % 7 in weekdays
         # Cron: with both day fields restricted, either one matches.
         both = fields[2] != "*" and fields[4] != "*"
@@ -841,8 +886,12 @@ def status_page(
         last += f'<p class="muted">{at}{link}</p>'
         for r in runs:
             if err := r["result"].get("error"):
-                last += f"<p><code>[{html.escape(str(err.get('code')))}]</code> {html.escape(str(err.get('message')))}</p>"
-    stored = {(e["contract"] or {}).get("node"): e for e in entries}
+                # An error's message may quote the data: it stays out of a site without data.
+                say = f" {html.escape(str(err.get('message')))}" if args.data != "none" else ""
+                last += f"<p><code>[{html.escape(str(err.get('code')))}]</code>{say}</p>"
+    # A node name two tables share is no key: their records name no file.
+    nodes = [(e["contract"] or {}).get("node") for e in entries]
+    stored = {n: e for n, e in zip(nodes, entries, strict=True) if nodes.count(n) == 1}
     rows = []
     for r in runs:
         for n in r["result"].get("nodes", []):

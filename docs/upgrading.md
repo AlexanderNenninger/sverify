@@ -9,6 +9,8 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
+`--format json` prints one compact document per line, for any number of targets, where one target printed an indented document. A reader that parses the whole output of one target keeps working. A reader that looks for a `{` alone on a line does not: read the last line that is a JSON object. A project made from the `pipelines` template changes `sverify()` in `scripts/lake.py` the same way.
+
 Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes
 `sv.sql(query, tables={"orders": orders})`. Keys such as `name` and `dialect` are then
 ordinary table names. A step inside `pipe` still takes its inputs from the pipeline.
@@ -74,6 +76,27 @@ becomes
 ```json
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
+
+A SQL engine's `VAR`, `STDDEV`, `COVAR` or `CORR` raises "overflow to
+infinity" where its value is NaN though no input is, as a double `SUM` does and as
+Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
+there, and an engine's algorithm can overflow or underflow on the way
+([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
+
+A refresh checks the contract of every node it computes, including a node that is not
+written and runs inside a later node's plan. A pipeline such as
+`orders.pipe(paid).pipe(later).write(sink)`, where `paid`'s contract is not proved, used
+to refresh without a refusal. It now raises `UnverifiedRunError`, as it did when `paid`
+was written, and `sverify refresh` exits `not_proved`. To run it anyway, as before, pass
+`refresh(unverified=True)` or mark the transform `@sv.transform(..., on_unproved="warn")`.
+A stored node's refresh also needs every node fused into it to give the same values on a
+rerun, exactly: a double `SUM` fused into a consumer may be refused on an engine whose sums
+vary between runs, and the refusal names it. Write that node to a sink of its own,
+`orders.pipe(total).write(DeltaSink(...)).pipe(scaled).write(sink)`, whose table fixes its
+values.
+A precondition on a node's result that does not follow from what that node proves raises
+`UnverifiedRunError` at the refresh, not `ValueError`: catch `VerificationError`
+([#4878](https://github.com/AlexanderNenninger/sverify/issues/4878)).
 
 ## From 0.9 to 0.10
 

@@ -41,9 +41,11 @@ runs yet (rulings 428 and 429).
 
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import subprocess
+import warnings
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -56,7 +58,9 @@ from sverify import _decimals, _engines, counterexample
 from sverify._checker import MAX_MAG, checker_path, decode_double, run_checker
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
 from sverify._proposal import Confirmation, Proposal
+from sverify._unsupported import PluginConflictError, SverifyWarning
 from sverify.conditions import TextFact
+from sverify.profiles import _dist
 from sverify.report import Inferred
 
 #: The entry-point group a package registers its proposer under.
@@ -429,14 +433,47 @@ INFER = Infer()
 SEARCH = Search()
 
 
+def _registered() -> tuple[dict[str, Proposer], dict[str, str]]:
+    """The proposers by name, and why a registered name stands for none: its
+    entry point did not load, or two claim it (as `profiles.plugins`)."""
+    found: dict[str, Proposer] = {p.name: p for p in (INFER, SEARCH)}
+    named: dict[str, Any] = {}
+    blocked: dict[str, str] = {}
+    for ep in entry_points(group=GROUP):
+        if ep.name in found:
+            continue
+        other = named.setdefault(ep.name, ep)
+        # One module:attribute twice is an editable install beside a wheel.
+        if getattr(other, "value", other) != getattr(ep, "value", ep):
+            blocked[ep.name] = (
+                f"{_dist(other)} and {_dist(ep)} both register the proposer {ep.name!r}; "
+                "a name has one proposer, so uninstall one of them"
+            )
+    for name, ep in named.items():
+        if name in blocked:
+            continue
+        try:
+            found[name] = ep.load()
+        except Exception as err:  # noqa: BLE001 - a broken package must not break the others
+            blocked[name] = f"{GROUP} entry point {name!r} ({_dist(ep)}) did not load: {err}"
+    for reason in blocked.values():
+        warnings.warn(reason, SverifyWarning, stacklevel=3)
+    return found, blocked
+
+
 def proposers() -> dict[str, Proposer]:
     """Every proposer by name: sverify's own, and those registered under
-    `sverify.proposers`. A registered one with a built-in's name is skipped."""
-    out: dict[str, Proposer] = {p.name: p for p in (INFER, SEARCH)}
-    for ep in entry_points(group=GROUP):
-        if ep.name not in out:
-            out[ep.name] = ep.load()
-    return out
+    `sverify.proposers`. A registered one with a built-in's name is skipped.
+    A name that two packages register, or whose entry point does not load,
+    warns and is left out."""
+    return _registered()[0]
+
+
+def _named(name: str) -> Proposer:
+    found, blocked = _registered()
+    if name in blocked:
+        raise PluginConflictError(blocked[name])
+    return found[name]
 
 
 _NOT_A_SCRIPT = "a rewrite proposal is a Script; a bare plan is Script(steps=(), plan=...)"
@@ -465,14 +502,17 @@ def rewrite_obligation(
     contract = report._contract or {}
     if "transform" not in contract:
         raise ValueError("the report has no transformation to rewrite")
-    data = {
-        "plan": contract["transform"],
-        "rules": _table("--rules"),
-        **{k: contract.get(k, {}) for k in ("keys", "references", "ranges")},
-        "stats": dict(stats or {}),
-        "engine": engine,
-    }
-    return Obligation("rewrite", report.inputs, data)
+    # Copies: a proposer must not edit the request `confirm` sends, or the
+    # cached rule table.
+    data = copy.deepcopy(
+        {
+            "plan": contract["transform"],
+            "rules": _table("--rules"),
+            **{k: contract.get(k, {}) for k in ("keys", "references", "ranges")},
+        }
+    )
+    data |= {"stats": dict(stats or {}), "engine": engine}
+    return Obligation("rewrite", dict(report.inputs), data)
 
 
 def confirm(report: Any, script: Script) -> tuple[Confirmation, Any]:
@@ -510,11 +550,13 @@ def propose_rewrite(
     that is not a `Script` is refused; a bare plan is `Script(steps=(),
     plan=...)`, which #958's normal form confirms (ruling 429).
 
+    The proposer gets copies, so nothing it does to them reaches the report.
+
     The proposal it returns is also recorded on the report, in
     `Report.rewrites.proposals`; a None return records nothing. The record
     changes no plan a run takes.
     """
-    p = proposers()[proposer] if isinstance(proposer, str) else proposer
+    p = _named(proposer) if isinstance(proposer, str) else proposer
     if "rewrite" not in p.kinds:
         raise ValueError(f"the proposer {p.name} does not propose rewrites")
     obligation = rewrite_obligation(report, stats=stats, engine=engine)

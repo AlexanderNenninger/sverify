@@ -73,4 +73,7 @@ jobs:
             VIRTUAL_ENV=.venv-snowflake uv pip install \
             -e "python[duckdb]" -e "engines/duckdb[run]" -e engines/snowflake pytest
       - name: Test
-        run: .venv-snowflake/bin/python -m pytest -q -p no:cacheprovider engines/snowflake/tests
+        run: |
+          # The profile tests skip without a checker: a skipped file must not read as a pass.
+          .venv-snowflake/bin/python -c "import sverify_snowflake as s; assert s.checker() is not None, 'no Snowflake checker'"
+          .venv-snowflake/bin/python -m pytest -q -p no:cacheprovider engines/snowflake/tests

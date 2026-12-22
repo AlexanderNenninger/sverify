@@ -43,10 +43,18 @@ def read(dataset: str, key: str, start: str | None, dimensions: list[str]) -> pa
         )
         with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310
             raw = response.read()
+    # Codes are text: inferred, "0010" would read as 10 and Namibia's "NA" as NULL.
+    # Only an empty cell is NULL.
     text = csv.read_csv(
         io.BytesIO(raw),
         convert_options=csv.ConvertOptions(
-            column_types={"TIME_PERIOD": pa.string(), "OBS_VALUE": pa.float64()},
+            column_types={
+                **{d: pa.string() for d in dimensions},
+                "TIME_PERIOD": pa.string(),
+                "OBS_VALUE": pa.float64(),
+                "OBS_FLAG": pa.string(),
+            },
+            null_values=[""],
             strings_can_be_null=True,
         ),
     )

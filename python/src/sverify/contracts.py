@@ -106,7 +106,6 @@ from sverify.conditions import (
     Inferred,
     TableCondition,
     TextFact,
-    _positions,
     condition_key,
     distinct_labels,
     expand_keys,
@@ -128,6 +127,7 @@ from sverify.conditions import References as _References
 from sverify.conditions import RowsPer as _RowsPer
 from sverify.conditions import Threshold as _Threshold
 from sverify.conditions import Unique as _Unique
+from sverify.conditions import ensures_keys as _ensures_keys
 from sverify.conditions import label as _label
 from sverify.conditions import unique as _unique
 from sverify.engine import (
@@ -791,7 +791,7 @@ def verify(
     *,
     requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None,
     ensures: Sequence[Condition] = (),
-    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
+    tables: Mapping[str, Any] | None = None,
     counterexamples: int | None = None,
     params: Mapping[ir.Scalar, Any] | None = None,
     semantics: Semantics | None = None,
@@ -937,14 +937,19 @@ def verify(
         query, tables = query._for_verify(semantics)
     transform = query
     on_inferred = _checked_on_inferred(on_inferred)
+    # A parameter is an input too: `requires` may key its conditions by
+    # it (ruling 434, C1), and they become the context's.
+    requires, by_param = _context.keyed(requires)
     bound: list[str] = []
     if params:
         if isinstance(transform, str):
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
+        # The report states the values the proof rests on: those the query or
+        # a parameter's condition reads (#4502 Z26).
+        reads = set(_context._parameters_in([transform, *by_param.values()]))
         transform = bind_params(transform, params)
-        bound = [
-            f"param{k} ({p.type()}) = {v!r}" for k, (p, v) in enumerate(params.items(), start=1)
-        ]
+        used = [(p, v) for p, v in params.items() if p.op() in reads]
+        bound = [f"param{k} ({p.type()}) = {v!r}" for k, (p, v) in enumerate(used, start=1)]
     inputs = list(tables or {})
     if not isinstance(transform, str):
         inputs += [t for t in leaf_tables(transform) if t not in inputs]
@@ -958,9 +963,6 @@ def verify(
         context = _context.of_sql(transform, semantics)
     else:
         transform, context, unbound = _context.of_ibis(transform, semantics, len(bound) + 1)
-    # A parameter is an input too: `requires` may key its conditions by
-    # it (ruling 434, C1), and they become the context's.
-    requires, by_param = _context.keyed(requires)
     stated = _context.stated(by_param, unbound, _literals(params or {}))
     _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(inputs, requires, ensures)
@@ -1874,11 +1876,17 @@ def _prove_once(
         }
 
     keys = entries("keys")
-    ensures_keys = [_positions(c.cols, out_cols) for c in ensures if isinstance(c, _Unique)]
+    ensures_keys = _ensures_keys(ensures, out_cols)
     foreign_keys = entries("references")
     caps = {t: min(ns) for t, ns in entries("max_rows").items() if ns}
     per_key = {t: ps for t, ps in entries("rows_per").items() if ps}
     ranges = {t: rs for t, rs in entries("ranges").items() if rs}
+    # What a counterexample's tables must also meet: the row caps, rows per key,
+    # ranges and arrivals, checked on rows by the conditions themselves.
+    limits = {
+        t: [c for c in cs if isinstance(c, _MaxRows | _RowsPer | _NonOverlapping | _ArrivesWithin)]
+        for t, cs in requires.items()
+    }
     # The context has its one row (D80): verify adds it, and a run binds it
     # (ruling 391, M5). No other input states a lower bound.
     min_rows = {_context.CONTEXT: 1} if _context.CONTEXT in schemas else {}
@@ -2038,6 +2046,7 @@ def _prove_once(
                         "references": foreign_keys,
                         "output_types": output_types(),
                         "rows": min_rows,
+                        "limits": limits,
                         "shown": _context.column_types(schemas),
                     },
                 )
@@ -3517,11 +3526,12 @@ class ViewContract:
     for the view, the view's state is the observation: a bag."""
 
 
-def view_contract(expr: ir.Table) -> ViewContract:
+def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
     """Collect the base-table preconditions of every contracted
     transformation inside `expr`. Refuses preconditions on derived inputs that
-    were checked on data instead of proved: a view could not keep them true
-    from base-table changes."""
+    were checked on data instead of proved, as not proved
+    (`UnverifiedRunError` on `engine`, ruling 492 A9): a view could not keep
+    them true from base-table changes, so `unverified=True` does not lift it."""
     prov = _lookup(expr.op())
     if prov is not None:
         requires, unproved, policies = prov.external, prov.unproved_links, prov.policies
@@ -3529,11 +3539,19 @@ def view_contract(expr: ir.Table) -> ViewContract:
         inner = _abstract(expr)
         requires, unproved, policies = inner.external, inner.unproved_links, inner.policies
     if unproved:
-        raise ValueError(
+        from sverify.report import UnverifiedRunError
+        from sverify.routes import Route
+
+        why = (
             "cannot maintain incrementally: conditions on derived inputs were "
             f"not proved ({'; '.join(unproved)}); state them in the `ensures` of the "
             "transformation that produces those inputs, so they are proved"
         )
+        # The links are inside some contracted transform's provenance.
+        found = [p for op in expr.op().find(lambda n: _lookup(n) is not None) if (p := _lookup(op))]
+        report = (prov or found[0]).report
+        route = Route(engine, None, report.semantics, why, report.deterministic, cls="refused")
+        raise UnverifiedRunError(report, route)
     if per_key := [
         _label(c)
         for cs in requires.values()
@@ -3940,7 +3958,12 @@ class ContractedTransform:
             return _hooks.nodes().derive(self, args, kwargs)
         return self._build(args, kwargs, node=False)[0]
 
-    def verify(self, *args: Any, counterexamples: int | None = None, **kwargs: Any) -> Report:
+    def verify(
+        self,
+        *args: Any,
+        counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Report:
         """Prove the contract for the input schemas, and return the report
         without raising and without reading data.
 
@@ -4000,7 +4023,8 @@ class ContractedTransform:
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
-                counterexamples=counterexamples,
+                # an int here: an input of that name moved to `kwargs` above
+                counterexamples=counterexamples,  # pyrefly: ignore[bad-argument-type]
             )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report

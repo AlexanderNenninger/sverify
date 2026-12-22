@@ -20,9 +20,9 @@ each refresh checks on the data, and what is not proved, each finding with
 a code that `explain` expands.
 
 Every command but `contract export` takes `--format`: `text` (the default) or
-`json`, one document in the format of `sverify/schemas/cli.schema.json`
-that embeds each node's `Report.to_json()`; `check` also writes `github`
-(workflow commands that annotate a pull request's lines) and `sarif`
+`json`, one compact document per line (one line for one target), in the format of
+`sverify/schemas/cli.schema.json` that embeds each node's `Report.to_json()`; `check` also writes
+`github` (workflow commands that annotate a pull request's lines) and `sarif`
 (SARIF 2.1.0, for code scanning) and `junit` (JUnit XML). `github`, `sarif`
 and `junit` are also functions here, for a tool that builds its own findings.
 `--timeout` (default 30 s, `SVERIFY_TIMEOUT`;
@@ -99,7 +99,7 @@ def discover(path: str | Path) -> Discovery:
         UsageError: `path` is not a `.py` file; `discover` reads no SQL
             file or dbt project.
     """
-    return load(path)
+    return load(path, everywhere=False)
 
 
 __all__ = [
