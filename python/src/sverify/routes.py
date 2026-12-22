@@ -297,6 +297,9 @@ class Route:
     (`engines/<engine>/facts/`)."""
     theorems: tuple[str, ...] = ()
     """The Lean theorems that prove those choices, where they are proved."""
+    exact_run: tuple[str, ...] = ()
+    """The theorems that cover this run end to end, for a plan on the engine's
+    exact route (`with_exact_run`); also among `theorems`."""
     probed_version: str | None = None
     """The engine version the facts were probed at."""
     unprobed_version: str | None = None
@@ -335,6 +338,8 @@ class Route:
             out += f": {observed_text(self.lenses)}"
         if self.evidence:
             out += "; evidence " + evidence_text(self, self.engine)
+        if self.exact_run:
+            out += "; " + exact_run_text(self.engine, self.exact_run)
         if self.cls and self.taken != "translated":
             # How the proof reaches the engine, where it is not the
             # translation from the reference.
@@ -398,7 +403,9 @@ def evidence_text(x: Route | Realized, engine: str) -> str:
     that say the engine is that model; the engine version, the facts
     and the issues that track them for a test."""
     if x.evidence == "proved":
-        out = "proved" + (f" by {', '.join(x.theorems)}" if x.theorems else "")
+        # An exact run's theorems have their own words (`exact_run_text`).
+        names = [t for t in x.theorems if t not in getattr(x, "exact_run", ())]
+        out = "proved" + (f" by {', '.join(names)}" if names else "")
         if x.theorem_facts:
             out += f" on {engine}'s model (facts {', '.join(x.theorem_facts)})"
     else:
@@ -955,6 +962,96 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     postcondition that holds on the engine's doubles by its facts, or on the
     portable profile's orders only)."""
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
+
+
+#: The theorems that cover a run on the exact route end to end, per engine whose
+#: entry states `exact_runs` (`EngineProfile.exactRuns`): the postconditions', and
+#: the reported keys' (ruling 478 amendment H, R2).
+EXACT_RUN_THEOREMS: dict[str, tuple[str, str]] = {
+    "polars": (
+        "ContractCheck.verified_polars_runs_exact",
+        "ContractCheck.keys_polars_runs_exact",
+    ),
+}
+
+
+def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
+    """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
+    return (
+        f"exact run: covered end to end by {', '.join(theorems)}, on the reference's "
+        f"verdict, for a plan whose result {engine}'s table cannot change; it trusts that {engine} "
+        "runs the plan the checker writes, lowered (Engine.RunsWritten, docs/trusted-base.md)"
+    )
+
+
+def exact_route(report: Report, engine: str) -> bool:
+    """Is the plan on `engine`'s exact route with every postcondition column
+    carried? The checker decides it (`Request.exactRoute`, the hypothesis of
+    the engine's exact-run theorems), asked once per report and engine; only
+    an explicit `true` is a yes (ruling 478 amendment H, R5)."""
+    if report._contract is None:
+        return False
+    got = _exact_request(json.dumps(report._contract, sort_keys=True)).get(engine)
+    if not isinstance(got, dict) or got.get("route") is not True:
+        return False
+    cols = got.get("columns")
+    return isinstance(cols, list) and all(c is True for c in cols)
+
+
+@functools.lru_cache(maxsize=64)
+def _exact_request(contract: str) -> Mapping[str, Any]:
+    """The checker's `"exact_route"` answer for a report's contract, once per plan.
+    The run goes on where the call fails: no answer is a no, with a warning."""
+    from sverify.engine import run_checker
+
+    request = {**json.loads(contract), "exact_route": True}
+    try:
+        code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
+        got = json.loads(stdout).get("exact_route") if code in (0, 4) else None
+    except (OSError, ValueError) as err:
+        stderr, got = str(err), None
+    if not isinstance(got, dict):
+        warnings.warn(
+            "the theorem that covers an exact run could not be looked up, so the route names "
+            f"none: {stderr.strip()[:200] or 'the checker gave no exact_route answer'}",
+            SverifyWarning,
+            stacklevel=2,
+        )
+        return {}
+    return got
+
+
+def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) -> Route:
+    """`route` with the theorems that cover its run end to end, where they do
+    (ruling 478 amendment H): a run by `"translated"` on an engine whose entry
+    states `exact_runs`, of a proved plan (every postcondition proved, which
+    the theorem's `Verified` needs: not one only checked on the output data,
+    `on_unproved="check"`) on its exact route (`exact_route`), whose
+    preconditions were checked on the data (`checked`), and where the plan
+    that runs (`plan`) is the transformation the decision was made for, the
+    plan as written. Nothing else about the route changes: its kind, the plan
+    it runs, its class and its evidence word."""
+    from sverify._lean_tables import exact_runs
+    from sverify.engine import written_plan
+
+    e = route.engine
+    if route.taken != "translated" or e not in EXACT_RUN_THEOREMS or not exact_runs(e):
+        return route
+    if report.verdict == "unproved" or not all(c.proved for c in report.ensures):
+        return route
+    # A shimmed or observed run is not the lowered plan the theorem trusts; where the
+    # checker's verdict on the engine and its exact route disagree, the route names
+    # nothing until the theory advisor rules (ruling 478 amendment G).
+    if route.cls != "exact":
+        return route
+    # Asked whenever the run is on such an engine, once per report (R5).
+    if not exact_route(report, e) or not checked or report.internal_plan is None:
+        return route
+    if json.loads(plan) != json.loads(written_plan(report.internal_plan)):
+        return route
+    post, keys = EXACT_RUN_THEOREMS[e]
+    names = (post, keys) if (report._contract or {}).get("ensures_keys") else (post,)
+    return replace(route, theorems=(*route.theorems, *names), exact_run=names)
 
 
 def seen_by(report: Report) -> Lenses:

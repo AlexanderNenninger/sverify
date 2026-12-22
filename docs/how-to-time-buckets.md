@@ -67,6 +67,16 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
+- The buckets the sink keeps after an expiry were each final on a state of
+  the source that met every precondition, but they need not meet a
+  precondition about the whole table together. So a postcondition about each
+  row of the output, such as a bound on a count or a column never NULL,
+  holds of the sink. One about the output as a whole, such as `max_rows` or
+  `unique`, holds only where its proof needs no precondition about the whole
+  source: `unique` on the bucket always does. Where one needs it, the node
+  keeps every bucket, and the report says why. A node that reads the sink
+  likewise proves nothing about it from a precondition about the whole
+  source.
 - After the sink has written a refresh, the node drops the final buckets
   from its state. At most `⌈lateness / width⌉ + 1` buckets stay open, so the
   state holds that many rows per group. The refresh report gives the open
@@ -82,7 +92,21 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   bucket. A node without a sink holds only its open buckets.
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
-  the end of its first refresh.
+  the end of its first refresh. The watermark never falls below the one
+  that made the sink's last final bucket final, so deleting the source's
+  latest rows doesn't reopen it. To resume, the source must still serve the
+  version the sink recorded, so keep the source's own retention longer than
+  the longest gap between refreshes. A job that can't resume, because that
+  version is gone or the source table was created again, raises
+  `ValueError` when the sink's record names a final bucket, and the sink
+  keeps its rows. Computed from the source as it is now, the view would
+  replace buckets whose rows the source may have expired. Bring back the
+  recorded version, or write the node to a new sink and keep the old one as
+  the record. A sink written by sverify 0.11 or earlier doesn't name its
+  final buckets, so for a node that drops buckets such a restart is refused
+  too. A sink that holds buckets whose rows the source expired is never
+  computed again, also after a change of plan or of sverify: the build
+  raises `ValueError` and says what to do.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
   record lacks against the stored rows. A stored row that breaks one, such as

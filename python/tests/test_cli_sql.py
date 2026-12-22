@@ -38,6 +38,18 @@ def test_a_query_that_can_raise_exits_1_naming_the_precondition(tmp_path, capsys
     assert code == 1 and "overflow" in out
 
 
+def test_yaml_one_one_booleans_are_names_in_a_schema(tmp_path) -> None:
+    """`on`, `yes`, `no` and `off` name columns and tables: PyYAML reads them as
+    booleans, which merged `on` and `yes` into one column called `True` (#4502, Z58)."""
+    from sverify.cli._sql import read_schemas
+
+    path = tmp_path / "s.yaml"
+    path.write_text("off:\n  on: BIGINT\n  yes: VARCHAR\n  no: BIGINT\n  n: BIGINT\n")
+    schema = read_schemas(path, "duckdb")
+    assert list(schema) == ["off"]
+    assert list(schema["off"]) == ["on", "yes", "no", "n"]
+
+
 def test_json_schema_file_and_the_json_document(tmp_path, capsys) -> None:
     q, s = _files(
         tmp_path,
@@ -183,3 +195,18 @@ def test_a_schema_file_names_its_tables_as_the_query_does(tmp_path, capsys) -> N
     q, s = _files(tmp_path, "SELECT id FROM orders", "Orders:\n  id: BIGINT NOT NULL\n")
     code, out = _run(capsys, "check", q, "--schema", s)
     assert code == 0, out
+
+
+def test_a_batch_gives_the_sql_options_to_its_sql_targets_only(tmp_path, capsys) -> None:
+    """`check orders.py totals.sql --schema s.yaml`: the schema is the .sql
+    target's, and the Python target is checked without it (#4941). A batch
+    with no .sql target still rejects the flag."""
+    q, s_ = _files(tmp_path, "SELECT id, amount FROM orders WHERE amount > 10;")
+    py = tmp_path / "plain.py"
+    py.write_text("x = 1\n")
+    code, out = _run(capsys, "check", str(py), q, "--schema", s_, "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert [d["status"] for d in docs] == ["skipped", "proved"] and code == 0
+    code, out = _run(capsys, "check", str(py), str(py), "--schema", s_, "--format", "json")
+    assert code == 2
+    assert {json.loads(line)["status"] for line in out.splitlines()} == {"usage"}

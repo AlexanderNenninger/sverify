@@ -49,7 +49,7 @@ from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` ar
     rows_of,
     through,
 )
-from sverify.conditions import ArrivesWithin, label, show_duration
+from sverify.conditions import ArrivesWithin, TableCondition, label, show_duration
 from sverify.plan_json import INSTANT_NOTE, is_utc
 from sverify.report import Condition
 
@@ -63,6 +63,7 @@ _UNITS = {
 
 # Inside a view that retires buckets, these would read other rows than the row's own.
 _NOT_ROW_LOCAL = (ops.WindowFunction, ops.Reduction, ops.Subquery)
+OTHER_GROUPS = "a metric reads rows outside its group (a subquery or another relation)"
 
 
 def _back(latest: Any, *spans: timedelta) -> Any:
@@ -125,6 +126,16 @@ class Retention:
         epoch = datetime(1970, 1, 1, tzinfo=None if t.tzinfo is None else UTC) + self.origin
         return epoch + (t - epoch) // self.width * self.width
 
+    def floor(self, final_through: str) -> datetime:
+        """The least largest `ts` under which the bucket starting at
+        `final_through` (a record's, ISO) is final. A restart resumes no
+        lower, so a bucket the sink holds as final stays final where the
+        source's latest rows were deleted (ruling 468, amendment A)."""
+        start = datetime.fromisoformat(final_through)
+        if self.bucket_naive:
+            start = start.replace(tzinfo=UTC)
+        return start + self.width + self.lateness
+
     def final_before(self, latest: Any) -> Any:
         """Every time before this one is in a final bucket: the end of the
         last final bucket (None: no row yet). Where that falls before the
@@ -157,6 +168,19 @@ def _row_local(values: Sequence[ops.Value], parent: ops.Relation) -> bool:
     """Every value reads only the columns of its own row of `parent`."""
     for v in values:
         if v.find(_NOT_ROW_LOCAL, filter=_own_tree):
+            return False
+        if any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree)):
+            return False
+    return True
+
+
+def _group_local(values: Sequence[ops.Value], parent: ops.Relation) -> bool:
+    """Every value reads only the rows of `parent` it is computed over: no
+    subquery, and no column of another relation. A metric or window that
+    reads more depends on rows outside its group, so a group's row changes
+    with rows of other groups (ruling 468, amendment A)."""
+    for v in values:
+        if v.find(ops.Subquery, filter=_own_tree):
             return False
         if any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree)):
             return False
@@ -279,6 +303,8 @@ def plan(
         return "the aggregate has no GROUP BY"
     if not _row_local(list(agg.groups.values()), agg.parent):
         return "a grouping key reads other rows"
+    if not _group_local(list(agg.metrics.values()), agg.parent):
+        return OTHER_GROUPS
     reasons = []
     for name, v in agg.groups.items():
         b = _bucket(v)
@@ -315,6 +341,52 @@ def plan(
         return Retention(table, col, cond.lateness, names[name], width, origin, naive)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
+
+
+def history_unproved(
+    query: ir.Table,
+    requires: Mapping[str, Sequence[Condition]],
+    guarantees: Sequence[Condition],
+    semantics: str,
+) -> Condition | None:
+    """The first postcondition about the output as a whole that the view's
+    proof doesn't give once the sources' table-wide preconditions are left
+    out; None where there is none (ruling 468).
+
+    A view that retires buckets keeps each final bucket in its sink as it was
+    when it became final (`plan` admits only an aggregate over one source,
+    grouped by the bucket, under filters and projections of their own row).
+    So each row of the sink is a row of the plan's result on a state of the
+    source that met every precondition, and a postcondition about each row
+    holds of it (T1, T2). The buckets kept need not meet a table-wide
+    precondition together, so a postcondition about the output as a whole
+    holds only where its proof needs none (T3, T4). `arrives_within` says of
+    each row only that its column is not NULL. The second proof runs only
+    where both kinds of condition are there."""
+    wide = [g for g in guarantees if isinstance(g, TableCondition)]
+    kept = {
+        t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
+        for t, cs in requires.items()
+    }
+    if not wide or kept == requires:
+        return None
+    from sverify.contracts import verify
+
+    try:
+        report = verify(
+            query,
+            requires=kept,
+            ensures=wide,
+            counterexamples=0,
+            semantics=semantics,  # type: ignore[arg-type]
+            on_inferred="off",
+        )
+    except Exception:  # noqa: BLE001 - unproved: the view keeps every bucket
+        return wide[0]
+    proved = [e.proved for e in report.ensures]
+    if len(proved) != len(wide):
+        return wide[0]
+    return next((g for g, ok in zip(wide, proved, strict=True) if not ok), None)
 
 
 # -- the lateness precondition on batches --------------------------------------

@@ -147,6 +147,31 @@
         "type": "string"
       }
     },
+    "context": {
+      "description": "The context the plan reads (the clock and the ibis.param values, as the one-row table `sverify_context`), or null where it reads none. `columns` maps each column to its Ibis type, `!` marking a non-null one; `bound` holds the last run's values, as text, and is empty before a run.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "columns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "bound": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "columns",
+        "bound"
+      ]
+    },
     "requires": {
       "description": "The preconditions assumed, as labels, per input table: the declared ones and those inferred.",
       "$ref": "#/$defs/labels"

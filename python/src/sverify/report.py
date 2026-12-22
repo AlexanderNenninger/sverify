@@ -431,6 +431,12 @@ _OPEN_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, run on "
     'another engine, or run with `on_inferred="warn"`'
 )
+#: The choice a check's plan holds where the checker finds one the walk
+#: (`open_choices`) does not name, such as an open measure or a double group key
+#: below a site (ruling 482, amendments R Y3 and S V5).
+_UNNAMED_CHOICE = "a choice the checker finds in the check's plan"
+#: The ways out of `_UNNAMED_CHOICE`: only those that hold for any choice.
+_UNNAMED_EXITS = 'run on an engine that numbers its rows, or run with `on_inferred="warn"`'
 #: The ways out where the plan holds an as-of join, whose match a unique
 #: `(by, on)` on its right side determines (ruling 488, #4675).
 _ASOF_EXITS = (
@@ -815,6 +821,11 @@ class Report:
     plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`),
     and the issue each column checks, by the checker's kind and expression.
     None without assumed issues."""
+    _standalone: bool = field(default=False, repr=False)
+    """Whether the checker found the check's plan free of choices, so it runs as a
+    statement of its own on any runner (`assumed_check.standalone`: the plan is
+    well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the
+    checker gives no answer, as an older one does."""
     _run_gates: dict[str, RewriteRunReason] = field(default_factory=dict, repr=False, compare=False)
     """Per engine (or `"to_sql"`), why its last run took the plan as written
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
@@ -1441,9 +1452,11 @@ class Report:
           that input from one table (`shared`, `_share_margins`), they read one
           choice, and the numbering goes.
         - The check of the assumed preconditions is one too: where its plan
-          holds an open choice (`_assumed_choices`), a window whose value is
-          only a value included, the numbering stays, so the check and the run
-          take the same rows and the same tie order (ruling 480, amendment D).
+          holds an open choice (`_assumed_choices`: the checker did not find it
+          free of choices, and the report is not determined at the class
+          level), a window whose value is only a value included, the numbering
+          stays, so the check and the run take the same rows and the same tie
+          order (ruling 480, amendment D; ruling 482, amendment R Y4).
 
         Returns:
             `"multiset"` to leave the numbering out, None for the runner's own
@@ -1459,11 +1472,16 @@ class Report:
                 "in a statement of its own, which reads the run's choices only so"
             )
         if choices := self._assumed_choices():
-            return None, (
+            why = (
                 "the rows keep Lean's order: the check of the assumed preconditions "
                 f"evaluates {' and '.join(choices)} in a statement of its own, which "
-                "reads the run's choices only so; declare an order key unique, or "
-                "order by a key that includes one, to drop the numbering"
+                "reads the run's choices only so"
+            )
+            if choices == [_UNNAMED_CHOICE]:
+                return None, why
+            return None, (
+                f"{why}; declare an order key unique, or order by a key that includes "
+                "one, to drop the numbering"
             )
         return "multiset", None
 
@@ -1894,13 +1912,24 @@ class Report:
             # An as-of join's match is such a window, which a unique `(by, on)`
             # on its right side determines (ruling 488): the exits name only
             # what works for the plan.
+            unnamed = choices == [_UNNAMED_CHOICE]
             self._refuse_open_rows(
                 engine,
                 check,
                 " and ".join(c for c in choices if c != _WINDOW),
-                "the check may pass on rows the run does not keep, where an overflow "
-                "the run's guard does not see changes the rows it returns",
-                exits=_ASOF_EXITS if self._asof_checks else _OPEN_ROWS_EXITS,
+                (
+                    "the check may pass on a choice the run does not take"
+                    if unnamed
+                    else "the check may pass on rows the run does not keep"
+                )
+                + ", where an overflow the run's guard does not see changes the rows it returns",
+                exits=(
+                    _UNNAMED_EXITS
+                    if unnamed
+                    else _ASOF_EXITS
+                    if self._asof_checks
+                    else _OPEN_ROWS_EXITS
+                ),
             )
             if _WINDOW in choices:
                 self._refuse_open_rows(
@@ -2259,6 +2288,12 @@ class Report:
             # The proof is about this schema, so it is checked whatever
             # `check_requires` says.
             refuse_schema(json.loads(internal), con, target)
+        if chosen is not None:
+            # Where a theorem covers this run end to end, the route names it
+            # (ruling 478 amendment H): the plan that runs is decided above.
+            exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
+            if exact is not chosen:
+                chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
             chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
@@ -2538,29 +2573,32 @@ class Report:
         )
 
     def _assumed_choices(self) -> list[str]:
-        """The open choices (`open_choices`) of the assumed check's plan, in
-        words and sorted; none for a deterministic report.
+        """The open choices of the assumed check's plan, in words and sorted: the
+        one answer the gate (`_assumed_broken`) and the numbering (`_run_rows`)
+        read (ruling 482, amendment R Y4).
 
-        A deterministic report has one result at the class level it observes:
-        every choice on which no assumed issue occurs gives it, so a check that
-        passes on one such choice backs the run's result, whichever choice the
-        run takes (ruling 480, amendment B). (`_exact` would not do better: an
-        exactly determined result still leaves open which rows reach a site, as
-        `ORDER BY k LIMIT 1` does.) That needs one choice free of issues at
-        every site. On a runner whose rows are open, each site of the check
-        reads its own copy of the rows below it (`crossTree` of
-        `Site.verdict`) and may choose for itself, so at two or more such sites
-        a pass may rest on choices no single run takes. That case is a stated
-        limit here: `open_choices` reads a `LIMIT` as open even over a unique
-        key, so it cannot tell which sites are open, and the checker decides it
-        (#4641, slice 5)."""
+        None where there is no check, where the checker found the check's plan
+        free of choices (`_standalone`: every allowed result of the plan is one up
+        to order, so the check and the run agree whatever rows each picks), or
+        where the report is determined at the class level. That last is an
+        argument, not a proof: every choice on which no assumed issue occurs
+        gives the report's one result, so a check that passes on one such choice
+        backs the run's (ruling 480, amendment B).
+
+        Otherwise the walk (`open_choices`) words them, and tells a window whose
+        value is only a value, which warns, from a choice that changes a site's
+        rows, which refuses (ruling 463, amendment A). The checker judges the
+        plan by its structure, so a plan whose open column no site reads, such as
+        an open measure or a double group key below a site, still holds a choice.
+        Where the walk names none, the choice is `_UNNAMED_CHOICE` (amendments R
+        Y3 and S)."""
         from sverify.sql import parse_plan
         from sverify.sql.core import open_choices
 
-        if self.deterministic or self._assumed_check is None:
+        if self._assumed_check is None or self._standalone or self.deterministic:
             return []
         root = parse_plan(self._assumed_check[0]).root
-        return sorted(set(open_choices(root)))
+        return sorted(set(open_choices(root))) or [_UNNAMED_CHOICE]
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation
@@ -4217,7 +4255,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             cols = list(cond.cols)
             counts = table.group_by(cols).aggregate(__sverify_n=table.count())
             dup = counts.filter(counts["__sverify_n"] > 1).select(cols)
-            return table.semi_join(dup, cols).limit(limit).to_pyarrow()
+            # NULLs are one key, so the rows match their keys NULL-safely (#4475).
+            same = [table[c].identical_to(dup[c]) for c in cols]
+            return table.semi_join(dup, same).limit(limit).to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):

@@ -997,3 +997,26 @@ def test_a_sink_with_the_old_committed_hook_is_refused():
 
         def contract(self, version=None):
             return None
+
+
+def test_sink_from_is_not_called_for_a_change_the_node_filters_out():
+    orders, got = [(1, 15)], []
+
+    def table(rows):
+        return pa.table(
+            {"id": [r[0] for r in rows], "amount": [r[1] for r in rows]},
+            schema=pa.schema([("id", pa.int64()), ("amount", pa.int64())]),
+        )
+
+    src = from_frame(lambda: table(orders), name="orders")
+    node = src.pipe(lambda t: t.filter(t.amount > 10)).write(
+        sink_from(lambda t: got.append(t.num_rows), name="big")
+    )
+    node.refresh()
+    orders.append((2, 3))
+    write = node.refresh().writes[0]
+    assert got == [1]
+    assert (write.mode, write.inserts, write.deletes) == ("update", 0, 0)
+    orders.append((3, 20))
+    node.refresh()
+    assert got == [1, 2]

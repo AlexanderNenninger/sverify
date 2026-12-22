@@ -37,7 +37,8 @@
     "A cast of a double outside `FLOAT`'s range to `FLOAT` raises a conversion error, the one overflow that raises.",
     "`FLOAT` arithmetic overflows the same way, in single precision: `3e38::FLOAT + 3e38::FLOAT`, `* 10` and `/ 1e-3` are `inf`, `-3e38 - 3e38` is `-inf`, and the result stays `FLOAT`. `sum` and `avg` of `FLOAT` accumulate and return a `DOUBLE` (duckdb-float-sum-order), so `sum` of `3e38` and `3e38` is the finite 6.0000000109955115e+38; grouped, `sum` and `avg` of `1e308` and `1e308` are `inf`.",
     "The docs are silent on the DOUBLE-to-FLOAT conversion error: a docs gap. No upstream test pins it; it may change between versions.",
-    "A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is `+inf` (`var_pop`, `var_samp`, `stddev_pop`, `covar_pop`, `covar_samp` of [1e200, -1e200], ungrouped and grouped), where the reference raises (`AggFn.infAgg`, #1601). `corr` of the same values is NaN, `inf / inf`: its exact value, 1, is finite, so `float_overflow` does not apply to it, and outside `Stat.fits` (values above 2³⁹⁸) `StatProps` allows any double."
+    "A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is `+inf` on [1e200, -1e200] (`var_pop`, `var_samp`, `stddev_pop`, `covar_pop`, `covar_samp`, ungrouped and grouped), where the reference raises (`AggFn.infAgg`, #1601). `corr` of the same values is NaN, `inf / inf`: its exact value, 1, is finite, so `float_overflow` does not apply to it, and outside `Stat.fits` (values above 2³⁹⁸) `StatProps` allows any double.",
+    "Near the maximum the variance is not `+inf`: of 1.7e308, 1.7e308 and -1.7e308, `var_samp` and `var_pop` are `-inf`, and `stddev_samp` and `stddev_pop` are NaN, grouped and over a window. A written query raises on both, reading the variance before its clamp (#4863)."
   ],
   "reference": "An operation on finite doubles whose result is `±inf` raises (`Issue.infinite`, #575): an inferred precondition the written plan checks on the data (`CASE WHEN … THEN error('overflow to infinity')`), as for a `SUM` that leaves 64 bits. Under D25 (#915) the reference's `AVG` is the exact mean rounded once, so `AVG` of `1e308` and `1e308` is `1e308` there, where DuckDB's running sum overflows to `inf`: its guarded plan raises (`overflow to infinity`), which the reference allows, and the unguarded replay disagrees (`overflow/test_numeric_overflow.test:39`, `engines/duckdb/replay/overflow.json`). Likewise under D30 (#918) for a deviation: `STDDEV` of `1e301` and `-1e301` is `1.414213562373095e+301` in the reference, from the exact moments, where DuckDB's variance overflows to `inf` first (`aggregate/aggregates/test_stddev.test:148`, `engines/duckdb/replay/aggregate.json`).",
   "status": "shimmed",
@@ -160,6 +161,29 @@
         }
       ],
       "notes": "Probed for the agg.var and agg.stat float_overflow rows (#1601)."
+    },
+    {
+      "checked_at": "2026-12-21",
+      "method": "probe",
+      "checked_by": "session duckdb-names (#4863), duckdb 2.0.1 Python package, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT var_samp(x), var_pop(x), stddev_samp(x), stddev_pop(x), corr(x, y) FROM (VALUES (1.7e308::DOUBLE, 1.7e308::DOUBLE), (1.7e308::DOUBLE, 1.6e308::DOUBLE), (-1.7e308::DOUBLE, 1.0::DOUBLE)) t(x, y)",
+          "observed": "(-inf, -inf, nan, nan, nan)"
+        },
+        {
+          "sql": "SELECT g, var_pop(x), stddev_pop(x) FROM (VALUES (1, 1.7e308::DOUBLE), (1, 1.7e308::DOUBLE), (1, -1.7e308::DOUBLE)) t(g, x) GROUP BY g",
+          "observed": "(1, -inf, nan)"
+        },
+        {
+          "sql": "SELECT var_samp(x) OVER w, var_pop(x) OVER w, stddev_samp(x) OVER w, stddev_pop(x) OVER w FROM (VALUES (1, 1.7e308::DOUBLE), (2, 1.7e308::DOUBLE), (3, -1.7e308::DOUBLE)) t(i, x) WINDOW w AS (ORDER BY i) ORDER BY i",
+          "observed": "(NULL, 0.0, NULL, 0.0), (0.0, 0.0, 0.0, 0.0), (-inf, -inf, nan, nan)"
+        },
+        {
+          "file": "engines/duckdb/tests/test_duckdb_stat_nan.py",
+          "note": "test_an_overflowing_statistic_raises: the written queries raise"
+        }
+      ]
     }
   ],
   "issues": [

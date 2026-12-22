@@ -123,6 +123,32 @@ def test_check_against_sink_gates_on_a_weakened_contract(tmp_path, capsys):
     assert "drift" not in json.loads(capsys.readouterr().out)
 
 
+def test_a_weakened_sink_contract_fails_whichever_way_the_node_is_named(tmp_path, capsys):
+    """`file.py:paid` (the transform) selects the node `stored` it built, as
+    `file.py:stored` does; and JUnit shows the drift as that node's failure (#4502, Z19, Z51)."""
+    sink = tmp_path / "paid"
+    req = [_.amount > 1, _.amount < 100, sv.unique("id")]
+    _stored(sink, _transform(req, [_.amount > 1])).refresh()
+    path = tmp_path / "weaker.py"
+    path.write_text(
+        "import pyarrow as pa\nimport sverify as sv\nfrom ibis import _\n"
+        "from sverify.io import DeltaSink, StaticSource\n"
+        "ROWS = pa.table({'id': [1, 2, 3], 'customer': [1, 1, 2], 'amount': [5, 7, 9]})\n"
+        "@sv.transform(requires={'orders': [_.amount > 0, _.amount < 100, sv.unique('id')]},"
+        " ensures=[_.amount > 0])\n"
+        "def paid(orders):\n    return orders.select('id', 'customer', 'amount')\n"
+        f"stored = StaticSource(ROWS, name='orders').pipe(paid).write(DeltaSink({str(sink)!r}))\n"
+    )
+    for target in ("stored", "paid", None):
+        arg = str(path) if target is None else f"{path}:{target}"
+        assert main(["check", arg, "--against-sink", "--format", "json"]) == 1, target
+        doc = json.loads(capsys.readouterr().out)
+        assert [f["code"] for f in doc["findings"]] == ["contract_weakened"], target
+        assert main(["check", arg, "--against-sink", "--format", "junit"]) == 1, target
+        xml = capsys.readouterr().out
+        assert 'failures="1"' in xml, (target, xml)
+
+
 def test_fix_keeps_the_sink_comparison(tmp_path, capsys):
     """`--fix --against-sink` compares the checked-again file with its sinks
     (#4274): a fix elsewhere in the file leaves a weakened contract weakened."""

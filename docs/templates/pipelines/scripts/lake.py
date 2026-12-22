@@ -78,12 +78,12 @@ def sverify(*args: str) -> tuple[int, dict[str, Any]]:
     except SystemExit as e:  # argparse
         code = e.code if isinstance(e.code, int) else 2
     text = out.getvalue()
-    # The JSON document is the last thing printed, from a `{` at the start of
-    # a line (its nested objects are indented); a pipeline may print before it,
-    # JSON too.
-    for start in reversed([m.start() for m in re.finditer(r"^\{\n", text, re.M)]):
+    # The document is the last line that is a JSON object: one line per target,
+    # and a pipeline may print before it, JSON too.
+    for line in reversed(text.splitlines()):
         with contextlib.suppress(json.JSONDecodeError):
-            return code, json.loads(text[start:])
+            if isinstance(doc := json.loads(line), dict):
+                return code, doc
     code = code or ExitCode.ERROR  # no document: not a success
     return code, {
         "exit": code,
@@ -214,6 +214,7 @@ def export_plans(file: str, out: Path) -> list[str]:
             continue
         if str(verdict) != str(node.report.verdict):
             problems.append(f"{file}:{name}: the export reads back as {verdict}")
+            continue  # not written: the workflow uploads the folder even so
         out.mkdir(parents=True, exist_ok=True)
         (out / f"{path.stem}.{name}.substrait.json").write_text(plan)
     return problems
@@ -616,6 +617,18 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     from sverify.io import DeltaSource
 
     out = Path(args.out)
+    # A site generated before may hold files this run no longer writes (a table's
+    # data after `--data none`, a removed table's pages), and the pages workflow
+    # publishes the whole folder: start from an empty one. Only a folder that is
+    # empty or an earlier site (it holds the files this script copies first) is
+    # cleared; any other is not the catalog's to delete.
+    if out.exists() and any(out.iterdir()):
+        if not {"style.css", "query.js"} <= {p.name for p in out.iterdir()}:
+            raise SystemExit(
+                f"{out} holds files that are not a catalog: name an empty folder, "
+                "or the folder of an earlier catalog, in --out"
+            )
+        shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(CATALOG / "style.css", out / "style.css")
     shutil.copy(CATALOG / "query.js", out / "query.js")

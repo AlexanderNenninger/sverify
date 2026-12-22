@@ -29,24 +29,44 @@ TABLE_FREE = "table-free any-value check:"
 
 def branches(report: sverify.Report) -> dict[str, dict]:
     """Per engine, the plan's branch of D77 and why it stays on (ii): the report's
-    contract checked again with `"d77_branch": true`, the request that asks for it.
-    The key adds that field and changes nothing else (ruling 366, O3): the output
-    without it is checked to be the same, less `d77_branch`."""
+    contract checked again with `"d77_branch": true` and `"exact_route": true`, the
+    request that asks for both. The keys add their fields and change nothing else
+    (ruling 366, O3): the output without them is checked to be the same, less those
+    fields. Each engine's `exact_route` is the checker's decision `Request.exactRoute`,
+    and `exact_class` whether the checker's verdict on the engine gives the class
+    exact with no problem (ruling 478 amendment G)."""
     from sverify._checker import run_checker
+    from sverify.engine import written_plan
+    from sverify.routes import realization, verdict
 
     if report._contract is None:
         raise ValueError("the report keeps no contract")
     outs = []
-    for extra in ({}, {"d77_branch": True}):
+    for extra in ({}, {"d77_branch": True, "exact_route": True}):
         code, out, err = run_checker(("--contract",), json.dumps({**report._contract, **extra}))
         if code not in (0, 4):
             raise RuntimeError(f"the checker failed: {err.strip()}")
         outs.append(json.loads(out))
     plain, asked = outs
-    got = asked.pop("d77_branch", None)
-    if "d77_branch" in plain or asked != plain:
-        raise AssertionError("the d77_branch key changed the report beyond its field")
-    return got or {}
+    got = asked.pop("d77_branch", None) or {}
+    exact = asked.pop("exact_route", None) or {}
+    if "d77_branch" in plain or "exact_route" in plain or asked != plain:
+        raise AssertionError(
+            "the d77_branch or exact_route key changed the report beyond its field"
+        )
+    # Whether the plan a checked run runs is another than the plan as written, which an
+    # exact run's theorem is about (ruling 478 amendment H, R3).
+    rewritten = (
+        report._run_plan is not None
+        and report.internal_plan is not None
+        and (report._run_plan != json.loads(written_plan(report.internal_plan)))
+    )
+    for e, b in got.items():
+        b["exact_route"] = (exact.get(e) or {}).get("route") is True
+        b["rewritten"] = rewritten
+        r = realization(e, verdict(report, e), report)
+        b["exact_class"] = r.cls == "exact" and not r.problems
+    return got
 
 
 def _listed(reasons: list[str], prefix: str) -> list[str]:
@@ -75,6 +95,14 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
     native: defaultdict[str, Counter] = defaultdict(Counter)
     lost: defaultdict[str, Counter] = defaultdict(Counter)
     lost_alone: defaultdict[str, Counter] = defaultdict(Counter)
+    #: Per engine and option the engine's table moves: the plans it keeps off the native
+    #: run, those it alone keeps off, and their postcondition columns (ruling 478 D, H1).
+    by_option: defaultdict[str, defaultdict[str, Counter]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    #: Per engine, the plans moved options alone keep off the native run, by the set of
+    #: those options: the order in which clearing options gains plans (ruling 478 D, H1).
+    option_sets: defaultdict[str, Counter] = defaultdict(Counter)
     for got in plans:
         for e, b in got.items():
             taken[e][b["branch"]] += 1
@@ -85,10 +113,34 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
             native[e]["double_avg"] += "double avg" in why
             native[e]["columns"] += len(cols)
             native[e]["columns_carried"] += sum(cols)
-            for r in why:
+            heads = [r.split(":")[0] for r in why]
+            for r in heads:
                 lost[e][r] += 1
-            if len(why) == 1:
-                lost_alone[e][why[0]] += 1
+            if len(heads) == 1:
+                lost_alone[e][heads[0]] += 1
+            # On branch (ii) the options are those its "no basis" names; on (i), the
+            # native run's own "no basis".
+            own_ii = [r for r in b["reasons"] if not r.startswith(TABLE_FREE)]
+            moved = _listed(why, "no basis:") + (
+                _listed(own_ii, "no basis:") if "branch (ii)" in why else []
+            )
+            # An option alone keeps the plan off when it is the one moved option and
+            # nothing else does: the plan's one reason, or branch (ii) for that reason only.
+            only = len(set(moved)) == 1 and (
+                heads == ["no basis"] or (heads == ["branch (ii)"] and len(own_ii) == 1)
+            )
+            if (
+                moved
+                and set(heads) <= {"branch (ii)", "no basis"}
+                and ("branch (ii)" not in heads or all(r.startswith("no basis:") for r in own_ii))
+            ):
+                option_sets[e][", ".join(sorted(set(moved)))] += 1
+            for o in set(moved):
+                c = by_option[e][o]
+                c["plans"] += 1
+                c["columns"] += len(cols)
+                c["plans_alone"] += only
+                c["columns_alone"] += len(cols) * only
             for r in b["reasons"]:
                 reasons[e][r.split(":")[0]] += 1
             # The table-free reason names options "no basis" names too: it holds no plan
@@ -116,6 +168,13 @@ def tally(plans: Iterable[dict[str, dict]]) -> dict:
                 **dict(native[e]),
                 "lost": dict(lost[e].most_common()),
                 "lost_alone": dict(lost_alone[e].most_common()),
+                "option_sets": dict(option_sets[e].most_common()),
+                "by_option": {
+                    o: dict(c)
+                    for o, c in sorted(
+                        by_option[e].items(), key=lambda kv: (-kv[1]["plans_alone"], kv[0])
+                    )
+                },
             }
             for e in taken
         },
@@ -126,6 +185,12 @@ def census() -> dict:
     schemas = load_schemas()
     plans: list[dict[str, dict]] = []
     skipped = Counter()
+    #: Per engine, the plans on the exact route whose verdict on the engine is not class
+    #: exact with no problem: each one goes to the theory advisor (ruling 478 amendment G).
+    disagree: defaultdict[str, list[str]] = defaultdict(list)
+    #: Per engine, the plans on the exact route whose checked run runs a rewrite: their
+    #: route names no theorem (ruling 478 amendment H, R3).
+    rewritten: defaultdict[str, list[str]] = defaultdict(list)
     for q in load_queries():
         if q.not_expressible is not None:
             skipped["not expressible"] += 1
@@ -141,10 +206,22 @@ def census() -> dict:
             skipped[type(e).__name__] += 1
             continue
         try:
-            plans.append(branches(report))
+            got = branches(report)
         except (ValueError, RuntimeError) as e:  # a report without a contract, a failed check
             skipped[type(e).__name__] += 1
-    return {**tally(plans), "skipped": dict(skipped)}
+            continue
+        plans.append(got)
+        for e, b in got.items():
+            if b["exact_route"] and not b["exact_class"]:
+                disagree[e].append(q.id)
+            if b["exact_route"] and b["rewritten"]:
+                rewritten[e].append(q.id)
+    return {
+        **tally(plans),
+        "exact_route_not_exact": dict(disagree),
+        "exact_route_rewritten": dict(rewritten),
+        "skipped": dict(skipped),
+    }
 
 
 def main() -> None:

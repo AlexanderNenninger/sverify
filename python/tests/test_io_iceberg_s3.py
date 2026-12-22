@@ -262,3 +262,24 @@ def test_a_local_iceberg_table_keeps_its_deleted_positions(tmp_path):
     assert scan.storage is None
     assert scan.deleted is not None and scan.deleted.column("file").to_pylist()[0] in scan.files
     assert ids(scan.to_arrow()) == ids(lazy_scan(scan).collect().to_arrow()) == WANT
+
+
+def test_a_held_scan_takes_the_credentials_of_the_latest_load(tmp_path, lake, monkeypatch):
+    """A refresh keeps the scan of an unchanged input, and loads its table: the
+    scan opens its files with that load's credentials (#4323, K30)."""
+    cat = catalog(tmp_path, lake)
+    src = orders(cat)
+    load, token = cat.load_table, ["old"]
+
+    def vending(identifier):
+        t = load(identifier)
+        t.io.properties["s3.session-token"] = token[0]
+        return t
+
+    monkeypatch.setattr(cat, "load_table", vending)
+    scan = native(src)
+    assert scan.storage is not None
+    assert scan.storage.options()["AWS_SESSION_TOKEN"] == "old"
+    token[0] = "new"
+    src.changes(src.latest())
+    assert scan.storage.options()["AWS_SESSION_TOKEN"] == "new"

@@ -106,7 +106,8 @@ def test_every_construct_entry_is_used(ledgers) -> None:
 def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) -> None:
     proj = load(shop)
     result = check(proj, counterexamples=0)
-    records = replay._records(proj, result, {})
+    ran = {uid: "pass" for uid in proj.tests} | {m.unique_id: "success" for m in result.models}
+    records = replay._records(proj, result, ran)
     tests = {k: r for k, r in records.items() if r.get("kind") != "constraint"}
     assert len(tests) == len(proj.tests)
     enforced = [c for m in result.models if m.enforced for c in m.constraints]
@@ -118,8 +119,15 @@ def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) ->
         if records[uid.split(".", 2)[-1]]["outcome"] == "proved"
     ]
     assert proved, "the shop proves some of its tests"
-    failed = replay._records(proj, result, {proved[0]: "fail"})
+    failed = replay._records(proj, result, ran | {proved[0]: "fail"})
     assert failed[proved[0].split(".", 2)[-1]].get("unsound") is True
+    # A proof beside a test dbt skipped, or has no result for, has no evidence (#4360, V18).
+    said = replay._records(proj, result, ran | {proved[0]: "skipped"})
+    assert said[proved[0].split(".", 2)[-1]]["unsound"] is True
+    gone = {k: v for k, v in ran.items() if k != proved[0]}
+    rec = replay._records(proj, result, gone)[proved[0].split(".", 2)[-1]]
+    assert rec["dbt"] == "not run" and rec["unsound"] is True
+    assert "no evidence it ran" in replay._unsound("k", rec)
     assert not any(r.get("unsound") for r in records.values())
     # A constraint it proves on a model whose build dbt fails is unsound too.
     held = [
@@ -131,7 +139,7 @@ def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) ->
     ]
     assert held, "the shop proves a constraint of an enforced contract"
     model, label = held[0]
-    broken = replay._records(proj, result, {model: "error"}, {model: "Database Error: x"})
+    broken = replay._records(proj, result, ran | {model: "error"}, {model: "Database Error: x"})
     record = broken[f"{model.split('.', 2)[-1]}::{label}"]
     assert record.get("unsound") is True
     # A failed build ends in `error` however it failed; the message is what a maintainer reads.
