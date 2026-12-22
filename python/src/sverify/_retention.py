@@ -398,7 +398,7 @@ def history_unproved(
         )
     except Exception:  # noqa: BLE001 - unproved: the view keeps every bucket
         return wide[0]
-    proved = [e.proved for e in report.ensures]
+    proved = [report._holds(e) for e in report.ensures]
     if len(proved) != len(wide):
         return wide[0]
     return next((g for g, ok in zip(wide, proved, strict=True) if not ok), None)

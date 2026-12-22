@@ -802,7 +802,7 @@ def drift(committed: Contract, node: Any) -> Drift:
         except Exception as e:  # noqa: BLE001 - unreadable now: weakened, with why
             why[text] = f"not proved: sverify cannot read it against the node ({e})"
             continue
-        if not got.ensures or not got.ensures[0].proved:
+        if not got.ensures or not got._holds(got.ensures[0]):
             reason = got.ensures[0].why if got.ensures else "no result"
             why[text] = f"not proved: {reason}"
     weakened = {

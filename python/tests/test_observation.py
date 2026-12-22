@@ -458,6 +458,39 @@ def test_a_proved_table_condition_keeps_the_order_of_the_lists_it_reads() -> Non
     assert cond.ignores == ("elements",)
 
 
+def test_a_proof_the_lenses_undo_is_unproved_everywhere_a_status_is_read() -> None:
+    """`unique(k, xs)` is proved, but rests on the order of `xs`, which the
+    default observation ignores: `report.unproved` lists it, as the verdict
+    counts it, the JSON writes it `fail` with rule `lenses`, and OpenLineage
+    does not call it proved (ruling 496, #4936)."""
+    import json
+    import types
+
+    from sverify.openlineage import contract_facet
+
+    report = sv.verify(
+        T.group_by("k").aggregate(xs=T.x.collect()),
+        requires={"t": [sv.max_rows(1000)]},
+        ensures=[sv.unique("k", "xs")],
+        counterexamples=0,
+    )
+    (cond,) = report.ensures
+    assert cond.proved and cond.reason == "lenses"
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert report.unproved == [cond]
+    doc = json.loads(report.to_json())
+    (finding,) = doc["ensures"]
+    assert (finding["kind"], finding["ruleId"], finding["level"]) == ("fail", "lenses", "error")
+    # Format 6 wrote it `pass`, level `note`: both read to the same report.
+    old = {**doc, "format": 6, "ensures": [{**finding, "kind": "pass", "level": "note"}]}
+    for d in (doc, old):
+        back = sv.Report.from_json(json.dumps(d))
+        assert back.ensures == report.ensures and back.unproved == back.ensures
+    node = types.SimpleNamespace(report=report, schema=None, name="n", internal_plan="{}")
+    facet = contract_facet(node, plan=False)  # type: ignore[arg-type]
+    assert facet is not None and facet["ensures"][0]["status"] == "not_proved"
+
+
 #: Scalars whose engines' `UPPER` or `LOWER` values differ in `strings="ascii"`'s key
 #: (a raise in 3b, #1285). None today: the level hides every difference D51 records.
 _ASCII_KEY_EXCEPTIONS: dict[str, set[str]] = {"upper": set(), "lower": set()}

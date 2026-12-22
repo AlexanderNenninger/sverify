@@ -2947,8 +2947,10 @@ class Report:
 
     @property
     def unproved(self) -> list[Postcondition]:
-        """The postconditions in `ensures` that were not proved."""
-        return [c for c in self.ensures if not c.proved]
+        """The postconditions in `ensures` that do not hold for the verdict:
+        not proved, or proved resting on what the lenses ignore (its `reason`
+        is `"lenses"`) (#4936)."""
+        return [c for c in self.ensures if not self._holds(c)]
 
     @property
     def notes(self) -> list[str]:
@@ -3054,7 +3056,8 @@ class Report:
             return f"{k} {one if k == 1 else many or one + 's'}"
 
         out = []
-        if unproved := self.unproved:
+        # The checker's own fact: the text counts the two causes apart.
+        if unproved := [c for c in self.ensures if not c.proved]:
             out.append(f"{len(unproved)} of {n(len(self.ensures), 'postcondition')} not proved")
         if ignored := [c for c in self.ensures if c.proved and c.ignores]:
             out.append(
@@ -3169,7 +3172,7 @@ class Report:
         """
         from sverify._user_text import plain
 
-        guarantees = [plain(c.label) for c in self.ensures if c.proved and not c.ignores]
+        guarantees = [plain(c.label) for c in self.ensures if self._holds(c)]
         if self.rows is not None:
             guarantees.append(f"at most {self.rows:,} rows")
         checks: list[str] = []
@@ -3209,8 +3212,7 @@ class Report:
                 + _context.where(t, f"sv.references({col!r}, to=({s!r}, {p!r}))")
                 for t, col, s, p in self._fk_candidates()
             ]
-            why = c.why if not c.proved else _observation.why(c.ignores)
-            out.append((f"{plain(c.label)}: {why}", more))
+            out.append((f"{plain(c.label)}: {c.why}", more))
         out += [(n, []) for n in self._needs_lines()]
         out += [
             (f"may fail: {i.message}", [f"hint: {i.hint}"] if i.hint else []) for i in self.errors
@@ -3276,8 +3278,10 @@ class Report:
 
     def _repr_markdown_(self) -> str:
         def status(c: Postcondition) -> str:
-            if c.proved:
+            if self._holds(c):
                 return "✅ proved"
+            if c.proved:
+                return f"⚠️ {c.message}"
             if c.checked:
                 return f"☑️ {c.why}; {DATA_CHECK}"
             if c.counterexample is None:
@@ -3396,6 +3400,7 @@ def error_text(report: Report) -> str:
     lines = [f"{', '.join(report._counts())} (e.report has the details)"]
     lines += [f"  needs: {n}" for n in report._needs_lines()]
     for c in report.ensures:
+        # The checker's own fact: `_counts` names the conditions the lenses undo.
         if not c.proved:
             line = f"  not proved: {c.label}: {c.why}"
             if c.counterexample is not None:
