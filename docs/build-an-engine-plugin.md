@@ -133,7 +133,7 @@ The plugin is a `ProfilePlugin`, in `src/sverify_toysql/__init__.py`. Its interf
 from sverify.profiles import PLUGIN_API
 
 print(PLUGIN_API)
-# 18
+# 19
 ```
 
 Write `src/sverify_toysql/__init__.py`. It checks the revision before it imports anything else from sverify, so that a mismatch fails at import with a message naming it:
@@ -143,7 +143,7 @@ Write `src/sverify_toysql/__init__.py`. It checks the revision before it imports
 from sverify.profiles import PLUGIN_API
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 18
+BUILT_FOR = 19
 
 if PLUGIN_API != BUILT_FOR:
     raise ImportError("sverify-toysql needs the sverify it was built for")
