@@ -223,6 +223,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     }
     _keep_case(tree)
     _name_unnest_columns(tree)
+    for c in tree.find_all(sge.Coalesce):
+        c.meta[_WRITTEN] = True
     try:
         tree = qualify(
             tree,
@@ -246,8 +248,30 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    _left_keys(tree)
     _decorrelate(tree, catalog, s.read)
     return tree
+
+
+#: The mark on a `COALESCE` the query writes, before `qualify` adds its own.
+_WRITTEN = "sverify_written"
+
+
+def _left_keys(tree: sge.Expr) -> None:
+    """Read the key of a USING or NATURAL join, which `qualify` writes as
+    `COALESCE(l.k, r.k)`, as `l.k` where the SELECT's joins are inner or LEFT:
+    DuckDB and Spark read the left column there, with its type (a
+    `DECIMAL(10, 2)` beside a `DECIMAL(12, 4)`, #4351). A RIGHT or FULL join
+    keeps the COALESCE."""
+    for c in list(tree.find_all(sge.Coalesce)):
+        select = c.find_ancestor(sge.Select)
+        joins = (select.args.get("joins") or []) if select is not None else []
+        if (
+            not c.meta.get(_WRITTEN)
+            and joins
+            and all((j.side or "").upper() not in ("RIGHT", "FULL") for j in joins)
+        ):
+            c.replace(c.this)
 
 
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:

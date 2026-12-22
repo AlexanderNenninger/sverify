@@ -3,6 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -145,12 +146,27 @@ def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
 def _declared_names(
     tree: sge.Expr, src: sge.Expr, seen: frozenset[int] = frozenset()
 ) -> list[tuple[str, bool]] | None:
+    """`_own_names`, renamed by `src`'s column list (`t AS s(x, y)`), which
+    may name only the first columns."""
+    return _renamed(_own_names(tree, src, seen), src.alias_column_names)
+
+
+def _renamed(
+    names: list[tuple[str, bool]] | None, listed: Sequence[str]
+) -> list[tuple[str, bool]] | None:
+    return None if names is None else [(n, True) for n in listed] + names[len(listed) :]
+
+
+def _own_names(
+    tree: sge.Expr, src: sge.Expr, seen: frozenset[int]
+) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
-    here: an input table's schema, or a CTE's or a subquery's selects
+    here: an input table's schema, a CTE's column list, or its or a subquery's selects
     (`_select_name`). None where the names can't be read at all
     (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
     (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
     that isn't the one being read: DuckDB takes the innermost in scope)."""
+    listed: Sequence[str] = ()
     if isinstance(src, sge.Subquery):
         inner = src.this
     elif isinstance(src, sge.Table) and not src.args.get("db"):
@@ -162,6 +178,7 @@ def _declared_names(
             return None
         if scope:
             inner, seen = scope[0].this, seen | {id(scope[0])}
+            listed = scope[0].alias_column_names
         elif any(all(n is not src for n in c.this.walk()) for c in ctes):
             return None  # a CTE of this name elsewhere, out of scope
         else:
@@ -177,7 +194,7 @@ def _declared_names(
         for e in inner.expressions
     ):
         return None
-    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
+    return _renamed([_select_name(tree, inner, e, seen) for e in inner.expressions], listed)
 
 
 def _select_name(
@@ -251,10 +268,14 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
             cols.append((col, text))
         src = n.copy()
         src.set("pivots", None)
-        alias = p.args.get("alias") or src.args.get("alias")
-        src.set("alias", None)
+        own = src.args.get("alias")
+        alias = p.args.get("alias") or (own and sge.TableAlias(this=own.this))
+        # A column list renames the source's columns, not the output's (#4351).
+        renames = own if own is not None and own.columns else None
         if isinstance(src, sge.Subquery):
             src = src.this
+        else:
+            src.set("alias", renames)
         branches = []
         for col, text in cols:
             star = sge.Star(except_=[sge.column(c.name) for c, _ in cols])
@@ -263,7 +284,9 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
                 sge.alias_(sge.Literal.string(text), name),
                 sge.alias_(sge.column(col.name), value),
             ).from_(
-                sge.Subquery(this=src.copy(), alias=sge.TableAlias(this=sge.to_identifier("_u")))
+                sge.Subquery(
+                    this=src.copy(), alias=renames or sge.TableAlias(this=sge.to_identifier("_u"))
+                )
                 if not isinstance(src, sge.Table)
                 else src.copy()
             )
@@ -726,15 +749,6 @@ def input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
         declared = [(n, True) for n in listed] if listed else _declared_names(tree, s)
         if declared is None:
             return None
-        if not listed and isinstance(s, sge.Table) and not s.args.get("db"):
-            # `WITH t(x, y) AS …`: the CTE's column list renames its first
-            # columns, which `_declared_names` reads from its selects.
-            ctes = [c for c in tree.find_all(sge.CTE) if c.alias.lower() == s.name.lower()]
-            if any(c.alias_column_names for c in ctes):
-                if len(ctes) != 1:
-                    return None
-                cte = ctes[0].alias_column_names
-                declared = [(n, True) for n in cte] + declared[len(cte) :]
         names |= {n.lower() for n, _ in declared}
     return names
 

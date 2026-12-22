@@ -1,0 +1,58 @@
+{
+  "id": "spark-using-key-type",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "The key of a USING or NATURAL join is the left column, or for RIGHT and FULL joins of the wider type",
+  "verdict": "inner and LEFT: the left column and its type; RIGHT and FULL: DECIMAL(12,4) for DECIMAL(10,2) and DECIMAL(12,4)",
+  "area": "relations",
+  "layer": "frontend",
+  "constructs": [
+    "JOIN USING",
+    "NATURAL JOIN"
+  ],
+  "description": [
+    "The key a USING or NATURAL join outputs is the left column for an inner or LEFT join, with the left column's type, and has the two columns' common type for a FULL join. A RIGHT join gives the right column's type here, which is the common type too. Later inner or LEFT joins of a chain keep the first left column."
+  ],
+  "reference": "The lift reads the left column where every join of the SELECT is inner or LEFT, and `COALESCE(l.k, r.k)` otherwise (`_left_keys` in `sql_lift/parse.py`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "session claude/sql-lift-refusals-4351 (store lane)",
+      "evidence": [
+        {
+          "sql": "SELECT k FROM l JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(10,2): 1.25"
+        },
+        {
+          "sql": "SELECT k FROM l LEFT JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(10,2): 1.25, 2.00"
+        },
+        {
+          "sql": "SELECT k FROM l RIGHT JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(12,4): 1.2500, 3.0000"
+        },
+        {
+          "sql": "SELECT k FROM l FULL JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(12,4): 1.2500, 2.0000, 3.0000"
+        },
+        {
+          "sql": "SELECT k FROM l NATURAL LEFT JOIN r  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(10,2): 1.25, 2.00"
+        },
+        {
+          "sql": "SELECT k FROM l JOIN r USING (k) JOIN r AS s USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
+          "observed": "decimal(10,2): 1.25"
+        }
+      ],
+      "notes": [
+        "Spark 4.3.0 (PySpark, a classic local session), macOS arm64."
+      ]
+    }
+  ],
+  "issues": [
+    4351
+  ]
+}

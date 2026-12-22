@@ -9,8 +9,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import functools
+import math
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal, localcontext
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 import ibis.expr.datatypes as dt
@@ -328,8 +330,10 @@ class E:
 
     `literal`: an integer written in the query (with its sign), as DuckDB's
     binder types it: it takes the type of the other integer operand where it
-    fits (`_Lift.common`). A constant folded from other operands is not one:
-    `i8 + (50 + 50)` is an INTEGER (`duckdb-coerce-int-literal-width`).
+    fits (`_Lift.common`). It stays one in parentheses, negated, and as the
+    one argument of `coalesce`. A function's or a cast's result is not one,
+    nor is a constant folded from other operands: `i8 + round(100)` and
+    `i8 + (50 + 50)` are INTEGER (`duckdb-coerce-int-literal-width`).
 
     `whole_days`: an interval from columns that is a count of whole days
     (`n * INTERVAL 1 DAY`), so a DATE plus it is a date at midnight."""
@@ -612,6 +616,17 @@ def register(rules: Mapping[type, Rule]) -> None:
     if dup := RULES.keys() & rules.keys():
         raise ValueError(f"rules registered twice: {sorted(t.__name__ for t in dup)}")
     RULES.update(rules)
+
+
+def _scales_exactly(v: float, scale: int) -> bool:
+    """Whether `v * 10^scale` in doubles is the exact product."""
+    if not math.isfinite(v):
+        return False
+    product = Fraction(v) * 10**scale
+    try:
+        return float(10**scale) == 10**scale and float(product) == product
+    except OverflowError:
+        return False
 
 
 def _fits(v: Any, t: Any) -> bool:

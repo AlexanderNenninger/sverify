@@ -93,6 +93,7 @@ from sverify.sql_lift.toolkit import (
     _overflow,
     _partial_sums,
     _resolved,
+    _scales_exactly,
     _with_shared,
     fn,
 )
@@ -1813,7 +1814,11 @@ class _Lift:
                 elif t.is_decimal():
                     # A double's exact binary value: `_fits` folds it only
                     # where the decimal holds it exactly (10.0, 2.5, not 0.1).
-                    v = Decimal(v)
+                    # DuckDB casts `x` as `x * 10^s` in doubles, so only where
+                    # that product is exact too: 0.5 as a DECIMAL(38, 37) is
+                    # 0.49999999999999997… (#4351).
+                    exact = not e.type.is_floating() or _scales_exactly(v, t.scale)
+                    v = Decimal(v) if exact else None
                 elif t.is_integer() and isinstance(v, Decimal):
                     v = None if v != v.to_integral_value() else int(v)
                 elif t.is_timestamp() and type(v) is dt_.date:

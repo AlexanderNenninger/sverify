@@ -120,6 +120,13 @@ def _neg(lf: _Lift, node: sge.Neg, sub: Sub, scope: list[Column]) -> E:
     a = sub(inner)
     if not _numeric(a.type):
         raise SqlUnsupported(f"-{a.type} is not supported", construct="NEGATION")
+    if a.literal and isinstance(inner.unnest(), sge.Literal | sge.Neg):
+        # `-(100)` and `-(-100)` are literals still (`E.literal`), of the
+        # inner one's type where they fit it.
+        v = -a.value
+        if _fits(v, a.type):
+            return E(literal(v, a.type), a.type, v, literal=True)
+        return _number(str(v))
     return E(fn("negate", [a.json], a.type, _overflow(lf, a.type)), a.type)
 
 
@@ -536,6 +543,8 @@ def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
 
 def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E:
     es = [sub(node.this), *(sub(a) for a in node.expressions)]
+    if len(es) == 1 and not es[0].type.is_null():
+        return es[0]  # the argument itself, a literal where it is one (`E.literal`)
     t = lf.common(es, "COALESCE")
     if t.is_null():
         t = dt.int32
@@ -665,7 +674,8 @@ def _rounding(name: str) -> Callable[..., E]:
             )
         digits = node.args.get("decimals") if name == "round" else None
         if name == "round" and a.type.is_integer() and digits is None:
-            return a  # DuckDB's `round` of an integer is itself
+            # DuckDB's `round` of an integer is itself, and no literal.
+            return replace(a, literal=False)
         args = _doubles(lf, [a], name)
         if digits is not None:
             d = sub(digits)
