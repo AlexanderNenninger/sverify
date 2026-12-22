@@ -846,6 +846,16 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     """`Contract.retention` for `view`: its bucket column and the start of the
     last bucket final at the watermark, where it drops final buckets."""
     spec = view.retention
+    late = view.lateness_on
+    if late is not None and not view._retires() and any(s.keeps_retired for s in view._sinks):
+        # It keeps every bucket. An earlier release may have dropped some.
+        since = view.unchecked_since
+        none = {"column": late, "final_through": None}
+        return (
+            {**none, "expired": 0}
+            if since is None
+            else {**none, "expired": None, "unchecked_since": since}
+        )
     if spec is None or not view._retires():
         late = view.lateness_on
         if late is None or not any(s.keeps_retired for s in view._sinks):
@@ -863,7 +873,10 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    if view.unchecked_since is not None:
+        out["unchecked_since"] = view.unchecked_since
+    return out
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:

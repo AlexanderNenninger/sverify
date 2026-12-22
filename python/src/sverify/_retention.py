@@ -28,6 +28,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -156,6 +157,14 @@ class Retention:
         return (
             f"{self.column}: {show_duration(self.width)} buckets{origin} of {self.table}.{self.ts}"
         )
+
+
+FLOORED = "the cast before the bucket floors the time past a bucket's edge"
+
+#: Why a view keeps every bucket whose stored rows 0.11 may have computed
+#: wrongly: it maintained such a metric group by group (#4465), and could
+#: retire such a bucket too early (#4475).
+WRONG_UNDER_0_11 = (OTHER_GROUPS, FLOORED)
 
 
 def _own_tree(n: Node) -> bool:
@@ -287,8 +296,23 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     # The bucket is of the floored time: it is the row's own only where every
     # bucket edge is a whole step, which flooring never crosses.
     if width % step or origin % step:
-        return "the cast before the bucket floors the time past a bucket's edge"
+        return FLOORED
     return f, width, origin, naive
+
+
+def unchecked(since: str) -> str:
+    """What the warning, the refresh report and the docs say of rows that an
+    earlier release stored and this one keeps (ruling 518, amendment B)."""
+    return (
+        f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
+        "again, as the source may no longer have what they came from, and aren't checked "
+        "against the fixes since, which the upgrading page lists"
+    )
+
+
+#: The warning is repeated at every refresh, where Python shows one once per
+#: place; a filter of the user's own comes first.
+warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kept", append=True)
 
 
 def declared(requires: Iterable[Condition]) -> str | None:
@@ -506,10 +530,14 @@ class RetentionReport:
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None
     """Why the node keeps every bucket, if it does."""
+    unchecked_since: str | None = None
+    """The release that computed the rows the sink keeps, where the node
+    resumed on them and they weren't checked against later fixes."""
 
     def __str__(self) -> str:
+        kept = "" if self.unchecked_since is None else f"; {unchecked(self.unchecked_since)}"
         if self.off is not None:
-            return f"retention {self.node}: off ({self.off})"
+            return f"retention {self.node}: off ({self.off}){kept}"
         wm = "none yet" if self.watermark is None else show_time(self.watermark)
         line = (
             f"retention {self.node}.{self.column}: {self.open} bucket(s) open "
@@ -518,4 +546,4 @@ class RetentionReport:
         )
         if self.waiting:
             line += f"; final buckets kept until {self.waiting}"
-        return line
+        return line + kept

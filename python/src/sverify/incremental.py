@@ -57,6 +57,7 @@ import json
 import math
 import re
 import uuid
+import warnings
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -91,7 +92,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_runtime
-from sverify._unsupported import ROWS_ASIDE, CheckFired, SverifyError
+from sverify._unsupported import ROWS_ASIDE, CheckFired, SverifyError, SverifyWarning
 from sverify._weighted import (
     WEIGHT,
     ChangeLog,
@@ -602,7 +603,10 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
         )
 
 
-MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920", "D57", "#4491")
+MEANING_CHANGES: tuple[str, ...] = (
+    *("D71", "D74", "#3072", "#3920"),  # through 0.11.0
+    *("D57", "#4491", "#4441", "#4863"),
+)
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
 changes a value of the portable semantics or narrows what it allows (its section in
@@ -612,7 +616,51 @@ leaves the stored rows among the allowed results and is not recorded. The
 record is hashed into `plan_digest`, so a sink written before one of these
 changes is recomputed, and a refresh says which change did it
 (`tests/test_plan_digest.py` checks the record against the decisions). Append
-an entry; two changes in different releases give different digests."""
+an entry; two changes in different releases give different digests. Every
+sink is computed again after one, but for a node whose sink may hold the only
+copy of its final buckets: there `MEANING_TESTS` says whether the entry can
+have moved the rows (`IncrementalView._resumes_unchecked`)."""
+
+
+def _calls(*names: str) -> Callable[[Any], bool]:
+    """Whether a plan's canonical form calls one of the functions `names`."""
+    return lambda plan: any(n.get("functionReference") in names for n in objects(plan))
+
+
+MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
+    # `Expr.absOf`, the value at a zero, which only `abs` is read as (#3774).
+    "D57": _calls("abs"),
+    # The pattern the Spark writer gives RLIKE, written for `regexp_match` alone.
+    "#4491": _calls("regexp_match"),
+    # `log(+inf, +inf)`: `logb?` alone changed.
+    "#4441": _calls("logb"),
+    # The statistics an engine may give as NaN: the writers' `clamp_stat` sites.
+    "#4863": _calls("variance", "std_dev", "covar_samp", "covar_pop", "corr"),
+}
+"""For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
+given in its canonical form (`_canonical`): False only where it cannot. It
+counts every function the change can move, also one that the model or a
+writer computes through the changed one, with one line of reason. An entry
+without a test moves every plan, the safe default. The engine that wrote a
+sink is no part of a test: a record names the last one, and a determined view
+resumes across engines (`IncrementalView._engine_change`)."""
+
+
+def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
+    """The entries of `MEANING_CHANGES` that landed after a sink wrote the
+    digest `recorded` of `plan`; None where it is another plan's digest, or
+    another semantics'."""
+    for k in range(len(MEANING_CHANGES), -1, -1):
+        if recorded == plan_digest(plan, MEANING_CHANGES[:k], semantics):
+            return MEANING_CHANGES[k:]
+    return None
+
+
+def can_move(change: str, plan: str) -> bool:
+    """Whether an entry of `MEANING_CHANGES` can move `plan`'s result: always,
+    unless its test in `MEANING_TESTS` says it cannot."""
+    test = MEANING_TESTS.get(change)
+    return test is None or test(json.loads(_canonical(plan)))
 
 
 def plan_digest(
@@ -741,6 +789,9 @@ class Stored:
     contract: Contract | None = None
     """The record itself: what it promises of every row (`not_null`,
     `checks`, `unique`), which a resume checks a new guarantee against."""
+    keeps_retired: bool = False
+    """Whether the sink keeps the final buckets a view drops
+    (`Sink.keeps_retired`), so that it may hold the only copy."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -1307,6 +1358,9 @@ class IncrementalView:
                     f"{label(history)} rests on a precondition about the whole source, which "
                     "the buckets the sink keeps need not meet together"
                 )
+        self.unchecked_since: str | None = None
+        """The release that computed the final buckets its sink keeps, where
+        this view resumed on them unchecked (`_resumes_unchecked`)."""
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
@@ -1356,6 +1410,10 @@ class IncrementalView:
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
+            if resume.retention is not None:
+                self.unchecked_since = resume.retention.get("unchecked_since")
+            elif self._resumes_unchecked(resume, resume.keeps_retired):
+                self.unchecked_since = resume.sverify or "0.11 or earlier"
             self._uncompared = resume.location
             self._open_engine = note is not None and not self.deterministic
         else:
@@ -1508,22 +1566,66 @@ class IncrementalView:
         conds = (self.pipeline.requires.get(b, []) for b in bases)
         return _retention.declared(chain(*self.requires.values(), *conds))
 
+    def _resumes_unchecked(self, record: Stored | Contract, keeps_retired: bool) -> bool:
+        """Whether this view resumes on `record` across the changes of meaning
+        it hasn't seen, with the stored rows as an earlier release computed
+        them (ruling 518, amendment B). Only where computing them again would
+        be refused: a source has an `arrives_within`, the sink keeps the
+        final buckets a view drops, and the record is from before
+        `Contract.retention`, 0.11 or earlier. And only where no unseen
+        change can have moved the rows: its test on the plan says so, no
+        `where` or quarantine decides rows outside it, and 0.11 didn't
+        maintain them wrongly. Fixes that `MEANING_CHANGES` doesn't list
+        aren't checked, so the view says so at each refresh
+        (`unchecked_since`)."""
+        if record.retention is not None or self.lateness_on is None or not keeps_retired:
+            return False
+        if self.context is not None or self._filtered_outside():
+            return False
+        if any(getattr(s, "_unnamed", False) for s in self.pipeline.sources.values()):
+            return False  # its cursor may be another column's, and nothing is compared
+        if any(w in (self.retention_off or "") for w in _retention.WRONG_UNDER_0_11):
+            return False
+        unseen = unseen_changes(record.plan, self.plan, self.semantics)
+        return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+
+    def _filtered_outside(self) -> bool:
+        """Whether a source's `where` or a condition that sets rows aside
+        decides this view's rows. `arrives_within` under the quarantine
+        policy sets none aside: a late batch holds the node."""
+        aside, opaque = self.set_aside()
+        rules = (json.loads(text) for conds in aside.values() for text in conds)
+        bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
+        given = (getattr(self.pipeline.sources.get(b), "_given", None) for b in bases)
+        return (
+            bool(opaque)
+            or any(rule[:2] != ["table", ArrivesWithin.__name__] for rule in rules)
+            or any(w is not None for w in given)
+        )
+
+    def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
+        """`record` under today's digest where this view resumes on it across
+        changes of meaning (`_resumes_unchecked`): a sink compares digests to
+        tell whether it holds this view's state."""
+        if not self._resumes_unchecked(record, keeps_retired):
+            return record
+        return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
+
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
         holds its inputs at, or None if it is."""
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
-        if stored.plan != plan_digest(self.plan, semantics=self.semantics):
+        unseen = unseen_changes(stored.plan, self.plan, self.semantics)
+        if unseen is None or (unseen and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
                     f"the plan was verified under semantics={stored.semantics!r}, "
                     f"and is now under semantics={self.semantics!r}"
                 )
-            for k in range(len(MEANING_CHANGES) - 1, -1, -1):
-                if stored.plan == plan_digest(self.plan, MEANING_CHANGES[:k], self.semantics):
-                    changed = ", ".join(MEANING_CHANGES[k:])
-                    return f"sverify changed what this plan computes ({changed})"
+            if unseen:
+                return f"sverify changed what this plan computes ({', '.join(unseen)})"
             now = profiles.runtime(self.engine)["sverify"]
             if stored.sverify is None or stored.sverify == now:
                 return "the plan changed"
@@ -3282,11 +3384,16 @@ class Pipeline:
         out: list[RetentionReport] = []
         for v in self._views:
             spec = v.retention
+            if (since := v.unchecked_since) is not None:
+                warnings.warn(f"{v.name}: {_retention.unchecked(since)}", SverifyWarning, 2)
             if spec is None:
                 if v.retention_off is not None:
-                    out.append(RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off))
+                    off = RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off)
+                    off.unchecked_since = since
+                    out.append(off)
                 continue
             report = RetentionReport(v.name, spec.column, 0, 0, spec.bound, None)
+            report.unchecked_since = since
             out.append(report)
             if bad := [s for s in v._sinks if not s.keeps_retired]:
                 report.off = (
