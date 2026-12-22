@@ -83,6 +83,7 @@ from sverify.conditions import (
     Threshold,
     Unique,
     _count,
+    exact_decimals,
     label,
     resolve,
 )
@@ -3853,7 +3854,8 @@ def violations(
         # `raw_sql` returns the connection itself: fetch every row, so that it
         # is free for the next query, and leave it open.
         return int(backend.raw_sql(query).fetchall()[0][0])
-    count: Any = table.filter(~resolve(cond, table).fill_null(ibis.literal(False))).count()
+    holds = exact_decimals(resolve(cond, table))
+    count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
     return _count(count)
 
 
@@ -4294,7 +4296,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             names = [d[0] for d in cur.description]
             rows = [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
             return pyarrow.Table.from_pylist(rows, schema=table.schema().to_pyarrow())
-        bad = table.filter(~resolve(cond, table).fill_null(ibis.literal(False)))
+        bad = table.filter(~exact_decimals(resolve(cond, table)).fill_null(ibis.literal(False)))
         return bad.limit(limit).to_pyarrow()
     except Exception:
         return None

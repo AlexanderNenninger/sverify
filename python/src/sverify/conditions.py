@@ -1799,6 +1799,60 @@ def resolve(cond: Condition, table: ir.Table) -> ir.BooleanValue:
     return cond  # type: ignore[return-value]
 
 
+def exact_decimals(expr: Any, fits: Callable[[Decimal], bool] = lambda v: False) -> Any:
+    """`expr` with each `Decimal` at a type that holds it, for Ibis to write or
+    run. Ibis gives a bare `Decimal` no precision, and writes it at its
+    backend's default: `Decimal("1.1234")` is `CAST(1.1234 AS DECIMAL(18, 3))`
+    on DuckDB, which is 1.123, and a `DECIMAL(10, 0)` on MySQL. A comparison
+    with a number finer than its column widens the column, which is exact. One
+    that `fits` stays as it is. A plan sverify writes needs none of this: it
+    reads the value (#5146, IB-25).
+
+    Raises:
+        UnsupportedError: Ibis takes the number at no exact type, in an
+            arithmetic with a column of fewer decimal places.
+    """
+    import ibis.expr.datatypes as dt
+    import ibis.expr.operations as ops
+    from ibis.common.exceptions import IbisError
+
+    from sverify.plan_json import ProducerUnsupported
+
+    def typed(node: Any) -> Any:
+        _, digits, exponent = node.value.as_tuple()
+        places = max(-exponent, 0)
+        whole = len(digits) + max(exponent, 0)
+        return ops.Literal(node.value, dtype=dt.Decimal(max(whole, places, 1), places))
+
+    def widened(x: Any, places: int) -> Any:
+        if not isinstance(x, ops.Value) or not x.dtype.is_decimal() or x.dtype.scale is None:
+            return x
+        if x.dtype.scale >= places:
+            return x
+        whole = (x.dtype.precision or 38) - x.dtype.scale
+        return ops.Cast(x, to=dt.Decimal(min(whole + places, 38), places))
+
+    def exact(node: Any, new: dict[str, Any] | None) -> Any:
+        if isinstance(node, ops.Literal) and isinstance(node.value, Decimal):
+            bare = node.dtype.is_decimal() and node.dtype.precision is None
+            keep = not bare or not node.value.is_finite() or fits(node.value)
+            return node if keep else typed(node)
+        if new is None:
+            return node
+        if isinstance(node, (ops.Comparison, ops.Between)):
+            places = max((v.dtype.scale or 0) for v in new.values() if v.dtype.is_decimal())
+            new = {k: widened(v, places) for k, v in new.items()}
+        try:
+            return node.__recreate__(new)
+        except (IbisError, TypeError) as err:
+            raise ProducerUnsupported(
+                f"Ibis writes a number of this condition rounded: {err}",
+                hint="give the number a type with ibis.literal(value, type=...) or cast the column",
+            ) from None
+
+    return expr.op().replace(exact).to_expr()
+
+
 ROWS_SHOWN = 10
 """How many violating rows a `PreconditionError` carries (`.rows`)."""
 

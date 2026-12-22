@@ -54,7 +54,7 @@ import pyarrow as pa
 
 from sverify import _engines, counterexample, observation
 from sverify._unsupported import EngineMissingError
-from sverify.conditions import References, TableCondition, label, resolve
+from sverify.conditions import References, TableCondition, exact_decimals, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
     Connection,
@@ -355,7 +355,7 @@ def _violations(
     rows = con._arrow[name].to_pylist()
     t = con.table(name)
     flags = {
-        f"__sverify_{i}": ~resolve(c, t).fill_null(ibis.literal(False))
+        f"__sverify_{i}": ~exact_decimals(resolve(c, t)).fill_null(ibis.literal(False))
         for i, c in enumerate(conds)
         if not isinstance(c, TableCondition | str)
     }
