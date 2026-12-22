@@ -62,6 +62,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn
 from sverify._meta import PLUGIN_API, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
+    GUARDS,
     MIN_MOD_GUARD,
     RANGE_GUARD,
     EngineMissingError,
@@ -743,6 +744,56 @@ def _invalid(plugin: ProfilePlugin) -> str | None:
     return None
 
 
+def _unknown_name(plugin: ProfilePlugin) -> str | None:
+    """The first name `plugin` states that sverify does not know, as a
+    refusal says it, or None (#5002): a misspelt name would otherwise never
+    match. Functions are checked against the model's and Substrait's
+    (`black_box.standard_names`) and the black boxes; guards against the
+    start of a message sverify writes (`GUARDS`); a SQL dialect named other
+    than the engine, an alias, against SQLGlot's; and the options of the
+    profile's settings against the checker's tables (`_lean_tables`).
+    Whether the checker has a profile of the engine is checked where a plan
+    is verified under it."""
+    import sqlglot
+
+    from sverify import _lean_tables, black_box
+
+    known = black_box.standard_names() | black_box.NAMES
+    for name in ("functions", "window_functions", "refuses"):
+        if unknown := sorted(set(getattr(plugin, name)) - known):
+            return f"lists {name} {', '.join(map(repr, unknown))}, which sverify has no function of"
+    if unknown := [g for g in plugin.guards if not any(m.startswith(g) for m in GUARDS)]:
+        return (
+            f"lists the guards {', '.join(map(repr, unknown))}, which start no message of a "
+            f"guard sverify writes ({', '.join(map(repr, GUARDS))})"
+        )
+    if plugin.sql is not None and plugin.sql.read != plugin.engine:
+        # A dialect of another name is an alias, as Fabric reads `tsql`.
+        try:
+            sqlglot.Dialect.get_or_raise(plugin.sql.read)
+        except ValueError:
+            return (
+                f"reads the SQL dialect {plugin.sql.read!r}, neither its engine's name "
+                "nor a dialect SQLGlot knows"
+            )
+    options = {o["id"] for o in _lean_tables.export("options")["options"]}
+    for s in plugin.profile.settings if plugin.profile is not None else ():
+        if unknown := sorted(set(s.options) - options):
+            return (
+                f"has the setting {s.name!r}, whose options {', '.join(map(repr, unknown))} "
+                "the checker has no option of"
+            )
+    return None
+
+
+def _misnamed(name: str, engine: str) -> str | None:
+    """Why an entry point `name` may not register `engine`, or None: the
+    entry point's name is its engine's (#5002)."""
+    if name.lower() == engine:
+        return None
+    return f"registers the engine {engine!r}; an entry point's name is its engine's"
+
+
 class _InCode:
     """A record registered in code (`installed`), read as an entry point is."""
 
@@ -839,6 +890,7 @@ class _Registry(dict[str, ProfilePlugin]):
     ) -> None:
         super().__init__(sorted(found.items()))
         self.blocked, self.failed, self.packages = blocked, failed, packages
+        self.checked: set[str] = set()
         self.fronts: dict[str, tuple[ProfilePlugin, SQLFrontEnd]] = {}
         self.blocked_dialects: dict[str, str] = {}
         for e, p in self.items():
@@ -856,6 +908,11 @@ class _Registry(dict[str, ProfilePlugin]):
             del self.fronts[d]
 
     def _refuse(self, engine: str) -> None:
+        if engine not in self.checked and dict.__contains__(self, engine):
+            # The first use of an engine checks the names its record states (#5002).
+            self.checked.add(engine)
+            if reason := _unknown_name(dict.__getitem__(self, engine)):
+                self.blocked[engine] = f"the record of the engine {engine!r} {reason}"
         if engine not in self.blocked:
             return
         # A record that did not load because its engine is missing names the extra.
@@ -876,8 +933,11 @@ class _Registry(dict[str, ProfilePlugin]):
 def plugins() -> dict[str, ProfilePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
     point that loads no `ProfilePlugin` warns and is skipped, and so does a
-    record whose engine name is not lower case or whose local runtime has no
-    `run`. The mapping is read-only. An installed
+    record whose engine name is not lower case or not the entry point's, or
+    whose local runtime has no `run`. The first use of an engine checks the
+    names its record states, and one sverify does not know raises
+    `sverify.errors.PluginConflictError` wherever the engine is used
+    (#5002). The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
@@ -918,7 +978,7 @@ def plugins() -> dict[str, ProfilePlugin]:
         e = plugin.engine
         if _reserved(e):
             continue
-        if reason := _invalid(plugin):
+        if reason := _invalid(plugin) or _misnamed(ep.name, e):
             warnings.warn(
                 f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
                 ProfilePluginWarning,
@@ -1105,7 +1165,10 @@ def find(engine: Any) -> ProfilePlugin | None:
             f"{type(engine).__name__} as their session (Runtime.session); name the engine, "
             "or uninstall all but one of them"
         )
-    return found[0] if found else None
+    if not found:
+        return None
+    plugins()._refuse(found[0].engine)  # type: ignore[attr-defined]
+    return found[0]
 
 
 #: What a sink records about the engine and the release that wrote a state

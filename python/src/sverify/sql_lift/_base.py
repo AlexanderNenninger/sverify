@@ -19,7 +19,7 @@ import sqlglot.expressions as sge
 
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
-from sverify._unsupported import QUANTILE_OF_DECIMAL
+from sverify._unsupported import QUANTILE_OF_DECIMAL, RANGE_GUARD
 from sverify.plan_json import (
     Json,
     SqlUnsupported,
@@ -705,7 +705,7 @@ class _Lift:
                 # DuckDB raises where a frame bound leaves the key's type.
                 # The value in THEN, whose kind the CASE has (`Expr.kind`);
                 # a NULL key computes no bound.
-                msg = literal("Overflow in a RANGE frame bound", dt.string)
+                msg = literal(RANGE_GUARD, dt.string)
                 fail = fn("sverify_raise", [guard, msg], v.type)
                 ok = fn(
                     "or",

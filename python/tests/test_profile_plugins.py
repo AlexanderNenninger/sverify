@@ -204,10 +204,11 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
         install_plugins(
             ("twin", ProfilePlugin("twin", title="One")),
-            ("twin2", ProfilePlugin("twin", title="Two")),
+            ("twin", ProfilePlugin("twin", title="Two")),
             ("gone", ImportError("no module named gone_engine")),
+            first=True,
         )
-    assert "twin" not in profiles.plugins()
+        assert "twin" not in profiles.plugins()
     for use in (
         lambda: profiles.find("twin"),
         lambda: profiles.sql_front_end("twin"),
@@ -952,3 +953,59 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
         )
     assert (unary, binary) == (core.UN_KINDS, core.BIN_KINDS)
     assert (len(core.CALLS), len(core.EXPRS)) == cases
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"functions": frozenset({"sum", "summ"})}, "lists functions 'summ'"),
+        ({"window_functions": frozenset({"std_dv"})}, "lists window_functions 'std_dv'"),
+        ({"refuses": {"md55": ("no md5", "hash it first")}}, "lists refuses 'md55'"),
+        (
+            {"guards": ("Overflow in a RANGE frmae",)},
+            "lists the guards 'Overflow in a RANGE frmae'",
+        ),
+        ({"sql": SQLFrontEnd("duckdbb", _toy_lift)}, "reads the SQL dialect 'duckdbb'"),
+        (
+            {
+                "profile": Profile(
+                    settings=(Setting("m", ("x",), "refuse", options=("nul_order",)),)
+                )
+            },
+            "has the setting 'm', whose options 'nul_order'",
+        ),
+    ],
+    ids=["functions", "window_functions", "refuses", "guards", "sql", "settings"],
+)
+def test_a_misspelt_name_is_refused_at_first_use(
+    install_plugins: Callable[..., None], fields: dict[str, Any], message: str
+) -> None:
+    """A name the record states that sverify has no table row of is refused
+    by name where the engine is first used, not silently never matched
+    (#5002); loading the record checks nothing, so importing sverify starts
+    no checker."""
+    install_plugins(("typo", ProfilePlugin("typo", **fields)))
+    assert "typo" in profiles.plugins()
+    with pytest.raises(PluginConflictError, match=f"the record of the engine 'typo' {message}"):
+        profiles.find("typo")
+    with pytest.raises(PluginConflictError, match=message):
+        profiles.plugins()["typo"]  # and at every use after
+
+
+def test_an_entry_point_named_for_another_engine_is_skipped(
+    install_plugins: Callable[..., None],
+) -> None:
+    """The entry point's name is its engine's (#5002): a record under another
+    name warns and is skipped, so no engine registers under a name nothing
+    looks up."""
+    with pytest.warns(profiles.ProfilePluginWarning, match="'typos'.*registers the engine 'typo'"):
+        install_plugins(("typos", ProfilePlugin("typo")))
+        assert "typo" not in profiles.plugins()
+    assert "typos" not in profiles.plugins()
+
+
+def test_the_installed_records_name_only_what_sverify_knows() -> None:
+    """Every installed record, sverify's own engines' among them, passes the
+    first-use check (#5002)."""
+    unknown = {e: profiles._unknown_name(p) for e, p in profiles.plugins().items()}
+    assert {e: r for e, r in unknown.items() if r} == {}
