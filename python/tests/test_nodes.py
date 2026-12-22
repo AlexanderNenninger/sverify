@@ -342,6 +342,34 @@ def test_a_spark_session_as_the_engine(tmp_path):
     assert rows(node) == [(1, "ada", 10), (2, "bob", 14), (3, "cy", 2)]
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("polars", "spark"), ("spark", "polars"), ("duckdb", "spark"), ("spark", "duckdb")],
+)
+def test_a_node_moves_between_spark_and_another_engine(tmp_path, first, second):
+    """#4319: a live node refreshed on one engine and then on Spark, or the
+    reverse, reads the state the first one keeps, and its rows are the
+    recomputed ones, inserts and deletes both."""
+    from spark_session import session
+
+    def engine(name):
+        return session() if name == "spark" else name
+
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])
+    node = doubled(paid(orders))
+    node.refresh(engine=engine(first))
+    write_deltalake(orders.uri, orders_table([(3, "cy", 1)]), mode="append")
+    node.refresh(engine=engine(second))
+    assert rows(node) == [(1, "ada", 10), (2, "bob", 14), (3, "cy", 2)]
+    DeltaTable(orders.uri).delete("id = 1")
+    node.refresh(engine=engine(second))
+    assert rows(node) == [(2, "bob", 14), (3, "cy", 2)]
+    write_deltalake(orders.uri, orders_table([(4, "dan", 2)]), mode="append")
+    node.refresh(engine=engine(first))
+    assert rows(node) == [(2, "bob", 14), (3, "cy", 2), (4, "dan", 4)]
+
+
 def test_results_come_out_as_arrow_polars_pandas_and_ibis(tmp_path):
     node = doubled(paid(make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 7)])))
     node.refresh()
