@@ -118,8 +118,8 @@ def Profile.snowflake.obs : ObsTable := [
   (some "int.mod", "division_type", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
   (none, "min_mod_neg_one", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
   (none, "rounding", (ObsRow.native ["sf-ev-012", "sf-ev-017"]).tracking 3854),
-  -- Not proved: the lowering keeps `froundEven` native, which the writer does not write
-  -- for Snowflake (doubles have no `HALF_TO_EVEN`).
+  -- Not proved: `ROUND(x)` and `ROUND(x, 0)` stay native and need a proof of their own.
+  -- `froundEven` is refused (`Lowering.snowflake_refuses`): doubles have no `HALF_TO_EVEN`.
   (some "fp.round", "rounding", (ObsRow.native ["sf-ev-036"]).tracking 3854),
   (none, "nan_creation", (ObsRow.native ["sf-ev-012", "sf-ev-030"]).tracking 3854),
   -- `Shim.makes_infinite` covers the binary operations alone; the aggregates have rows of
