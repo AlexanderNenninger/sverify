@@ -289,9 +289,12 @@ class Connection:
         return self._tables[name].schema
 
     def put(self, name: str, table: pa.Table | Native) -> None:
-        """Add or replace table `name`, as it is: no copy. The engines read
-        `-0.0` as `0.0` and every NaN as one, as the model has them. A DuckDB
-        connection registers the table with its Ibis backend.
+        """Add or replace table `name`. An Arrow table is held without a copy,
+        except that second and millisecond timestamp columns are cast to
+        microseconds; the cast also drops the schema's own metadata (each
+        field keeps its metadata). The engines read `-0.0` as `0.0` and every
+        NaN as one, as the model has them. A DuckDB connection registers the
+        table with its Ibis backend.
 
         Args:
             name: The table's name.

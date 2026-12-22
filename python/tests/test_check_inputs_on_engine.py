@@ -365,6 +365,48 @@ def test_a_report_read_back_from_json_checks_no_inputs():
         sv.Report.from_json(report.to_json()).check_inputs(_con([-1]))
 
 
+def test_non_overlapping_is_checked_on_the_data() -> None:
+    """#4475 X27: the check counts without a window, which the producer
+    lacks."""
+    t = ibis.table({"lo": "int64", "hi": "int64"}, name="t")
+    r = sv.verify(t.select("lo", "hi"), requires={"t": [sv.non_overlapping("lo", "hi")]})
+    con = sv.connect()
+    con.put("t", pa.table({"lo": [1, 5], "hi": [5, 8]}))
+    r.check_inputs(con)
+    con.put("t", pa.table({"lo": [1, 4], "hi": [5, 8]}))
+    with pytest.raises(PreconditionError, match=r"2 row\(s\) of t violate non_overlapping"):
+        r.check_inputs(con)
+
+
+def test_a_repeated_null_key_shows_its_rows() -> None:
+    """#4475 X44: NULL keys are one key, and their rows are the sample."""
+    t = ibis.table({"k": "int64"}, name="t")
+    r = sv.verify(t.select("k"), requires={"t": [sv.unique("k")]})
+    con = sv.connect()
+    con.put("t", pa.table({"k": pa.array([None, None, 1], pa.int64())}))
+    with pytest.raises(PreconditionError) as e:
+        r.check_inputs(con)
+    assert e.value.rows is not None and e.value.rows.num_rows == 2
+
+
+def test_a_reference_between_values_of_two_kinds_is_refused() -> None:
+    """#4475 X26: a reference is value equality in the model; SQL's `=`
+    would coerce a decimal to a double."""
+    a = ibis.table({"x": "decimal(10, 2)"}, name="a")
+    b = ibis.table({"y": "float64"}, name="b")
+    with pytest.raises(TypeError, match="values of one kind"):
+        sv.verify(
+            a.select("x"), requires={"a": [sv.references("x", to=b.y)]}, tables={"b": b.schema()}
+        )
+    wide = ibis.table({"y": "int32"}, name="b")
+    narrow = ibis.table({"x": "int64"}, name="a")
+    sv.verify(
+        narrow.select("x"),
+        requires={"a": [sv.references("x", to=wide.y)]},
+        tables={"b": wide.schema()},
+    )
+
+
 @pytest.mark.parametrize("on", [None, "duckdb"], ids=["ibis", "duckdb"])
 def test_a_missing_table_refuses_its_preconditions_check(on):
     """#4646: a table with preconditions that the connection lacks is refused,

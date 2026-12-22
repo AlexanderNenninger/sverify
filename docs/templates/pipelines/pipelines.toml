@@ -16,7 +16,7 @@ refresh = ["trade_openness_table"]
 title = "GDP and main components"
 description = """
 Gross domestic product and its main components (household and government
-consumption, gross capital formation, exports, imports) for ten EU
+consumption, gross capital formation, exports, imports) for nine EU
 countries and the EU, yearly since 2015, in million euros at current prices
 (CP_MEUR) and in chain linked volumes of 2010 (CLV10_MEUR). Eurostat flags
 provisional values with `p` and breaks in series with `b`.

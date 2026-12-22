@@ -141,10 +141,10 @@ read it as DuckDB computes it, pass `semantics="duckdb"`. Where the two
 differ on a value, the lift (sverify's SQL reader) either refuses the
 construct or lists it in `report.dialect_differences`
 ([the list](portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A
-refusal names a spelling with one meaning. For example, `CAST(x AS BIGINT)`
-of a double rounds on DuckDB and truncates in the portable semantics, so write
-`CAST(round(x) AS BIGINT)`. In the query above, `//` is integer division,
-and `/` would give a double.
+refusal names the spellings the lift reads. For example, DuckDB rounds
+`CAST(x AS INTEGER)` of a double half to even. The lift refuses it and names
+`CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`. In
+the query above, `//` is integer division, and `/` would give a double.
 
 ## 3. The preconditions a plan needs, declared and checked before the run
 

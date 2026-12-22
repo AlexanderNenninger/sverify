@@ -170,3 +170,103 @@ def test_a_counterexample_meets_a_composite_foreign_key_on_one_row():
     p = [(1, "a"), (2, "b")]
     assert s.admissible({"o": [(1, "a"), (None, "b")], "p": p})
     assert not s.admissible({"o": [(1, "b")], "p": p})
+
+
+# The search's tables meet every table condition of `requires` (#4475 X30, #4502 Z33).
+_CAPPED = [
+    (
+        {"x": "int64"},
+        lambda t: t.aggregate(s=t.x.min() - t.x.max()),
+        {"t": [_.x.notnull(), sv.max_rows(1)]},
+    ),
+    (
+        {"g": "int64", "x": "int64"},
+        lambda t: t.group_by("g").aggregate(s=t.x.min() - t.x.max()),
+        {"t": [_.x.notnull(), sv.rows_per("g", at_most=1)]},
+    ),
+    (
+        {"lo": "int64", "hi": "int64"},
+        lambda t: t.filter((t.lo == 0) & (t.hi > 0)).aggregate(s=ibis._.lo.count() * 2 - 1),
+        {"t": [sv.non_overlapping("lo", "hi")]},
+    ),
+]
+
+
+@pytest.mark.parametrize(("columns", "transform", "requires"), _CAPPED)
+def test_the_search_keeps_the_row_caps_ranges_and_per_key_limits(columns, transform, requires):
+    """The false postcondition `s == 0` (or `s <= 1`) fails only on a table that
+    breaks the declared cap, so none is reported."""
+    t = ibis.table(columns, name="t")
+    ensures = [_.s == 0] if "x" in columns else [_.s <= 1]
+    report = sv.verify(transform(t), requires=requires, ensures=ensures)
+    [cond] = report.ensures
+    assert not cond.proved
+    assert cond.counterexample is None, str(cond.counterexample)
+
+
+def test_the_search_keeps_a_precondition_on_arrival():
+    """On a snapshot `arrives_within` only forbids a NULL time."""
+    t = ibis.table({"ts": "timestamp"}, name="t")
+    report = sv.verify(
+        t.select("ts"),
+        requires={"t": [sv.arrives_within("ts", "PT1H")]},
+        ensures=[_.ts.notnull()],
+    )
+    [cond] = report.ensures
+    assert not cond.proved
+    assert cond.counterexample is None, str(cond.counterexample)
+
+
+def test_a_candidate_that_raises_is_no_counterexample():
+    """`Rel.eval` has a value (NULL) where the portable semantics raises:
+    the counterexample's `evaluate` runs the `--raises` guard (#4441 W38,
+    #4475 X31)."""
+    import json
+
+    from sverify._lean_eval import LeanRaised
+    from sverify.counterexample import evaluate
+    from sverify.engine import plan_json_over
+
+    t = ibis.table({"x": "int64"}, name="t")
+    big = 2**63 - 1
+    plan = json.loads(plan_json_over({"t": t.schema()}, t.select(y=t.x + big)))
+    with pytest.raises(LeanRaised, match="wraps"):
+        evaluate(plan, {"t": [(1,)]})
+    assert evaluate(plan, {"t": [(0,)]}) == [(big,)]
+    report = sv.verify(t.select(y=t.x + big), requires={"t": [_.x.notnull()]}, ensures=[_.y > 0])
+    [cond] = report.ensures
+    assert cond.counterexample is None, str(cond.counterexample)
+
+
+def test_a_computed_timestamp_beyond_the_calendar_is_shown_not_raised():
+    """`_as_values` read a timestamp count past year 9999 as a datetime
+    (`OverflowError`, #4475 X33)."""
+    from sverify.counterexample import _as_values
+
+    ts = ibis.dtype("timestamp")
+    out = _as_values((2**62, 0), [ts, ts])
+    assert out[0] == "<out of calendar: 4611686018427387904 µs>"
+    assert (
+        repr(out)
+        == "(<out of calendar: 4611686018427387904 µs>, datetime.datetime(1970, 1, 1, 0, 0))"
+    )
+    assert (
+        _as_values((2**70,), [ibis.dtype("timestamp(9)")])[0]
+        == "<out of calendar: 1180591620717411303424 ns>"
+    )
+    assert _as_values((2**40,), [ibis.dtype("date")])[0] == "<out of calendar: 1099511627776 days>"
+    from sverify.report_json import _value
+
+    assert _value(out) == ["<out of calendar: 4611686018427387904 µs>", "1970-01-01T00:00:00"]
+
+
+def test_distinct_float_keys_are_not_a_repeated_key():
+    """Lean prints a double with six decimals: `1.5e-7` and `0.0` both read
+    `0.000000`, though the keys differ (#4475 X32)."""
+    t = ibis.table({"x": "float64"}, name="t")
+    report = sv.verify(
+        t.select(y=t.x * 1e-7), requires={"t": [sv.unique("x")]}, ensures=[sv.unique("y")]
+    )
+    [cond] = report.ensures
+    assert not cond.proved
+    assert cond.counterexample is None, str(cond.counterexample)

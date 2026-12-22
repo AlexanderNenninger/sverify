@@ -8,6 +8,7 @@ import contextlib
 import difflib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -23,7 +24,7 @@ from sverify.cli._common import (  # noqa: F401  (re-exported)
     UsageError,
     split_target,
 )
-from sverify.cli._discover import Checked, Discovery, load
+from sverify.cli._discover import Checked, Discovery, load, neighbours
 from sverify.cli._limits import (
     Budget,
     BudgetExceeded,
@@ -173,6 +174,13 @@ class Check:
     def file(self) -> str:
         return str(self.d.path)
 
+    def _selected(self, var: str) -> bool:
+        """Whether node `var` is among the target: the target is the variable
+        itself, or the transform that built it (`Discovery.select`)."""
+        return (
+            self.target is None or var == self.target or any(var in c.nodes for c in self.checked)
+        )
+
     def credential_uses(self) -> list[tuple[str, Any]]:
         """Per node variable, the credentials its refresh uses, each
         table and credential once."""
@@ -180,7 +188,7 @@ class Check:
             self._uses = []
             seen: set[Any] = set()
             for var, node in self.d.nodes.items():
-                if self.target is not None and var != self.target:
+                if not self._selected(var):
                     continue
                 try:
                     got = node.credentials()
@@ -212,7 +220,7 @@ class Check:
 
         self.drift = {}
         for var, node in self.d.nodes.items():
-            if (self.target is not None and var != self.target) or not isinstance(node, _Stored):
+            if not self._selected(var) or not isinstance(node, _Stored):
                 continue
             try:
                 committed = node.sink.contract()
@@ -238,7 +246,11 @@ class Check:
             "unchecked": self.unchecked,
             "credentials": [{"node": v, **u.to_dict()} for v, u in self.credential_uses()],
             "error": self.error,
-            "budget": {"timeout": self.budget.seconds, "elapsed": round(self.budget.elapsed, 3)},
+            # No limit is 0, as `--timeout 0` says it; JSON has no infinity.
+            "budget": {
+                "timeout": 0 if math.isinf(self.budget.seconds) else self.budget.seconds,
+                "elapsed": round(self.budget.elapsed, 3),
+            },
             **({} if self.drift is None else {"drift": self.drift}),
         }
 
@@ -321,7 +333,11 @@ class Check:
         found = self.findings()
         cases = []
         for c in self.checked:
-            bad = [f for f in found if f["item"] == c.name and f["level"] == "error"]
+            bad = [
+                f
+                for f in found
+                if (f["item"] == c.name or f["item"] in c.nodes) and f["level"] == "error"
+            ]
             case: dict[str, Any] = {"name": _label(c.name, c.nodes), "status": "passed"}
             if bad:
                 text = "\n".join(
@@ -456,7 +472,11 @@ def _check_file(
     if not path.is_file():
         raise UsageError(f"{path}: no such file")
     _load(path, budget, d, args)
-    return d, Check(d, target, budget, getattr(args, "require_proved", False))
+    check = Check(d, target, budget, getattr(args, "require_proved", False))
+    if getattr(args, "against_sink", False):  # each check of the file, also after --fix
+        with budget.armed():
+            check.compare_sinks()
+    return d, check
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -473,9 +493,14 @@ def cmd_check(args: argparse.Namespace) -> int:
     combine = args.format in ("json", "sarif", "junit")
     parts: list[str] = []
     worst = 0
+    # `--schema`, `--dialect` and `--semantics` are the .sql targets' own: the others
+    # of a batch leave them out, where the batch has a .sql target to read them (#4941).
+    sql = any(split_target(t)[0].suffix == ".sql" for t in targets)
     try:
         for target in targets:
             one = argparse.Namespace(**{**vars(args), "target": target})
+            if sql and split_target(target)[0].suffix != ".sql":
+                one.schema = one.dialect = one.semantics = None
             out = io.StringIO()
             if combine:
                 _collected = (parts, out)
@@ -546,6 +571,11 @@ def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
         if target is not None:
             raise UsageError(f"a dbt project takes no :<node>, as in {args.target}")
         return _dbt(args, path)
+    with neighbours(path):
+        return _check_path(args, path, target, skip_empty)
+
+
+def _check_path(args: argparse.Namespace, path: Path, target: str | None, skip_empty: bool) -> int:
     if path.suffix == ".sql":
         _only_for_python(args, "a .sql file")
     d, check = _check_file(args, path, target)
@@ -556,9 +586,6 @@ def _check_one(args: argparse.Namespace, skip_empty: bool = False) -> int:
                 args, ExitCode.PROVED, {"file": str(path), "status": "skipped"}, lambda: note
             )
         return ExitCode.PROVED
-    if args.against_sink:
-        with check.budget.armed():
-            check.compare_sinks()
     if not (args.fix or args.diff):
         return _show(args, check)
     plan = place(path, check.checked)

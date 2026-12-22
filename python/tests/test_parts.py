@@ -325,6 +325,72 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
         live.communicate("\n")
 
 
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+def test_a_forked_childs_exit_leaves_the_parents_state(tmp_path):
+    """#4502 Z11: a forked child that exits runs the exit handlers and
+    finalizers it inherited, which leave the parent's run directory and parts;
+    the child's own state goes to a directory of its own."""
+    import subprocess
+
+    code = """
+import os, sys
+import pyarrow as pa, pyarrow.parquet as pq
+from sverify import _parts
+
+class Backend:
+    def remove(self, path):
+        import shutil
+        shutil.rmtree(path)
+
+path = _parts.new_part_path()
+os.mkdir(path)
+pq.write_table(pa.table({"a": [1]}), os.path.join(path, "0.parquet"))
+part = _parts.Part(path, pa.schema([("a", pa.int64())]), Backend())
+pid = os.fork()
+if pid == 0:
+    assert _parts.state_dir() != os.path.dirname(path)
+    sys.exit(0)
+assert os.waitpid(pid, 0)[1] == 0
+assert os.path.isfile(os.path.join(path, "0.parquet"))
+"""
+    env = {**os.environ, "SVERIFY_STATE_LOCATION": str(tmp_path)}
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
+    assert not list(tmp_path.glob("*/part-*"))  # the parent's own exit removes it
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is locked")
+def test_threads_share_one_locked_run_directory(monkeypatch, tmp_path):
+    """#4502 Z12: threads that initialise the run directory at once get one,
+    and it stays locked: a second would replace the lock held on the first,
+    which another process's sweep would then remove."""
+    import threading
+    import time
+
+    from sverify import _parts
+
+    monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
+    monkeypatch.setattr(_parts, "_DIR", None)
+    monkeypatch.setattr(_parts, "_HELD", None)
+    real = _parts._run_dir
+
+    def slow(parent, prefix):
+        time.sleep(0.2)
+        return real(parent, prefix)
+
+    monkeypatch.setattr(_parts, "_run_dir", slow)
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(_parts.state_dir())) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(got) == 2 and got[0] == got[1]
+    assert _parts._locked(got[0]) is None
+
+
 def test_a_delete_finds_its_rows_as_the_merge_plan_does(store):
     """#4125, ruling 453: a delete from a state of parts filters the state for
     the deleted rows and their complement, by the engine's own equality. That

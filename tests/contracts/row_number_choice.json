@@ -1,0 +1,988 @@
+{
+ "requires": [
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "gte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           3
+          ]
+         }
+        },
+        "input": {
+         "read": {
+          "baseSchema": {
+           "names": [
+            "k",
+            "x",
+            "y"
+           ],
+           "struct": {
+            "types": [
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "fp64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             }
+            ],
+            "nullability": "NULLABILITY_REQUIRED"
+           }
+          },
+          "namedTable": {
+           "names": [
+            "t"
+           ]
+          }
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 1,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 2
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "i64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 0
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "c"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "is_not_null"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           3
+          ]
+         }
+        },
+        "input": {
+         "read": {
+          "baseSchema": {
+           "names": [
+            "k",
+            "x",
+            "y"
+           ],
+           "struct": {
+            "types": [
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "fp64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             },
+             {
+              "i64": {
+               "nullability": "NULLABILITY_REQUIRED"
+              }
+             }
+            ],
+            "nullability": "NULLABILITY_REQUIRED"
+           }
+          },
+          "namedTable": {
+           "names": [
+            "t"
+           ]
+          }
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 1,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 1
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "c"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "ensures": [
+  {
+   "extensions": [
+    {
+     "extensionFunction": {
+      "functionAnchor": 1,
+      "name": "equal"
+     }
+    },
+    {
+     "extensionFunction": {
+      "functionAnchor": 2,
+      "name": "row_number"
+     }
+    },
+    {
+     "extensionFunction": {
+      "functionAnchor": 3,
+      "name": "subtract"
+     }
+    },
+    {
+     "extensionFunction": {
+      "functionAnchor": 4,
+      "name": "multiply"
+     }
+    },
+    {
+     "extensionFunction": {
+      "functionAnchor": 5,
+      "name": "gte"
+     }
+    }
+   ],
+   "relations": [
+    {
+     "root": {
+      "input": {
+       "project": {
+        "common": {
+         "emit": {
+          "outputMapping": [
+           2
+          ]
+         }
+        },
+        "input": {
+         "project": {
+          "common": {
+           "emit": {
+            "outputMapping": [
+             2,
+             4
+            ]
+           }
+          },
+          "input": {
+           "project": {
+            "common": {
+             "emit": {
+              "outputMapping": [
+               4,
+               5,
+               6,
+               7,
+               8
+              ]
+             }
+            },
+            "input": {
+             "filter": {
+              "input": {
+               "project": {
+                "common": {
+                 "emit": {
+                  "outputMapping": [
+                   4,
+                   5,
+                   6,
+                   7
+                  ]
+                 }
+                },
+                "input": {
+                 "project": {
+                  "input": {
+                   "read": {
+                    "baseSchema": {
+                     "names": [
+                      "k",
+                      "x",
+                      "y"
+                     ],
+                     "struct": {
+                      "types": [
+                       {
+                        "i64": {
+                         "nullability": "NULLABILITY_REQUIRED"
+                        }
+                       },
+                       {
+                        "fp64": {
+                         "nullability": "NULLABILITY_REQUIRED"
+                        }
+                       },
+                       {
+                        "i64": {
+                         "nullability": "NULLABILITY_REQUIRED"
+                        }
+                       }
+                      ],
+                      "nullability": "NULLABILITY_REQUIRED"
+                     }
+                    },
+                    "namedTable": {
+                     "names": [
+                      "t"
+                     ]
+                    }
+                   }
+                  },
+                  "expressions": [
+                   {
+                    "windowFunction": {
+                     "functionReference": 2,
+                     "partitions": [],
+                     "sorts": [
+                      {
+                       "expr": {
+                        "selection": {
+                         "directReference": {
+                          "structField": {
+                           "field": 0
+                          }
+                         },
+                         "rootReference": {}
+                        }
+                       },
+                       "direction": "SORT_DIRECTION_ASC_NULLS_LAST"
+                      }
+                     ],
+                     "arguments": [],
+                     "lowerBound": {
+                      "unbounded": {}
+                     },
+                     "upperBound": {
+                      "unbounded": {}
+                     },
+                     "boundsType": "BOUNDS_TYPE_ROWS"
+                    }
+                   }
+                  ]
+                 }
+                },
+                "expressions": [
+                 {
+                  "selection": {
+                   "directReference": {
+                    "structField": {
+                     "field": 0
+                    }
+                   },
+                   "rootReference": {}
+                  }
+                 },
+                 {
+                  "selection": {
+                   "directReference": {
+                    "structField": {
+                     "field": 1
+                    }
+                   },
+                   "rootReference": {}
+                  }
+                 },
+                 {
+                  "selection": {
+                   "directReference": {
+                    "structField": {
+                     "field": 2
+                    }
+                   },
+                   "rootReference": {}
+                  }
+                 },
+                 {
+                  "scalarFunction": {
+                   "functionReference": 3,
+                   "arguments": [
+                    {
+                     "value": {
+                      "selection": {
+                       "directReference": {
+                        "structField": {
+                         "field": 3
+                        }
+                       },
+                       "rootReference": {}
+                      }
+                     }
+                    },
+                    {
+                     "value": {
+                      "literal": {
+                       "i64": "1"
+                      }
+                     }
+                    }
+                   ]
+                  }
+                 }
+                ]
+               }
+              },
+              "condition": {
+               "scalarFunction": {
+                "functionReference": 1,
+                "arguments": [
+                 {
+                  "value": {
+                   "selection": {
+                    "directReference": {
+                     "structField": {
+                      "field": 3
+                     }
+                    },
+                    "rootReference": {}
+                   }
+                  }
+                 },
+                 {
+                  "value": {
+                   "cast": {
+                    "type": {
+                     "i64": {
+                      "nullability": "NULLABILITY_NULLABLE"
+                     }
+                    },
+                    "input": {
+                     "literal": {
+                      "i8": 0
+                     }
+                    },
+                    "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             }
+            },
+            "expressions": [
+             {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 0
+                }
+               },
+               "rootReference": {}
+              }
+             },
+             {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 1
+                }
+               },
+               "rootReference": {}
+              }
+             },
+             {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 2
+                }
+               },
+               "rootReference": {}
+              }
+             },
+             {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 3
+                }
+               },
+               "rootReference": {}
+              }
+             },
+             {
+              "scalarFunction": {
+               "functionReference": 4,
+               "arguments": [
+                {
+                 "value": {
+                  "selection": {
+                   "directReference": {
+                    "structField": {
+                     "field": 1
+                    }
+                   },
+                   "rootReference": {}
+                  }
+                 }
+                },
+                {
+                 "value": {
+                  "cast": {
+                   "type": {
+                    "fp64": {
+                     "nullability": "NULLABILITY_NULLABLE"
+                    }
+                   },
+                   "input": {
+                    "literal": {
+                     "i8": 2
+                    }
+                   },
+                   "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+                  }
+                 }
+                }
+               ]
+              }
+             }
+            ]
+           }
+          },
+          "expressions": []
+         }
+        },
+        "expressions": [
+         {
+          "scalarFunction": {
+           "functionReference": 5,
+           "arguments": [
+            {
+             "value": {
+              "selection": {
+               "directReference": {
+                "structField": {
+                 "field": 0
+                }
+               },
+               "rootReference": {}
+              }
+             }
+            },
+            {
+             "value": {
+              "cast": {
+               "type": {
+                "i64": {
+                 "nullability": "NULLABILITY_NULLABLE"
+                }
+               },
+               "input": {
+                "literal": {
+                 "i8": 0
+                }
+               },
+               "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "names": [
+       "r0 := UnboundTable: t\n  k !int64\n  x !float64\n  y !int64\n\nr1 := Project[r0]\n  k:  r0.k\n  x:  r0.x\n  y:  r0.y\n  rn: WindowFunction(func=RowNumber(), how='rows', order_by=[asc r0.k])\n\nr2 := Filter[r1]\n  r1.rn == 0\n\nr3 := Project[r2]\n  k:  r2.k\n  x:  r2.x\n  y:  r2.y\n  rn: r2.rn\n  z:  r2.x * 2\n\nr4 := Project[r3]\n  y: r3.y\n  z: r3.z\n\nGreaterEqual(y, 0): r4.y >= 0"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "transform": {
+  "extensions": [
+   {
+    "extensionFunction": {
+     "functionAnchor": 1,
+     "name": "equal"
+    }
+   },
+   {
+    "extensionFunction": {
+     "functionAnchor": 2,
+     "name": "row_number"
+    }
+   },
+   {
+    "extensionFunction": {
+     "functionAnchor": 3,
+     "name": "subtract"
+    }
+   },
+   {
+    "extensionFunction": {
+     "functionAnchor": 4,
+     "name": "multiply"
+    }
+   }
+  ],
+  "relations": [
+   {
+    "root": {
+     "input": {
+      "project": {
+       "common": {
+        "emit": {
+         "outputMapping": [
+          2,
+          4
+         ]
+        }
+       },
+       "input": {
+        "project": {
+         "common": {
+          "emit": {
+           "outputMapping": [
+            4,
+            5,
+            6,
+            7,
+            8
+           ]
+          }
+         },
+         "input": {
+          "filter": {
+           "input": {
+            "project": {
+             "common": {
+              "emit": {
+               "outputMapping": [
+                4,
+                5,
+                6,
+                7
+               ]
+              }
+             },
+             "input": {
+              "project": {
+               "input": {
+                "read": {
+                 "baseSchema": {
+                  "names": [
+                   "k",
+                   "x",
+                   "y"
+                  ],
+                  "struct": {
+                   "types": [
+                    {
+                     "i64": {
+                      "nullability": "NULLABILITY_REQUIRED"
+                     }
+                    },
+                    {
+                     "fp64": {
+                      "nullability": "NULLABILITY_REQUIRED"
+                     }
+                    },
+                    {
+                     "i64": {
+                      "nullability": "NULLABILITY_REQUIRED"
+                     }
+                    }
+                   ],
+                   "nullability": "NULLABILITY_REQUIRED"
+                  }
+                 },
+                 "namedTable": {
+                  "names": [
+                   "t"
+                  ]
+                 }
+                }
+               },
+               "expressions": [
+                {
+                 "windowFunction": {
+                  "functionReference": 2,
+                  "partitions": [],
+                  "sorts": [
+                   {
+                    "expr": {
+                     "selection": {
+                      "directReference": {
+                       "structField": {
+                        "field": 0
+                       }
+                      },
+                      "rootReference": {}
+                     }
+                    },
+                    "direction": "SORT_DIRECTION_ASC_NULLS_LAST"
+                   }
+                  ],
+                  "arguments": [],
+                  "lowerBound": {
+                   "unbounded": {}
+                  },
+                  "upperBound": {
+                   "unbounded": {}
+                  },
+                  "boundsType": "BOUNDS_TYPE_ROWS"
+                 }
+                }
+               ]
+              }
+             },
+             "expressions": [
+              {
+               "selection": {
+                "directReference": {
+                 "structField": {
+                  "field": 0
+                 }
+                },
+                "rootReference": {}
+               }
+              },
+              {
+               "selection": {
+                "directReference": {
+                 "structField": {
+                  "field": 1
+                 }
+                },
+                "rootReference": {}
+               }
+              },
+              {
+               "selection": {
+                "directReference": {
+                 "structField": {
+                  "field": 2
+                 }
+                },
+                "rootReference": {}
+               }
+              },
+              {
+               "scalarFunction": {
+                "functionReference": 3,
+                "arguments": [
+                 {
+                  "value": {
+                   "selection": {
+                    "directReference": {
+                     "structField": {
+                      "field": 3
+                     }
+                    },
+                    "rootReference": {}
+                   }
+                  }
+                 },
+                 {
+                  "value": {
+                   "literal": {
+                    "i64": "1"
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             ]
+            }
+           },
+           "condition": {
+            "scalarFunction": {
+             "functionReference": 1,
+             "arguments": [
+              {
+               "value": {
+                "selection": {
+                 "directReference": {
+                  "structField": {
+                   "field": 3
+                  }
+                 },
+                 "rootReference": {}
+                }
+               }
+              },
+              {
+               "value": {
+                "cast": {
+                 "type": {
+                  "i64": {
+                   "nullability": "NULLABILITY_NULLABLE"
+                  }
+                 },
+                 "input": {
+                  "literal": {
+                   "i8": 0
+                  }
+                 },
+                 "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+                }
+               }
+              }
+             ]
+            }
+           }
+          }
+         },
+         "expressions": [
+          {
+           "selection": {
+            "directReference": {
+             "structField": {
+              "field": 0
+             }
+            },
+            "rootReference": {}
+           }
+          },
+          {
+           "selection": {
+            "directReference": {
+             "structField": {
+              "field": 1
+             }
+            },
+            "rootReference": {}
+           }
+          },
+          {
+           "selection": {
+            "directReference": {
+             "structField": {
+              "field": 2
+             }
+            },
+            "rootReference": {}
+           }
+          },
+          {
+           "selection": {
+            "directReference": {
+             "structField": {
+              "field": 3
+             }
+            },
+            "rootReference": {}
+           }
+          },
+          {
+           "scalarFunction": {
+            "functionReference": 4,
+            "arguments": [
+             {
+              "value": {
+               "selection": {
+                "directReference": {
+                 "structField": {
+                  "field": 1
+                 }
+                },
+                "rootReference": {}
+               }
+              }
+             },
+             {
+              "value": {
+               "cast": {
+                "type": {
+                 "fp64": {
+                  "nullability": "NULLABILITY_NULLABLE"
+                 }
+                },
+                "input": {
+                 "literal": {
+                  "i8": 2
+                 }
+                },
+                "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"
+               }
+              }
+             }
+            ]
+           }
+          }
+         ]
+        }
+       },
+       "expressions": []
+      }
+     },
+     "names": [
+      "y",
+      "z"
+     ]
+    }
+   }
+  ]
+ },
+ "keys": {
+  "t": []
+ },
+ "ensures_keys": [],
+ "references": {
+  "t": []
+ },
+ "max_rows": {},
+ "min_rows": {},
+ "rows_per": {},
+ "ranges": {},
+ "columns": {
+  "t": [
+   "k",
+   "x",
+   "y"
+  ]
+ },
+ "text": {
+  "t": {}
+ },
+ "observation": {
+  "coarsens": [
+   "rows",
+   "elements",
+   "floats",
+   "zeros"
+  ],
+  "rows": "multiset",
+  "floats_plan": true,
+  "approx": [
+   false
+  ],
+  "sql": false,
+  "lenses": {
+   "rows": "multiset",
+   "elements": "multiset",
+   "floats": "plan",
+   "zeros": "canon",
+   "timestamps": "ns",
+   "strings": "exact",
+   "decimals": "exact",
+   "errors": "exact"
+  },
+  "ensures_meta": [
+   {
+    "kind": "expr",
+    "approx": false,
+    "reads": null
+   }
+  ],
+  "table_reads": []
+ },
+ "engines": [
+  "duckdb",
+  "polars",
+  "snowflake",
+  "spark"
+ ],
+ "labels": {
+  "requires": [
+   "t: r0 := UnboundTable: t\n  k !int64\n  x !float64\n  y !int64\n\nGreaterEqual(y, 0): r0.y >= 0",
+   "t: r0 := UnboundTable: t\n  k !int64\n  x !float64\n  y !int64\n\nNotNull(x): NotNull(r0.x)"
+  ],
+  "keys": {
+   "t": []
+  },
+  "references": {
+   "t": []
+  },
+  "max_rows": {
+   "t": []
+  },
+  "rows_per": {
+   "t": []
+  },
+  "ranges": {
+   "t": []
+  },
+  "text": {
+   "t": []
+  }
+ }
+}
