@@ -761,7 +761,7 @@ def record(con: Connection, q: Query, schemas: dict[str, Any]) -> dict[str, Any]
 
 
 def probe_all(queries: list[Query], schemas: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    con = connect()
+    con = connect("duckdb")
     out = {}
     for q in queries:
         out[q.id] = record(con, q, schemas)
@@ -1094,7 +1094,7 @@ def main() -> None:
     print("\n".join(problems) or f"{len(queries)} queries, well-formed")
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
     if only:
-        con = connect()
+        con = connect("duckdb")
         for q in queries:
             if q.id in only or q.suite in only:
                 print(q.id, json.dumps(probe(con, q, schemas), ensure_ascii=False))

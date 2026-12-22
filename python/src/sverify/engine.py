@@ -4,7 +4,7 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
 `connect()` gives a `Connection`: named Arrow tables, the engine that runs
-plans over them (DuckDB by default), and Ibis tables bound to them
+plans over them, and Ibis tables bound to them
 (`con.table(name)`). `plan_json` compiles Ibis expressions with the vendored
 producer (`sverify.ibis_substrait`, typed and engine-neutral) and SQL strings
 (DuckDB's SQL) with sverify's lift (`sverify.sql_lift`). `run_plan` runs a plan in Lean's
@@ -48,7 +48,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
-from sverify._unsupported import SverifyError, UnsupportedError
+from sverify._unsupported import EngineMissingError, SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
@@ -235,7 +235,9 @@ class Connection:
             if tables is None:
                 try:
                     tables = default_runtime().ibis()
-                except ValueError:  # no engine that runs plans is the default
+                # No engine that runs plans is the default, or `SVERIFY_ENGINE`
+                # names one that is not installed: this call names its own.
+                except (ValueError, EngineMissingError):
                     tables = None
             if tables is not None:
                 for name, table in self._tables.items():

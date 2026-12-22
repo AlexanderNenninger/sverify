@@ -54,63 +54,68 @@ def store_for(engine: object) -> Runtime[Any]:
     return plugin.runtime()
 
 
-_DEFAULT: dict[str, Runtime[Any]] = {}
+_SHARED: dict[str, Runtime[Any]] = {}
 
-#: The engine the running call runs on and its store (`running_on`): a
-#: pipeline's, while one of its methods runs.
-_RUNNING: ContextVar[tuple[object, Runtime[Any]] | None] = ContextVar(
-    "sverify_running", default=None
-)
+#: The engine the running call runs on (`running_on`): a refresh's or a
+#: pipeline's.
+_RUNNING: ContextVar[object | None] = ContextVar("sverify_running", default=None)
 
 
 @contextlib.contextmanager
-def running_on(engine: object, store: Runtime[Any]) -> Iterator[None]:
-    """Run the block on `engine`, whose store is `store` (ruling 514, R1):
-    engine-less work in it, a source's change log grouped or its files read,
-    takes them where it names none (`default_runtime`, `running_engine`).
-    The public source protocol (`changes(since, until)`) takes no engine,
-    so the block carries it.
+def running_on(engine: object) -> Iterator[None]:
+    """Run the block on `engine` (ruling 514, R1): engine-less work in it, a
+    source's change log grouped or its files read, is done by its store where
+    the work names none (`engineless`). The public source protocol
+    (`latest()`, `changes(since, until)`) takes no engine, so the block
+    carries it.
 
     Only work that takes Arrow and gives Arrow reads it. Pipeline code on
     data its engine may hold as a handle passes its runtime explicitly
     (ruling 403, E-1). A thread started inside the block sees none of it
     unless it copies the context (`contextvars.copy_context`); there the
     work refuses as outside a refresh, and gives no other result."""
-    token = _RUNNING.set((engine, store))
+    token = _RUNNING.set(engine)
     try:
         yield
     finally:
         _RUNNING.reset(token)
 
 
-def running_engine() -> object | None:
-    """The engine the running call runs on (`running_on`), or None."""
-    running = _RUNNING.get()
-    return None if running is None else running[0]
+def _shared(engine: object) -> Runtime[Any]:
+    """The store of `engine` that engine-less work shares, one per process."""
+    if not isinstance(engine, str):  # a session, whose store is its own
+        return store_for(engine)
+    if (runtime := _SHARED.get(engine)) is None:
+        runtime = _SHARED[engine] = store_for(engine)
+    return runtime
 
 
-def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
-    """The runtime that does work no engine's data needs: grouping a source's
-    change log, which every reader shares, or reading a table format's files
-    (ruling 403, amendment E, E-2, as ruling 514 amends it). `own`, the
-    store of the engine the call runs on, where the call runs on one (given,
-    or set by `running_on`); else the default engine's
-    (`sverify._engines.default`), one instance per process. The operations
-    give equal Arrow tables on every store, so which one runs changes no
-    result. A caller whose operation is optional on a store (`ibis`,
-    `sink_writer`) asks the default engine's where `own` has none.
+def engineless() -> tuple[object, Runtime[Any]]:
+    """The engine whose store does work that belongs to no engine, and that
+    store: grouping a source's change log, which every reader shares, or
+    reading a table format's files (ruling 403, amendment E, E-2, as ruling
+    514 amends it). The engine the call runs on (`running_on`) where it
+    keeps state, else the default engine (`sverify._engines.default`). The
+    operations give equal Arrow tables on every store, so which one runs
+    changes no result.
 
     Raises:
-        ValueError: `own` is None and no engine that runs plans is the
-            default (`sverify._engines.default`).
+        ValueError: The call runs on no engine with a store, and no engine
+            that runs plans is the default.
+        EngineMissingError: Nor is the engine `SVERIFY_ENGINE` names
+            installed.
     """
     from sverify import _engines
 
-    if own is None and (running := _RUNNING.get()) is not None:
-        own = running[1]
-    if own is not None:
-        return own
+    if (engine := _RUNNING.get()) is not None:
+        with contextlib.suppress(ValueError):  # it keeps no state
+            return engine, _shared(engine)
     engine = _engines.default()
-    if (runtime := _DEFAULT.get(engine)) is None:
-        runtime = _DEFAULT[engine] = store_for(engine)
-    return runtime
+    return engine, _shared(engine)
+
+
+def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
+    """The runtime that does engine-less work: `own`, the caller's store,
+    or else `engineless`'s. A caller whose operation is optional on a store
+    (`ibis`, `sink_writer`) asks again without `own` where `own` has none."""
+    return engineless()[1] if own is None else own

@@ -2594,7 +2594,7 @@ def _on_own_store[**P, R](
     @functools.wraps(method)
     def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:
         engine = self._views[0].engine if self._views else self.engine or self.con.engine
-        with _store.running_on(engine, self.runtime):
+        with _store.running_on(engine):
             return method(self, *args, **kwargs)
 
     return run

@@ -46,7 +46,7 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages
+from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages, _store
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
@@ -141,7 +141,7 @@ class Node:
             return t.select(t.id, doubled=t.amount * 2)
 
         r = orders.pipe(paid).pipe(doubled)  # one fused plan, proved here
-        r.refresh()  # computed, on DuckDB by default
+        r.refresh()  # computed on DuckDB
         r.to_arrow().to_pylist()  # [{'id': 1, 'doubled': 60}]
 
         lake = tempfile.mkdtemp()
@@ -425,9 +425,9 @@ class Node:
         Args:
             engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
                 or a Spark session. It may differ
-                from one refresh to the next. Default None: DuckDB, in
-                memory, the engine of the nodes' state (as `Report.run`'s
-                None is its connection's).
+                from one refresh to the next. Default None: the engine
+                `SVERIFY_ENGINE` names, or else the only one installed (as
+                `Report.run`'s None is its connection's).
             audit: Whether to compare every batch with recomputation before
                 applying it. Default False.
             route: `"auto"` (the default) chooses a route for each node
@@ -1602,8 +1602,8 @@ class Group:
 
         Args:
             engine: What runs the plans: `"duckdb"`, `"polars"`, `"spark"`
-                or a Spark session. Default None:
-                DuckDB, in memory.
+                or a Spark session. Default None: the engine
+                `SVERIFY_ENGINE` names, or else the only one installed.
             audit: Whether to compare every batch with recomputation before
                 applying it. Default False.
             route: How each node's proof reaches `engine`; see
@@ -1642,7 +1642,7 @@ class Group:
                 a delete of a row the table does not hold; nothing was
                 committed.
         """
-        from sverify._hooks import PLANNED, is_collecting
+        from sverify._hooks import is_collecting
 
         if is_collecting():
             raise RuntimeError(
@@ -1652,6 +1652,22 @@ class Group:
             )
         if engine is None:
             engine = _engines.default()
+        # The sources are asked for their versions before a pipeline is made.
+        with _store.running_on(engine):
+            return self._refresh_on(engine, audit, route, reproducible, unverified, lineage)
+
+    def _refresh_on(
+        self,
+        engine: Any,
+        audit: bool,
+        route: RouteKind | Literal["auto"],
+        reproducible: Lenses | None,
+        unverified: bool,
+        lineage: Any,
+    ) -> Refresh:
+        """`refresh` on `engine`, which the running call names (`running_on`)."""
+        from sverify._hooks import PLANNED
+
         order = self._order()
         # OpenLineage run events (#792): off unless `lineage` is given.
         runs = None

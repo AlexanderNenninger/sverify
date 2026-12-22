@@ -60,7 +60,7 @@ from sverify.engine import (
     Connection,
     connect,
     plain_schema,
-    plan_json,
+    plan_json_over,
     quote,
     run_plan,
 )
@@ -390,9 +390,10 @@ def _listed(rows: Sequence[object], limit: int = 10) -> list[str]:
     return lines
 
 
-def _connection(target: _Target, data: Mapping[str, Rows]) -> Connection:
+def _connection(target: _Target, data: Mapping[str, Rows], engine: str) -> Connection:
     """A connection holding `data` as the tables the target reads, after
-    checking that they meet what it assumes."""
+    checking that they meet what it assumes: on `engine`, or on the default
+    engine where `engine` holds no connection's tables (Spark)."""
     names = list(target.tables)
     missing = [n for n in names if n not in data]
     unknown = [n for n in data if n not in names]
@@ -402,7 +403,7 @@ def _connection(target: _Target, data: Mapping[str, Rows]) -> Connection:
             + (f"; missing {missing}" if missing else "")
             + (f"; not read: {unknown}" if unknown else "")
         )
-    con = connect()
+    con = connect(engine if engine in _engines.LOCAL else None)  # type: ignore[arg-type]
     for name, schema in target.tables.items():
         con.put(name, _arrow(data[name], schema))
     problems = [line for t, conds in target.requires.items() for line in _violations(con, t, conds)]
@@ -576,7 +577,7 @@ def assert_contract(
             raise TypeError("assert_contract(expected=...) needs data=")
         return None
     engine = engine or _engines.default()
-    out, problems = _output(_connection(target, data), target, engine)
+    out, problems = _output(_connection(target, data, engine), target, engine)
     if problems:
         raise AssertionError(
             f"the output of {target.name} on {engine} violates its proved postconditions "
@@ -630,7 +631,7 @@ def assert_engines_agree(
     engines = list(engines if engines is not None else installed_engines())
     if len(set(engines)) < 2 or len(set(engines)) < len(engines):
         raise ValueError(f"comparing engines needs at least two distinct ones, got {engines}")
-    con = _connection(target, data)
+    con = _connection(target, data, engines[0])
     outputs: dict[str, pa.Table] = {}
     problems = []
     for engine in engines:
@@ -727,12 +728,10 @@ def cases(node: Node, *, max_rows: int = 5) -> SearchStrategy[dict[str, pa.Table
     leaves = node._leaves()
     schemas = {leaf.name: plain_schema(leaf.schema.to_pyarrow()) for leaf in leaves}
     requirements = _requirements(node, leaves)
-    con = connect()
-    for name, schema in schemas.items():
-        con.put(name, schema.empty_table())
+    unbound = {t: ibis.table(ibis.Schema.from_pyarrow(s), name=t) for t, s in schemas.items()}
     row_plans = {
         t: [
-            json.loads(plan_json(con, condition_query(con.table(t), c)))
+            json.loads(plan_json_over({}, condition_query(unbound[t], c)))
             for c in cs
             if not isinstance(c, TableCondition)
         ]

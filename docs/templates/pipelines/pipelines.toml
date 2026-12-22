@@ -8,6 +8,9 @@
 # (the sink's folder). `chart` draws `y` over `x`, one line per `series`,
 # for the rows `where` selects (SQL).
 
+# The engine every refresh runs on (`sverify refresh --engine`).
+engine = "duckdb"
+
 [[pipeline]]
 file = "pipelines/gdp.py"
 refresh = ["trade_openness_table"]

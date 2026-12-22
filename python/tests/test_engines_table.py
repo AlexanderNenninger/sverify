@@ -424,7 +424,8 @@ def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
     pytest.importorskip("sverify_polars")
     pytest.importorskip("sverify_duckdb")
     from sverify.incremental import snapshot_diff
-    from sverify.io import Changes, StaticSource
+    from sverify.io import Changes, StaticSource, from_frame
+    from sverify.testing import assert_contract
 
     monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
     assert {"duckdb", "polars"} <= set(_engines.LOCAL)
@@ -434,7 +435,16 @@ def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
     orders.apply(Changes(inserts=pa.table({"id": [3], "amount": [40]})))
     node.refresh(engine="polars")
     assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 3]
+    rows = pa.table({"id": [1, 2], "amount": [30, 5]})
+    frames = _big(from_frame(lambda: rows, name="orders", schema=rows.schema))
+    frames.refresh(engine="polars")  # its source diffs the frame before a pipeline is made
+    rows = pa.table({"id": [2, 3], "amount": [5, 40]})
+    frames.refresh(engine="polars")
+    assert frames.to_arrow().column("id").to_pylist() == [3]
     assert sv.connect("duckdb")._in_ibis() is not None
+    big = assert_contract(node, data={"orders": [(1, 30), (2, 5)]}, engine="polars")
+    assert big is not None
+    assert big.column("id").to_pylist() == [1]
     with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
         snapshot_diff(pa.table({"a": [1]}), pa.table({"a": [2]}))
 

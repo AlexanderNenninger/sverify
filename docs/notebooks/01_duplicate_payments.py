@@ -88,6 +88,7 @@ def _(mo):
 @app.cell
 def _():
     import datetime as dt
+    import os
     import tempfile
     from pathlib import Path
 
@@ -97,6 +98,9 @@ def _():
     from deltalake import DeltaTable, write_deltalake
     from sverify.engines import ENGINES
     from sverify.io import DeltaSink, DeltaSource
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     lake = Path(tempfile.mkdtemp())  # a local "lake"; any Delta URI works, with storage_options
 

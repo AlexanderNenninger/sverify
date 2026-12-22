@@ -944,7 +944,7 @@ def replay_collect(plan_text: str, result: Any) -> dict[str, Any]:
     from sverify._lean_eval import lean_choices, with_tables
 
     plan = json.loads(plan_text)
-    con = sv.connect()
+    con = sv.connect("duckdb")
     try:
         expr, inputs = translate(plan, con)
     except Untranslated as e:

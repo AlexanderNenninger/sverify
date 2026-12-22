@@ -4,7 +4,7 @@ Sverify-duckdb is a working prototype, and so is sverify, which it extends.
 Their proofs and code still need a human audit before anyone relies on their
 results.
 
-DuckDB is the default engine of [sverify](https://alexandernenninger.github.io/sverify/).
+DuckDB is one of the engines of [sverify](https://alexandernenninger.github.io/sverify/).
 Sverify writes a proved plan as DuckDB SQL and runs it on the process's DuckDB
 database. The SQL comes from a lowering whose entries are proved against a
 model of DuckDB's functions. The writer that prints it is tested

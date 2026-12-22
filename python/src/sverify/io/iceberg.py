@@ -493,11 +493,10 @@ def _default_reads(scan: Scan) -> bool:
     """Whether the runtime of the engine the call runs on, else the default
     engine's, reaches the files of `scan` (`Runtime.reads`): a source's own
     read is that runtime's (ruling 403, E-2, as ruling 514 amends it)."""
-    from sverify import _engines
-    from sverify._store import default_runtime, running_engine
+    from sverify._store import engineless
 
-    engine = running_engine()
-    return default_runtime().reads(scan, _engines.default() if engine is None else engine)
+    engine, runtime = engineless()
+    return runtime.reads(scan, engine)
 
 
 class IcebergSource(_TableSource):

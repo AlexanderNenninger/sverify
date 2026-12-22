@@ -53,7 +53,7 @@ def guards(n: int) -> None:
     assert report._guard_free, str(report)
     rng = np.random.default_rng(0)
     data = {"t": pa.table({"a": rng.integers(0, 10**6, n), "b": rng.integers(1, 1000, n)})}
-    p = plan_json(connect(), expr)
+    p = plan_json(connect("duckdb"), expr)
     w = written_plan(p)
     for name, run in [
         ("polars", lambda g: polars_engine.run(w, data, guards=g)),
@@ -68,7 +68,7 @@ def guards(n: int) -> None:
 
 
 def sharded(n: int, k: int = 8) -> None:
-    con = connect()
+    con = connect("duckdb")
     con.create("r", ibis.schema({"a": "int64", "b": "int64"}))
     sql = "SELECT b, COUNT(*) AS n, SUM(a) AS s, MAX(a) AS hi FROM r GROUP BY b"
     plan = substrait_json(con, sql)
