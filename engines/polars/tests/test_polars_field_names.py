@@ -80,5 +80,6 @@ def test_the_stores_parts_round_trip_a_name_whole(tmp_path, name):
     schema = pa.schema([("id", pa.int64()), (name, pa.int64())])
     frame = backend.frame(pa.table({"id": [1, 2], name: [5, 6]}, schema=schema))
     backend.write_files(frame, schema, str(tmp_path / "part"))
-    back = backend.read([SimpleNamespace(path=str(tmp_path / "part"))], schema)
+    part = SimpleNamespace(path=str(tmp_path / "part"))  # all `read` takes of a Part
+    back = backend.read([part], schema)  # type: ignore[bad-argument-type]
     assert backend.arrow(back, schema).to_pylist() == [{"id": 1, name: 5}, {"id": 2, name: 6}]
