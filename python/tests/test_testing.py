@@ -246,7 +246,8 @@ def test_a_contract_with_the_plans_bound_compares_within_it():
     assert report is not None and report.lenses.bound is not None
     bound = report.lenses.bound
     y = 0.1 * 3.0
-    tol = bound.abs if bound.abs is not None else bound.rel * y
+    # A value within any one of the bounds is equal: the widest decides.
+    tol = max(bound.abs or 0, (bound.rel or 0) * y, (bound.ulps or 0) * math.ulp(y))
     assert tol
     data = {"t": [(0.1,)]}
     assert_contract(node, data, expected=[(y + tol / 2,)])
