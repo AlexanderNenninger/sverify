@@ -1,7 +1,7 @@
 """Plans whose types Polars read wrongly (#4359, #4492): decimal operands and
 declared results, a virtual table's declared types and TIME unit, nested integers
-to widen, a list of lists, and a negative REPEAT count. Most plans are written by
-hand, as Lean writes them."""
+to widen, a list of lists, a decimal column to widen, and a negative REPEAT count.
+Most plans are written by hand, as Lean writes them."""
 
 import datetime as dt
 import json
@@ -14,6 +14,7 @@ import pytest
 
 from sverify.ibis_substrait import to_substrait_json
 from sverify_polars.engine import run
+from sverify_polars.expr import Unsupported
 
 N = {"nullability": "NULLABILITY_NULLABLE"}
 
@@ -150,3 +151,27 @@ def test_a_list_of_lists_stays_nested() -> None:
         {"n": 2, "first": None, "pair": [None, [4]], "one": [None]},
         {"n": 2, "first": [], "pair": [[], [None]], "one": [[]]},
     ]
+
+
+def test_a_decimal_column_widens_at_its_scale() -> None:
+    """#4492, Y27: a file's `DECIMAL(8, 2)` is read as the plan's `DECIMAL(10, 2)`,
+    also in a list, as `Scan.widens` accepts it; another scale or a greater
+    precision is refused."""
+    t = ibis.table({"d": "decimal(10, 2)", "l": "array<decimal(10, 2)>"}, name="t")
+    plan_ = to_substrait_json(t.select(d=t.d, l=t.l))
+
+    def read(p: int, s: int) -> pa.Table:
+        ty = pa.decimal128(p, s)
+        v = Decimal(15).scaleb(-1)
+        cols = {"d": pa.array([v, None], ty), "l": pa.array([[v], [None]], pa.list_(ty))}
+        return run(plan_, {"t": pa.table(cols)})
+
+    got = read(8, 2)
+    assert got.schema.field("d").type == pa.decimal128(10, 2)
+    assert got.to_pylist() == [
+        {"d": Decimal("1.50"), "l": [Decimal("1.50")]},
+        {"d": None, "l": [None]},
+    ]
+    for p, s in ((12, 2), (8, 1)):
+        with pytest.raises(Unsupported, match="the plan expects"):
+            read(p, s)
