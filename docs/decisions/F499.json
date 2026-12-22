@@ -1,0 +1,13 @@
+{
+  "id": "F499",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4937: a refresh cannot relax a sink's rerun requirement: its `reproducible=` is a requirement added for every node, a stored node must meet both, and the refusal names the one that refused.",
+  "issues": [
+    4937
+  ],
+  "source": "fable-ruling-499-4937-refresh-cannot-relax-a-sink.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. A defect: the refresh's value replaced the sink's, and the sink's commit rule relies on the route's check alone to make the same plan and versions mean the same rows. D20 gives a sink and a refresh each its own requirement and did not say which wins."
+}

@@ -16,7 +16,7 @@
     ]
   },
   "description": [
-    "`CAST(CAST(x AS STRING) AS DOUBLE)`, as the writer casts a decimal to a double, gives the nearest double: 0.1, 2.5, 0.0 for `-0.0`, 1e38 for 38 nines, and 0.3 for 0.30000000000000000444089209850062616169 (closer to 0.29999999999999998890 than to 0.30000000000000004441).",
+    "`CAST(CAST(x AS STRING) AS DOUBLE)`, the writer's earlier cast of a decimal to a double, gives the nearest double: 0.1, 2.5, 0.0 for `-0.0`, 1e38 for 38 nines, and 0.3 for 0.30000000000000000444089209850062616169 (closer to 0.29999999999999998890 than to 0.30000000000000004441).",
     "Spark's own `CAST(x AS DOUBLE)` of a decimal is correctly rounded too, and the writer now writes it (`SparkDialect.decimal_to_float`)."
   ],
   "reference": "`UnFn.dtof`: `FloatCode.ofDecimal`, correctly rounded; one zero.",

@@ -1,0 +1,13 @@
+{
+  "id": "F513",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4441 (W20 to W25, W41): five findings on the core model are fixed now (the NaN scopes read the class; a clustered key ties values of one canonical form; a window's FIRST or LAST follows the table's `agg_nulls`; a well-kinded SUM has a numeric argument; a continuous quantile's value is a double), `Rel.Raises` on a filtered measure is fixed after an estimate, and a comparator per clustered key is after 1.0.",
+  "issues": [
+    4441
+  ],
+  "source": "fable-ruling-513-4441-core-findings-w20-to-w25-w41.md",
+  "note": "Asked by the coordinator for the lane on #4441. Rests on the maintainer's standing ruling that the model review's findings are 1.0 work where they are defects, and on F510's rule for classes of doubles. No statement weakens, no engine's name enters the core, and each fix counts what moves."
+}

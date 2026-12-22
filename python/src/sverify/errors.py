@@ -49,10 +49,14 @@ Running:
   lift, the Ibis producer, the checker, the SQL writer and the Polars
   translator all raise it (or a subclass), saying which construct. A
   `ValueError`.
-* `ConditionError` (`condition_unreadable`): one condition of `requires` or
+* `ConditionError` (`condition_unreadable`): conditions of `requires` or
   `ensures` cannot be read (an unknown column, SQL the lift does not read, a
-  type error); `.condition` names it and `.reason` says why. An
+  type error); `.failures` names each with its side, table and position
+  (`ConditionFailure`), and `.errors` gives each refusal by label. An
   `UnsupportedError`.
+* `ConditionTypeError` (`condition_types`): a condition compares columns
+  whose types do not compare, such as a `references` from an integer to a
+  date. A `TypeError`.
 * `SQLError` (`sql_refused`): a SQL producer refused a query.
 * `ExportError` (`export_refused`): a plan has no conforming Substrait form
   that keeps its proof (`Report.to_substrait`); the message names the
@@ -110,6 +114,8 @@ from typing import Any as _Any
 
 from sverify._unsupported import (
     ConditionError,
+    ConditionFailure,
+    ConditionTypeError,
     EngineMissingError,
     MemoryLimitError,
     PluginConflictError,
@@ -189,6 +195,8 @@ __all__ = [
     "CheckerVersionError",
     "CompositionError",
     "ConditionError",
+    "ConditionFailure",
+    "ConditionTypeError",
     "ConcurrentWriteError",
     "EngineMissingError",
     "EngineSettingsError",

@@ -54,10 +54,9 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call
-from sverify.conditions import ArrivesWithin, Discharged, TableCondition, label
+from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import connect, plain_schema, written_plan
-from sverify.ibis_substrait import to_substrait_json
+from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
@@ -185,7 +184,8 @@ class Node:
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
         if self._plan is None:
-            self._plan = written_plan(to_substrait_json(self._query()._expr))
+            # The clock as a read of the context, as the verifier reads it (#4502 Z27).
+            self._plan = written_plan(plan_json_over({}, self._query()._expr))
         return self._plan
 
     @property
@@ -710,7 +710,7 @@ class Node:
         try:
             if self._stage is None:
                 with audited(audit):
-                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target)
+                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
                 out.started = self._stage.view.resumed or "computed"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
@@ -981,10 +981,12 @@ class _Stage:
         engine: Any,
         sink: Sink | None,
         target: Sink | None = None,
+        audit: bool = False,
     ) -> _Stage:
         """The stage at `versions`, or resumed from what `sink` stored (at
         its versions; the caller refreshes it to `versions`). `target` holds
-        the rows an earlier run set aside."""
+        the rows an earlier run set aside. With `audit`, a resumed state is
+        compared with its recomputation (`AuditError`) before anything else."""
         found = stored = sink._stored() if sink is not None else None
         why: str | None = None
         if stored is not None:
@@ -1002,7 +1004,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except (Held, ResumeRefused):
+            except (Held, ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
@@ -1022,6 +1024,8 @@ class _Stage:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
+                if audit and (line := stage.view._compare_resumed()):
+                    stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
@@ -1316,6 +1320,7 @@ class StageRefresh:
                 "version": self.write.version,
                 "inserts": self.write.inserts,
                 "deletes": self.write.deletes,
+                "cause": self.write.cause,
             },
             "credentials": [c.to_dict() for c in self.credentials],
         }
@@ -1367,10 +1372,16 @@ class Refresh:
     nodes: list[StageRefresh]
 
     def __getitem__(self, name: str) -> StageRefresh:
-        for s in self.nodes:
-            if s.node == name:
-                return s
-        raise KeyError(name)
+        found = [s for s in self.nodes if s.node == name]
+        if len(found) > 1:
+            # Nodes of one transform that no sink names share its name (#4502 Z46).
+            raise KeyError(
+                f"{name!r} names {len(found)} nodes of this refresh: read them in `nodes`, "
+                "or name each stored node's sink"
+            )
+        if not found:
+            raise KeyError(name)
+        return found[0]
 
     @property
     def writes(self) -> list[SinkWrite]:

@@ -154,7 +154,7 @@ upstream = openlineage.read("events.jsonl").dataset(paid_sink)
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
 
-print(upstream.verified, doubled_paid.verify(paid=upstream.schema).verdict)
+print(upstream.verified, doubled_paid.verify(tables={"paid": upstream.schema}).verdict)
 # True proved
 ```
 

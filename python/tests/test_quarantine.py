@@ -141,6 +141,16 @@ def test_split_batch_matches_split_snapshot():
     assert sum(e.copies for e in moves.set_aside) == 2
 
 
+@pytest.mark.parametrize("name", ["__sverify_qi", "__SVERIFY_QI"])
+def test_a_user_column_named_like_the_row_index_is_classified_by_position(name):
+    """The positions `row_failures` gives index `rows`, also where a column of
+    `rows` has the name of its own index column (#4354, T13)."""
+    con = sv.connect()
+    rows = pa.table({"amount": [5, -1, 3], name: [2, 0, 1]})
+    ((_label, positions),) = _quarantine.row_failures(con, rows, [_.amount >= 0])
+    assert positions.to_pylist() == [1]
+
+
 # -- what a refresh reports -------------------------------------------------------
 
 
@@ -593,7 +603,10 @@ def test_another_callable_rule_replaces_the_rows(tmp_path):
     uri = str(tmp_path / "paid")
     restart(uri, ruled(lambda t: t.amount >= 0))
     assert sink_rows(uri) == [(1, 30)]
-    restart(uri, ruled(lambda t: t.amount >= 50))
+    node = StaticSource(table([(1, 30), (2, -5)]), name="orders", version=0)
+    node = node.pipe(ruled(lambda t: t.amount >= 50)).write(DeltaSink(uri))
+    w = node.refresh()[node.name].write
+    assert w is not None and w.cause == "the table holds rows kept by other conditions"
     assert sink_rows(uri) == []
 
 

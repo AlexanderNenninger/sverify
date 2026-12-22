@@ -111,7 +111,9 @@ reads the settings the plan runs under and compares them:
   `ieee_floating_point_ops`, `default_collation`,
   `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` and
   `disabled_optimizers`. `preserve_insertion_order` warns
-  (`EngineSettingsWarning`). `TimeZone` and `Calendar` are not checked,
+  (`EngineSettingsWarning`), and a plan that follows its input's row order
+  refuses the run while it is off, because DuckDB then numbers the copied
+  rows in any order. `TimeZone` and `Calendar` are not checked,
   because the SQL sverify writes never reads them.
 - Polars: an engine affinity that forces an engine other than streaming
   (`pl.Config.set_engine_affinity("in-memory")`) refuses the run, since
@@ -153,7 +155,7 @@ lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 
 ## Sharding and optimizing plans
 
-`sverify.engines.run_sharded(plan, shards, sharded=[...], broadcast=...)`
+`sverify.engines.run_sharded(plan, shards, broadcast=...)`
 runs a plan on each shard of its data and combines the results. A Lean
 theorem proves that the combined result equals the result on all the data.
 Each kind of plan combines its own way:

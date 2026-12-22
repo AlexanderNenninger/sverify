@@ -456,24 +456,21 @@ def _release(v: str) -> tuple[int, int, int] | None:
     return None if m is None else (int(m[1]), int(m[2]), int(m[3] or 0))
 
 
-def _version_range(versions: Sequence[str]) -> tuple[str, str] | None:
-    """The range of engine versions a profile probed at `versions` covers
-    (D70): the minor releases that hold a probed version, from the lowest
+def _version_ranges(versions: Sequence[str]) -> list[tuple[str, str]]:
+    """The ranges of engine versions a profile probed at `versions` covers
+    (D70), one per minor release that holds a probed version: from its lowest
     probed patch up, as the bounds `(">=", "<")` of the engine package's
-    dependency, `("2.0.0", "2.1")` for `("2.0.0",)`. None without versions.
-    The bounds are exact for probes in one minor, as D70 fixes each engine
-    at 1.0 (`test_the_package_bound_is_the_profiles_range` holds it): with
-    probes at 2.0.0 and 2.2.0 they would span 2.1, which `_in_range` refuses."""
-    found = sorted(r for v in versions if (r := _release(v)) is not None)
-    if not found:
-        return None
-    major, minor = found[-1][:2]
-    return ".".join(map(str, found[0])), f"{major}.{minor + 1}"
+    dependency, `[("2.0.0", "2.1")]` for `("2.0.0",)`. A minor between two
+    probed ones is in none (`_in_range`)."""
+    floors: dict[tuple[int, int], tuple[int, int, int]] = {}
+    for r in sorted(r for v in versions if (r := _release(v)) is not None):
+        floors.setdefault(r[:2], r)
+    return [(".".join(map(str, r)), f"{r[0]}.{r[1] + 1}") for r in floors.values()]
 
 
 def _in_range(version: str, versions: Sequence[str]) -> bool:
     """Whether `version` is in the range of a profile probed at `versions`
-    (`_version_range`): a minor release that holds a probed version, at or
+    (`_version_ranges`): a minor release that holds a probed version, at or
     above that minor's lowest probed patch."""
     r = _release(version)
     if r is None:
@@ -489,7 +486,7 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     Returns:
         None on a version the facts were probed at, or for an engine without
         a profile. On an unprobed version in the profile's range
-        (`_version_range`), what the run assumes, also issued as an
+        (`_version_ranges`), what the run assumes, also issued as an
         `EngineVersionWarning`; `warnings.simplefilter("error",
         EngineVersionWarning)` makes it a refusal.
 
@@ -503,12 +500,12 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if version is None or version in prof.versions:
         return None
     probed = ", ".join(prof.versions)
-    floor, ceiling = _version_range(prof.versions) or (prof.versions[0], "")
+    ranges = _version_ranges(prof.versions) or [(prof.versions[0], "")]
     if not _in_range(version, prof.versions):
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
             f"whose facts were probed at {probed}: install a version of {engine} in "
-            f">={floor},<{ceiling}, "
+            f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
             f"needs its facts probed again (engines/{engine}/facts/)"
         )
@@ -1122,25 +1119,48 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
 # -- choosing the route (D13) -------------------------------------------------
 
 
+class CapFix(NamedTuple):
+    """The row cap `max_rows_fix` estimates for one input table."""
+
+    table: str
+    n: int
+    """The cap; below 1 where no cap of one row or more meets the tolerance."""
+
+    @property
+    def suggested(self) -> dict[str, list[str]]:
+        """`Route.suggested`'s entry: `max_rows(n)` on the table, or nothing
+        where no cap meets the tolerance, since `max_rows(0)` is a condition
+        of its own (#4951)."""
+        return {self.table: [f"max_rows({self.n})"]} if self.n >= 1 else {}
+
+    @property
+    def text(self) -> str:
+        """The sentence a refusal adds for the cap."""
+        if self.n < 1:
+            return f"; no row cap on {self.table} makes the plan's bound meet the tolerance"
+        cap = f"sv.max_rows({self.n:_})"
+        return f"; or declare {cap} on {self.table}, under which the bound meets it"
+
+
 def max_rows_fix(
     report: Report, engine: str, required: Lenses | None, between_runs: bool = False
-) -> dict[str, list[str]]:
+) -> CapFix | None:
     """The `sv.max_rows(N)` under which the plan's bound on its doubles
     (`Report._epsilon`) meets the tolerance `required` states, by the input
     table that has a row cap now: the bound grows linearly with the rows,
     so `N` is the cap scaled by the tightest ratio of tolerance to bound.
-    Empty where there is no stated tolerance, no single capped input, or
-    the bound already meets it; `sv.max_rows(0)` where no cap does. With
+    None where there is no stated tolerance, no single capped input, or
+    the bound already meets it; `N` below 1 where no cap does. With
     `between_runs`, for a rerun, the absolute bound counts twice: two runs
     are within twice each run's distance to the portable profile's value
     (`Realize.rerunBound`)."""
     from sverify.conditions import MaxRows
 
     if required is None or not isinstance(required.floats, Within) or not report._epsilon:
-        return {}
+        return None
     caps = {t: c.n for t, cs in report._conditions.items() for c in cs if isinstance(c, MaxRows)}
     if len(caps) != 1:
-        return {}
+        return None
     ((table, n0),) = caps.items()
     ratio = None
     for eps in report._epsilon.values():
@@ -1158,22 +1178,17 @@ def max_rows_fix(
         if met or not bounds or not any(v for v, _ in bounds.values()):
             continue
         ratio = best if ratio is None else min(ratio, best)
-    if ratio is None:
-        return {}
-    n = int(n0 * ratio)
-    return {table: [f"max_rows({n})"]}
+    return None if ratio is None else CapFix(table, int(n0 * ratio))
 
 
-def _cap_text(found: Mapping[str, list[str]]) -> str:
-    """The sentence for a row cap `max_rows_fix` found."""
-    for t, labs in found.items():
-        for lab in labs:
-            if lab.startswith("max_rows("):
-                n = int(lab[len("max_rows(") : -1])
-                if n < 1:
-                    return f"; no row cap on {t} makes the plan's bound meet the tolerance"
-                return f"; or declare sv.max_rows({n:_}) on {t}, under which the bound meets it"
-    return ""
+def _joined(*found: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    """Several fixes' suggestions by table, each table's in order: a table
+    two of them name keeps both lists."""
+    out: dict[str, list[str]] = {}
+    for f in found:
+        for t, labs in f.items():
+            out.setdefault(t, []).extend(labs)
+    return out
 
 
 def ties_fix(report: Report) -> str:
@@ -1276,7 +1291,7 @@ def _rerun(report: Report, engine: str, required: Lenses) -> Mapping[str, Any] |
     else:
         out = _rerun_request(
             json.dumps(report._contract, sort_keys=True),
-            json.dumps(required.checker_json(), sort_keys=True),
+            json.dumps(required._checker_json(), sort_keys=True),
         )
         got = ((out.get("engines") or {}).get(engine) or {}).get("rerun")
     if got is None:
@@ -1541,7 +1556,10 @@ def choose(
     if not verified(report):
         if report.floats_unmet:
             cap = max_rows_fix(report, e, report.lenses)
-            return replace(refuse(not_verified(report) + _cap_text(cap)), suggested=cap)
+            return replace(
+                refuse(not_verified(report) + (cap.text if cap else "")),
+                suggested=cap.suggested if cap else {},
+            )
         return refuse(not_verified(report))
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
@@ -1554,9 +1572,9 @@ def choose(
                     "a rerun must give the same result: "
                     + "; ".join(problems)
                     + ties
-                    + _cap_text(cap)
+                    + (cap.text if cap else "")
                 ),
-                suggested={**report.ties, **cap},
+                suggested=_joined(report.ties, cap.suggested if cap else {}),
                 reproducible=reproducible,
                 rerun_evidence=rerun_evidence,
             )
@@ -1611,7 +1629,10 @@ def choose(
         got = realization(e, v, report)
         if got.problems:
             cap = max_rows_fix(report, e, seen)
-            return replace(refuse("; ".join(got.problems) + _cap_text(cap)), suggested=cap)
+            return replace(
+                refuse("; ".join(got.problems) + (cap.text if cap else "")),
+                suggested=cap.suggested if cap else {},
+            )
         gives = got.observation
         if gives is not None and gives.rows == "sequence" and not report._sequence_determined:
             # The reference leaves open the order of an unsorted result and of tied sort keys.
