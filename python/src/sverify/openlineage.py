@@ -1345,7 +1345,7 @@ def _upstream(events: Sequence[Mapping[str, Any]], ns: Any, nm: str) -> Upstream
                         up._assertions.append(
                             Assertion(
                                 str(a.get("assertion")),
-                                bool(a.get("success")),
+                                a.get("success") is True,
                                 a.get("column"),
                                 producer,
                                 job_name,
@@ -1405,7 +1405,9 @@ def read(
             if isinstance(whole, dict):
                 return Events([whole])
         events = []
-        for line in text.splitlines():
+        # Lines end at `\n` only: a string may hold U+2028, which
+        # `str.splitlines` also breaks at (#4354, T29).
+        for line in text.split("\n"):
             if line.strip():
                 events.append(json.loads(line))
         return Events(events)
@@ -1480,7 +1482,7 @@ def marquez(
         up._assertions.append(
             Assertion(
                 str(a.get("assertion")),
-                bool(a.get("success")),
+                a.get("success") is True,
                 a.get("column"),
                 "",
                 up.producer.get("job", ""),
