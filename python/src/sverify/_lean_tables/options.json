@@ -6630,6 +6630,16 @@
    {
     "choice": {
      "behaviours": [
+      "SKIP"
+     ],
+     "kind": "oneOf"
+    },
+    "group": "agg.list",
+    "option": "agg_nulls"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "WRAP_FROM_END"
      ],
      "default": [
