@@ -927,7 +927,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- The dependencies the absorbers show the plan cannot reach (#4930, ruling 511), with
   -- their basis; the plan as written, as `Engine.nativeLost` reads it.
   let ab := plan.root.absorbers P.R.cat P.R.kenv.cols P.R.kenv.facts (P.R.kenv.windows P.R.cat)
-    P.R.tableKinds (ds.map (·.option))
+    P.R.tableKinds .anyByZero (ds.map (·.option))
   let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
   let profiled := es.map fun E =>
     let gone := based.filter fun (d, b) => (keptAt E d b).isNone

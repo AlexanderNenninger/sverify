@@ -33,6 +33,20 @@ theorem divisorZero_of_nonzeroDivisor {v : Value} (h : v.nonzeroDivisor = true) 
     divisorZero [x, v] = false := by
   cases v <;> simp_all [Value.nonzeroDivisor, divisorZero]
 
+/-- A table that may give any behaviour by a zero divisor: of no engine, but the one to read
+where the question is about the plan alone, whether it divides by anything but a nonzero
+constant (`Rel.divisorsNonzero`). -/
+def ProfileTable.anyByZero : ProfileTable :=
+  { Profile.reference.table with choices := [(none, "on_division_by_zero", .any)] }
+
+-- It gives every function whose group lists the option an extra behaviour there, and an IEEE
+-- division none: that one asks for its behaviour (`Functions.Ctor.asks`) and gets it.
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  extraAtB .anyByZero c "on_division_by_zero" ==
+    ((Functions.rowOf c).bind fun r => Functions.groups.lookup r.group).any
+      (·.contains "on_division_by_zero")
+#guard !extraAtB .anyByZero (.bin .fdivIeee) "on_division_by_zero"
+
 /-- **Every divisor a nonzero constant**: each binary call `u` gives an extra
 behaviour at `on_division_by_zero` has a constant second argument, a nonzero integer or double. -/
 def Expr.divisorsNonzero (u : ProfileTable) : Expr → Bool
