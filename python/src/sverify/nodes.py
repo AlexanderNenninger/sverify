@@ -904,6 +904,13 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view.expired_rows = None if record is None else record.get("expired")
+        spec = view.retention
+        if record is None and spec is not None and sink.keeps_retired:
+            # A record of 0.11 or earlier: its rows show some final buckets.
+            certain = _certainly_final(view, stored)
+            if certain is not None:
+                final = spec.start(certain).isoformat()
+                record = {"column": spec.column, "final_through": final}
         _floor_watermark(view, record)
         return
     if record is None:

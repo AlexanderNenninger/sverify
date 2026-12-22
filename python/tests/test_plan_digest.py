@@ -10,7 +10,7 @@ import pytest
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import incremental
-from sverify.incremental import plan_digest
+from sverify.incremental import can_move, plan_digest, unseen_changes
 
 
 def _plan() -> dict:
@@ -132,6 +132,57 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
     assert view._mismatch(stored) == "sverify changed what this plan computes (#1702)"
     stored.plan = "0" * 64
     assert view._mismatch(stored) == "the plan changed"
+
+
+def test_a_change_of_meaning_applies_to_every_plan_unless_its_functions_say() -> None:
+    """Ruling 518: an entry with functions moves only a plan that calls one;
+    one without applies to all."""
+    t = ibis.table({"x": "float64", "s": "string"}, name="t")
+    plans = {
+        "plain": t.select("x"),
+        "abs": t.select(y=t.x.abs()),
+        "search": t.filter(t.s.re_search("x$")).select("s"),
+    }
+    moved = {}
+    for name, expr in plans.items():
+        plan = sv.verify(expr).internal_plan
+        assert plan is not None
+        moved[name] = [c for c in incremental.MEANING_CHANGES if can_move(c, plan)]
+        old = plan_digest(plan, incremental.MEANING_CHANGES[:4])
+        assert unseen_changes(old, plan, "portable") == incremental.MEANING_CHANGES[4:]
+        assert unseen_changes(old, plan, "duckdb") is None
+        assert unseen_changes("0" * 64, plan, "portable") is None
+    every = ["D71", "D74", "#3072", "#3920"]
+    assert moved == {"plain": every, "abs": [*every, "D57"], "search": [*every, "#4491"]}
+    assert incremental.MEANING_FUNCTIONS.keys() <= set(incremental.MEANING_CHANGES)
+
+
+@pytest.mark.parametrize("outside", ["where", "quarantine"])
+def test_rows_decided_outside_the_plan_count_every_change(outside, tmp_path) -> None:
+    """A source's `where` and a condition that sets rows aside are not in the
+    node's plan and may call any function, so every unseen change applies."""
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    path = str(tmp_path / "t")
+    write_deltalake(path, pa.table({"k": [1, 2], "s": ["x", "y"]}))
+    aside = outside == "quarantine"
+    source = DeltaSource(path) if aside else DeltaSource(path, where="s <> 'z'")
+
+    @sv.transform(
+        requires={"t": ["s <> 'z'"]} if aside else {},
+        on_violation="quarantine" if aside else None,
+    )
+    def kept(t):
+        return t.select("k")
+
+    node = kept(source)
+    node.refresh()
+    view = node._stage.view
+    old = plan_digest(view.plan, incremental.MEANING_CHANGES[:4])
+    assert view._changes_since(old) == ["D57", "#4491"]
+    assert view._changes_since(plan_digest(view.plan)) == []
 
 
 @pytest.mark.backend("spark")

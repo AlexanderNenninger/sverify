@@ -30,7 +30,14 @@ from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
-from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
+from sverify.incremental import (
+    IncrementalView,
+    Snapshot,
+    SourceBatch,
+    can_move,
+    plan_digest,
+    unseen_changes,
+)
 from sverify.plan_json import is_utc
 from sverify.profiles import SQL_DIALECT
 from sverify.report import Condition
@@ -803,8 +810,9 @@ def drift(committed: Contract, node: Any) -> Drift:
         "checks": [t for t in checks.values() if t not in committed.checks.values()],
         "unique": [u for u in unique if u not in committed.unique],
     }
-    plan = plan_digest(node.internal_plan, semantics=vc.semantics)
-    return Drift(weakened, added, plan != committed.plan, (committed.semantics, vc.semantics), why)
+    unseen = unseen_changes(committed.plan, node.internal_plan, vc.semantics)
+    moved = unseen is None or any(can_move(c, node.internal_plan) for c in unseen)
+    return Drift(weakened, added, moved, (committed.semantics, vc.semantics), why)
 
 
 def view_contract_record(view: IncrementalView) -> Contract:

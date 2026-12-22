@@ -551,6 +551,124 @@ def test_report_of_format_1_refused() -> None:
         sv.Report.from_json({"format": 0})
 
 
+# -- a restart on the sinks an earlier release wrote (ruling 518) -------------------
+
+RESTARTS = sorted(v for v in VERSIONS if (FORMATS / v / "restart").exists())
+
+
+def _restart(version: str, name: str, tmp_path: Path) -> tuple:
+    """The fixture `name` of `restart/`: its folder, a function that makes its
+    node, and one that reads the sink's rows and record."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder = tmp_path / name
+    shutil.copytree(FORMATS / version / "restart" / name, folder)
+
+    def job(transform=None):
+        source = DeltaSource(str(folder / "samples"))
+        return (transform or formats.RESTART[name])(source).write(DeltaSink(str(folder / "stored")))
+
+    def stored():
+        table = DeltaSource(str(folder / "stored"))
+        rows = sorted(map(str, table.snapshot().table.to_pylist()))
+        return rows, table.contract()
+
+    return folder, job, stored
+
+
+def _entry(node):
+    (entry,) = node.refresh().nodes
+    return entry
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_restart_resumes_final_buckets_of_an_earlier_release(version, tmp_path) -> None:
+    """The source deleted the first two hours, so the sink holds their only
+    copy, and a record without `retention` doesn't say so. No change of
+    meaning since touches the plan: the node resumes, and its next commit
+    records the digest and the last final bucket, the expired rows unknown.
+    The rows of the final buckets stay."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    before, record = stored()
+    assert len(before) == 6 and record.retention is None
+    node = job()
+    entry = _entry(node)
+    assert entry.started.startswith("resumed from"), entry.started
+    assert stored() == (before, record)
+    write_deltalake(str(folder / "samples"), formats.samples([310]), mode="append")
+    entry = _entry(node)
+    assert entry.write.mode == "merge", entry.write
+    rows, now = stored()
+    assert len(rows) == 6 and rows[:5] == before[:5]
+    assert now.plan != record.plan
+    assert now.retention["expired"] is None and now.retention["final_through"] is not None
+    # The count stays unknown, so another plan is refused over those buckets.
+    changed = formats.sv.transform(requires={"samples": formats._SAMPLES})(
+        lambda samples: samples.group_by(
+            ["host", samples.ts.truncate("h").name("bucket")]
+        ).aggregate(n=samples.count(), cpu=samples.cpu.max())
+    )
+    with pytest.raises(ValueError, match="the sources expired some of their rows"):
+        job(changed).refresh()
+    assert stored() == (rows, now)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_resumed_record_floors_the_watermark_by_its_rows(version, tmp_path) -> None:
+    """The source's latest hours are deleted, so its largest `ts` falls back.
+    The stored rows show hour 2 is final: a sample of hour 1 stays late."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.errors import PreconditionError
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    source = str(folder / "samples")
+    latest = formats.START + formats.timedelta(hours=3)
+    DeltaTable(source).delete(f"ts >= '{latest}'")
+    node = job()
+    assert _entry(node).started.startswith("resumed from")
+    before = stored()
+    write_deltalake(source, formats.samples([90]), mode="append")
+    with pytest.raises(PreconditionError, match="violate arrives_within"):
+        node.refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_change_of_meaning_the_plan_calls_refuses_final_buckets(version, tmp_path) -> None:
+    _, job, stored = _restart(version, "hourly_abs", tmp_path)
+    before = stored()
+    with pytest.raises(ValueError, match="predates the field naming its final buckets") as e:
+        job().refresh()
+    assert "sverify changed what this plan computes (D57)" in str(e.value)
+    assert "stay on the earlier version" in str(e.value)
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    ("name", "started"),
+    [
+        ("totals", "resumed from"),
+        ("far", "computed: sverify changed what this plan computes (D57)"),
+        # Read off the plan, whatever engine the record names: a determined
+        # view resumes across engines, so its rows may be Spark's.
+        ("named", "computed: sverify changed what this plan computes (#4491)"),
+    ],
+)
+def test_a_restart_computes_again_only_what_changed(version, name, started, tmp_path) -> None:
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()[0]
+    entry = _entry(job())
+    assert entry.started.startswith(started), entry.started
+    assert stored()[0] == before
+
+
 # -- the quarantine table and the refresh report (#184) ----------------------------
 
 QUARANTINED = sorted(v for v in VERSIONS if (FORMATS / v / "quarantine").exists())

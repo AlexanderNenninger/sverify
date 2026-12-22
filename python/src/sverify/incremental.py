@@ -611,7 +611,41 @@ leaves the stored rows among the allowed results and is not recorded. The
 record is hashed into `plan_digest`, so a sink written before one of these
 changes is recomputed, and a refresh says which change did it
 (`tests/test_plan_digest.py` checks the record against the decisions). Append
-an entry; two changes in different releases give different digests."""
+an entry; two changes in different releases give different digests. An entry
+applies to every plan unless `MEANING_FUNCTIONS` says which it can touch."""
+
+
+MEANING_FUNCTIONS: dict[str, frozenset[str]] = {
+    # The value of `Expr.absOf` at a zero, which only `abs` is read as (#3774).
+    "D57": frozenset({"abs"}),
+    # The pattern the Spark writer gives RLIKE, written for `regexp_match` alone.
+    "#4491": frozenset({"regexp_match"}),
+}
+"""For an entry of `MEANING_CHANGES`, the plan functions whose result it can
+move, by their names in a plan's canonical form: every one, also a function
+that the model or a writer computes through the changed one. A sink whose
+plan calls none of them holds what today's sverify computes, so it resumes
+(ruling 518). An entry left out applies to every plan, the safe default: add
+it only where one line says why no other function can move. The engine that
+wrote a sink is no part of it: a record names the last one, and a determined
+view resumes across engines (`IncrementalView._engine_change`)."""
+
+
+def unseen_changes(recorded: str, plan: str, semantics: str) -> tuple[str, ...] | None:
+    """The entries of `MEANING_CHANGES` that landed after a sink wrote the
+    digest `recorded` of `plan`; None where it is another plan's digest, or
+    another semantics'."""
+    for k in range(len(MEANING_CHANGES), -1, -1):
+        if recorded == plan_digest(plan, MEANING_CHANGES[:k], semantics):
+            return MEANING_CHANGES[k:]
+    return None
+
+
+def can_move(change: str, plan: str) -> bool:
+    """Whether an entry of `MEANING_CHANGES` can move `plan`'s result: always,
+    unless `MEANING_FUNCTIONS` names what it touches and the plan calls none."""
+    names, text = MEANING_FUNCTIONS.get(change), _canonical(plan)
+    return names is None or any(f'"functionReference":{json.dumps(n)}' in text for n in names)
 
 
 def plan_digest(
@@ -1495,22 +1529,47 @@ class IncrementalView:
         """The view is recomputed and diffed on every batch."""
         return self.fallback is not None and self.touched is None
 
+    def _changes_since(self, recorded: str) -> list[str] | None:
+        """The changes of meaning after the digest `recorded` that can move
+        this view's rows (`unseen_changes`, `can_move`); None where it is
+        another plan's. What decides rows outside the plan, a condition that
+        sets rows aside or a source's `where`, may call any function, so
+        under one every unseen entry counts."""
+        unseen = unseen_changes(recorded, self.plan, self.semantics)
+        if not unseen:
+            return None if unseen is None else []
+        outside = self._filtered_outside()
+        return [c for c in unseen if outside or can_move(c, self.plan)]
+
+    def _filtered_outside(self) -> bool:
+        aside, opaque = self.set_aside()
+        bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
+        given = (getattr(self.pipeline.sources.get(b), "_given", None) for b in bases)
+        return bool(aside or opaque) or any(w is not None for w in given)
+
+    def _as_now[R: (Stored, "Contract")](self, record: R) -> R:
+        """`record` under today's digest, where its rows are what today's
+        sverify computes for this view's plan (`_changes_since`): a sink
+        compares digests to tell whether it holds this view's state."""
+        now = plan_digest(self.plan, semantics=self.semantics)
+        if record.plan == now or self._changes_since(record.plan) != []:
+            return record
+        return replace(record, plan=now)
+
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
         holds its inputs at, or None if it is."""
         if self.context is not None:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
-        if stored.plan != plan_digest(self.plan, semantics=self.semantics):
+        if (moved := self._changes_since(stored.plan)) is None or moved:
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
                     f"the plan was verified under semantics={stored.semantics!r}, "
                     f"and is now under semantics={self.semantics!r}"
                 )
-            for k in range(len(MEANING_CHANGES) - 1, -1, -1):
-                if stored.plan == plan_digest(self.plan, MEANING_CHANGES[:k], self.semantics):
-                    changed = ", ".join(MEANING_CHANGES[k:])
-                    return f"sverify changed what this plan computes ({changed})"
+            if moved:
+                return f"sverify changed what this plan computes ({', '.join(moved)})"
             return "the plan changed"
         lineage: dict[str, int] = {}
         for t in self.tables:
