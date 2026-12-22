@@ -9,7 +9,7 @@
     },
     {
       "kind": "core:rows:spark",
-      "shape": "JOIN u( AS \\w+)? ON t\\.i = u\\d?\\.k\\b.* WHERE .*(\\(- (i|k)\\)|\\b(i|k) [-+*] |[-+*] (i|k)\\b)",
+      "shape": "JOIN u( AS \\w+)? ON t\\.i = u\\d?\\.k\\b.* WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- (i|k)\\)|\\b(i|k) [-+*] |[-+*] (i|k)\\b)",
       "class": "error",
       "issue": 5151
     }

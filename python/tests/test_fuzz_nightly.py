@@ -319,8 +319,11 @@ def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
 
     assert why("(i = (- i))") == why("(k = (i + i))") == "#5151"
     assert why("(i = (- i))", "JOIN u ON t.i = u.k JOIN u AS u1 ON t.i = u1.k") == "#5151"
+    assert why("(i = (- i))", "LEFT JOIN u ON t.i = u.k") == "#5151"
     # Another column, no arithmetic, no join, another engine, or rows that differ.
     assert why("(j = (- j))") is None and why("(i = 3)") is None
+    # Arithmetic after the filter isn't the filter's.
+    assert why("(i = 3) GROUP BY (i + 1)") is None and why("(i = 3) ORDER BY (- i)") is None
     assert why("(i = (- i))", "") is None and why("(i = (- i))", kind="core:rows:polars") is None
     sql = "SELECT COUNT(i) AS c0 FROM t JOIN u ON t.i = u.k WHERE (i = (- i))"
     assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
