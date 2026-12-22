@@ -1269,8 +1269,13 @@ def _margin_reads(report: Report) -> set[str]:
 
 
 def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
-    """Whether `query` computes a double, in place of only reading some; without
-    `aggregates`, one other than an aggregate's value."""
+    """Whether `query` may compute a double, in place of only reading some;
+    without `aggregates`, one other than an aggregate's value. True with a step
+    in SQL (`sverify.sql`), which the expression holds as text."""
+    from sverify.ibis_substrait.relations import SQLModel
+
+    if query.op().find(SQLModel):
+        return True
     known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
     values: Any = query.op().find(ops.Value)
     return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
@@ -1278,9 +1283,15 @@ def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
 
 def _sums_doubles(query: ir.Table | str) -> bool:
     """Whether `query` adds doubles up, in a sum, a mean or a statistic: what
-    0.11 may have stored as the engine rounded it. True for SQL text, which
-    isn't looked into."""
+    0.11 may have stored as the engine rounded it. A step in SQL counts where
+    it gives a double or reads one."""
+    from sverify.ibis_substrait.relations import SQLModel
+
     if isinstance(query, str):
+        return True
+    steps: Any = query.op().find(SQLModel)
+    schemas = [r.schema for step in steps for r in (step, *step.inputs)]
+    if any(t.is_floating() for schema in schemas for t in schema.types):
         return True
     sums: Any = query.op().find(ops.Reduction)
     return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
@@ -2050,7 +2061,7 @@ class IncrementalView:
         rule, asked of the whole query. A stage whose reports aren't all
         proved runs because its user allowed that (`refresh(unverified=True)`),
         and an engine's own semantics makes no claim about the portable value."""
-        from sverify.routes import verified
+        from sverify.routes import decides_on_rounded, verified
 
         prov = self._prov
         if prov is None or not prov.upstream or self.semantics != "portable":
@@ -2064,7 +2075,7 @@ class IncrementalView:
             chain += [u for u in p.upstream if all(u is not c for c in chain)]
         if not all(verified(p.report) for p in chain):
             return
-        if not (self._joined_report()._rows_exact or {}).get(target):
+        if decides_on_rounded(self._joined_report(), target):
             raise Unsupported(
                 f"{self.name}: a step of the node filters, sorts, groups, joins, compares or "
                 f"rounds by a double that an earlier step computes, and {target} rounds that "

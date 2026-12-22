@@ -1361,6 +1361,17 @@ def verified(report: Report) -> bool:
     return report._verified
 
 
+def decides_on_rounded(report: Report, engine: str) -> bool:
+    """Whether the checker refuses the plan on `engine` by the threshold rule
+    (#568): a filter, key, sort, join or rounding reads a double that the
+    engine rounds, so it may keep other rows. True too where the checker gives
+    no answer for `engine`."""
+    of = (report._engines or {}).get(engine)
+    if of is None:
+        return True
+    return any(p.get("code") in ("threshold", "scalar_divisor") for p in of.get("problems") or ())
+
+
 def not_verified(report: Report) -> str:
     """Why a plan is not verified, in the user's terms: each runtime error
     that may happen and each postcondition that is not proved, with where

@@ -272,8 +272,10 @@ def test_kept_rows_of_0_11_say_that_their_sums_may_be_rounded(query):
     """A node that resumes on final buckets keeps rows 0.11 stored unchecked,
     a plain `HAVING` too: without pandas its sums were rounded."""
     t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
-    assert incremental._sums_doubles(query(t))
-    assert not incremental._sums_doubles(t.group_by("g").aggregate(top=t.x.max(), n=t.count()))
+    plain = t.group_by("g").aggregate(top=t.x.max(), n=t.r.sum())
+    in_sql = sv.sql("SELECT g, sum(x) AS s FROM t GROUP BY g", tables={"t": t})
+    for expr, sums in ((query(t), True), (in_sql, True), (plain, False)):
+        assert incremental._sums_doubles(expr) == sums
     report = RetentionReport("hourly", "hour", 1, 0, 3, None, unchecked_since="0.11.0")
     assert "rounded" not in str(report)
     report._rounded = True
@@ -301,6 +303,63 @@ def test_a_max_of_a_non_null_column_says_why_it_is_recomputed(tmp_path):
     view = node._stage.view
     assert view.strategy == "touched groups"
     assert "top is a MAX of a column that is never NULL" in (view.cause or "")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("last", ["", " LIMIT 5"])
+def test_steps_in_sql_are_judged_by_the_whole_query(tmp_path, last, engine):
+    """The expression holds a step in SQL as text, sums and filters unseen."""
+
+    @sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])
+    def sums(t):
+        return sv.sql("SELECT g, sum(x) AS s FROM t GROUP BY g", tables={"t": t})
+
+    @sv.transform(requires=[sv.unique("g")])
+    def kept(s):
+        return sv.sql(f"SELECT g FROM s WHERE s > 0.5 ORDER BY g{last}", tables={"s": s})
+
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    node = DeltaSource(str(tmp_path / "t"), name="t").pipe(sums).pipe(kept)
+    with pytest.raises((PreconditionError, UnsupportedError), match="Nothing was stored"):
+        node.refresh(engine=engine)
+
+
+def test_an_integer_decides_beside_a_double(tmp_path):
+    """The first step computes a rounded sum, and the second filters on the
+    integer beside it."""
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    node = (
+        DeltaSource(str(tmp_path / "t"), name="t")
+        .pipe(
+            sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(
+                lambda t: t.group_by("g").aggregate(s=t.x.sum(), n=t.r.nunique())
+            )
+        )
+        .pipe(sv.transform()(lambda s: s.filter(s.n > 0).select("g")))
+    )
+    node.refresh()
+    assert node._stage is not None
+    assert sorted(node._stage.view.rows()) == [(1,), (2,), (3,)]
+
+
+def test_a_stored_inner_sum_may_be_added_up_and_filtered(tmp_path):
+    """Its table fixes the inner values, so the outer sum has its own check."""
+    bounds = [_.s.between(-1e21, 1e21), sv.max_rows(1000)]
+
+    @sv.transform(requires=REQUIRES, ensures=bounds)
+    def inner(t):
+        return t.group_by(["r", "g"]).aggregate(s=t.x.sum())
+
+    @sv.transform(requires=bounds)
+    def outer(i):
+        sums = i.group_by("g").aggregate(s=i.s.sum())
+        return sums.filter(sums.s > 0.5).select("g").order_by("g").limit(5)
+
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    stored = inner(DeltaSource(str(tmp_path / "t"), name="t"))
+    stored = stored.write(DeltaSink(str(tmp_path / "inner")))
+    outer(stored).write(DeltaSink(str(tmp_path / "out"))).refresh()
+    assert _groups(tmp_path) == [1, 2]
 
 
 def test_steps_without_a_double_are_not_refused(tmp_path):
