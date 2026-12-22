@@ -308,7 +308,6 @@ def test_rule_problems_name_bad_rules(tmp_path):
     assert [p.split(":")[0] for p in problems] == ["rule 0", "rule 1", "rule 3"]
 
 
-@needs_repo
 def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
     """#5151: Spark evaluates a filter that computes on a join's key on the other side."""
     rules = nightly.load_rules()
@@ -329,6 +328,7 @@ def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
     assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
 
 
+@needs_repo
 def test_the_explanations_file_is_well_formed():
     assert nightly.rule_problems(nightly.load_rules()) == []
 
