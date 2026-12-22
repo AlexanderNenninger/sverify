@@ -1680,8 +1680,17 @@ def assumedStandaloneIn (K : KnowledgeEnv) : Bool := match R.assumedCheckIn K wi
   | some (q, _) => q.checkWF R.cat && q.detPlan R.cat K.cols K.facts K.keys
   | none => false
 
+/-- Does the check cover every assumed issue of the report (`Rel.AssumedCovered`,
+ruling 512, A2), as `assumed_pass_standalone` asks (`assumedCovered_of_in`)? A
+property of the plan and its issues, like `standalone`: the theorem is about
+the reference, so under an engine's profile it says nothing. -/
+def assumedCoveredIn (K : KnowledgeEnv) : Bool := match R.transform with
+  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCovered q)
+  | none => false
+
 /-- The report's `assumed_check`: `assumedCheckIn`'s plan in the writer's JSON,
-its columns' issue indices, and `standalone` (`assumedStandaloneIn`). Null
+its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
+(`assumedCoveredIn`). Null
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
@@ -1689,7 +1698,8 @@ def assumedCheckJson (K : KnowledgeEnv) : Json :=
       ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
-      ("standalone", Lean.toJson (R.assumedStandaloneIn K))]
+      ("standalone", Lean.toJson (R.assumedStandaloneIn K)),
+      ("covered", Lean.toJson (R.assumedCoveredIn K))]
   | _, _ => .null
 
 end Request
