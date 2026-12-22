@@ -194,6 +194,11 @@ class Surface:
             BIGINT or HUGEINT (duckdb-range-offset-widens). Otherwise such an
             offset is refused: Spark raises casting it to the key's type
             (spark-range-offset-cast).
+        full_key_of_all: Whether the key of USING joins with a FULL one among
+            them is the COALESCE of every joined source's column, as DuckDB
+            types it (duckdb-using-key-type). Otherwise it is that of the
+            sources the key is read from up to the FULL join
+            (spark-using-key-type).
         alias_names_every_column: Whether a table alias's column list
             must name every column of the table, as Spark's does
             (ASSIGNMENT_ARITY_MISMATCH, #4667). DuckDB's renames the first
@@ -256,6 +261,7 @@ class Surface:
     case_sensitive: bool = False
     where_aliases: bool = True
     range_offset_widens: bool = False
+    full_key_of_all: bool = False
     alias_names_every_column: bool = False
     loose: frozenset[str] = IS_PREDICATES
     decimal_measure: Callable[[str, tuple[int, int]], tuple[int, int] | None] = lambda name, d: (

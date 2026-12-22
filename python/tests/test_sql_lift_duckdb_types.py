@@ -3,6 +3,7 @@
 and UNPIVOT over renamed columns. Each query runs in DuckDB as written, and
 its lifted plan through the checker, Lean's evaluator and DuckDB."""
 
+import itertools
 import json
 from decimal import Decimal
 
@@ -46,6 +47,9 @@ _JOINS = ["JOIN r", "LEFT JOIN r", "RIGHT JOIN r", "FULL JOIN r"]
         *(f"SELECT {e} + x AS v FROM n" for e in _LITERALS + _NOT_LITERALS),
         *(f"SELECT k, CAST(k AS VARCHAR) AS s FROM l {j} USING (k)" for j in _JOINS),
         *(f"SELECT * FROM l NATURAL {j}" for j in _JOINS),
+        *(f"SELECT k, i, j FROM r {j.replace(' r', ' l')} USING (k)" for j in _JOINS),
+        "SELECT k FROM r RIGHT JOIN l USING (k) JOIN l AS s USING (k)",
+        "SELECT k FROM r RIGHT JOIN l USING (k) FULL JOIN l AS s USING (k)",
         "SELECT k, count(*) AS n FROM l LEFT JOIN r USING (k) GROUP BY k",
         "SELECT q.k FROM l JOIN (SELECT k FROM r) q USING (k)",
         # A COALESCE the query writes keeps its common type.
@@ -104,10 +108,9 @@ _EXISTS = (
 def test_a_subquery_reads_the_key_of_the_join_it_belongs_to(query, inner, outer):
     """Whether a USING key is the left column is decided by the joins of the
     SELECT the key comes from, not by the subquery's own: the key of an outer
-    RIGHT or FULL join keeps its COALESCE, which a scalar subquery is refused
-    over."""
+    FULL join keeps its COALESCE, which a scalar subquery is refused over."""
     schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in NESTED.items()}
-    whole = outer in ("RIGHT JOIN", "FULL JOIN")
+    whole = outer == "FULL JOIN"
     refused = whole and query is not _EXISTS
     query = query.format(inner=inner, outer=outer)
     if refused:
@@ -121,3 +124,22 @@ def test_a_subquery_reads_the_key_of_the_join_it_belongs_to(query, inner, outer)
     assert got == want
     result = check(query, NESTED)
     assert result.ok, result
+
+
+CHAINED = {"a": (10, 2), "b": (12, 4), "c": (9, 3), "d": (15, 1)}
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+@pytest.mark.parametrize("order", ["abcd", "bacd", "dcba"])
+def test_the_key_of_a_chain_of_joins_has_duckdbs_type(order, count):
+    """Along the joins, inner and LEFT keep the key, RIGHT takes the right
+    column, FULL gives a COALESCE (`duckdb-using-key-type`)."""
+    tables = {n: pa.table({"k": _decimals(*t, "1")}) for n, t in CHAINED.items()}
+    schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in tables.items()}
+    for sides in itertools.product(["", "LEFT ", "RIGHT ", "FULL "], repeat=count):
+        joins = " ".join(
+            f"{side}JOIN {t} USING (k)" for side, t in zip(sides, order[1:], strict=False)
+        )
+        query = f"SELECT k FROM {order[0]} {joins}"
+        want = duckdb_result(query, tables).schema.types
+        assert list(lift(query, schemas).schema.to_pyarrow().types) == list(want), query

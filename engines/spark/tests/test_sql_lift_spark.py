@@ -1442,6 +1442,32 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
 
 
+@needs_repo
+def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
+    """The types the fact `spark-using-key-type` records, for every chain of
+    up to three joins: along them inner and LEFT keep the key, RIGHT takes
+    the right column, FULL gives a COALESCE."""
+    schemas = {
+        "a": ibis.schema({"k": "decimal(10,2)"}),
+        "b": ibis.schema({"k": "decimal(12,4)"}),
+        "c": ibis.schema({"k": "decimal(9,3)"}),
+        "d": ibis.schema({"k": "decimal(15,1)"}),
+    }
+    fact = json.loads((FACTS / "spark-using-key-type.json").read_text())
+    seen = 0
+    for row in fact["provenance"][0]["evidence"]:
+        if "{}" not in row["sql"]:
+            continue
+        template = row["sql"].split("  --")[0]
+        for chain in row["observed"].split("; "):
+            sides, want = chain.split(": ")
+            query = template.format(*sides.split())
+            got = lift_spark(query, schemas).schema["k"]
+            assert str(got).replace(", ", ",").upper() == want, query
+            seen += 1
+    assert seen == 4 + 16 + 64
+
+
 @pytest.mark.parametrize("join", ["JOIN r USING (k)", "JOIN r USING (K)", "NATURAL JOIN r"])
 def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
     """#4351, L44: `k` and `K` are no common column to Spark. USING raises

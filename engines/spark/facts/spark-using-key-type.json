@@ -2,8 +2,8 @@
   "id": "spark-using-key-type",
   "engine": "spark",
   "engine_version": "4.3.0",
-  "title": "The key of a USING or NATURAL join is the left column, or for RIGHT and FULL joins of the wider type",
-  "verdict": "inner and LEFT: the left column and its type; RIGHT and FULL: DECIMAL(12,4) for DECIMAL(10,2) and DECIMAL(12,4)",
+  "title": "The key of a USING or NATURAL join: the left column for inner and LEFT joins, the right column for a RIGHT join",
+  "verdict": "along the joins, inner and LEFT keep the key with its type, RIGHT takes the right column, FULL gives a COALESCE",
   "area": "relations",
   "layer": "frontend",
   "constructs": [
@@ -11,9 +11,10 @@
     "NATURAL JOIN"
   ],
   "description": [
-    "The key a USING or NATURAL join outputs is the left column for an inner or LEFT join, with the left column's type, and has the two columns' common type for a FULL join. A RIGHT join gives the right column's type here, which is the common type too. Later inner or LEFT joins of a chain keep the first left column."
+    "The key is read along the joins. An inner or a LEFT join keeps it, a RIGHT join replaces it by the right column with that column's type, and a FULL join gives the COALESCE of the two sides. So `b RIGHT JOIN a USING (k)` with `b.k` a DECIMAL(12,4) and `a.k` a DECIMAL(10,2) is a DECIMAL(10,2), not the wider type. A NATURAL join does the same.",
+    "A FULL join gives the common type of the key so far and the right column, and a later inner or LEFT join adds nothing to it. DuckDB counts every joined source's column there."
   ],
-  "reference": "The lift reads the left column where every join of the SELECT is inner or LEFT, and `COALESCE(l.k, r.k)` otherwise (`_left_keys` in `sql_lift/parse.py`).",
+  "reference": "The lift reads the key along the joins (`_own_keys` in `sql_lift/parse.py`).",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [
@@ -23,32 +24,25 @@
       "checked_by": "session claude/sql-lift-refusals-4351 (store lane)",
       "evidence": [
         {
-          "sql": "SELECT k FROM l JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(10,2): 1.25"
+          "sql": "SELECT k FROM b {} JOIN a USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)",
+          "observed": "INNER: DECIMAL(12,4); LEFT: DECIMAL(12,4); RIGHT: DECIMAL(10,2); FULL: DECIMAL(12,4)"
         },
         {
-          "sql": "SELECT k FROM l LEFT JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(10,2): 1.25, 2.00"
+          "sql": "SELECT k FROM b {} JOIN a USING (k) {} JOIN c USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)",
+          "observed": "INNER INNER: DECIMAL(12,4); INNER LEFT: DECIMAL(12,4); INNER RIGHT: DECIMAL(9,3); INNER FULL: DECIMAL(12,4); LEFT INNER: DECIMAL(12,4); LEFT LEFT: DECIMAL(12,4); LEFT RIGHT: DECIMAL(9,3); LEFT FULL: DECIMAL(12,4); RIGHT INNER: DECIMAL(10,2); RIGHT LEFT: DECIMAL(10,2); RIGHT RIGHT: DECIMAL(9,3); RIGHT FULL: DECIMAL(11,3); FULL INNER: DECIMAL(12,4); FULL LEFT: DECIMAL(12,4); FULL RIGHT: DECIMAL(9,3); FULL FULL: DECIMAL(12,4)"
         },
         {
-          "sql": "SELECT k FROM l RIGHT JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(12,4): 1.2500, 3.0000"
+          "sql": "SELECT k FROM b {} JOIN a USING (k) {} JOIN c USING (k) {} JOIN d USING (k)  -- a.k DECIMAL(10,2), b.k DECIMAL(12,4), c.k DECIMAL(9,3), d.k DECIMAL(15,1)",
+          "observed": "INNER INNER INNER: DECIMAL(12,4); INNER INNER LEFT: DECIMAL(12,4); INNER INNER RIGHT: DECIMAL(15,1); INNER INNER FULL: DECIMAL(18,4); INNER LEFT INNER: DECIMAL(12,4); INNER LEFT LEFT: DECIMAL(12,4); INNER LEFT RIGHT: DECIMAL(15,1); INNER LEFT FULL: DECIMAL(18,4); INNER RIGHT INNER: DECIMAL(9,3); INNER RIGHT LEFT: DECIMAL(9,3); INNER RIGHT RIGHT: DECIMAL(15,1); INNER RIGHT FULL: DECIMAL(17,3); INNER FULL INNER: DECIMAL(12,4); INNER FULL LEFT: DECIMAL(12,4); INNER FULL RIGHT: DECIMAL(15,1); INNER FULL FULL: DECIMAL(18,4); LEFT INNER INNER: DECIMAL(12,4); LEFT INNER LEFT: DECIMAL(12,4); LEFT INNER RIGHT: DECIMAL(15,1); LEFT INNER FULL: DECIMAL(18,4); LEFT LEFT INNER: DECIMAL(12,4); LEFT LEFT LEFT: DECIMAL(12,4); LEFT LEFT RIGHT: DECIMAL(15,1); LEFT LEFT FULL: DECIMAL(18,4); LEFT RIGHT INNER: DECIMAL(9,3); LEFT RIGHT LEFT: DECIMAL(9,3); LEFT RIGHT RIGHT: DECIMAL(15,1); LEFT RIGHT FULL: DECIMAL(17,3); LEFT FULL INNER: DECIMAL(12,4); LEFT FULL LEFT: DECIMAL(12,4); LEFT FULL RIGHT: DECIMAL(15,1); LEFT FULL FULL: DECIMAL(18,4); RIGHT INNER INNER: DECIMAL(10,2); RIGHT INNER LEFT: DECIMAL(10,2); RIGHT INNER RIGHT: DECIMAL(15,1); RIGHT INNER FULL: DECIMAL(16,2); RIGHT LEFT INNER: DECIMAL(10,2); RIGHT LEFT LEFT: DECIMAL(10,2); RIGHT LEFT RIGHT: DECIMAL(15,1); RIGHT LEFT FULL: DECIMAL(16,2); RIGHT RIGHT INNER: DECIMAL(9,3); RIGHT RIGHT LEFT: DECIMAL(9,3); RIGHT RIGHT RIGHT: DECIMAL(15,1); RIGHT RIGHT FULL: DECIMAL(17,3); RIGHT FULL INNER: DECIMAL(11,3); RIGHT FULL LEFT: DECIMAL(11,3); RIGHT FULL RIGHT: DECIMAL(15,1); RIGHT FULL FULL: DECIMAL(17,3); FULL INNER INNER: DECIMAL(12,4); FULL INNER LEFT: DECIMAL(12,4); FULL INNER RIGHT: DECIMAL(15,1); FULL INNER FULL: DECIMAL(18,4); FULL LEFT INNER: DECIMAL(12,4); FULL LEFT LEFT: DECIMAL(12,4); FULL LEFT RIGHT: DECIMAL(15,1); FULL LEFT FULL: DECIMAL(18,4); FULL RIGHT INNER: DECIMAL(9,3); FULL RIGHT LEFT: DECIMAL(9,3); FULL RIGHT RIGHT: DECIMAL(15,1); FULL RIGHT FULL: DECIMAL(17,3); FULL FULL INNER: DECIMAL(12,4); FULL FULL LEFT: DECIMAL(12,4); FULL FULL RIGHT: DECIMAL(15,1); FULL FULL FULL: DECIMAL(18,4)"
         },
         {
-          "sql": "SELECT k FROM l FULL JOIN r USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(12,4): 1.2500, 2.0000, 3.0000"
-        },
-        {
-          "sql": "SELECT k FROM l NATURAL LEFT JOIN r  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(10,2): 1.25, 2.00"
-        },
-        {
-          "sql": "SELECT k FROM l JOIN r USING (k) JOIN r AS s USING (k)  -- l(k DECIMAL(10,2)) holds 1.25 and 2.00, r(k DECIMAL(12,4)) holds 1.2500 and 3.0000",
-          "observed": "decimal(10,2): 1.25"
+          "sql": "SELECT k FROM b NATURAL RIGHT JOIN a",
+          "observed": "DECIMAL(10,2)"
         }
       ],
       "notes": [
-        "Spark 4.3.0 (PySpark, a classic local session), macOS arm64."
+        "Spark 4.3.0 (PySpark, a classic local session), macOS arm64.",
+        "Chains of up to three joins in four table orders, 336 in all, follow the rule; the table order of the evidence is one of them."
       ]
     }
   ],

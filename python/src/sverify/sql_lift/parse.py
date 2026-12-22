@@ -248,7 +248,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
-    _left_keys(tree)
+    _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
 
@@ -257,39 +257,47 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
 _WRITTEN = "sverify_written"
 
 
-def _left_keys(tree: sge.Expr) -> None:
-    """Read the key of a USING or NATURAL join, which `qualify` writes as
-    `COALESCE(l.k, r.k)`, as `l.k` where the SELECT's joins are inner or LEFT:
-    DuckDB and Spark read the left column there, with its type (a
-    `DECIMAL(10, 2)` beside a `DECIMAL(12, 4)`, #4351). A RIGHT or FULL join
-    keeps the COALESCE."""
+def _own_keys(s: Surface, tree: sge.Expr) -> None:
+    """Read the key of USING and NATURAL joins, which `qualify` writes as the
+    `COALESCE` of every joined source's `k`, as the engines do, with their
+    type (a `DECIMAL(10, 2)` beside a `DECIMAL(12, 4)`, #4351). Along the
+    joins an inner or LEFT one keeps the key, a RIGHT one takes the right
+    column, and a FULL one gives the COALESCE of the key so far and the right
+    column; after a FULL join DuckDB keeps every source's
+    (`Surface.full_key_of_all`)."""
     for c in list(tree.find_all(sge.Coalesce)):
-        keys = [c.this, *c.expressions]
+        columns = [c.this, *c.expressions]
         if (
             c.meta.get(_WRITTEN)
-            or not all(isinstance(k, sge.Column) and k.name == c.this.name for k in keys)
-            or len({k.table for k in keys}) != len(keys)
-            or len(keys) < 2
+            or not all(isinstance(k, sge.Column) and k.name == c.this.name for k in columns)
+            or len({k.table for k in columns}) != len(columns)
         ):
             continue
-        joins = _joins_of(c, c.this.table)
-        if joins and all((j.side or "").upper() not in ("RIGHT", "FULL") for j in joins):
-            c.replace(c.this)
+        sides = _sides(c, c.this.table)
+        key = [c.this]
+        for k in c.expressions:
+            side = sides.get(k.table, "FULL")
+            key = [k] if side == "RIGHT" else [*key, k] if side == "FULL" else key
+        if len(key) == 1:
+            c.replace(key[0])
+        elif not s.full_key_of_all:
+            c.set("expressions", key[1:])
+            c.set("this", key[0])
 
 
-def _joins_of(node: sge.Expr, table: str) -> list[Any]:
-    """The joins of the SELECT that binds `table` where `node` is: the nearest
-    around it with that source, which for a correlated subquery's key is an
-    outer one."""
+def _sides(node: sge.Expr, table: str) -> dict[str, str]:
+    """Each joined source's side (`"LEFT"`, `"RIGHT"`, `"FULL"` or `""`) in
+    the SELECT that binds `table` where `node` is: the nearest around it with
+    that source, which for a correlated subquery's key is an outer one."""
     select = node.find_ancestor(sge.Select)
     while select is not None:
         joins = select.args.get("joins") or []
         first = select.args.get("from_")
-        sources = [*([first] if first is not None else []), *joins]
-        if table in {f.this.alias_or_name for f in sources}:
-            return joins
+        sides = {j.this.alias_or_name: (j.side or "").upper() for j in joins}
+        if table in sides or (first is not None and first.this.alias_or_name == table):
+            return sides
         select = select.find_ancestor(sge.Select)
-    return []
+    return {}
 
 
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
