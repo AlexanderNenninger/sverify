@@ -106,6 +106,11 @@ stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
 
+`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
+as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
+read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
+([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
@@ -131,7 +136,7 @@ with warnings.catch_warnings():
     report = sv.verify(query, semantics="polars")
 # 0.10
 report = sv.verify(query, semantics="polars")
-report.meaning.proved   # the postconditions hold under Polars's own profile
+report.meaning.verdict  # the verdict under Polars's own profile
 report.meaning.open     # the options that leave them unproved there
 ```
 
