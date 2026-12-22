@@ -28,8 +28,7 @@ engine's output) is what a session reads to find the fault.
 Code changes go through the same loop. A session writes the change against
 an issue's acceptance, CI grades it, a reviewer session reads it, and the
 maintainer's decisions fix what the reference semantics means
-([code pull requests](#code-pull-requests) says how an outside change joins
-it).
+(an outside change starts as an issue; see [pull requests](#pull-requests)).
 
 ## What helps most
 
@@ -92,15 +91,14 @@ The fuzzers and probes in the repository are the starting points:
 - the probes in `engines/polars/probes/`, `engines/spark/probes/` and
   `engines/duckdb/probes/` each check one behaviour.
 
-Submit what you find as a fact: one JSON document in
+Report what you find as a fact: one JSON document in
 `engines/<engine>/facts/`, in the format of
 [`engines/fact.schema.json`](engines/fact.schema.json), with the engine's
 version, the probe or the fuzz case with its observed output, and the rows of
 the engine tables it settles. The
 [`engine-fact` skill](.claude/skills/engine-fact/SKILL.md) holds the fields
-and the evidence rules. A fact can come as a pull request or as an issue with
-the same content; either way it is checked and carried in as
-[code pull requests](#code-pull-requests) describes.
+and the evidence rules. Open an issue with the same content: a session
+checks the fact and writes it in ([pull requests](#pull-requests) says why).
 
 ### CI capacity: the GitHub Action in your CI
 
@@ -161,8 +159,8 @@ The projects' guides:
 [Ibis](https://ibis-project.org/contribute/),
 [delta-rs](https://github.com/delta-io/delta-rs/blob/main/CONTRIBUTING.md)
 and [Substrait](https://github.com/substrait-io/substrait/blob/main/CONTRIBUTING.md).
-Once the issue is filed, add its link to the bug's `upstream` field in a pull
-request, or comment it on a sverify issue, so the ledger shows its status.
+Once the issue is filed, comment its link on a sverify issue, so a session adds
+it to the bug's `upstream` field and the ledger shows its status.
 
 ## How to report
 
@@ -191,23 +189,34 @@ Before you report, look for what is already known:
 A report that matches a known entry still helps when it adds a new engine
 version, a smaller reproduction or a real project it blocks.
 
-## Code pull requests
+## Pull requests
 
-The agent sessions write sverify's code against its evals, so the project
-asks for few code pull requests, and reads one that arrives for the problem
-it solves and the evidence it brings. When it fits an open issue's scope, a
-maintainer's pull request carries it over with your commits and your
-authorship: that pull request runs the full CI, which a pull request from a
+Please send a small change as an issue, not a pull request. A small pull
+request is a bug fix, a docs fix, a single fact or a catalogue query.
+Claude Code sessions write the code and check it against the project's own
+proofs and tests, so a session writes the change from your issue. The same
+content is welcome as an issue. A well-researched one has:
+
+- the smallest query that goes wrong, with its input rows;
+- the sverify and engine versions;
+- what you expected, and what a real run gave, pasted from the run.
+
+A substantial contribution with conceptual depth, such as a new engine
+profile, a proof approach or a change to the semantics, starts with an issue
+that discusses the idea, before any code, so the design is settled before
+anyone writes it. When the issue agrees on it, a
+maintainer's pull request carries your work over with your commits and your
+authorship. That pull request runs the full CI, which a pull request from a
 fork waits on approval for, and goes through the reviewer session and the
 merge queue. Your pull request is then closed with thanks and a link to it.
 [Taking SQL inputs through a tables mapping](https://github.com/AlexanderNenninger/sverify/pull/3186)
 went this way and landed as
 [its carried-over pull request](https://github.com/AlexanderNenninger/sverify/pull/3250).
-When a change doesn't fit, the reply says why and what would.
+When an idea doesn't fit, the reply says why and what would.
 
-Docs fixes, new catalogue queries and new facts take the same path. The
-rules the agent sessions follow are in [CLAUDE.md](CLAUDE.md), and the tasks
-and checks in the [development guide](docs/development.md).
+Small pull requests are closed with a link to this section. The rules the
+agent sessions follow are in [CLAUDE.md](CLAUDE.md), and the tasks and checks
+in the [development guide](docs/development.md).
 
-To start, open a report with one of the
+To start, open an issue with one of the
 [issue forms](https://github.com/AlexanderNenninger/sverify/issues/new/choose).

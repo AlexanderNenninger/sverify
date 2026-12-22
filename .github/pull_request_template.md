@@ -1,3 +1,5 @@
+<!-- Outside authors: small pull requests are closed. Open an issue instead; see [Pull requests](../CONTRIBUTING.md#pull-requests). -->
+
 ## What
 
 <!-- What the change does and why, with the issues it closes. -->
