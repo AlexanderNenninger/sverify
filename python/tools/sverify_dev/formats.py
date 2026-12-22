@@ -408,25 +408,29 @@ def _write_restart(out: Path) -> None:
 
 def _write_plain(out: Path) -> None:
     """Each node of `PLAIN` on a Delta table that loses and gains samples; and
-    `stopped`, whose `arrives_within` its user removed after the source had
-    expired two hours that its sink still holds."""
+    `by_hour` in `stopped` and `stopped_half`, whose `arrives_within` its user
+    removed after the source had expired two hours, or one and a half, that
+    the sink still holds."""
     from deltalake import DeltaTable, write_deltalake
 
     from sverify.io import DeltaSink, DeltaSource
 
-    for name, node in {**PLAIN, "stopped": by_hour_late}.items():
+    expired = {"stopped": 120, "stopped_half": 90}
+    for name, node in {**PLAIN, **dict.fromkeys(expired, by_hour_late)}.items():
         folder = out / "restart" / name
         folder.mkdir(parents=True)
         source, stored = str(folder / "samples"), str(folder / "stored")
         feed = {"delta.enableChangeDataFeed": "true"}
         write_deltalake(source, samples(range(0, 300, 10)), configuration=feed)
         node(DeltaSource(source)).write(DeltaSink(stored)).refresh()
-        two_hours, one = START + timedelta(hours=2), START + timedelta(minutes=20)
-        gone = f"ts < '{two_hours}'" if name == "stopped" else f"ts = '{one}'"
+        if name in expired:
+            gone = f"ts < '{START + timedelta(minutes=expired[name])}'"
+        else:
+            gone = f"ts = '{START + timedelta(minutes=20)}'"
         DeltaTable(source).delete(gone)
         node(DeltaSource(source)).write(DeltaSink(stored)).refresh()
         write_deltalake(source, samples([305]), mode="append")
-        after = by_hour_bare if name == "stopped" else node
+        after = by_hour_bare if name in expired else node
         after(DeltaSource(source)).write(DeltaSink(stored)).refresh()
 
 

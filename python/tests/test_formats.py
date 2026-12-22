@@ -654,14 +654,16 @@ def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_p
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["stopped", "stopped_half", "hourly"])
 def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
-    version, tmp_path
+    version, name, tmp_path
 ) -> None:
     """The node dropped its final buckets, its source expired the first two
-    hours, and its user removed the `arrives_within`: neither the record nor
-    the node says that the sink has their only copy."""
+    hours, or half of the second, and its user removed the `arrives_within`,
+    under 0.11 or, for `hourly`, with the upgrade. Neither the record nor the
+    node says that the sink has the only copy."""
     formats = pytest.importorskip("sverify_dev.formats")
-    _, job, stored = _restart(version, "stopped", tmp_path)
+    _, job, stored = _restart(version, name, tmp_path)
     before = stored()
     assert len(before[0]) == 6 and before[1].retention is None
     for _again in range(2):
