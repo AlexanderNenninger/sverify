@@ -572,6 +572,30 @@ def test_cancellation_is_within_the_tolerance():
     assert 1.0 <= got.tolerance["s"][0] < 20.0
 
 
+def test_a_tolerance_covers_no_row_without_a_bound():
+    """#4319: a row whose split double has no bound (τ = ∞), NULL included,
+    is refused under any tolerance, `rel` too, where a non-finite value made
+    the allowed distance infinite."""
+    from sverify.observation import Within
+    from sverify.partition import Sharded, _check_within
+
+    for value in (None, math.inf, 1.0):
+        out = Sharded(pa.table({"s": [value]}), {"s": [math.inf]})
+        with pytest.raises(ValueError, match="'s' in row 0 has no bound on its distance"):
+            _check_within(out, Within(rel=1e-3))
+    _check_within(Sharded(pa.table({"s": [1.0]}), {"s": [1e-9]}), Within(rel=1e-3))
+
+
+def test_a_tolerance_refuses_a_having_on_a_split_double():
+    """#4319: with `HAVING` on a split double the kept groups may differ from
+    Lean's, which no tolerance on the values covers."""
+    plan = float_plan("SELECT g, SUM(x) AS s FROM f GROUP BY g HAVING SUM(x) > 1")
+    shards = [{"f": f_arrow([(0, 1.5), (1, 3.0)])}, {"f": f_arrow([(0, 1.0)])}]
+    loose = sv.equivalent(floats=sv.within(abs=100.0))
+    with pytest.raises(ValueError, match=r"a filter above the aggregate \(HAVING\)"):
+        run_sharded(plan, shards, sharded=["f"], reproducible=loose)
+
+
 def test_no_bound_where_it_does_not_carry_over():
     """An expression of a split double has no bound, a `HAVING` on one may
     keep other rows, and a group near overflow has none; a group of NaN is exactly the literal
