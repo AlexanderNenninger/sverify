@@ -74,15 +74,22 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     does not read alike."""
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Polars does not read")
+    if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
+        raise Unsupported(
+            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
+        )
     dtypes = pl.from_arrow(scan.schema.empty_table()).schema  # type: ignore[union-attr]
     if not scan.files:
         return pl.LazyFrame(schema=dtypes)
     deleted = scan.deleted_by_file()
     store = _Store(scan)
     names = {f: _renaming(f, store.footer(f), scan) for f in scan.files}
+    # Files read together agree on the physical type of each column they read:
+    # one `scan_parquet` of two types fails before the cast to the table's.
+    kinds = {f: tuple(str(store.footer(f).field(c).type) for c in names[f]) for f in scan.files}
     values, constant = scan.partition_values(), scan.partition_columns()
     pieces = []
-    for files in scan.runs(names.__getitem__):
+    for files in scan.runs(lambda f: (names[f], kinds[f])):
         here = dict(zip(constant, values.get(files[0], ()), strict=False))
         pieces.append(
             _read(files, names[files[0]], scan, store, dtypes, here, deleted.get(files[0]))
