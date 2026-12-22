@@ -233,6 +233,10 @@ CODES: dict[str, str] = {
         "A condition of `requires` or `ensures` cannot be read (`ConditionError`): an "
         "unknown column, SQL the lift does not read, or a type error. The message names it."
     ),
+    "condition_types": (
+        "A condition compares columns whose types do not compare (`ConditionTypeError`), "
+        "such as a `references` from an integer column to a date. Cast one column first."
+    ),
     "sql_refused": "A SQL producer refused the query (`SQLError`). The message names why.",
     "export_refused": (
         "The plan has no conforming Substrait form that keeps its proof (`ExportError`). "
