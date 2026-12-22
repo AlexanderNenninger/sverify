@@ -1,0 +1,14 @@
+{
+  "id": "F493",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4323 K13: under `audit`, a view's state that came from a sink is compared with its recomputation on the tables the pipeline holds, before anything else happens, and a difference raises `AuditError` with nothing written; an audit that repairs is declined, with no new option or mode. Every resume is compared once per process, wherever the answer is still no: at the build, or at the first audited refresh after an unaudited restart, before its batch. Both sides go through `_kept`, so a final bucket the source may have expired is not compared; the docs state that limit. A view that reads the context never resumes, and a view resumed on another engine whose plan leaves a value open is not compared (the start line says so). The message names the view and where its rows are stored, says nothing was written, then the causes in order (each restoring source with its `assumes`, a sink changed outside sverify, sverify), and the exit, a new sink. `AuditError` joins `Held` and `ResumeRefused` in `_Stage.build`. A passing comparison shows in the stage's start line.",
+  "issues": [
+    4323,
+    4303
+  ],
+  "source": "fable-ruling-493-4323-k13-audited-resume-compares-stored-rows.md",
+  "note": "Asked by the docs accuracy lane. Read at origin/main 4cfc7cb37; no test, build, engine or probe was run, and the reproduction is the lane's, relayed. The code makes the claims `AuditError`'s and `from_query`'s docstrings already made; it is no new promise, and unaudited behaviour does not change. Built after #4386 and #4881; the PR adds a refusal, so it is `queue-alone`. A17, not for 1.0: a restoring source's sink record could carry the digest of its table (the bag digest is a sum, so a batch updates it in time proportional to the batch), so that any restart sees a table changed below the cursor and treats it as a recreated table, and the limit on final buckets goes; a design note to the advisor comes first."
+}
