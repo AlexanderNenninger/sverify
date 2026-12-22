@@ -172,7 +172,8 @@ theorem Measure.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {ro
     exact Measure.nulls_sound hI hb
 
 /-- Over a window's frame: the helper's value is one the reference allows the
-measure, since its inputs are the measure's. -/
+measure, since its inputs are the measure's and it keeps no NULL for the table to
+choose about (`MeasureExtra.false_skipNulls`). -/
 theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort : List SortKey}
     {fr : Frame} {pb : List Row} {x : Row} {pa : List Row} {vs : List Value}
     {row : Row} {c : Nat} (_ : I.Within t) (_ : m.fn.nullsOpen t = true)
@@ -194,6 +195,8 @@ theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort
       rwa [ProfileTable.refAt_allows_of_not_mem (by simp)]
     · rename_i hof
       simp only [hof, Bool.false_eq_true, ↓reduceIte]
+      replace hb := hb.resolve_right (MeasureExtra.false_skipNulls hl)
+      refine .inl ?_
       simp only [WinFn.Allowed] at hb ⊢
       have hi : ∀ rows, m.skipNulls.inputs rows = m.inputs rows := Measure.inputs_skipNulls hl m
       have he : ∀ rows, m.skipNulls.eval rows = m.eval rows := fun rows => by

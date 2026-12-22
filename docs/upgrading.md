@@ -89,6 +89,8 @@ becomes
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
 
+`sverify.engines.run` takes no `keep=`. It returned the engine's own state handle (a resident DuckDB table, a lazy Polars or Spark frame), and it always returns an Arrow table now: `run(con, plan, engine, keep=True)` becomes `run(con, plan, engine)`. An incremental view holds its state through its store, not through `run`.
+
 A SQL engine's `VAR`, `STDDEV`, `COVAR` or `CORR` raises "overflow to
 infinity" where its value is NaN though no input is, as a double `SUM` does and as
 Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN

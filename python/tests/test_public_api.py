@@ -135,10 +135,6 @@ EXCLUDED = {
     "sverify.sql.core._base.Dec": "Dialect's SQL-writing methods",
     "sverify.sql.core._base.Lst": "Dialect's SQL-writing methods",
     "sverify.sql.core._base.Unsupported": "Dialect's SQL-writing methods: the writer's refusal",
-    # A `Native` table `run_plan(keep=True)` returns. It goes with the
-    # exception in `docs/stability.md` that keeps `Native`'s members outside
-    # the promise while the native scans move into the engine packages.
-    "sverify._scan.Resident": "a Native, under Native's stability exception",
     # Reached through `Report.rewrites.proposals`, a record outside the promise
     # as `sverify.proposers` is (`docs/stability.md`, #2245).
     "sverify._proposal.Proposal": "Report.rewrites.proposals, outside the promise",
