@@ -121,7 +121,7 @@ def test_the_meaning_under_snowflake_is_open_where_its_profile_allows_more(
     """The table fails closed: `overflow` is `.any` (ruling 346 Q2), which no
     bound on the SUM closes, and a MAX of doubles meets `zero_sign`."""
     m = report.meaning
-    assert m is not None and not m.proved, m
+    assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert set(m.open) == {"overflow", "zero_sign"}, m
 
 
@@ -146,19 +146,19 @@ def _meaning(expr: ibis.Table) -> Meaning:
 def test_plans_without_doubles_are_proved_under_snowflake() -> None:
     t = _ints()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
-    assert m.proved and m.bases == {"zero_sign": "no double"}, m
+    assert m.verdict != sv.Verdict.UNPROVED and m.bases == {"zero_sign": "no double"}, m
     # The bound keeps `i + 1` in range, so Snowflake's overflow (`.any`) is unreached.
     m = _meaning(t.select(j=t.i + 1))
-    assert m.proved and m.bases == {"overflow": "unreached: issue"}, m
+    assert m.verdict != sv.Verdict.UNPROVED and m.bases == {"overflow": "unreached: issue"}, m
     m = _meaning(t.aggregate(n=t.i.count()))
-    assert m.proved and not m.open, m
+    assert m.verdict != sv.Verdict.UNPROVED and not m.open, m
 
 
 def test_a_double_in_the_input_leaves_zero_sign_open() -> None:
     """Even one the plan never outputs."""
     t = _table()
     m = _meaning(t.filter(t.i > 0).select("k", "i"))
-    assert not m.proved and m.open == ("zero_sign",), m
+    assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
 def test_every_grouping_is_open_at_its_keys() -> None:
@@ -166,7 +166,7 @@ def test_every_grouping_is_open_at_its_keys() -> None:
     even a string key leaves it open."""
     t = _ints()
     m = _meaning(t.group_by("k").aggregate(n=t.i.count()))
-    assert not m.proved and m.open == ("zero_sign",), m
+    assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
 def test_a_snowflake_verdict_runs_through_the_portable_route() -> None:

@@ -24,6 +24,11 @@ A route and a report's meaning name the profile their proof is under `semantics`
 `Report.semantics` and the report's JSON already do: `route.profile` becomes
 `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
 
+`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
+as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
+read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
+([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
+
 `sv.transform` infers its semantics as `sv.verify` does: a body whose SQL is all
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
@@ -149,7 +154,7 @@ with warnings.catch_warnings():
     report = sv.verify(query, semantics="polars")
 # 0.10
 report = sv.verify(query, semantics="polars")
-report.meaning.proved   # the postconditions hold under Polars's own profile
+report.meaning.verdict  # the verdict under Polars's own profile
 report.meaning.open     # the options that leave them unproved there
 ```
 

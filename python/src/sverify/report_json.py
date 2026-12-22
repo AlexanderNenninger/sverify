@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses, Within
-    from sverify.report import ColumnFacts, Issue, Needed, Report
+    from sverify.report import ColumnFacts, Issue, Meaning, Needed, Report
     from sverify.routes import Route
 
 #: The version of the report's JSON format (`format` in the document).
@@ -403,6 +403,35 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
 # -- routes ---------------------------------------------------------------------
 
 
+def meaning_json(m: Meaning) -> Json:
+    """The verdict under an engine's own profile (`Report.meaning`), all of
+    it: what a route reads of it (`open`, the portable verdict beside an
+    engine's own) routes a report read back as the live one (#4949)."""
+    return {
+        "semantics": m.semantics,
+        "verdict": m.verdict.value,
+        "bases": dict(m.bases),
+        "open": list(m.open),
+        "any_value": list(m._any_value),
+        "any_value_label": m._any_value_label,
+        "portable_proved": m._portable,
+    }
+
+
+def meaning(d: Mapping[str, Any]) -> Meaning:
+    from sverify.report import Meaning, Verdict
+
+    return Meaning(
+        semantics=d["semantics"],
+        verdict=Verdict(d["verdict"]),
+        bases=dict(d.get("bases") or {}),
+        open=tuple(d.get("open") or ()),
+        _any_value=tuple(d.get("any_value") or ()),
+        _any_value_label=d.get("any_value_label") or "",
+        _portable=d.get("portable_proved"),
+    )
+
+
 def route_json(r: Route) -> Json:
     # The evidence's provenance (#1166), where the route has one: a report
     # written before it reads back as it was.
@@ -612,6 +641,7 @@ def to_json(report: Report) -> Json:
             "asof_max_pairs": None,
         },
         "black_boxes": black_boxes_json(report.black_boxes),
+        **({} if report.meaning is None else {"meaning": meaning_json(report.meaning)}),
         # The profile the verdict is under, where it is not the reference's
         # (ruling 375): a native run cites only its own engine's.
         **({} if report._profile == "reference" else {"verdict_profile": report._profile}),
@@ -697,6 +727,8 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _margin_checks=list((d.get("run_checks") or {}).get("margin") or []),
         _asof_checks=list((d.get("run_checks") or {}).get("asof") or []),
         black_boxes=black_boxes_from_json(d.get("black_boxes")),
+        # A report written before #4949 keeps no `meaning`.
+        meaning=meaning(m) if (m := d.get("meaning")) else None,
         routes={e: route(r, fmt) for e, r in (d.get("routes") or {}).items()},
         _transfer=d.get("transfer"),
         output=output,
