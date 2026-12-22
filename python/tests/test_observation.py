@@ -608,4 +608,4 @@ def test_within_takes_numpy_numbers():
     """A NumPy integer or float is a bound like any other (#4354, T34)."""
     import numpy as np
 
-    assert Within(abs=np.float64(0.5), ulps=np.int64(2)).ulps == 2
+    assert Within(abs=np.float64(0.5), ulps=np.int64(2)).ulps == 2  # type: ignore[arg-type]
