@@ -208,6 +208,21 @@ def test_a_catalog_regenerated_without_data_leaves_no_old_file(env, tmp_path):
     assert (site / "gdp.html").exists()
 
 
+def test_a_catalog_refuses_a_folder_that_is_not_a_catalog(env, tmp_path):
+    """`--out .` in a project must not delete the project (#4316)."""
+    done = lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "notes.txt").write_text("mine")
+    done = lake("catalog", "--out", str(project), "--stage", "production", env=env)
+    assert done.returncode != 0 and str(project) in done.stderr + done.stdout
+    assert (project / "notes.txt").read_text() == "mine"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert lake("catalog", "--out", str(empty), "--stage", "production", env=env).returncode == 0
+
+
 def test_data_that_breaks_the_contract_fails_the_refresh(env, tmp_path):
     """A duplicated key in the source fails the precondition the proof
     rests on: the refresh exits 1 and writes the alert."""
