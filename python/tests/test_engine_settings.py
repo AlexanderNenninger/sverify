@@ -285,3 +285,24 @@ def test_a_setting_in_the_old_positional_form_raises() -> None:
         profiles.Setting("x", ("y",), "refuse", ("x-fact",), "what it changes")  # pyrefly: ignore[bad-argument-count]
     s = profiles.Setting("x", ("y",), "refuse", affects="what it changes", options=("o",))
     assert (s.affects, s.options) == ("what it changes", ("o",))
+
+
+def test_a_plan_in_input_order_refuses_without_insertion_order(duckdb_global) -> None:
+    """#4359, U64: with `preserve_insertion_order` off, a parallel insert numbers
+    the copied rows in any order, so a plan that follows its input's row
+    order is refused; an unordered plan still runs."""
+    import ibis
+
+    from sverify.errors import UnsupportedError
+    from sverify.ibis_substrait import to_substrait_json
+    from sverify_duckdb import engine as duckdb_engine
+
+    t = ibis.table({"x": "int64"}, name="t")
+    ordered = to_substrait_json(t.select(r=ibis.ntile(2).over(order_by=t.x)))
+    plain = to_substrait_json(t.select(r=t.x + 1))
+    data = {"t": pa.table({"x": [3, 1, 2]})}
+    assert duckdb_engine.run(ordered, data).num_rows == 3
+    duckdb_global("preserve_insertion_order", "false")
+    with pytest.raises(UnsupportedError, match="preserve_insertion_order"):
+        duckdb_engine.run(ordered, data)
+    assert duckdb_engine.run(plain, data).column(0).to_pylist() == [4, 2, 3]

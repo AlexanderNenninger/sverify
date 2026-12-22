@@ -3524,6 +3524,9 @@ class ViewContract:
     """What the report's observation reads of the rows (`Report._rows`): their
     order only under a `rows="sequence"` lens. Where no single report speaks
     for the view, the view's state is the observation: a bag."""
+    check_engine: Engine | None = None
+    """Where the transformation runs its data checks (`transform(check_engine=)`);
+    None: the pipeline's engine."""
 
 
 def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
@@ -3573,6 +3576,7 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         semantics=prov.report.semantics if prov else "portable",
         deterministic=bool(prov and prov.report.deterministic and not prov.report._reference_only),
         rows=prov.report._rows if prov else "multiset",
+        check_engine=prov.transform.check_engine if prov else None,
     )
 
 

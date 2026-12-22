@@ -3884,7 +3884,10 @@ def _table_counts(
     if con is None:
         # The caller's own Ibis backend (a database, a memtable): its rows stay
         # there, and it counts the same relations (`Report.run`'s engines work
-        # on a connection's tables).
+        # on a connection's tables). A named engine cannot run there, as for a
+        # row condition (#4502 Z31).
+        if engine is not None:
+            raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         backend = ibis.get_backend(table)
         return [
             c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
