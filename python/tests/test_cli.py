@@ -655,9 +655,23 @@ def test_fix_takes_one_target(tmp_path, capsys):
     assert run(capsys, "check", a, b, "--fix")[0] == 2
 
 
+def _dbt_is(monkeypatch, *, installed: bool) -> None:
+    """Make `sverify_dbt` look installed or not, to the one lookup that asks; every
+    other module is found as it is (a stub for all would break lazy imports)."""
+    import importlib.util
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        "importlib.util.find_spec",
+        lambda name, *a, **k: (
+            (object() if installed else None) if name == "sverify_dbt" else real(name, *a, **k)
+        ),
+    )
+
+
 def test_a_dbt_project_needs_sverify_dbt(tmp_path, capsys, monkeypatch):
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("importlib.util.find_spec", lambda _: None)
+    _dbt_is(monkeypatch, installed=False)
     code, doc = run_json(capsys, "check", str(tmp_path))
     assert code == 2
     assert "sverify-dbt" in doc["error"]["message"]
@@ -671,7 +685,7 @@ def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
     place, and the other targets still run (#4957)."""
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
     other = write(tmp_path, PROVED, "proved.py")
-    monkeypatch.setattr("importlib.util.find_spec", lambda _: object())  # core has no sverify-dbt
+    _dbt_is(monkeypatch, installed=True)  # core has no sverify-dbt
     calls: list[list[str]] = []
 
     def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
