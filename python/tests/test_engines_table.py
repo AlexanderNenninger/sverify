@@ -370,3 +370,30 @@ def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypa
     with pytest.raises(EngineVersionError):
         node.refresh(engine="duckdb")
     assert asked == [None, None, None]
+
+
+def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -> None:
+    """A runtime that tells no version before the run and reads none on the
+    run's connection, as a plugin from before `Runtime.run_version` (#4992):
+    a verified run and a node's refresh are refused, not run unchecked (D70);
+    `unverified=True` runs it with a warning."""
+    import pyarrow as pa
+
+    import sverify as sv
+    from sverify.io import StaticSource
+    from sverify.routes import EngineVersionError, UnverifiedRunWarning
+
+    duckdb = profiles.plugins()["duckdb"]
+    assert duckdb.runtime is not None and duckdb.runtime.run_version is None
+    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"i": [1, 2, 3]}))
+    t = con.table("t")
+    report = sv.verify(t.filter(t.i > 1))
+    with pytest.raises(EngineVersionError, match="duckdb's version is unknown before the run"):
+        report.run(con, "duckdb")
+    with pytest.warns(UnverifiedRunWarning, match="version is unknown"):
+        assert report.run(con, "duckdb", unverified=True).num_rows == 2
+    node = StaticSource(pa.table({"i": [1, 2]}), name="t").pipe(sv.transform()(lambda t: t))
+    with pytest.raises(EngineVersionError, match="version is unknown"):
+        node.refresh(engine="duckdb")

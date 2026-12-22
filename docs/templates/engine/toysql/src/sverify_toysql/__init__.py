@@ -18,7 +18,7 @@ verified plan is written as another dialect's SQL.
 from sverify.profiles import PLUGIN_API
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 18
+BUILT_FOR = 19
 
 if PLUGIN_API != BUILT_FOR:
     raise ImportError("sverify-toysql needs the sverify it was built for")
