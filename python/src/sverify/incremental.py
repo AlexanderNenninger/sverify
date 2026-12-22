@@ -1541,6 +1541,30 @@ class IncrementalView:
         """The view is recomputed and diffed on every batch."""
         return self.fallback is not None and self.touched is None
 
+    def _refuse_final(self, delta: pa.Table) -> None:
+        """Refuse a change that takes a row out of a final bucket that an
+        earlier view dropped into the sink (`past_retention`), where this
+        view keeps every bucket (#5169). The sources may have expired the
+        bucket's rows, so an expiry would delete the only copy, and a row
+        computed from what is left would replace the full one."""
+        past = self.past_retention
+        if past is None or self._retires() or not delta.num_rows:
+            return
+        taken = _retention.held_final(rows_of(positive(negated(delta))), past)
+        if not taken.num_rows:
+            return
+        through = past["final_through"]
+        raise _retention.SinkKept(
+            f"{self.name}: a change of its sources would delete or replace {taken.num_rows} row(s) "
+            f"of final buckets of {past['column']}"
+            + ("" if through is None else f" (through {through})")
+            + " in the sink. An earlier version of the node dropped those buckets from its state, "
+            "so the sources may have expired their rows and the sink may have the only copy. "
+            "Nothing was written. Go back to a node that drops its final buckets, or write this "
+            "one to a new sink and keep the old one as the record.",
+            taken.slice(0, ROWS_SHOWN),
+        )
+
     @property
     def lateness_on(self) -> str | None:
         """The time column of a source's `arrives_within`, None without one.
@@ -3991,6 +4015,7 @@ class Pipeline:
                     (framed if how == "frames" else touched)[v.name] = n
             else:
                 delta = v._delta(deltas)
+            v._refuse_final(delta)
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))
