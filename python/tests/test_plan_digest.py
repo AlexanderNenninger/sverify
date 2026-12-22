@@ -138,12 +138,12 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
 def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
     """Ruling 518: an entry with a test moves only a plan the test finds it
     in; one without moves every plan."""
-    t = ibis.table({"x": "float64", "y": "float64", "s": "string"}, name="t")
+    t = ibis.table({"x": "float64", "y": "float64", "s": "string", "i": "int32"}, name="t")
     plans = {
         "plain": (t.select("x"), []),
         "abs": (t.select(v=t.x.abs()), ["D57"]),
         "search": (t.filter(t.s.re_search("x$")).select("s"), ["#4491"]),
-        "cast": (t.select(v=t.x.cast("float32")), []),
+        "cast": (t.select(v=t.i.cast("int64")), []),
         "log": (t.select(v=t.x.log(t.y)), ["#4441"]),
         "variance": (t.aggregate(v=t.x.var()), ["#4863"]),
         "stddev": (t.group_by("s").aggregate(v=t.x.std()), ["#4863"]),
