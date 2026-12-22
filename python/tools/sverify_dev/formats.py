@@ -347,6 +347,27 @@ RESTART = {
 }
 
 
+def _write_back(out: Path) -> None:
+    """`hourly` on a source whose newest sample, which made hours 0 to 5
+    final, is deleted again, and then hours 1 to 5: its times fall back to
+    hour 0, and only the sink shows that the others were final."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder = out / "restart" / "hourly_back"
+    folder.mkdir(parents=True)
+    source, feed = str(folder / "samples"), {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(source, samples(range(0, 360, 30)), configuration=feed)
+    stored = hourly(DeltaSource(source)).write(DeltaSink(str(folder / "stored")))
+    stored.refresh()
+    write_deltalake(source, samples([485]), mode="append")
+    stored.refresh()
+    for hours in (8, 1):
+        DeltaTable(source).delete(f"ts >= '{START + timedelta(hours=hours)}'")
+        stored.refresh()
+
+
 def query(ids: list[int]) -> Any:
     """A `from_query` source whose table now holds `ids`."""
     from sverify.io import from_query
@@ -446,6 +467,7 @@ def write(out: Path) -> None:
     _write_quarantine(out)
     _write_restart(out)
     _write_queried(out)
+    _write_back(out)
     _write_plain(out)
 
 

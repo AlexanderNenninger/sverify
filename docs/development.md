@@ -223,6 +223,21 @@ private evidence (Snowflake, Fabric) stay on homelab.
 in a profile, and [the prove-lean skill](../.claude/skills/prove-lean/SKILL.md)
 has the workflow.
 
+## When a fix changes a stored result
+
+A sink records a digest of its node's plan and of `MEANING_CHANGES`
+(`python/src/sverify/incremental.py`). A change that makes an unchanged plan
+compute another result, a decision or the fix of a wrong lowering, adds an
+entry there, and every stored node is computed again at its next refresh.
+
+A node that drops final time buckets is the exception: only its sink may hold
+them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
+it can have moved such a node's rows, read off the plan. The test may err only
+towards yes. Count every function whose result the change can move, also one
+that the model or a writer computes through the changed one, and say why in
+one line. Leave the test out where that line can't be written: the entry then
+moves every plan, which is safe.
+
 ## Adding a function, a fact or an engine
 
 - A function, a coverage case or a lift rule: [the add-function skill](../.claude/skills/add-function/SKILL.md).
