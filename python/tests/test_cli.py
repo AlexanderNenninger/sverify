@@ -5,6 +5,8 @@ limit."""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -694,12 +696,51 @@ def test_fix_takes_one_target(tmp_path, capsys):
     assert run(capsys, "check", a, b, "--fix")[0] == 2
 
 
+def _dbt_is(monkeypatch, *, installed: bool) -> None:
+    """Make `sverify_dbt` look installed or not, to the one lookup that asks; every
+    other module is found as it is (a stub for all would break lazy imports)."""
+    import importlib.util
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        "importlib.util.find_spec",
+        lambda name, *a, **k: (
+            (object() if installed else None) if name == "sverify_dbt" else real(name, *a, **k)
+        ),
+    )
+
+
 def test_a_dbt_project_needs_sverify_dbt(tmp_path, capsys, monkeypatch):
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("shutil.which", lambda _: None)
+    _dbt_is(monkeypatch, installed=False)
     code, doc = run_json(capsys, "check", str(tmp_path))
     assert code == 2
     assert "sverify-dbt" in doc["error"]["message"]
+
+
+def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
+    tmp_path, capsys, monkeypatch
+):
+    """A sverify-dbt of another release, or one that crashes, leaves no JSON that
+    agrees with its exit status: the project's own error document stands in its
+    place, and the other targets still run (#4957)."""
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    other = write(tmp_path, PROVED, "proved.py")
+    _dbt_is(monkeypatch, installed=True)  # core has no sverify-dbt
+    calls: list[list[str]] = []
+
+    def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 2, stdout="")
+
+    monkeypatch.setattr("subprocess.run", call)
+    code, out = run(capsys, "check", str(tmp_path), str(other), "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert calls[0][:3] == [sys.executable, "-m", "sverify_dbt.cli"]
+    # sverify-dbt's own usage error (argparse exits 2) stays a usage error, not an 8.
+    assert [d["status"] for d in docs] == ["usage", "proved"] and code == 2
+    assert docs[0]["error"]["code"] == "usage"
+    assert "exited 2 without a JSON document" in docs[0]["error"]["message"]
 
 
 def test_a_dbt_project_gets_the_flags_sverify_dbt_parses(tmp_path, capsys, monkeypatch):
@@ -708,12 +749,14 @@ def test_a_dbt_project_gets_the_flags_sverify_dbt_parses(tmp_path, capsys, monke
     would raise `SystemExit`."""
     sverify_dbt_cli = pytest.importorskip("sverify_dbt.cli")
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("shutil.which", lambda _: "sverify-dbt")
     seen: list[list[str]] = []
 
     def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
         seen.append(argv)
-        return subprocess.CompletedProcess(argv, sverify_dbt_cli.main(argv[1:]), stdout="")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = sverify_dbt_cli.main(argv[3:])
+        return subprocess.CompletedProcess(argv, code, stdout=out.getvalue())
 
     monkeypatch.setattr("subprocess.run", call)
     for fmt in ("json", "github", "sarif"):
@@ -1181,7 +1224,6 @@ def test_what_a_pipeline_prints_does_not_reach_the_combined_output(tmp_path, cap
 
 def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monkeypatch):
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("shutil.which", lambda _: "sverify-dbt")
     monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("sverify-dbt ran"))
     for flag in ("--fix", "--diff", "--against-sink", "--require-proved"):
         code, doc = run_json(capsys, "check", str(tmp_path), flag)
