@@ -1,0 +1,13 @@
+{
+  "id": "U-2026-12-21-plugin-redesign-1-0",
+  "date": "2026-12-21",
+  "decided_by": "user",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "All of epic #4928 is 1.0 work: the manifest, the plugin interface and its versioning, and the tier-1 engines as plugins. The work is in no hurry, and a clean implementation comes before an early one.",
+  "issues": [
+    4928
+  ],
+  "source": "The maintainer's messages of 2026-12-21 in the theory advisor's plugin design session: \"This seems all very necessary for 1.0\" and \"We're in no hurry. I want a clean impl for 1.0\".",
+  "note": "The advisor had proposed to gate the scalar shim catalogue on a census. The catalogue itself went to \"not planned\" with F494's Amendment A, since a plugin proves its scalar shims in its own build."
+}

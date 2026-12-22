@@ -24,24 +24,11 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from importlib.util import find_spec
 from typing import Any, Literal
 
 import pyarrow as pa
 from ibis.backends.sql.datatypes import DuckDBType
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 19:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-duckdb`)"
-    )
 
 from sverify import (
     _duckdb,  # slice 5 moves it here (ruling 403, H-D)
@@ -554,6 +541,7 @@ PLUGIN = ProfilePlugin(
     window_functions=frozenset({"variance", "std_dev", "first", "last", "string_agg"}),
     guards=(RANGE_GUARD, MIN_MOD_GUARD),
     fired_check=_fired_check,
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

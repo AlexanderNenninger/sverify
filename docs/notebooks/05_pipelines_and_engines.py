@@ -1207,7 +1207,7 @@ def _(pa, sv):
     _con.create("readings", regions[0]["readings"].schema)
     wh_plan = substrait_json(_con, "SELECT meter, SUM(wh) AS wh FROM readings GROUP BY meter")
     kwh_plan = substrait_json(_con, "SELECT meter, SUM(kwh) AS kwh FROM readings GROUP BY meter")
-    _wh = run_sharded(wh_plan, regions, sharded=["readings"])
+    _wh = run_sharded(wh_plan, regions)
     sorted(_wh.to_pylist(), key=lambda r: r["meter"])
     return kwh_plan, regions, run_sharded
 
@@ -1226,7 +1226,7 @@ def _(mo):
 @app.cell
 def _(kwh_plan, regions, run_sharded):
     try:
-        run_sharded(kwh_plan, regions, sharded=["readings"])
+        run_sharded(kwh_plan, regions)
     except ValueError as _e:
         print(f"{type(_e).__name__}: {_e}")
     return
@@ -1247,7 +1247,6 @@ def _(kwh_plan, regions, run_sharded, sv):
     _kwh = run_sharded(
         kwh_plan,
         regions,
-        sharded=["readings"],
         reproducible=sv.equivalent(floats="plan"),
         tolerance=True,
     )

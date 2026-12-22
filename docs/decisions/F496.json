@@ -1,0 +1,13 @@
+{
+  "id": "F496",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4936: `Report.unproved` is the postconditions that do not hold for the verdict, a proved one the lenses undo among them, and every reader that reports a condition's status asks the same function; no attribute is added or renamed.",
+  "issues": [
+    4936
+  ],
+  "source": "fable-ruling-496-4936-unproved-follows-the-verdict.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. A defect: `unproved` could be empty under an UNPROVED verdict while the refusal sent the user to it, a composition error named nothing, and the OpenLineage export said proved. The report JSON's kind is a pass exactly where the condition holds for the verdict."
+}

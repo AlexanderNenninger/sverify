@@ -38,6 +38,7 @@ import json
 import logging
 import re
 import warnings
+import weakref
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -53,7 +54,7 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call
-from sverify.conditions import ArrivesWithin, Discharged, TableCondition, label
+from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
@@ -709,7 +710,7 @@ class Node:
         try:
             if self._stage is None:
                 with audited(audit):
-                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target)
+                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
                 out.started = self._stage.view.resumed or "computed"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
@@ -980,10 +981,12 @@ class _Stage:
         engine: Any,
         sink: Sink | None,
         target: Sink | None = None,
+        audit: bool = False,
     ) -> _Stage:
         """The stage at `versions`, or resumed from what `sink` stored (at
         its versions; the caller refreshes it to `versions`). `target` holds
-        the rows an earlier run set aside."""
+        the rows an earlier run set aside. With `audit`, a resumed state is
+        compared with its recomputation (`AuditError`) before anything else."""
         found = stored = sink._stored() if sink is not None else None
         why: str | None = None
         if stored is not None:
@@ -1001,7 +1004,7 @@ class _Stage:
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except (Held, ResumeRefused):
+            except (Held, ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
@@ -1021,6 +1024,8 @@ class _Stage:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
+                if audit and (line := stage.view._compare_resumed()):
+                    stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
@@ -2290,13 +2295,18 @@ def wants_node(args: Sequence[Any], kwargs: dict[str, Any]) -> bool:
     return any(isinstance(v, Node) or is_source(v) for v in [*args, *kwargs.values()])
 
 
+_SOURCE_NODES: weakref.WeakValueDictionary[int, _Source] = weakref.WeakValueDictionary()
+"""Each source's node, by the source's `id`: the node holds its source, so
+the `id` names that source for as long as the entry lives. Nothing is
+written on the source, which may be immutable (#4938)."""
+
+
 def _source_node(source: VersionedSource) -> _Source:
-    """The node of a source: one per source, so that every transform reading
-    it reads the same table."""
-    node = getattr(source, "_sverify_node", None)
+    """The node of a source: one per source while a node reads it, so that
+    every transform reading it reads the same table."""
+    node = _SOURCE_NODES.get(id(source))
     if node is None:
-        node = _Source(source)
-        source._sverify_node = node  # type: ignore[attr-defined]
+        node = _SOURCE_NODES[id(source)] = _Source(source)
     return node
 
 

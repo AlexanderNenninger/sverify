@@ -1,0 +1,13 @@
+{
+  "id": "F498",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4946: evidence per run as a result of its own stays after 1.0; the reused report with the last run's state is the ruled design, and the report's schema describes the `context` key it writes.",
+  "issues": [
+    4946
+  ],
+  "source": "fable-ruling-498-4946-run-evidence-after-1-0.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. F426's gates, defaults and JSON shape do not change."
+}

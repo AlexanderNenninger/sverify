@@ -89,13 +89,20 @@ The OpenLineage facet `sverify_contract` follows the same names: its format
 2 says `lenses` where format 1 said `equivalence`, and its format 3 says a
 route's `taken` where format 2 said `kind`.
 
-The report's JSON of format 1 was in no release, and `Report.from_json`
-refuses it. Format 3 replaced the key `proved` with `verdict`. The key
+The report's JSON of format 1 is what sverify 0.6 and 0.7 wrote, and
+`Report.from_json` refuses it: verify the plan again to get a report of
+today's format. Format 3 replaced the key `proved` with `verdict`. The key
 `verdict` holds `proved`, `proved_with_checks` or `unproved`. In format 2
 the key held the report's first line, which `summary` holds now. The JSON
 key `proved` stays until 2.0, derived from `verdict`. The Python attribute
 `Report.proved` is gone
 ([Upgrading](upgrading.md#reportverdict-replaces-reportproved)).
+
+A report's top-level `sverify` names the version that wrote it, and
+`checker.sverify` the version that verified the plan. Writing a report
+again keeps `checker.sverify`; a report written before 0.11 and written
+again since holds `null` there, since the version that verified it is
+unknown ([#4961](https://github.com/AlexanderNenninger/sverify/issues/4961)).
 
 `Report.from_json` reads format 2 as well. In format 2, a report's
 postconditions, issues and assumptions take the shape of a SARIF 2.1.0
@@ -271,11 +278,14 @@ ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
 `--confirm`, and the record of proposals on a report:
 `Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
 
-A plugin checks `PLUGIN_API`, and an engine package pins the sverify version
-it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
-their parts, gets one minor release of notice: a member that is to go or to
-change incompatibly is deprecated in one minor release, and the next one
-changes it and bumps `PLUGIN_API`. The release that deprecates it supports
+A plugin states the `PLUGIN_API` it was built for (`ProfilePlugin.built_for`),
+and sverify loads it where that lies between `PLUGIN_API_OLDEST` and
+`PLUGIN_API`; an engine package also pins the sverify version it was built
+for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and their parts,
+gets one minor release of notice: a member that is to go or to change
+incompatibly is deprecated in one minor release, and the next one changes it,
+bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
+relied on it. The release that deprecates it supports
 both forms. A new optional member needs neither notice nor a bump; a new
 member every plugin must provide is an incompatible change. The toolkits
 beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,
