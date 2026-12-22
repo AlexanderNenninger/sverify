@@ -1268,6 +1268,22 @@ def _margin_reads(report: Report) -> set[str]:
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
 
 
+def _computes_doubles(query: ir.Table) -> bool:
+    """Whether `query` computes a double, in place of only reading some."""
+    values: Any = query.op().find(ops.Value)
+    return any(v.dtype.is_floating() and not isinstance(v, ops.Field | ops.Literal) for v in values)
+
+
+def _sums_doubles(query: ir.Table | str) -> bool:
+    """Whether `query` adds doubles up, in a sum, a mean or a statistic: what
+    0.11 may have stored as the engine rounded it. True for SQL text, which
+    isn't looked into."""
+    if isinstance(query, str):
+        return True
+    sums: Any = query.op().find(ops.Reduction)
+    return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
+
+
 def _less(build: list[_Assumed], batch: list[_Assumed]) -> list[_Assumed]:
     """The issues of `build` that `batch` does not check, by report."""
     out = []
@@ -1367,7 +1383,9 @@ class IncrementalView:
         rows each batch inserts (`unique` keys against the new state)."""
         self.postconditions: list[Discharged] = []
         """How `checked` was established on the first state."""
-        prov = contract.provenance if contract else None
+        self._prov = prov = contract.provenance if contract else None
+        self._joined: Report | None = None
+        """`_joined_report`'s, once it is asked for."""
         self.assumed: list[_Assumed] = self._assumed(prov)
         """The reports of the view's expression whose assumed preconditions a
         refresh checks on every row of the view's inputs (`_check_assumed`):
@@ -1377,9 +1395,9 @@ class IncrementalView:
         """The issues a build checks beside `assumed` (`_linear.Linear.decided`):
         a decimal sum the state decides on a batch only (ruling 489 D9)."""
         self.margins: list[tuple[Report, Mapping[str, str]]] = self._margins(prov)
-        """The reports of the view's expression with margin checks, each with
-        its tables' names here: a refresh runs them on the view's inputs
-        before it stores rows the engine computed (`_check_margins`, #5207)."""
+        """The reports whose margin checks a refresh runs on the view's inputs
+        before it stores rows the engine computed, each with its tables' names
+        here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self.pipeline._check_new_requires(
             self.requires,
@@ -1892,6 +1910,11 @@ class IncrementalView:
                     f"source {t!r} restores by reading its table again, and its table "
                     f"changed below the cursor{broke}"
                 )
+        if self.unchecked_since is not None:
+            causes.append(
+                f"they are rows sverify {self.unchecked_since} stored, which this node keeps as "
+                "they are: a double it rounded, or a value that a fix since corrects"
+            )
         causes += [f"the table at {at} was changed outside sverify", f"sverify is wrong: {_REPORT}"]
         return (
             f"{self.name}: the rows stored at {at} differ from the view recomputed on the "
@@ -1980,48 +2003,62 @@ class IncrementalView:
         return out
 
     def _margins(self, prov: Provenance | None) -> list[tuple[Report, Mapping[str, str]]]:
-        """The reports of the transforms in the view's expression (`prov` and
-        those it computes its inputs with, `Provenance.upstream`) with a
-        margin check, each with the tables it reads by their names here. None
-        where the state per group finishes the doubles exactly (`Linear.exact`):
-        a filter then reads the portable value, which no margin guards.
+        """The reports whose margin checks guard the view's rows, each with
+        the tables it reads by their names here. None where the state per group
+        finishes the doubles exactly (`Linear.exact`): a filter then reads the
+        portable value, which no margin guards.
+
+        A node of several transforms is judged by the report of its whole
+        query (`_joined_report`): each step's own report takes a double that
+        an earlier step computes for an exact column (ruling 521, H1).
 
         Raises:
-            UnsupportedError: A check reads an input the node computes itself,
-                and the fused query's own report has no check in its place.
+            UnsupportedError: A check reads a table the view doesn't.
         """
-        if self.linear is not None and self.linear.exact:
+        if prov is None or (self.linear is not None and self.linear.exact):
             return []
-        from sverify.routes import engine_name
+        if not prov.upstream:
+            found: tuple[Report, Mapping[str, str]] = (prov.report, prov.inputs)
+        elif isinstance(self.query, ir.Table) and _computes_doubles(self.query):
+            found = (self._joined_report(), {})
+        else:
+            return []
+        report, renamed = found
+        reads = {renamed.get(t, t) for t in _margin_reads(report)}
+        if other := sorted(reads - {*self.tables, _context.CONTEXT}):
+            raise Unsupported(
+                f"cannot maintain {self.name!r}: the check that each double sum is away from its "
+                f"filter's threshold reads {', '.join(other)}, which the node doesn't read; "
+                "write the step before the filter to a sink of its own (`.write(...)`)"
+            )
+        return [found] if reads else []
 
-        inputs = {*self.tables, _context.CONTEXT}
-        out: list[tuple[Report, Mapping[str, str]]] = []
-        chain = [prov] if prov else []
+    def _refuse_rounded(self, target: str) -> None:
+        """Refuse a node of several transforms in which a step decides on a
+        double that `target` rounds in an earlier one: the route's threshold
+        rule, asked of the whole query. A stage whose reports aren't all
+        proved runs because its user allowed that (`refresh(unverified=True)`),
+        and an engine's own semantics makes no claim about the portable value."""
+        from sverify.routes import verified
+
+        prov = self._prov
+        if prov is None or not prov.upstream or self._joined is None:
+            return
+        if (self.linear is not None and self.linear.exact) or self.semantics != "portable":
+            return
+        chain = [prov]
         for p in chain:
             chain += [u for u in p.upstream if all(u is not c for c in chain)]
-            if not p.report._margin_checks:
-                continue
-            if {p.inputs.get(t, t) for t in _margin_reads(p.report)} <= inputs:
-                out.append((p.report, p.inputs))
-                continue
-            # As for the assumed preconditions (ruling 483, F): the fused
-            # query's own report has a check at each such filter.
-            fused = self._fused_report()
-            if (
-                fused is not None
-                and fused._margin_checks
-                and _margin_reads(fused) <= inputs
-                and (fused._rows_exact or {}).get(engine_name(self.engine))
-            ):
-                return [(fused, {})]
+        if not all(verified(p.report) for p in chain):
+            return
+        if not (self._joined._rows_exact or {}).get(target):
             raise Unsupported(
-                f"cannot maintain {self.name!r}: {p.transform.name} filters on a double sum over "
-                "an input the node computes itself, and no refresh can check that every group is "
-                f"away from the threshold; make the step that produces the input of "
-                f"{p.transform.name} a node of its own (`.write(...)`), so its result is a "
-                "stored table"
+                f"{self.name}: a step of the node filters, sorts, groups, joins, compares or "
+                f"rounds by a double that an earlier step computes, and {target} rounds that "
+                "double, so the node may keep other rows than the portable semantics. Nothing was "
+                "stored. Write the earlier step to a sink of its own (`.write(...)`), whose "
+                "table fixes its values, or compute it in DECIMAL"
             )
-        return out
 
     def _check_margins(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
         """Run the margin checks of `margins` on the view's inputs at
@@ -2032,12 +2069,14 @@ class IncrementalView:
 
         Raises:
             PreconditionError: A group is too close. Nothing is stored.
+            UnsupportedError: `_refuse_rounded`.
         """
-        if not self.margins:
-            return
         from sverify.routes import engine_name
 
         target = engine_name(self.engine)
+        self._refuse_rounded(target)
+        if not self.margins:
+            return
         with _at_new(self.con, new_tables, self.tables):
             for report, renamed in self.margins:
                 try:
@@ -2055,25 +2094,31 @@ class IncrementalView:
                         "DECIMAL"
                     ) from e
 
+    def _joined_report(self) -> Report:
+        """The report of the view's whole query over its base tables, from the
+        preconditions it states on them and no postcondition."""
+        if self._joined is None:
+            from sverify.contracts import infer_bounds
+
+            self._joined = infer_bounds(
+                self.query,
+                requires=self.requires,
+                ensures=(),
+                tables=None,
+                counterexamples=0,
+                params=[],
+                semantics=cast("Semantics", self.semantics),
+                on_inferred="ignore",
+            )
+        return self._joined
+
     def _fused_report(self) -> Report | None:
-        """The report of the view's query over its base tables, from the
-        preconditions it states on them and no postcondition, where its check
-        reads only tables the view reads, or that assumes nothing the view does
+        """`_joined_report`, where its check of the assumed preconditions
+        reads only tables the view reads, or it assumes nothing the view does
         not decide; else None (ruling 483, F, G)."""
         if isinstance(self.query, str):
             return None
-        from sverify.contracts import infer_bounds
-
-        report = infer_bounds(
-            self.query,
-            requires=self.requires,
-            ensures=(),
-            tables=None,
-            counterexamples=0,
-            params=[],
-            semantics=cast("Semantics", self.semantics),
-            on_inferred="ignore",
-        )
+        report = self._joined_report()
         if all(self._decides(i) for i in report.assumed):
             return report
         check = report._assumed_check
@@ -2181,6 +2226,8 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
+        self._joined = None
+        self.margins = self._margins(self._prov)
         result, first = self._first_run()
         self.groups = first[1] if first else self._groups_on({})
         self._set_schema(result.schema)
@@ -3562,16 +3609,16 @@ class Pipeline:
         for v in self._views:
             spec = v.retention
             if (since := v.unchecked_since) is not None:
-                kept = _retention.unchecked(since, margin=bool(v.margins))
+                kept = _retention.unchecked(since, rounded=_sums_doubles(v.query))
                 warnings.warn(f"{v.name}: {kept}", SverifyWarning, 2)
             if spec is None:
                 if v.retention_off is not None:
                     off = RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off)
-                    off.unchecked_since, off._margin = since, bool(v.margins)
+                    off.unchecked_since, off._rounded = since, _sums_doubles(v.query)
                     out.append(off)
                 continue
             report = RetentionReport(v.name, spec.column, 0, 0, spec.bound, None)
-            report.unchecked_since, report._margin = since, bool(v.margins)
+            report.unchecked_since, report._rounded = since, _sums_doubles(v.query)
             out.append(report)
             if bad := [s for s in v._sinks if not s.keeps_retired]:
                 report.off = (

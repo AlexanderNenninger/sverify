@@ -298,15 +298,16 @@ def _bucket(
     return f, width, origin, naive
 
 
-def unchecked(since: str, margin: bool = False) -> str:
+def unchecked(since: str, rounded: bool = False) -> str:
     """What the warning, the refresh report and the docs say of rows that an
     earlier release stored and this one keeps (ruling 518, amendment B); with
-    `margin`, of a node with a margin check, which 0.11 didn't make in a
-    refresh (#5207, ruling 521 H6)."""
+    `rounded`, of a node that adds doubles up: without pandas 0.11 stored them
+    as the engine rounds them, and it made no margin check in a refresh
+    (#5207, ruling 521 H6)."""
     missed = (
-        " They were stored without the check that each sum is away from the filter's "
-        "threshold, so a row may be missing or too many."
-        if margin
+        " Their sums and averages of doubles may be rounded, and a filter on one was not checked: "
+        "a row whose value is close to the threshold may be missing or too many."
+        if rounded
         else ""
     )
     return (
@@ -582,14 +583,14 @@ class RetentionReport:
     unchecked_since: str | None = None
     """The release that computed the rows the sink keeps, where the node
     resumed on them and they weren't checked against later fixes."""
-    _margin: bool = field(default=False, repr=False, compare=False)
-    """Those rows were stored without the node's margin check (#5207)."""
+    _rounded: bool = field(default=False, repr=False, compare=False)
+    """The node adds doubles up, which those rows may hold rounded (#5207)."""
 
     @property
     def _unchecked(self) -> str | None:
         """What a summary says of those rows, or None."""
         since = self.unchecked_since
-        return None if since is None else unchecked(since, self._margin)
+        return None if since is None else unchecked(since, self._rounded)
 
     def __str__(self) -> str:
         kept = "" if self._unchecked is None else f"; {self._unchecked}"

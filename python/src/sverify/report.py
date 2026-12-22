@@ -366,12 +366,14 @@ MARGIN_EXITS = " Widen the threshold's margin"
 
 def _pinned(table: Any) -> bool:
     """Does every read of `table` see the same rows: an Arrow table, a table
-    DuckDB holds, or a Delta or Iceberg table's files at one version?"""
+    DuckDB holds, a store's parts, or a Delta or Iceberg table's files at one version?"""
     import pyarrow
 
+    from sverify._parts import Expanded, PartsState
     from sverify._scan import Resident, Scan
 
-    if isinstance(table, pyarrow.Table | Resident):
+    # The parts of a state are files that no one changes.
+    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
         return True
     return isinstance(table, Scan) and "@v" in table.origin
 
@@ -457,6 +459,11 @@ def _sum(issue: Issue) -> bool:
 _OPEN_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, run on "
     'another engine, or run with `on_inferred="warn"`'
+)
+#: The ways out for a refresh, which stores nothing under `"warn"` either.
+_STORED_ROWS_EXITS = (
+    "declare an order key unique or order by a key that makes the order total, or run on "
+    "another engine"
 )
 #: The choice a check's plan holds where the checker finds one the walk
 #: (`open_choices`) does not name, such as an open measure or a double group key
@@ -2574,6 +2581,7 @@ class Report:
                     self._margin_choices(target, shared),
                     "the check's count may miss groups the run sums differently",
                     warns=not stores,
+                    exits=_STORED_ROWS_EXITS if stores else _OPEN_ROWS_EXITS,
                 )
             # Without the overflow checks of #575: the margin is at most `A`, and
             # a `v − t` past the largest double is farther than any bound.

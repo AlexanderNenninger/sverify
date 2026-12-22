@@ -16,9 +16,9 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
-from sverify import _linear
+from sverify import _linear, incremental
 from sverify._retention import RetentionReport
-from sverify.errors import PreconditionError
+from sverify.errors import PreconditionError, UnsupportedError
 
 pytest.importorskip("deltalake")
 
@@ -58,13 +58,24 @@ def _by_row(t: ibis.Table) -> ibis.Table:
     return t.group_by(["r", "g"]).aggregate(s=t.x.sum()).filter(_.s > 0.5).drop("s")
 
 
+def _positive_rows(t: ibis.Table) -> ibis.Table:
+    return t.filter(t.r > 0)
+
+
 def _count(kept: ibis.Table) -> ibis.Table:
     return kept.group_by("g").aggregate(n=kept.count()).order_by("g").limit(5)
 
 
-SHAPES = {"limit": [_limit], "rank": [_rank], "distinct": [_distinct], "fused": [_by_row, _count]}
-"""Each by its strategy: recompute and diff (twice), touched groups, and a
-filter in a transform fused under the node's own."""
+SHAPES = {
+    "limit": [_limit],
+    "rank": [_rank],
+    "distinct": [_distinct],
+    "fused": [_by_row, _count],
+    "over a fused step": [_positive_rows, _limit],
+}
+"""Recompute and diff (twice), touched groups, a filter in a transform fused
+under the node's own, and a filter whose check reads a result that the node
+computes itself, which only the fused query's own report checks."""
 
 
 def _put(path, rows):
@@ -128,6 +139,76 @@ def test_a_sink_stores_no_flagged_group_whatever_was_asked(tmp_path, options):
     assert not (tmp_path / "out").exists()
 
 
+def test_a_check_the_view_cannot_run_is_not_skipped(tmp_path, monkeypatch):
+    """A margin check that reads a table the view doesn't read refuses the node."""
+    monkeypatch.setattr(incremental, "_margin_reads", lambda report: {"elsewhere"})
+    _put(str(tmp_path / "t"), FAR)
+    with pytest.raises(UnsupportedError, match="reads elsewhere, which the node doesn't read"):
+        _node(tmp_path, [_limit]).refresh()
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("policy", ["hold", "quarantine"])
+def test_a_policy_keeps_the_check_and_the_refresh(tmp_path, policy, engine):
+    """The source's rows are then in the engine's store, on Polars and Spark
+    as parts, which the check reads as the plan does."""
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [_limit], on_violation=policy)
+    node.refresh(engine=engine)
+    _put(str(tmp_path / "t"), [(1, 4, 9.0)])
+    node.refresh(engine=engine)
+    assert _groups(tmp_path) == [2, 4]
+    _put(str(tmp_path / "t"), NEAR)
+    with pytest.raises(PreconditionError, match="within its bound of the threshold"):
+        node.refresh(engine=engine)
+    assert _groups(tmp_path) == [2, 4]
+
+
+def _sums(t: ibis.Table) -> ibis.Table:
+    return t.group_by("g").aggregate(s=t.x.sum())
+
+
+LATER_STEPS = {
+    "filter": lambda s: s.filter(s.s > 0.5).select("g").order_by("g").limit(5),
+    "limit by the sum": lambda s: s.order_by([s.s.desc(), s.g]).limit(2).select("g"),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("sink", [False, True])
+@pytest.mark.parametrize("step", LATER_STEPS)
+def test_a_later_step_does_not_read_a_rounded_sum_as_exact(tmp_path, step, sink, engine):
+    """The second transform's own report takes the first one's sum for a stored
+    column. The whole query's report knows that the engine rounds it."""
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    node = (
+        DeltaSource(str(tmp_path / "t"), name="t")
+        .pipe(sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(_sums))
+        .pipe(sv.transform(requires=[sv.unique("g")])(LATER_STEPS[step]))
+    )
+    if sink:
+        out = DeltaSink(str(tmp_path / "out"))
+        out.reproducible = None  # type: ignore[assignment]  # asks for no rerun
+        node = node.write(out)
+    with pytest.raises((PreconditionError, UnsupportedError), match="Nothing was stored"):
+        node.refresh(engine=engine)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_later_step_reads_an_exact_sum(tmp_path):
+    """The store keeps the sum of the whole query exactly, so nothing is refused."""
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    node = (
+        DeltaSource(str(tmp_path / "t"), name="t")
+        .pipe(sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(_sums))
+        .pipe(sv.transform()(lambda s: s.filter(s.s > 0.5).select("g")))
+    )
+    node.refresh()
+    assert node._stage is not None
+    assert sorted(node._stage.view.rows()) == [(1,), (2,)]
+
+
 def test_exact_sums_need_no_check(tmp_path):
     """A state per group finishes the sums exactly: the group is kept."""
     _put(str(tmp_path / "t"), FAR)
@@ -170,12 +251,29 @@ def test_the_strategy_says_why_the_sums_are_not_exact(tmp_path):
     assert "of doubles beside a MIN or MAX" in (view.cause or "")
 
 
-def test_kept_rows_of_0_11_say_that_the_check_was_missing():
-    """A node that resumes on final buckets keeps rows 0.11 stored unchecked."""
+@pytest.mark.parametrize("query", [_kept, _limit])
+def test_kept_rows_of_0_11_say_that_their_sums_may_be_rounded(query):
+    """A node that resumes on final buckets keeps rows 0.11 stored unchecked,
+    a plain `HAVING` too: without pandas its sums were rounded."""
+    t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
+    assert incremental._sums_doubles(query(t))
+    assert not incremental._sums_doubles(t.group_by("g").aggregate(top=t.x.max(), n=t.count()))
     report = RetentionReport("hourly", "hour", 1, 0, 3, None, unchecked_since="0.11.0")
-    assert "threshold" not in str(report)
-    report._margin = True
-    assert "stored without the check that each sum is away" in str(report)
+    assert "rounded" not in str(report)
+    report._rounded = True
+    assert "may be rounded, and a filter on one was not checked" in str(report)
+
+
+def test_an_audit_of_kept_rows_names_the_release_that_stored_them(tmp_path):
+    """A row 0.11 rounded in an open bucket isn't blamed on sverify alone."""
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [_kept])
+    node.refresh()
+    assert node._stage is not None
+    view = node._stage.view
+    assert "stored, which this node keeps" not in view._unmatched("out")
+    view.unchecked_since = "0.11.0"
+    assert "rows sverify 0.11.0 stored, which this node keeps" in view._unmatched("out")
 
 
 def test_the_way_out_the_error_names(tmp_path):
