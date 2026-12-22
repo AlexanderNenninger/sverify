@@ -112,6 +112,7 @@ def verdict(
         _run_unchecked=out.get("run_unchecked"),
         _exact_lowering=out.get("exact_lowering"),
         _run_exact_lowering=out.get("run_exact_lowering"),
+        _run_engines=out.get("run_engines"),
         rows=out.get("rows"),
         _relations=[
             RelationRows(r["op"], r["depth"], r["rows"], r["group_rows"], r.get("row_bytes"))
@@ -129,7 +130,7 @@ def verdict(
         _checker=checker_record(),
         _contract=dict(request),
         _transfer=(out.get("transfer") or {}).get("failures") if semantics == "substrait" else None,
-        meaning=Meaning._from_json(out.get("meaning")),
+        meaning=Meaning._from_checker(out.get("meaning")),
         _profile=out.get("profile"),
         engine_version=probed_version(semantics),
         **context,

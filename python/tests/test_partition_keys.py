@@ -142,7 +142,7 @@ def test_a_zero_key_split_over_shards_is_refused_through_run_sharded():
         return {"t": pa.table({"k": pa.array([k], pa.float64()), "n": pa.array([1], pa.int64())})}
 
     with pytest.raises(ValueError, match="is on shards 0 and 1"):
-        run_sharded(plan, [shard(0.0), shard(-0.0)], sharded=["t"], keys={"t": ["k"]})
+        run_sharded(plan, [shard(0.0), shard(-0.0)], keys={"t": ["k"]})
 
 
 @pytest.mark.parametrize(

@@ -287,8 +287,11 @@ theorem WinFn.allowedP_noDouble {f : WinFn} (hf : f.mayDouble = false)
       · have := (Measure.mayDouble_parts hf).1
         rcases hs with hs | hs <;> simp [hs, AggFn.mayDouble] at this
     · rename_i ho
-      simp only [ho]
-      refine ⟨h, ?_⟩
+      simp only [ho, Bool.false_eq_true, ↓reduceIte]
+      replace h := h.resolve_right (MeasureExtra.false_of_nearRef fun p hp =>
+        hl p (List.mem_append_left _ (List.mem_append_right _
+          (List.mem_append_left _ (List.mem_append_left _ hp)))))
+      refine ⟨.inl h, ?_⟩
       simp only [WinFn.Allowed] at h
       split at h
       · exact h.hasDouble (Measure.mayDouble_parts hf).1

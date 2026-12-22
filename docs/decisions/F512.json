@@ -1,0 +1,14 @@
+{
+  "id": "F512",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#3811, #4641: the check of an assumed issue gets its theorem at a SUM's site, by widening the hypothesis of the existing check theorems in place; a route names a run theorem that rests on that check only where the coverage is decided by the checker, the check plan is itself on the engine's exact route, the check ran and passed, and the check and the run read one snapshot.",
+  "issues": [
+    3811,
+    4641
+  ],
+  "source": "fable-ruling-512-3811-sum-site-check-theorem-and-what-a-route-names.md",
+  "note": "Asked by the coordinator on U-2026-12-22-sum-site-check-theorems. Windows stay out. The decimal case takes the fit of the plan's own cast from what the report decides. The one-snapshot claim is trusted and listed in `docs/trusted-base.md`: true by construction only where every table the plan reads is held in memory for the call or read by both statements at one recorded version. With it the first widening step of F478 is no longer parked: its statement decides an identity lowering, the transfer test and the coverage, and keeps the absence of assumed issues as a hypothesis. The generic statement was refuted by a second opinion from Codex, which F478's entry will record. Not built or run by the advisor."
+}

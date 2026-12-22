@@ -43,7 +43,7 @@ build-backend = "hatchling.build"
 packages = ["src/sverify_toysql"]
 ```
 
-The entry point's name, `toysql`, is the engine's name. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
+The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with a `ProfilePluginWarning`. Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
 
 ## Reading the dialect
 
@@ -364,8 +364,8 @@ With the checker in place, verify under the engine's own semantics. CI runs this
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
 report = sv.verify(step, tables=schemas, semantics="toysql")
-print((report.meaning.semantics, report.meaning.proved))
-# ('toysql', True)
+print(report.meaning.semantics, report.meaning.verdict)
+# toysql proved
 ```
 
 An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](../engines/README.md#what-a-fact-is)).

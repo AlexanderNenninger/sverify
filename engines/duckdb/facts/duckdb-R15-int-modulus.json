@@ -139,19 +139,23 @@
         },
         {
           "file": "engines/duckdb/replay/probes.json",
-          "probe": "int-mod-min-i8"
+          "probe": "int-mod-min-i8",
+          "note": "probes.json now records DuckDB 2.0.1's result, 0 (duckdb-int-modulus-min-neg-one); this 2.0.0 check saw `Overflow in division of MIN / -1`."
         },
         {
           "file": "engines/duckdb/replay/probes.json",
-          "probe": "int-mod-min-i16"
+          "probe": "int-mod-min-i16",
+          "note": "probes.json now records DuckDB 2.0.1's result, 0 (duckdb-int-modulus-min-neg-one); this 2.0.0 check saw `Overflow in division of MIN / -1`."
         },
         {
           "file": "engines/duckdb/replay/probes.json",
-          "probe": "int-mod-min-i32"
+          "probe": "int-mod-min-i32",
+          "note": "probes.json now records DuckDB 2.0.1's result, 0 (duckdb-int-modulus-min-neg-one); this 2.0.0 check saw `Overflow in division of MIN / -1`."
         },
         {
           "file": "engines/duckdb/replay/probes.json",
-          "probe": "int-mod-min-i64"
+          "probe": "int-mod-min-i64",
+          "note": "probes.json now records DuckDB 2.0.1's result, 0 (duckdb-int-modulus-min-neg-one); this 2.0.0 check saw `Overflow in division of MIN / -1`."
         }
       ],
       "notes": "`python -m sverify_dev.probe --observations --write` runs each query on a fresh connection under `TimeZone = 'UTC'` (or its own setup) and records the rows or the error as they come; `tests/test_probe.py::test_observations_are_current` checks they are current."

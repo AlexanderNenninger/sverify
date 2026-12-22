@@ -548,7 +548,8 @@ theorem WinFn.AllowedP.monoOn {f : WinFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {p
           simp only [WinFn.reads, List.mem_append]
           exact .inr (by simp only [hf, ↓reduceIte]; exact List.mem_singleton_self _)
         exact ProfileTable.LeAt.mem (h _ hp) (by simp [aggInterpreted]) hb
-    · exact id
+    · exact Or.imp id (MeasureExtra.monoOn fun p hp => h p (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp)))))
   | _ => simp only [WinFn.AllowedP]; exact id
 
 theorem windowRowsP.monoOn {part : List Nat} {fns : List WinFn}

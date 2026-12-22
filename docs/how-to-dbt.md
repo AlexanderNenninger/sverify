@@ -50,7 +50,7 @@ orders_with_city (models/marts/orders_with_city.sql)
     unique(order_id)
 
 org_depth (models/marts/org_depth.sql)
-  refused: sverify cannot read WITH RECURSIVE yet (#320)
+  refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)
 
 subscription_arr (models/marts/subscription_arr.sql)
   proved before the model runs (dbt build may skip them):

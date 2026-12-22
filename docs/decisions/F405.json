@@ -11,6 +11,9 @@
   "amends": [
     "F263"
   ],
+  "amended_by": [
+    "U-2026-12-22-default-engine"
+  ],
   "source": "fable-ruling-405-3390-defaults-semantics.md",
   "note": "Amends F263, which kept `Route.profile`: both attributes hold the profile a proof is under, the semantics role, and their docstrings keep the distinction from the engine profile the lowered plan runs under. Item 4's engine-name branches: a writer limit (DuckDB's `DECIMAL(38, 38)` text) goes in the engine's `Dialect`; an engine fact the Lean profile states is read from the checker before any new plugin field; the branches #3396 removes stay with its slices. No D-number: no reference value changes."
 }

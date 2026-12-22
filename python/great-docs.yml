@@ -360,6 +360,8 @@ reference:
       - errors.PreconditionError
       - errors.PostconditionError
       - errors.ConditionError
+      - errors.ConditionFailure
+      - errors.ConditionTypeError
       - errors.SchemaError
       - errors.AuditError
       - errors.RouteError
