@@ -743,6 +743,43 @@ def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_p
     assert stored()[0] != before
 
 
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["stopped", "stopped_half", "hourly"])
+def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
+    version, name, tmp_path
+) -> None:
+    """The node dropped its final buckets, its source expired the first two
+    hours, or half of the second, and its user removed the `arrives_within`,
+    under 0.11 or, for `hourly`, with the upgrade. Neither the record nor the
+    node says that the sink has the only copy."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()
+    assert len(before[0]) == 6 and before[1].retention is None
+    for _again in range(2):
+        with pytest.raises(SinkKept, match=r"holds 2 row\(s\) that the view computed") as e:
+            job(formats.by_hour_bare).refresh()
+        assert "had an `arrives_within`" in str(e.value) and "or a fix since" in str(e.value)
+        assert "new sink" in str(e.value) and e.value.rows is not None
+        assert sorted(t.hour for t in e.value.rows["bucket"].to_pylist()) == [0, 1]
+        assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["by_hour", "by_day", "by_quarter", "by_hour_busy"])
+def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, tmp_path) -> None:
+    """Every stored row comes back, so the upgrade replaces the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()[0]
+    node = job(formats.PLAIN[name])
+    started = _entry(node).started
+    assert started.startswith("computed: sverify changed what this plan computes"), started
+    assert node._stage.view.could_drop
+    assert stored()[0] == before
+    assert _entry(job(formats.PLAIN[name])).started.startswith("resumed from")
+
+
 def _queried(version: str, name: str, tmp_path: Path):
     formats = pytest.importorskip("sverify_dev.formats")
     from sverify.io import DeltaSink, DeltaSource

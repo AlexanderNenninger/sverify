@@ -406,6 +406,21 @@ def plan(
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
 
 
+def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
+    """Whether the view of `query` would drop time buckets, now or under 0.11,
+    if each timestamp column of its sources had an `arrives_within`: its sink
+    may then hold buckets from a time when one had (`plan`). 0.11 also dropped
+    some that `plan` refuses since #4465 and #4475."""
+    late = {
+        t: [ArrivesWithin(f.name, timedelta(0)) for f in s if pa.types.is_timestamp(f.type)]
+        for t, s in schemas.items()
+    }
+    found = plan(query, late)
+    if isinstance(found, str):
+        return found == OTHER_GROUPS or FLOORED in found
+    return found is not None
+
+
 def history_unproved(
     query: ir.Table,
     requires: Mapping[str, Sequence[Condition]],

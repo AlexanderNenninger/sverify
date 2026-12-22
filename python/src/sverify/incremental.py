@@ -1340,6 +1340,9 @@ class IncrementalView:
         if it does."""
         self.retention_off: str | None = found if isinstance(found, str) else None
         """Why a view over a source with `arrives_within` keeps every bucket."""
+        self.could_drop = _retention.could_drop(query, {t: con.schema(t) for t in self.tables})
+        """Whether the view would drop time buckets if its sources had an
+        `arrives_within`, which an earlier version of the node may have had."""
         if self.retention is not None and self.context is not None:
             # Its sink is replaced on every run (D80), and a replacement from
             # a retired state would drop the final buckets (#4302).
