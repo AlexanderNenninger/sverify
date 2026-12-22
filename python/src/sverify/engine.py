@@ -20,7 +20,7 @@ import threading
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import ibis
 import ibis.expr.operations as ops
@@ -913,8 +913,7 @@ def run_plan(
         tie_free=tie_free,
         credentials=credentials,
     )
-    assert isinstance(out, pa.Table)  # `keep` is the internal runner's
-    return out
+    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.

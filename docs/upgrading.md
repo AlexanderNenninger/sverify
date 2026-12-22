@@ -75,6 +75,8 @@ becomes
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
 
+`sverify.engines.run` takes no `keep=`. It returned the engine's own state handle (a resident DuckDB table, a lazy Polars or Spark frame), and it always returns an Arrow table now: `run(con, plan, engine, keep=True)` becomes `run(con, plan, engine)`. An incremental view holds its state through its store, not through `run`.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
