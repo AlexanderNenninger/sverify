@@ -364,8 +364,8 @@ With the checker in place, verify under the engine's own semantics. CI runs this
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
 report = sv.verify(step, tables=schemas, semantics="toysql")
-print((report.meaning.semantics, report.meaning.proved))
-# ('toysql', True)
+print(report.meaning.semantics, report.meaning.verdict)
+# toysql proved
 ```
 
 An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](../engines/README.md#what-a-fact-is)).
