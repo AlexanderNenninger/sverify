@@ -13,18 +13,9 @@ myengine = "my_package:PLUGIN"
 
 A plugin is made of the parts the engine brings, each optional:
 
-- `profile`, a `Profile`: how the checker's profile of the engine is reached,
-  with the versions and settings it assumes and its translation from the
-  portable semantics. A profile from outside has a Lean package that requires
-  substrait-lean, proves its `Engine` sound, states its `EngineEntry`, checks
-  it with `#check_engine_profiles` and builds a checker over
-  `builtinEntries ++ [its entry]`
-  (`docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean`); its
-  profile names that checker. With it installed, `verify(semantics=...)`
-  checks under the profile and `sverify.routes.choose` routes plans to the
-  engine with their class. `$SVERIFY_CHECKER` still takes precedence over a
-  plugin's checker.
-- `dialect`, the `sverify.sql.Dialect` that `to_sql` writes for it.
+- `profile`, a `Profile`: what the engine computes, proved by a Lean
+  package of its own (`ProfilePlugin.profile`, `Profile.checker`).
+- `dialect`, the `sverify.engines.Dialect` that `to_sql` writes for it.
 - `sql`, a `SQLFrontEnd`: the SQL the engine's package reads.
 - `runtime`, a `Runtime` subclass: runs plans on the engine and keeps an
   incremental pipeline's state there.
@@ -32,11 +23,8 @@ A plugin is made of the parts the engine brings, each optional:
 Beside the parts, `functions`, `window_functions`, `refuses` and `guards`
 say which functions the engine runs, whichever part runs or writes them.
 
-One engine has one record. An installed package's record replaces a
-built-in one of the same engine whole (sverify's Snowflake writer). An
-engine two installed records claim, or whose record does not load, warns
-when sverify reads the plugins and raises wherever its name is used; the
-portable semantics and the other engines work as before.
+One engine has one plugin, and `ProfilePlugin` says what happens when
+two packages register it.
 
 `plugins` returns the installed engines by name; `Profile`, `Runtime` and
 `SQLFrontEnd` are the parts, `Lifted` what a front-end's lift returns, and
@@ -112,10 +100,17 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Setting:
-    """A setting a profile assumes. `affects` and `options` are keyword-only,
-    so a call in the old form with the facts fourth raises (#3402)."""
+    """An engine setting a profile assumes (`Profile.settings`). Before a
+    routed run, sverify reads the setting in the run's session
+    (`Runtime.read_settings`) and refuses or warns where its value is not one
+    of `expected`: it refuses where `action` is `"refuse"`, and warns where
+    it is `"warn"` or the plan relies on none of `options`. State one for
+    each setting that changes a value the profile's facts state. `affects`
+    and `options` are keyword-only."""
 
     name: str
+    """The setting's name, as the engine's session reads it
+    (`default_null_order`)."""
     expected: tuple[Any, ...]
     """The values the profile's facts hold under (normalised: lower-case
     strings, bools)."""
@@ -157,10 +152,26 @@ MISSING_BUILTINS = (
 
 @dataclass(frozen=True)
 class SQLFrontEnd:
-    """The SQL an engine's package reads (#1362): the dialect's SQLGlot name and
+    """The SQL an engine's package reads: the dialect's SQLGlot name and
     the lift of its text to a plan. The front-end decides what the SQL means, so
     it is part of the trusted base (`docs/trusted-base.md`), and the package that
-    provides it provides the engine's profile too."""
+    provides it provides the engine's profile too.
+
+    Sverify finds the front-end by `read`, and refuses a dialect that no
+    installed plugin reads, naming those that are installed. It passes the
+    lift only the schemas of the tables the query reads. It calls the lift
+    under `"portable"` or under the plugin's engine's semantics, which it
+    accepts only where the plugin brings a profile. It refuses any other
+    semantics before the lift runs. Every report names the front-end's
+    package, its version and `assumes`.
+
+    The lift keeps the rest. For every query it lifts, the plan's value
+    under the semantics it is given is what the engine computes for the text.
+    Where the two differ, it translates the construct into one whose value
+    is the engine's, or refuses it with `UnsupportedError`, naming the
+    construct and what to write instead. It refuses a semantics it does not
+    read with `ValueError`. `docs/build-an-engine-plugin.md` builds a
+    front-end with its tests."""
 
     read: str
     """The SQLGlot `read=` name, which is also the dialect's name in
@@ -180,7 +191,9 @@ class SQLFrontEnd:
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
-    …`): what the SQL means where they differ from the engine's defaults."""
+    …`): what the SQL means where they differ from the engine's defaults.
+    Name every version and setting the reading depends on. Empty: the
+    reading depends on none."""
     types: Any = None
     """Ibis's type mapper of the dialect (`DuckDBType`), which reads the type
     names of a schema file (`sverify check FILE.sql --schema`) as the dialect
@@ -220,7 +233,11 @@ class Profile:
 
     checker: str | Path | None = None
     """A `substrait-check` built over the built-in profiles and this one;
-    None: sverify's own, which holds the profiles of sverify's engines."""
+    None: sverify's own, which holds the profiles of sverify's engines.
+    A profile from outside names the checker its Lean package builds.
+    `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles
+    that name different checkers raise `PluginConflictError` until
+    `$SVERIFY_CHECKER` names one built over both."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
@@ -622,7 +639,17 @@ class Runtime[S](ABC):
 class ProfilePlugin:
     """An engine, as sverify needs it: the parts it brings, each optional
     (`sverify.profiles`). This is the plugin interface; sverify's own engines
-    use it as a package from outside does."""
+    use it as a package from outside does. A package registers its plugin
+    under the entry-point group `sverify.profiles`, and
+    `docs/build-an-engine-plugin.md` builds one. Only `engine` is required.
+
+    An engine has one plugin. An installed package's plugin replaces a
+    built-in plugin of the same engine whole, so it names every part, its
+    dialect too. Where two installed packages register one engine, or its
+    plugin does not load, sverify warns (`ProfilePluginWarning`) when it
+    reads its plugins, and any use of the engine's name raises
+    `PluginConflictError`. The portable semantics and the other engines keep
+    working."""
 
     engine: str
     """The engine's name, the profile's in the checker's tables, in lower case."""
@@ -632,11 +659,22 @@ class ProfilePlugin:
     """The engine that runs plans where none is named (`sv.connect()`,
     `Node.refresh()`, `sverify refresh`): `sverify._engines.default`."""
     profile: Profile | None = None
-    """The checker's profile of the engine. None: the engine only runs plans
-    or writes SQL."""
+    """The checker's profile of the engine, which needs a Lean package
+    (`Profile.checker`). With it, `verify(semantics=engine)` checks under the
+    profile and `sverify.routes.choose` routes plans to the engine with their
+    class. None: the engine only runs plans, reads or writes SQL. Its plans
+    are verified under the portable semantics, and a route to it takes the
+    portable profile's translation with no class claimed. That route is
+    refused where a postcondition holds a double the plan computes, or the
+    plan's rows depend on one, since nothing bounds the engine's doubles."""
     dialect: Callable[[], Any] | None = None
-    """The `sverify.sql.Dialect` that `to_sql` writes for it, made on first
-    use."""
+    """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
+    `Report.to_sql` write for the engine, on first use. The dialect also
+    says whether the engine keeps a result's row order (`Dialect.rows`),
+    which context functions it writes natively (`Dialect.context_native`),
+    and which plans its writer refuses (`Dialect.refuse_plan`), where a
+    route to the engine is refused too. None: `to_sql` refuses the
+    engine's name."""
     sql: SQLFrontEnd | None = None
     """The SQL the engine's package reads (`sverify.sql`, `sverify check
     query.sql`). The semantics of the dialect is the engine's own (`engine`),

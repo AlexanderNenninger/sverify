@@ -195,3 +195,18 @@ def test_a_schema_file_names_its_tables_as_the_query_does(tmp_path, capsys) -> N
     q, s = _files(tmp_path, "SELECT id FROM orders", "Orders:\n  id: BIGINT NOT NULL\n")
     code, out = _run(capsys, "check", q, "--schema", s)
     assert code == 0, out
+
+
+def test_a_batch_gives_the_sql_options_to_its_sql_targets_only(tmp_path, capsys) -> None:
+    """`check orders.py totals.sql --schema s.yaml`: the schema is the .sql
+    target's, and the Python target is checked without it (#4941). A batch
+    with no .sql target still rejects the flag."""
+    q, s_ = _files(tmp_path, "SELECT id, amount FROM orders WHERE amount > 10;")
+    py = tmp_path / "plain.py"
+    py.write_text("x = 1\n")
+    code, out = _run(capsys, "check", str(py), q, "--schema", s_, "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert [d["status"] for d in docs] == ["skipped", "proved"] and code == 0
+    code, out = _run(capsys, "check", str(py), str(py), "--schema", s_, "--format", "json")
+    assert code == 2
+    assert {json.loads(line)["status"] for line in out.splitlines()} == {"usage"}

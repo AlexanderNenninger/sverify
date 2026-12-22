@@ -5,7 +5,7 @@ import Sverify.DuckDB.Boxes
 # An engine that runs on another engine (the toysql example; a test)
 
 `toysql` is the engine of the Toy SQL dialect in
-`docs/how-to-sql-dialect-plugin.md`. It reads its own SQL and runs its plans on
+`docs/build-an-engine-plugin.md`. It reads its own SQL and runs its plans on
 DuckDB, so what it may return is what DuckDB may return: its `Engine` value is
 DuckDB's under another name, with DuckDB's table, lowering and functions, and
 its run is sound by DuckDB's theorem (ruling 447).

@@ -99,7 +99,8 @@ A consumer that does not know the message ignores it. The message holds
 the preconditions (declared, inferred and assumed) and the postconditions,
 each in your terms. A row condition also comes as a Substrait plan of one
 boolean column. A text column's fact and a table condition come as the
-fields of their entry, with no plan. The message also holds a manifest
+fields of their entry, with no plan, as numbers of a double: an integer bound over 2**53,
+such as `sv.max_rows(2**53 + 3)`, raises `ExportError` instead of changing. The message also holds a manifest
 ([`substrait-manifest.schema.json`](../python/src/sverify/schemas/substrait-manifest.schema.json)).
 Within 1.x the message and the manifest only gain fields, and
 `sv.Report.from_substrait` reads every earlier 1.x export

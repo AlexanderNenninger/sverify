@@ -58,7 +58,7 @@ def intSumChecked (vs : List Int) : Option Value :=
   if inI64 (Shim.sum0 vs) then some (Shim.sumEmptyNull vs) else none
 
 /-- **`Snowflake.int_sum_exact`**: on fewer than 2⁶³ 64-bit values (the size
-hypothesis, `Spark.partial_sums_fit_small`), no partial sum, in whatever order
+hypothesis, which `Spark.partial_sums_fit_small` derives from `Rel.Small`), no partial sum, in whatever order
 Snowflake adds and merges them, leaves 38 digits, so its `NUMBER(38,0)` sum is
 the exact total; and the checked sum raises exactly where the reference's
 integer `SUM` leaves 64 bits (`Measure.sumOk`, `sumWraps`) and is the

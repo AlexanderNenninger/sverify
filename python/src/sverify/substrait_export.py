@@ -1569,10 +1569,20 @@ def _version() -> str:
     return ".".join(map(str, SUBSTRAIT_VERSION))
 
 
+#: The largest integer a protobuf `Struct`'s double holds exactly.
+_EXACT_INTEGER = 2**53
+
+
 def _table_condition_json(c: Any) -> Json:
     fields: dict[str, Any] = {}
     for f in dataclasses.fields(c):
         v = getattr(c, f.name)
+        if isinstance(v, int) and not isinstance(v, bool) and abs(v) > _EXACT_INTEGER:
+            raise ExportError(
+                f"{type(c).__name__}.{f.name} = {v} is more than 2**53, which the export's number "
+                "type (a double) would round and so change the contract",
+                hint="use a bound of at most 2**53",
+            )
         fields[f.name] = (
             v.total_seconds()
             if isinstance(v, timedelta)
