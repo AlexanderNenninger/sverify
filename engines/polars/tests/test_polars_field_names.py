@@ -68,3 +68,17 @@ def test_the_stores_helpers_take_a_name_whole(name):
     copies = backend.copies(backend.with_weight(frame, 2), [name])
     assert backend.arrow(copies, pa.schema([(name, pa.int64())])).num_rows == 6
     assert backend.split(frame, name, 5)[0] == 1
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_stores_parts_round_trip_a_name_whole(tmp_path, name):
+    from types import SimpleNamespace
+
+    from sverify_polars.store import PolarsBackend
+
+    backend = PolarsBackend()
+    schema = pa.schema([("id", pa.int64()), (name, pa.int64())])
+    frame = backend.frame(pa.table({"id": [1, 2], name: [5, 6]}, schema=schema))
+    backend.write_files(frame, schema, str(tmp_path / "part"))
+    back = backend.read([SimpleNamespace(path=str(tmp_path / "part"))], schema)
+    assert backend.arrow(back, schema).to_pylist() == [{"id": 1, name: 5}, {"id": 2, name: 6}]

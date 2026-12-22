@@ -148,7 +148,7 @@ class PolarsBackend(Backend):
         import polars as pl
 
         files = [f for p in parts for f in _files(p.path)]
-        return pl.scan_parquet(files, glob=False).select(schema.names)
+        return pl.scan_parquet(files, glob=False).select([_col(n) for n in schema.names])
 
     def run(self, plan: str, schema: pa.Schema, a: pl.LazyFrame, b: pl.LazyFrame) -> pl.LazyFrame:
         from sverify_polars import engine
