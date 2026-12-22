@@ -17,7 +17,10 @@ random data against DuckDB.
 
 from __future__ import annotations
 
+import functools
+import json
 from dataclasses import dataclass
+from importlib import resources
 from typing import Literal
 
 from sverify._lean_tables import export
@@ -92,6 +95,25 @@ TABLE: tuple[BlackBox, ...] = tuple(_row(r) for r in export("black-boxes"))
 SCALARS: dict[str, BlackBox] = {b.name: b for b in TABLE if b.kind == "scalar"}
 AGGREGATES: dict[str, BlackBox] = {b.name: b for b in TABLE if b.kind == "aggregate"}
 NAMES = frozenset(SCALARS) | frozenset(AGGREGATES)
+
+
+#: The guards the checker's parser reads beside the model's functions: `AND` and
+#: `OR` that run each operand only where the earlier ones leave the result open
+#: (`Expr.andG`, `Guard.lean`; `plan_json.logical` writes them).
+_LOGICAL = frozenset({"sverify_and", "sverify_or"})
+
+
+@functools.cache
+def standard_names() -> frozenset[str]:
+    """The standard functions (ruling 409 R1-4): the model's (`Functions.lean`,
+    through the snapshot, and its guards), and Substrait's extensions'
+    (`_substrait_extensions.json`), less the black boxes. Each runs on every
+    engine unless it is an extra or its engine refuses it; any other name runs
+    only where an engine lists it."""
+    text = resources.files("sverify").joinpath("_substrait_extensions.json").read_text("utf-8")
+    model = {r["name"] for r in export("functions")} | _LOGICAL
+    names = model | set(json.loads(text)["functions"])
+    return frozenset(names - NAMES)
 
 
 #: Why Polars and Spark refuse a cast of a string column, `CAST` and `TRY_CAST` (ruling 373,

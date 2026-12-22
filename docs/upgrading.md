@@ -9,6 +9,11 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
+An engine plugin's record is checked more closely ([#5002](https://github.com/AlexanderNenninger/sverify/issues/5002)):
+
+- An entry point whose name is not its record's engine is skipped, with a `ProfilePluginWarning`, rather than refused, so look for that warning if an engine goes missing. Name the entry point after the engine.
+- A function, window function, refusal, guard, SQL dialect or setting option the record names that sverify does not know blocks the engine: its first use, and every use after, raises `PluginConflictError` naming the field and the name. Correct the spelling. A dialect other than the engine's own name must be one SQLGlot knows.
+
 `--format json` prints one compact document per line, for any number of targets, where one target printed an indented document. A reader that parses the whole output of one target keeps working. A reader that looks for a `{` alone on a line does not: read the last line that is a JSON object. A project made from the `pipelines` template changes `sverify()` in `scripts/lake.py` the same way.
 
 Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes

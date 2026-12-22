@@ -60,6 +60,13 @@ RANGE_GUARD = "Overflow in a RANGE frame bound"
 #: raises at `MIN % -1`, where the reference's remainder, 0, fits. DuckDB,
 #: Spark and Polars run it (`ProfilePlugin.guards`).
 MIN_MOD_GUARD = "integer overflow: MIN % -1"
+#: The messages of `make_date`'s and `make_timestamp`'s guards (#1928): a date
+#: outside the calendar, a time out of range.
+MAKE_DATE_GUARD = "make_date of a date outside the calendar or the years 1 to 9999"
+MAKE_TIMESTAMP_GUARD = "make_timestamp of a time out of range"
+#: Every guard sverify writes, by message: an engine lists those it runs by
+#: the start of a message (`ProfilePlugin.guards`).
+GUARDS = (RANGE_GUARD, MIN_MOD_GUARD, MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD)
 
 
 #: The exit of a refusal of data that breaks a stated condition.
@@ -236,7 +243,8 @@ class EngineMissingError(SverifyError, ImportError):
 
 class PluginConflictError(SverifyError, ValueError):
     """The installed engine packages disagree: two register one engine or
-    one SQL dialect, an engine's record did not load, or two profiles name
+    one SQL dialect, an engine's record did not load or names a function,
+    guard, dialect or option sverify does not know, or two profiles name
     different checkers. The message names the packages and what to
     uninstall or set. A `ValueError`."""
 
