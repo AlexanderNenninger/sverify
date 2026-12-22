@@ -158,12 +158,12 @@ def test_every_reader_of_a_dialects_type_names_reads_them_alike(tmp_path, dialec
     assert query._for_verify()[2]["t"].schema()["ts"] == want
 
 
-def test_a_name_the_dialect_lacks_is_the_callers_to_read() -> None:
-    from sverify.profiles import dialect_tables
+def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
+    from sverify.profiles import _dialect_tables, dialect_tables
 
     with pytest.raises(ValueError, match="column 'a' has type 'float64', which duckdb does not"):
         dialect_tables("duckdb", {"t": {"a": "float64"}})
-    read = dialect_tables("duckdb", {"t": {"a": "float64"}}, lambda _, t: ibis.dtype(t))
+    read = _dialect_tables("duckdb", {"t": {"a": "float64"}}, lambda _, t: ibis.dtype(t))
     assert read["t"].schema() == ibis.schema({"a": "float64"})
 
 

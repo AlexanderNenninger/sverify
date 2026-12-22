@@ -1152,7 +1152,7 @@ class Query:
                 name no dialect, or an input has no `schema` facet.
         """
         from sverify._unsupported import UnsupportedError
-        from sverify.profiles import dialect_tables, sql_front_ends
+        from sverify.profiles import _dialect_tables, sql_front_ends
 
         known = sorted(sql_front_ends())
         if self.dialect not in known:
@@ -1170,7 +1170,7 @@ class Query:
                     construct="schema facet",
                 )
             schemas[up.name] = up._named_types()
-        tables = dialect_tables(self.dialect, schemas, lambda _, t: _ibis_type(t))
+        tables = _dialect_tables(self.dialect, schemas, lambda _, t: _ibis_type(t))
         return self.select, self.dialect, tables
 
 

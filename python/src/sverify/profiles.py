@@ -1020,25 +1020,30 @@ def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
     return found[dialect]
 
 
-def dialect_tables(
-    dialect: str,
-    schemas: Mapping[str, Any],
-    other: Callable[[str, str], Any] | None = None,
-) -> dict[str, ir.Table]:
+def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
     """The input tables of a query in `dialect`, unbound, by name. Each value
     of `schemas` is an Ibis schema or table, or a mapping of column names to
     types, with a type name read as the dialect names it: `"TIMESTAMP"` has no
     zone in DuckDB's SQL and is an instant in Spark's. A name may end in `NOT
     NULL`. `sverify.verify(dialect=)`, `sverify check --schema`, the
-    OpenLineage reader and sverify-dbt read type names here (#4943).
-
-    A name the dialect does not have is `other(column, name)`; without
-    `other` it is refused.
+    OpenLineage reader and sverify-dbt read type names this way (#4943).
 
     Raises:
         ValueError: The dialect does not name a type, or no installed
-            package reads the dialect (`sql_front_end`).
+            package reads the dialect.
     """
+
+    def refuse(column: str, t: str) -> NoReturn:
+        raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
+
+    return _dialect_tables(dialect, schemas, refuse)
+
+
+def _dialect_tables(
+    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any]
+) -> dict[str, ir.Table]:
+    """`dialect_tables`, where `unnamed(column, name)` reads a type name the
+    dialect does not have."""
     import ibis
 
     from sverify.contracts import _column_type, input_schema
@@ -1048,11 +1053,8 @@ def dialect_tables(
     def read(column: str, t: Any) -> Any:
         if types is None or not isinstance(t, str):  # a front-end that brings no mapper
             return _column_type(column, t)
-        if (dtype := dialect_type(t, types)) is not None:
-            return dtype
-        if other is None:
-            raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
-        return other(column, t)
+        dtype = dialect_type(t, types)
+        return unnamed(column, t) if dtype is None else dtype
 
     out = {}
     for name, s in schemas.items():

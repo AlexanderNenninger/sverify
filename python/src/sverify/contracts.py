@@ -138,7 +138,7 @@ from sverify.engine import (
     run_checker,
 )
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT, dialect_tables, dialect_type
+from sverify.profiles import SQL_DIALECT, _dialect_tables, dialect_type
 from sverify.proposers import (
     _EPOCH,
     INFER,
@@ -953,7 +953,7 @@ def verify(
     if isinstance(transform, str):
         if params:
             raise TypeError("params bind the ibis.param values of an Ibis expression, not SQL")
-        tables = dialect_tables(
+        tables = _dialect_tables(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
         if dialect != SQL_DIALECT:
