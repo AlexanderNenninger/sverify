@@ -212,6 +212,8 @@ cwd = "python"
 help = "Check the tour notebooks with marimo and run each one headless"
 shell = """
 marimo check --strict [0-9]*.py ${POE_ROOT}/${CATALOGUE_NOTEBOOK} || exit 1
+# DuckDB runs the plans a notebook names no engine for (#5003).
+export SVERIFY_ENGINE="${SVERIFY_ENGINE:-duckdb}"
 out=$(mktemp -d)
 for nb in [0-9]*.py ${POE_ROOT}/${CATALOGUE_NOTEBOOK}; do
   # A notebook that needs sverify-dbt runs in the `dbt` job (this environment has no dbt).

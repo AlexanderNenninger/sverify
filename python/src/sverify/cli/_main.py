@@ -946,7 +946,9 @@ def parser() -> argparse.ArgumentParser:
     )
     r.add_argument("target", help="file.py:<node>")
     r.add_argument(
-        "--engine", default=None, help="duckdb, polars or spark (default: the default engine)"
+        "--engine",
+        default=None,
+        help="duckdb, polars or spark (default: $SVERIFY_ENGINE, else the only engine installed)",
     )
     r.add_argument("--audit", action="store_true", help="compare every batch with recomputation")
     r.add_argument(

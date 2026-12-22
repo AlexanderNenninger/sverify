@@ -34,9 +34,9 @@ c.refresh()
 ```python
 from sverify.engines import run
 
-c.refresh(engine="polars")                     # or "duckdb" (the default), "spark"
+c.refresh(engine="polars")                     # or "duckdb", "spark"
 snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; UnsupportedError says why
-con = sv.connect()                             # or run a plan on tables of your own
+con = sv.connect("duckdb")                     # or run a plan on tables of your own
 con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
            [(2, "bob", 5), (3, "cy", 50)])
 con.create("customers", ibis.schema({"name": "string", "city": "string"}),
@@ -50,6 +50,13 @@ is not proved, as `refresh` and `run` refuse it.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.
+
+A call that names no engine runs on the engine the environment variable
+`SVERIFY_ENGINE` names, or else on the only engine installed that runs plans.
+With DuckDB and Polars both installed and the variable unset, such a call
+raises and names the installed engines. Set the variable once, for example
+`export SVERIFY_ENGINE=duckdb`, or name the engine in the call
+([#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is
 proved under, and `engine=` names the engine that runs it. A

@@ -509,7 +509,6 @@ class DuckDBRuntime(DuckDBStore):
 PLUGIN = ProfilePlugin(
     "duckdb",
     title="DuckDB",
-    default=True,
     profile=Profile(
         context_fact="duckdb-current-timestamp-per-statement",
         translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",

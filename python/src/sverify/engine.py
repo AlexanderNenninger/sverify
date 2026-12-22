@@ -163,8 +163,8 @@ class Connection:
       another.
 
     Args:
-        engine: `"duckdb"` or `"polars"`. Default: the installed default engine
-            (`ProfilePlugin.default`: DuckDB).
+        engine: `"duckdb"` or `"polars"`. Default: the engine
+            `SVERIFY_ENGINE` names, or else the only one installed.
 
     Attributes:
         engine: The engine that runs plans unless a call names another.
@@ -194,7 +194,7 @@ class Connection:
         # default engine's connection, a stub that runs nothing on the others.
         self._source: Any = (
             self._ibis
-            if plugin.default and self._in_ibis() is not None
+            if _engines.is_default(plugin.engine) and self._in_ibis() is not None
             else _NoBackend(self, self.engine)
         )
         # A bound table keeps its backend alive, and the backend its connection.
@@ -344,8 +344,8 @@ def connect(engine: Engine | None = None) -> Connection:
 
     Args:
         engine: `"duckdb"` or `"polars"` (see
-            `sverify.engines.ENGINES`). Default: the installed default
-            engine (`ProfilePlugin.default`: DuckDB).
+            `sverify.engines.ENGINES`). Default: the engine
+            `SVERIFY_ENGINE` names, or else the only one installed.
 
     Returns:
         A connection with no tables. Add them with

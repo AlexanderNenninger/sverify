@@ -57,12 +57,12 @@ _DEFAULT: dict[str, Runtime[Any]] = {}
 def default_runtime() -> Runtime[Any]:
     """The runtime that groups rows no engine holds: a source's change log,
     which every reader shares (ruling 403, amendment E, E-2). The default
-    engine's (`sverify._engines.default`, ruling 405 D1), one instance per
+    engine's (`sverify._engines.default`), one instance per
     process.
 
     Raises:
-        ValueError: No engine that runs plans is installed, or several are
-            and none is the default.
+        ValueError: No engine that runs plans is the default
+            (`sverify._engines.default`).
     """
     from sverify import _engines
 

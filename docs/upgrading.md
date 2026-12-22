@@ -106,6 +106,14 @@ stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
 
+If you have more than one engine that runs plans installed, DuckDB and Polars for example, a call that names no engine (`sv.connect()`, `Node.refresh()`, `sverify refresh` without `--engine`) no longer picks DuckDB. It raises, naming the installed engines. Set `SVERIFY_ENGINE` once where DuckDB used to be the default:
+
+```bash
+export SVERIFY_ENGINE=duckdb
+```
+
+Or name the engine in the call: `sv.connect("duckdb")`. With one such engine installed, nothing changes. A plugin no longer says it is the default: `ProfilePlugin` has no `default` field, so drop `default=True` from your record ([#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

@@ -795,6 +795,9 @@ jobs:
       - uses: ./.github/actions/checker
       - uses: ./.github/actions/setup-uv
       - working-directory: python
+        # DuckDB runs the plans a notebook names no engine for (#5003).
+        env:
+          SVERIFY_ENGINE: duckdb
         run: uv run --locked python -m sverify_dev.bench --notebooks --budgets --json ../bench.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

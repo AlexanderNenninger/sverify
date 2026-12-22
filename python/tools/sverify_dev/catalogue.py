@@ -84,9 +84,8 @@ from sverify_dev import route_pins
 ROOT = Path(__file__).resolve().parents[3] / "catalogue"
 
 #: The engines the catalogue runs each verified plan on: those a `Connection`
-#: runs plans on, the default one (DuckDB, whose own rows are the reference)
-#: last.
-RUNS = tuple(sorted(_engines.LOCAL, key=lambda e: profiles.plugins()[e].default))
+#: runs plans on, DuckDB, whose own rows are the reference, last.
+RUNS = tuple(sorted(_engines.LOCAL, key=lambda e: e == "duckdb"))
 #: The engines it writes each verified plan's SQL for, without running it: the
 #: dialects of engines that run no plans here and have no route pinned
 #: (`route_pins.ENGINES`).

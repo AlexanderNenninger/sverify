@@ -57,6 +57,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,14 @@ import pytest
 from hypothesis import settings
 
 from _backends import BACKENDS
+
+# Where DuckDB is installed, it runs the plans a test names no engine for, as
+# it did when its plugin was the default; a run with several engines installed
+# otherwise refuses such a call (#5003). An environment that sets the variable
+# keeps its own.
+if find_spec("sverify_duckdb") is not None and find_spec("duckdb") is not None:
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
+
 
 PROFILE = os.environ.get("SVERIFY_PROFILE") or ("ci" if os.environ.get("CI") else "dev")
 if PROFILE not in ("dev", "ci"):

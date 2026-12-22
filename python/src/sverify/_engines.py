@@ -76,36 +76,59 @@ _refresh()
 _ON_CHANGE.append(_refresh)
 
 
+#: The environment variable that names the engine plans run on where a call
+#: names none (#5003).
+ENGINE_VARIABLE = "SVERIFY_ENGINE"
+
+
 def default() -> str:
-    """The engine that runs plans where none is named: the installed one that
-    says so (`ProfilePlugin.default`), or else the only local one. It never
-    depends on the order the engines were found in (ruling 405, D1). `verify`
-    needs none; running a plan does.
+    """The engine that runs plans where a call names none: the one
+    `SVERIFY_ENGINE` names, or else the only installed engine that runs plans
+    (U-2026-12-22-default-engine, amending ruling 405 D1). It never depends on
+    the order the engines were found in. `verify` needs none; running a plan
+    does.
 
     Raises:
-        ValueError: No engine that runs plans is installed, or several are
-            and not exactly one says it is the default.
+        EngineMissingError: `SVERIFY_ENGINE` names an engine sverify installs
+            as an extra that is not installed.
+        ValueError: `SVERIFY_ENGINE` names no installed engine that runs
+            plans; or it is unset and no such engine, or several, are
+            installed.
     """
+    import os
+
     from sverify import profiles
 
     found = profiles.plugins()
     local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
-    named = [e for e in local if found[e].default]
-    if len(named) == 1:
-        return named[0]
-    if not named and len(local) == 1:
+    installed = ", ".join(local) or "none"
+    if named := os.environ.get(ENGINE_VARIABLE):
+        if named in local:
+            return named
+        raise not_installed(named) or ValueError(
+            f"{ENGINE_VARIABLE}={named!r} names no installed engine that runs plans "
+            f"(installed: {installed})"
+        )
+    if len(local) == 1:
         return local[0]
     if not local:
         raise ValueError(
             "no engine that runs plans is installed: install one, e.g. "
             "pip install 'sverify[duckdb]' or 'sverify[polars]'"
         )
-    which = ", ".join(named or local)
     raise ValueError(
-        f"no default engine among {which}: "
-        + ("each says it is the default" if named else "none says it is the default")
-        + "; name one (engine=...)"
+        f"several engines run plans here ({installed}) and the call names none: "
+        f"pass engine=..., or set {ENGINE_VARIABLE} to one of them"
     )
+
+
+def is_default(engine: str) -> bool:
+    """Whether `engine` is the one plans run on where a call names none; False
+    where no engine is (`default` raises)."""
+    try:
+        return default() == engine
+    except (ValueError, EngineMissingError):
+        return False
 
 
 def sql_dialect() -> Callable[[], Any]:

@@ -273,27 +273,32 @@ def test_engine_lists_come_from_the_plugins() -> None:
     assert not over, f"lists of engines by name: {over}; take them from sverify._engines"
 
 
-def test_the_default_engine_is_the_plugin_s(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Where no engine is named, plans run on the one whose plugin says it is
-    the default (DuckDB), or else the only local one; never on whichever was
-    found first (ruling 405, D1). Several local engines and no one default,
-    or two defaults, is an error naming them. With none installed, running a
-    plan is an error that names what to install (#1189, #1288). `verify`
-    needs none."""
-    assert _engines.default() == "duckdb"
+def test_the_default_engine_is_the_variable_s_or_the_only_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Where a call names no engine, plans run on the one `SVERIFY_ENGINE`
+    names, or else on the only local one; never on whichever was found first
+    (U-2026-12-22-default-engine, #5003). Several local engines and no
+    variable is an error naming them and the variable, as is a variable that
+    names no local engine. With none installed, running a plan is an error
+    that names what to install (#1189, #1288). `verify` needs none."""
     found = profiles.plugins()
-    local = sorted(e for e, p in found.items() if p.runtime and p.runtime.local)
-    no_default = {e: replace(p, default=False) for e, p in found.items()}
-    monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": no_default["duckdb"]})
+    duckdb = found["duckdb"]
+    two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": duckdb})
     assert _engines.default() == "duckdb"
-    if len(local) > 1:
-        monkeypatch.setattr(profiles, "plugins", lambda: no_default)
-        with pytest.raises(ValueError, match=f"no default engine among {', '.join(local)}"):
-            _engines.default()
-        two = {e: replace(p, default=e in local[:2]) for e, p in found.items()}
-        monkeypatch.setattr(profiles, "plugins", lambda: two)
-        with pytest.raises(ValueError, match="each says it is the default"):
-            _engines.default()
+    monkeypatch.setattr(profiles, "plugins", lambda: two)
+    with pytest.raises(ValueError, match=r"several engines.*\(duckdb, other\).*SVERIFY_ENGINE"):
+        _engines.default()
+    assert not _engines.is_default("duckdb")
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "other")
+    assert _engines.default() == "other"
+    assert _engines.is_default("other")
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "acme")
+    with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
+        _engines.default()
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE)
     monkeypatch.setattr(profiles, "plugins", lambda: {"substrait": found["substrait"]})
     no_engine = r"no engine that runs plans is installed.*sverify\[duckdb\]"
     with pytest.raises(ValueError, match=no_engine):
@@ -305,10 +310,11 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     local engines and no default. With none installed, it writes DuckDB's
     SQL (ruling 405, D1 and D2)."""
     found = profiles.plugins()
-    duckdb = replace(found["duckdb"], default=False)
+    duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
     monkeypatch.setattr(profiles, "plugins", lambda: two)
-    with pytest.raises(ValueError, match="no default engine among duckdb, other"):
+    with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
     none = {"duckdb": replace(duckdb, runtime=None), "substrait": found["substrait"]}
     monkeypatch.setattr(profiles, "plugins", lambda: none)

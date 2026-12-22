@@ -304,7 +304,6 @@ PINNED = (
     (
         "engine",
         "title",
-        "default",
         "profile",
         "dialect",
         "sql",
