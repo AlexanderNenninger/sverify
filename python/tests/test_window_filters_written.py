@@ -5,6 +5,7 @@ that writes a plan (#4441 W29), and a plan the checker wrote reads back (W30).""
 import json
 
 import ibis
+import ibis.expr.types as ir
 
 from sverify._checker import run_checker
 from sverify._lean_eval import inline_tables
@@ -14,7 +15,7 @@ T = ibis.table({"k": "int64", "a": "int64", "b": "int64"}, name="t")
 ROWS = [(1, 10, 2), (1, None, 1), (2, 30, 3)]
 
 
-def first_over(arg: ibis.Value, ignore_nulls: bool = False) -> dict:
+def first_over(arg: ir.NumericColumn, ignore_nulls: bool = False) -> dict:
     """A window `FIRST(arg)` ordered by `b`: Ibis's `SUM`, renamed."""
     p = json.loads(json.dumps(to_substrait(T.select(x=arg.sum().over(order_by=T.b)))))
     p["extensions"][0]["extensionFunction"]["name"] = "first"
