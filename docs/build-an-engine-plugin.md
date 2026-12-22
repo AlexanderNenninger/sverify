@@ -43,7 +43,7 @@ build-backend = "hatchling.build"
 packages = ["src/sverify_toysql"]
 ```
 
-The entry point's name, `toysql`, is the engine's name. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
+The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with a `ProfilePluginWarning`. Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
 
 ## Reading the dialect
 
