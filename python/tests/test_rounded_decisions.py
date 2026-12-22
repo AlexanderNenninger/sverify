@@ -73,6 +73,36 @@ def test_a_distinct_measure_of_a_double_sum_is_refused(measure, engine):
     assert route.refused and "sort on a double" in route.why
 
 
+FRACTIONS = [(1, 0.7), (1, 0.2), (1, 0.1), (2, 0.1), (2, 0.2), (2, 0.3), (3, 0.6)]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        SUMS.aggregate(v=SUMS.s.mode()),
+        SUMS.select("g", v=SUMS.s % 1.0),
+        SUMS.aggregate(v=(SUMS.s % 1.0).sum()),
+    ],
+    ids=["mode", "remainder", "sum of remainders"],
+)
+def test_a_value_that_jumps_in_a_double_sum_is_refused(query):
+    """`MODE` counts equal sums, and 0.1 + 0.2 + 0.3 is not 0.6 on DuckDB; a sum just below
+    1.0 has the remainder 0.9999999999999999, where the exact one has 0.0."""
+    report = sv.verify(query, requires={"t": [_.x.between(0, 1), sv.max_rows(1000)]})
+    route = routes.choose(report, "duckdb")
+    assert route.refused and "rounds, casts or compares" in route.why
+
+
+def test_a_remainder_of_exact_doubles_runs():
+    con = sv.connect()
+    con.put("t", pa.table({"g": [g for g, _x in FRACTIONS], "x": [x for _g, x in FRACTIONS]}))
+    t = con.table("t")
+    requires = {"t": [_.x.between(0, 1), sv.max_rows(1000)]}
+    query = t.aggregate(v=(t.x % 0.25).max(), a=t.x.atan2(1.0).max(), m=t.x.mode())
+    out = sv.verify(query, requires=requires).run(con, "duckdb")
+    assert out.column("v").to_pylist() == [max(x % 0.25 for _g, x in FRACTIONS)]
+
+
 def test_a_window_that_skips_nulls_reads_no_rounded_value():
     """`IGNORE NULLS` tests a sum for NULL, which every order of additions answers alike."""
     sql = (

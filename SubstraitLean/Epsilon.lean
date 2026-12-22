@@ -675,11 +675,21 @@ function, in what order it sees its partition. `rowSites`, `rowDoubles`, `Rel.ma
 `colEps` read these two definitions. Both match every field or constructor, so a new one does
 not compile until it is placed here. -/
 
-/-- The expressions a measure decides by: its filter, its sort keys and, under `DISTINCT`, its
-argument. Its function decides nothing: it computes a value from the rows it is given. -/
+/-- Does the function decide by its argument's values, beyond computing from them? `MODE` counts
+the values that are equal, and nothing is known of a black box. The others give a value near
+the reference's for arguments near its own: a sum, a statistic, an extreme or a value at a
+position in the order. -/
+def AggFn.decidesByArg : AggFn → Bool
+  | .mode | .bbox _ => true
+  | .count | .sum | .fsum | .avg | .min | .max | .collect | .iavg | .bit _ | .var _ _ | .pick _
+  | .cov _ | .corr | .concat _ | .quantile _ _ _ => false
+
+/-- The expressions a measure decides by: its filter, its sort keys and, under `DISTINCT` or
+where its function counts equal values, its argument. -/
 def Measure.decides : Measure → List Expr
-  | ⟨_fn, arg, distinct, filter, sort⟩ =>
-    filter.toList ++ sort.map (fun k => .field k.col) ++ if distinct then [arg] else []
+  | ⟨fn, arg, distinct, filter, sort⟩ =>
+    filter.toList ++ sort.map (fun k => .field k.col) ++
+      if distinct || AggFn.decidesByArg fn then [arg] else []
 
 /-- The expressions a window function decides by: the window's sort keys, and what its
 aggregate's measure decides by. A frame bounds the rows by those keys. The filter
@@ -693,6 +703,20 @@ def WinFn.decides : WinFn → List Expr
     let skipsNulls := m.filter == some (.un .not (.un .isNull m.arg))
     Measure.decides (if skipsNulls then { m with filter := none } else m) ++
       sort.map fun k => .field k.col
+
+-- `IGNORE NULLS`' filter on the function's own argument is left out, and no other filter is; a
+-- `MODE` and a `DISTINCT` decide by their argument, an ordered pick by its sort key.
+#guard
+  let m : Measure := { fn := .fsum, arg := .field 1 }
+  let notNull (e : Expr) : Option Expr := some (.un .not (.un .isNull e))
+  let win (m : Measure) := WinFn.decides (.agg m [] Frame.all)
+  win { m with filter := notNull (.field 1) } == [] &&
+    (win { m with filter := notNull (.field 2) }).length == 1 &&
+    win { m with filter := some (.bin .lt (.field 1) (.field 2)) } ==
+      [.bin .lt (.field 1) (.field 2)] &&
+    Measure.decides { m with filter := notNull (.field 1) } == (notNull (.field 1)).toList &&
+    Measure.decides { m with fn := .mode } == [.field 1] &&
+    Measure.decides { m with distinct := true } == [.field 1] && Measure.decides m == []
 
 /-- The expressions a window decides by: its partition and sort keys, and its functions'. -/
 def windowDecides (part : List Nat) (sort : List SortKey) (fns : List WinFn) : List Expr :=
@@ -936,6 +960,7 @@ function's. A filter, join condition, grouping key and measure filter are
 `rowSites`' already. -/
 
 /-- Does `e` jump in its double argument: floor, ceil and the roundings of a double,
+the remainder (`1.0 % 1.0` is `0`, and just below it is not) and `atan2` at its branch cut,
 and every function from a double to another kind (a comparison, a cast to an
 integer, a decimal or text) but `IS NULL`, which has the same outcome on every
 double of an ε-neighbourhood? Closed by default: a new function of a double to
@@ -944,14 +969,15 @@ def jumps (cols : List Kind) : Expr → Bool
   | .un .isNull _ => false
   | .un .ffloor a | .un .fceil a | .un .fround a | .un .froundEven a | .un (.froundTo _) a =>
     a.kind cols == .float
+  | .bin .fmod _ _ | .bin .fatan2 _ _ => true
   | e@(.un _ a) => a.kind cols == .float && e.kind cols != .float
   | e@(.bin _ a b) => (a.kind cols == .float || b.kind cols == .float) && e.kind cols != .float
   | _ => false
 
 /-- Does every function of `e` that jumps (`jumps`) read a double that is exact on
 `engine`, or one a precondition keeps away from the threshold (`rule_threshold`:
-`exprEps` gives it no error)? A lambda's body reads its list's elements: one that
-holds a function that jumps needs an exact list. -/
+`exprEps` gives it no error)? A remainder and an `atan2` need exact arguments. A
+lambda's body reads its list's elements: one that holds a function that jumps needs an exact list. -/
 def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
   (subExprs e).all fun x =>
@@ -960,6 +986,8 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
     | .hof _ l body => exact l || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
         | _ => false
+    -- Their arguments: an engine's own `atan2` may err by ulps without changing its branch.
+    | .bin .fmod a b | .bin .fatan2 a b => exact a && exact b
     | _ => !jumps cols x || exact x
 
 /-- Every expression that computes a value of the plan, with its input columns'
@@ -1141,6 +1169,7 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
     (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
+      ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
