@@ -97,7 +97,7 @@ def test_literal() -> None:
     assert pr.literal({"i64": "-12"}) == ("int", ("i64", -12))
     assert pr.literal({"fp64": "-Infinity"}) == ("float", -math.inf)
     assert math.isnan(pr.literal({"fp64": "NaN"})[1])
-    assert pr.literal({"precisionTime": {"precision": 9, "value": 5_000}}) == ("tod", 5)
+    assert pr.literal({"precisionTime": {"precision": 3, "value": 5}}) == ("tod", 5_000)
     assert pr.literal({"precisionTimestamp": {"precision": 6, "value": "7"}}) == ("time", 7)
     compound = {"intervalYearToMonth": {"years": 1}, "intervalDayToSecond": {"days": 1}}
     assert pr.literal({"intervalCompound": compound}) == ("interval", (12, 86_400_000_000))
@@ -112,6 +112,16 @@ def test_literal() -> None:
         pr.literal({"map": {}}, Unsupported)
     with pytest.raises(Unsupported, match="only microsecond"):
         pr.literal({"precisionTimestamp": {"precision": 3, "value": 1}}, Unsupported)
+
+
+def test_literals_lean_refuses_are_refused() -> None:
+    """A time finer than microseconds, even one that is a whole number of them,
+    and a decimal whose bytes are not base64, as `Parse.lean` refuses them
+    (#4354, T31 and T32)."""
+    with pytest.raises(Unsupported, match="finer than microseconds"):
+        pr.literal({"precisionTime": {"precision": 9, "value": 5_000}}, Unsupported)
+    with pytest.raises(Unsupported, match="malformed decimal literal"):
+        pr.literal({"decimal": {"value": "!!!!", "precision": 2, "scale": 1}}, Unsupported)
 
 
 def test_interval_micros() -> None:

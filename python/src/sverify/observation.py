@@ -31,6 +31,7 @@ component, so refinement is a partial order. Every other condition in
 from __future__ import annotations
 
 import math
+import numbers
 import struct
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -89,8 +90,13 @@ class Within:
             raise ValueError("within needs at least one of abs, rel and ulps")
         for name in ("abs", "rel", "ulps"):
             v = getattr(self, name)
-            if v is not None and (not math.isfinite(v) or v < 0):
-                raise ValueError(f"within's {name} must be a finite number ≥ 0, not {v!r}")
+            # A bool is no bound, and a count of ULPs is whole (#4354, T34).
+            kind = numbers.Integral if name == "ulps" else numbers.Real
+            if v is not None and (
+                isinstance(v, bool) or not isinstance(v, kind) or not math.isfinite(v) or v < 0
+            ):
+                what = "a whole number" if name == "ulps" else "a finite number"
+                raise ValueError(f"within's {name} must be {what} ≥ 0, not {v!r}")
 
     def refines(self, other: Within) -> bool:
         """Every pair this tolerance accepts, `other` accepts: each bound
