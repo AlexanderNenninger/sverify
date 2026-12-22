@@ -3960,46 +3960,52 @@ class ContractedTransform:
 
     def verify(
         self,
-        *args: Any,
-        counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        *inputs: Any,
+        tables: Mapping[str, Any] | None = None,
+        counterexamples: int | None = None,
+        **named: Any,
     ) -> Report:
         """Prove the contract for the input schemas, and return the report
         without raising and without reading data.
 
-        `doubled.verify(orders=schema)` is `doubled(orders)` on an unbound
-        table of that schema: the postconditions are proved, the needed
-        preconditions inferred, and the report kept in `report`. An
+        `doubled.verify(tables={"orders": schema})` is `doubled(orders)` on
+        an unbound table of that schema: the postconditions are proved, the
+        needed preconditions inferred, and the report kept in `report`. An
         unproved contract does not raise `VerificationError`, a bound table
         stands for its schema (its data is not read, so `requires` is not
         checked on it), and `on_unproved` does not apply. An editor, a test
         or a CI step reads the report (`Report.verdict`, `Report.needs`).
+        With no input, it proves the contract for the schemas the transform
+        declares (`transform(schemas=)`), as `sverify check` does.
 
         Args:
-            *args: The inputs, positionally: Ibis tables, `ibis.Schema`s, or
+            *inputs: The inputs, positionally: Ibis tables, `ibis.Schema`s, or
                 mappings from column name to type (`{"id": "int64"}`).
+            tables: The inputs by parameter name, likewise, as `sv.verify`
+                and `sv.sql` take theirs (#4942). An input may be named
+                `counterexamples` or `tables`.
             counterexamples: Inputs tried per unproved postcondition for one
                 that breaks it (`sverify.counterexample`); 0 skips the
                 search. Default: `default_counterexamples()`, as a call uses.
-                A transform with an input of that name takes it as the input,
-                and searches with the default, unless the input is given by
-                position.
-            **kwargs: The inputs by parameter name, likewise.
 
         Returns:
             The `Report` of the proof.
 
         Raises:
-            TypeError: The inputs do not match the function's parameters, or
-                one is no table or schema (a source or a node: check the
-                transform on its `schema` instead).
+            TypeError: An input is given by keyword (pass `tables=`), the
+                inputs do not match the function's parameters, one is no
+                table or schema (a source or a node: check the transform on
+                its `schema` instead), or, with no input, the transform
+                declares no schemas.
         """
-        if (
-            counterexamples is not None
-            and "counterexamples" in self.signature.parameters
-            and "counterexamples" not in self.signature.bind_partial(*args).arguments
-        ):
-            kwargs["counterexamples"], counterexamples = counterexamples, None
+        if named:
+            raise TypeError(
+                f"{self.name}.verify takes its inputs by position or as "
+                f"tables={{name: schema}}, not by keyword: {', '.join(named)}"
+            )
+        if not inputs and tables is None:
+            tables = self._declared_inputs()
+        args, kwargs = self._placed(inputs, tables or {})
         given = self.signature.bind(*args, **kwargs).arguments
         bound = self._bound(args, kwargs)
         for name, value in bound.arguments.items():
@@ -4023,12 +4029,48 @@ class ContractedTransform:
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
-                # an int here: an input of that name moved to `kwargs` above
-                counterexamples=counterexamples,  # pyrefly: ignore[bad-argument-type]
+                counterexamples=counterexamples,
             )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
             return e.report
+
+    def _declared_inputs(self) -> dict[str, Any]:
+        """The schemas `transform(schemas=)` declares (each input's, when
+        any), for `verify()` with no input."""
+        if self.schemas is None:
+            raise TypeError(
+                f"{self.name}.verify() proves the contract for the schemas the transform "
+                "declares, and it declares none: pass the inputs, or declare them with "
+                "transform(schemas=...)"
+            )
+        return dict(self.schemas)
+
+    def _placed(
+        self, inputs: Sequence[Any], tables: Mapping[str, Any]
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """`inputs` by position and `tables` by name, as a call passes them:
+        an input that only takes a position comes in its place."""
+        params = self.signature.parameters
+        unknown = [t for t in tables if t not in params]
+        if unknown:
+            raise TypeError(
+                f"{self.name} has no input {', '.join(map(repr, unknown))}; "
+                f"it reads {', '.join(params)}"
+            )
+        args, kwargs = list(inputs), {}
+        for i, (p, v) in enumerate(params.items()):
+            if p not in tables:
+                continue
+            if i < len(inputs):
+                raise TypeError(f"{self.name}.verify: {p} is given by position and in tables")
+            if v.kind is inspect.Parameter.POSITIONAL_ONLY:
+                if i != len(args):
+                    raise TypeError(f"{self.name}.verify: give {p} by position")
+                args.append(tables[p])
+            else:
+                kwargs[p] = tables[p]
+        return args, kwargs
 
     def _bound(self, args: Sequence[Any], kwargs: Mapping[str, Any]) -> inspect.BoundArguments:
         """The call's arguments by parameter, a defaulted one among them: an
@@ -4365,7 +4407,7 @@ def transform(
             `ibis.Schema` or a mapping from column name to type
             (`{"orders": {"id": "int64", "total": "int64"}}`). They let
             `sverify check file.py` prove the contract of a transform the
-            file never applies, which is `fn.verify(**schemas)`. Calls ignore them. Default: none.
+            file never applies, which is `fn.verify()`. Calls ignore them. Default: none.
 
     Returns:
         A decorator that turns the function into a `ContractedTransform`.
