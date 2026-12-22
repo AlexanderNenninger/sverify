@@ -415,7 +415,7 @@ def meaning_json(m: Meaning) -> Json:
         "open": list(m.open),
         "any_value": list(m._any_value),
         "any_value_label": m._any_value_label,
-        "portable": m._portable,
+        "portable_proved": m._portable,
     }
 
 
@@ -429,7 +429,7 @@ def meaning(d: Mapping[str, Any]) -> Meaning:
         open=tuple(d.get("open") or ()),
         _any_value=tuple(d.get("any_value") or ()),
         _any_value_label=d.get("any_value_label") or "",
-        _portable=d.get("portable"),
+        _portable=d.get("portable_proved"),
     )
 
 

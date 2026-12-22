@@ -474,8 +474,8 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
 unreached. The basis then reads `unreached: issue (assumed, checked on the
-data)`. `Meaning.with_checks` says the verdict under the profile is
-PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`,
+data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
+(`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's

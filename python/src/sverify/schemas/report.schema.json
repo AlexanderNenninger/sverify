@@ -508,7 +508,7 @@
       "type": "object"
     },
     "meaning": {
-      "description": "Report.meaning: the verdict under an engine's own profile (semantics \"polars\", \"spark\" or \"duckdb\"), absent under every other semantics and in a report written before #4949. A route reads open and portable, so a report read back routes as the live one.",
+      "description": "Report.meaning: the verdict under an engine's own profile (semantics \"polars\", \"spark\" or \"duckdb\"), absent under every other semantics and in a report written before #4949. A route reads open and portable_proved, so a report read back routes as the live one.",
       "type": "object",
       "required": ["semantics", "verdict", "bases", "open"],
       "properties": {
@@ -518,7 +518,7 @@
         "open": {"description": "The options where the profile allows more and no basis applies.", "type": "array", "items": {"type": "string"}},
         "any_value": {"description": "The open options whose every call is any value under the profile.", "type": "array", "items": {"type": "string"}},
         "any_value_label": {"description": "How the report names any_value.", "type": "string"},
-        "portable": {"description": "The portable profile's verdict where this is the report's own (semantics \"duckdb\"); null otherwise.", "type": ["boolean", "null"]}
+        "portable_proved": {"description": "Whether the portable profile proves the contract, where this is the report's own (semantics \"duckdb\"); null otherwise.", "type": ["boolean", "null"]}
       }
     },
     "black_boxes": {

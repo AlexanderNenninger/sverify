@@ -189,7 +189,7 @@ class Meaning:
     lists and structs read the option), `"nonzero divisor"` (every divisor is
     a nonzero constant, so no division is by zero) or `"unreached: issue (assumed,
     checked on the data)"` (the plan raises nowhere there on data that passes
-    the assumed checks, `with_checks`)."""
+    the assumed checks, `Verdict.PROVED_WITH_CHECKS`)."""
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
     leaves the postconditions unproved under the profile."""
