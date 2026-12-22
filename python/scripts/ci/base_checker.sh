@@ -21,13 +21,15 @@ echo "sha=$base" >> "$out"
 
 artifacts=$(gh api "repos/$REPO/actions/artifacts?name=substrait-check&per_page=100" \
   --jq '[.artifacts[] | select(.expired == false)
-         | {run: .workflow_run.id, sha: .workflow_run.head_sha, branch: .workflow_run.head_branch}]')
+         | {run: .workflow_run.id, sha: .workflow_run.head_sha, branch: .workflow_run.head_branch,
+            own: (.workflow_run.head_repository_id == .workflow_run.repository_id)}]') || artifacts='[]'
 
 # The run on the first parent itself, from any branch, else main's newest run
-# with the same Lean inputs (the artifacts come newest first).
+# with the same Lean inputs (the artifacts come newest first). A fork's own
+# `main` is no main: its binary would run here.
 run=$(jq -r --arg base "$base" '[.[] | select(.sha == $base)][0].run // empty' <<< "$artifacts")
 if [ -z "$run" ]; then
-  for sha in $(jq -r '.[] | select(.branch == "main") | .sha' <<< "$artifacts" | awk '!seen[$0]++' | head -20); do
+  for sha in $(jq -r '.[] | select(.branch == "main" and .own) | .sha' <<< "$artifacts" | awk '!seen[$0]++' | head -20); do
     git fetch -q --depth=1 origin "$sha" || continue
     files=$(git diff --name-only --no-renames "$sha" "$base") || continue
     if ! changes --cache-inputs <<< "$files" > /dev/null; then

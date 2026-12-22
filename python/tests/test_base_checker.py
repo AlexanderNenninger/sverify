@@ -21,7 +21,10 @@ SCRIPT = ROOT / "python" / "scripts" / "ci" / "base_checker.sh"
 # stub checker into -D, or fails for a run the test lists in `broken`.
 GH = """#!/usr/bin/env bash
 set -e
-if [ "$1" = api ]; then cat "$STUB/artifacts.json"; exit 0; fi
+if [ "$1" = api ]; then
+  [ -f "$STUB/api_fails" ] && exit 1
+  cat "$STUB/artifacts.json"; exit 0
+fi
 run=$3
 while [ $# -gt 0 ]; do [ "$1" = -D ] && dir=$2; shift; done
 grep -qx "$run" "$STUB/broken" 2>/dev/null && exit 1
@@ -88,8 +91,8 @@ def run_script(world, artifacts, broken=()):
     return done, out.read_text()
 
 
-def artifact(run, sha, branch="main"):
-    return {"run": run, "sha": sha, "branch": branch}
+def artifact(run, sha, branch="main", own=True):
+    return {"run": run, "sha": sha, "branch": branch, "own": own}
 
 
 def test_the_first_parents_own_artifact_is_used(world):
@@ -148,3 +151,17 @@ def test_a_checkout_that_is_not_a_merge_skips_the_comparison(world):
     assert done.returncode == 0, done.stderr
     assert out == ""
     assert "No first parent" in done.stdout
+
+
+def test_a_forks_main_is_no_baseline(world):
+    # A pull request from a fork's own `main` uploads a binary this job would run.
+    done, out = run_script(world, [artifact(6, world["shas"]["docs1"], own=False)])
+    assert done.returncode == 0, done.stderr
+    assert "found" not in out and not (world["work"] / "base-bin").exists()
+
+
+def test_a_failing_api_call_skips_the_comparison(world):
+    (world["stub"] / "api_fails").write_text("")
+    done, out = run_script(world, [])
+    assert done.returncode == 0, done.stderr
+    assert out.strip() == f"sha={world['shas']['docs2']}"
