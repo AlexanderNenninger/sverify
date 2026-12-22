@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from sverify._proposal import Proposal
     from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
+from sverify._decimals import exact_decimals
 from sverify.conditions import (
     DATA_CHECK,
     ROWS_SHOWN,
@@ -83,7 +84,6 @@ from sverify.conditions import (
     Threshold,
     Unique,
     _count,
-    exact_decimals,
     label,
     resolve,
 )

@@ -16,8 +16,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
-from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import ibis
@@ -26,11 +24,12 @@ import sqlglot as sg
 
 from sverify import profiles
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
+from sverify._decimals import exact_decimals
 from sverify._pipe import Pipeable
 from sverify._state import arrow_of
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
-from sverify.conditions import TableCondition, Unique, exact_decimals, resolve
+from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
@@ -436,11 +435,6 @@ def filter_rows(table: pa.Table, where: str) -> pa.Table:
     return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
 
 
-def _fits_duckdbs_default(v: Decimal) -> bool:
-    """Whether a DECIMAL(18, 3) holds `v`."""
-    return (Fraction(v) * 1000).denominator == 1 and abs(v) < 10**15
-
-
 def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     """A row condition as a standalone SQL expression over the columns, or
     None if it has none (`unique`, `references`)."""
@@ -449,9 +443,7 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    # A number that DuckDB's default DECIMAL(18, 3) holds keeps its text, which
-    # sinks have stored.
-    expr = exact_decimals(resolve(cond, t), _fits_duckdbs_default)
+    expr = exact_decimals(resolve(cond, t), stored=True)
     sql = ibis.to_sql(t.select(c=expr), dialect=SQL_DIALECT)
     select = sg.parse_one(sql, read=SQL_DIALECT)
     expr = select.expressions[0].this  # type: ignore[attr-defined]

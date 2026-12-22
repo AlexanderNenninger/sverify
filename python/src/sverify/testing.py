@@ -53,8 +53,9 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engines, counterexample, observation
+from sverify._decimals import exact_decimals
 from sverify._unsupported import EngineMissingError
-from sverify.conditions import References, TableCondition, exact_decimals, label, resolve
+from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
     Connection,

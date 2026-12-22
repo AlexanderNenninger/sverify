@@ -186,6 +186,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     `rows` of the rows on which it is not TRUE (FALSE or NULL), as an int64
     array, in `conds`' order. Runs on `con` (a `sverify.connect()` connection),
     as the checks do."""
+    from sverify._decimals import exact_decimals
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
     from sverify.engine import put_table
@@ -209,7 +210,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
                 query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
                 hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
             else:
-                pred: Any = resolve_cond(c, table)
+                pred: Any = exact_decimals(resolve_cond(c, table))
                 bad = table.filter(~pred.fill_null(False)).select(idx)
                 hit = bad.to_pyarrow().column(0).combine_chunks()
             out.append((label(c), hit.cast(pa.int64())))

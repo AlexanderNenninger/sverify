@@ -1,23 +1,45 @@
 """A `Decimal` of a condition keeps its value where Ibis writes or runs it
 (#5146, IB-25): Ibis writes a bare one as a `DECIMAL(18, 3)` on DuckDB."""
 
+import json
 from decimal import Decimal as D
+from typing import Any
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
 
-from sverify.conditions import exact_decimals
-from sverify.errors import UnsupportedError
+import sverify as sv
+from sverify import odcs
+from sverify._context import Stated
+from sverify._decimals import exact_decimals
+from sverify._quarantine import row_failures
+from sverify.errors import PreconditionError, UnsupportedError
+from sverify.io import StaticSource
 from sverify.io._common import condition_sql
+from sverify.openlineage import contract_facet
 from sverify.report import violating_rows, violations
 
 PRICE = pa.decimal128(12, 4)
 
 
-def _table(values, type_=PRICE):
+def _memtable(values, type_=PRICE):
     return ibis.memtable(pa.table({"h": pa.array(values, type_)}))
+
+
+def _own_backend(values, type_=PRICE):
+    """A table of the user's own Ibis DuckDB connection."""
+    con = duckdb.connect()
+    con.register("rows", pa.table({"h": pa.array(values, type_)}))
+    con.execute("CREATE TABLE t AS SELECT * FROM rows")
+    return ibis.duckdb.from_connection(con).table("t")
+
+
+@pytest.fixture(params=[_memtable, _own_backend], ids=["memtable", "own-backend"])
+def table(request):
+    return request.param
 
 
 @pytest.mark.parametrize(
@@ -32,10 +54,12 @@ def _table(values, type_=PRICE):
         ([D("1.1233"), D("2.0006"), D("2.0007")], _.h.between(D("1.1234"), D("2.00065")), 2),
         ([D("1.1234"), None], _.h >= D("1.1234"), 1),
         ([D("1.1234"), D("1.1231")], _.h + D("0.0001") >= D("1.1235"), 1),
+        ([D("-1.1234"), D("-1.1238")], _.h >= D("-1.1234"), 1),
+        ([D("1.1234"), D("1.1235")], _.h >= D("1.1234000001"), 1),  # ten decimals
     ],
 )
-def test_a_check_on_an_ibis_table_reads_the_bound_as_written(values, cond, broken):
-    assert violations(_table(values), cond) == broken
+def test_a_check_on_an_ibis_table_reads_the_bound_as_written(table, values, cond, broken):
+    assert violations(table(values), cond) == broken
 
 
 @pytest.mark.parametrize(
@@ -50,18 +74,57 @@ def test_a_check_on_an_ibis_table_reads_the_bound_as_written(values, cond, broke
         ),
     ],
 )
-def test_a_bound_on_a_column_of_another_type(type_, values, bound):
-    assert violations(_table(values, type_), _.h >= bound) == 1
+def test_a_bound_on_a_column_of_another_type(table, type_, values, bound):
+    assert violations(table(values, type_), _.h >= bound) == 1
 
 
 def test_the_rows_shown_are_the_rows_counted():
-    rows = violating_rows(_table([D("1.1234"), D("1.1231")]), _.h >= D("1.1234"))
+    rows = violating_rows(_memtable([D("1.1234"), D("1.1231")]), _.h >= D("1.1234"))
     assert rows is not None and rows.to_pylist() == [{"h": D("1.1231")}]
+
+
+def test_quarantine_sets_aside_the_rows_that_break_the_bound():
+    """Also on a `sv.connect()` table: the split runs through Ibis."""
+    rows = pa.table({"h": pa.array([D("1.1234"), D("1.1231"), D("1")], PRICE)})
+    [(name, broken)] = row_failures(sv.connect("duckdb"), rows, [_.h >= D("1.1234")])
+    assert broken.to_pylist() == [1, 2] and "1.1234" in name
+
+
+def test_two_conditions_on_a_parameter_keep_two_labels():
+    p: Any = ibis.param(ibis.dtype("decimal(12, 4)"))
+    names = [Stated(p >= D(v), {p.op(): "param1"}).__name__ for v in ("1.1234", "1.1231")]
+    assert names == [
+        "param1 >= CAST(1.1234 AS DECIMAL(5, 4))",
+        "param1 >= CAST(1.1231 AS DECIMAL(5, 4))",
+    ]
+
+
+def test_a_transform_refuses_a_row_below_the_bound(table):
+    @sv.transform(requires={"t": [_.h >= D("1.1234")]})
+    def keep(t):
+        return t.select("h")
+
+    keep(table([D("1.1234")]))
+    with pytest.raises(PreconditionError, match="1 row"):
+        keep(table([D("1.1231")]))
+
+
+def test_the_exports_state_the_bound_that_was_proved():
+    @sv.transform(requires={"t": [_.h <= D("1.1234")]}, ensures=[_.h <= D("1.1234")])
+    def keep(t):
+        return t.select("h")
+
+    rows = pa.table({"h": pa.array([D("1.1234")], PRICE)})
+    node = StaticSource(rows, name="t").pipe(keep)
+    exact = "h <= CAST(1.1234 AS DECIMAL(5, 4))"
+    assert exact in json.dumps(odcs.export(node))
+    facet = contract_facet(node, plan=False)
+    assert facet is not None and exact in [e.get("sql") for e in facet["ensures"]]
 
 
 def test_a_number_ibis_takes_at_no_exact_type_is_refused():
     with pytest.raises(UnsupportedError, match="rounded") as e:
-        violations(_table([D("1.1234")]), _.h + D("0.00001") >= 1)
+        violations(_memtable([D("1.1234")]), _.h + D("0.00001") >= 1)
     assert e.value.hint and "ibis.literal" in e.value.hint
     assert str(e.value).endswith(e.value.hint)
 
