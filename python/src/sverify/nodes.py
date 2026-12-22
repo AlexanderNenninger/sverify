@@ -2025,6 +2025,7 @@ def _route(
         if not unverified:
             raise
         # A proved plan on a version outside the range (D70), as `Report.run`.
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ")
         chosen = routes.unverified(report, engine, str(err))
         warnings.warn(
             f"refreshing {name} on {e} unverified: {chosen.why}",

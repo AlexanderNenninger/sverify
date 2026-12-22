@@ -17,6 +17,7 @@ from sverify.observation import PLAN_BOUND
 
 T = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
 SUMS = T.group_by("g").aggregate(s=_.x.sum(), n=_.count())
+NAMED = SUMS.mutate(name=SUMS.g.cast("string"))
 REQUIRES = {"t": [_.x.between(-1e17, 1e17), sv.max_rows(1000)]}
 ROWS = [(1, 1e16), (1, 1.0), (1, -1e16), (2, 1e16), (2, -1e16), (2, 0.5), (3, 1.0)]
 
@@ -24,9 +25,16 @@ MEASURES = {
     "first": lambda s, key: s.g.first(order_by=[s[key], s.g]),
     "last": lambda s, key: s.g.last(order_by=[s[key], s.g]),
     "collect": lambda s, key: s.g.collect(order_by=[s[key], s.g]),
+    "group_concat": lambda s, key: s.name.group_concat(",", order_by=[s[key], s.g]),
     "count distinct": lambda s, key: s[key].nunique(),
 }
-EXACT = {"first": 3, "last": 2, "collect": [3, 1, 2], "count distinct": 2}
+EXACT = {
+    "first": 3,
+    "last": 2,
+    "collect": [3, 1, 2],
+    "group_concat": "3,1,2",
+    "count distinct": 2,
+}
 
 
 def connection():
@@ -36,22 +44,33 @@ def connection():
     return con
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 @pytest.mark.parametrize("name", MEASURES)
 def test_a_measure_that_decides_on_a_double_sum_is_refused(name, engine):
-    pytest.importorskip(engine)
-    report = sv.verify(SUMS.aggregate(v=MEASURES[name](SUMS, "s")), requires=REQUIRES)
-    with pytest.raises(RouteError, match="sort on a double"):
-        report.run(connection(), engine)
+    pytest.importorskip(f"sverify_{engine}")
+    report = sv.verify(NAMED.aggregate(v=MEASURES[name](NAMED, "s")), requires=REQUIRES)
+    route = routes.choose(report, engine)
+    assert route.refused and "sort on a double" in route.why
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 @pytest.mark.parametrize("name", MEASURES)
 def test_a_measure_that_decides_on_a_count_runs_beside_a_double_sum(name, engine):
     pytest.importorskip(engine)
-    query = SUMS.aggregate(v=MEASURES[name](SUMS, "n"), total=SUMS.s.max())
+    query = NAMED.aggregate(v=MEASURES[name](NAMED, "n"), total=NAMED.s.max())
     out = sv.verify(query, requires=REQUIRES).run(connection(), engine)
     assert out.column("v").to_pylist() == [EXACT[name]]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("measure", ["SUM(DISTINCT s)", "AVG(DISTINCT s)", "COUNT(DISTINCT s)"])
+def test_a_distinct_measure_of_a_double_sum_is_refused(measure, engine):
+    """Two sums that are one value count twice where the engine rounds them apart."""
+    pytest.importorskip(f"sverify_{engine}")
+    sql = f"SELECT {measure} AS v FROM (SELECT g, SUM(x) AS s FROM t GROUP BY g)"
+    report = sv.verify(sql, tables={"t": T}, requires=REQUIRES)
+    route = routes.choose(report, engine)
+    assert route.refused and "sort on a double" in route.why
 
 
 DECISIONS = {
@@ -60,7 +79,20 @@ DECISIONS = {
     "limit": lambda s: s.order_by(["s", "g"]).limit(1).select("g"),
     "group by": lambda s: s.group_by("s").aggregate(k=_.count()).select("k"),
     "first": lambda s: s.aggregate(v=s.g.first(order_by=[s.s, s.g])),
+    "count distinct": lambda s: s.aggregate(v=s.s.nunique()),
+    "distinct": lambda s: s.select("s").distinct().aggregate(k=_.count()),
+    "case": lambda s: s.select("g", k=ibis.cases((s.s > 0.75, 1), else_=0)),
+    "partition": lambda s: s.select("g", k=s.g.max().over(group_by=s.s)),
+    "filter on a computed sum": lambda s: s.filter(s.s * 2 > 1.5).select("g"),
 }
+
+
+def join_on_the_sum(s):
+    other = s.select(h="g", z="s").view()
+    return s.join(other, s.s == other.z).select("g", "h")
+
+
+DECISIONS["join"] = join_on_the_sum
 
 
 @pytest.mark.parametrize("lenses", [PLAN_BOUND, sv.equivalent()], ids=["sink", "equivalent"])
@@ -91,3 +123,12 @@ def test_an_unverified_rerun_refuses_a_decision_on_a_double_sum(name):
     assert report.verdict == sv.Verdict.UNPROVED
     with pytest.raises(RouteError, match="rerun must give the same result"):
         report.run(connection(), "duckdb", unverified=True, reproducible=PLAN_BOUND)
+
+
+def test_a_native_rerun_keeps_a_having_its_margin_check_covers():
+    """The run checks that no group's sum is within its bound of the threshold, so
+    every run keeps the same groups."""
+    report = sv.verify(SUMS.filter(_.s < 100).select("g"), requires=REQUIRES, semantics="duckdb")
+    assert report._margin_checks
+    out = report.run(connection(), "duckdb", reproducible=PLAN_BOUND)
+    assert sorted(out.column("g").to_pylist()) == [1, 2, 3]

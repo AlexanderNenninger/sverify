@@ -668,6 +668,31 @@ def marginCovered (es : List EngineProfile) (engine : String) (cat : Catalog) (e
   | some s => ordersProved on && (!s.win || windowSumsBounded on) && exactP (exprEps es engine env cs s.thr)
   | none => false
 
+/-! ### What a measure and a window function decide by (ruling 521, amendment A)
+
+A measure decides which rows it reads, which of them count as one and in what order; a window
+function, in what order it sees its partition. `rowSites`, `rowDoubles`, `Rel.markDeps` and
+`colEps` read these two definitions. Both match every field or constructor, so a new one does
+not compile until it is placed here. -/
+
+/-- The expressions a measure decides by: its filter, its sort keys and, under `DISTINCT`, its
+argument. Its function decides nothing: it computes a value from the rows it is given. -/
+def Measure.decides : Measure → List Expr
+  | ⟨_fn, arg, distinct, filter, sort⟩ =>
+    filter.toList ++ sort.map (fun k => .field k.col) ++ if distinct then [arg] else []
+
+/-- The expressions a window function decides by: the window's sort keys, and what its
+aggregate's measure decides by. A frame bounds the rows by those keys. -/
+def WinFn.decides : WinFn → List Expr
+  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
+  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
+  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort.map fun k => .field k.col
+  | .agg m sort _ => Measure.decides m ++ sort.map fun k => .field k.col
+
+/-- The expressions a window decides by: its partition and sort keys, and its functions'. -/
+def windowDecides (part : List Nat) (sort : List SortKey) (fns : List WinFn) : List Expr :=
+  part.map (fun i => .field i) ++ sort.map (fun k => .field k.col) ++ fns.flatMap WinFn.decides
+
 /-- Each column's error on `engine`, and whether it is proved, for plans of
 projections, filters, sorts and one aggregate over reads. A threshold filter
 the margin check covers keeps the reference's rows (`marginCovered`). -/
@@ -713,6 +738,10 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
       let held := r.polarsHeldOver cat
       let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
       keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
+        -- An order or a `DISTINCT` by values that are not the reference's: other rows count,
+        -- or come first, and no bound holds of the result.
+        guard <| (Measure.decides { m with filter := none }).all fun e =>
+          exactP (exprEps es engine env cs e held)
         let (ea, pa) ← exprEps es engine env cs m.arg held
         let pf := m.filter.all fun c => exactP (exprEps es engine env cs c held)
         match m.fn with
@@ -797,17 +826,11 @@ def Rel.markDeps (cat : Catalog) : Rel → List Bool
   | .aggregate r gs ms =>
     let d := Rel.markDeps cat r
     gs.map (Expr.markDep d) ++
-      ms.map fun m => Expr.markDep d m.arg || m.filter.any (Expr.markDep d) ||
-        m.sort.any fun k => d.getD k.col true
+      ms.map fun m => (m.arg :: Measure.decides m).any (Expr.markDep d)
   | .window r _ _ fns => let d := Rel.markDeps cat r; d ++ fns.map fun _ => d.any id
   | .cross a b | .join a b _ _ => Rel.markDeps cat a ++ Rel.markDeps cat b
   | .semi a _ _ _ => Rel.markDeps cat a
   | .unionAll a b => List.zipWith (· || ·) (Rel.markDeps cat a) (Rel.markDeps cat b)
-
-/-- The expressions that decide which rows a measure reads, in what order, and which of
-them are one: its filter, its sort keys and, under `DISTINCT`, its argument. -/
-def Measure.decides (m : Measure) : List Expr :=
-  m.filter.toList ++ m.sort.map (.field ·.col) ++ if m.distinct then [m.arg] else []
 
 /-- Every row decision of the plan on `engine`: whether `rowsExact`'s check
 passes there, whether it reads a value a mark taints, and what it is.
@@ -831,12 +854,12 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   -- A window's partition and sort keys decide which rows its functions see and in what
   -- order (#2573, ruling 283 E2): a rank over an inexact double depends on the order of
   -- near-equal values.
-  | .window r part sort _ => rowSites es engine cat A F T r ++
-      [((colEps es engine cat A F T r).any fun cs =>
-        part.all (fun i => exactP (cs.getD i none)) && sort.all fun k => exactP (cs.getD k.col none),
-        part.any (fun i => (Rel.markDeps cat r).getD i true) ||
-          sort.any (fun k => (Rel.markDeps cat r).getD k.col true),
-        "a window's partition or sort key")]
+  | .window r part sort fns =>
+      let decided := windowDecides part sort fns
+      rowSites es engine cat A F T r ++ [((colEps es engine cat A F T r).any fun cs =>
+        decided.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e),
+        decided.any (Expr.markDep (Rel.markDeps cat r)),
+        "a window's partition or sort key, or its aggregate's filter, sort key or DISTINCT")]
   | .cross a b | .unionAll a b => rowSites es engine cat A F T a ++ rowSites es engine cat A F T b
   | .join a b _ on | .semi a b _ on =>
     rowSites es engine cat A F T a ++ rowSites es engine cat A F T b ++
@@ -1104,8 +1127,9 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .orderBy r keys => keys.any (fun k => (kinds r)[k.col]? == some .float) ||
       rowDoubles schemas cat r
   | .distinct r => (kinds r).any (· == .float) || rowDoubles schemas cat r
-  | .window r part sort _ => part.any (fun i => (kinds r)[i]? == some .float) ||
-      sort.any (fun k => (kinds r)[k.col]? == some .float) || rowDoubles schemas cat r
+  | .window r part sort fns =>
+      (windowDecides part sort fns).any (onDouble r) ||
+        rowDoubles schemas cat r
   | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
   | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
   | .join a b _ on | .semi a b _ on =>

@@ -745,7 +745,14 @@ class Report:
     (`run(reproducible=sv.equivalent())`, a refresh, a sink's
     `reproducible=`) refuses such a plan and names each place; one whose
     observation reads the members of a class (exact doubles and zeros) also
-    refuses each class pick (D48)."""
+    refuses each class pick (D48).
+
+    The flag speaks of the portable semantics, where a sum, a mean or a
+    statistic of doubles is one value. An engine rounds it by its own order of
+    additions, which this flag leaves out: two runs may differ in the double,
+    and in a rank, a kept row or a group decided from it. A rerun that must
+    reproduce the result refuses such a plan unless its observation allows the
+    difference in the double."""
     _exact: bool = field(default=True, repr=False)
     """Every result the portable semantics allows is one up to row order, members of
     a class included (`check_deterministic_sound`): `deterministic` with no
@@ -2299,6 +2306,7 @@ class Report:
                 if not unverified:
                     raise
                 # A proved plan on a version outside the range (D70).
+                routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
                 chosen = routes.unverified(self, target, str(err))
                 warnings.warn(
                     f"running on {chosen.engine} unverified: {chosen.why}",
