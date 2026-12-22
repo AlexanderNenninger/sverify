@@ -650,7 +650,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
-      return (j, R, ← R.check, ← R.runPlanJson) : Except String _) with
+      return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan) =>
     let P := Epsilon.Parsed.of R
