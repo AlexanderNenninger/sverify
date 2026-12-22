@@ -100,6 +100,24 @@ def test_transfer_check(con) -> None:
     assert routes.choose(duck, "polars", "transfer").taken == "transfer"
 
 
+def test_a_list_proved_for_polars_does_not_carry_over_to_spark(con) -> None:
+    """Polars keeps a NULL in a list and Spark skips it (`agg_nulls`), so a
+    `collect` verified with `semantics="polars"` is refused on Spark (#5114):
+    Spark's table had no row for it, which passed as agreement."""
+    t = con.table("t")
+    report = sv.verify(
+        t.group_by("k").aggregate(v=t.i.collect()),
+        requires={"t": [_.k.notnull()]},
+        ensures=[_.k.notnull()],
+        semantics="polars",
+    )
+    assert report.verdict == sv.Verdict.PROVED
+    spark = routes.choose(report, "spark", "transfer")
+    assert spark.refused, spark
+    [nulls] = [f for f in spark.failures if f["option"] == "agg_nulls"]
+    assert (nulls["group"], nulls["from"], nulls["to"]) == ("agg.list", ["KEEP"], ["SKIP"])
+
+
 def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     """A plan lifted with `semantics="duckdb"` divides doubles by IEEE's `/`,
     which reads the options of `/` (#4441 W4): Polars may divide by a literal
