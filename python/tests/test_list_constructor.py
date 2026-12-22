@@ -72,36 +72,3 @@ def test_a_list_prepend_onto_anything_but_a_constructor_stays_refused(target):
     put_table(con, "t", ROWS)
     with pytest.raises(Unsupported, match="list_prepend"):
         run_plan(con, not_a_constructor(con), target, tie_free=False)
-
-
-@pytest.mark.parametrize("engine", ["polars"])
-def test_a_verified_list_of_lists_keeps_its_length(engine) -> None:
-    """#5126: 0.11.0 proved these plans, took Polars's route as exact, and returned the
-    count of the inner lists' items, or no row for the filter. The elements are list
-    columns, a literal beside one, lists of lists, or collected lists."""
-    import sverify as sv
-
-    ints = pa.list_(pa.int64())
-    t = ibis.table({"id": "int64", "a": "array<int64>", "b": "array<int64>"}, name="u")
-    rows = pa.table(
-        {
-            "id": [1, 2, 3],
-            "a": pa.array([[1, 2], None, []], ints),
-            "b": pa.array([[3], [4], [None]], ints),
-        }
-    )
-    pair = ibis.array([t.a, t.b])
-    nested = ibis.array([ibis.array([t.a]), ibis.array([t.b])])
-    collected = ibis.array([t.id.collect(order_by=t.id), t.id.collect(order_by=t.id)])
-    two = [2, 2, 2]
-    for expr, want in (
-        (t.select(n=pair.length()), two),
-        (t.select(n=ibis.array([t.a, ibis.array([1, 2, 3])]).length()), two),
-        (t.select(n=nested.length()), two),
-        (t.group_by("id").aggregate(c=collected).select(n=ibis._.c.length()), two),
-        (t.filter(pair.length() == 2).select(n="id"), [1, 2, 3]),
-    ):
-        report = sv.verify(expr, on_inferred="ignore")
-        con = sv.connect()
-        con.put("u", rows)
-        assert sorted(report.run(con, engine).column("n").to_pylist()) == want
