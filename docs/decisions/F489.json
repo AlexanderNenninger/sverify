@@ -1,0 +1,20 @@
+{
+  "id": "F489",
+  "date": "2026-12-20",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#4756: below 38 state digits (p of 27 or fewer) a decimal SUM's overflow is decided by the store's state on a refresh that maintains the view, and the view takes no whole-input check for it; a first build, a replan and a recompute keep the whole-input check, and a 38-digit state keeps it on every refresh.",
+  "issues": [
+    4745,
+    4755,
+    4756,
+    4759
+  ],
+  "prs": [
+    4760,
+    4909
+  ],
+  "source": "fable-ruling-489-decimal-sum-decided-by-state.md",
+  "note": "Asked by the store lane. The contribution's product is computed as before, at the state's type, then cast to DECIMAL(38, s), and each group's sum over the stored state and the batch is a SUM at 38 digits; the store tests that sum against the state's type where a batch makes a state (merge, regroup) and raises its own check with the precondition as the report words it. Amendment A: the stored state's wider type was an accident of an uncast SUM, and the Polars defect it caused was fixed first (#4755, PR #4760). Amendments B and C: the cast in `finish` to Ibis's type stays as it is and is its own issue (#4759). Amendment D: the product is not cast to 38 digits first, since Spark would round it and the writer refuse views maintained today; `init` is not read to the driver, since the state stays on the engine, and a build is covered by the whole-input check it already runs. Notes: no test data reaches the held text at a build (10^10 rows below 38 digits; at 38 digits the check's own SUM overflows and the engine's error ends the build, as before). Related to rulings 483, 485 and 487, which have no entries yet."
+}
