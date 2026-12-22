@@ -682,7 +682,9 @@ def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
     code, out = run(capsys, "check", str(tmp_path), str(other), "--format", "json")
     docs = [json.loads(line) for line in out.splitlines()]
     assert calls[0][:3] == [sys.executable, "-m", "sverify_dbt.cli"]
-    assert [d["status"] for d in docs] == ["error", "proved"] and code == 8
+    # sverify-dbt's own usage error (argparse exits 2) stays a usage error, not an 8.
+    assert [d["status"] for d in docs] == ["usage", "proved"] and code == 2
+    assert docs[0]["error"]["code"] == "usage"
     assert "exited 2 without a JSON document" in docs[0]["error"]["message"]
 
 
