@@ -443,8 +443,7 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
-    select = exact_text(sg.parse_one(sql, read=SQL_DIALECT))
+    select = exact_text(t.select(c=resolve(cond, t)))
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)

@@ -92,6 +92,25 @@ def test_a_small_number_with_many_digits_keeps_them_all():
     assert violations(_memtable([small, small - D("1E-26")], type_), _.h >= small) == 1
 
 
+WIDE = D("-3932721618445104956891906963.97218134")
+
+
+def test_a_negative_number_of_36_digits_keeps_them_all(table):
+    """SQLGlot negates it to write it, in Python's 28 digits by default."""
+    below = D("-3932721618445104956891906963.97218135")
+    rows, type_ = [WIDE, below], pa.decimal128(38, 10)
+    assert violations(table(rows, type_), _.h >= WIDE) == 1
+    typed = ibis.literal(WIDE, type="decimal(38, 10)")
+    assert violations(table(rows, type_), _.h >= typed) == 1
+
+
+def test_a_negative_number_of_36_digits_is_written_whole():
+    schema = ibis.schema({"h": "decimal(38, 10)"})
+    assert condition_sql(_.h >= WIDE, schema) == f"h >= CAST({WIDE} AS DECIMAL(36, 8))"
+    p: Any = ibis.param(ibis.dtype("decimal(38, 10)"))
+    assert str(WIDE) in Stated(p >= WIDE, {p.op(): "param1"}).__name__
+
+
 def test_the_rows_shown_are_the_rows_counted():
     rows = violating_rows(_memtable([D("1.1234"), D("1.1231")]), _.h >= D("1.1234"))
     assert rows is not None and rows.to_pylist() == [{"h": D("1.1231")}]

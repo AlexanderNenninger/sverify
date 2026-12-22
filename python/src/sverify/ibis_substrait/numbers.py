@@ -9,18 +9,25 @@ wrote. A plan sverify writes needs neither: the producer reads the value.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from typing import Any
 
+import ibis
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
+import ibis.expr.types as ir
+import sqlglot as sg
 import sqlglot.expressions as sge
 from ibis.common.exceptions import IbisError
 
-from sverify._decimals import MAX_DIGITS
+from sverify._decimals import EXACT, MAX_DIGITS
 from sverify._unsupported import UnsupportedError
 from sverify.ibis_substrait._base import exact
+from sverify.profiles import SQL_DIALECT
+
+#: The digits of Python's default decimal context.
+_WRITTEN = 28
 
 
 def _type(value: Decimal) -> dt.Decimal | None:
@@ -63,15 +70,17 @@ def _widened(x: Any, places: int) -> Any:
 
 def _typed(node: Any, new: dict[str, Any] | None) -> Any:
     if isinstance(node, ops.Literal) and isinstance(node.value, Decimal):
-        if node.dtype.precision is not None or not node.value.is_finite():
+        if not node.dtype.is_decimal() or not node.value.is_finite():
             return node
-        if (t := _type(node.value)) is None:
+        t = _type(node.value) if node.dtype.precision is None else node.dtype
+        if t is None:
             raise _refused(
                 f"{node.value} has more than {MAX_DIGITS} digits", "write a number that has fewer"
             )
         value = Decimal(f"{node.value:f}")
-        if "E" in str(value):
-            # Ibis would write `1.5E-7`, which DuckDB reads as a double.
+        if "E" in str(value) or len(value.as_tuple().digits) > _WRITTEN:
+            # As text: Ibis would write `1.5E-7`, which DuckDB reads as a double,
+            # and SQLGlot negates a negative number in Python's 28 digits.
             return ops.Cast(ops.Literal(f"{value:f}", dtype=dt.string), to=t)
         return ops.Literal(value, dtype=t)
     if new is None:
@@ -100,10 +109,13 @@ def exact_decimals(expr: Any) -> Any:
     return expr.op().replace(_typed).to_expr()
 
 
-def exact_text(tree: sge.Expr) -> sge.Expr:
-    """DuckDB's SQL of a condition, as Ibis wrote it, with each number at a
+def exact_text(table: ir.Table) -> sge.Expr:
+    """The DuckDB SQL Ibis writes for `table`, parsed, with each number at a
     type that holds it. One that DuckDB's default DECIMAL(18, 3) holds keeps its
     text, which sinks have stored."""
+    # SQLGlot negates a negative number, in Python's 28 digits by default.
+    with localcontext(EXACT):
+        tree = sg.parse_one(ibis.to_sql(table, dialect=SQL_DIALECT), read=SQL_DIALECT)
     for cast in list(tree.find_all(sge.Cast)):
         number, to = cast.this, cast.to
         negative = isinstance(number, sge.Neg)

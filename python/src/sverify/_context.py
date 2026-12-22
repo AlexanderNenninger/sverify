@@ -170,9 +170,8 @@ class Stated:
         self._expr = expr
         self._columns = dict(columns)
         ctx = ibis.table({c: p.dtype for p, c in self._columns.items()}, name=CONTEXT)
-        sql = ibis.to_sql(ctx.select(c=self(ctx)), dialect="duckdb")
         # The label tells two conditions apart: a rounded number would not.
-        tree = exact_text(sg.parse_one(sql, read="duckdb")).expressions[0].this
+        tree = exact_text(ctx.select(c=self(ctx))).expressions[0].this
         tree = tree.transform(
             lambda n: sg.exp.column(n.name) if isinstance(n, sg.exp.Column) else n
         )
