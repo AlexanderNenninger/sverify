@@ -692,7 +692,11 @@ Python only words its problems (`sverify.routes.reproducibility`):
 * an option the engine states nothing for is met by no lens either, the sinks' default included
   (`"rerun_unknown"`, ruling 291): an engine's entry must say what two runs give at every option
   a plan may read. An engine without a profile here states nothing, so its reruns are refused
-  the same way, as one problem with `"profile": false`.
+  the same way, as one problem with `"profile": false`;
+* where a row decision of the plan reads a double (`Epsilon.rowsExact` fails: a filter, key,
+  sort or rounding near its threshold) and the engine's doubles vary between runs, a rerun may
+  keep, order or number other rows, which no lens absorbs (`"threshold"`). An output column's
+  `ε` does not show it: a rank by a double sum has no double column.
 
 The evidence is `proved` only where every option has a statement, each is proved, and the
 bound that meets the lenses is. -/
@@ -730,14 +734,20 @@ doubles and exact zeros. -/
 def Seen.readsMembers (s : Seen) : Bool := s.floats == .exact && s.q.zeros == .exact
 
 /-- The rerun check's problems, as data, and whether its answer is proved. `det` is the
-report's `class_determined`, `exact` its `deterministic`; `rows` pairs each dependency with
-what the engine's reruns give there, with its evidence, where something says. -/
-def rerunCheck (det exact : Bool) (required : Seen) (eps : List (String × EpsCol))
+report's `class_determined`, `exact` its `deterministic`, `rowsExact` whether every row
+decision reads the reference's value on the engine (`Epsilon.rowsExact`); `rows` pairs each
+dependency with what the engine's reruns give there, with its evidence, where something says. -/
+def rerunCheck (det exact rowsExact : Bool) (required : Seen) (eps : List (String × EpsCol))
     (rows : List (Dep × Option (RerunStmt × Evidence))) : List Json × Bool := Id.run do
   let mut problems : List Json :=
     if !det then [Json.mkObj [("code", toJson "not_determined")]]
     else if !exact && required.readsMembers then [Json.mkObj [("code", toJson "class_picks")]]
     else []
+  let varies := rows.any fun (_, s?) => match s? with
+    | some (.upTo v, _) => v.floats != .exact
+    | _ => false
+  if !rowsExact && varies then
+    problems := problems ++ [Json.mkObj [("code", toJson "threshold")]]
   let mut proved := true
   let runs := eps.map fun (c, e) => (c, rerunBound e)
   for (d, s?) in rows do
@@ -764,11 +774,12 @@ def rerunCheck (det exact : Bool) (required : Seen) (eps : List (String × EpsCo
 /-- `rerunCheck` as the request's `"rerun"` per engine. An engine without a profile here
 states no reruns, so a rerun on it is refused under every lens (`"rerun_unknown"`,
 `"profile": false`, ruling 291); its translation's tests stand for a single run only. -/
-def rerunJson (E : Option EngineProfile) (ds : List Dep) (det exact : Bool) (required : Seen)
-    (eps : List (String × EpsCol)) : Json :=
+def rerunJson (E : Option EngineProfile) (ds : List Dep) (det exact rowsExact : Bool)
+    (required : Seen) (eps : List (String × EpsCol)) : Json :=
   let (problems, proved) := match E with
-    | some E => rerunCheck det exact required eps (ds.map fun d => (d, E.rerunAt? d.group d.option))
-    | none => ((rerunCheck det exact required eps []).1 ++
+    | some E => rerunCheck det exact rowsExact required eps
+        (ds.map fun d => (d, E.rerunAt? d.group d.option))
+    | none => ((rerunCheck det exact rowsExact required eps []).1 ++
         [Json.mkObj [("code", toJson "rerun_unknown"), ("profile", toJson false)]], false)
   Json.mkObj [("problems", Json.arr problems.toArray),
     ("evidence", toJson (if proved then "proved" else "tested"))]
@@ -791,7 +802,7 @@ private def equivalent : Seen := { q := { rows := .multiset } }
 private def planVaries : Option (RerunStmt × Evidence) := sumRow (some { floats := .within "plan" })
 /-- The check of a sum whose order varies between runs, under `s`. -/
 private def sums (s : Seen) : List String × Bool :=
-  codes (rerunCheck true true s eps [(sumDep, planVaries)])
+  codes (rerunCheck true true true s eps [(sumDep, planVaries)])
 
 -- Two runs are within twice the absolute bound (ε = 0.001), the relative one as it is
 -- (#2631): a tolerance with ε ≤ τ < 2ε is not met, τ = 2ε is; the relative bound meets
@@ -815,47 +826,55 @@ private def sums (s : Seen) : List String × Bool :=
 #guard sums Seen.planBound == ([], true)
 -- A column without a bound: the plan's own bound is met on a test, a tolerance or exact
 -- doubles are not (`test_a_sink_states_what_a_rerun_must_reproduce`).
-#guard codes (rerunCheck true true Seen.planBound [("m", { unbounded := true })]
+#guard codes (rerunCheck true true true Seen.planBound [("m", { unbounded := true })]
   [(sumDep, planVaries)]) == ([], false)
-#guard codes (rerunCheck true true equivalent [("m", { unbounded := true })]
+#guard codes (rerunCheck true true true equivalent [("m", { unbounded := true })]
   [(sumDep, planVaries)]) == (["unbounded"], false)
 -- A variation fixed on rows (`test_a_fixed_variation`, on rows alone): a rerun that must give
 -- the rows in sequence is refused.
-#guard codes (rerunCheck true true { q := { rows := .sequence } } eps
+#guard codes (rerunCheck true true true { q := { rows := .sequence } } eps
   [(sumDep, sumRow (some { rows := .multiset }))]) == (["rerun_missed"], true)
-#guard codes (rerunCheck true true equivalent eps
+#guard codes (rerunCheck true true true equivalent eps
   [(sumDep, sumRow (some { rows := .multiset }))]) ==
   ([], true)
 -- Ties permuted sits between sequence and multiset (`test_ties_permuted_sits_between…`).
-#guard codes (rerunCheck true true equivalent eps
+#guard codes (rerunCheck true true true equivalent eps
   [(sumDep, sumRow (some { rows := .tiesPermuted }))]) ==
   ([], true)
-#guard codes (rerunCheck true true { q := { rows := .sequence } } eps
+#guard codes (rerunCheck true true true { q := { rows := .sequence } } eps
   [(sumDep, sumRow (some { rows := .tiesPermuted }))]) == (["rerun_missed"], true)
 -- An option without a statement is met by no lens, the sinks' default included (ruling 291).
-#guard codes (rerunCheck true true equivalent eps [(sumDep, none)]) == (["rerun_unknown"], false)
-#guard codes (rerunCheck true true Seen.planBound eps [(sumDep, sumRow none)]) ==
+#guard codes (rerunCheck true true true equivalent eps [(sumDep, none)]) ==
+  (["rerun_unknown"], false)
+#guard codes (rerunCheck true true true Seen.planBound eps [(sumDep, sumRow none)]) ==
   (["rerun_unknown"], false)
 -- An exact variation carries its own evidence (`test_an_exact_variation_with_its_evidence`).
-#guard codes (rerunCheck true true equivalent eps [(sumDep, sumRow (some {}))]) ==
+#guard codes (rerunCheck true true true equivalent eps [(sumDep, sumRow (some {}))]) ==
   ([], true)
-#guard codes (rerunCheck true true equivalent eps
+#guard codes (rerunCheck true true true equivalent eps
   [(sumDep, sumRow (some {}) (.tested [] none))]) == ([], false)
-#guard codes (rerunCheck true true equivalent eps [(sumDep, sumRow (some {}) .none)]) ==
+#guard codes (rerunCheck true true true equivalent eps [(sumDep, sumRow (some {}) .none)]) ==
   ([], false)
+-- Rows ranked by a double sum: no output column has a bound, and two runs may rank otherwise,
+-- under every lens; doubles that are one on every run decide the same rows.
+#guard codes (rerunCheck true true false equivalent [] [(sumDep, planVaries)]) ==
+  (["threshold"], true)
+#guard codes (rerunCheck true true false Seen.planBound [] [(sumDep, planVaries)]) ==
+  (["threshold"], true)
+#guard codes (rerunCheck true true false equivalent [] [(sumDep, sumRow (some {}))]) == ([], true)
 -- A result not determined up to row order fails every requirement; a class pick fails lenses
 -- that read the members only.
-#guard codes (rerunCheck false false (within { abs := some ⟨1, 0⟩ }) eps []) ==
+#guard codes (rerunCheck false false true (within { abs := some ⟨1, 0⟩ }) eps []) ==
   (["not_determined"], true)
-#guard codes (rerunCheck true false equivalent eps []) == (["class_picks"], true)
+#guard codes (rerunCheck true false true equivalent eps []) == (["class_picks"], true)
 -- A rerun that may give another kind of value is met by no lens, the sinks' default included
 -- (ruling 291).
-#guard codes (rerunCheck true true Seen.planBound eps
+#guard codes (rerunCheck true true true Seen.planBound eps
   [(sumDep, some (RerunStmt.«open», .tested ["f"]))]) ==
   (["rerun_open"], false)
-#guard codes (rerunCheck true true (within { abs := some ⟨1, 9⟩ }) eps
+#guard codes (rerunCheck true true true (within { abs := some ⟨1, 9⟩ }) eps
   [(sumDep, some (RerunStmt.«open», .proved "t" []))]) == (["rerun_open"], false)
-#guard codes (rerunCheck true false Seen.planBound eps []) == ([], true)
+#guard codes (rerunCheck true false true Seen.planBound eps []) == ([], true)
 -- An engine's entry answers for every option a plan may read: one it states nothing for is
 -- refused (ruling 291), and so is an engine without a profile here, which states nothing:
 -- one problem, `"profile": false`, under every lens.
@@ -864,11 +883,11 @@ private def rerunCodes (j : Json) : List String × String :=
   (((j.getObjValAs? (Array Json) "problems").toOption.getD #[]).toList.map fun p =>
     (p.getObjValAs? String "code").toOption.getD "",
    (j.getObjValAs? String "evidence").toOption.getD "")
-#guard rerunCodes (rerunJson (some polarsRows) [unstated] true true Seen.planBound eps) ==
+#guard rerunCodes (rerunJson (some polarsRows) [unstated] true true true Seen.planBound eps) ==
   (["rerun_unknown"], "tested")
-#guard rerunCodes (rerunJson none [unstated] true true Seen.planBound eps) ==
+#guard rerunCodes (rerunJson none [unstated] true true true Seen.planBound eps) ==
   (["rerun_unknown"], "tested")
-#guard rerunCodes (rerunJson none [] true true (within { abs := some ⟨1, 0⟩ }) eps) ==
+#guard rerunCodes (rerunJson none [] true true true (within { abs := some ⟨1, 0⟩ }) eps) ==
   (["rerun_unknown"], "tested")
 end rerunExamples
 
@@ -928,7 +947,8 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     Seen.planBound
   let rerunEps := epsCols (epsilonBounds none eps)
   let rerunOf (E : Option EngineProfile) :=
-    rerunJson E ds rep.classDetermined rep.deterministic rerunLenses rerunEps
+    rerunJson E ds rep.classDetermined rep.deterministic (E.any fun E => exact E.name)
+      rerunLenses rerunEps
   -- The dependencies the absorbers show the plan cannot reach (#4930, ruling 511), with
   -- their basis; the plan as written, as `Engine.nativeLost` reads it.
   let ab := plan.root.absorbers P.R.cat P.R.kenv.cols P.R.kenv.facts (P.R.kenv.windows P.R.cat)

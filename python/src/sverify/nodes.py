@@ -2007,7 +2007,7 @@ def _route(
     e = routes.engine_name(engine)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
     if (unverified or warns) and not routes.verified(report):
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ")
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
         warnings.warn(
@@ -2024,6 +2024,7 @@ def _route(
         if not unverified:
             raise
         # A proved plan on a version outside the range (D70), as `Report.run`.
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
         chosen = routes.unverified(report, engine, str(err))
         warnings.warn(
             f"refreshing {name} on {e} unverified: {chosen.why}",
@@ -2110,7 +2111,13 @@ def _stage_route(
         e = routes.engine_name(engine)
         for where, ask in asks:
             with _on_sink(where):
-                got = routes.refuse_unreproducible(chain[0].report, e, ask, f"{stage}{where}: ")
+                got = routes.refuse_unreproducible(
+                    chain[0].report,
+                    e,
+                    ask,
+                    f"{stage}{where}: ",
+                    checks_margins=routes.verified(chain[0].report),
+                )
             tested = got == "tested" or tested
         own = replace(
             _route(chain[0], stage, engine, route, None, unverified),
@@ -2321,6 +2328,8 @@ def _varies(p: Mapping[str, Any]) -> str:
         return "its result is not determined up to row order"
     if code == "class_picks":
         return "the zero or NaN its plan picks varies with the engine's order"
+    if code == "threshold":
+        return "it decides rows, their order or a rounding on a double the engine rounds"
     where = routes._where(p.get("group"), p.get("option", ""))
     if code == "rerun_missed":
         return f"two runs agree on {where} only up to {observation.from_json(p['observed'])}"

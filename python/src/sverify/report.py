@@ -769,7 +769,16 @@ class Report:
     (`run(reproducible=sv.equivalent())`, a refresh, a sink's
     `reproducible=`) refuses such a plan and names each place; one whose
     observation reads the members of a class (exact doubles and zeros) also
-    refuses each class pick (D48)."""
+    refuses each class pick (D48).
+
+    The flag speaks of the portable semantics, also for a report under an
+    engine's own (`semantics="duckdb"`), whose `meaning.open` lists what that
+    engine leaves open. There a sum, a mean or a statistic of doubles is one
+    value. An engine rounds it by its own order of
+    additions, which this flag leaves out: two runs may differ in the double,
+    and in a rank, a kept row or a group decided from it. A rerun that must
+    reproduce the result refuses such a plan unless its observation allows the
+    difference in the double."""
     _exact: bool = field(default=True, repr=False)
     """Every result the portable semantics allows is one up to row order, members of
     a class included (`check_deterministic_sound`): `deterministic` with no
@@ -2297,7 +2306,9 @@ class Report:
             raise missing
         chosen = None
         if unverified and not routes.verified(self):
-            routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
+            routes.refuse_unreproducible(
+                self, routes.engine_name(target), reproducible, checks_margins=False
+            )
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
             kind = chosen.taken
@@ -2319,6 +2330,9 @@ class Report:
                 if not unverified:
                     raise
                 # A proved plan on a version outside the range (D70).
+                routes.refuse_unreproducible(
+                    self, routes.engine_name(target), reproducible, checks_margins=False
+                )
                 chosen = routes.unverified(self, target, str(err))
                 warnings.warn(
                     f"running on {chosen.engine} unverified: {chosen.why}",
@@ -2797,6 +2811,12 @@ class Report:
         if self._profile in (None, "reference") or self.meaning is None:
             return ()
         return self.meaning.open
+
+    @property
+    def _engine_deterministic(self) -> bool:
+        """`deterministic`, where the verdict's own profile leaves nothing open
+        (`_own_open`): what a run, a route and a refusal read."""
+        return self.deterministic and not self._own_open
 
     def _unmet_ensures(self) -> list[Postcondition]:
         """The postconditions that are neither proved nor checked on the data."""

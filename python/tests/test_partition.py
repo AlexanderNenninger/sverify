@@ -594,6 +594,10 @@ def test_a_tolerance_refuses_a_having_on_a_split_double():
     loose = sv.equivalent(floats=sv.within(abs=100.0))
     with pytest.raises(ValueError, match=r"a filter above the aggregate \(HAVING\)"):
         run_sharded(plan, shards, reproducible=loose)
+    # The plan's own bound covers the values, not the rows: only `Sharded` can say so.
+    with pytest.raises(ValueError, match="tolerance=True and read"):
+        run_sharded(plan, shards, reproducible=PLAN)
+    assert not run_sharded(plan, shards, reproducible=PLAN, tolerance=True).rows_exact
 
 
 def test_no_bound_where_it_does_not_carry_over():

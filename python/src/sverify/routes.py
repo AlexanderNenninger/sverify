@@ -1301,6 +1301,12 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             + ("; ".join(map(str, picks)) or "a place the report does not name")
             + f", which the portable semantics leaves open: {CLASS_PICKS}"
         )
+    if code == "threshold":
+        return (
+            f"the plan decides rows, their order or a rounding on a double that {engine} "
+            "computes within a bound, so a rerun may keep, order or number other rows; "
+            "decide on exact columns, such as a sum of decimals or integers"
+        )
     if code == "rerun_unknown" and p.get("profile") is False:
         return (
             f"sverify has no profile of {engine}, so nothing states what two runs on it give; "
@@ -1415,15 +1421,29 @@ def not_verified(report: Report) -> str:
 
 
 def refuse_unreproducible(
-    report: Report, engine: str, needed: Lenses | None, where: str = ""
+    report: Report,
+    engine: str,
+    needed: Lenses | None,
+    where: str = "",
+    *,
+    checks_margins: bool,
 ) -> Evidence | None:
     """Raise `RouteError` where a rerun of the plan on `engine` need not
     reproduce what `needed` asks: an unverified run keeps the ask (#4502
     Z16), and a stored node meets a refresh's beside its sink's (ruling
-    499). Else the rerun evidence, None where nothing is asked."""
+    499). A run without a proof makes no margin check (`checks_margins`
+    False), so a plan that has one is refused too. Else the rerun evidence,
+    None where nothing is asked."""
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
+    if not checks_margins and any(
+        engine in (c.get("engines") or {}) for c in report._margin_checks
+    ):
+        problems.append(
+            "a filter compares a double sum or mean with a threshold, and an unverified run "
+            "does not check that every group is away from it, so a rerun may keep other groups"
+        )
     if problems:
         hint = "" if report.deterministic else f"; {ties_fix(report)}"
         why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
@@ -1433,7 +1453,7 @@ def refuse_unreproducible(
                 None,
                 report.semantics,
                 why,
-                report.deterministic,
+                report._engine_deterministic,
                 cls="refused",
                 reproducible=needed,
             )
@@ -1448,7 +1468,7 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     e = engine_name(engine)
     if reason is None:
         reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
-    return Route(e, "unverified", report.semantics, reason, report.deterministic)
+    return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
 def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
@@ -1539,7 +1559,7 @@ def choose(
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
     # where that profile leaves no option open (ruling 375 S5).
-    det = report.deterministic and not report._own_open
+    det = report._engine_deterministic
 
     def refuse(reason: str, failures: Sequence[dict] = ()) -> Route:
         return Route(
