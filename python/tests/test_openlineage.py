@@ -1128,3 +1128,22 @@ def test_an_api_key_goes_over_http_to_this_machine_only(monkeypatch, url, refuse
         Lineage(url)
     monkeypatch.setenv("SVERIFY_ALLOW_CLEARTEXT", "1")
     assert Lineage(url, api_key="sv-test-key").target == url
+
+
+def test_a_success_that_is_not_true_is_no_pass(tmp_path):
+    """Only a JSON `true` is a passed assertion: `"false"`, a string, is not
+    (#4354, T21). Events in JSON Lines split at newlines only, so a U+2028
+    inside a string stays in its event (T29)."""
+    asserts = [{"assertion": "a\u2028b", "success": "false"}, {"assertion": "c", "success": True}]
+    facets = {"dataQualityAssertions": {"assertions": asserts}}
+    event = {
+        "eventType": "COMPLETE",
+        "producer": "https://example/tool",
+        "job": {"namespace": "jobs", "name": "paid"},
+        "outputs": [{"namespace": "s3://b", "name": "paid", "facets": facets}],
+    }
+    path = tmp_path / "events.jsonl"
+    text = "\n".join(json.dumps(event, ensure_ascii=False) for _ in range(2))
+    path.write_text(text, encoding="utf-8")
+    got = {a.assertion: a.success for a in ol.read(path).dataset("s3://b", "paid").assertions}
+    assert got == {"a\u2028b": False, "c": True}

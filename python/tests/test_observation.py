@@ -595,3 +595,10 @@ def test_a_plan_lens_without_a_bound_is_the_level_of_one_with() -> None:
     bare = Lenses(floats="plan")
     bounded = Lenses(floats="plan", bound=sv.within(abs=1e-9))
     assert bare.refines(bounded) and bounded.refines(bare)
+
+
+@pytest.mark.parametrize("given", [{"abs": True}, {"rel": False}, {"ulps": 1.5}, {"ulps": True}])
+def test_within_refuses_a_bool_or_a_fractional_ulp_count(given):
+    """A bound is a number, never a bool, and a count of ULPs is whole (#4354, T34)."""
+    with pytest.raises(ValueError, match="within's"):
+        Within(**given)

@@ -374,11 +374,9 @@ def literal(lit: Any, err: Err = ValueError) -> tuple[str, Any]:
             return "date", integer(v, err)
         case "precisionTime":
             p, value = natural(v, "precision", err), integer(_req(v, "value", err), err)
-            if p <= 6:
-                return "tod", value * 10 ** (6 - p)
-            if value % 10 ** (p - 6):
+            if p > 6:  # as `Parse.lean` refuses it, whatever the value (#4354, T32)
                 raise err("times finer than microseconds are not supported")
-            return "tod", value // 10 ** (p - 6)
+            return "tod", value * 10 ** (6 - p)
         case "time":
             return "tod", integer(v, err)
         case "list":
@@ -397,7 +395,9 @@ def _req(j: dict, k: str, err: Err) -> Any:
 
 def _decimal(s: str, err: Err) -> int:
     try:
-        raw = base64.b64decode(s, validate=False)
+        # Strict, as `Base64.decode` in Lean: a character outside the alphabet
+        # is an error, not skipped (#4354, T31).
+        raw = base64.b64decode(s, validate=True)
     except ValueError as e:
         raise err("malformed decimal literal") from e
     return int.from_bytes(raw, "little", signed=True) if raw else 0

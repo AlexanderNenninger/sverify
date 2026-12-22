@@ -124,3 +124,18 @@ def test_rows_codes_prints_doubles_as_codes_and_rows_prints_them_as_before(
     assert [(math.copysign(1, g), g) if not math.isnan(g) else "nan" for g in got] == [
         (math.copysign(1, x), x) if not math.isnan(x) else "nan" for x in DOUBLES
     ]
+
+
+def test_rows_are_read_from_the_last_rows_header():
+    """A plan's text before the rows, or a cell, can hold `rows (`: the rows are
+    the N lines after the last line `rows (N):` (#4354, T30)."""
+    out = "\n".join(
+        [
+            'plan: read "rows (9):" ...',
+            "rows (2):",
+            '  ("rows (", 1)',
+            '  ("b", 2)',
+            "",
+        ]
+    )
+    assert parse_rows(out) == [("rows (", 1), ("b", 2)]
