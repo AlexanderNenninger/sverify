@@ -275,6 +275,15 @@ def optionApplies (o : String) (c : Ctor) : Bool :=
   | "time_interval_months" => false
   | _ => true
 
+/-- The behaviours a constructor itself asks option `o` for: what a plan states on the call
+and the parser resolves into the constructor. IEEE division (`BinFn.fdivIeee`, D39) is
+`divide` with `on_division_by_zero` = `IEEE`; no other constructor carries an option its
+group reads. A table is read at a call with them (`CallExtra`, `ctorReads`). -/
+def Functions.Ctor.asks (c : Ctor) (o : String) : List Behaviour :=
+  match c with
+  | .bin .fdivIeee => if o == "on_division_by_zero" then ["IEEE"] else []
+  | _ => []
+
 -- The value-blind functions read no NaN (ruling 331): `IS NULL` of a NaN is in
 -- none of the three NaN scopes, and `=` of a NaN is in each.
 #guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>

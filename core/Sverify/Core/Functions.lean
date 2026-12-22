@@ -91,6 +91,8 @@ def Ctor.key : Ctor → Ctor
   | .bin f => .bin <| match f with
     | .substr _ _ => .substr none true
     | .trim false _ => .trim false true
+    -- IEEE division is `divide` with an option (`Ctor.asks`), so it stands under `/`'s row.
+    | .fdivIeee => .fdiv
     | f => f
   | .agg f => .agg <| match f with
     -- The parser gives only `and`, `or` and `xor`; the writer writes the

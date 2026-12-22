@@ -205,13 +205,13 @@ def relInterpreted : List (String × String) :=
 
 /-- Does `t` allow a call of `c` on `args` a behaviour the reference does
 not, at an option whose scope the call is in (D34)? Then the call may give
-another value than the reference's. At an aggregate, `q` are its measure's `SUM`
-digits (`optionScope`). -/
+another value than the reference's. Both are read at the behaviour the call itself asks for
+(`Ctor.asks`). At an aggregate, `q` are its measure's `SUM` digits (`optionScope`). -/
 def CallExtra (t : ProfileTable) (c : Functions.Ctor) (args : List Value)
     (q : Option Nat := some minSumDigits) : Prop :=
   ∃ r, Functions.rowOf c = some r ∧ ∃ os, Functions.groups.lookup r.group = some os ∧
-    ∃ o ∈ os, o ∉ aggInterpreted ∧ (∃ b ∈ t.allows r.group o [],
-      b ∉ Profile.reference.table.allows r.group o []) ∧ optionScope o c args q = true
+    ∃ o ∈ os, o ∉ aggInterpreted ∧ (∃ b ∈ t.allows r.group o (c.asks o),
+      b ∉ Profile.reference.table.allows r.group o (c.asks o)) ∧ optionScope o c args q = true
 
 /-- Does `t` allow an aggregate of `vs` a behaviour the reference does not,
 at an option `AggFn.AllowedP` does not interpret (`overflow`, `avg_int_result`,

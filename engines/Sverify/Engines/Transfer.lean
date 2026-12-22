@@ -7,8 +7,8 @@ import Sverify.Analysis.Taint
 
 `Rel.AllowedP t` reads `t` only at the options the plan meets
 (`Rel.reads`), each with the preferences it reads it for: its calls' groups'
-options and its aggregates' (with none: the parser has resolved the plan's
-own), and an `ORDER BY`'s `null_order` (with the key's placement) and
+options and its aggregates' (with the one its constructor states, `Ctor.asks`,
+and otherwise none: the parser has resolved the plan's own), and an `ORDER BY`'s `null_order` (with the key's placement) and
 `clustered` (where a key is). So a result one profile allows
 for a plan, another allows too when, at each of those options, its choices
 are within the first's (`Rel.AllowedP_transfer`). Whatever is proved of every
@@ -31,10 +31,11 @@ open Functions (Ctor rowOf groups)
 abbrev Read := String × String × List Behaviour
 
 /-- The options of a call's group that apply to it (`optionApplies`), with
-the group: a `SUM` does not read `avg_int_result`. -/
+the group and what the call itself asks for (`Ctor.asks`): a `SUM` does not read
+`avg_int_result`, and IEEE division reads `on_division_by_zero` as `IEEE`. -/
 def ctorReads (c : Ctor) : List Read :=
   match rowOf c with
-  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map (r.group, ·, [])
+  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map fun o => (r.group, o, c.asks o)
   | none => []
 
 -- A `SUM` of integers reads its group's `overflow` and
@@ -44,6 +45,14 @@ def ctorReads (c : Ctor) : List Read :=
 -- `first` and `last` read `agg_nulls` (D78); `mode`, in `agg.pick`, does not.
 #guard [AggFn.pick false, .pick true].all fun f => (ctorReads (.agg f)).any (·.2.1 == "agg_nulls")
 #guard !(ctorReads (.agg .mode)).any (·.2.1 == "agg_nulls")
+
+-- IEEE division reads `/`'s options, `on_division_by_zero` as the plan states it (ruling 517).
+#guard (ctorReads (.bin .fdivIeee)).map (fun p => (p.1, p.2.1)) ==
+  (ctorReads (.bin .fdiv)).map fun p => (p.1, p.2.1)
+#guard (ctorReads (.bin .fdivIeee)).contains ("fp.div", "on_division_by_zero", ["IEEE"])
+-- No operation of doubles is without options.
+#guard [BinFn.fadd, .fsub, .fmul, .fdiv, .fdivIeee, .fmod, .fpow, .fatan2].all fun f =>
+  !(ctorReads (.bin f)).isEmpty
 
 def Expr.reads (e : Expr) : List Read := e.ctors.flatMap ctorReads
 

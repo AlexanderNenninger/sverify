@@ -62,7 +62,7 @@ theorem CallExtra.false_of_noDouble {c : Ctor} {args : List Value} {q : Option N
   rintro ⟨row, hrow, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
   by_cases hf : o ∈ floatOnlyOptions
   · rw [optionScope_floatOnly hf hi ha hr] at hs; exact Bool.false_ne_true hs
-  · have hp : (row.group, o, ([] : List Behaviour)) ∈ ctorReads c := by
+  · have hp : (row.group, o, c.asks o) ∈ ctorReads c := by
       simp only [ctorReads, hrow, hos, Option.getD_some, List.mem_map, List.mem_filter]
       exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
     exact hn ((hl _ hp).mem hi (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))

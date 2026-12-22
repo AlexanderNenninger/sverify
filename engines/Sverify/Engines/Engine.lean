@@ -33,7 +33,8 @@ def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
   match Functions.rowOf c with
   | some r => match Functions.groups.lookup r.group with
     | some os => os.contains o && !aggInterpreted.contains o &&
-        (t.allows r.group o []).any fun b => !(Profile.reference.table.allows r.group o []).contains b
+        (t.allows r.group o (c.asks o)).any fun b =>
+          !(Profile.reference.table.allows r.group o (c.asks o)).contains b
     | none => false
   | none => false
 
