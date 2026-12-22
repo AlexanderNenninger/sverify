@@ -21,7 +21,8 @@
     "The docs are silent on the common type: a docs gap (see duckdb-decimal-compare-scale for two decimals)."
   ],
   "reference": [
-    "The reference compares and adds the exact values. A comparison of an integer with a decimal is written through `Dialect.decimal_compare`, which treats an integer as scale 0 and compares as integers, so no cast runs. The lift writes no cast for a decimal operation (`i32 + d18_3`, `d18_3 + d38_10` plan with 0 casts), so the SQL of `+` and `-` leaves the common-type cast to DuckDB, which raises on a wide operand. The model checks the result only, which misses a cancelling sum: see `duckdb-decimal-addsub-operand-cast`. No test compares the two at the digit limits yet."
+    "The reference compares and adds the exact values. A comparison of an integer with a decimal is written through `Dialect.decimal_compare`, which treats an integer as scale 0 and compares as integers, so no cast runs. The lift writes no cast for a decimal operation (`i32 + d18_3`, `d18_3 + d38_10` plan with 0 casts), so the SQL of `+` and `-` leaves the common-type cast to DuckDB, which raises on a wide operand. The model checks the result only, which misses a cancelling sum: see `duckdb-decimal-addsub-operand-cast`.",
+    "The SQL lift lists such a comparison where the common type needs more than 38 digits, a constant counted at its own digits (`decimal_compare_cast` in `Report.dialect_differences`), and refuses it under `semantics=\"duckdb\"`."
   ],
   "status": "open",
   "evidence": "probe",
@@ -70,6 +71,7 @@
     }
   ],
   "issues": [
-    1484
+    1484,
+    4351
   ]
 }

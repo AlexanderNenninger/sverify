@@ -324,11 +324,42 @@ def _has_struct(t: Any) -> bool:
     return False
 
 
-def _operands(lf: _Lift, es: list[E], what: str) -> list[Json]:
-    """Arguments of a comparison: decimals and integers as they are (the
+def _whole_digits(e: E) -> int:
+    """The integer digits of a decimal or an integer: a constant's own, else
+    its type's."""
+    if e.constant:
+        whole = 0 if e.value is None else abs(int(e.value))
+        return len(str(whole)) if whole else 0
+    p, s = _digits(e.type)
+    return p - s
+
+
+def _cast_may_raise(lf: _Lift, es: list[E], node: sge.Expression) -> None:
+    """A comparison of decimals, or of a decimal and integers, whose common
+    type needs more than 38 digits. DuckDB casts both sides to a
+    `DECIMAL(38, s)` and raises on a value that does not fit
+    (`duckdb-coerce-int-decimal`); the plan compares the exact values. Listed
+    under the portable semantics, refused under DuckDB's (D54, #4351)."""
+    es = [e for e in es if not e.type.is_null()]
+    scale = max(_digits(e.type)[1] for e in es)
+    if lf.surface.native is not DUCKDB or max(map(_whole_digits, es)) + scale <= 38:
+        return
+    if lf.profile is DUCKDB:
+        raise SqlUnsupported(
+            f"{_shown(node)}: DuckDB compares at DECIMAL(38, {scale}) and raises on a value that "
+            'does not fit, which semantics="duckdb" does not model',
+            hint=f"cast both sides to one decimal type, such as DECIMAL(38, {scale})",
+            construct=_category(node),
+        )
+    lf.differences.append(difference("decimal_compare_cast", _category(node), _shown(node)))
+
+
+def _operands(lf: _Lift, es: list[E], what: str, node: sge.Expression) -> list[Json]:
+    """Arguments of the comparison `node`: decimals and integers as they are (the
     model compares them at a common scale), anything else at one type."""
     ts = [e.type for e in es if not e.type.is_null()]
     if any(t.is_decimal() for t in ts) and all(t.is_decimal() or t.is_integer() for t in ts):
+        _cast_may_raise(lf, es, node)
         t = lf.common(es, what)
         return [(e if not e.type.is_null() else lf.to(e, t)).json for e in es]
     es = _temporal_literals(es, lf.surface.issue)
@@ -380,7 +411,7 @@ def _compare(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> 
         )
     if name not in ("equal", "not_equal") and (a.type.is_array() or b.type.is_array()):
         _list_order(lf, node, [node.this, node.expression])
-    args = _operands(lf, [a, b], name)
+    args = _operands(lf, [a, b], name, node)
     return E(fn(name, args, dt.boolean), dt.boolean)
 
 
@@ -449,7 +480,7 @@ def _between(lf: _Lift, node: sge.Between, sub: Sub, scope: list[Column]) -> E:
         lf.shared = saved
     if any(e.type.is_array() for e in es):
         _list_order(lf, node, [node.this, node.args["low"], node.args["high"]])
-    x, lo, hi = _operands(lf, es, "BETWEEN")
+    x, lo, hi = _operands(lf, es, "BETWEEN", node)
     # The operand is named by both bounds and every row evaluates it (the lower
     # bound's comparison is the first of the `AND`): it is bound to a column
     # once, so a `BETWEEN` of a `BETWEEN` stays linear in its depth (#2338).
@@ -513,7 +544,9 @@ def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
     conds = []
     for i in ifs:
         if base is not None:
-            conds.append(fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE"), dt.boolean))
+            conds.append(
+                fn("equal", _operands(lf, [sub(base), sub(i.this)], "CASE", node), dt.boolean)
+            )
         else:
             c = sub(i.this)
             if not (c.type.is_boolean() or c.type.is_null()):
@@ -728,7 +761,7 @@ def _nullif(lf: _Lift, node: sge.Nullif, sub: Sub, scope: list[Column]) -> E:
     # (`default_functions.cpp`): it compares in the common type and returns `a`
     # itself, at `a`'s type, never cast to the common one and back
     # (`duckdb-nullif-type`).
-    same = fn("equal", _operands(lf, [a, b], "equal"), dt.boolean)
+    same = fn("equal", _operands(lf, [a, b], "equal", node), dt.boolean)
     return E(if_then([(same, literal(None, a.type))], a.json), a.type)
 
 
@@ -749,7 +782,7 @@ def _isnan(lf: _Lift, node: sge.IsNan, sub: Sub, scope: list[Column]) -> E:
 
 def _distinct_from(negate: bool) -> Callable[..., E]:
     def rule(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
-        args = _operands(lf, [sub(node.this), sub(node.expression)], "IS DISTINCT FROM")
+        args = _operands(lf, [sub(node.this), sub(node.expression)], "IS DISTINCT FROM", node)
         same = fn("is_not_distinct_from", args, dt.boolean)
         return E(fn("not", [same], dt.boolean) if negate else same, dt.boolean)
 

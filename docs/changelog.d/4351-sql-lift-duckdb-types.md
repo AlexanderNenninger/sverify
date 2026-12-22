@@ -5,6 +5,7 @@
 - A constant `DOUBLE` cast to a `DECIMAL` is computed in the plan where DuckDB's own cast rounds it.
 - `UNPIVOT` over a source with a column list (`t AS s(b, a)`) renames the source's columns, not the output's, and its labels take a CTE's or subquery's declared names.
 - Refused, where the lift read another value than the engine: a `DATE` column compared with a `TIMESTAMPTZ` constant, a `generate_series` bound cast to `TIMESTAMP(0)`, and on Spark a `USING` or `NATURAL` key the two sides spell in different cases.
+- A comparison of decimals, or of a decimal and an integer, whose common type needs more than 38 digits is in `Report.dialect_differences` as `decimal_compare_cast`: DuckDB casts both sides and raises on a value that does not fit, and the plan compares the exact values. `semantics="duckdb"` refuses it.
 - `AS export_state` is an ordinary alias, and a constant too large for its `DECIMAL` no longer ends the lift in a Python error.
 
 Part of [#4351](https://github.com/AlexanderNenninger/sverify/issues/4351).
