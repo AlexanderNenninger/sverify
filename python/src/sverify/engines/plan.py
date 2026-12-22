@@ -76,7 +76,7 @@ def to_sql(
     dialect: Any,
     *,
     deterministic: bool = False,
-    finite: bool = True,
+    finite: bool | Literal["aggregates"] = True,
     rows: Literal["sequence", "multiset"] | None = None,
 ) -> str:
     """SQL for a plan in sverify's internal form, with the semantics
@@ -95,8 +95,11 @@ def to_sql(
             window's PARTITION BY and ORDER BY columns (`Report.deterministic`).
             Default: False.
         finite: Write the check that finite doubles do not overflow to
-            `±∞`, the portable profile's precondition (#575). Default: True; False
-            for a plan verified with `semantics="duckdb"`.
+            `±∞`, the portable profile's precondition (#575). Default: True.
+            `"aggregates"` for a plan verified with `semantics="duckdb"`: an
+            operation's `±∞` is DuckDB's value there, and an aggregate's sum,
+            which can overflow where the exact sum does not, keeps the check,
+            as a run of such a plan does. False writes no check.
         rows: `"multiset"` leaves the order of rows open where the portable semantics
             does; `"sequence"` writes the portable profile's order. Default: what the
             engine's runner writes.

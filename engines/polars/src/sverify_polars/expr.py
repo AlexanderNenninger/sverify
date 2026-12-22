@@ -84,9 +84,8 @@ class Unsupported(_Unsupported):
     `engine="duckdb"` (`DUCKDB_ONLY`)."""
 
     def __init__(self, message: str) -> None:
-        if "engine=" not in message:
-            message = f"{message}; {DUCKDB_ONLY}"
-        super().__init__(message)
+        hint = None if "engine=" in message else DUCKDB_ONLY
+        super().__init__(f"{message}; {hint}" if hint else message, hint=hint, why=message)
 
 
 class RuntimeIssue(ArithmeticError):
@@ -547,6 +546,17 @@ def decimal_of(t: DType, what: str) -> tuple[int, int]:
     raise Unsupported(f"{what} of a DECIMAL and {t} is not supported")
 
 
+def literal_digits(j: Any) -> tuple[int, int] | None:
+    """The decimal type D79 gives an integer literal argument, `DECIMAL(max 1
+    (digits |v|), 0)` (`Parse.decType?`); None for any other argument."""
+    lit = j.get("literal") if isinstance(j, dict) else None
+    if isinstance(lit, dict):
+        for k in ("i8", "i16", "i32", "i64"):
+            if k in lit:
+                return len(str(abs(int(lit[k])))), 0
+    return None
+
+
 def unscaled(v: Val) -> pl.Expr:
     """The unscaled value of a decimal, or an integer, as an `Int128`."""
     return v.expr.to_physical() if is_decimal(v.dtype) else v.expr.cast(pl.Int128)
@@ -624,6 +634,8 @@ def decimal_div(a: Val, b: Val, p: int, s: int) -> Val:
         raise Unsupported("sverify_decimal_div by more than 18 decimal places is not supported")
     x, n = unscaled(a), b.expr.cast(pl.Int128)
     u, bad = shims.decimal_div_half_away(x, n, s - s1)
+    # A zero divisor's row is NULL, never an overflow (#4359, U17).
+    u = pl.when(n == 0).then(i128(0)).otherwise(u)
     out = fit_decimal(u, p, s, "sverify_decimal_div", a, b, bad=bad.fill_null(False) & (n != 0))
     return Val(pl.when(n == 0).then(None).otherwise(out.expr), out.dtype, out.issues)
 
@@ -1214,7 +1226,9 @@ class Exprs:
                     )
                 return self.round_even(self(arg_js[0]))
             if name in ("divide", "modulus") and len(arg_js) == 2 and _floors(f):
-                return self.floor_divide(name, self(arg_js[0]), self(arg_js[1]))
+                return self.floor_divide(
+                    name, self(arg_js[0]), self(arg_js[1]), f.get("outputType"), arg_js
+                )
             if name == "sverify_raise" and len(arg_js) == 2:
                 return self.raise_guard(arg_js)
             if name in ("any_match", "all_match", "transform", "filter"):
@@ -1319,7 +1333,7 @@ class Exprs:
                 return self.list_constructor(f)
             args = [self(a) for a in arg_js]
             if any(is_decimal(v.dtype) for v in args):
-                return self.decimal_call(name, args, f.get("outputType"))
+                return self.decimal_call(name, args, f.get("outputType"), arg_js)
             return self.call(name, args)
         raise Unsupported(f"unsupported expression {json.dumps(j)[:80]}")
 
@@ -1327,7 +1341,8 @@ class Exprs:
         """`[a, b, …]` of computed values, which the producer writes as
         `list_prepend(a, list_prepend(b, … []))` (#1955): a chain of
         `list_prepend` ending in an empty list literal, so no list in it is NULL
-        (ruling 372). Polars's own `concat_list` of the elements (polars-list-constructor).
+        (ruling 372). Polars's own `pl.list` of the elements (polars-list-constructor):
+        `concat_list` appends the items of an element that is itself a list.
         A `list_prepend` onto anything else is refused."""
         items: list[Val] = []
         while True:
@@ -1347,14 +1362,45 @@ class Exprs:
             elem = unify(elem, v.dtype, "list elements")
         elem = materialize(elem)
         parts = [v.expr.cast(elem) if v.dtype != elem else v.expr for v in items]
-        return Val(pl.concat_list(parts), pl.List(elem), issues(*items))
+        return Val(pl.list(parts), pl.List(elem), issues(*items))
 
-    def decimal_call(self, name: str, args: list[Val], out_ty: dict | None) -> Val:
-        """A call with a `DECIMAL` argument (#27), as `Parse.decimalCall` reads
-        it: the result type from the operands', or the declared precision."""
-        tys = [decimal_of(v.dtype, name) for v in args]
+    @staticmethod
+    def decimal_types(
+        name: str, args: list[Val], out_ty: dict | None, arg_js: list | None
+    ) -> tuple[list[tuple[int, int]], int | None, int | None]:
+        """Each operand's decimal type, an integer literal at its own digits
+        (D79, #4359 U18), and the declared precision and scale, if any."""
+        js = arg_js if arg_js is not None and len(arg_js) == len(args) else [None] * len(args)
+        tys = [
+            (lit if v.dtype == pl.Int64 and (lit := literal_digits(j)) else None)
+            or decimal_of(v.dtype, name)
+            for v, j in zip(args, js, strict=True)
+        ]
         declared = _plan_read.type_kind(out_ty) if isinstance(out_ty, dict) else None
         dp, ds = declared[1] if declared and declared[0] == "decimal" else (None, None)
+        return tys, dp, ds
+
+    def decimal_mod_type(
+        self, args: list[Val], out_ty: dict | None, arg_js: list | None
+    ) -> tuple[int, int]:
+        """The type `%` of decimals computes at: the declared precision or the
+        operands' (`mod_digits`), at their scale."""
+        (d1, d2), dp, ds = self.decimal_types("modulus", args, out_ty, arg_js)
+        if (t := mod_digits(d1, d2)) is None:
+            raise Unsupported(DECIMAL_MOD_38)
+        if ds is not None and ds != t[1]:
+            raise Unsupported(
+                f"modulus: a DECIMAL result of scale {ds} where the exact one has {t[1]} "
+                "is not supported"
+            )
+        return (dp if dp is not None else t[0]), t[1]
+
+    def decimal_call(
+        self, name: str, args: list[Val], out_ty: dict | None, arg_js: list | None = None
+    ) -> Val:
+        """A call with a `DECIMAL` argument (#27), as `Parse.decimalCall` reads
+        it: the result type from the operands', or the declared precision."""
+        tys, dp, ds = self.decimal_types(name, args, out_ty, arg_js)
 
         def scale(sc: int) -> int:
             # A plan that declares a smaller scale rounds, which is not modelled.
@@ -1382,15 +1428,18 @@ class Exprs:
                     )
                 p = dp if dp is not None else _decimals.mul((p1, s1), (p2, s2))[0]
                 return decimal_mul(a, b, p, sc, self.bind)
-            case "modulus", [a, b], [d1, d2]:
-                if (t := mod_digits(d1, d2)) is None:
-                    raise Unsupported(DECIMAL_MOD_38)
-                return decimal_mod(a, b, dp if dp is not None else t[0], scale(t[1]))
+            case "modulus", [a, b], _:
+                return decimal_mod(a, b, *self.decimal_mod_type(args, out_ty, arg_js))
             case (("negate" | "subtract"), [a], _):
                 return Val(-a.expr, a.dtype, a.issues)
             case "abs", [a], _:
                 return Val(a.expr.abs(), a.dtype, a.issues)
-            case "sverify_decimal_div", [a, b], [(_, s1), (_, 0)] if b.dtype in (pl.Int64, pl.Null):
+            # An integer or a scale-0 decimal divisor that fits 64 bits, which
+            # `decimal_div_half_away` divides by (#4359, U19).
+            case "sverify_decimal_div", [a, b], [(_, s1), (p2, 0)] if b.dtype in (
+                pl.Int64,
+                pl.Null,
+            ) or (is_decimal(b.dtype) and p2 <= 18):
                 if dp is None or ds is None or ds < s1:
                     raise Unsupported("sverify_decimal_div needs a DECIMAL type of a larger scale")
                 return decimal_div(a, b, dp, ds)
@@ -1666,16 +1715,17 @@ class Exprs:
             (*dep.issues, Issue(pl.lit(True), RuntimeIssue, msg)),
         )
 
-    def floor_divide(self, name: str, a: Val, b: Val) -> Val:
+    def floor_divide(
+        self, name: str, a: Val, b: Val, out_ty: dict | None = None, arg_js: list | None = None
+    ) -> Val:
         """Integer `//` or `%` with `division_type` = `FLOOR`: Polars's own,
         with no shim (`Profile.polars`, `engines/polars/Sverify/Polars/Profile.lean`).
         A zero divisor and `MIN // -1` raise, as under `Profile.polars`; the
         guards check them."""
         if name == "modulus" and (is_decimal(a.dtype) or is_decimal(b.dtype)):
-            d1, d2 = decimal_of(a.dtype, name), decimal_of(b.dtype, name)
-            if (t := mod_digits(d1, d2)) is None:
-                raise Unsupported(DECIMAL_MOD_38)
-            return decimal_mod(a, b, *t, floor=True)
+            # The declared precision, as without FLOOR (#4359, U16).
+            p, s = self.decimal_mod_type([a, b], out_ty, arg_js)
+            return decimal_mod(a, b, p, s, floor=True)
         if unify(a.dtype, b.dtype, name) not in (pl.Int64, pl.Null):
             raise Unsupported(f"{name} with division_type FLOOR of {a.dtype} and {b.dtype}")
         x, y = a.expr.cast(pl.Int64), b.expr.cast(pl.Int64)
@@ -2068,9 +2118,10 @@ class Exprs:
         if name == "repeat":
             if a.dtype not in (pl.String, pl.Null) or b.dtype not in (pl.Int64, pl.Null):
                 raise Unsupported(f"repeat of {a.dtype} and {b.dtype}")
-            # `Text.repeatFits`, with the count capped so that the product fits.
+            # `Text.repeatFits`, with the count capped so that the product fits,
+            # and a negative count as 0, which repeats to '' (#4359, U22).
             cap = REPEAT_MAX + 1
-            n = pl.when(b.expr > cap).then(cap).otherwise(b.expr)
+            n = pl.when(b.expr > cap).then(cap).when(b.expr < 0).then(0).otherwise(b.expr)
             big = issue(n * a.expr.str.len_bytes().cast(pl.Int64) > REPEAT_MAX, Overflow,
                         "repeat beyond 2^31 - 1 bytes")  # fmt: skip
             # `Text.repeatStr`, natively (polars-string-natives): '' where the

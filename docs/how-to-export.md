@@ -180,7 +180,7 @@ paid_contract = odcs.read("paid.odcs.yaml")
 def doubled_paid(paid):
     return paid.select(paid.id, doubled=paid.amount * 2)
 
-print(doubled_paid.verify(paid=paid_contract.schema()).verdict)
+print(doubled_paid.verify(tables={"paid": paid_contract.schema()}).verdict)
 # proved
 ```
 

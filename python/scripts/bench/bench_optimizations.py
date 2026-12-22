@@ -77,7 +77,7 @@ def sharded(n: int, k: int = 8) -> None:
     shards = [{"r": whole.slice(i * n // k, (i + 1) * n // k - i * n // k)} for i in range(k)]
     w = written_plan(plan)
     one = spread_ms(lambda: polars_engine.run(w, {"r": whole}), runs=5)[0]
-    many = spread_ms(lambda: run_sharded(plan, shards, sharded=["r"]), runs=5)[0]
+    many = spread_ms(lambda: run_sharded(plan, shards), runs=5)[0]
     print(
         f"sharded  polars  {n:>9} rows: {one:8.1f} ms whole,   {many:8.1f} ms in {k} shards"
         f" ({one / many:.1f}x)"

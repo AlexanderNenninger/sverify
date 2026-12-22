@@ -457,3 +457,19 @@ def test_a_transforms_requirement_is_checked_as_verify_read_it(check_engine):
     con.put("t", pa.table({"x": pa.array([-3], pa.int64())}))
     with pytest.raises(PreconditionError, match=r"1 row\(s\) of t violate"):
         keep(con.table("t"))
+
+
+@pytest.mark.parametrize(
+    "cond", [_.x >= 0, "x >= 0", sv.unique("x")], ids=["ibis", "sql", "unique"]
+)
+def test_an_engine_named_for_a_table_of_the_callers_backend_is_refused(cond):
+    """#4502 Z31: a row condition refused an engine named for a table of a plain
+    Ibis backend; a table condition ignored it and counted in Ibis."""
+    backend = ibis.duckdb.connect()
+    backend.con.register("t", pa.table({"x": pa.array([1, 1, -2], pa.int64())}))
+    table = backend.table("t")
+    assert report_module.violations(table, cond) == 1
+    with pytest.raises(ValueError, match="needs a table of sverify.connect"):
+        report_module.violations(table, cond, "duckdb")
+    with pytest.raises(ValueError, match="needs a table of sverify.connect"):
+        report_module.violation_counts(table, [cond], "duckdb")

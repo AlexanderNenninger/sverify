@@ -69,7 +69,8 @@ TOOLKIT_USE = {
     # `parse_schemas` since #4667: the input schemas a dialect's rewrite reads.
     # `input_names` since #4879: the source column names a dialect's GROUP BY ALL check reads.
     "sverify.sql_lift": 18,
-    "sverify.sql.core": 14,
+    # `kinds` since #4359: Snowflake types its results from the plan's kinds.
+    "sverify.sql.core": 16,
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).

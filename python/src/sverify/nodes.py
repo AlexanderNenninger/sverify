@@ -56,8 +56,7 @@ from sverify._unsupported import CheckFired
 from sverify._weighted import _call
 from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import connect, plain_schema, written_plan
-from sverify.ibis_substrait import to_substrait_json
+from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
@@ -185,7 +184,8 @@ class Node:
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
         if self._plan is None:
-            self._plan = written_plan(to_substrait_json(self._query()._expr))
+            # The clock as a read of the context, as the verifier reads it (#4502 Z27).
+            self._plan = written_plan(plan_json_over({}, self._query()._expr))
         return self._plan
 
     @property
@@ -1320,6 +1320,7 @@ class StageRefresh:
                 "version": self.write.version,
                 "inserts": self.write.inserts,
                 "deletes": self.write.deletes,
+                "cause": self.write.cause,
             },
             "credentials": [c.to_dict() for c in self.credentials],
         }
@@ -1371,10 +1372,16 @@ class Refresh:
     nodes: list[StageRefresh]
 
     def __getitem__(self, name: str) -> StageRefresh:
-        for s in self.nodes:
-            if s.node == name:
-                return s
-        raise KeyError(name)
+        found = [s for s in self.nodes if s.node == name]
+        if len(found) > 1:
+            # Nodes of one transform that no sink names share its name (#4502 Z46).
+            raise KeyError(
+                f"{name!r} names {len(found)} nodes of this refresh: read them in `nodes`, "
+                "or name each stored node's sink"
+            )
+        if not found:
+            raise KeyError(name)
+        return found[0]
 
     @property
     def writes(self) -> list[SinkWrite]:
