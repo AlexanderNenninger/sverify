@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import re
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -72,6 +73,8 @@ from sverify._unsupported import (
 
 if TYPE_CHECKING:
     import ibis
+    import ibis.expr.datatypes as dt
+    import ibis.expr.types as ir
     import pyarrow as pa
 
     from sverify._dialect import DialectDifference
@@ -96,6 +99,7 @@ __all__ = [
     "Lifted",
     "SQLFrontEnd",
     "Setting",
+    "dialect_tables",
     "installed",
     "plugins",
     "probed_footer_type",
@@ -1093,6 +1097,104 @@ def sql_front_end(dialect: str) -> tuple[ProfilePlugin, SQLFrontEnd]:
         names = ", ".join(repr(n) for n in sorted(found)) or "none installed"
         raise not_installed(dialect) or ValueError(f"dialect must be {names}, not {dialect!r}")
     return found[dialect]
+
+
+def dialect_tables(dialect: str, schemas: Mapping[str, Any]) -> dict[str, ir.Table]:
+    """The input tables of a query in `dialect`, unbound, by name. Each value
+    of `schemas` is an Ibis schema or table, or a mapping of column names to
+    types, with a type name read as the dialect names it: `"TIMESTAMP"` has no
+    zone in DuckDB's SQL and is an instant in Spark's. A name may end in `NOT
+    NULL`. `sverify.verify(dialect=)`, `sverify check --schema`, the
+    OpenLineage reader and sverify-dbt read type names this way (#4943).
+
+    Raises:
+        ValueError: The dialect does not name a type, or no installed
+            package reads the dialect.
+    """
+
+    def refuse(column: str, t: str) -> NoReturn:
+        raise ValueError(f"column {column!r} has type {t!r}, which {dialect} does not name")
+
+    return _dialect_tables(dialect, schemas, refuse)
+
+
+def _dialect_tables(
+    dialect: str, schemas: Mapping[str, Any], unnamed: Callable[[str, str], Any]
+) -> dict[str, ir.Table]:
+    """`dialect_tables`, where `unnamed(column, name)` reads a type name the
+    dialect does not have."""
+    import ibis
+
+    types = sql_front_end(dialect)[1].types
+
+    def read(column: str, t: Any) -> Any:
+        if types is None or not isinstance(t, str):  # a front-end that brings no mapper
+            return _column_type(column, t)
+        dtype = dialect_type(t, types)
+        return unnamed(column, t) if dtype is None else dtype
+
+    out = {}
+    for name, s in schemas.items():
+        if isinstance(s, Mapping) and not isinstance(s, ibis.Schema):
+            s = ibis.schema({c: read(c, t) for c, t in s.items()})
+        out[name] = ibis.table(input_schema(s), name=name)
+    return out
+
+
+def input_schema(s: Any) -> ibis.Schema:
+    """An input of `verify(tables=...)` as an Ibis schema: an Ibis table or
+    schema, or a mapping of column names to types, each an Ibis type or a
+    type name: Ibis's names first, then DuckDB's (`"HUGEINT"`), as `CREATE
+    TABLE` and `DESCRIBE` write them. A SQL query's type names are its
+    dialect's (`dialect_tables`)."""
+    import ibis
+    import ibis.expr.types as ir
+
+    if isinstance(s, ir.Table):
+        return s.schema()
+    if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
+        return ibis.schema(s)
+    return ibis.schema({c: _column_type(c, t) for c, t in s.items()})
+
+
+def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
+    """`t` as an Ibis type: Ibis's names, then DuckDB's. With a `dialect`,
+    whose own names `dialect_tables` has tried: the dialect's after Ibis's
+    `!`, then Ibis's."""
+    import ibis
+
+    if not isinstance(t, str):
+        return t
+    title, types = "DuckDB", None
+    if dialect is not None:
+        plugin, front = sql_front_end(dialect)
+        title, types = plugin.title or dialect, front.types
+        if t.strip().startswith("!") and (named := dialect_type(t.strip()[1:], types)) is not None:
+            return named.copy(nullable=False)
+    try:
+        return ibis.dtype(t)
+    except Exception:  # noqa: BLE001 - Ibis raises several kinds
+        pass
+    from ibis.backends.sql.datatypes import DuckDBType
+
+    dtype = dialect_type(t, DuckDBType) if dialect is None else None
+    if dtype is None:
+        raise ValueError(
+            f"tables: column {col!r} has type {t!r}, "
+            f"which is neither an Ibis type nor one of {title}'s"
+        )
+    return dtype
+
+
+def dialect_type(t: str, types: Any) -> dt.DataType | None:
+    """The type name `t`, with an optional `NOT NULL` suffix, as the type
+    mapper `types` reads it, or None where it names no type."""
+    m = re.fullmatch(r"(.*?)\s+NOT\s+NULL", t.strip(), re.IGNORECASE)
+    try:
+        dtype = types.from_string(m[1] if m else t.strip(), nullable=not m)
+    except Exception:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
+        return None
+    return None if dtype.is_unknown() else dtype
 
 
 def dialect_semantics(plugin: ProfilePlugin) -> tuple[str, str]:

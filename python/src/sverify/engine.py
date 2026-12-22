@@ -440,10 +440,16 @@ def lift_sql_plan(
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
+    return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
+
+
+def tables_read_of[T](query: str, tables: Mapping[str, T], dialect: str) -> dict[str, T]:
+    """The entries of `tables` whose name `query`, in `dialect`, may read: a
+    key matches by its last part and in any case, as `shop.main.Orders` does
+    in a query that reads `orders`."""
     _, front = sql_front_end(dialect)
     read = _names_read(query, front.read)
-    inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return lift_sql(dialect, query, inputs, semantics)
+    return {n: t for n, t in tables.items() if _name(n, front.read) in read}
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:
