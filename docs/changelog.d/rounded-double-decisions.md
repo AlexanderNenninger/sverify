@@ -1,0 +1,16 @@
+### Decisions on a rounded double are refused in three more places
+
+An engine adds doubles in an order of its own, so a `SUM`, an `AVG` or a statistic of doubles
+is rounded differently from run to run. Sverify refuses a plan that decides rows on such a
+value, and missed three cases:
+
+- An aggregate's own `ORDER BY` and `DISTINCT`: `first(x ORDER BY total)`, `collect` or
+  `group_concat` in that order, and `COUNT(DISTINCT total)`, with `total` a sum of doubles.
+  DuckDB and Polars could return a wrong value for a plan reported as proved. These plans are
+  now refused: order by, or count, an exact column, such as a sum of decimals or integers.
+- `reproducible=` with a plan verified under the engine's own semantics
+  (`semantics="duckdb"`): a rank, a `LIMIT` or a `GROUP BY` on a sum of doubles was accepted,
+  and two runs could give different rows. A sink's default asks for the same and accepted it
+  too. The run is now refused. Without `reproducible=` it runs as before.
+- `run(unverified=True, reproducible=...)`: such a plan, or one with a `HAVING` on a sum of
+  doubles, is now refused.

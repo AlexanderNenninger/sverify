@@ -245,7 +245,9 @@ the bound the checker proves on that column (`ε`, below).
   tolerance.
 - A filter, grouping key or sort on a double may keep other rows on an
   engine than on the portable semantics. That happens where its threshold lies
-  within the bound of the doubles' range (#568's threshold rule). The route
+  within the bound of the doubles' range (#568's threshold rule). An
+  aggregate's own `ORDER BY`, `FILTER` and `DISTINCT` count too, as in
+  `first(x ORDER BY total)` and `COUNT(DISTINCT total)`. The route
   refuses the whole plan, whether or not a postcondition reads the double.
   For a constant threshold, state a precondition that keeps the values away
   from it. For a threshold computed from the data, compare exact columns:
@@ -258,6 +260,11 @@ the bound the checker proves on that column (`ε`, below).
   constant lands one ulp below `1`. `CAST(SUM(x) AS BIGINT)` may round to
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
+
+  A plan verified under an engine's own semantics runs there, since the engine
+  may decide on its own rounded value. Two runs may then decide differently, so
+  a run that must reproduce (`reproducible=`, a sink's default included) is
+  refused.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.

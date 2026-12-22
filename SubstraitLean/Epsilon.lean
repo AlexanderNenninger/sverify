@@ -804,6 +804,11 @@ def Rel.markDeps (cat : Catalog) : Rel → List Bool
   | .semi a _ _ _ => Rel.markDeps cat a
   | .unionAll a b => List.zipWith (· || ·) (Rel.markDeps cat a) (Rel.markDeps cat b)
 
+/-- The expressions that decide which rows a measure reads, in what order, and which of
+them are one: its filter, its sort keys and, under `DISTINCT`, its argument. -/
+def Measure.decides (m : Measure) : List Expr :=
+  m.filter.toList ++ m.sort.map (.field ·.col) ++ if m.distinct then [m.arg] else []
+
 /-- Every row decision of the plan on `engine`: whether `rowsExact`'s check
 passes there, whether it reads a value a mark taints, and what it is.
 `rowsExact` is that every site passes. -/
@@ -845,13 +850,13 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
         let env := r.aeval cat A F T
         let held := r.polarsHeldOver cat
         gs.all (fun g => exactP (exprEps es engine env cs g held)) &&
-          ms.all fun m => m.filter.all fun c => exactP (exprEps es engine env cs c held),
-        gs.any (Expr.markDep (Rel.markDeps cat r)) ||
-          ms.any (fun m => m.filter.any (Expr.markDep (Rel.markDeps cat r))),
-        "a grouping key or measure filter")]
+          ms.all fun m => (Measure.decides m).all fun c => exactP (exprEps es engine env cs c held),
+        (gs ++ ms.flatMap Measure.decides).any (Expr.markDep (Rel.markDeps cat r)),
+        "a grouping key, or a measure's filter, sort key or DISTINCT")]
 
-/-- Does every filter, sort key, `DISTINCT`, grouping key and measure filter
-of the plan read values that are the same on `engine` as on the reference,
+/-- Does every filter, sort key, `DISTINCT` and grouping key of the plan, a
+measure's own included (`Measure.decides`), read values that are the same on
+`engine` as on the reference,
 or a comparison whose outcome is (`rule_threshold`)? Then the engine keeps
 the same rows and groups, and the columns' bounds compare like with like. -/
 def rowsExact (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
@@ -1086,8 +1091,9 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
 /-- Does a row decision of the plan read a double: a filter, sort key,
-`DISTINCT`, window key, join condition, grouping key or measure filter on a
-double, or a projection that jumps in one (`jumps`)? An engine without a profile
+`DISTINCT`, window key, join condition or grouping key on a double, a
+measure's own included (`Measure.decides`), or a projection that jumps in one
+(`jumps`)? An engine without a profile
 has no bound on its doubles, so where this holds its rows are not known to be
 the reference's (#4171); its integers are another matter. -/
 def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
@@ -1105,7 +1111,7 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .join a b _ on | .semi a b _ on =>
     (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
-  | .aggregate r gs ms => gs.any (onDouble r) || ms.any (fun m => m.filter.any (onDouble r)) ||
+  | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
