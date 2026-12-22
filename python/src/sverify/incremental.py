@@ -1438,6 +1438,8 @@ class IncrementalView:
         self._token = uuid.uuid4().hex
         """Names this view's conditions without a stable text in its sink's
         record (`set_aside`), so no other process's record matches them."""
+        self._took: str | None = None
+        """The sink whose rows another job stored and the view took (`_take`)."""
         self._log: list[tuple[int, pa.Table | None]] = []
         self._sinks: list = []
         """Where the view keeps its state (`sverify._state`): in DuckDB on
@@ -2117,6 +2119,49 @@ class IncrementalView:
             self._log = [(n, d) for n, d in log if n > min(written)]
         else:
             self._log = []
+
+    def _floor_watermark(self, record: Mapping[str, Any] | None) -> None:
+        """The view's largest `ts` is the source's, and at least what the final
+        buckets of `record` (`Contract.retention`) need, on whose rows it goes
+        on: deleted latest rows don't move the watermark back and reopen a
+        final bucket (ruling 468, amendment A)."""
+        spec = self.retention
+        if spec is None or record is None or record.get("final_through") is None:
+            return
+        if record.get("column") != spec.column:
+            return
+        key = (spec.table, spec.ts)
+        floor = spec.floor(record["final_through"])
+        now: Any = self.pipeline.latest.get(key)
+        if now is None or now < floor:
+            self.pipeline.latest[key] = floor
+
+    def _take(self, change: pa.Table, stored: Stored) -> None:
+        """Take the rows of `stored`, which another job computed for this very
+        state, as the view's own (#5217); `change` is the change from them to
+        the view's. A guarantee their record lacks is checked, as at a resume;
+        where a row breaks it the view keeps its own rows, so the next refresh
+        checks again. The record's final buckets and its count of expired rows
+        hold for this view too: the sink may have their only copy."""
+        if (record := stored.retention) is not None:
+            self.past_retention = dict(record)
+            self.expired_rows = record.get("expired")
+            self._floor_watermark(record)
+        if not change.num_rows:
+            return
+        back = negated(change)
+        before = self.state, self.serial, self._log
+        self.state = self._merge(self.state, back, keep=self.store.keep)
+        self._record(back)
+        self._publish()
+        try:
+            self._check_resumed(stored)
+            self._check(self.table, self.checked, "row(s)")
+        except BaseException:
+            self.state, self.serial, self._log = before
+            self._publish()
+            raise
+        self._took = stored.location
 
     def changes_since(self, serial: int) -> pa.Table | None:
         """The view's change since its state at `serial`, as a weighted
@@ -3948,6 +3993,14 @@ class Pipeline:
         tables, before the commit."""
         for v in self._views:
             if v._differs(pending.states.get(v.name, v.state), pending.new_tables):
+                if v._took is not None:
+                    raise AuditError(
+                        f"view {v.name} differs from its recomputation; nothing was applied. It "
+                        f"goes on from rows that another job stored at {v._took}, and two jobs "
+                        "may round a sum of doubles in different ways. A restart on a new sink "
+                        "computes every row again; if the node adds no doubles up, the change "
+                        f"feed or sverify is wrong: {_REPORT}"
+                    )
                 raise AuditError(
                     f"view {v.name} differs from its recomputation; nothing was applied. "
                     f"A view's delta rules are proved, so the change feed or sverify is wrong: "
