@@ -642,6 +642,15 @@ def run_sharded(
             raise ValueError("; ".join(bad) + ": refused before the run")
     order: FloatOrder = "exact" if floats == "exact" else "any"
     s = split(plan, sharded, keys=keys, unique=unique, float_order=order)
+    if (s.float_bounds or {}).get("filters_read_doubles") and (
+        not tolerance or isinstance(floats, Within)
+    ):
+        raise ValueError(
+            "run_sharded: a filter above the aggregate (HAVING) reads a split double, so "
+            "a group near its threshold may be kept here and dropped by Lean, which no "
+            "tolerance covers; pass floats='plan' with tolerance=True and read "
+            "Sharded.rows_exact"
+        )
     common = dict(broadcast or {})
     if keys:
         check_keys(shards, keys)
@@ -669,12 +678,6 @@ def run_sharded(
         return result
     out = tolerances(s, partials, result)
     if isinstance(floats, Within):
-        if not out.rows_exact:
-            raise ValueError(
-                "run_sharded: a filter above the aggregate (HAVING) reads a split double, so "
-                "a group near its threshold may be kept here and dropped by Lean, which no "
-                "tolerance covers; pass floats='plan' and read Sharded.rows_exact"
-            )
         _check_within(out, floats)
     return out if tolerance else result
 

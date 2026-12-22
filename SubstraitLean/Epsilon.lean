@@ -660,13 +660,68 @@ def windowSumsBounded (es : List EngineProfile) : Bool :=
 
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
-`StdModel.margin_check` covers. The check runs on the data before the plan. -/
+`StdModel.margin_check` covers. That it sums the reference's values is `rowSites`' to ask
+(`summedExact`), which sees every node. The check runs on the data before the plan. -/
 def marginCovered (es : List EngineProfile) (engine : String) (cat : Catalog) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (r : Rel) (c : Expr) : Bool :=
   let on := es.filter (·.name == engine)
   match (Rel.filter r c).marginSite cat with
   | some s => ordersProved on && (!s.win || windowSumsBounded on) && exactP (exprEps es engine env cs s.thr)
   | none => false
+
+/-! ### What a measure and a window function decide by (ruling 521, amendment A)
+
+A measure decides which rows it reads, which of them count as one and in what order; a window
+function, in what order it sees its partition. `rowSites`, `rowDoubles`, `Rel.markDeps` and
+`colEps` read these two definitions. Both match every field or constructor, so a new one does
+not compile until it is placed here. -/
+
+/-- Does the function decide by its argument's values, beyond computing from them? `MODE` counts
+the values that are equal, and nothing is known of a black box. The others give a value near
+the reference's for arguments near its own: a sum, a statistic, an extreme or a value at a
+position in the order. -/
+def AggFn.decidesByArg : AggFn → Bool
+  | .mode | .bbox _ => true
+  | .count | .sum | .fsum | .avg | .min | .max | .collect | .iavg | .bit _ | .var _ _ | .pick _
+  | .cov _ | .corr | .concat _ | .quantile _ _ _ => false
+
+/-- The expressions a measure decides by: its filter, its sort keys and, under `DISTINCT` or
+where its function counts equal values, its argument. -/
+def Measure.decides : Measure → List Expr
+  | ⟨fn, arg, distinct, filter, sort⟩ =>
+    filter.toList ++ sort.map (fun k => .field k.col) ++
+      if distinct || AggFn.decidesByArg fn then [arg] else []
+
+/-- The expressions a window function decides by: the window's sort keys, and what its
+aggregate's measure decides by. A frame bounds the rows by those keys. The filter
+`IGNORE NULLS` stands for (`parseWindow`) tests its argument for NULL only, which has one
+outcome on every double near the reference's, as in `jumps`. -/
+def WinFn.decides : WinFn → List Expr
+  | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
+  | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
+  | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort.map fun k => .field k.col
+  | .agg m sort _ =>
+    let skipsNulls := m.filter == some (.un .not (.un .isNull m.arg))
+    Measure.decides (if skipsNulls then { m with filter := none } else m) ++
+      sort.map fun k => .field k.col
+
+-- `IGNORE NULLS`' filter on the function's own argument is left out, and no other filter is; a
+-- `MODE` and a `DISTINCT` decide by their argument, an ordered pick by its sort key.
+#guard
+  let m : Measure := { fn := .fsum, arg := .field 1 }
+  let notNull (e : Expr) : Option Expr := some (.un .not (.un .isNull e))
+  let win (m : Measure) := WinFn.decides (.agg m [] Frame.all)
+  win { m with filter := notNull (.field 1) } == [] &&
+    (win { m with filter := notNull (.field 2) }).length == 1 &&
+    win { m with filter := some (.bin .lt (.field 1) (.field 2)) } ==
+      [.bin .lt (.field 1) (.field 2)] &&
+    Measure.decides { m with filter := notNull (.field 1) } == (notNull (.field 1)).toList &&
+    Measure.decides { m with fn := .mode } == [.field 1] &&
+    Measure.decides { m with distinct := true } == [.field 1] && Measure.decides m == []
+
+/-- The expressions a window decides by: its partition and sort keys, and its functions'. -/
+def windowDecides (part : List Nat) (sort : List SortKey) (fns : List WinFn) : List Expr :=
+  part.map (fun i => .field i) ++ sort.map (fun k => .field k.col) ++ fns.flatMap WinFn.decides
 
 /-- Each column's error on `engine`, and whether it is proved, for plans of
 projections, filters, sorts and one aggregate over reads. A threshold filter
@@ -713,6 +768,10 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
       let held := r.polarsHeldOver cat
       let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
       keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
+        -- An order or a `DISTINCT` by values that are not the reference's: other rows count,
+        -- or come first, and no bound holds of the result.
+        guard <| (Measure.decides { m with filter := none }).all fun e =>
+          exactP (exprEps es engine env cs e held)
         let (ea, pa) ← exprEps es engine env cs m.arg held
         let pf := m.filter.all fun c => exactP (exprEps es engine env cs c held)
         match m.fn with
@@ -797,12 +856,39 @@ def Rel.markDeps (cat : Catalog) : Rel → List Bool
   | .aggregate r gs ms =>
     let d := Rel.markDeps cat r
     gs.map (Expr.markDep d) ++
-      ms.map fun m => Expr.markDep d m.arg || m.filter.any (Expr.markDep d) ||
-        m.sort.any fun k => d.getD k.col true
+      ms.map fun m => (m.arg :: Measure.decides m).any (Expr.markDep d)
   | .window r _ _ fns => let d := Rel.markDeps cat r; d ++ fns.map fun _ => d.any id
   | .cross a b | .join a b _ _ => Rel.markDeps cat a ++ Rel.markDeps cat b
   | .semi a _ _ _ => Rel.markDeps cat a
   | .unionAll a b => List.zipWith (· || ·) (Rel.markDeps cat a) (Rel.markDeps cat b)
+
+/-- Does column `j` of `r` come from a measure that reads the reference's values on `engine`: its
+argument and what it decides by (`Measure.decides`), over the aggregate's input? The margin
+check bounds the additions of a `SUM` or `AVG` alone, so one over an engine's own sums is not
+covered (#5214). Through the operators `Rel.traceWin` follows; `false` for anything else. -/
+def summedExact (es : List EngineProfile) (engine : String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) : Rel → Nat → Bool
+  | .aggregate r gs ms, j =>
+    gs.length ≤ j && (ms[j - gs.length]?).any fun m => reads r (m.arg :: Measure.decides m)
+  | .window r part sort fns, j =>
+    let n := r.arity cat
+    n ≤ j && reads r (windowDecides part sort []) &&
+      (match fns[j - n]? with
+        | some f@(.agg m _ _) => reads r (m.arg :: WinFn.decides f)
+        | _ => false)
+  | .emit r m, j => (m[j]?).any (summedExact es engine cat A F T r)
+  | .project r xs, j =>
+    let n := r.arity cat
+    if j < n then summedExact es engine cat A F T r j
+    else (match xs[j - n]? with
+      | some (.field k) => summedExact es engine cat A F T r k
+      | _ => false)
+  | .filter r _, j | .orderBy r _, j => summedExact es engine cat A F T r j
+  | _, _ => false
+where
+  reads (r : Rel) (xs : List Expr) : Bool :=
+    (colEps es engine cat A F T r).any fun cs =>
+      xs.all fun x => exactP (exprEps es engine (r.aeval cat A F T) cs x (r.polarsHeldOver cat))
 
 /-- Every row decision of the plan on `engine`: whether `rowsExact`'s check
 passes there, whether it reads a value a mark taints, and what it is.
@@ -813,7 +899,9 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .filter r c => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs =>
         exactP (exprEps es engine (r.aeval cat A F T) cs c (r.polarsHeldOver cat)) ||
-          marginCovered es engine cat (r.aeval cat A F T) cs r c,
+          (marginCovered es engine cat (r.aeval cat A F T) cs r c &&
+            (ShardCheck.reads c).all fun j =>
+              exactP (cs.getD j none) || summedExact es engine cat A F T r j),
         Expr.markDep (Rel.markDeps cat r) c, s!"the filter {c.render}")]
   | .orderBy r keys => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs => keys.all fun k => exactP (cs.getD k.col none),
@@ -826,12 +914,12 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   -- A window's partition and sort keys decide which rows its functions see and in what
   -- order (#2573, ruling 283 E2): a rank over an inexact double depends on the order of
   -- near-equal values.
-  | .window r part sort _ => rowSites es engine cat A F T r ++
-      [((colEps es engine cat A F T r).any fun cs =>
-        part.all (fun i => exactP (cs.getD i none)) && sort.all fun k => exactP (cs.getD k.col none),
-        part.any (fun i => (Rel.markDeps cat r).getD i true) ||
-          sort.any (fun k => (Rel.markDeps cat r).getD k.col true),
-        "a window's partition or sort key")]
+  | .window r part sort fns =>
+      let decided := windowDecides part sort fns
+      rowSites es engine cat A F T r ++ [((colEps es engine cat A F T r).any fun cs =>
+        decided.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e),
+        decided.any (Expr.markDep (Rel.markDeps cat r)),
+        "a window's partition or sort key, or its aggregate's filter, sort key or DISTINCT")]
   | .cross a b | .unionAll a b => rowSites es engine cat A F T a ++ rowSites es engine cat A F T b
   | .join a b _ on | .semi a b _ on =>
     rowSites es engine cat A F T a ++ rowSites es engine cat A F T b ++
@@ -845,13 +933,13 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
         let env := r.aeval cat A F T
         let held := r.polarsHeldOver cat
         gs.all (fun g => exactP (exprEps es engine env cs g held)) &&
-          ms.all fun m => m.filter.all fun c => exactP (exprEps es engine env cs c held),
-        gs.any (Expr.markDep (Rel.markDeps cat r)) ||
-          ms.any (fun m => m.filter.any (Expr.markDep (Rel.markDeps cat r))),
-        "a grouping key or measure filter")]
+          ms.all fun m => (Measure.decides m).all fun c => exactP (exprEps es engine env cs c held),
+        (gs ++ ms.flatMap Measure.decides).any (Expr.markDep (Rel.markDeps cat r)),
+        "a grouping key, or a measure's filter, sort key or DISTINCT")]
 
-/-- Does every filter, sort key, `DISTINCT`, grouping key and measure filter
-of the plan read values that are the same on `engine` as on the reference,
+/-- Does every filter, sort key, `DISTINCT` and grouping key of the plan, a
+measure's own included (`Measure.decides`), read values that are the same on
+`engine` as on the reference,
 or a comparison whose outcome is (`rule_threshold`)? Then the engine keeps
 the same rows and groups, and the columns' bounds compare like with like. -/
 def rowsExact (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
@@ -902,32 +990,75 @@ it wherever it sits: a projection, a `CASE`, a measure's argument or a window
 function's. A filter, join condition, grouping key and measure filter are
 `rowSites`' already. -/
 
-/-- Does `e` jump in its double argument: floor, ceil and the roundings of a double,
-and every function from a double to another kind (a comparison, a cast to an
+/-- What a function does with a double near the reference's (ruling 521, D7). -/
+inductive DoubleUse where
+  /-- Its value is near the reference's, and it is NULL or raises where the reference's does. -/
+  | total
+  /-- Its value may be far from the reference's. -/
+  | jumps
+  /-- As `total` inside its domain; at the domain's edge the engine's value may be NULL, NaN or
+  a raise where the reference's is a number (#5204). -/
+  | partialIn
+  deriving DecidableEq
+
+/-- What a unary function does with a double argument. No case is left out, so a new function
+does not compile until it is placed. A function of another kind of value counts as one that
+jumps, as a black box does, of which nothing is known. The tangent changes sign at its poles. -/
+def UnFn.onDouble : UnFn → DoubleUse
+  | .isNull | .fneg | .widen | .approx _ | .raise _
+  | .fmath .sin | .fmath .cos | .fmath .atan => .total
+  | .fmath .sqrt | .fmath .exp | .fmath .ln | .fmath .log10 | .fmath .log2 | .fmath .asin
+  | .fmath .acos => .partialIn
+  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _
+  | .isNum _ | .fmath .tan | .bbox _
+  | .not | .neg | .itof | .narrow _ | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
+  | .dwiden | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
+  | .regexMatch _ | .regexExtract _ _ | .regexReplace _ _ _ | .md5 | .sha256 | .datePart _
+  | .dateTrunc _ | .toDate | .dayPart _ | .dayTrunc _ | .addMonths _ _ | .timeOfDay | .asTime
+  | .dateTime | .epochUs | .strftime _ | .bucket _ _ | .decimal _ _ | .dkind _ _ | .dround _
+  | .dtrunc _ | .dtof _ | .structField _ | .listElement _ | .cardinality | .fit _ _ | .flatten =>
+    .jumps
+
+/-- `UnFn.onDouble` of a binary function: with doubles near the reference's on either side.
+A remainder jumps to zero at a multiple of its divisor, `atan2` by `2π` at its branch cut. -/
+def BinFn.onDouble : BinFn → DoubleUse
+  | .fadd | .fsub | .fmul | .greatest | .least | .pair => .total
+  | .fdiv | .fdivIeee | .fpow | .flogb => .partialIn
+  | .fmod | .fatan2 | .eq | .lt | .bbox2 _ | .listFn _
+  | .add | .sub | .mul | .and | .or | .idiv | .imod | .ipow | .concat | .strpos | .startsWith
+  | .endsWith | .like | .substr _ _ | .trim _ _ | .strRepeat | .ilike | .levenshtein | .dateAdd
+  | .dateDiff | .bit _ | .dadd | .dsub | .dmul | .ddiv | .dmod | .splitFirst => .jumps
+
+/-- Does `e` jump in its double argument: a function `UnFn.onDouble` or `BinFn.onDouble` says
+jumps, and every function from a double to another kind (a comparison, a cast to an
 integer, a decimal or text) but `IS NULL`, which has the same outcome on every
-double of an ε-neighbourhood? Closed by default: a new function of a double to
-another kind counts until a lemma says otherwise. -/
+double of an ε-neighbourhood? -/
 def jumps (cols : List Kind) : Expr → Bool
   | .un .isNull _ => false
-  | .un .ffloor a | .un .fceil a | .un .fround a | .un .froundEven a | .un (.froundTo _) a =>
-    a.kind cols == .float
-  | e@(.un _ a) => a.kind cols == .float && e.kind cols != .float
-  | e@(.bin _ a b) => (a.kind cols == .float || b.kind cols == .float) && e.kind cols != .float
+  | e@(.un f a) =>
+    a.kind cols == .float && (UnFn.onDouble f == .jumps || e.kind cols != .float)
+  | e@(.bin f a b) => (a.kind cols == .float || b.kind cols == .float) &&
+    (BinFn.onDouble f == .jumps || e.kind cols != .float)
   | _ => false
 
 /-- Does every function of `e` that jumps (`jumps`) read a double that is exact on
 `engine`, or one a precondition keeps away from the threshold (`rule_threshold`:
-`exprEps` gives it no error)? A lambda's body reads its list's elements: one that
-holds a function that jumps needs an exact list. -/
+`exprEps` gives it no error)? A function that gives a double needs exact arguments. A
+lambda's body reads its list's elements: one that holds a function that jumps needs an exact list. -/
 def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
   (subExprs e).all fun x =>
     let exact (y : Expr) := (exprEps es engine env cs y held).any (·.1 == 0)
+    -- An engine's own `atan2` or black box may err in its value, not in where it jumps.
+    let argsExact : Bool := x.kind cols == .float && match x with
+      | .un _ a => exact a
+      | .bin _ a b => exact a && exact b
+      | _ => false
     match x with
     | .hof _ l body => exact l || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
         | _ => false
-    | _ => !jumps cols x || exact x
+    | _ => !jumps cols x || argsExact || exact x
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1086,8 +1217,9 @@ def epsilonByEngine (es : List EngineProfile) (P : Parsed) : Except String Json 
             ("proved", Json.mkObj [("abs", toJson false)])]))
 
 /-- Does a row decision of the plan read a double: a filter, sort key,
-`DISTINCT`, window key, join condition, grouping key or measure filter on a
-double, or a projection that jumps in one (`jumps`)? An engine without a profile
+`DISTINCT`, window key, join condition or grouping key on a double, a
+measure's own included (`Measure.decides`), or a projection that jumps in one
+(`jumps`)? An engine without a profile
 has no bound on its doubles, so where this holds its rows are not known to be
 the reference's (#4171); its integers are another matter. -/
 def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
@@ -1098,14 +1230,16 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .orderBy r keys => keys.any (fun k => (kinds r)[k.col]? == some .float) ||
       rowDoubles schemas cat r
   | .distinct r => (kinds r).any (· == .float) || rowDoubles schemas cat r
-  | .window r part sort _ => part.any (fun i => (kinds r)[i]? == some .float) ||
-      sort.any (fun k => (kinds r)[k.col]? == some .float) || rowDoubles schemas cat r
+  | .window r part sort fns =>
+      (windowDecides part sort fns).any (onDouble r) ||
+        rowDoubles schemas cat r
   | .emit r _ | .fetch r _ _ | .unnest r _ => rowDoubles schemas cat r
   | .cross a b | .unionAll a b => rowDoubles schemas cat a || rowDoubles schemas cat b
   | .join a b _ on | .semi a b _ on =>
     (subExprs on).any (fun e => e.kind (kinds a ++ kinds b) == .float) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
-  | .aggregate r gs ms => gs.any (onDouble r) || ms.any (fun m => m.filter.any (onDouble r)) ||
+  | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
+      ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
@@ -1712,13 +1846,16 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     let (usedL, usedC) := usedLiveCls live cls k ms
     let picks := usedC.filter (·.fn.classPick)
     let others := usedC.filter (!·.fn.classPick)
-    let filterRefs (m : Measure) : List Nat := (m.filter.map colRefs).getD []
+    -- What a measure filters and orders its rows by reaches the output through every one of
+    -- its values, its argument through its own.
+    let rowRefs (m : Measure) : List Nat :=
+      (m.filter.map colRefs).getD [] ++ m.sort.map (·.col)
     gs.flatMap Expr.reads ++ (if gs.isEmpty then [] else keyReads) ++
       (usedL ++ others).flatMap Measure.reads ++
       picks.flatMap (fun m => (Measure.reads m).filter (!pickZeroSign ·)) ++
       liveReads cat A F T r
-        (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ filterRefs m) ++
-          picks.flatMap filterRefs)
+        (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ rowRefs m) ++
+          picks.flatMap rowRefs)
         (picks.flatMap fun m => colRefs m.arg)
 
 /-- The reads `"depends"` reports for a `--contract` request: those that can
