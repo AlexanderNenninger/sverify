@@ -386,8 +386,6 @@ def evalChoices (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj [("rows", out)]).compress
   return 0
 
-/-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
-Substrait JSON). -/
 /-- Print `root`, `plan`'s plan rewritten, as Substrait JSON. A window measure whose filter
 the written plan cannot carry is refused, never written without it (ruling 353 N1): in every
 mode that writes a plan (#4441 W29). -/
@@ -398,6 +396,8 @@ def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
   IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
   return 0
 
+/-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
+Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 := do
   -- Decimals (#27) are written back as Substrait's own calls and casts where
   -- that parses back to the same plan.
