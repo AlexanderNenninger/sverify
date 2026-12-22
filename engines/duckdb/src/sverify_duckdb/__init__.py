@@ -21,9 +21,10 @@ check of DuckDB's source.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
 # An engine built from main beside PyPI's sverify of the same version number
 # fails deep inside sverify with a TypeError (#1585): check the interface first.
@@ -457,19 +458,19 @@ class DuckDBStore(WeightedSQL, Runtime[Any]):
         """`Runtime.with_keys` in DuckDB: a semi-join with NULLs equal."""
         if not isinstance(z, Resident):
             return super().with_keys(z, columns, keys)
-        with _duckdb.shared_cursor("sverify_duckdb.store") as db:
-            on = " AND ".join(
-                f"s.{_q(c)} IS NOT DISTINCT FROM k.{_q(k)}"
-                for c, k in zip(columns, keys.column_names, strict=True)
-            )
-            db.register("__sverify_keys", keys)
-            try:
-                return db.sql(
-                    f"SELECT s.* FROM {z.ref} s WHERE EXISTS "
-                    f"(SELECT 1 FROM __sverify_keys k WHERE {on})"
-                ).to_arrow_table()
-            finally:
-                db.unregister("__sverify_keys")
+        with _duckdb.shared_cursor("sverify_duckdb.store") as db, _keys(db, keys):
+            return db.sql(_keyed(z, columns, keys, "EXISTS")).to_arrow_table()
+
+    def without_keys(self, z: State, columns: Sequence[str], keys: pa.Table) -> State:
+        """`Runtime.without_keys` in DuckDB: an anti-join with NULLs equal,
+        held by DuckDB. The rest of a sealed input stays there, where the
+        default reads the whole input into Arrow (#4321)."""
+        if not isinstance(z, Resident):
+            return super().without_keys(z, columns, keys)
+        with _duckdb.shared_cursor("sverify_duckdb.store", sweep=True) as db, _keys(db, keys):
+            name = Resident.new_name()
+            db.execute(f"CREATE TABLE main.{_q(name)} AS {_keyed(z, columns, keys, 'NOT EXISTS')}")
+        return Resident(name, z.schema)
 
     def has_negative(self, z: State) -> bool:
         if not isinstance(z, Resident):
@@ -558,3 +559,23 @@ PLUGIN = ProfilePlugin(
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]
+
+
+@contextlib.contextmanager
+def _keys(db: Any, keys: pa.Table) -> Iterator[None]:
+    """`keys` registered on `db` as `__sverify_keys` while the block runs."""
+    db.register("__sverify_keys", keys)
+    try:
+        yield
+    finally:
+        db.unregister("__sverify_keys")
+
+
+def _keyed(z: Resident, columns: Sequence[str], keys: pa.Table, exists: str) -> str:
+    """The rows of `z` for which a row of the registered keys equal to their
+    `columns`, NULLs equal, `exists` ("EXISTS" or "NOT EXISTS")."""
+    on = " AND ".join(
+        f"s.{_q(c)} IS NOT DISTINCT FROM k.{_q(k)}"
+        for c, k in zip(columns, keys.column_names, strict=True)
+    )
+    return f"SELECT s.* FROM {z.ref} s WHERE {exists} (SELECT 1 FROM __sverify_keys k WHERE {on})"
