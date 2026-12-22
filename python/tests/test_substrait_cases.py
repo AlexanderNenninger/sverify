@@ -8,6 +8,7 @@ every case of `substrait-io/substrait` at the pinned commit (fetched into
 triage, or a ledger that no longer matches the results fails. Without
 network, the replay is skipped locally and fails on CI."""
 
+import base64
 import json
 import os
 import re
@@ -110,6 +111,10 @@ def test_literals():
     assert sc.literal_body("null", sc.Type("i8", True)) == {"null": {"i8": sc.NULLABLE}}
     # A quoted 'null' is text.
     assert sc.literal_body(sc._Quoted("null"), sc.Type("str")) == {"string": "null"}
+    # A decimal's unscaled value is exact past 28 digits (the default context's).
+    nines = "9" * 38
+    raw = sc.literal_body(nines, sc.Type("dec", False, (38, 0)))["decimal"]["value"]
+    assert int.from_bytes(base64.b64decode(raw), "little", signed=True) == int(nines)
     with pytest.raises(sc.Refused, match="unsigned"):
         sc.type_json(sc.Type("u!u8"))
 
