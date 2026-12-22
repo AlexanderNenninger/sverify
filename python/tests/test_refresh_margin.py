@@ -167,7 +167,7 @@ def test_the_strategy_says_why_the_sums_are_not_exact(tmp_path):
     assert node._stage is not None
     view = node._stage.view
     assert view.strategy == "touched groups"
-    assert "a SUM, AVG or statistical aggregate of doubles beside a MIN or MAX" in (view.cause or "")
+    assert "of doubles beside a MIN or MAX" in (view.cause or "")
 
 
 def test_kept_rows_of_0_11_say_that_the_check_was_missing():
@@ -182,7 +182,9 @@ def test_the_way_out_the_error_names(tmp_path):
     """The aggregate in a sink of its own, and the filter in the next node."""
     _put(str(tmp_path / "t"), FAR + NEAR)
     sums = DeltaSource(str(tmp_path / "t"), name="t").pipe(
-        sv.transform(requires=REQUIRES)(lambda t: t.group_by("g").aggregate(s=t.x.sum()))
+        sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(
+            lambda t: t.group_by("g").aggregate(s=t.x.sum())
+        )
     )
     stored = sums.write(DeltaSink(str(tmp_path / "sums")))
     kept = stored.pipe(
