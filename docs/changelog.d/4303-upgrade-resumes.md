@@ -12,8 +12,10 @@ The refresh raises a `ValueError` instead, and the sink keeps its rows, where:
 
 - sverify 0.10.1 or earlier last wrote the sink;
 - a fix is known to touch the plan: `abs`, a regular expression search, `log`
-  with a base, a cast of a list, Ibis's `substr`, or a variance, standard
-  deviation, covariance or correlation;
+  with a base, or a variance, standard deviation, covariance or correlation;
+- sverify reads the query into another plan since 0.11: a cast of a list, Ibis's
+  `substr`, and in SQL a `DATE` plus or minus an `INTERVAL`, or `date_trunc` of
+  a `DATE` in a comparison;
 - a `where` on the source or a quarantining condition decides the rows;
 - the source is a `from_query`, whose cursor 0.11 stored without its column;
 - the engine or its version changed too, and the plan leaves a value open, such
