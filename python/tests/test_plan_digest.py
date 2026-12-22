@@ -185,6 +185,29 @@ def test_rows_decided_outside_the_plan_count_every_change(outside, tmp_path) -> 
     assert view._changes_since(plan_digest(view.plan)) == []
 
 
+def test_a_quarantined_arrival_check_decides_no_row(tmp_path) -> None:
+    """`arrives_within` under the quarantine policy holds a late batch and
+    sets no row aside, so it doesn't make every change apply."""
+    from datetime import datetime
+
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSource
+
+    path = str(tmp_path / "t")
+    write_deltalake(path, pa.table({"ts": pa.array([datetime(2026, 1, 1)], pa.timestamp("us"))}))
+
+    @sv.transform(requires={"t": [sv.arrives_within("ts", "PT2H")]}, on_violation="quarantine")
+    def kept(t):
+        return t.select("ts")
+
+    node = kept(DeltaSource(path))
+    node.refresh()
+    view = node._stage.view
+    assert view.set_aside()[0]  # recorded, as before
+    assert view._changes_since(plan_digest(view.plan, incremental.MEANING_CHANGES[:4])) == []
+
+
 @pytest.mark.backend("spark")
 def test_a_sink_written_before_the_spark_regex_fix_recomputes(
     tmp_path, monkeypatch: pytest.MonkeyPatch

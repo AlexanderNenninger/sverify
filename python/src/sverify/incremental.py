@@ -1542,10 +1542,18 @@ class IncrementalView:
         return [c for c in unseen if outside or can_move(c, self.plan)]
 
     def _filtered_outside(self) -> bool:
+        """Whether a source's `where` or a condition that sets rows aside
+        decides this view's rows. `arrives_within` under the quarantine
+        policy sets none aside: a late batch holds the node."""
         aside, opaque = self.set_aside()
+        rules = (json.loads(text) for conds in aside.values() for text in conds)
         bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
         given = (getattr(self.pipeline.sources.get(b), "_given", None) for b in bases)
-        return bool(aside or opaque) or any(w is not None for w in given)
+        return (
+            bool(opaque)
+            or any(rule[:2] != ["table", ArrivesWithin.__name__] for rule in rules)
+            or any(w is not None for w in given)
+        )
 
     def _as_now[R: (Stored, "Contract")](self, record: R) -> R:
         """`record` under today's digest, where its rows are what today's
