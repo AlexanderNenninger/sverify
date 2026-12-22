@@ -22,6 +22,7 @@ from sverify.plan_json import (
     values_rel,
 )
 from sverify.sql_lift._base import _is_all, _Lift
+from sverify.sql_lift.casts import check_precision
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -460,6 +461,7 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
+        check_precision(node.to)
         if kind == sge.DataType.Type.DATE:
             v = read_temporal(node.this.name, dt.date, None)
             return datetime.combine(v, datetime.min.time())

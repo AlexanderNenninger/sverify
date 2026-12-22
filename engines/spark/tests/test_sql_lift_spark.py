@@ -1442,6 +1442,20 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
     assert '"outputMapping": [2, 3, 1]' in json.dumps(star.plan)
 
 
+@pytest.mark.parametrize("join", ["JOIN r USING (k)", "JOIN r USING (K)", "NATURAL JOIN r"])
+def test_a_join_key_the_sides_spell_differently_is_refused(join) -> None:
+    """#4351, L44: `k` and `K` are no common column to Spark. USING raises
+    there and NATURAL is a cross join; SQLGlot joins on the two."""
+    schemas = {
+        "l": ibis.schema({"k": "int64", "x": "int64"}),
+        "r": ibis.schema({"K": "int64", "y": "int64"}),
+    }
+    with pytest.raises(Unsupported, match="not a column of both sides in this case"):
+        lift_spark(f"SELECT l.x AS a FROM l {join}", schemas)
+    schemas["r"] = ibis.schema({"k": "int64", "y": "int64"})
+    lift_spark(f"SELECT l.x AS a FROM l {join.replace('K', 'k')}", schemas)
+
+
 @pytest.mark.parametrize(
     ("query", "says"),
     [

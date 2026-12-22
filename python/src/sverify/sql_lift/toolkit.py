@@ -622,8 +622,10 @@ def _fits(v: Any, t: Any) -> bool:
     if t.is_decimal():
         d = Decimal(v)
         with localcontext(_decimals.EXACT):
-            exact = d.quantize(Decimal(1).scaleb(-t.scale)) == d
-            return exact and abs(d) < Decimal(1).scaleb(t.precision - t.scale)
+            # The size first: `quantize` raises on a number past its digits.
+            if not d.is_finite() or abs(d) >= Decimal(1).scaleb(t.precision - t.scale):
+                return False
+            return d.quantize(Decimal(1).scaleb(-t.scale)) == d
     return True
 
 
