@@ -79,6 +79,11 @@ theorem builtinEntries_honoursNulls :
     ["on_division_by_zero", "rounding"].filter (extraAtB e.engine.table (.bin .fdivIeee)),
     (ctorReads (.bin .fdivIeee)).filter e.engine.table.refuses |>.map (·.2.1))) ==
   [("duckdb", [], []), ("polars", ["rounding"], []), ("spark", [], ["on_division_by_zero"])]
+-- No engine refuses a NULL placement a sort key asks for, the other preference a read carries
+-- (ruling 517, amendment E).
+#guard letI := Boxes.Ambient.none; builtinEntries.all fun e =>
+  ["NULLS_FIRST", "NULLS_LAST"].all fun b =>
+    !e.engine.table.refuses ("rel.sort", "null_order", [b])
 -- So a plan proved under DuckDB's table that divides doubles transfers to neither.
 #guard letI := Boxes.Ambient.none
   let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
