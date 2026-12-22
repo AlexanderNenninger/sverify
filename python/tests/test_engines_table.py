@@ -494,3 +494,25 @@ def test_with_two_engines_and_no_variable_a_pipeline_runs_on_its_engine(
 
     with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
         orders.apply(Changes(deletes=[(1, 30)]))
+
+
+def test_an_operation_the_running_engine_lacks_is_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Polars's store has no `sink_writer`, so the check of a sink's rows
+    before a first write falls through to the default engine's, also inside a
+    refresh on Polars; with no default there is none, and the call does not
+    refuse (ruling 514, R1)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify import _store
+    from sverify.io._sink import breaking_rows
+
+    polars = _store.store_for("polars")
+    assert polars.sink_writer() is None
+    rows = pa.table({"a": [1, -1]})
+    with _store.running_on("polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
+        assert breaking_rows(rows, {"positive": "a > 0"}, polars) == {"positive": 1}
+        monkeypatch.delenv(_engines.ENGINE_VARIABLE)
+        assert breaking_rows(rows, {"positive": "a > 0"}, polars) is None

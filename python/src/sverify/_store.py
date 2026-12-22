@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import inspect
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
@@ -54,7 +54,8 @@ def store_for(engine: object) -> Runtime[Any]:
     return plugin.runtime()
 
 
-_SHARED: dict[str, Runtime[Any]] = {}
+#: The stores engine-less work shares, one per runtime class (`_shared`).
+_SHARED: dict[type[Runtime[Any]], Runtime[Any]] = {}
 
 #: The engine the running call runs on (`running_on`): a refresh's or a
 #: pipeline's.
@@ -81,13 +82,17 @@ def running_on(engine: object) -> Iterator[None]:
         _RUNNING.reset(token)
 
 
-def _shared(engine: object) -> Runtime[Any]:
-    """The store of `engine` that engine-less work shares, one per process."""
-    if not isinstance(engine, str):  # a session, whose store is its own
-        return store_for(engine)
-    if (runtime := _SHARED.get(engine)) is None:
-        runtime = _SHARED[engine] = store_for(engine)
-    return runtime
+def _shared(engine: object) -> Runtime[Any] | None:
+    """The store of `engine` (a name or a session) that engine-less work
+    shares, one per process; None where the engine keeps no state."""
+    from sverify import profiles
+
+    plugin = profiles.find(engine)
+    if plugin is None or plugin.runtime is None or not _keeps_state(plugin.runtime):
+        return None
+    if (store := _SHARED.get(plugin.runtime)) is None:
+        store = _SHARED[plugin.runtime] = plugin.runtime()
+    return store
 
 
 def engineless() -> tuple[object, Runtime[Any]]:
@@ -107,15 +112,32 @@ def engineless() -> tuple[object, Runtime[Any]]:
     """
     from sverify import _engines
 
-    if (engine := _RUNNING.get()) is not None:
-        with contextlib.suppress(ValueError):  # it keeps no state
-            return engine, _shared(engine)
+    if (engine := _RUNNING.get()) is not None and (store := _shared(engine)) is not None:
+        return engine, store
     engine = _engines.default()
-    return engine, _shared(engine)
+    return engine, _shared(engine) or store_for(engine)  # which refuses, naming the engines
 
 
 def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
-    """The runtime that does engine-less work: `own`, the caller's store,
-    or else `engineless`'s. A caller whose operation is optional on a store
-    (`ibis`, `sink_writer`) asks again without `own` where `own` has none."""
+    """The runtime that does engine-less work: `own`, the caller's store, or
+    else `engineless`'s. For an operation every store has; `optional` asks
+    for one that a store may lack."""
     return engineless()[1] if own is None else own
+
+
+def optional[T](ask: Callable[[Runtime[Any]], T | None], own: Runtime[Any] | None) -> T | None:
+    """What `ask` gets of `own`, the store of the engine the call runs on, or
+    else of the default engine's store: an operation a store may lack
+    (`Runtime.ibis`, `Runtime.sink_writer`; ruling 514, R1). None where
+    neither has it, also where no engine is the default or the one
+    `SVERIFY_ENGINE` names is not installed: the call names its own."""
+    from sverify import _engines
+    from sverify._unsupported import EngineMissingError
+
+    if own is not None and (found := ask(own)) is not None:
+        return found
+    try:
+        default = _shared(_engines.default())
+    except (ValueError, EngineMissingError):
+        return None
+    return None if default is None else ask(default)

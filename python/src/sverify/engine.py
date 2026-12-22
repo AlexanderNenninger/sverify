@@ -14,7 +14,6 @@ or the one a call names.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import json
 import threading
@@ -48,7 +47,7 @@ from sverify._dialect import DialectDifference
 from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._scan import Native, Resident, Scan
-from sverify._unsupported import EngineMissingError, SverifyError, UnsupportedError
+from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
 from sverify.ibis_substrait import to_substrait_json
 from sverify.profiles import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
@@ -94,8 +93,9 @@ class _NoBackend:
 
 
 class _Refusal:
-    """What a member of `_NoBackend` is without DuckDB: calling it, or reading
-    a member of it (`compiler.to_sqlglot`), raises the refusal."""
+    """What a member of `_NoBackend` is where neither the connection's engine
+    nor the default one gives an Ibis backend: calling it, or reading a member
+    of it (`compiler.to_sqlglot`), raises the refusal."""
 
     def __init__(self, engine: Engine):
         self._engine = engine
@@ -104,7 +104,8 @@ class _Refusal:
         raise NotImplementedError(
             f"an Ibis expression on a {self._engine} connection is not executed through Ibis "
             f"without DuckDB: run the plan with `Report.run(con, {self._engine!r})`, or "
-            f"install sverify[duckdb]"
+            f"install sverify[duckdb], and set SVERIFY_ENGINE=duckdb where several engines "
+            f"are installed"
         )
 
     def __getattr__(self, attr: str) -> Any:
@@ -227,18 +228,9 @@ class Connection:
         runtime's, else the default engine's, asked once; None where there is
         none."""
         if self._ibis_tables is _UNASKED:
-            from sverify._store import default_runtime, store_for
+            from sverify._store import _shared, optional
 
-            tables = None
-            with contextlib.suppress(ValueError):  # its engine keeps no state
-                tables = store_for(self.engine).ibis()
-            if tables is None:
-                try:
-                    tables = default_runtime().ibis()
-                # No engine that runs plans is the default, or `SVERIFY_ENGINE`
-                # names one that is not installed: this call names its own.
-                except (ValueError, EngineMissingError):
-                    tables = None
+            tables = optional(lambda store: store.ibis(), _shared(self.engine))
             if tables is not None:
                 for name, table in self._tables.items():
                     tables.put(name, table, _calendar_columns(name, table, rows_checked=True))

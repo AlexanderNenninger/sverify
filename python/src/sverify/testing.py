@@ -631,7 +631,8 @@ def assert_engines_agree(
     engines = list(engines if engines is not None else installed_engines())
     if len(set(engines)) < 2 or len(set(engines)) < len(engines):
         raise ValueError(f"comparing engines needs at least two distinct ones, got {engines}")
-    con = _connection(target, data, engines[0])
+    # The data is checked on the first engine named that holds a connection's tables.
+    con = _connection(target, data, next((e for e in engines if e in _engines.LOCAL), engines[0]))
     outputs: dict[str, pa.Table] = {}
     problems = []
     for engine in engines:

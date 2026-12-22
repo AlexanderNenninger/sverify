@@ -2649,7 +2649,8 @@ def _on_own_store[**P, R](
     """`method` of a pipeline run on the pipeline's own engine: the work in
     it that belongs to no engine, its sources' change logs and files, is
     done by the store of the engine it runs on (ruling 514, amending ruling
-    403, E-2)."""
+    403, E-2): its first view's, where it has views. Views on different
+    engines get equal results from any of them."""
 
     @functools.wraps(method)
     def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:

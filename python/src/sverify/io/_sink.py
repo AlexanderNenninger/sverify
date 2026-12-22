@@ -21,7 +21,7 @@ import pyarrow.parquet as pq
 
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
-from sverify._unsupported import EngineMissingError, SverifyWarning
+from sverify._unsupported import SverifyWarning
 from sverify._weighted import ChangeLog, after, expanded, split, weighted
 from sverify.incremental import Snapshot, SourceBatch, Stored, VersionedSource, first_line
 from sverify.io._common import (
@@ -77,16 +77,10 @@ def breaking_rows(
     """How many of the Arrow `rows` break each of `conditions` (`_SinkWriter`),
     by the writer of `store`, the store of the view the sink writes, or else
     of the default engine's runtime (ruling 403, E-2, as ruling 514 amends
-    it). None where there is none, or it cannot evaluate a
-    condition."""
-    from sverify._store import default_runtime
+    it). None where there is none, or it cannot evaluate a condition."""
+    from sverify._store import optional
 
-    writer = store.sink_writer() if store is not None else None
-    if writer is None:
-        try:
-            writer = default_runtime().sink_writer()
-        except (ValueError, EngineMissingError):  # no default engine, or it is not installed
-            return None
+    writer = optional(lambda s: s.sink_writer(), store)
     return None if writer is None else writer.breaking_rows(rows, conditions)
 
 
