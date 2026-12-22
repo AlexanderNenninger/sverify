@@ -89,13 +89,13 @@ A report that is not proved names what is missing, and how to add it:
 
 ```text
 1 precondition needed (e.report has the details)
-  needs: (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
+  needs: _.amount.isnull() | (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
 ```
 
 ```text
 1 possible runtime error (e.report has the details)
   may fail: division by zero: amount // (amount - 30)
-    hint: state `(_.amount != 30)` in the requires of 'orders'
+    hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'
 ```
 
 State the precondition, or rewrite the plan so no row needs it. Sverify

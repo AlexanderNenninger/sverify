@@ -78,8 +78,8 @@ def test_needs_as_data() -> None:
     first = needs[0]
     assert isinstance(first, Needed)
     assert first.sql == '"q" IS NULL OR "q" < 9000000000000000000'
-    assert first.label == "(_.q < 9 * 10**18)"
-    assert first.code == "_.q < 9 * 10**18"
+    assert first.label == "_.q.isnull() | (_.q < 9 * 10**18)"
+    assert first.code == "_.q.isnull() | (_.q < 9 * 10**18)"
     assert first.issue is not None and first.issue.shown == "q + 1"
     assert [n.label for n in needs] == [lab for labs in _needed(report).values() for lab in labs]
 
@@ -88,7 +88,7 @@ def test_needs_code_is_what_requires_takes() -> None:
     t = ibis.table({"g": "int64", "total": "int64", "qty": "int64"}, name="t")
     report = sv.verify(t.select(t.g, per=t.total // t.qty))
     codes = [n.code for n in report.needs]
-    assert "_.qty != 0" in codes
+    assert "_.qty.isnull() | (_.qty != 0)" in codes
     from ibis import _
 
     proved = sv.verify(

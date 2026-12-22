@@ -45,7 +45,7 @@ def test_check_returns_an_unproved_report_without_raising() -> None:
         unit(ibis.table(SCHEMA, name="orders"))
     report = unit.verify(tables=ORDERS)
     assert report.verdict == sv.Verdict.UNPROVED
-    assert _needed(report) == {"orders": ["(_.qty != 0)"]}
+    assert _needed(report) == {"orders": ["_.qty.isnull() | (_.qty != 0)"]}
     assert unit.report is report
 
 
@@ -166,10 +166,10 @@ def test_issue_suggested_is_the_hint_as_data() -> None:
     report = sv.verify(t.select(r=t.a // t.b), on_inferred="off", counterexamples=0)
     by_kind = {i.kind: i for i in report.errors}
     zero = by_kind["division by zero"]
-    assert [(n.table, n.label) for n in zero.needs] == [("t", "(_.b != 0)")]
+    assert [(n.table, n.label) for n in zero.needs] == [("t", "_.b.isnull() | (_.b != 0)")]
     assert repr(zero.needs[0].condition) == repr(_["b"].isnull() | (_["b"] != 0))
     assert not hasattr(zero, "suggested")
-    assert zero.hint == "state `(_.b != 0)` in the requires of 't'"
+    assert zero.hint == "state `_.b.isnull() | (_.b != 0)` in the requires of 't'"
     fixed = sv.verify(
         t.select(r=t.a // t.b),
         requires={"t": [_.b != 0, _.a >= -9 * 10**18]},
