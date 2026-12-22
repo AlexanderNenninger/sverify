@@ -101,9 +101,10 @@ def test_transfer_check(con) -> None:
 
 
 def test_a_list_proved_for_polars_does_not_carry_over_to_spark(con) -> None:
-    """Polars keeps a NULL in a list and Spark skips it (`agg_nulls`), so a
-    `collect` verified with `semantics="polars"` is refused on Spark (#5114):
-    Spark's table had no row for it, which passed as agreement."""
+    """Polars keeps a NULL in a list and Spark skips it (`agg_nulls`), so the
+    transfer of a `collect` is refused: Spark's table had no row for it, which
+    passed as agreement (#5114). The run stays possible as a translation, since
+    the checker takes no list without a filter on NULLs."""
     t = con.table("t")
     report = sv.verify(
         t.group_by("k").aggregate(v=t.i.collect()),
@@ -116,6 +117,7 @@ def test_a_list_proved_for_polars_does_not_carry_over_to_spark(con) -> None:
     assert spark.refused, spark
     [nulls] = [f for f in spark.failures if f["option"] == "agg_nulls"]
     assert (nulls["group"], nulls["from"], nulls["to"]) == ("agg.list", ["KEEP"], ["SKIP"])
+    assert routes.choose(report, "spark").taken == "translated"
 
 
 def test_a_division_of_doubles_is_checked_at_its_options() -> None:
