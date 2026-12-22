@@ -1,0 +1,16 @@
+{
+  "id": "U-2026-12-21-portable-not-reference",
+  "date": "2026-12-21",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "The verification semantics is called \"portable\" everywhere: Lean names, the checker's protocol values, CLAUDE.md and the contributor docs follow the user-facing text, at low priority (#4989). Past ledger entries stay as written.",
+  "issues": [
+    4989
+  ],
+  "amends": [
+    "U-2026-12-14-portable-in-user-text"
+  ],
+  "source": "The maintainer's messages of 2026-12-21 in the theory advisor's plugin design session: \"we should really get away from the term reference\" and \"File it but low priority\".",
+  "note": "Amends U-2026-12-14-portable-in-user-text, which kept \"reference\" in Lean names, CLAUDE.md, the contributor docs and past ledger entries; only the last of those stays. #4989 asks to check before 1.0 whether a saved format carries the value `\"reference\"`, since a saved format is under the 1.x promise."
+}

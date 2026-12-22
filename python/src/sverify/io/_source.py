@@ -146,7 +146,11 @@ class Source(Pipeable, ABC):
       assumption, such as "rows are only ever appended, in order of `ts`":
       state it as `assumes`, and the refresh report repeats it.
       `refresh(audit=True)` reads the whole table again (`reread`) and
-      raises `AuditError` where the assumption broke.
+      raises `AuditError` where the assumption broke. A restarted job's
+      first audited refresh also compares the rows its sink stored with the
+      nodes' recomputation on the restored table, over the buckets a node
+      still maintains: a row that changed at or below the cursor shows
+      there. A row that arrived late into a final bucket is not found.
     - `kind="snapshot"` batches are the whole table. The source diffs each
       against the last, so the change is exact and nothing is assumed.
     - `kind="changes"` batches are rows added and removed, trusted as read.
@@ -303,8 +307,9 @@ class Source(Pipeable, ABC):
         credential, a signed URL or a token that grants access.
 
         The restored table is trusted to be the table the stored nodes were
-        computed from; `refresh(audit=True)` reads the whole table again on
-        later batches.
+        computed from. `refresh(audit=True)` reads the whole table again on
+        later batches, and compares the rows a restarted job's sink stored
+        with the recomputation (`AuditError`).
 
         Args:
             cursor: The cursor the sink recorded, as `read` returned it
@@ -686,9 +691,13 @@ def from_query(
     This assumes rows only arrive with a greater `cursor_on` than any read
     before; a late or corrected row is missed. The refresh report says so,
     and `refresh(audit=True)` catches it: it reads `fn(None)` up to the
-    cursor and compares. A row with a NULL `cursor_on` is refused: no
-    later read would return it. A sink records the cursor with its column,
-    so a job restarted with another `cursor_on` reads the whole table.
+    cursor and compares. After a restart, an audited refresh also compares
+    the rows the sink stored with the recomputation over the buckets the
+    node still maintains, which finds a row that arrived below the cursor
+    while the job was down; a late row in a final bucket is not found. A
+    row with a NULL `cursor_on` is refused: no later read would return it.
+    A sink records the cursor with its column, so a job restarted with
+    another `cursor_on` reads the whole table.
 
     Args:
         fn: Called with the last cursor, or None; returns the new rows (an
