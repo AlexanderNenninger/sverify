@@ -255,6 +255,10 @@ cwd = "python"
 help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
 cmd = "python python/scripts/ci/dbt_replay_crashed.py"
 
+[tool.poe.groups.python.tasks.ci-base-checker]
+help = "Main's checker for CI's speed comparison, found as the checker job finds it (REPO and GH_TOKEN set): `poe ci-base-checker`"
+cmd = "bash python/scripts/ci/base_checker.sh"
+
 [tool.poe.groups.replay]
 heading = "Replays and fuzzing (CI or homelab)"
 
