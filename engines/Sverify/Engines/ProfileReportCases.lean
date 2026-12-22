@@ -940,21 +940,42 @@ def Absorbers.byNoList (a : Absorbers) (os : List String) : List String :=
 def Absorbers.byNonzeroDiv (a : Absorbers) (os : List String) : List String :=
   if a.nonzeroDiv then os.filter (· == "on_division_by_zero") else []
 
+/-- A basis stays where only the nonzero-divisor absorber may come to hold. -/
+theorem Absorbers.basis_nonzeroDiv {a : Absorbers} {z : Bool} (hz : a.nonzeroDiv = true → z = true)
+    {o : String} (h : (a.basis o).isSome = true) :
+    (({ a with nonzeroDiv := z } : Absorbers).basis o).isSome = true := by
+  unfold Absorbers.basis at h ⊢
+  split
+  · rfl
+  · next h1 =>
+    rw [if_neg h1] at h
+    split
+    · rfl
+    · next h2 =>
+      rw [if_neg h2] at h
+      split
+      · rfl
+      · next h3 =>
+        rw [if_neg h3] at h
+        split
+        · rfl
+        · next h4 =>
+          rw [if_neg h4] at h
+          split at h
+          · next h5 =>
+            simp only [Bool.and_eq_true] at h5
+            simp [hz h5.1, h5.2]
+          · simp at h
+
 /-- The reset table keeps each option's basis: it gives no divisor an extra behaviour that `u`
 does not. -/
 theorem Rel.basis_refAt {r : Rel} {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
     {T : WindowKeys} {tk : String → List Kind} {u : ProfileTable} {X os : List String} {o : String}
     (h : ((r.absorbers cat A F T tk u os).basis o).isSome = true) :
-    ((r.absorbers cat A F T tk (u.refAt X) os).basis o).isSome = true := by
-  cases hz : r.divisorsNonzero u with
-  | true =>
-    simp only [Rel.absorbers, hz, Rel.divisorsNonzero_mono (fun _ => extraAtB_of_refAt) hz] at h ⊢
-    exact h
-  | false =>
-    simp only [Rel.absorbers, Absorbers.basis, hz, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte] at h ⊢
-    repeat' split at h
-    all_goals simp_all
+    ((r.absorbers cat A F T tk (u.refAt X) os).basis o).isSome = true :=
+  Absorbers.basis_nonzeroDiv (a := r.absorbers cat A F T tk u os) (fun hz => by
+    simp only [Rel.absorbers, Bool.and_eq_true] at hz ⊢
+    exact ⟨hz.1, Rel.divisorsNonzero_mono (fun _ => extraAtB_of_refAt) hz.2⟩) h
 
 /-- **The decision is sound, for the absorbers of any options `os`**: where
 every option `r` reads that `u` moves off the reference is one of `os` with a
