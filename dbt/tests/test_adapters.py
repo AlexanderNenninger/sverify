@@ -194,7 +194,14 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("tail", "status"),
-    [("group by g having sum(amount) > 0.5", "not_proved"), ("group by g", "proved")],
+    [
+        (
+            "sum(amount) as total from (select g, amount from `raw`.`pay` limit 100) "
+            "group by g having sum(amount) > 0.5",
+            "not_proved",
+        ),
+        ("count(*) as n from (select g, amount from `raw`.`pay` limit 100) group by g", "proved"),
+    ],
 )
 def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     tmp_path: Path, tail: str, status: str
@@ -203,17 +210,15 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     proves the test; Spark's own profile leaves the sum's order open, so a
     model with `having sum(amount) > 0.5` is `not_proved` and runs under
     `dbt build`. That keeps the margin check, which only `Report.run` makes,
-    out of a proof (#5215)."""
+    out of a proof (#5215). The control counts rows: on Spark any double sum
+    leaves `sum_order` open, so a plain sum would be `not_proved` too."""
     src, m = "source.shop.raw.pay", "model.shop.totals"
     nodes = {
         m: _node(
             "model",
             "totals",
             relation_name="`analytics`.`totals`",
-            compiled_code=(
-                "select g, sum(amount) as total from "
-                f"(select g, amount from `raw`.`pay` limit 100) {tail}"
-            ),
+            compiled_code=f"select g, {tail}",
             depends_on={"nodes": [src]},
             config={"materialized": "table"},
         ),
