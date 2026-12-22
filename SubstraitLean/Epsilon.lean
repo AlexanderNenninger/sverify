@@ -1270,44 +1270,55 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
         | _ => false
     | _ => !jumps cols x || argsExact || exact x
 
-/-- The issues of the functions of `e` with a domain (`DoubleUse.partialIn`) whose argument the
-engine only computes near the reference's, with the argument any value the engine may give it
-(`Expr.engineAbs` over `eenv`, `engineEnv`'s columns). The domains are the contract checker's
-own (`UnFn.mayIssue`, `BinFn.mayIssue`). `exact` says which arguments are the reference's. A
-`CASE` refines both branches, since a condition the engine may decide otherwise is refused
-already (`jumpsExact`).
+/-- Does the description say that a double lies between two finite ones? -/
+def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
+  a.int.any fun b => b.lo.any (FloatCode.negInf < ·) && b.hi.any (· < FloatCode.posInf)
 
-`engineAbs` describes a number, and a NaN is above every number in the model's order (ruling
-521, M2). So inside such an argument (`inArg`) an operation that may overflow or give a NaN on
-the engine counts too: `sqrt` of a product accepts no product the engine may not finish. -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv : List AVal) (inArg : Bool) :
+/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
+def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
+  { a with int := a.int.map fun b =>
+      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
+        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
+
+/-- The issues the engine's own operands may raise in `e`: those of a function with a domain
+(`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
+overflows of an operation on such operands, inside an argument or not. Each operand is any
+value the engine may give it (`Expr.engineAbs` over `eenv`, `engineEnv`'s columns), and the
+rules are the contract checker's own (`mayIssue`, `mayInf`). `exact` says which operands are
+the reference's.
+
+An overflow counts where the engine's operands have finite ends (ruling 521, S1). A `SUM` or
+`AVG` without a row cap has none on the engine, and there the operation stays accepted (S2):
+its operands are read as finite, so a sign still decides a domain. That corner is #5230. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv : List AVal) :
     Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
     let aa := a.engineAbs recip eenv
-    let own := !exact a && UnFn.onDouble f == .partialIn
-    engineIssues recip exact eenv (inArg || own) a ++
-      if own then (f.mayIssue aa (f.abs aa) ++ f.mayInf aa).map (·, .un f a) else []
+    let fa := aa.finitePart
+    engineIssues recip exact eenv a ++
+      if exact a || UnFn.onDouble f != .partialIn then []
+      else (f.mayIssue fa (f.abs fa) ++ if aa.finiteEnds then f.mayInf aa else []).map (·, .un f a)
   | .bin f a b =>
     let aa := a.engineAbs recip eenv
     let ab := b.engineAbs recip eenv
-    let own := !(exact a && exact b) && BinFn.onDouble f == .partialIn
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0)
-    engineIssues recip exact eenv (inArg || own) a ++
-      engineIssues recip exact eenv (inArg || own) b ++
-      if own || (inArg && !(exact a && exact b) && BinFn.onDouble f == .total)
-      then (f.mayIssue aa ab AVal.top nz none ++ Expr.mayInfBin f b aa ab).map (·, .bin f a b)
-      else []
+    engineIssues recip exact eenv a ++ engineIssues recip exact eenv b ++
+      if (exact a && exact b) || BinFn.onDouble f == .jumps then []
+      else ((if BinFn.onDouble f == .partialIn
+          then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
+        if aa.finiteEnds && ab.finiteEnds then Expr.mayInfBin f b aa ab else []).map
+          (·, .bin f a b)
   | .ifThen c t e =>
     -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
+    -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
     let own := (c.calls recip).isEmpty
-    engineIssues recip exact eenv inArg c ++
-      engineIssues recip exact (if own then c.refine eenv else eenv) inArg t ++
-      engineIssues recip exact (if own then c.refineNeg eenv else eenv) inArg e
+    engineIssues recip exact eenv c ++
+      engineIssues recip exact (if own then c.refine eenv else eenv) t ++
+      engineIssues recip exact (if own then c.refineNeg eenv else eenv) e
   | .hof _ l b =>
-    engineIssues recip exact eenv inArg l ++
-      engineIssues recip (fun _ => false) (AVal.top :: eenv) inArg b
+    engineIssues recip exact eenv l ++ engineIssues recip (fun _ => false) (AVal.top :: eenv) b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1349,8 +1360,8 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
-      -- An issue the engine's argument adds to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv false x with
+      -- An issue the engine's own operands add to those the report lists (#5204).
+      match engineIssues (divRecip es engine) exact eenv x with
       | [] => true
       | new =>
         -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):

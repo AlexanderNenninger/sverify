@@ -7,3 +7,8 @@ Such a plan is now refused on the engine, unless the engine's own value is sure 
 the domain. The usual forms still run: a root of a sum or mean of squares or of a variance, a
 logarithm of a sum or mean of positive values, and a ratio of two sums
 ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+
+An operation on such a double that may overflow on the engine alone is refused too: a mean
+times a constant close to the largest double was infinite on DuckDB under a proved verdict.
+Without a row cap this corner stays open
+([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).

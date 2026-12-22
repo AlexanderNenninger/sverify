@@ -42,21 +42,35 @@ def test_an_argument_at_the_edge_of_the_domain_is_refused(name, engine):
     assert routes.choose(report, engine).refused
 
 
+#: The largest double over 1e10: the mean of three such values is one step above it.
+EDGE = 1.7976931348623157e298
+SCALED = MEAN.a * 1e10
+OVERFLOWS = {
+    "product": SCALED,
+    "sqrt": SCALED.sqrt(),
+    "ln": SCALED.ln(),
+    "quotient": 1.0 / SCALED,
+    "times zero": SCALED * 0.0 + 1.0,
+}
+
+
 @pytest.mark.parametrize("engine", ENGINES)
-def test_a_product_that_may_overflow_on_the_engine_is_refused(engine):
-    """The mean is at most 1.34e154, so its square is a number, and the engine's mean may lie just
-    above, so there it need not be. A root of it would be infinite, not merely rounded."""
+@pytest.mark.parametrize("name", OVERFLOWS)
+def test_an_operation_that_may_overflow_on_the_engine_alone_is_refused(name, engine):
+    """The exact mean times 1e10 is at most the largest double, and the engine's mean may lie
+    just above, so its product was infinite on DuckDB under a proved verdict."""
     pytest.importorskip(f"sverify_{engine}")
-    largest = 1.3407807929942596e154  # the largest double whose square is finite
-    product = (MEAN.a * MEAN.a).sqrt()
-    report = sv.verify(MEAN.select("g", v=product), requires={"t": [_.x.between(1, largest), CAP]})
-    assert report.verdict != sv.Verdict.UNPROVED
+    requires = {"t": [_.x.between(1, EDGE), CAP]}
+    report = sv.verify(MEAN.select("g", v=OVERFLOWS[name]), requires=requires)
+    assert report.verdict == sv.Verdict.PROVED
     assert routes.choose(report, engine).refused
 
 
 SQUARES = G.aggregate(s=(T.x * T.x).sum(), m=(T.x * T.x).mean(), z=(T.y * T.y).sum(), n=_.count())
 SUMS = G.aggregate(s=T.x.sum(), m=T.x.mean(), d=T.y.sum())
 MOMENTS = G.aggregate(s=T.x.var(how="pop"))
+MEANS = G.aggregate(m=T.x.mean(), d=T.y.mean())
+RATIO = MEANS.select("g", v=MEANS.m / MEANS.d)
 LOW = [_.x >= 0.01, _.y >= 0.01]
 BOTH = [_.x.between(0.01, 1e6), _.y.between(0.01, 1e6), sv.max_rows(1_000_000)]
 
@@ -84,6 +98,15 @@ KEPT = {
         [_.x.between(1, 3), CAP],
         0.0,
     ),
+    "scaled mean": (MEAN.select("g", v=MEAN.a * 100.0), [_.x.between(1, 1e6)], 200.0),
+    "scaled mean, capped": (MEAN.select("g", v=MEAN.a * 100.0), [_.x.between(1, 1e6), CAP], 200.0),
+    "root of a scaled mean": (
+        MEAN.select("g", v=(MEAN.a * 2.0).sqrt()),
+        [_.x.between(1, 1e6)],
+        2.0,
+    ),
+    "exp of a mean": (MEAN.select("g", v=MEAN.a.exp()), [_.x.between(1, 3)], math.exp(2)),
+    "ratio of means": (RATIO, [_.x.between(1, 1e6), _.y.between(1, 1e6)], 2 / 3),
     "ratio of sums": (SUMS.select("g", v=SUMS.s / SUMS.d), BOTH, 6 / 9),
     "ln away from the edge": (
         MEAN.select("g", v=(4.0 - MEAN.a).ln()),

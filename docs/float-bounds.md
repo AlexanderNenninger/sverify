@@ -274,6 +274,19 @@ the bound the checker proves on that column (`ε`, below).
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
 
+  A function with a domain is refused where the engine's argument may leave it,
+  as in `sqrt(0.1 - AVG(x))` with `x` up to 0.1. So is an operation that may
+  overflow on the engine and not for the exact value, such as a mean times a
+  constant close to the largest double
+  ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+
+  One corner stays open. An engine's `SUM` or `AVG` without a row cap
+  (`sv.max_rows`) has no proved upper end, so an operation on one is accepted.
+  Close to the largest double it may overflow on the engine although the exact
+  result is finite, and give an infinity, or a NaN where that infinity meets a
+  zero or an opposite infinity
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
   the threshold. Only `report.run` makes this check. The SQL of `to_sql`, the
