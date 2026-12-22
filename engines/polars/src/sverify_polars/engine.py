@@ -70,7 +70,7 @@ import json
 import re
 import threading
 from collections.abc import Collection, Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any, Literal
 
@@ -395,7 +395,13 @@ class Measure:
 
     @property
     def vals(self) -> list[Val]:
-        return [self.arg] if self.filter is None else [self.arg, self.filter]
+        """What the input's rows are guarded for: the argument on the rows the
+        filter keeps (#5105), and the filter on every row."""
+        if self.filter is None:
+            return [self.arg]
+        keep = is_true(self.filter.expr)
+        kept = tuple(replace(i, flag=i.flag & keep) for i in self.arg.issues)
+        return [replace(self.arg, issues=kept), self.filter]
 
     @property
     def dtype(self) -> DType:
@@ -1567,8 +1573,8 @@ class Translator:
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
-        # Grouping expressions and every measure's argument and filter are
-        # evaluated on every input row (`Rel.HasIssue`).
+        # Grouping expressions and every measure's filter are evaluated on every
+        # input row, and its argument on the rows the filter keeps (`Measure.vals`).
         lf = self.guard(self.bound(lf, binds), [*groups, *(v for m in ms for v in m.vals)])
         keys = [f"__sv_g{k}" for k in range(len(groups))]
         multiset = not self.sequence
