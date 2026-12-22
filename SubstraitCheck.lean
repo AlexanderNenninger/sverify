@@ -700,15 +700,20 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- Per engine, the plan's branch of D77 and why it stays on (ii) (#2987, ruling 342
     -- B3), only where the request asks (`"d77_branch": true`, the census): deciding it
     -- runs the approximate analysis again per engine, which a check doesn't need.
+    -- A column the native run carries: robust (ruling 478 E3) and free of issues of its own
+    -- (E4).
+    let carried := (R.postFree K).zipWith (fun f b => f && b)
+      ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
+        (o.getObjValAs? Bool "robust").toOption.getD false)
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
-            (K.windows R.cat) K.keys R.tableKinds
-            -- A column the native run carries: robust (ruling 478 E3) and free of
-            -- issues of its own (E4).
-            ((R.postFree K).zipWith (fun f b => f && b)
-              ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
-                (o.getObjValAs? Bool "robust").toOption.getD false))).getD Lean.Json.null)
+            (K.windows R.cat) K.keys R.tableKinds carried).getD Lean.Json.null)
+      else base
+    -- The decision `Request.exactRoute` per engine, with the columns the run carries, only
+    -- where the request asks (`"exact_route": true`; ruling 478 amendment F, M5).
+    let base := if (j.getObjValAs? Bool "exact_route").toOption.getD false then
+        base.setObjVal! "exact_route" (R.exactRouteJson carried)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
