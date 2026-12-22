@@ -38,7 +38,7 @@ import json
 import logging
 import re
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -438,8 +438,10 @@ class Node:
                 node refuses the refresh, unless its transform says
                 `on_unproved="warn"`.
             reproducible: What a rerun must reproduce for every node
-                (`sv.equivalent(...)`), over each sink's own. Default
-                None: a stored node needs its sink's, another node nothing.
+                (`sv.equivalent(...)`), beside each sink's own: a stored
+                node meets both, and the refusal names the one it misses.
+                Default None: a stored node needs its sink's, another node
+                nothing.
             lineage: Where to send OpenLineage run events, one run per node
                 (`sverify.openlineage.Lineage`): a `Lineage`, or what
                 `Lineage(...)` takes (a file, `"console"`, a URL), or True
@@ -1823,8 +1825,9 @@ def _routes(
     with `unverified`, runs by the route `"unverified"` with a warning. What
     a rerun must reproduce (D20): a stored node's sink commits each epoch
     once, so it needs the sink's `reproducible` (rows as a multiset, doubles
-    within the plan's bound, by default), or `reproducible` where the
-    refresh states one; another node needs `reproducible`, or nothing. Where
+    within the plan's bound, by default), and `reproducible` too where the
+    refresh states one (ruling 499); another node needs `reproducible`, or
+    nothing. Where
     a stage needs anything, a report fused into it must be reproduced
     exactly, its rows as the stage asks: the stage's proof reads it as one
     fixed table (ruling 492 B3). The engine's run-to-run variation must
@@ -1857,15 +1860,26 @@ def _stage_route(
     chain = _chain(n)
     if not chain:
         return None
-    needed = reproducible
-    if needed is None and isinstance(n, _Stored):
-        needed = getattr(n.sink, "reproducible", PLAN_BOUND)
+    from sverify import routes
+
     stage = _display(n)
-    own = _route(chain[0], stage, engine, route, needed, unverified)
+    asks = _asks(n, reproducible)
+    first, needed = asks[0] if asks else ("", None)
+    with _on_sink(first):
+        own = _route(chain[0], stage + first, engine, route, needed, unverified)
+    tested = False
+    for where, more in asks[1:]:
+        with _on_sink(where):
+            got = routes.refuse_unreproducible(
+                chain[0].report, routes.engine_name(engine), more, f"{stage}{where}: "
+            )
+        tested = got == "tested" or tested
     # A fused report is reproduced exactly, its rows as the stage asks: the
     # stage's proof reads it as one fixed table (ruling 492 B3).
-    exact = None if needed is None else Lenses(rows=needed.rows)
-    tested = False
+    exact = None
+    for _, ask in asks:
+        rows = Lenses(rows=ask.rows)
+        exact = rows if exact is None or rows.refines(exact) else exact
     fused: list[tuple[str, Route]] = []
     for prov in chain[1:]:
         name = f"{prov.transform.name} (fused into {stage})"
@@ -1884,6 +1898,44 @@ def _stage_route(
 
     e = routes.engine_name(engine)
     return _with_chain(own, fused, [routes.verdict(p.report, e) for p in chain])
+
+
+_SINK_ASKS = ", as its sink's reproducible asks"
+
+
+def _asks(n: Node, reproducible: Lenses | None) -> list[tuple[str, Lenses]]:
+    """What a rerun of `n`'s stage must reproduce, each with who asks it
+    (ruling 499): a stored node meets its sink's `reproducible` and the
+    refresh's, both; another node the refresh's. Where one refines the
+    other the finer one alone is checked; the asker is named where the
+    refresh states one beside a sink's."""
+    sink = getattr(n.sink, "reproducible", PLAN_BOUND) if isinstance(n, _Stored) else None
+    if sink is None or reproducible is None:
+        ask = sink if reproducible is None else reproducible
+        return [] if ask is None else [("", ask)]
+    both = [(_SINK_ASKS, sink), (", as refresh(reproducible=...) asks", reproducible)]
+    if sink.refines(reproducible):
+        return both[:1]
+    return both[1:] if reproducible.refines(sink) else both
+
+
+@contextlib.contextmanager
+def _on_sink(where: str) -> Iterator[None]:
+    """A refusal under a sink's `reproducible` says that the value goes on
+    the sink (ruling 499 A4)."""
+    from sverify import routes
+
+    try:
+        yield
+    except routes.RouteError as err:
+        if where != _SINK_ASKS:
+            raise
+        r = err.route
+        raise routes.RouteError(
+            replace(
+                r, why=f"{r.why}; state it on the sink, whose reproducible= a refresh only adds to"
+            )
+        ) from None
 
 
 def _with_chain(
