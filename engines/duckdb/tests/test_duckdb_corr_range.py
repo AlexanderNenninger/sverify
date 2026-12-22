@@ -12,7 +12,7 @@ import ibis
 import pytest
 
 from sverify.ibis_substrait import to_substrait_json
-from sverify.profiles import CORR_SPREAD_MAX, CORR_SPREAD_MIN
+from sverify import _support
 from sverify.sql.core import to_sql
 from sverify_duckdb.dialect import DUCKDB
 
@@ -34,7 +34,7 @@ def scaled(sx: float, sy: float) -> tuple[list[float], list[float]]:
 
 
 def test_the_range_is_the_models() -> None:
-    assert (CORR_SPREAD_MIN, CORR_SPREAD_MAX) == (2.0**-480, 2.0**468)
+    assert (_support.CORR_SPREAD_MIN, _support.CORR_SPREAD_MAX) == (2.0**-480, 2.0**468)
 
 
 @pytest.mark.parametrize("guards", [True, False])

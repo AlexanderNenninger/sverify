@@ -121,17 +121,6 @@ Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
 there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
 
-A SQL engine's `CORR` also raises "overflow to infinity" where a side's spread
-(its largest value minus its smallest), or the product of the two spreads, is
-below about 3e-145 or above about 4e140, and neither side is constant. Spark and
-Polars returned a wrong number in that range under a proved verdict (0.8998 for 1.0
-near 1e-81, 0.0 for 1.0 near 1e77), and DuckDB near 1e-162. Spark's `CORR`
-returned `-1` where its own value is NULL (below about 1e-162). Scale the
-columns into range before the correlation, as `(x - x.mean()) / s` for a `s` of
-your data's size
-([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191),
-[#5117](https://github.com/AlexanderNenninger/sverify/issues/5117)).
-
 `sverify.engines.run_sharded` takes no `sharded=`: the split tables are the keys of the shard mappings, which must be the same on every shard. `run_sharded(plan, shards, sharded=["orders"], broadcast=...)` becomes `run_sharded(plan, shards, broadcast=...)`. It also refuses a `reproducible=` that asks for more than a bag of rows with doubles per `floats` (`rows="sequence"`, or any other component off its default), which it used to ignore. State `sv.equivalent(floats=...)` only, or sort the result after the run.
 
 A refresh checks the contract of every node it computes, including a node that is not

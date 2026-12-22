@@ -84,7 +84,6 @@ from sverify.engines.plan import (
     quantile_fraction,
     sum_digits,
 )
-from sverify.profiles import CORR_SPREAD_MAX, CORR_SPREAD_MIN
 
 try:
     import polars as pl
@@ -666,7 +665,7 @@ class Measure:
             # squares stay normal doubles (ruling 520, #5191): its value is then not the
             # correlation, and the reference's is a number.
             sx, sy = (pl.col(f"{name}_max_{z}") - pl.col(f"{name}_min_{z}") for z in "xy")
-            lo, hi = CORR_SPREAD_MIN, CORR_SPREAD_MAX
+            lo, hi = _support.CORR_SPREAD_MIN, _support.CORR_SPREAD_MAX
             inside = pl.all_horizontal((z >= lo) & (z <= hi) for z in (sx, sy, sx * sy))
             outside = (pairs >= 2) & ~flat[0] & ~flat[1] & ~inside
         else:

@@ -26,7 +26,6 @@ from sverify._support import OPEN_COVERAGE
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify.black_box import BlackBox
-from sverify.profiles import CORR_SPREAD_MAX, CORR_SPREAD_MIN
 
 I64_MIN, I64_MAX = -(2**63), 2**63 - 1
 
@@ -5989,7 +5988,10 @@ class _Writer:
                     # engine's own sums of squares lose their digits or overflow (ruling 520,
                     # #5191): raise, as for NaN, from the data alone.
                     sx, sy = (f"(MAX({z}) - MIN({z}))" for z in (x, y))
-                    lo, hi = d.float_lit(CORR_SPREAD_MIN), d.float_lit(CORR_SPREAD_MAX)
+                    lo, hi = (
+                        d.float_lit(_support.CORR_SPREAD_MIN),
+                        d.float_lit(_support.CORR_SPREAD_MAX),
+                    )
                     inside = " AND ".join(
                         f"({z} >= {lo} AND {z} <= {hi})" for z in (sx, sy, f"({sx} * {sy})")
                     )
