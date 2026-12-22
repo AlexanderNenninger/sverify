@@ -940,6 +940,7 @@ def Absorbers.byNoList (a : Absorbers) (os : List String) : List String :=
 def Absorbers.byNonzeroDiv (a : Absorbers) (os : List String) : List String :=
   if a.nonzeroDiv then os.filter (· == "on_division_by_zero") else []
 
+omit [Boxes.Ambient] in
 /-- A basis stays where only the nonzero-divisor absorber may come to hold. -/
 theorem Absorbers.basis_nonzeroDiv {a : Absorbers} {z : Bool} (hz : a.nonzeroDiv = true → z = true)
     {o : String} (h : (a.basis o).isSome = true) :
@@ -948,19 +949,19 @@ theorem Absorbers.basis_nonzeroDiv {a : Absorbers} {z : Bool} (hz : a.nonzeroDiv
   split
   · rfl
   · next h1 =>
-    rw [if_neg h1] at h
+    rw [ite_eq_right h1] at h
     split
     · rfl
     · next h2 =>
-      rw [if_neg h2] at h
+      rw [ite_eq_right h2] at h
       split
       · rfl
       · next h3 =>
-        rw [if_neg h3] at h
+        rw [ite_eq_right h3] at h
         split
         · rfl
         · next h4 =>
-          rw [if_neg h4] at h
+          rw [ite_eq_right h4] at h
           split at h
           · next h5 =>
             simp only [Bool.and_eq_true] at h5
