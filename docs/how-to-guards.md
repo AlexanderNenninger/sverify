@@ -65,9 +65,9 @@ which the portable semantics raises on.
 
 If a pipeline sums a decimal column of 28 digits or more, such as a
 warehouse `NUMERIC` read as `DECIMAL(38, 9)`, each refresh checks that sum
-on every input row. Cast the column to the precision its values have, 27
-digits or fewer, before the `SUM`, and bound it in `requires`. Each refresh
-then checks the sum on the new rows only:
+on every input row. Cast the column to the precision its values need,
+keeping its scale, 27 digits or fewer, before the `SUM`, and bound it in
+`requires`. Each refresh then checks the sum on the new rows only:
 
 ```python
 from decimal import Decimal
@@ -81,7 +81,7 @@ payments = StaticSource(
 @sv.transform(requires={"payments": [_.amount.notnull(), _.amount.between(-10**15, 10**15)]})
 def paid(payments):
     return payments.group_by("customer").aggregate(
-        total=payments.amount.cast("decimal(18, 2)").sum()
+        total=payments.amount.cast("decimal(25, 9)").sum()
     )
 
 node = paid(payments)
@@ -91,8 +91,9 @@ print("every input row checked" in str(node.refresh()))
 # False
 ```
 
-The bound keeps each value inside `DECIMAL(18, 2)`; without it the cast
-may overflow, and `@sv.transform` refuses the plan. A view keeps each
+The bound keeps each value inside `DECIMAL(25, 9)`, 16 digits before the
+point and the column's 9 after it, so the cast changes no value; without
+the bound the cast may overflow, and `@sv.transform` refuses the plan. A view keeps each
 group's sum in its state ([View state](how-it-works.md#view-state)), at
 `p + 10` digits for a decimal of precision `p`, and at most 38. Below 38
 digits the state has room to check the sum on a batch
