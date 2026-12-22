@@ -31,9 +31,19 @@ import ibis.expr.datatypes as dt_types
 
 from sverify._lean_eval import lean_values, with_tables
 from sverify._plan_read import objects
+from sverify._unsupported import MemoryLimitError
 from sverify.plan_json import is_utc
 
 EPOCH = dt.datetime(1970, 1, 1)
+
+
+class OutOfCalendar(str):
+    """A date or timestamp beyond Python's years 1 to 9999, shown as its count
+    (`<out of calendar: N µs>`) so that it is not read as a value. It is a
+    string, so JSON writes it as its text."""
+
+    def __repr__(self) -> str:
+        return str(self)
 
 
 @dataclass(frozen=True)
@@ -76,15 +86,21 @@ def _as_values(row: tuple, types: Sequence[dt_types.DataType]) -> tuple:
     """An output row of `Rel.eval`, which counts a date in days and a
     timestamp in its column's unit, with its dates and timestamps as the input
     rows hold them. A nanosecond column's values are the search's datetimes,
-    whole microseconds (ruling 457)."""
+    whole microseconds (ruling 457). One outside Python's years 1 to 9999,
+    which a computed column may hold, is shown as the model's count
+    (`OutOfCalendar`)."""
 
     def value(v: object, t: dt_types.DataType) -> object:
         if isinstance(v, int) and not isinstance(v, bool):
-            if t.is_date():
-                return (EPOCH + dt.timedelta(days=v)).date()
-            if t.is_timestamp():
-                us = v // 1000 if t.scale == 9 else v  # type: ignore[attr-defined]
-                return EPOCH + dt.timedelta(microseconds=us)
+            unit = "days" if t.is_date() else "ns" if t.is_timestamp() and t.scale == 9 else "µs"  # type: ignore[attr-defined]
+            try:
+                if t.is_date():
+                    return (EPOCH + dt.timedelta(days=v)).date()
+                if t.is_timestamp():
+                    us = v // 1000 if t.scale == 9 else v  # type: ignore[attr-defined]
+                    return EPOCH + dt.timedelta(microseconds=us)
+            except OverflowError:
+                return OutOfCalendar(f"<out of calendar: {v} {unit}>")
         return v
 
     return tuple(value(v, t) for v, t in zip(row, types, strict=False))
@@ -164,8 +180,10 @@ class _Search:
         domains: dict[str, list[Domain]],
         references: Mapping[str, Sequence[Sequence[Any]]],
         rows: Mapping[str, int] | None = None,
+        limits: Mapping[str, Sequence[Any]] | None = None,
     ):
         self.rows = rows or {}
+        self.limits = limits or {}
         self.schemas = schemas
         self.references = references
         self.requires = requires
@@ -183,6 +201,11 @@ class _Search:
                 seen = [tuple(r[i] for i in cols) for r in tables.get(name, [])]
                 if len(set(seen)) < len(seen):
                     return False
+        for name, conds in self.limits.items():
+            names = list(self.schemas[name].names)
+            dicts = [dict(zip(names, r, strict=True)) for r in tables.get(name, [])]
+            if any(c._violating(dicts, repr, lambda _: []) for c in conds):
+                return False
         for name, fks in self.references.items():
             for cols, other_table, others in fks:
                 present = {repr([r[i] for i in others]) for r in tables.get(other_table, [])}
@@ -195,6 +218,8 @@ class _Search:
     def counterexample(self, tables: dict[str, list[tuple]]) -> bool:
         try:
             return self.admissible(tables) and self.violated(tables)
+        except MemoryLimitError:
+            raise  # the checker was stopped: not about this candidate (#1074)
         except Exception:  # noqa: BLE001 - a value Lean or the reader can't handle: skip it
             return False
 
@@ -224,8 +249,9 @@ class _Search:
 
 
 def evaluate(plan: dict, tables: Mapping[str, list[tuple]]) -> list[tuple]:
-    """`Rel.eval` of a plan over the given rows."""
-    return lean_values(json.dumps(with_tables(plan, tables)), rows_only=True)
+    """`Rel.eval` of a plan over the given rows. It raises `LeanRaised` where
+    the portable semantics raises, where `Rel.eval` has a value (a NULL, #4441)."""
+    return lean_values(json.dumps(with_tables(plan, tables)))
 
 
 def search(
@@ -240,6 +266,7 @@ def search(
     output_types: Sequence[dt_types.DataType] | None = None,
     rows: Mapping[str, int] | None = None,
     shown: Mapping[str, Mapping[str, str]] | None = None,
+    limits: Mapping[str, Sequence[Any]] | None = None,
 ) -> Counterexample | None:
     """Small input tables meeting `requires` (condition plans per table),
     `keys` (unique column positions per table) and `references` (foreign keys
@@ -250,7 +277,9 @@ def search(
     `ensures` is a condition plan over the transformation's output (it fails
     on a value that is not TRUE) or the column positions of a key of the
     output (it fails on a repeated key). At most `budget` candidates are tried.
-    A table in `rows` has exactly that many rows (the context, its one), and
+    A table in `rows` has exactly that many rows (the context, its one),
+    `limits` gives the other table conditions of `requires` (`max_rows`,
+    `rows_per`, `non_overlapping`, `arrives_within`) by table, and
     `shown` gives the types a counterexample shows a table's columns with."""
     rows = rows or {}
     plans = [transform, *(p for _, p in requires)]
@@ -275,9 +304,14 @@ def search(
 
         def violated(tables: dict[str, list[tuple]]) -> bool:
             seen = [tuple(r[i] for i in key) for r in evaluate(transform, tables)]
+            # Lean prints a double with six decimals: two keys that read alike
+            # may differ, so a key with a double repeats on no evidence.
+            seen = [k for k in seen if not any(isinstance(v, float) for v in k)]
             return len(set(map(repr, seen))) < len(seen)
 
-    s = _Search(schemas, requires, keys, transform, violated, domains, references or {}, rows)
+    s = _Search(
+        schemas, requires, keys, transform, violated, domains, references or {}, rows, limits
+    )
     rng = random.Random(seed)
     for n in (1, 2, 3):
         # The budget spread over the three sizes, the smallest first: a budget

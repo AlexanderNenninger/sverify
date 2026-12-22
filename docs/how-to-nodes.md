@@ -47,7 +47,10 @@ print(doubled_paid.report)
 
 If the upstream contract doesn't imply the downstream precondition, the call
 fails at once with a `CompositionError` (in `sverify.errors`) that names the
-broken link.
+broken link. A downstream contract reads each DATE and TIMESTAMP column as
+lying in the portable profile's calendar, 0001–9999, so the upstream contract
+proves that of a column it computes, or `on_unproved="check"` checks it on the
+data ([#4475](https://github.com/AlexanderNenninger/sverify/issues/4475)).
 
 ## Nodes: composing, storing, refreshing
 
@@ -99,8 +102,8 @@ large = orders.pipe(lambda t: t.filter(_.amount > 20))
 
 SQL is DuckDB's dialect. Sverify reads it with its own lift (SQLGlot) and
 writes into the plan every choice DuckDB's SQL leaves implicit: `/` divides
-as doubles, NULLs sort last, an integer literal has the narrowest type that
-holds it. The lift reads SELECT, WHERE, joins of every kind, subqueries and
+as doubles, NULLs sort last, an integer literal is an `INTEGER`, or a `BIGINT`
+where it does not fit. The lift reads SELECT, WHERE, joins of every kind, subqueries and
 CTEs, GROUP BY with grouping sets, windows, set operations, ORDER BY, LIMIT,
 CASE and CAST, and the numeric, string, date and list functions of
 [the coverage targets](coverage-targets.md). It refuses the rest and says
@@ -169,7 +172,7 @@ DuckDB took 0.7–3.1 s and Polars 1.4–2.1 s
 [#2537](https://github.com/AlexanderNenninger/sverify/issues/2537),
 [#2946](https://github.com/AlexanderNenninger/sverify/issues/2946)).
 
-A node that ends in a semi or anti join on equal keys keeps a count of
+A node that ends in a semi or anti join on equal keys that are not doubles keeps a count of
 matches per key. It reads the left input only for the keys whose count
 leaves or returns to 0 (`SemiDelta.semi_maintained` in
 [`analysis/Sverify/Analysis/IncrementalSemi.lean`](../analysis/Sverify/Analysis/IncrementalSemi.lean)).
@@ -191,15 +194,21 @@ range the touched buckets cover.
 `status()` says "touched groups recomputed". The refresh summary
 gives how many groups each batch touched ("12 touched group(s) recomputed")
 or "recomputed and diffed". Filters and projections over the aggregate that
-keep the group keys keep this strategy. SQL steps, and aggregates over
-another aggregate or a window, are recomputed and diffed.
+keep the group keys keep this strategy. Aggregates over another aggregate or
+a window are recomputed and diffed. A SQL step takes the strategy its query's
+plan allows, and one that reads `CURRENT_TIMESTAMP` or `CURRENT_DATE` is
+recomputed and diffed.
 
 Window aggregates over bounded RANGE frames of one time column recompute
 only the rows near the change. The sum over the last five minutes per host
 is one such window. For a batch whose rows span `[t0, t1]`, sverify
 recomputes the output rows from `t0 - end` to `t1 - start` of the touched
 partitions (or of the whole table, without `PARTITION BY`). It reads the
-input rows in that span widened by the frame.
+input rows in that span widened by the frame. This needs every window to be
+an aggregate with a bounded RANGE frame over the same ascending timestamp
+column of the input, with a frame that holds the row itself. Other windows
+fall back to recomputing the touched partitions, which needs a `PARTITION BY`,
+or to recomputing and diffing. A batch with a NULL time also falls back.
 
 A Lean theorem proves that a window value depends only on the rows in its
 frame. So the touched frames equal a full recompute for inputs without ties
@@ -218,7 +227,8 @@ preconditions on the sources in full once, then only on each batch.
 With `on_unproved="check"` on its transform, a node checks on its output
 the postconditions the checker could not prove. It checks them at every
 refresh: on the full result the first time, then on the rows each batch
-inserts, before its sink commits. A violation raises `PostconditionError`,
+inserts, before its sink commits. A condition on keys (such as uniqueness)
+is checked on the whole new state instead. A violation raises `PostconditionError`,
 and the refresh writes nothing.
 
 The report marks those postconditions as checked on data. Transforms

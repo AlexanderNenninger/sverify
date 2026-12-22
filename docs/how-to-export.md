@@ -29,7 +29,7 @@ The export handles each gap in one of these ways:
 | ST-3, ST-4, ST-6 | a shim, by `shims` |
 | ST-7 | none needed: the writer states every sort key's direction |
 | ST-8 | none needed where no decimal `+`, `-`, `*` or cast reduces its scale and no cast takes a double to a decimal; otherwise by `shims`, with no shim |
-| ST-10 | refused in every mode: `upper` and `lower` of non-ASCII text |
+| ST-10 | refused in every mode: `upper` and `lower`, also on text proved to be ASCII |
 
 `shims` takes three values, applied to every gap alike:
 
@@ -54,9 +54,10 @@ The export handles each gap in one of these ways:
   that cast, `"annotate"` ships the assumption that the consumer rounds the
   double product `x · 10^s` half away from zero. A gap the plan meets where
   no shim applies refuses the export.
-- `"annotate"` keeps the plan as written and records each choice in the
+- `"annotate"` leaves the other gaps as written and records each choice in the
   manifest as an assumption the consumer must honour (`assumptions`, class
-  `assumed`).
+  `assumed`). It still wraps each double operation that can give `-0.0` or
+  a NaN as `x + 0.0`, then NaN for any NaN (ST-4), and records that in `shims`.
 - `"refuse"` refuses the export at any such gap.
 
 A refusal raises `sverify.errors.ExportError`, which names the reason and
@@ -96,8 +97,10 @@ The contract travels in the plan's `advanced_extensions.optimization` as an
 ([`substrait_contract.proto`](../python/src/sverify/substrait_contract.proto)).
 A consumer that does not know the message ignores it. The message holds
 the preconditions (declared, inferred and assumed) and the postconditions,
-each in your terms and as a Substrait plan of one boolean column. It also
-holds a manifest
+each in your terms. A row condition also comes as a Substrait plan of one
+boolean column. A text column's fact and a table condition come as the
+fields of their entry, with no plan, as numbers of a double: an integer bound over 2**53,
+such as `sv.max_rows(2**53 + 3)`, raises `ExportError` instead of changing. The message also holds a manifest
 ([`substrait-manifest.schema.json`](../python/src/sverify/schemas/substrait-manifest.schema.json)).
 Within 1.x the message and the manifest only gain fields, and
 `sv.Report.from_substrait` reads every earlier 1.x export
@@ -113,7 +116,10 @@ The manifest has these keys:
 | `evidence` | `proved`, or `tested` where IEEE 754's default rounding stands in for an option |
 | `lenses`, `lenses_components` | what the postconditions tell apart (`Report.lenses`, `sv.equivalent`) |
 | `pinned` | each pinned option, its values and the calls that state it |
+| `shims_mode` | the `shims` value of the export |
 | `shims`, `assumptions`, `unexercised`, `up_to` | each gap and how the export handled it |
+| `checker_contract` | the facts of the checker's request, which `Report.from_substrait` replays |
+| `asof_max_pairs` | always null, kept for readers of earlier exports |
 | `deterministic`, `rows`, `params`, `output` | as in the report |
 
 `report.substrait_contract()` returns the same contract as JSON, for a

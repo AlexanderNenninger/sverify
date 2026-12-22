@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +15,26 @@ from sverify.cli._discover import Checked, Discovery
 
 if TYPE_CHECKING:
     import ibis
+
+
+def _loader(yaml: Any) -> Any:
+    """PyYAML's safe loader reading booleans as YAML 1.2 does: only `true` and
+    `false`. YAML 1.1 also takes `on`, `yes`, `no` and `off`, so the columns
+    `on` and `yes` of a table would be one key, `True`, and read as the name
+    "True" (#4502, Z58)."""
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    bool_tag = "tag:yaml.org,2002:bool"
+    Loader.yaml_implicit_resolvers = {
+        first: [(tag, rx) for tag, rx in rules if tag != bool_tag]
+        for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+    Loader.add_implicit_resolver(
+        bool_tag, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+    )
+    return Loader
 
 
 def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
@@ -34,7 +55,10 @@ def read_schemas(path: Path, dialect: str) -> dict[str, ibis.Schema]:
                     f"{path}: reading YAML needs pyyaml (pip install 'sverify[odcs]'); "
                     "a .json schema file needs nothing"
                 ) from None
-            raw = yaml.safe_load(text)
+            try:
+                raw = yaml.load(text, Loader=_loader(yaml))  # noqa: S506 (a safe loader)
+            except yaml.YAMLError as e:  # not a ValueError
+                raise ValueError(e) from e
     except (ValueError, OSError) as e:
         raise UsageError(f"{path}: cannot read the schemas: {e}") from e
     ok = isinstance(raw, dict) and all(
@@ -63,6 +87,20 @@ def _schema(path: Path, cols: dict[Any, str], dialect: str) -> ibis.Schema:
             raise UsageError(f"{path}: column {c!r} has type {t!r}, which {dialect} does not name")
         out[str(c)] = dtype
     return ibis.schema(out)
+
+
+def _by_query_name(schemas: dict[str, ibis.Schema], tables: list[str]) -> dict[str, ibis.Schema]:
+    """The schemas under the names the query reads its tables by: SQL reads
+    an unquoted `Orders` as `orders`, so a schema file may write it either way
+    (a name it writes twice, in two cases, is not guessed)."""
+    out = dict(schemas)
+    for t in tables:
+        if t not in out:
+            same = [s for name, s in schemas.items() if name.lower() == t]
+            if len(same) == 1:
+                # Renamed, not copied: two names of one table are refused.
+                out[t] = out.pop(next(n for n in schemas if n.lower() == t))
+    return out
 
 
 def read_query(path: Path, dialect: str) -> str:
@@ -117,8 +155,8 @@ def load_sql(
 
     # `sverify.sql`'s own defaults, and its own check of both names.
     defaults = inspect.signature(sv.sql).parameters
-    dialect = dialect or defaults["dialect"].default
-    semantics = semantics or defaults["semantics"].default
+    dialect = defaults["dialect"].default if dialect is None else dialect
+    semantics = defaults["semantics"].default if semantics is None else semantics
     if schema is None:
         raise UsageError(f"{path}: a .sql file needs --schema FILE, the types of its tables")
     query = read_query(path, dialect)
@@ -130,7 +168,7 @@ def load_sql(
         raise UsageError(f"{path}: {e}") from None
     except ValueError as e:  # an unknown dialect or semantics
         raise UsageError(str(e)) from None
-    schemas = read_schemas(Path(schema), dialect)
+    schemas = _by_query_name(read_schemas(Path(schema), dialect), step.tables)
     missing = [t for t in step.tables if t not in schemas]
     if missing:
         raise UsageError(f"{Path(schema)} has no schema for: {', '.join(missing)}")

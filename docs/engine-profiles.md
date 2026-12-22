@@ -672,7 +672,7 @@ Decimals run on Spark at the portable profile's types, which are Spark's own up 
 or product whose type would pass 38 digits at a scale above 6 is refused.
 
 Spark's own cast from a double to a decimal reads the double's shortest
-text: `CAST(0.145 AS DECIMAL(10,2))` is 0.15 there and 0.14 in the
+text: `CAST(1.005D AS DECIMAL(10,2))` is 1.01 there and 1.00 in the
 portable semantics. The writer therefore writes a double to a decimal as
 `round(x · 10ˢ)` in doubles, through `BIGINT` (`decimal_cast`), and refuses
 a target past 18 digits. This cast has no entry in the generated lowering
@@ -704,21 +704,116 @@ is tested and trusted (`engines/spark/tests/test_spark_profile.py`,
 
 ## Engine profiles from outside
 
-A package can add an engine profile without changing sverify. The checker
-takes its engines as a list of `EngineEntry`s
-(`engines/Sverify/Engines/Entry.lean`). Each entry holds:
+A package can add an engine without changing sverify. It registers a
+`ProfilePlugin` under the entry-point group `sverify.profiles`, and sverify
+finds engines in that group and nowhere else. Sverify's own engines
+register there too:
+Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
+DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`,
+`engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`,
+`sverify-polars` and `sverify-spark`. `sverify` installs `sverify-duckdb`,
+and `sverify[polars]` and `sverify[spark]` the others.
+`tests/test_engines_table.py` checks that with the entry points gone,
+sverify names no engine.
 
-- the engine's `Engine` value;
-- the side condition its run is sound under;
-- the proof of that, `Engine.Sound`, as a term;
-- its shims' costs.
+A plugin brings the parts its engine has, and each part has its place in
+the design above:
 
-An entry whose theorem does not state its engine's soundness does not
-type-check. `builtinEntries` holds DuckDB's, Polars's and Spark's entries.
+- a `Profile` is an engine profile, a sibling of the others: what the
+  engine computes, proved in a Lean package of the plugin's own;
+- a `SQLFrontEnd` reads the engine's SQL into a plan, so it belongs to the
+  [trusted base](trusted-base.md);
+- a `Runtime` runs plans on the engine and keeps an incremental pipeline's
+  state there;
+- a dialect writes verified plans as the engine's SQL.
+
+An installed plugin works as sverify's own engines do
+(`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
+
+- its checker is the one sverify runs, though `$SVERIFY_CHECKER` still
+  comes first;
+- `verify(semantics=<engine>)` checks under its profile;
+- `sverify.routes.choose` routes plans to the engine with their class;
+- a runtime and a dialect give the engine `connect`, `run` and `to_sql`.
+
+A plugin without a profile claims nothing about its engine's values, so
+its plans are verified under the portable semantics. The
+[API reference](https://alexandernenninger.github.io/sverify/reference/)'s
+Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md)
+builds a plugin with a front-end, a runtime and a profile.
+
+### A profile's Lean side
+
+The checker takes its engines as a list of `EngineEntry`s
+(`engines/Sverify/Engines/Entry.lean`). An entry's fields fall in four
+groups:
+
+- The proof: `engine`, the `Engine`; `side`, the side condition its run is
+  sound under; and `sound`, the proof of `Engine.Sound` for them, as a
+  term. Each holds for every black-box catalogue (`Boxes.Ambient`).
+- The names the checker reports: `soundName`, the theorem `sound` is, and
+  `sideName`, the named predicate `side` is (`--realizability`'s
+  `"theorem"` and `"side"`). `engine_entry%` writes both from the theorem
+  it is given, so they can't disagree with the proof.
+- The honesty check: `unmodelled` lists the relational options at which
+  the engine's table says more than the model reads, each pending a fact or
+  a shim. Its proof `modelled`, by `decide +kernel`, holds only where the
+  list is the table's own: it fails on an option the table adds and on one
+  a fact or shim settles, so the list is kept current and only shrinks.
+- The reported tables, which `EngineEntry.rows` derives once, read at
+  `Boxes.Ambient.none`: `shims`, each shim with its cost; `executes`, where
+  the engine runs (`"streaming"`, `"batch"`); `alsoProbed`, later versions
+  the profile holds at; `missing`, functions the engine has no expression
+  for; and `reruns`, what two runs give at options without an observation
+  row. Where neither a row nor `reruns` says, the checker refuses a rerun
+  with `rerun_unknown`. `sameLibm`, `recheckRoute` and `elemUlps` (whether
+  the engine's doubles call the reference's `libm`, whether a run under its
+  profile takes the re-check route, and its elementary functions' bounds in
+  ulps) have no default on purpose: `engine_entry%` writes `false` and
+  none, so an entry that states nothing claims no bound.
+
+`engine_entry% thm` builds an entry from the theorem `thm` alone, reading
+the engine and the side condition off its type. It refuses a theorem that
+does not state `Engine.Sound`, and a side condition that is no named
+predicate. Every engine is sound under the side condition `False`, so the
+checker prints the side an entry states. `builtinEntries` holds DuckDB's, Polars's and Spark's entries.
 Every engine-wide fact is computed over their tables (`builtinEngines`, each
 entry's `EngineEntry.rows`). These facts include `Epsilon.statsProvedOn`,
 `EngineRobust.signKeptOn`, and the `--options` and `--realizability`
 tables.
+
+Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), shows the whole Lean side of a dialect over an engine that already has a profile, in [`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean):
+
+```lean
+-- docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean
+section
+variable [Boxes.Ambient]
+
+/-- toysql: DuckDB's engine under its own name and version. -/
+def Engine.toy : Engine :=
+  { Engine.duckdb {} rfl with
+    name := "toysql",
+    table := { Profile.duckdb.table {} with name := "toysql", version := "0.1.0" },
+    within := (Engine.duckdb {} rfl).within }
+
+/-- Its run is DuckDB's, sound where the lowered plan does not raise. -/
+theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
+  fun hl hs => Engine.duckdb_sound hl hs
+
+end
+
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`). -/
+def toysql : EngineEntry :=
+  (engine_entry% Engine.toy_sound).withRows duckdbRows
+
+#check_engine_profiles [toysql]
+```
+
+It has three layers:
+
+- `Engine.toy` is an `Engine`: the engine's name, its profile and table of options, its lowering `lower` from a plan to the plan it runs, and its functions `impl`, with the proof `within` that those functions stay within the table. Toy SQL's takes all of them from DuckDB's.
+- `Engine.toy_sound` states `Engine.Sound`: wherever the engine lowers a plan `r` to `r'` and the side condition holds of `r`, the rows `r'` computes with the engine's functions (`impl`) are a result the reference allows for `r`. The model evaluates `r'` with `impl`, built from the engine's facts, and does not run the engine. The side condition is part of the claim; Toy SQL's is `Engine.NoRaiseSide`, that the lowered plan does not raise.
+- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows. `#check_engine_profiles` checks the entry's rows.
 
 The package's Lean side requires this repository and proves its engine
 sound. It writes its entry with `engine_entry%` from that theorem and checks
@@ -729,8 +824,11 @@ rows name exists and the rows are well-formed, within the core, consistent,
 evidenced and tracked. The package then builds
 a checker of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
-of `substrait-check`. Such a package copies
-[`SubstraitCheckExamples/DummyEngine.lean`](templates/engine/SubstraitCheckExamples/DummyEngine.lean).
+of `substrait-check`, which its `Profile` names. An engine with a profile,
+a lowering and a proof of its own starts from
+[`SubstraitCheckExamples/DummyEngine.lean`](templates/engine/SubstraitCheckExamples/DummyEngine.lean);
+a dialect over an engine that already has a profile starts from
+[`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean).
 
 [`templates/engine/outside/`](templates/engine/outside/) is that package,
 without the template's modules (`DummyEngine.lean`, `ToyEngine.lean`),
@@ -738,8 +836,8 @@ which it copies in. It holds
 a [`lakefile.lean`](templates/engine/outside/lakefile.lean) and its
 [`Main.lean`](templates/engine/outside/Main.lean). The lakefile requires
 substrait-lean by git and builds the checker `dummy-check` over
-`builtinEntries ++ [dummy, toysql]`. Pin the requirement to a commit or
-tag; the template says `main`:
+`builtinEntries ++ [dummy, toysql]`. A package pins the requirement to
+a commit or tag; the template says `main`:
 
 ```lean
 require «substrait-lean» from git
@@ -760,93 +858,11 @@ commit under test, then runs `dummy-check`'s table modes, a fixture plan
 and the toysql package's tests. It runs on pushes to `main` that change a Lean input, weekly and by
 hand.
 
-The package's Python side registers a `sverify.profiles.ProfilePlugin`
-under the entry-point group `sverify.profiles`. Sverify finds engines in
-that group and nowhere else. Snowflake's dialect and Substrait's profile
-register theirs there too, from `sverify._builtin`. DuckDB, Polars and
-Spark register theirs from their engine packages in `engines/duckdb/`,
-`engines/polars/` and `engines/spark/`, the distributions
-`sverify-duckdb`, `sverify-polars` and `sverify-spark`. `sverify` installs
-the first, and `sverify[polars]` and `sverify[spark]` the others.
-`tests/test_engines_table.py` checks that with the entry points gone,
-sverify names no engine.
-
-```toml
-[project.entry-points."sverify.profiles"]
-myengine = "my_package:PLUGIN"
-```
-
-An engine has one record, made of the parts it brings. Every field but
-`engine` is optional:
-
-| field | what it gives |
-|---|---|
-| `engine` | the engine's name, its profile's in the checker's tables |
-| `title` | the engine's name as prose and generated tables write it (`DuckDB`) |
-| `default` | the engine that runs plans where none is named |
-| `profile` | a `Profile`: how the checker's profile of the engine is reached (below) |
-| `dialect` | makes the `sverify.sql.Dialect` that `to_sql` writes; the dialect says what its SQL writes for the rows (`Dialect.rows`) and the engine's own context functions (`Dialect.context_native`) |
-| `sql` | `SQLFrontEnd(read, lift)`: the dialect's SQLGlot name and `lift(query, schemas, semantics)`, the plan of its SQL; `sverify.sql(dialect=read)` and `sverify check --dialect` read it. The dialect's own semantics is the engine's name, accepted where the plugin brings a profile; the lift offers or refuses any other by name, and never reads a query as another dialect. `types`, Ibis's type mapper of the dialect (`DuckDBType`), reads a `--schema` file's type names as the dialect names them |
-| `runtime` | a `Runtime` subclass: runs plans on the engine and keeps a pipeline's state there (below) |
-| `functions`, `window_functions`, `refuses`, `guards` | which functions it runs, whichever part runs or writes them |
-
-A `Profile` has these fields:
-
-- `checker`: a `substrait-check` built over `builtinEntries` and this
-  profile;
-- `versions`: the versions its facts were probed at, empty where the
-  checker carries them, as for sverify's own;
-- `settings`: the settings it assumes (`Setting`), checked before a routed
-  run;
-- `translation`: its translation from the portable semantics, as a route line names
-  it;
-- `guard_free_theorem`: the theorem that covers a run without the checks a
-  `guard_free` contract report discharged;
-- `floor_division`: whether the engine's integer `//` and `%` floor;
-- `context_fact` and `context_refused`: the facts on `CURRENT_TIMESTAMP`.
-
-A `Runtime` subclass is the engine's state store. Its instances hold an
-incremental view's state as the engine's own handles (`merge`, `weighted`,
-`with_keys` and the rest). Its class attributes say what the engine runs.
-Each is None where the engine runs nothing of the kind:
-
-- `run(con, plan_json, session, *, keep, finite, tie_free)` runs over a
-  `Connection`'s tables;
-- `run_tables(plan_json, tables, *, guard_free=False, finite=True)` runs
-  over Arrow tables by name;
-- `fallbacks` are the nodes it runs outside its chosen executor, which
-  `streaming="require"` refuses;
-- `session`, `version`, `read_settings`, `restore` and
-  `refuse_declared_types`.
-
-Three attributes are values: `local` (a `Connection` takes the engine),
-`modules` (what a run needs) and `credentials` (the secrets `run` takes).
-
-An installed package's record replaces a built-in record of the same engine
-whole. If
-two installed records claim one engine, sverify warns when it reads its
-plugins. Any use of that engine's name (`semantics=`, `dialect=`, a run, a
-lookup) then raises a `ValueError` that names both packages. The same goes
-for an engine whose record does not load. The portable semantics and the other
-engines work as before.
-
-An installed plugin works as sverify's own engines do
-(`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
-
-- its checker is the one sverify runs, though `$SVERIFY_CHECKER` still
-  comes first;
-- `verify(semantics=<engine>)` checks under its profile;
-- `sverify.routes.choose` routes plans to the engine with their class;
-- a runner and a dialect give the engine `connect`, `run` and `to_sql`.
-
-An engine with a SQL dialect and no profile gets the portable profile's
-translation, with no class claimed.
-
 ### An engine that runs on another engine
 
 The toysql example is an engine from outside, from its SQL to a run, in
-two parts. Toy SQL is the dialect of
-[Add a SQL dialect from outside](how-to-sql-dialect-plugin.md), and its
+two parts. Toy SQL is the dialect that
+[Build an engine plugin](build-an-engine-plugin.md) reads, and its
 engine runs plans on DuckDB.
 
 The Lean part is
@@ -859,16 +875,14 @@ every option DuckDB's keeps open, since no fact pins a narrower choice.
 The Python part is the package
 [`templates/engine/toysql/`](templates/engine/toysql/):
 
-- its frontend reads Toy SQL under `semantics="toysql"` or `"portable"`;
+- its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
 - its `Profile` names the checker of the outside package, which holds the
   entries of `dummy` and `toysql`;
-- its runtime is DuckDB's.
+- its runtime is DuckDB's, behind a token.
 
 Its tests verify a Toy SQL query under `semantics="toysql"`, run it on the
 engine, and read `toysql`'s theorem and side condition from
-`substrait-check --realizability`. The
-[Outside engine workflow](../.github/workflows/outside-engine.yml) builds
-the checker with the `dummy` and `toysql` entries and runs those tests.
+`substrait-check --realizability`.
 
 <a id="the-translations-today"></a>
 
@@ -1151,8 +1165,9 @@ The SQL matches Lean where Spark differs:
   identifier is quoted with backticks.
 
 Spark refuses `rows="sequence"`, as Snowflake does, since its tables have no
-row order. It also refuses `POWER` of doubles, which is Java's `Math.pow`
-(within 1 ulp of C's).
+row order. It also refuses `POWER` of doubles, which is Java's `StrictMath.pow`:
+its rounding is not the model's `pow`, and `power(±1, ±∞)` is NaN there, where
+C's gives 1.
 
 String columns must use the default `UTF8_BINARY` collation (code point
 order).

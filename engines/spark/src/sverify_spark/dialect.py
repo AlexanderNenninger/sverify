@@ -19,7 +19,9 @@ result is the Lean value, checked on a local Spark session by
   `CAST(x AS BIGINT)` truncates, raises on NaN and ±inf, but saturates at
   2⁶³: the range is checked first. `FLOOR` and `CEIL` return `BIGINT`, so
   they keep NaN, ±inf and large values as they are. `POWER` is Java's
-  `Math.pow`, which is only within 1 ulp, so double powers are refused.
+  `StrictMath.pow`, whose rounding is not the model's `pow`, and
+  `power(±1, ±inf)` is NaN there where C's `pow` gives 1 (`pow_one_inf`), so
+  double powers are refused.
 * **Zero and NaN**: `=` and `<` are the model's: NaN equals itself and is
   largest, and -0.0 equals 0.0. `GROUP BY`, `DISTINCT` and window
   partitions treat them the same way (`NormalizeFloatingNumbers`).
@@ -663,8 +665,9 @@ class SparkDialect(Dialect):
 
     def float_pow(self, a: str, b: str) -> str:
         raise self.to_duckdb(
-            "Spark's POWER is Java's Math.pow, within 1 ulp of the C pow the Lean model uses "
-            "(spark-elem-rounding)"
+            "Spark's POWER calls StrictMath.pow (fdlibm), whose rounding is not the Lean "
+            "model's pow (spark-elem-rounding), and power(±1, ±inf) is NaN there where the "
+            "model's C pow gives 1 (pow_one_inf, spark-math-domain)"
         )
 
     def float_to_int(self, x: str) -> str:
@@ -955,10 +958,22 @@ class SparkDialect(Dialect):
         odd = f"({p} RLIKE {self.str_lit(r'(^|[^\\])(\\\\)*\\\z')})"
         return f"(CASE WHEN {odd} THEN concat({p}, {self.str_lit(chr(92))}) ELSE {p} END)"
 
-    def substring(self, s: str, start: str, length: str | None) -> str:
+    @staticmethod
+    def _int(x: str) -> str:
+        """`x`, a BIGINT, as the INT Spark's `substring` takes: past the INT
+        range it is cut to it, which no string reaches (spark-substring-range),
+        where a cast would raise. NULL stays NULL (`GREATEST` and `LEAST` would
+        skip it)."""
         return (
-            f"substring({s}, {start})" if length is None else f"substring({s}, {start}, {length})"
+            f"(CASE WHEN {x} IS NULL THEN NULL "
+            f"ELSE CAST(LEAST(GREATEST({x}, -2147483648), 2147483647) AS INT) END)"
         )
+
+    def substring(self, s: str, start: str, length: str | None) -> str:
+        start = self._int(start)
+        if length is None:
+            return f"substring({s}, {start})"
+        return f"substring({s}, {start}, {self._int(length)})"
 
     def regex_search(self, s: str, pattern: str) -> str:
         # The portable pattern in Java's syntax, as for extract and replace:

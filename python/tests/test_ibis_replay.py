@@ -87,3 +87,41 @@ def test_rows_compare_as_multisets_with_doubles_to_twelve_digits() -> None:
     b = pa.table({"x": [0.3, float("nan"), 1.0], "s": ["b", None, "a"]})
     assert replay.same(a, b) is None
     assert replay.same(a, b.slice(0, 2)) == "3 rows, Ibis 2"
+
+
+def test_rows_do_not_equate_a_boolean_an_integer_and_a_double() -> None:
+    import pyarrow as pa
+
+    for other in (pa.array([1]), pa.array([1.0])):
+        assert replay.same(pa.table({"x": [True]}), pa.table({"x": other})) is not None
+    assert replay.same(pa.table({"x": [1]}), pa.table({"x": [1.0]})) is not None
+    assert replay.same(pa.table({"x": [1]}), pa.table({"x": [1]})) is None
+
+
+def test_a_harness_failure_holds_an_agreeing_test_back() -> None:
+    from sverify_dev import replay_ledger
+
+    harness = {"outcome": "skipped", "reason": "harness: KeyError: 'x'"}
+    agree = {"outcome": "agree"}
+    assert replay_ledger.worst([agree, harness], "none") == harness
+    assert (
+        replay_ledger.worst([agree, {"outcome": "skipped", "reason": "a limit"}], "none") == agree
+    )
+    refused = {"outcome": "refused", "construct": "c"}
+    assert replay_ledger.worst([agree, refused, harness], "none") == refused
+
+
+def test_the_data_cache_is_fetched_again_at_another_commit(tmp_path, monkeypatch) -> None:
+    ibis_dir = tmp_path / f"ibis-{replay.IBIS_TAG}"
+    data = ibis_dir / "ci" / "ibis-testing-data"
+    (data / "parquet").mkdir(parents=True)
+    (ibis_dir / "pyproject.toml").write_text("")
+    monkeypatch.setattr(replay, "CACHE", tmp_path)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(replay.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(replay._git, "head", lambda root: replay.DATA_COMMIT)
+    replay.fetch()
+    assert calls == []
+    monkeypatch.setattr(replay._git, "head", lambda root: "0" * 40)
+    replay.fetch()
+    assert any("fetch" in c for c in calls)

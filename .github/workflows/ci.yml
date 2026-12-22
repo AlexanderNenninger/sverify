@@ -337,6 +337,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - run: uv run --locked --project python poe build-checker
+      # The snapshot Python reads (sverify/_lean_tables/) is what the checker
+      # built here prints (#4920).
+      - name: Lean tables snapshot
+        run: |
+          SVERIFY_CHECKER="$PWD/.lake/build/bin/substrait-check" \
+            uv run --locked --project python python -m sverify_dev.lean_tables --check || {
+            echo "::error title=Lean tables snapshot is stale::Run 'poe regen-lean-tables', or 'gh workflow run regen.yml -f branch=<branch> -f task=regen-lean-tables', and commit the result."
+            exit 1
+          }
       # The kernel-checked theorems' axioms, as docs/trusted-base.md lists them (#1088).
       - run: uv run --locked --project python python -m sverify_dev.trusted_base --check
 
@@ -1050,7 +1059,7 @@ jobs:
           if [ "$code" = 2 ]; then
             echo "::error title=dbt replay: unsound::a test sverify-dbt proves fails in dbt's own run; see the step's log"
             exit 1
-          elif ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
+          elif [ "$code" -ge 3 ] || ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
             echo "::error title=dbt replay: crashed::the replay or a project in it crashed, so its proved tests went unchecked; see the step's log"
             exit 1
           elif [ "$code" != 0 ]; then

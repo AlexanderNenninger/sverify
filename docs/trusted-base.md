@@ -127,6 +127,7 @@ What a test checks and no proof does.
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
 | The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
+| Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. No Lean theorem states it | `python/tests/test_retention.py`: `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
 ### Renderings
 
@@ -373,6 +374,14 @@ Sverify's words claim no more than these theorems give
     another. The same holds for an expression that reads a window over ties,
     such as `LAG(x) * y`: the check covers the values of one tie order, and the
     run's guard stops an overflow in a value it reads.
+  - The report's `assumed_check.standalone` says the check plan is
+    well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
+    is true, any result the reference allows for the check, such as an
+    engine's run of it as its own statement, that gives no `1` gives the
+    assumptions under the reference for an overflow to ±∞ at a scalar site
+    (`assumed_pass_standalone`, ruling 482, amendment Q). A `SUM`'s site and
+    a request under an engine's profile have no such theorem; tests cover
+    them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan
@@ -388,15 +397,23 @@ Sverify's words claim no more than these theorems give
     engine that numbers the rows to keep the reference's order, the run keeps
     the numbering wherever the check reads open rows or a window over ties, so
     the check and the run take the same rows and the same tie order
-    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A plan
-    whose result is determined is exempt: every choice free of the issue gives
-    its one result. That holds where at most one site of the check reads open
+    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A check
+    whose plan the checker finds free of choices (`standalone`, above) is
+    exempt: by that theorem for an overflow to ±∞ at a scalar site under the
+    reference, and by tests for a `SUM`'s site or an engine's profile. A plan whose result is determined at the class
+    level is exempt by an argument: every choice free of the issue gives its
+    one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
     site's rows may be chosen apart, so a passing check need not rest on one
     choice free of issues. No report sverify counts as determined has been
-    found that shows this, and the limit stands until the checker decides it
-    (ruling 480, amendments B and C;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
+    found that shows this (ruling 480, amendments B and C; ruling 482,
+    amendment R;
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    checker judges the check's plan by its structure, so a check above an open
+    measure or a double group key that no site reads still holds a choice.
+    Where none of the choices above names it, the run on an engine whose rows
+    are open refuses the check unless the report warns, and an engine that
+    numbers the rows keeps the numbering (ruling 482, amendment S). A window
     over ties whose value is only a value leaves the rows a site evaluates the
     same under every tie order, so on an engine whose rows are open the run
     warns there: the limit is a value

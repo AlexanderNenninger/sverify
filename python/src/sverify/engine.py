@@ -183,6 +183,10 @@ class Connection:
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
+        # What a table format's metadata says about each table read from one
+        # (`contracts.register_facts`): the table's own, dropped with it, so
+        # a replacement never inherits them (#4475).
+        self._facts: dict[str, list[Any]] = {}
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
         # The tables in Ibis (`Runtime.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
@@ -285,9 +289,12 @@ class Connection:
         return self._tables[name].schema
 
     def put(self, name: str, table: pa.Table | Native) -> None:
-        """Add or replace table `name`, as it is: no copy. The engines read
-        `-0.0` as `0.0` and every NaN as one, as the model has them. A DuckDB
-        connection registers the table with its Ibis backend.
+        """Add or replace table `name`. An Arrow table is held without a copy,
+        except that second and millisecond timestamp columns are cast to
+        microseconds; the cast also drops the schema's own metadata (each
+        field keeps its metadata). The engines read `-0.0` as `0.0` and every
+        NaN as one, as the model has them. A DuckDB connection registers the
+        table with its Ibis backend.
 
         Args:
             name: The table's name.
@@ -321,6 +328,7 @@ class Connection:
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
+        self._facts.pop(name, None)
         if self._tables.pop(name, None) is None:
             return
         if self._ibis_tables not in (_UNASKED, None):
@@ -1187,13 +1195,14 @@ def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
     it by its type (`ContractCheck.typeEnv`), so the read checks it, once per
-    column, naming the column, the count and one value."""
-    for f in table.schema:
-        r = _calendar_range(f.type)
+    column, naming the column, the count and one value. A list's elements and
+    a struct's fields are read so too (`typeEnv`'s nested types, #4475)."""
+    for name, column in _leaves(table):
+        r = _calendar_range(column.type)
         if r is None:
             continue
         phys, lo, hi, what = r
-        x = table.column(f.name).cast(phys)
+        x = column.cast(phys)
         mm = pc.call_function("min_max", [x]).as_py()
         if mm["min"] is None or (lo <= mm["min"] and mm["max"] <= hi):
             continue
@@ -1201,15 +1210,46 @@ def _check_calendar(table: pa.Table) -> None:
             "or", [pc.call_function("less", [x, lo]), pc.call_function("greater", [x, hi])]
         )
         count = pc.call_function("sum", [bad]).as_py()
-        example = table.column(f.name).filter(bad).cast(pa.string())[0].as_py()
-        raise _calendar_error(f.name, what, count, example)
+        example = column.filter(bad).cast(pa.string())[0].as_py()
+        raise _calendar_error(name, what, count, example)
 
 
-def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
+def _field(i: int) -> Any:
+    """`struct_field`'s options for field `i`."""
+    return pc.StructFieldOptions([i])  # type: ignore[attr-defined]
+
+
+def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
+    """Each column of `table`, and inside it each list's elements and each
+    struct's fields, by their path (`tags[]`, `period.start`), as flat arrays
+    whose NULLs stand for absent values. A map is a leaf: the checker assumes
+    nothing of its values (`typeEnv`)."""
+    todo = [(f.name, table.column(f.name)) for f in table.schema]
+    while todo:
+        name, x = todo.pop(0)  # in column order: an error names the first
+        t = x.type
+        if pa.types.is_map(t):
+            yield name, x
+        elif pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+            todo.append((f"{name}[]", pc.call_function("list_flatten", [x])))
+        elif pa.types.is_struct(t):
+            todo += [
+                (f"{name}.{t.field(i).name}", pc.call_function("struct_field", [x], _field(i)))
+                for i in range(t.num_fields)
+            ]
+        else:
+            yield name, x
+
+
+def _parquet_in_calendar(
+    files: tuple[str, ...], columns: list[str], nested: list[str] | None = None
+) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns` in the portable profile's calendar. Python's dates and datetimes span
-    exactly 0001 to 9999, so a statistic that reads as one is in range; one
-    that is missing, or does not read as one, sends the read to the rows."""
+    `columns`, and of the date and timestamp leaves inside each of the
+    `nested` columns, in the portable profile's calendar. Python's dates and
+    datetimes span exactly 0001 to 9999, so a statistic that reads as one is
+    in range; one that is missing, or does not read as one, sends the read to
+    the rows."""
     import datetime as dt
 
     import pyarrow.parquet as pq
@@ -1217,13 +1257,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     try:
         for path in files:
             meta = pq.ParquetFile(path).metadata
-            names = [meta.schema.column(i).name for i in range(meta.num_columns)]
+            schema = meta.schema
+            paths = [schema.column(i).path for i in range(meta.num_columns)]
+            leaves = [[paths.index(c)] if c in paths else [] for c in columns] + [
+                [
+                    i
+                    for i, p in enumerate(paths)
+                    if p.startswith(f"{c}.")
+                    and schema.column(i).logical_type.type in ("DATE", "TIMESTAMP")
+                ]
+                for c in nested or ()
+            ]
+            if not all(leaves):
+                return False
             for g in range(meta.num_row_groups):
                 group = meta.row_group(g)
-                for c in columns:
-                    if c not in names:
-                        return False
-                    stats = group.column(names.index(c)).statistics
+                for i in (i for found in leaves for i in found):
+                    stats = group.column(i).statistics
                     if stats is None or not stats.has_min_max:
                         return False
                     if not all(isinstance(v, dt.date) for v in (stats.min, stats.max)):
@@ -1231,6 +1281,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     except Exception:  # noqa: BLE001 - statistics that do not read: check the rows
         return False
     return True
+
+
+def _holds_calendar(t: pa.DataType) -> bool:
+    """Whether a list's elements or a struct's fields in `t` are dates or
+    timestamps without a time zone, at any depth: the values `typeEnv` takes
+    to lie in the calendar (a map is a leaf, a time-zoned timestamp gets no
+    range)."""
+
+    def calendar(x: pa.DataType) -> bool:
+        tz = pa.types.is_timestamp(x) and x.tz is not None  # type: ignore[attr-defined]
+        return (_calendar_range(x) is not None and not tz) or _holds_calendar(x)
+
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return calendar(t.value_type)  # type: ignore[attr-defined]
+    if pa.types.is_struct(t):
+        return any(calendar(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
+    return False
 
 
 def _calendar_columns(
@@ -1245,6 +1312,14 @@ def _calendar_columns(
     table has none: `_check_calendar` read its rows."""
     if not isinstance(table, Native):
         return []
+    nested = [f.name for f in table.schema if _holds_calendar(f.type)]
+    if nested and not (isinstance(table, Scan) and _parquet_in_calendar(table.files, [], nested)):
+        raise UnsupportedError(
+            f"table {name!r} has dates or timestamps inside {', '.join(nested)} that the files' "
+            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32), and no "
+            "engine checks nested values where it reads them: put the table as an Arrow "
+            "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
+        )
     columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
     if not columns:
         return []

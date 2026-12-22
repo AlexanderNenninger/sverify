@@ -80,6 +80,8 @@ class Relation:
         `dbt seed`), and types nothing (#4530)."""
         if self.catalog and not self._stale_catalog():
             return dict(self.catalog)
+        if self.resource_type == "seed" and self.header is None:
+            return None  # the YAML may name some columns of the CSV only
         if self.resource_type == "snapshot":
             # dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to`
             # (under the configured names) to the table: the YAML's columns are not all
@@ -332,6 +334,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
 
     plugin(adapter)
     catalog = _catalog(target / "catalog.json")
+    install = _install_path(root)
     relations: dict[str, Relation] = {}
     for uid, n in [*manifest["nodes"].items(), *manifest["sources"].items()]:
         kind = n["resource_type"]
@@ -342,7 +345,8 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             name: Column(name, c.get("data_type"), list(c.get("constraints") or []))
             for name, c in (n.get("columns") or {}).items()
         }
-        header = _header(root, n) if kind == "seed" else None
+        file = _file(n, install, meta.get("project_name"))
+        header = _header(root / (file or ""), config) if kind == "seed" else None
         if kind == "seed":
             for name, t in (config.get("column_types") or {}).items():
                 # dbt's seed macro matches `column_types` by exact name
@@ -363,7 +367,7 @@ def load(project: str | Path, target_path: str | Path = "target") -> Project:
             # dbt-duckdb reads the location from `meta` and from `config`, which wins (Q52).
             external=kind == "source"
             and bool(((n.get("meta") or {}) | config).get("external_location")),
-            path=n.get("original_file_path"),
+            path=file,
             compiled_code=n.get("compiled_code"),
             language=n.get("language") or "sql",
             materialized=config.get("materialized"),
@@ -539,12 +543,33 @@ def _tested(
     return depends[0] if len(depends) == 1 else None
 
 
-def _header(root: Path, n: dict[str, Any]) -> list[str] | None:
+def _file(n: dict[str, Any], install: str, project: str | None) -> str | None:
+    """A node's file, relative to the project root. dbt gives the path
+    relative to the node's package, which lives in `<install>/<package>/`
+    unless it is the project's own (#4528)."""
+    path = n.get("original_file_path")
+    package = n.get("package_name")
+    if not path or not package or package == project:
+        return path
+    return (Path(install) / package / path).as_posix()
+
+
+def _install_path(root: Path) -> str:
+    import yaml
+
+    try:
+        data = yaml.safe_load((root / "dbt_project.yml").read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return "dbt_packages"
+    value = data.get("packages-install-path") if isinstance(data, dict) else None
+    return value if isinstance(value, str) else "dbt_packages"
+
+
+def _header(path: Path, config: dict[str, Any]) -> list[str] | None:
     """A seed's columns, as its CSV's first line names them."""
-    path = root / (n.get("original_file_path") or "")
     if not path.is_file():
         return None
-    delimiter = (n.get("config") or {}).get("delimiter") or ","
+    delimiter = config.get("delimiter") or ","
     with path.open(encoding="utf-8-sig", newline="") as f:
         row = next(csv.reader(f, delimiter=delimiter), None)
     return [c.strip() for c in row] if row else None

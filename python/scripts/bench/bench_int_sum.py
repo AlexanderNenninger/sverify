@@ -1,0 +1,83 @@
+"""#4665 (ruling 485): the cost of an integer SUM's wide contribution.
+
+    python bench_int_sum.py [--engines duckdb,polars,spark] [--rows 1000000]
+        [--groups 10000] [--batches 10000,100000] [--repeat 5]
+
+Per engine and batch size, in a process of its own: a view
+`group_by(g).aggregate(s=x.sum())` over ROWS rows in GROUPS groups is built,
+then REPEAT batches of BATCH inserted rows are each refreshed and timed. Prints
+the median refresh time and the process's peak RSS (`ru_maxrss`).
+"""
+
+import argparse
+import multiprocessing as mp
+import os
+import resource
+import statistics
+import sys
+import time
+
+
+def case(engine, rows, groups, batch, repeat, q):
+    import numpy as np
+    import pyarrow as pa
+    from ibis import _
+
+    import sverify as sv
+    from sverify.io import Changes, StaticSource
+
+    rng = np.random.default_rng(0)
+
+    def table(n, start):
+        ids = np.arange(start, start + n)
+        x = rng.integers(-(10**6), 10**6, n)
+        return pa.table({"id": ids, "g": ids % groups, "x": x})
+
+    @sv.transform(requires={"t": [_.x.notnull(), _.x.between(-(10**6), 10**6)]})
+    def sums(t):
+        return t.group_by("g").aggregate(s=t.x.sum(), n=t.count())
+
+    src = StaticSource(table(rows, 0), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine=engine)
+    times = []
+    start = rows
+    for _i in range(repeat):
+        src.apply(Changes(inserts=table(batch, start)))
+        start += batch
+        t0 = time.perf_counter()
+        r = node.refresh(engine=engine)
+        times.append(time.perf_counter() - t0)
+        assert r.outcome != "held", str(r)
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    rss_mb = rss / 1024 if sys.platform != "darwin" else rss / 2**20
+    q.put((statistics.median(times), min(times), max(times), rss_mb))
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--engines", default="duckdb,polars,spark")
+    p.add_argument("--rows", type=int, default=10**6)
+    p.add_argument("--groups", type=int, default=10**4)
+    p.add_argument("--batches", default="10000,100000")
+    p.add_argument("--repeat", type=int, default=5)
+    a = p.parse_args()
+    ctx = mp.get_context("spawn")
+    print(f"label={os.environ.get('LABEL', '')} rows={a.rows} groups={a.groups}")
+    print("| engine | batch | median s | min s | max s | peak RSS MB |")
+    print("|---|---|---|---|---|---|")
+    for engine in a.engines.split(","):
+        for batch in map(int, a.batches.split(",")):
+            q = ctx.Queue()
+            pr = ctx.Process(target=case, args=(engine, a.rows, a.groups, batch, a.repeat, q))
+            pr.start()
+            pr.join()
+            med, lo, hi, rss = q.get() if pr.exitcode == 0 else (float("nan"),) * 4
+            print(
+                f"| {engine} | {batch:,} | {med:.3f} | {lo:.3f} | {hi:.3f} | {rss:.0f} |",
+                flush=True,
+            )
+
+
+if __name__ == "__main__":
+    main()

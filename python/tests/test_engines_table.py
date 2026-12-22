@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from importlib.metadata import entry_points
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -335,3 +336,37 @@ def test_an_unnamed_engine_or_dialect_is_the_default_engine_s() -> None:
 
     node = source([], {"id": "!int64", "x": "!int64"}, name="t").pipe(same)
     assert node.to_sql() == node.to_sql(default)
+
+
+def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypatch) -> None:
+    """`Runtime.run_version` (#4276): a verified run and a node's refresh read
+    the version on the run's connection before anything runs, and refuse one
+    outside the range; `unverified=True` runs it with a warning."""
+    import pyarrow as pa
+
+    import sverify as sv
+    from sverify.io import StaticSource
+    from sverify.routes import EngineVersionError, UnverifiedRunWarning
+
+    duckdb = profiles.plugins()["duckdb"]
+    assert duckdb.runtime is not None and duckdb.runtime.run is not None
+    asked: list[Any] = []
+
+    # DuckDB's runtime, made to read its version late, on the run's connection.
+    monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
+    monkeypatch.setattr(
+        duckdb.runtime, "run_version", staticmethod(lambda s: asked.append(s) or "0.0.1")
+    )
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"i": [1, 2, 3]}))
+    t = con.table("t")
+    report = sv.verify(t.filter(t.i > 1))
+    with pytest.raises(EngineVersionError, match="duckdb 0.0.1 is outside the range"):
+        report.run(con, "duckdb")
+    assert asked == [None]
+    with pytest.warns(UnverifiedRunWarning, match="duckdb 0.0.1 is outside"):
+        assert report.run(con, "duckdb", unverified=True).num_rows == 2
+    node = StaticSource(pa.table({"i": [1, 2]}), name="t").pipe(sv.transform()(lambda t: t))
+    with pytest.raises(EngineVersionError):
+        node.refresh(engine="duckdb")
+    assert asked == [None, None, None]

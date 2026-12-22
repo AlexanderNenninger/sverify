@@ -218,14 +218,16 @@ def _(mo):
 
     * Maintained from their changes: filters, computed columns, inner joins
       (self-joins too), cross joins, semi and anti joins on equal keys,
-      `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, exact `SUM`
-      and `AVG`, `MIN` and `MAX` per group.
-    * Recomputed in part: other aggregates recompute only the groups a
+      `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, `SUM`, decimal
+      `AVG`, `MIN` and `MAX` per group, and the exact `SUM` and `AVG` of
+      doubles when no `MIN` or `MAX` sits beside them.
+    * Recomputed in part: other aggregates, such as an integer `AVG` or a
+      `SUM` of doubles beside a `MIN` or `MAX`, recompute only the groups a
       batch touches. Windows that share one `PARTITION BY` recompute the
       partitions it touches (for inputs without ties). Bounded `RANGE`
       frames recompute the frames it touches.
-    * Recomputed and diffed on every refresh: left joins, `LIMIT` and the
-      rest. A left join's NULL-padded rows must be retracted when a match
+    * Recomputed and diffed on each refresh that changes an input: left
+      joins, `LIMIT` and the rest. A left join's NULL-padded rows must be retracted when a match
       turns up later, and `LIMIT` depends on row order
       ([the guide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-nodes.md#nodes-composing-storing-refreshing)).
 
@@ -392,11 +394,11 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    On each refresh, `substrait-check --delta` builds the update plan
-    (`Rel.delta`). It encodes each row's weight as the `__weight` column
-    (`Rel.weighted`, with `Rel.weighted_eval` covering an ordinary engine).
-    Sverify registers the change tables and runs the plan as one query.
-    Then it sums the weights per row and merges the result into the view.
+    When a node is built, `substrait-check --delta` writes its update plan
+    (`Rel.delta`). The plan encodes each row's weight as the `__weight`
+    column (`Rel.weighted`, with `Rel.weighted_eval` covering an ordinary
+    engine). On each refresh, sverify registers the change tables and runs
+    the plan as one query. Then it sums the weights per row and merges the result into the view.
     A batch is computed completely before anything is replaced, so a
     failure changes nothing.
 
@@ -548,7 +550,7 @@ def _(base, mo, monday):
         "source versions. `base` is refreshed and written once for the two of them, "
         "upstream first. Its first refresh checked `paid`'s preconditions on all of "
         "`orders` (the `requires … (checked on data)` lines above).\n"
-        "* `locations` is a left join, so each refresh recomputes and diffs it. "
+        "* `locations` is a left join, so a refresh that changes an input recomputes and diffs it. "
         f"`status()` says so:\n\n```text\n{monday.status()}\n{base.status()}\n```"
     )
     return
@@ -618,7 +620,7 @@ def _(directory, dup, feed, good, monday, neg, presses, sv):
             "good",
             {
                 "orders": sv.io.Changes(
-                    inserts=[(10 + _i, "bob", 3 * _i), (20 + _i, f"new{_i}", 7)]
+                    inserts=[(10 + _i, "bob", 3 * _i), (1000 + _i, f"new{_i}", 7)]
                 ),
                 "customers": sv.io.Changes(inserts=[(f"new{_i}", _cities[_i % 4])]),
             },
@@ -784,9 +786,11 @@ def _(mo):
     reads the batch again next time. The default, `"error"`, is what the
     buttons above do.
 
-    A change to the schema breaks a contract in another way. Say the feed's
-    owner lets `id` be NULL, and the next version has an order without one.
-    `clean` was proved with `id` NOT NULL, so the refresh refuses. The
+    A change to the schema breaks a contract in another way. Say a feed
+    declares `id` NOT NULL, and a transform `keyed` ensures `id.notnull()`
+    from that schema. The feed's owner lets `id` be NULL, and the next
+    version has an order without one. `keyed` was proved with `id` NOT NULL,
+    so the refresh refuses. The
     message names the column, the version and the contract:
     """)
     return
@@ -880,7 +884,9 @@ def _(mo):
 
     Read the CRM with `from_query`, which keeps a high-water mark on a
     column. Write the report with a sink that keeps the contract next to the
-    file, so a restarted job knows what it already wrote:
+    file, so a restarted job knows what it already wrote. The sink writes
+    the file first. A write that stops between the two leaves the new file
+    beside the older contract, and the next refresh writes the state again:
     """)
     return
 
@@ -978,8 +984,11 @@ def _(mo):
       `sink_from(fn)` hands the whole table to a function.
     * These sources have no metadata, so preconditions on them are checked
       on the rows. They keep the table in memory. A restarted job reads
-      them in full again and numbers its versions above the ones its sinks
-      recorded. A table format with statistics and a change feed
+      them again. A source that can restore its table as of a recorded
+      cursor (`from_query` does) resumes at the version its sink recorded,
+      as does one whose first read has the digest the sink recorded. Any
+      other numbers its versions above the ones its sinks recorded. A table
+      format with statistics and a change feed
       implements the full `VersionedSource` protocol, as Delta and Iceberg
       do.
     * `Storage` holds object store options, or a function that fetches
@@ -1158,14 +1167,14 @@ def _(mo):
     mo.md(r"""
     Every engine returns the same rows, and the NULL key matches nothing.
 
-    ### Splitting a plan across machines
+    ### Splitting a plan into shards
 
     When a table outgrows one machine, its rows live in pieces, and the plan
     has to run piece by piece. `sverify.engines.run_sharded` asks the
     checker how the plan splits: what each shard computes, and how the
     parts combine into the plan's result on all the rows
-    (`Rel.shardSplit_sound`). `run_sharded` runs each shard on Polars. It
-    refuses a plan whose result would depend on the split.
+    (`Rel.shardSplit_sound`). `run_sharded` runs each shard on Polars, in
+    threads of this process. It refuses a plan whose result would depend on the split.
 
     Total each meter's readings, kept in two regions:
     """)
@@ -1249,8 +1258,8 @@ def _(kwh_plan, regions, run_sharded, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Each meter's total is within a few units of 10⁻¹⁶ of the sum on one
-    machine, and the bound comes with the result.
+    Each meter's total is within a few units of 10⁻¹⁶ of the sum over all
+    the rows at once, and the bound comes with the result.
 
     ### Routes: how a proof reaches an engine
 
@@ -1287,13 +1296,12 @@ def _(con, mo, sv):
 def _(mo):
     mo.md(r"""
     The portable semantics isn't the only semantics to prove a plan under. With
-    `semantics="polars"`, sverify proves the plan under the Polars rules,
-    the ones your Polars run follows. The proof then reaches Polars
-    directly (`native`). It reaches another engine only by a route that
-    carries it there. One such route is `transfer`, where that engine's
-    choices stay within those of Polars on every option the plan reads. A
-    native run on DuckDB is refused, since DuckDB's rules aren't the ones
-    the plan was verified under:
+    `semantics="polars"`, sverify also gives the verdict under the Polars rules,
+    the ones your Polars run follows, as `report.meaning`. The rest of the
+    report is the portable one, so a run on Polars takes the `translated`
+    route. The `native` route, where the engine runs its own operations
+    without a shim, is for `semantics="duckdb"` on DuckDB. A native run on
+    DuckDB is refused here, since the plan wasn't verified under DuckDB's rules:
     """)
     return
 
@@ -1459,16 +1467,18 @@ def _(mo):
     and the SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
-      raises on a zero divisor, as the portable semantics does. A plan that asks for
-      IEEE gets ±inf or NaN from a `CASE`.
-    * `CAST(9.3e18 AS BIGINT)` saturates, and `FLOOR` and `CEIL` return
-      integers. Each is range-checked or repaired.
+      raises on a zero divisor, as the portable semantics does, and so does
+      a plan that asks for IEEE division: it gets no ±inf or NaN there.
+    * `CAST(9.3e18 AS BIGINT)` raises under ANSI and saturates without it,
+      and the cast admits 2⁶³ itself. `FLOOR` and `CEIL` return integers.
+      Each is range-checked or repaired.
     * `SUM` of `BIGINT` raises on an overflowing partial sum even when the
       total fits, so the SQL adds in `DECIMAL(38,0)`.
     * `TIMESTAMP` is in the session time zone, and so is what `date_trunc`
       returns. The SQL stays in `TIMESTAMP_NTZ`.
-    * `POWER` of doubles is Java's `Math.pow` (within 1 ulp of C's) and is
-      refused.
+    * `POWER` of doubles is Java's `StrictMath.pow`, and is refused. It rounds
+      differently from the model's `pow`, and `power(±1, ±inf)` is NaN where
+      C's gives 1.
 
     Spark runs locally, unlike Snowflake. The tests run every coverage case
     and every query of the Snowflake suite on a local Spark session
@@ -1719,8 +1729,9 @@ def _(mo):
     `ts1 - ts0` and joins on time are tracked like integers. The calendar
     functions are computed exactly on the Gregorian calendar
     ([`Time.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Time.lean)).
-    Lean proves they grow with the timestamp, so a range of timestamps
-    gives a range of years and of truncated months. Pick a time window and
+    Lean proves that `year` and the truncations grow with the timestamp,
+    so a range of timestamps gives a range of years and of truncated
+    months. Pick a time window and
     see what Lean derives:
     """)
     return
@@ -1762,10 +1773,12 @@ def _(mo):
     Within one calendar year, `year` is that exact integer. Truncations
     stay inside the window's range, rounded down. `hour` is in `[0, 23]`, a
     proved range that doesn't grow with the timestamp. Without the filter,
-    truncating to a month may fail near the ends of the timestamp range.
-    The plan then needs `ts` between 1678 and 2262, the range of nanosecond
-    timestamps. Sverify works out that bound and asks you to declare it
-    (chapter 4 shows how inferred bounds work):
+    truncating the column to a month still proves with no bound, since the
+    column's type holds `ts` to the years 0001 to 9999. A computed
+    timestamp such as `ts + 1 day` can leave that range, and truncating it
+    may fail near the end; sverify then asks you to declare a bound
+    (chapter 4 shows how inferred bounds work). Truncating the column as
+    read:
     """)
     return
 

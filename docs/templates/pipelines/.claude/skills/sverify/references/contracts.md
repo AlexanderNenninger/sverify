@@ -10,7 +10,7 @@ carry them through. A non-nullable schema column is never NULL.
 
 Join and filter conditions such as `a.ts = b.ts`, `t0 < t1`, `w1.ts = w0.ts +
 60` or `value != -9999` become facts about each row, so postconditions like
-`first_txn < duplicate_txn` follow. Keys survive filters, projections,
+`first_txn != duplicate_txn` follow. Keys survive filters, projections,
 aggregates (the grouping columns are a key) and joins whose condition pins
 down the other side's key.
 

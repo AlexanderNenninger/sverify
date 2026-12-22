@@ -42,7 +42,7 @@ include = ["src/sverify_snowflake", "tests", "README.md", "LICENSE"]
 
 [tool.pyrefly]
 project-includes = ["src", "tests"]
-search-path = ["src", "tests", "../duckdb/src", "../../python/src", "../../python/tests"]
+search-path = ["src", "tests", "../duckdb/src", "../../python/src", "../../python/tests", "../../python/tools"]
 
 [tool.ruff]
 # sverify's settings.

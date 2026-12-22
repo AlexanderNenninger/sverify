@@ -234,7 +234,8 @@ def test_a_failing_check_fails_the_refresh(tmp_path, monkeypatch):
     """A check that fails outside the refresh targets still fails the run,
     and the alert names it."""
     m = lake_module()
-    monkeypatch.setattr(m, "cmd_check", lambda args: 1)
+    finding = {"item": "gdp", "message": "not proved", "code": "NOT_PROVED"}
+    monkeypatch.setattr(m, "run_check", lambda args: (1, [{"findings": [finding]}]))
     monkeypatch.setattr(m, "config", lambda: {"pipeline": []})
     alert = tmp_path / "alert.md"
     args = argparse.Namespace(
@@ -242,7 +243,8 @@ def test_a_failing_check_fails_the_refresh(tmp_path, monkeypatch):
     )
     assert m.cmd_refresh(args) == 1
     assert json.loads((tmp_path / "r.json").read_text())["exit"] == 1
-    assert "### `check`" in alert.read_text()
+    assert "### `check`: check failed" in alert.read_text()
+    assert "gdp: not proved" in alert.read_text()
     assert "`sverify check` of the pipelines exited 1" in alert.read_text()
 
 
@@ -272,3 +274,156 @@ def test_stored_keys_reach_only_the_store_that_needs_them():
     assert lines
     for line in lines:
         assert "vars.SVERIFY_STORE == 'r2'" in line or "vars.SVERIFY_STORE == 'minio'" in line, line
+
+
+def test_a_schedule_a_leap_day_away_has_a_next_run():
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    assert lake_module().next_run("0 0 29 2 *", now) == datetime(2028, 2, 29, tzinfo=UTC)
+
+
+def test_catalog_data_is_one_of_the_modes(monkeypatch):
+    lake_py = lake_module()
+    monkeypatch.setenv("SVERIFY_CATALOG_DATA", "snapshto")
+    with pytest.raises(SystemExit, match="snapshto"):
+        lake_py.data_mode("auto", "production")
+
+
+def test_the_chart_sorts_numbers_skips_null_axes_and_says_what_it_leaves_out():
+    import pyarrow as pa
+
+    lake_py = lake_module()
+    table = pa.table({"x": [10, 9, None, 2], "y": [1.0, 2.0, 3.0, 4.0]})
+    svg = lake_py.chart_svg(table, {"x": "x", "y": "y"})
+    assert re.findall(r"text-anchor=\"middle\">(\d+)<", svg) == ["2", "9", "10"]
+    many = pa.table({"x": [1] * 14, "s": [f"s{i:02}" for i in range(14)], "y": [1.0] * 14})
+    chart = lake_py.chart_svg(many, {"x": "x", "y": "y", "series": "s"})
+    assert chart.count("<polyline") == 12
+    assert "2 more series not drawn" in chart
+
+
+def test_the_document_is_the_last_json_printed(monkeypatch):
+    import sverify.cli as cli
+
+    lake_py = lake_module()
+
+    def main(argv):
+        print(json.dumps({"noise": 1}, indent=2))
+        print(json.dumps({"exit": 0, "nodes": []}, indent=2))
+        return 0
+
+    monkeypatch.setattr(cli, "main", main)
+    assert lake_py.sverify("refresh", "x") == (0, {"exit": 0, "nodes": []})
+    monkeypatch.setattr(cli, "main", lambda argv: print("no document") or 0)
+    code, doc = lake_py.sverify("refresh", "x")
+    assert code == doc["exit"] == lake_py.ExitCode.ERROR
+
+
+def test_the_alert_carries_what_a_hold_says_and_names_the_codes():
+    lake_py = lake_module()
+    held = {"exit": 7, "status": "held", "error": None, "alert": "### n\nHeld: 3 rows."}
+    text = lake_py.alert([{"target": "pipelines/gdp.py:n", "exit": 7, "result": held}])
+    assert "Held: 3 rows." in text
+    assert "`[error]`" not in text
+    assert "4 (refused)" in text
+
+
+def test_the_last_change_is_no_maintenance_commit(tmp_path):
+    import pyarrow as pa
+    from deltalake import DeltaTable, write_deltalake
+
+    uri = str(tmp_path / "t")
+    write_deltalake(uri, pa.table({"a": [1]}))
+    write_deltalake(uri, pa.table({"a": [2]}), mode="append")
+    wrote = DeltaTable(uri).history(1)[0]["timestamp"]
+    DeltaTable(uri).optimize.compact()
+    assert DeltaTable(uri).history(1)[0]["operation"] == "OPTIMIZE"
+    assert lake_module().last_change(DeltaTable(uri).history()) == wrote
+
+
+def test_a_remote_lake_lists_every_table(tmp_path, monkeypatch):
+    import pyarrow as pa
+    from deltalake import write_deltalake
+
+    write_deltalake(str(tmp_path / "unlisted"), pa.table({"a": [1]}))
+    assert lake_module().tables(tmp_path.as_uri()) == ["unlisted"]
+
+
+def test_status_pages_keep_to_their_node_and_hide_error_messages_without_data():
+    lake_py = lake_module()
+
+    def entry(name):
+        return {"name": name, "rows": 1, "contract": {"node": "n"}}
+
+    pipeline = {"file": "pipelines/gdp.py", "refresh": ["n"]}
+    error = {"code": "error", "type": "RuntimeError", "message": "customer 12345"}
+    refreshed = {
+        "at": "2026-12-19T00:00:00+00:00",
+        "runs": [
+            {
+                "target": "pipelines/gdp.py:n",
+                "exit": 8,
+                "result": {"error": error, "nodes": [{"node": "n", "write": None}]},
+            }
+        ],
+    }
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    page = lake_py.status_page
+    for data, shown in (("none", False), ("snapshot", True)):
+        args = argparse.Namespace(data=data, banner=None)
+        html = page(pipeline, [entry("a")], refreshed, [], now, args)
+        assert ("customer 12345" in html) is shown
+        assert 'href="a.html"' in html
+    # Two tables of one node name: neither is the node's.
+    html = page(pipeline, [entry("a"), entry("b")], refreshed, [], now, args)
+    assert "a.html" not in html
+
+
+def test_eurostat_codes_stay_text(tmp_path, monkeypatch):
+    csv_text = "freq,geo,OBS_VALUE,OBS_FLAG,TIME_PERIOD\nA,NA,1,,2020\nA,0010,2,p,2020\nA,1e1,3,,2020\nA,10,4,,2020\n"
+    (tmp_path / "d.csv").write_text(csv_text)
+    monkeypatch.setenv("EUROSTAT_FIXTURES", str(tmp_path))
+    monkeypatch.syspath_prepend(str(ROOT / "pipelines"))
+    from _eurostat import read
+
+    assert read("d", "k", None, ["freq", "geo"])["geo"].to_pylist() == ["NA", "0010", "1e1", "10"]
+
+
+def test_a_table_page_proves_only_what_its_commit_recorded():
+    """#4317: the check proves `x >= 0` of the code, the refresh that would
+    commit it fails, and the stored rows hold `x = -1` under a record that
+    promises nothing about `x`. The page shows the record's promises, not the
+    check's."""
+    lake = lake_module()
+    entry = {
+        "name": "t",
+        "title": "t",
+        "description": "",
+        "source": None,
+        "source_url": None,
+        "rows": 1,
+        "version": 0,
+        "updated": "now",
+        "schema": [("x", "int64")],
+        "contract": {"node": "t", "not_null": ["x"], "checks": {}, "unique": [], "sources": {}},
+        "words": {"guarantees": ["x >= 0"], "checks": ["s: x >= 0"]},
+        "files": [],
+        "chart": "",
+        "chart_label": "",
+        "preview": "",
+    }
+    page = lake.table_page(entry, ["t"], argparse.Namespace(banner=None))
+    proved = page.split("<h2>Proved about every row</h2>")[1].split("</ul>")[0]
+    assert "x is never NULL" in proved and "x &gt;= 0" not in proved
+    assert "s: x &gt;= 0" in page  # what each refresh checks
+
+
+def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monkeypatch):
+    import sverify as sv
+
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    other = argparse.Namespace(verdict="unproved")
+    monkeypatch.setattr(sv.Report, "from_substrait", lambda plan: other)
+    problems = lake_module().export_plans("pipelines/gdp.py", tmp_path / "plans")
+    assert len(problems) == 2 and all("reads back as unproved" in p for p in problems)
+    assert not list(tmp_path.glob("plans/*"))

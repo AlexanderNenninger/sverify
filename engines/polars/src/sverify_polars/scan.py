@@ -138,10 +138,17 @@ def _read(
     )
     if positions is not None:
         lf = lf.filter(~pl.col(_POS).is_in(positions)).drop(_POS)
-    lf = lf.select(cs.by_name(*names)).rename(names)
+    # With no column to read (all missing from the file, or all partition
+    # constants) a projection of literals alone has one row: the file's row
+    # numbers keep its height.
+    lf = (
+        lf.select(cs.by_name(*names)).rename(names)
+        if names
+        else lf.select(pl.int_range(pl.len()).alias(_FILE))
+    )
     # The partition values are literals keyed by the descriptor's own file string:
     # no match between it and the path Polars reports can fail silently.
-    return lf.select(
+    return lf.with_columns(
         pl.lit(files[0] if len(files) == 1 else None, dtype=pl.String).alias(_FILE),
         *(
             (
@@ -155,7 +162,7 @@ def _read(
             .alias(c)
             for c in scan.schema.names
         ),
-    )
+    ).select(pl.col(_FILE), *(cs.by_name(c) for c in scan.schema.names))
 
 
 def _equality(
@@ -175,7 +182,8 @@ def _equality(
     joined = lf.join(
         delete, left_on=keys, right_on=keys, how="left", nulls_equal=True, maintain_order="left"
     )
-    gone = pl.col(_FILE).is_in(list(e.applies_to)) & pl.col(_HIT).is_not_null()
+    # A run of several unaffected files has no file tag: NULL is not in the list.
+    gone = pl.col(_FILE).is_in(list(e.applies_to)).fill_null(False) & pl.col(_HIT).is_not_null()
     return joined.filter(~gone).drop(_HIT)
 
 

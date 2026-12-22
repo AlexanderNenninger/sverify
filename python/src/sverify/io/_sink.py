@@ -544,7 +544,7 @@ class Sink:
             # a change on top of them; replace them.
             self._written = None
         elif done is not None and (
-            done.epoch >= contract.epoch or _same_contents(view, done, contract)
+            _at_or_after(done, contract) or _same_contents(view, done, contract)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
@@ -905,6 +905,16 @@ def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     }
 
 
+def _at_or_after(done: Contract, contract: Contract) -> bool:
+    """Whether the record `done` is the state `contract` describes or a later
+    one: every source at the version this state read or later. The epoch, a
+    sum of versions, doesn't tell two states of several sources apart
+    (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
+    return done.sources.keys() == contract.sources.keys() and all(
+        done.sources[t] >= n for t, n in contract.sources.items()
+    )
+
+
 def _same_contents(view: IncrementalView, done: Contract, contract: Contract) -> bool:
     """Whether `done` names the state `contract` does: the same versions,
     or for a source that cannot restore, the same content digest."""
@@ -1055,14 +1065,23 @@ class _FnSink(Sink):
     def __init__(self, fn: Callable[[pa.Table], Any], name: str, credentials: Credentials):
         super().__init__(name, credentials=credentials)
         self.fn = fn
+        self._handed: tuple[IncrementalView, int] | None = None
+        """The view and serial of the state `fn` holds."""
 
     def write(self, change: SinkChange) -> SinkWrite:
-        self.fn(change.table)
+        view, held = change._view, self._handed
+        # It records no contract, so `change` is always the whole table: ask
+        # the view whether any row differs from what `fn` got (#4323, K84).
+        since = view.changes_since(held[1]) if held and held[0] is view else None
+        same = since is not None and not since.num_rows
+        if not same:
+            self.fn(change.table)
+        self._handed = view, view.serial
         return SinkWrite(
-            mode="overwrite",
+            mode="update" if same else "overwrite",
             version=None,
             contract=change.contract,
-            inserts=change.table.num_rows,
+            inserts=0 if same else change.table.num_rows,
             deletes=0,
         )
 

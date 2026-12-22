@@ -20,16 +20,8 @@ reads at one relational option (ruling 289 N2): `zero_sign` at grouping and
 join keys, where it allows IEEE's two zeros, which Snowflake's keys may not
 tell apart. It is pending a shim. -/
 def snowflake : EngineEntry :=
-  { (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]) with
-    executes := "batch",
-    reruns := Profile.snowflake.reruns,
-    shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
-      ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
-      ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
-    -- Snowflake's doubles and their bounds, as its rows state them.
-    alsoProbed := Profile.snowflake.rows.alsoProbed,
-    sameLibm := Profile.snowflake.rows.sameLibm, recheckRoute := Profile.snowflake.rows.recheckRoute,
-    elemUlps := Profile.snowflake.rows.elemUlps }
+  (engine_entry% Engine.snowflake_sound unmodelled [("rel.keys", "zero_sign")]).withRows
+    Profile.snowflake.rows
 
 #check_engine_profiles [snowflake]
 

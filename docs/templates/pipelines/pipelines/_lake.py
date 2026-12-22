@@ -11,7 +11,8 @@ workflows set it (`.github/actions/store`):
 Without it, tables go to `lake/` in the working directory, for local runs.
 
 Each table keeps `SVERIFY_KEEP_DAYS` days of history (default 7): older
-versions are vacuumed every 10 commits, and the log keeps 30 days at most.
+versions are vacuumed every 10 commits, and the log keeps at least 30 days
+(more where `SVERIFY_KEEP_DAYS` is more).
 That bounds what a `data` branch grows by between squashes.
 """
 
