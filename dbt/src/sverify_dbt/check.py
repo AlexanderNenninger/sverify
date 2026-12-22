@@ -12,6 +12,7 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
+import json
 import warnings
 from collections import Counter
 from collections.abc import Iterable
@@ -801,6 +802,7 @@ class _Checker:
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
         engine_open = self._engine_open(report)
+        run_checks = _run_checks(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -814,6 +816,8 @@ class _Checker:
             bad = [c for c in checked if not c.portable]
             if not bad and engine_open:
                 tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
+            elif not bad and not needed and run_checks:
+                tr.status, tr.why = "not_proved", _unchecked(run_checks)
             elif not bad and not needed:
                 tr.status = "proved"
             elif not bad:
@@ -1142,6 +1146,25 @@ def _why(c: Any, engine: str) -> str:
         return c.why
     why = _WHY.get(c.reason)
     return why.format(engine=engine) if why else f"sverify only knows it is {c.value}"
+
+
+def _run_checks(report: Any) -> list[str]:
+    """The labels of the checks a run of `report` makes on the data, which
+    its proof rests on: per threshold filter on a double sum, that no group's
+    sum lies within its rounding bound of the threshold
+    (`run_checks.margin` of the report's JSON, `checks at run time` of its
+    `details()`)."""
+    return [c["label"] for c in json.loads(report.to_json())["run_checks"]["margin"]]
+
+
+def _unchecked(labels: list[str]) -> str:
+    """Why a test is not proved though the portable route proves it: the
+    proof holds only if the data passes the checks `labels` name, and dbt
+    runs the model itself, so nothing checks them."""
+    return (
+        f"it holds only where {'; '.join(labels)}, which sverify checks on the data "
+        "while its own job runs; dbt runs the model itself and checks nothing"
+    )
 
 
 def _user_table(name: str, checker: _Checker) -> str:

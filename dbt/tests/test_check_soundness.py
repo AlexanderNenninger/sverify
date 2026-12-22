@@ -229,3 +229,55 @@ def test_a_schema_test_with_a_malformed_argument_skips_its_test(
     res = sverify_dbt.check(_project(make_project), counterexamples=0)
     [t] = res["p"].tests
     assert t.status == "not_checked" and "no integer" in (t.why or "")
+
+
+_DOUBLES = """\
+version: 2
+sources:
+  - name: raw
+    schema: main
+    tables:
+      - name: readings
+        columns:
+          - {name: g, data_type: bigint, data_tests: [not_null]}
+          - {name: x, data_type: double}
+"""
+
+_GROUPS = """\
+version: 2
+models:
+  - name: m
+    columns:
+      - {name: g, data_tests: [not_null]}
+"""
+
+
+@pytest.mark.parametrize(
+    ("having", "status", "skippable"),
+    [
+        ("", "proved", True),
+        ("having sum(x) > 0.5", "not_proved", False),
+    ],
+)
+def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
+    make_project, having, status, skippable
+) -> None:
+    """A proof over `having sum(x) > 0.5` holds only where no group's sum lies
+    within its rounding bound of the threshold. `Report.run` checks that on the
+    data. dbt runs the model itself, so nothing does: the test is not proved,
+    says why, and `dbt build` keeps running it."""
+    root = make_project(
+        {
+            "models/_sources.yml": _DOUBLES,
+            "models/_models.yml": _GROUPS,
+            "models/m.sql": (
+                "select g, sum(x) as s from {{ source('raw', 'readings') }} "
+                f"group by g {having}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    [t] = res["m"].tests
+    assert (t.status, t.skippable) == (status, skippable)
+    assert bool(res.proved_tests) is skippable and bool(res.skippable) is skippable
+    assert (t.why is not None and "dbt runs the model itself" in t.why) is not skippable
