@@ -1,0 +1,59 @@
+{
+  "id": "spark-covar-zero-sign",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A covariance whose products underflow is `0.0`",
+  "verdict": "`covar_pop` and `covar_samp` of pairs whose co-moment is a negative underflow give `0.0`",
+  "area": "aggregates",
+  "options": [
+    "stat_algo"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_algo",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "covar_pop",
+    "covar_samp",
+    "var_pop",
+    "var_samp"
+  ],
+  "settings": {},
+  "description": [
+    "Over the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) each product of deviations is about -1e-400, below the smallest double. `covar_pop` and `covar_samp` return `0.0`, over one partition and over two, where DuckDB and in-memory Polars return `-0.0` (duckdb-covar-zero-sign, polars-cov-zero-sign).",
+    "`var_pop` and `var_samp` of the values, and of two equal values, are `0.0`."
+  ],
+  "reference": "The co-moment is exact and rounded once (D30), so the reference's covariance here is a zero. `Stat.covProps` reads the result by its canonical code, so it allows either zero (ruling 510); it read the raw code before, which allowed `0.0` only.",
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4441 lane, ruling 510 (pyspark 4.3.0, sverify's test session, Linux x86-64, homelab)",
+      "evidence": [
+        {
+          "sql": "SELECT covar_pop(y,x) a, covar_samp(y,x) b, corr(y,x) c, var_pop(x) d, var_samp(x) e, stddev_pop(x) f FROM t",
+          "observed": "a 0.0, b 0.0, c NULL, d 0.0, e 0.0, f 0.0",
+          "note": "t(x, y), both doubles: (1e-200, -1e-200), (-1e-200, 1e-200); the same over 1 and 2 partitions"
+        },
+        {
+          "sql": "SELECT covar_pop(y,x) a, covar_samp(y,x) b, corr(y,x) c, var_pop(x) d, var_samp(x) e, stddev_pop(x) f FROM t",
+          "observed": "a 0.0, b 0.0, c NULL, d 0.0, e 0.0, f 0.0",
+          "note": "t(x, y), both doubles: (1e-200, 1e-200), (-1e-200, -1e-200); the same over 1 and 2 partitions"
+        },
+        {
+          "sql": "SELECT covar_pop(y,x) a, covar_samp(y,x) b, corr(y,x) c, var_pop(x) d, var_samp(x) e, stddev_pop(x) f FROM t",
+          "observed": "a 0.0, b 0.0, c NULL, d 0.0, e 0.0, f 0.0",
+          "note": "t(x, y), both doubles: (1.5, 1.5) twice; the same over 1 and 2 partitions"
+        }
+      ],
+      "notes": "One run each."
+    }
+  ]
+}
