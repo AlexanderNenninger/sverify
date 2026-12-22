@@ -55,5 +55,5 @@ def test_a_kept_row_still_raises(request, engine, fn: str) -> None:
     target = request.getfixturevalue("spark") if engine == "spark" else engine
     # Not through `reference_rows`, where the reference would raise first.
     con, plan = written(TABLES, query)
-    with pytest.raises(Exception, match="(?i)division by zero"):
+    with pytest.raises(Exception, match="(?i)divi(de|sion) by zero"):
         run_plan(con, plan, target)
