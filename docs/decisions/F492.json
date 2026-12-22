@@ -1,0 +1,17 @@
+{
+  "id": "F492",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4878: a refresh treats every report in a stage's expression as the stage's own, so storing a node changes no refusal; a stage's class is the worst over those reports, and its evidence is the checker's rule applied to them together.",
+  "issues": [
+    900,
+    4878
+  ],
+  "prs": [
+    4881
+  ],
+  "source": "fable-ruling-492-4878-refresh-checks-every-report-of-a-stage.md",
+  "note": "Asked by the coordinator for the store lane. The routes walk the reports upstream of a stage transitively. Amendment A corrects the first ruling's A3, which was wrong: where the stage must reproduce anything, each fused report is reproduced exactly, and the refusal names the fused transform and the way out, to store the node; asking the rerun question of the fused plan with a composed bound is epic #4029's. Amendment B: evidence, shims, engine facts and warnings merge over the chain, and an observed stage's lenses are the coarsest over it. Amendment C corrects amendment B's evidence rule: a report with nothing to prove is neutral, as in the checker's own rule. The `view_contract` refusal becomes a composition or unverified-run error. Related to ruling 483, which has no entry yet. Not run by the advisor."
+}
