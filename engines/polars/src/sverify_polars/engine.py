@@ -680,8 +680,9 @@ class Measure:
                         (
                             pl.col(fin) & outside,
                             InfiniteAggregate,
-                            "corr of finite values whose "
-                            "spreads leave the range Polars's sums of squares hold",
+                            "corr of finite values whose spreads are outside the range "
+                            "where corr is reliable (about 3e-145 to 8e140 for a spread "
+                            "and for the product of both)",
                         ),
                     )
                     if self.fn == "corr"

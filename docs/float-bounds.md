@@ -162,7 +162,10 @@ results from any co-moment within `E` of `C`:
   and its spread (the largest value minus the smallest), or the product of the
   two spreads, is below 2⁻⁴⁸⁰ (about 3e-145) or above 2⁴⁶⁸ (about 8e140), or a
   spread overflows. The spreads are read from the data, never from the engine's
-  value. Inside that range, and for a constant side (NULL), nothing changes
+  value. For two sides of equal spread that is below about 6e-73 or above about
+  3e70. The query raises near the edges also where an engine would have been right: the
+  range is where `CORR` is reliable, not where its value is known to be wrong.
+  Inside that range, and for a constant side (NULL), nothing changes
   ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
 ## In contracts
