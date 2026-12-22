@@ -80,7 +80,7 @@ KEPT = {
     "ln of a mean": (MEAN.select("g", v=MEAN.a.ln()), [_.x.between(1, 1e6)], math.log(2)),
     "ln of a sum and one": (SUMS.select("g", v=(SUMS.s + 1.0).ln()), LOW, math.log(7)),
     "clamped at the edge": (
-        MEAN.select("g", v=ibis.greatest(2.0 - MEAN.a, 0.0).sqrt()),
+        MEAN.select("g", c=ibis.greatest(2.0 - MEAN.a, 0.0)).select("g", v=_.c.sqrt()),
         [_.x.between(1, 3), CAP],
         0.0,
     ),
