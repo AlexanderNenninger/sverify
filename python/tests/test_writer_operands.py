@@ -39,10 +39,12 @@ def test_the_finite_check_is_written_without_guards() -> None:
     assert "Infinity" in sql
 
 
-def test_ntile_past_int_is_refused_on_spark_only() -> None:
-    """U47: DuckDB's NTILE takes a BIGINT; Spark's an INT."""
+@pytest.mark.parametrize("engine", ["spark", "snowflake"])
+def test_ntile_past_int_is_refused_where_it_is_not_established(engine: str) -> None:
+    """U47: DuckDB's NTILE takes a BIGINT; Spark's an INT, and a count past
+    INT is not established for Snowflake."""
     t = ibis.table({"x": "int64"}, name="t")
     plan = to_substrait_json(t.select(r=ibis.ntile(3_000_000_000).over(order_by=t.x)))
     assert "NTILE(3000000000)" in to_sql(plan, dialect_of("duckdb"))
     with pytest.raises(Unsupported, match="2147483647"):
-        to_sql(plan, dialect_of("spark"))
+        to_sql(plan, dialect_of(engine))
