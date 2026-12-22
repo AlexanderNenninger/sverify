@@ -600,7 +600,7 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
         )
 
 
-MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920", "D57")
+MEANING_CHANGES: tuple[str, ...] = ("D71", "D74", "#3072", "#3920", "D57", "#4491")
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
 changes a value of the portable semantics or narrows what it allows (its section in
@@ -628,12 +628,20 @@ def plan_digest(
     compares it. A release that changes the canonical form recomputes every sink
     once, and its changelog says so (`tests/test_plan_digest.py` pins a
     digest)."""
-    return _plan_digest(plan, MEANING_CHANGES if changes is None else changes, semantics)
+    text = _canonical(plan)
+    if changes := MEANING_CHANGES if changes is None else changes:
+        text += "\n" + json.dumps(list(changes))
+    if semantics != "portable":
+        # The digest's text keeps its word: stored digests are compared with it.
+        text += "\nprofile:" + semantics
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 @functools.lru_cache(maxsize=64)
-def _plan_digest(plan: str, changes: tuple[str, ...], semantics: str) -> str:
-    """`plan_digest`, once per plan: a sink's every commit records it."""
+def _canonical(plan: str) -> str:
+    """A plan's canonical form, once per plan: a sink's every commit records
+    its digest, and a refresh that finds another digest tries each prefix of
+    `MEANING_CHANGES`."""
     p = json.loads(plan)
     names = function_names(p)
 
@@ -648,13 +656,7 @@ def _plan_digest(plan: str, changes: tuple[str, ...], semantics: str) -> str:
             return [canon(x) for x in node]
         return node
 
-    text = json.dumps(canon(p), sort_keys=True, separators=(",", ":"))
-    if changes:
-        text += "\n" + json.dumps(list(changes))
-    if semantics != "portable":
-        # The digest's text keeps its word: stored digests are compared with it.
-        text += "\nprofile:" + semantics
-    return hashlib.sha256(text.encode()).hexdigest()
+    return json.dumps(canon(p), sort_keys=True, separators=(",", ":"))
 
 
 def table_digest(table: pa.Table) -> str:
