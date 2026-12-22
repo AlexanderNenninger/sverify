@@ -78,7 +78,11 @@ def test_each_refusal_class_keeps_its_hint_as_a_field() -> None:
         assert isinstance(e, UnsupportedError)
         assert e.hint == "write y", cls
         assert str(e).endswith("; write y"), cls
-        assert cls("x is not supported").hint is None, cls
+        assert e.why == "x is not supported", cls
+        # A site without a hint gives the class's general exit, a field too (#4945).
+        general = cls("x is not supported")
+        assert general.hint and general.why == "x is not supported", cls
+        assert str(general) == f"{general.why}; {general.hint}", cls
     with pytest.raises(_base.WriterUnsupported) as e:
         _base._date_text(10**9)
     assert e.value.hint == _base.RANGE_HINT

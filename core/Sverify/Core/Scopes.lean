@@ -27,9 +27,10 @@ variable [Boxes.Ambient]
 open Functions (Ctor)
 
 mutual
-/-- A NaN, here or inside a list or a struct. -/
+/-- A NaN of either sign (`FloatCode.isNanCode`), here or inside a list or a
+struct: the two are one class (#4441 W24). -/
 def Value.hasNaN : Value → Bool
-  | .float c => decide (FloatCode.nan ≤ c)
+  | .float c => FloatCode.isNanCode c
   | .list vs | .struct vs => Value.anyNaN vs
   | _ => false
 
@@ -57,9 +58,10 @@ def Value.mayList : Value → Bool
   | .list _ | .struct _ => true
   | _ => false
 
-/-- A finite double, or a value that is not a double. -/
+/-- A finite double, or a value that is not a double. The code is read
+canonically: `-0.0` is finite (#4441 W10). -/
 def Value.finiteOrOther : Value → Bool
-  | .float c => isFiniteCode c
+  | .float c => isFiniteCode (FloatCode.canon c)
   | _ => true
 
 /-- The reference's result of a call. -/
@@ -279,6 +281,14 @@ def optionApplies (o : String) (c : Ctor) : Bool :=
 -- none of the three NaN scopes, and `=` of a NaN is in each.
 #guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
   !optionScope o (.un .isNull) [.float FloatCode.nan] && optionScope o (.bin .eq) [.float FloatCode.nan, .float (FloatCode.ofInt 1)]
+
+-- The scopes read a double's class: the negative NaN is a NaN (#4441 W24), and `-0.0` is a
+-- finite value beside two whose sum overflows, as `0.0` is (W10).
+#guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
+  [FloatCode.negNan, FloatCode.nan].all fun c => optionScope o (.bin .eq) [.float c, .float c]
+#guard letI := Boxes.Ambient.none; [FloatCode.negZero, 0].all fun z =>
+  let big := Value.float (FloatCode.ofFloat 1.7e308)
+  optionScope "float_overflow" (.agg .fsum) [big, big, .float z]
 
 -- Date arithmetic does not read `time_interval_months` (#2545).
 #guard letI := Boxes.Ambient.none; [Ctor.bin .dateAdd, .un (.addMonths 1 false), .un (.addMonths 1 true), .bin .dateDiff,

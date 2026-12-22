@@ -451,7 +451,8 @@ def test_an_as_of_match_below_an_assumed_sum_runs_with_the_right_key(spark):
     assert report.assumed and report.deterministic, str(report)
     assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, str(report)
     m = report.meaning
-    assert m is not None and m.semantics == "spark" and m.proved and not m.open, m
+    assert m is not None and m.semantics == "spark" and not m.open, m
+    assert m.verdict != sv.Verdict.UNPROVED, m
     rows = _rows(report, con)
     assert canonical(rows) == canonical(_lean(expr, {"l": left, "r": RIGHT}))
 

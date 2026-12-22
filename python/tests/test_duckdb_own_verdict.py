@@ -219,6 +219,10 @@ def test_an_open_option_leaves_the_native_run_undetermined():
     proved = _verify("duckdb", "SELECT g, MAX(x) AS a FROM t GROUP BY g")
     assert not proved._own_open and proved.verdict == sv.Verdict.PROVED
     assert routes.choose(proved, "duckdb", route="native").deterministic
+    # Read back from its JSON, it routes as the live report (ruling 497, #4949).
+    back = sv.Report.from_json(duck.to_json())
+    assert back.meaning == duck.meaning and back._own_open == ("on_division_by_zero",)
+    assert not routes.choose(back, "duckdb", route="native").deterministic
 
 
 def test_a_raise_duckdbs_profile_adds_is_an_error():

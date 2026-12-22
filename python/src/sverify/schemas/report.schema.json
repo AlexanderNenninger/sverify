@@ -513,6 +513,20 @@
       "description": "What a run checks on the data (#1863): `margin`, the margin checks of threshold filters on double sums (#929); `asof`, the plan's as-of joins (#1447); `asof_max_pairs`, always null since 1.0 (#3824: an as-of join runs as the engine's own, with no cap on its pairs).",
       "type": "object"
     },
+    "meaning": {
+      "description": "Report.meaning: the verdict under an engine's own profile (semantics \"polars\", \"spark\" or \"duckdb\"), absent under every other semantics and in a report written before #4949. A route reads open and portable_proved, so a report read back routes as the live one.",
+      "type": "object",
+      "required": ["semantics", "verdict", "bases", "open"],
+      "properties": {
+        "semantics": {"description": "The engine whose profile it is.", "type": "string"},
+        "verdict": {"description": "The verdict under that profile, as the report's verdict is written.", "enum": ["proved", "proved_with_checks", "unproved"]},
+        "bases": {"description": "Each option where the profile allows more than the portable semantics, with why it does not change the verdict.", "type": "object", "additionalProperties": {"type": "string"}},
+        "open": {"description": "The options where the profile allows more and no basis applies.", "type": "array", "items": {"type": "string"}},
+        "any_value": {"description": "The open options whose every call is any value under the profile.", "type": "array", "items": {"type": "string"}},
+        "any_value_label": {"description": "How the report names any_value.", "type": "string"},
+        "portable_proved": {"description": "Whether the portable profile proves the contract, where this is the report's own (semantics \"duckdb\"); null otherwise.", "type": ["boolean", "null"]}
+      }
+    },
     "black_boxes": {
       "description": "The black boxes the transformation calls, in the order of first call, each with the laws its row declares: what the proofs trust of them (substrait-check --contract's \"black_boxes\", #1484). Report.black_boxes maps each name to its laws.",
       "type": "array",

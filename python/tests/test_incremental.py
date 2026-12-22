@@ -185,6 +185,20 @@ def test_preconditions_on_unproved_views_are_refused():
         pipe.view("p", paid(plain.table))
 
 
+@pytest.mark.backend("polars")
+def test_a_duckdb_view_after_a_polars_view_updates_in_place():
+    """#4321: a DuckDB view's state is updated in place, by its own store,
+    where the pipeline's first view keeps its state on Polars, whose store
+    changes nothing in place."""
+    pytest.importorskip("sverify_polars")
+    con = connect_with([(1, "ada", 15)])
+    pipe = Pipeline(con)
+    first = pipe.view("p", doubled(paid(con.table("orders"))), engine="polars")
+    second = pipe.view("d", doubled(paid(con.table("orders"))), engine="duckdb")
+    pipe.apply({"orders": Changes(inserts=[(2, "bob", 20)], deletes=[(1, "ada", 15)])})
+    assert second.rows() == second.recompute() == first.rows()
+
+
 def test_views_change_only_through_their_inputs():
     con = connect_with([(1, "ada", 15)])
     pipe = Pipeline(con)

@@ -304,10 +304,13 @@ def positional(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 def _widens(have: Any, want: Any) -> bool:
     """Does `have` cast to `want` without changing a value: integers to 64
-    bits, single floats to doubles, also as the elements of a list or the
-    fields of a struct (#4359, U36)."""
+    bits, single floats to doubles, a decimal to a greater precision at the
+    same scale, also as the elements of a list or the fields of a struct
+    (#4359, U36; #4492, Y27)."""
     if have == want:
         return True
+    if isinstance(have, pl.Decimal) and isinstance(want, pl.Decimal):
+        return have.scale == want.scale and have.precision <= want.precision
     if want == pl.Int64:
         return have.is_integer() and have not in (pl.UInt64, pl.Int128)
     if want == pl.Float64:
@@ -324,7 +327,8 @@ def _widens(have: Any, want: Any) -> bool:
 
 def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
     """Load a table column as the model sees it: integers widened to 64 bits,
-    single floats to doubles, `-0.0` as `0.0`. Anything else that would change
+    single floats to doubles, a decimal to the plan's precision at the same
+    scale, `-0.0` as `0.0`. Anything else that would change
     values is refused."""
     if want == pl.Float64 and have in (pl.Float64, pl.Float32):
         return e.cast(pl.Float64)
@@ -338,7 +342,7 @@ def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
         return e.cast(want)
     if positional_type(have) == positional_type(want):
         return relabel(e, have, want)
-    if isinstance(have, pl.List) and _widens(have, want):
+    if isinstance(have, (pl.List, pl.Decimal)) and _widens(have, want):
         return e.cast(want)
     raise Unsupported(f"{where}: column has type {have}, the plan expects {want}")
 

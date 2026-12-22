@@ -697,8 +697,22 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
   | .hof _ l b => l.readsFieldFrom k || b.readsFieldFrom (k + 1)
 
 /-- Does the expression read a column? One that doesn't is built from
-literals, whose kinds say nothing (a timestamp literal is an integer). -/
+literals. -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
+
+/-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
+checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
+(`litKind`) is its first element's, which may be NULL or differ from the others'. -/
+def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
+  match e, t with
+  | .lit (.list vs), .doubles | .lit (.list vs), .ints | .lit (.list vs), .strs =>
+    vs.all fun v => v == .null || bbAccepts t (.list (litKind v))
+  | _, _ => bbAccepts t k
+
+#guard letI := Boxes.Ambient.none
+  let takes (t : BlackBox.Ty) (vs : List Value) := bbTakes t (litKind (.list vs)) (.lit (.list vs))
+  takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
+    !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
@@ -976,18 +990,6 @@ def parseConstLiteral (j : Json) : J Const := do
       throw s!"{k} literal {i} does not fit {k}"
     return .int i
 
-/-- `arrow_cast(value, '<Arrow type>')`, as Ibis writes casts for DataFusion. -/
-def arrowCast (c : Const) (ty : String) : Option Const :=
-  let dummy (k : String) : Json := Json.mkObj [(k, Json.mkObj [])]
-  let target :=
-    if ty.startsWith "Timestamp(" then some (dummy "precisionTimestamp")
-    else if ty == "Float64" || ty == "Float32" then some (dummy "fp64")
-    else if ty == "Date32" then some (dummy "date")
-    else if ty.startsWith "Int" then some (dummy "i64")
-    else if ty == "Utf8" then some (dummy "string")
-    else none
-  target >>= fun t => if keepsDecimalText t c then none else (castConst t c).toOption
-
 /-- `negate` of a double, as the parse writes it (`mkFloatCall`): IEEE's negation, and
 SQL's one NaN stays NaN, read as one NaN (D31). -/
 def negateExpr (a : Expr) : Expr :=
@@ -1007,7 +1009,6 @@ def fneg (c : Int) : Int := if FloatCode.canon c == FloatCode.nan then c else Fl
 /-- Fold a core function (casts and numbers) applied to constants: the fold
 of the function of this name, if the parser folds it. -/
 def foldCoreFn? : String → Option (List Const → Option Const)
-  | "arrow_cast" => some (fun | [c, .str ty] => arrowCast c ty | _ => none)
   -- Negating a double is `negateExpr`'s value (`fneg`).
   | "negate" => some (fun
     | [.int i] => some (.int (-i))
@@ -2035,7 +2036,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if parsed.length != bb.args.length then
         throw s!"{bb.name} takes {bb.args.length} argument(s)"
       for (e, t) in parsed.zip bb.args do
-        if e.readsField && !bbAccepts t (e.kind cols) then
+        if !bbTakes t (e.kind cols) e then
           throw s!"{bb.name} of a value of kind {repr (e.kind cols)} is not supported"
       match parsed with
       | [a] => return .un (.bbox bb.name) a
@@ -2437,7 +2438,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       fun (j, e) => argKind cols j e
     if let some s := ks.find? Kind.isStrictTime then
       if ks.any (· != s) then throw (strictRefusal s s!"IN of {s.timeName} against another kind")
-    match opts.map (.bin .eq v) with
+    -- Decimals compare at one scale, as `equal` compares them (#4441 W15).
+    let eq (o : Expr) : J Expr := do
+      if [v, o].any (·.kind cols matches .dec _ _) then
+        if let some e ← decimalCall cols "equal" .null [] [v, o] then return e
+      return .bin .eq v o
+    match ← opts.mapM eq with
     | [] => return .lit (.bool false)
     | e :: es => return es.foldl (.bin .or) e
   | (k, _) => throw s!"unsupported expression: {k}"
@@ -2677,7 +2683,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
       | some bb =>
         -- Integers become doubles, as DuckDB converts them (#326).
         if bb.arg == .double && k == .int then pure (.bbox bb.name, .un .itof arg)
-        else if arg.readsField && !bbAccepts bb.arg k then
+        else if !bbTakes bb.arg k arg then
           throw s!"{n} of a value of kind {repr k} is not supported"
         else pure (.bbox bb.name, arg)
       | none => throw s!"unsupported aggregate function: {n}"
@@ -2859,6 +2865,8 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
       -- `first`/`last` over a frame take its first (last) non-NULL value in
       -- the window's order (the frame's rows are in it, and the measure has
       -- no sort of its own): `FIRST_VALUE(x IGNORE NULLS)` (#811).
+      -- `array_agg` is refused: `WinFn.AllowedP` does not read `empty_group_aggregates`,
+      -- which it needs over a frame of no values. Its docstring says what to add first.
       if !["count", "sum", "avg", "min", "max", "variance", "std_dev", "first", "last",
         "string_agg"].contains n
       then
@@ -2958,9 +2966,14 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
     fs.foldl (init := hs) fun hs f => match f with
       | .agg m _ _ => if issueFree m.arg || hs.contains m.arg then hs else hs ++ [m.arg]
       | _ => hs
+  -- Its `IGNORE NULLS` filter names the argument, so it follows it (#4441 W29).
+  let notNull (e : Expr) : Expr := .un .not (.un .isNull e)
   let hoist (f : WinFn) : WinFn := match f with
     | .agg m sort fr => match hoisted.idxOf? m.arg with
-      | some j => .agg { m with arg := .field (n + j) } sort fr
+      | some j =>
+        let arg : Expr := .field (n + j)
+        let filter := m.filter.map fun c => if c == notNull m.arg then notNull arg else c
+        .agg { m with arg, filter } sort fr
       | none => f
     | f => f
   let uses := uses.map fun (part, sort, fs, d) => (part, sort, fs.map hoist, d)
