@@ -159,6 +159,9 @@ class Retention:
         )
 
 
+FLOORED = "the cast before the bucket floors the time past a bucket's edge"
+
+
 def _own_tree(n: Node) -> bool:
     """Whether `find` walks into `n`: a value's own expression, never the
     relations its fields read (#394), whose reductions are other rows'."""
@@ -288,7 +291,7 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     # The bucket is of the floored time: it is the row's own only where every
     # bucket edge is a whole step, which flooring never crosses.
     if width % step or origin % step:
-        return "the cast before the bucket floors the time past a bucket's edge"
+        return FLOORED
     return f, width, origin, naive
 
 
@@ -383,6 +386,21 @@ def plan(
         return Retention(table, col, cond.lateness, names[name], width, origin, naive)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
+
+
+def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
+    """Whether the view of `query` would drop time buckets, now or under 0.11,
+    if each timestamp column of its sources had an `arrives_within`: its sink
+    may then hold buckets from a time when one had (`plan`). 0.11 also dropped
+    some that `plan` refuses since #4465 and #4475."""
+    late = {
+        t: [ArrivesWithin(f.name, timedelta(0)) for f in s if pa.types.is_timestamp(f.type)]
+        for t, s in schemas.items()
+    }
+    found = plan(query, late)
+    if isinstance(found, str):
+        return found == OTHER_GROUPS or FLOORED in found
+    return found is not None
 
 
 def history_unproved(

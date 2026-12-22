@@ -948,18 +948,37 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     )
 
 
-def _check_forgotten(view: IncrementalView, stored: Stored) -> None:
-    """`view` was computed again over `stored`, and a source may have
-    forgotten what some stored rows came from (#5137, ruling 518, amendment
-    D): a resume would have kept them, and the recompute reads only what is
-    left. Where another release wrote the record, sverify may be the cause, so
-    a stored row that isn't in the result refuses the refresh; a row that a
-    fix corrects looks the same, and stops here too. Under one release the
-    user asked for it: the report says what the sink is rebuilt from."""
+def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` may hold final buckets that nothing tells of: a record
+    of 0.11 or earlier doesn't name them, and the `arrives_within` that had
+    them dropped is no longer declared (ruling 518, amendment G)."""
+    release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
+    old = release is None or tuple(map(int, release.groups())) < (0, 12)
+    return (
+        old
+        and stored.retention is None
+        and sink.keeps_retired
+        and view.lateness_on is None
+        and view.could_drop
+    )
+
+
+def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
+    """`view` was computed again over `stored`, and the sources may no longer
+    have what some stored rows came from: one forgot it (#5137, ruling 518,
+    amendment D), or expired it after an earlier version of the node dropped
+    the final bucket into the sink (`_hides_dropped`). A resume would have kept
+    the rows, and the recompute reads only what is left. Where another
+    release wrote the record, sverify may be the cause, so a stored row that
+    isn't in the result refuses the refresh; a row that a fix corrects looks
+    the same, and stops here too. Under one release the user asked for it:
+    the report says what a source that forgets has it rebuilt from."""
     if view.resumed is None or not view.resumed.startswith("computed: "):
         return
     if view.context is not None:  # computed again on every run
         return
+    from sverify import profiles
+
     forgetful = sorted(
         t
         for t, src in view.pipeline.sources.items()
@@ -967,21 +986,26 @@ def _check_forgotten(view: IncrementalView, stored: Stored) -> None:
         # `restore` whole: its sink holds nothing the last one hadn't dropped.
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
-    if not forgetful:
-        return
-    from sverify import profiles
-
     names = ", ".join(forgetful)
     if stored.sverify == profiles.runtime(view.engine)["sverify"]:
-        view.resumed += (
-            f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
-            f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
-        )
+        if forgetful:
+            view.resumed += (
+                f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
+                f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
+            )
+        return
+    if not forgetful and not _hides_dropped(view, sink, stored):
         return
     missing = view._missing(stored.table)
     if missing is None or not missing.num_rows:
         return
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
+    gone = (
+        f"{names} no longer returns the rows they came from"
+        if forgetful
+        else "an earlier version of the node had an `arrives_within` and dropped final time "
+        "buckets, whose rows the source has deleted since"
+    )
     open_value = (
         ""
         if view.deterministic
@@ -991,11 +1015,10 @@ def _check_forgotten(view: IncrementalView, stored: Stored) -> None:
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
         f"view computed again doesn't have (`rows` of this error has some). This version of "
-        f"sverify computes it again ({why}), and nothing was written. Either {names} no longer "
-        "returns the rows they came from, and the sink has the only copy; or a fix since "
-        f"sverify {stored.sverify or '0.10 or earlier'} corrects them, which the upgrading page "
-        f"lists{open_value}. Write the node to a new sink and keep this one as the record, or "
-        "stay on the earlier version.",
+        f"sverify computes it again ({why}), and nothing was written. Either {gone}, and the "
+        f"sink has the only copy; or a fix since sverify {stored.sverify or '0.10 or earlier'} "
+        f"corrects them, which the upgrading page lists{open_value}. Write the node to a new "
+        "sink and keep this one as the record, or stay on the earlier version.",
         missing.slice(0, ROWS_SHOWN),
     )
 
@@ -1090,7 +1113,7 @@ class _Stage:
             else:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
-                    _check_forgotten(stage.view, stored)
+                    _check_forgotten(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1100,7 +1123,8 @@ class _Stage:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
         if failed is not None and found is not None:
             stage.view.resumed = failed
-            _check_forgotten(stage.view, found)
+            if sink is not None:
+                _check_forgotten(stage.view, sink, found)
         if sink is not None:
             sink._attach(stage.view)
         return stage
