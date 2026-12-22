@@ -11,8 +11,8 @@ import duckdb
 import ibis
 import pytest
 
-from sverify.ibis_substrait import to_substrait_json
 from sverify import _support
+from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core import to_sql
 from sverify_duckdb.dialect import DUCKDB
 
