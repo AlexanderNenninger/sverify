@@ -132,11 +132,12 @@ class WriterUnsupported(Unsupported):
     runs it."""
 
     def __init__(self, message: str, hint: str | None = None):
+        why = message
+        if not hint and "engine=" not in message and "#" not in message:
+            hint = "rewrite this step"
         if hint:
             message = f"{message}; {hint}"
-        elif "engine=" not in message and "#" not in message:
-            message = f"{message}; rewrite this step"
-        super().__init__(message, hint=hint)
+        super().__init__(message, hint=hint, why=why)
 
 
 # --------------------------------------------------------------------------

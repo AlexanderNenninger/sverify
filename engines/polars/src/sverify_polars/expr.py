@@ -84,9 +84,8 @@ class Unsupported(_Unsupported):
     `engine="duckdb"` (`DUCKDB_ONLY`)."""
 
     def __init__(self, message: str) -> None:
-        if "engine=" not in message:
-            message = f"{message}; {DUCKDB_ONLY}"
-        super().__init__(message)
+        hint = None if "engine=" in message else DUCKDB_ONLY
+        super().__init__(f"{message}; {hint}" if hint else message, hint=hint, why=message)
 
 
 class RuntimeIssue(ArithmeticError):
