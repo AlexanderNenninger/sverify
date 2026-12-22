@@ -75,7 +75,7 @@ def dummy : EngineEntry :=
 -- (ruling 494, Amendment C2): in a plain build and with `check_generated`.
 #guard_msgs in
 run_cmd do
-  unless (uncheckedModules (← Lean.getEnv)).isEmpty == !generated_checked% do
+  unless (uncheckedModules (← Lean.getEnv)).isEmpty == generated_checked% do
     throwError "a generated module's record disagrees with generated_checked%"
 
 -- A shim without a cost fails the build.
