@@ -1257,6 +1257,11 @@ def _assumed_text(assumed: Sequence[_Assumed]) -> str:
     )
 
 
+def _margin_reads(report: Report) -> set[str]:
+    """The tables the margin checks of `report` read."""
+    return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
+
+
 def _less(build: list[_Assumed], batch: list[_Assumed]) -> list[_Assumed]:
     """The issues of `build` that `batch` does not check, by report."""
     out = []
@@ -1355,6 +1360,7 @@ class IncrementalView:
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
         self.postconditions: list[Discharged] = []
+        """How `checked` was established on the first state."""
         prov = contract.provenance if contract else None
         self.assumed: list[_Assumed] = self._assumed(prov)
         """The reports of the view's expression whose assumed preconditions a
@@ -1364,7 +1370,10 @@ class IncrementalView:
         self._build_only: list[_Assumed] = _less(self._assumed(prov, build=True), self.assumed)
         """The issues a build checks beside `assumed` (`_linear.Linear.decided`):
         a decimal sum the state decides on a batch only (ruling 489 D9)."""
-        """How `checked` was established on the first state."""
+        self.margins: list[tuple[Report, Mapping[str, str]]] = self._margins(prov)
+        """The reports of the view's expression with margin checks, each with
+        its tables' names here: a refresh runs them on the view's inputs
+        before it stores rows the engine computed (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self.pipeline._check_new_requires(
             self.requires,
@@ -1657,6 +1666,8 @@ class IncrementalView:
             # expiry would reach the final ones, or 0.11 stored wrong ones
             # (#4465, #4475).
             return False
+        if self.margins:
+            return False  # 0.11 stored its rows without the margin check (#5207).
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
         return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
 
@@ -1857,6 +1868,7 @@ class IncrementalView:
         if self._open_engine:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
+        self._check_margins({})
         if self._differs(self.state, {}):
             raise AuditError(self._unmatched(at))
         self._uncompared = None
@@ -1963,6 +1975,74 @@ class IncrementalView:
             out.append(_Assumed(report, issues, renamed))
         return out
 
+    def _margins(self, prov: Provenance | None) -> list[tuple[Report, Mapping[str, str]]]:
+        """The reports of the transforms in the view's expression (`prov` and
+        those it computes its inputs with, `Provenance.upstream`) with a
+        margin check, each with the tables it reads by their names here. None
+        where the state per group finishes the doubles exactly (`Linear.exact`):
+        a filter then reads the portable value, which no margin guards.
+
+        Raises:
+            UnsupportedError: A check reads an input the node computes itself,
+                and the fused query's own report has no check in its place.
+        """
+        if self.linear is not None and self.linear.exact:
+            return []
+        from sverify.routes import engine_name
+
+        inputs = {*self.tables, _context.CONTEXT}
+        out: list[tuple[Report, Mapping[str, str]]] = []
+        chain = [prov] if prov else []
+        for p in chain:
+            chain += [u for u in p.upstream if all(u is not c for c in chain)]
+            if not p.report._margin_checks:
+                continue
+            if {p.inputs.get(t, t) for t in _margin_reads(p.report)} <= inputs:
+                out.append((p.report, p.inputs))
+                continue
+            # As for the assumed preconditions (ruling 483, F): the fused
+            # query's own report has a check at each such filter.
+            fused = self._fused_report()
+            if (
+                fused is not None
+                and fused._margin_checks
+                and _margin_reads(fused) <= inputs
+                and (fused._rows_exact or {}).get(engine_name(self.engine))
+            ):
+                return [(fused, {})]
+            raise Unsupported(
+                f"cannot maintain {self.name!r}: {p.transform.name} filters on a double sum over "
+                "an input the node computes itself, and no refresh can check that every group is "
+                f"away from the threshold; make the step that produces the input of "
+                f"{p.transform.name} a node of its own (`.write(...)`), so its result is a "
+                "stored table"
+            )
+        return out
+
+    def _check_margins(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
+        """Run the margin checks of `margins` on the view's inputs at
+        `new_tables`, as `Report.run` does before its plan
+        (`Report._check_margins`): a filter on a double sum keeps the portable
+        semantics' groups only where every sum is away from the threshold.
+
+        Raises:
+            PreconditionError: A group is too close. Nothing is stored.
+        """
+        if not self.margins:
+            return
+        from sverify.routes import engine_name
+
+        target = engine_name(self.engine)
+        with _at_new(self.con, new_tables, self.tables):
+            for report, renamed in self.margins:
+                try:
+                    report._check_margins(self.con, self.engine, target, True, renamed=renamed)
+                except PreconditionError as e:
+                    raise PreconditionError(
+                        f"{self.name}: {e}. Nothing was stored. Or write the aggregate to a "
+                        "sink of its own, which keeps exact sums, and filter in the next node"
+                    ) from e
+
     def _fused_report(self) -> Report | None:
         """The report of the view's query over its base tables, from the
         preconditions it states on them and no postcondition, where its check
@@ -2044,6 +2124,7 @@ class IncrementalView:
         self._check_assumed({}, self._build_only)
         if (first := self._exact_on({})) is not None:
             return first[0], first
+        self._check_margins({})
         rows = _run(
             self.con,
             self.plan,
@@ -4037,8 +4118,8 @@ class Pipeline:
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
                 # It recomputes the touched groups on the new inputs.
                 read_new.update(v.tables)
-            if v.assumed and set(v.tables) & set(changes):
-                # Its assumed preconditions are checked on the new inputs.
+            if v.margins or (v.assumed and set(v.tables) & set(changes)):
+                # Its margins or assumed preconditions are checked on the new inputs.
                 read_new.update(v.tables)
         # A sealed source: the store adds the change to its rows, and a delete
         # that finds no row leaves a negative weight. DuckDB's state changes
@@ -4089,6 +4170,7 @@ class Pipeline:
                 t in forced or (t in deltas and deltas[t].num_rows) for t in v.tables
             ):
                 continue
+            v._check_margins(new_tables)
             rerun = v.recomputed or any(t in stale for t in v.tables)
             if rerun:
                 stale.add(v.name)

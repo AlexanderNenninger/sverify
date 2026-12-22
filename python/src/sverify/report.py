@@ -347,6 +347,18 @@ RUNTIME_CHECK = (
 _GUARD_FREE_RUN = "runs without per-row checks"
 
 
+def _renamed(plan: Any, names: Mapping[str, str]) -> Any:
+    """`plan`, a check's (JSON objects), reading each table under its name in
+    `names`, else its own."""
+    if not names:
+        return plan
+    plan = json.loads(json.dumps(plan))
+    for o in objects(plan):
+        if (read := (o.get("namedTable") or {}).get("names")) and len(read) == 1:
+            read[0] = names.get(read[0], read[0])
+    return plan
+
+
 def _pinned(table: Any) -> bool:
     """Does every read of `table` see the same rows: an Arrow table, a table
     DuckDB holds, or a Delta or Iceberg table's files at one version?"""
@@ -1982,11 +1994,7 @@ class Report:
                     refuse=False,
                 )
         plan, issues = self._assumed_check
-        if renamed:
-            plan = json.loads(json.dumps(plan))
-            for o in objects(plan):
-                if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
-                    names[0] = renamed.get(names[0], names[0])
+        plan = _renamed(plan, renamed)
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
@@ -2501,6 +2509,7 @@ class Report:
         target: str,
         deterministic: bool = False,
         shared: Shared | None = None,
+        renamed: Mapping[str, str] = MappingProxyType({}),
     ) -> int:
         """Run the margin checks of the plan's threshold filters on double
         sums (`Rel.marginCheck`) on `engine`, on the tables of `con`
@@ -2517,7 +2526,9 @@ class Report:
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
-        table with it (`shared`, `_share_margins`) reads that table.
+        table with it (`shared`, `_share_margins`) reads that table. `con`
+        holds each table the checks read under its name in `renamed`, else its
+        own: a refresh runs them on its view's inputs (`IncrementalView._check_margins`).
 
         Raises:
             PreconditionError: A check flags a group, and the report was not
@@ -2532,7 +2543,7 @@ class Report:
                 # Not covered on this engine: its threshold rule refused the route.
                 continue
             plan = (shared.check(chk) if shared is not None else None) or written_plan(
-                json.dumps(chk["plan"])
+                json.dumps(_renamed(chk["plan"], renamed))
             )
             loose = [
                 t for t in read_tables(json.loads(plan)) if con.has(t) and not _pinned(con.get(t))

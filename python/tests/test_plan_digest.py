@@ -162,11 +162,12 @@ def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
     assert incremental.MEANING_TESTS.keys() <= set(incremental.MEANING_CHANGES)
 
 
-@pytest.mark.parametrize("outside", ["where", "quarantine", "arrival", None])
+@pytest.mark.parametrize("outside", ["where", "quarantine", "arrival", "margin", None])
 def test_rows_decided_outside_the_plan_are_not_resumed_unchecked(outside, tmp_path) -> None:
     """A source's `where` and a condition that sets rows aside are not in the
     node's plan and may call any function. A quarantined `arrives_within`
-    sets none aside: a late batch holds the node."""
+    sets none aside: a late batch holds the node. And 0.11 stored a filter on a
+    double sum without its margin check (#5207)."""
     from datetime import datetime, timedelta
 
     from deltalake import write_deltalake
@@ -185,7 +186,12 @@ def test_rows_decided_outside_the_plan_are_not_resumed_unchecked(outside, tmp_pa
         on_violation="quarantine" if outside in ("quarantine", "arrival") else None,
     )
     def hourly(t):
-        return t.group_by(t.ts.truncate("h").name("hour")).aggregate(n=t.count())
+        by_hour = t.group_by(t.ts.truncate("h").name("hour"))
+        if outside != "margin":
+            return by_hour.aggregate(n=t.count())
+        # The COUNT DISTINCT keeps the sum from the store's exact state.
+        x = by_hour.aggregate(x=t.s.length().cast("float64").sum(), n=t.s.nunique())
+        return x.filter(x.x > 0.5).drop("x")
 
     node = hourly(source)
     node.refresh()
