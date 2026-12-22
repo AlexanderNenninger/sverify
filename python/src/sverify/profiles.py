@@ -937,7 +937,9 @@ def plugins() -> dict[str, ProfilePlugin]:
     whose local runtime has no `run`. The first use of an engine checks the
     names its record states, and one sverify does not know raises
     `sverify.errors.PluginConflictError` wherever the engine is used
-    (#5002). The mapping is read-only. An installed
+    (#5002). A use by name checks (`plugins()[e]`, `.get`, `find`);
+    iterating the mapping does not, so a lookup by name comes before a
+    record is trusted. The mapping is read-only. An installed
     package's record replaces a built-in one of the same engine. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
