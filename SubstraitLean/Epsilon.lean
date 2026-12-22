@@ -1776,13 +1776,16 @@ def liveReads (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     let (usedL, usedC) := usedLiveCls live cls k ms
     let picks := usedC.filter (·.fn.classPick)
     let others := usedC.filter (!·.fn.classPick)
-    let filterRefs (m : Measure) : List Nat := (m.filter.map colRefs).getD []
+    -- What a measure filters and orders its rows by reaches the output through every one of
+    -- its values, its argument through its own.
+    let rowRefs (m : Measure) : List Nat :=
+      (m.filter.map colRefs).getD [] ++ m.sort.map (·.col)
     gs.flatMap Expr.reads ++ (if gs.isEmpty then [] else keyReads) ++
       (usedL ++ others).flatMap Measure.reads ++
       picks.flatMap (fun m => (Measure.reads m).filter (!pickZeroSign ·)) ++
       liveReads cat A F T r
-        (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ filterRefs m) ++
-          picks.flatMap filterRefs)
+        (gs.flatMap colRefs ++ (usedL ++ others).flatMap (fun m => colRefs m.arg ++ rowRefs m) ++
+          picks.flatMap rowRefs)
         (picks.flatMap fun m => colRefs m.arg)
 
 /-- The reads `"depends"` reports for a `--contract` request: those that can

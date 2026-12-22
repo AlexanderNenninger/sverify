@@ -1442,7 +1442,7 @@ def refuse_unreproducible(
                 None,
                 report.semantics,
                 why,
-                report.deterministic,
+                report._engine_deterministic,
                 cls="refused",
                 reproducible=needed,
             )
@@ -1457,7 +1457,7 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     e = engine_name(engine)
     if reason is None:
         reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
-    return Route(e, "unverified", report.semantics, reason, report.deterministic)
+    return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
 def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
@@ -1548,7 +1548,7 @@ def choose(
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
     # where that profile leaves no option open (ruling 375 S5).
-    det = report.deterministic and not report._own_open
+    det = report._engine_deterministic
 
     def refuse(reason: str, failures: Sequence[dict] = ()) -> Route:
         return Route(
