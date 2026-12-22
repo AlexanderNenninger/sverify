@@ -256,9 +256,8 @@ class _Checker:
             if res is None or res.sql is None:
                 why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
             else:
-                why = self.engine.create(
-                    name, res.types, f"{self.engine.title} cannot plan {r.ref}"
-                )
+                types = self.engine.built(res.sql, res.types)
+                why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
         else:
             types = r.declared_types()
             if types is None and r.external:
