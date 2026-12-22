@@ -1329,3 +1329,46 @@ def test_an_integer_bound_a_double_would_round_is_refused(cond) -> None:
             export()
     exact = sv.verify(orders.select("id"), requires={"orders": [cond(2**53)]})
     assert exact.substrait_contract()["requires"][0]["entry"]["fields"]["n"] == 2**53
+
+
+def _import_edited(mutate) -> dict:
+    """An export of a small plan as a dict, with `mutate` applied to its manifest
+    or its plan's version: `mutate(manifest, plan)`."""
+    t = ibis.table({"id": "int64"}, name="t")
+    plan = json.loads(_verify(t.select(_.id), None, []).to_substrait())
+    (any_,) = [
+        a for a in plan["advancedExtensions"]["optimization"] if a["@type"].endswith("Contract")
+    ]
+    mutate(any_["manifest"], plan)
+    return plan
+
+
+def test_an_unedited_export_reads_back() -> None:
+    sv.Report.from_substrait(_import_edited(lambda m, p: None))
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (lambda m, p: m["lenses_components"].update(floats="rounded"), "floats='rounded'"),
+        (lambda m, p: m["lenses_components"].update(rows="bag"), "rows='bag'"),
+        (lambda m, p: m["lenses_components"].update(sorting="loose"), "component 'sorting'"),
+        (lambda m, p: m.update(format=2.5), "not a whole number"),
+        (lambda m, p: m.update(format=True), "not a whole number"),
+        (lambda m, p: m.update(format=0), "not a whole number"),
+        (lambda m, p: m.update(format=4), "upgrade sverify"),
+        (lambda m, p: m.update(substrait="0.107.0"), "names Substrait '0.107.0'"),
+        (lambda m, p: m.pop("substrait"), "names Substrait"),
+        (lambda m, p: p["version"].update(minorNumber=107), "export it again"),
+    ],
+)
+def test_an_import_refuses_what_it_does_not_know(edit, message: str) -> None:
+    """An unknown lens value or component, a format that is no whole number, and a
+    Substrait revision sverify has not written are errors that say so, not a
+    quiet default (#4962, ruling 508)."""
+    with pytest.raises(ValueError, match=message):
+        sv.Report.from_substrait(_import_edited(edit))
+
+
+def test_a_missing_lens_component_keeps_its_default() -> None:
+    sv.Report.from_substrait(_import_edited(lambda m, p: m["lenses_components"].pop("floats")))
