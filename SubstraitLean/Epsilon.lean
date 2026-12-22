@@ -1289,8 +1289,9 @@ def overflowSlack : Nat := 1024
 /-- What an overflow is asked of, for an operand the engine describes by `eng` and the reference
 by `ref`: the engine's range where it has finite ends. An `AVG` without a row cap, or a `SUM` or
 `AVG` of values past `2⁴⁰⁰` (`measureEps`), has none, and there every double of the reference's
-size and a little more (`overflowSlack`), of the sign the engine keeps. For the overflow alone:
-it says nothing of a domain, a sign or a bound, nor how small the engine's value may be. -/
+size and a little more (`overflowSlack`), up to the largest, of the sign the engine keeps. For the
+overflow alone: it says nothing of a domain, a sign or a bound, nor how small the engine's value
+may be. -/
 def overflowRange (eng ref : AVal) : AVal :=
   let mag (x : Option Int) : Nat := (x.map fun c => (FloatCode.scaled c).natAbs).getD 0
   let sized (b : Bound) : Bound :=
@@ -1298,7 +1299,8 @@ def overflowRange (eng ref : AVal) : AVal :=
     let most : Int := size + size / overflowSlack + 1
     let around : Bound := ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
     around.meet (eng.int.getD Bound.top)
-  if eng.finiteEnds || !ref.finiteEnds then eng else { ref with int := ref.int.map sized }
+  if eng.finiteEnds || !ref.finiteEnds then eng
+  else AVal.finitePart { ref with int := ref.int.map sized }
 
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
