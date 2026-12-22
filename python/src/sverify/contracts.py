@@ -82,7 +82,7 @@ from collections.abc import Callable, Collection, Container, Iterable, Iterator,
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -139,7 +139,7 @@ from sverify.engine import (
     tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT, _dialect_tables, dialect_type
+from sverify.profiles import SQL_DIALECT, _column_type, _dialect_tables, input_schema
 from sverify.proposers import (
     _EPOCH,
     INFER,
@@ -958,14 +958,11 @@ def verify(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
         if dialect != SQL_DIALECT:
-            from sverify.sql_model import sql
-
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
             given = tables_read_of(transform, tables, dialect)
-            transform = sql(
-                transform, dialect=dialect, semantics=semantics or "portable", tables=given
-            )
+            under = _sql_semantics(dialect, semantics or "portable")
+            transform = _sql_over(transform, given, dialect, under)
     on_inferred = _checked_on_inferred(on_inferred)
     # A parameter is an input too: `requires` may key its conditions by
     # it (ruling 434, C1), and they become the context's.
@@ -1025,46 +1022,52 @@ def verify(
     return report
 
 
-def input_schema(s: Any) -> ibis.Schema:
-    """An input of `verify(tables=...)` as an Ibis schema: an Ibis table or
-    schema, or a mapping of column names to types, each an Ibis type or a
-    type name: Ibis's names first, then DuckDB's (`"HUGEINT"`), as `CREATE
-    TABLE` and `DESCRIBE` write them. A SQL query's type names are its
-    dialect's (`sverify.profiles.dialect_tables`)."""
-    if isinstance(s, ir.Table):
-        return s.schema()
-    if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
-        return ibis.schema(s)
-    return ibis.schema({c: _column_type(c, t) for c, t in s.items()})
+def _sql_over(
+    query: str, tables: Mapping[str, ir.Table], dialect: str, semantics: Semantics
+) -> ir.Table:
+    """`query` in `dialect` over `tables` as an Ibis table: the lift of
+    `sverify.sql(tables=)`, once its arguments are checked. The caller has
+    the checker read the plan."""
+    from sverify.ibis_substrait import SQLModel, sql_model_schema
+
+    schema = sql_model_schema(query, {n: t.schema() for n, t in tables.items()}, semantics, dialect)
+    inputs: Any = tuple(t.op() for t in tables.values())
+    return SQLModel(query, inputs, tuple(tables), schema, dialect, semantics).to_expr()
 
 
-def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
-    """`t` as an Ibis type: Ibis's names, then DuckDB's. With a `dialect`,
-    whose own names `dialect_tables` has tried: the dialect's after Ibis's
-    `!`, then Ibis's."""
-    if not isinstance(t, str):
-        return t
-    title, types = "DuckDB", None
-    if dialect is not None:
-        from sverify.profiles import sql_front_end
+def _sql_semantics(dialect: str, semantics: str) -> Semantics:
+    """`semantics`, checked, with `dialect`."""
+    from sverify import profiles
+    from sverify._unsupported import PluginConflictError
 
-        plugin, front = sql_front_end(dialect)
-        title, types = plugin.title or dialect, front.types
-        if t.strip().startswith("!") and (named := dialect_type(t.strip()[1:], types)) is not None:
-            return named.copy(nullable=False)
     try:
-        return ibis.dtype(t)
-    except Exception:  # noqa: BLE001 - Ibis raises several kinds
-        pass
-    from ibis.backends.sql.datatypes import DuckDBType
+        plugin, _ = profiles.sql_front_end(dialect)
+    except PluginConflictError:
+        raise  # its own type and code, which callers catch (#4271)
+    except ValueError as e:
+        raise ValueError(f"sverify.sql: {e}") from None
+    # The dialect's own engine's semantics, where the checker has its profile
+    # (`ProfilePlugin.profile`; DuckDB's through its lift), and the portable one.
+    known = sorted(s for s in semantics_names() if s in profiles.dialect_semantics(plugin))
+    if semantics not in known:
+        # An engine's semantics whose extra is missing names the extra (ruling 405).
+        if (missing := profiles.not_installed(semantics)) is not None:
+            raise missing
+        extra = ""
+        if semantics == "reference":
+            from sverify.report_json import RENAMED
 
-    dtype = dialect_type(t, DuckDBType) if dialect is None else None
-    if dtype is None:
+            extra = f" ({RENAMED})"
+        elif semantics == plugin.engine:
+            extra = (
+                f"; {plugin.engine}'s package brings no checker profile for it, "
+                "so a plan cannot be verified under it"
+            )
         raise ValueError(
-            f"tables: column {col!r} has type {t!r}, "
-            f"which is neither an Ibis type nor one of {title}'s"
+            f"sverify.sql: semantics must be {' or '.join(map(repr, known))}, "
+            f"not {semantics!r}{extra}"
         )
-    return dtype
+    return cast(Semantics, semantics)
 
 
 def infer_bounds(

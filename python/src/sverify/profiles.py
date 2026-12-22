@@ -1046,8 +1046,6 @@ def _dialect_tables(
     dialect does not have."""
     import ibis
 
-    from sverify.contracts import _column_type, input_schema
-
     types = sql_front_end(dialect)[1].types
 
     def read(column: str, t: Any) -> Any:
@@ -1062,6 +1060,51 @@ def _dialect_tables(
             s = ibis.schema({c: read(c, t) for c, t in s.items()})
         out[name] = ibis.table(input_schema(s), name=name)
     return out
+
+
+def input_schema(s: Any) -> ibis.Schema:
+    """An input of `verify(tables=...)` as an Ibis schema: an Ibis table or
+    schema, or a mapping of column names to types, each an Ibis type or a
+    type name: Ibis's names first, then DuckDB's (`"HUGEINT"`), as `CREATE
+    TABLE` and `DESCRIBE` write them. A SQL query's type names are its
+    dialect's (`dialect_tables`)."""
+    import ibis
+    import ibis.expr.types as ir
+
+    if isinstance(s, ir.Table):
+        return s.schema()
+    if isinstance(s, ibis.Schema) or not isinstance(s, Mapping):
+        return ibis.schema(s)
+    return ibis.schema({c: _column_type(c, t) for c, t in s.items()})
+
+
+def _column_type(col: str, t: Any, dialect: str | None = None) -> Any:
+    """`t` as an Ibis type: Ibis's names, then DuckDB's. With a `dialect`,
+    whose own names `dialect_tables` has tried: the dialect's after Ibis's
+    `!`, then Ibis's."""
+    import ibis
+
+    if not isinstance(t, str):
+        return t
+    title, types = "DuckDB", None
+    if dialect is not None:
+        plugin, front = sql_front_end(dialect)
+        title, types = plugin.title or dialect, front.types
+        if t.strip().startswith("!") and (named := dialect_type(t.strip()[1:], types)) is not None:
+            return named.copy(nullable=False)
+    try:
+        return ibis.dtype(t)
+    except Exception:  # noqa: BLE001 - Ibis raises several kinds
+        pass
+    from ibis.backends.sql.datatypes import DuckDBType
+
+    dtype = dialect_type(t, DuckDBType) if dialect is None else None
+    if dtype is None:
+        raise ValueError(
+            f"tables: column {col!r} has type {t!r}, "
+            f"which is neither an Ibis type nor one of {title}'s"
+        )
+    return dtype
 
 
 def dialect_type(t: str, types: Any) -> dt.DataType | None:
