@@ -329,6 +329,7 @@ reference:
       - profiles.Lifted
       - profiles.plugins
       - profiles.installed
+      - profiles.dialect_tables
       - profiles.PLUGIN_API
       - profiles.Finite
       - profiles.probed_footer_type

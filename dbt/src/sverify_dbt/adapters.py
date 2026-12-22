@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 import ibis
 import sverify as sv
-from sverify.profiles import ProfilePlugin, plugins
+from sverify.profiles import ProfilePlugin, dialect_tables, plugins
 
 from sverify_dbt.manifest import ProjectError
 
@@ -206,48 +206,37 @@ class LiftedEngine(Engine):
 
     def __init__(self, plugin: ProfilePlugin):
         super().__init__(plugin)
-        self.schemas: dict[str, ibis.Schema] = {}
+        self.tables: dict[str, ibis.Table] = {}
         self.lifted: dict[str, Any] = {}
         """Each model's SQL, lifted, by its text."""
 
     def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
-        if name in self.schemas:  # as DuckDB refuses a second CREATE TABLE
+        if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
             return f"{failure}: another input is already named {name}"
         try:
-            self.schemas[name] = ibis.schema({c: self._dtype(c, t) for c, t in types.items()})
+            self.tables |= dialect_tables(self.dialect, {name: types})
         except ValueError as e:
             return f"{failure}: {first_line(e)}"
         return None
 
-    def _dtype(self, column: str, t: str) -> Any:
-        """The type name `t` as the dialect names it."""
-        try:
-            dtype = self.types.from_string(t)
-        except Exception as e:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
-            raise ValueError(
-                f"column {column} has type {t}, which {self.title} does not name"
-            ) from e
-        if dtype.is_unknown():
-            raise ValueError(f"column {column} has type {t}, which {self.title} does not name")
-        return dtype
-
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
-        tables = {n: ibis.table(self.schemas[n], name=n) for n in inputs}
+        tables = {n: self.tables[n] for n in inputs}
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
 
     def columns(self, name: str) -> dict[str, str]:
-        return {c: self.types.to_string(t) for c, t in self.schemas[name].items()}
+        return {c: self.types.to_string(t) for c, t in self.tables[name].schema().items()}
 
     def verify(self, sql: str, tables: dict[str, dict[str, str]], **kw: Any) -> Any:
         return sv.verify(self.lifted[sql], semantics=self.semantics, **kw)
 
     def type_name(self, t: str) -> str:
         try:
-            return self.types.to_string(self._dtype("", t))
+            [dtype] = dialect_tables(self.dialect, {"t": {"c": t}})["t"].schema().values()
         except ValueError:
             return t.upper()
+        return self.types.to_string(dtype)
 
     def proved_name(self, t: Any) -> str:
         return self.types.to_string(t)

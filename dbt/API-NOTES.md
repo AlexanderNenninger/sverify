@@ -493,7 +493,11 @@ sverify-dbt's result types moved before 1.0 freezes them:
 
 sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.profiles.plugins()`: the plugin whose `ProfilePlugin.sql.read` is the adapter's name (`sverify_dbt/adapters.py`). Its dialect parses the compiled SQL, `sv.sql(dialect=…, semantics=plugin.engine, tables=…)` lifts it, and `sv.verify` checks that expression under `semantics=plugin.engine`. No name was added to sverify: `sverify.profiles.plugins` and `ProfilePlugin.sql` (`read`, the dialect; `types`, its type mapper) were public already, and `tests/test_public_api.py` now counts `sverify.profiles` among the public modules. A plugin from outside (Snowflake's, #3262) adds an adapter by registering a front-end named after it.
 
-One gap stays. `verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect, and a SQL string transformation is DuckDB's too, so `verify(sql, semantics="spark")` is refused. sverify-dbt passes the lifted expression for the transformation, writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked. Proposed: `verify(..., dialect=)`, reading the transformation and every SQL condition with that dialect's front-end.
+`verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect (ruling 502): a condition states a fact about data, not engine code. sverify-dbt writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked.
+
+### Type names are read by `sverify.profiles.dialect_tables` (#4943)
+
+An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again.
 
 ### A refusal's hint is a field (#3580)
 

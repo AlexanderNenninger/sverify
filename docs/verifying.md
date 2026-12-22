@@ -64,8 +64,11 @@ the report is the portable route's, and the route to those engines is
 `translated`
 ([the engine's own report](engine-profiles.md#the-engines-own-report)).
 
-`sv.sql` reads SQL in the dialect its `dialect=` argument names, DuckDB's by
-default; sverify-spark adds Spark SQL. Sverify verifies it under the
+`sv.sql` and `sv.verify` read SQL in the dialect their `dialect=` argument
+names, DuckDB's by default; sverify-spark adds Spark SQL. The type names in
+`sv.verify`'s `tables` are the dialect's too. A SQL condition in `requires` or
+`ensures` is DuckDB's SQL whatever the query's dialect, so a contract means the
+same beside any query. Sverify verifies the query under the
 portable semantics like everything else. With `semantics="duckdb"`, sverify reads a `sv.sql`
 node as DuckDB computes it.
 
