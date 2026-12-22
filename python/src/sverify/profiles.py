@@ -783,12 +783,17 @@ def installed(*records: ProfilePlugin) -> Iterator[None]:
         _changed()
 
 
+#: What derives from the registry and is read again when it changes: the
+#: engine lists of `sverify._engines` register their refresh here, so this
+#: module imports none of them.
+_ON_CHANGE: list[Callable[[], None]] = []
+
+
 def _changed() -> None:
     """Read the registry again, and what is derived from it."""
-    from sverify import _engines
-
     plugins.cache_clear()
-    _engines._refresh()
+    for refresh in _ON_CHANGE:
+        refresh()
 
 
 def _builtin(ep: Any) -> bool:

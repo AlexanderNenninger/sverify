@@ -201,13 +201,12 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     amendment B): any use of the name raises, naming both, and the reference
     and the other engines work as before. So does an engine whose record did
     not load."""
-    install_plugins(
-        ("twin", ProfilePlugin("twin", title="One")),
-        ("twin2", ProfilePlugin("twin", title="Two")),
-        ("gone", ImportError("no module named gone_engine")),
-    )
     with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
-        profiles.plugins()
+        install_plugins(
+            ("twin", ProfilePlugin("twin", title="One")),
+            ("twin2", ProfilePlugin("twin", title="Two")),
+            ("gone", ImportError("no module named gone_engine")),
+        )
     assert "twin" not in profiles.plugins()
     for use in (
         lambda: profiles.find("twin"),
@@ -627,9 +626,10 @@ def test_no_plugin_takes_the_portable_semantics_name(
     def refuse(plan: object) -> None:
         raise AssertionError("the portable semantics read a plugin's refusal")
 
-    install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    # A record registered in code is checked as it registers (`installed`).
     with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
-        found = profiles.plugins()
+        install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    found = profiles.plugins()
     assert name not in found and profiles.find(name) is None
     assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
     install_plugins((name, ImportError("no module named acme")))

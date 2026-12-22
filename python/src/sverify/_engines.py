@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from sverify._unsupported import EngineMissingError
-from sverify.profiles import SQL_DIALECT, plugins
+from sverify.profiles import _ON_CHANGE, SQL_DIALECT, plugins
 
 # Re-exported: the errors for an engine that is not installed live beside the registry.
 from sverify.profiles import _engine_extras as _engine_extras
@@ -73,6 +73,7 @@ def _refresh() -> None:
 
 
 _refresh()
+_ON_CHANGE.append(_refresh)
 
 
 def default() -> str:
