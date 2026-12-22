@@ -183,6 +183,15 @@ def test_a_sql_string_in_a_dialect_is_its_sv_sql() -> None:
     assert str(text) == str(built)
     with pytest.raises(TypeError, match="dialect is a SQL string's"):
         sv.verify(t, dialect="spark")
+    # A table the query does not read changes nothing, whatever its columns.
+    unread = {"s": "STRUCT<a: INT>", "z": "TIMESTAMP_LTZ"}
+    more = sv.verify(
+        query,
+        dialect="spark",
+        tables={"t": {"id": "BIGINT", "n": "INT"}, "u": unread},
+        **contract,
+    )
+    assert more.verdict == text.verdict and more.output == text.output
 
 
 def test_checker_pipes_close() -> None:

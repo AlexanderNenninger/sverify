@@ -957,10 +957,14 @@ def verify(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
         if dialect != SQL_DIALECT:
-            from sverify.sql_model import sql
+            from sverify.sql_model import query_tables, sql
 
+            # Only the tables the query reads are its inputs, so a column of
+            # another one refuses nothing.
+            read = query_tables(transform, dialect)
+            given = {t: tables[t] for t in read if t in tables}
             transform = sql(
-                transform, dialect=dialect, semantics=semantics or "portable", tables=tables
+                transform, dialect=dialect, semantics=semantics or "portable", tables=given
             )
     on_inferred = _checked_on_inferred(on_inferred)
     # A parameter is an input too: `requires` may key its conditions by
