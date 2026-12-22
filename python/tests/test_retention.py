@@ -19,7 +19,7 @@ from _engines import PROFILED
 from _pipelines import recomputed
 from sverify import incremental
 from sverify._meta import WEIGHT
-from sverify._retention import held_final
+from sverify._retention import could_drop, held_final
 from sverify._state import arrow_of
 from sverify.errors import CompositionError, PostconditionError, PreconditionError
 from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
@@ -636,6 +636,23 @@ def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(
     stored = src.pipe(pre).pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
     with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
         stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+
+
+def test_only_a_node_by_a_time_bucket_could_have_dropped_some() -> None:
+    t = ibis.table({"host": "string", "ts": "timestamp(6)", "cpu": "int64"}, name="t")
+    schemas = {"t": t.schema().to_pyarrow()}
+    hour = t.ts.truncate("h").name("hour")
+    top = t.view().cpu.max().as_scalar()
+    assert could_drop(t.group_by(hour).aggregate(n=t.count()), schemas)
+    assert could_drop(t.group_by(hour).aggregate(n=t.count(), top=top), schemas)
+    for other in (
+        t.select("host", hour),
+        t.group_by("host").aggregate(n=t.count()),
+        t.group_by("host").aggregate(n=t.count(), top=top),
+        t.group_by(t.ts.truncate("M").name("month")).aggregate(n=t.count()),
+        "SELECT date_trunc('hour', ts) AS hour, count(*) AS n FROM t GROUP BY 1",
+    ):
+        assert not could_drop(other, schemas), other
 
 
 def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
