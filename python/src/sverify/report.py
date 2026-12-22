@@ -2325,11 +2325,10 @@ class Report:
             refuse_schema(json.loads(internal), con, target)
         if chosen is not None:
             # Where a theorem covers this run end to end, the route names it
-            # (ruling 478 amendment H): the plan that runs is decided above.
-            exact = routes.with_exact_run(
-                self, chosen, plan, checked=check_requires and self._one_snapshot(con, plan)
-            )
-            if exact is not chosen:
+            # (ruling 478 amendment H): the plan that runs is decided above. Only
+            # over inputs the check and the run read as one (ruling 512).
+            exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
+            if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
