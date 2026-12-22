@@ -61,40 +61,21 @@ def _run(
     return _run_tables(plan_json, tables, finite=finite, rows=rows)
 
 
-def _refuse_plan(plan: dict) -> None:
-    """A plan Polars's translator refuses, translated and not run, over empty
-    tables of the types the plan declares (`Runtime.refuse_plan`, #4359), as
-    the most permissive report would run it: with its checks, else without. A
-    table with a column of no declared type (a struct, an opaque column, a
-    list of either) gives no answer, nor does a plan the translator cannot read, nor a process
+def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
+    """A plan Polars's translator refuses, translated over empty `tables` and
+    not run (`Runtime.refuse_plan`, #4359), as the most permissive report
+    would run it: with its checks, else without. No answer in a process
     without Polars, whose route says so itself."""
     if not PolarsRuntime.local:
         return
-    import pyarrow as pa
-
-    from sverify._plan_read import type_kind
-    from sverify._run_schema import declared_columns
-    from sverify._unsupported import Unsupported
     from sverify_polars import engine
 
-    def typed(kind: Any) -> bool:
-        """Does `Declared.arrow` know the type of a column of this kind?"""
-        if kind is None or kind[0] in ("struct", "opaque"):
-            return False
-        return kind[0] != "list" or typed(type_kind(kind[1]))
-
-    tables: dict[str, pa.Table] = {}
-    for name, schemas in declared_columns(plan).items():
-        cols = schemas[0]
-        if not all(typed(c.kind) for c in cols):
-            return
-        tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
     try:
         engine._translate(plan, tables, inspects=True)
-    except Unsupported:
+    except engine.Unsupported:
         try:
             engine._translate(plan, tables, guards=False, inspects=True)
-        except Unsupported as e:
+        except engine.Unsupported as e:
             raise ValueError(str(e)) from e
 
 

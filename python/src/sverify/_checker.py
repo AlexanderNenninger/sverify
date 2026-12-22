@@ -221,6 +221,15 @@ def _checker_file() -> Path:
     return _checker_source()[0]
 
 
+def checker_build() -> _Build:
+    """The build of the checker in use, by a `stat` and no process; None where
+    there is no checker."""
+    try:
+        return _build(str(_checker_file()))
+    except FileNotFoundError:
+        return None
+
+
 def _checker_source() -> tuple[Path, str]:
     """The checker in use and where it comes from: `"env"`, the engine
     whose profile names it, or `"bundled"`."""

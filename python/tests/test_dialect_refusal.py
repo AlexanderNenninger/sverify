@@ -114,6 +114,65 @@ def test_to_sql_keeps_one_text_per_plan_and_options(monkeypatch) -> None:
     assert kept == [(True, "sequence"), (True, "multiset")]
 
 
+def test_to_sql_keeps_a_text_per_switch_and_checker(monkeypatch, tmp_path) -> None:
+    """#4359: what the writer reads besides its arguments is in the memo's
+    key: the `PRUNE_COLUMNS` switch and the checker's build."""
+    from sverify.ibis_substrait import to_substrait_json
+    from sverify.sql.core import _base
+
+    wide = ibis.table({"a": "int64", "unread": "int64"}, name="t")
+    plan = to_substrait_json(wide.filter(wide.a > 0).select("a"))
+    duckdb = dialect_of("duckdb")
+    _base.forget_written()
+    pruned = _base.to_sql(plan, duckdb)
+    monkeypatch.setattr(_base, "PRUNE_COLUMNS", False)
+    full = _base.to_sql(plan, duckdb)
+    assert '"unread"' in full and '"unread"' not in pruned
+    assert len(_base._WRITTEN) == 2  # noqa: SLF001
+    other = tmp_path / "substrait-check"
+    other.write_text("another build")
+    monkeypatch.setenv("SVERIFY_CHECKER", str(other))
+    assert _base.to_sql(plan, duckdb) == full
+    assert len(_base._WRITTEN) == 3  # noqa: SLF001
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+def test_a_route_asks_about_the_plan_a_run_takes(engine: str) -> None:
+    """#4359: a run takes the plan as the checker writes it (`written_plan`),
+    each implicit cast stated. The engine refuses this one as given, so a route
+    that asked about that form refused a plan the engine runs."""
+    pytest.importorskip(f"sverify_{engine}")
+    from sverify import profiles
+    from sverify.engine import writer_refusal, written_plan
+
+    if engine == "polars":
+        expr = _W.select(y=_W.i + 1)
+    else:
+        expr = _W.filter(_W.d - ibis.date("1970-01-05") > ibis.interval(days=1))
+    report = sv.verify(expr, requires=[ibis._.i.between(0, 9)], on_inferred="ignore")
+    assert report.internal_plan is not None
+    plugin = profiles.find(engine)
+    assert writer_refusal(report.internal_plan, plugin) is not None
+    assert writer_refusal(written_plan(report.internal_plan), plugin) is None
+    route = report.route(engine)
+    assert route.taken == "translated", route.why
+
+
+@pytest.mark.parametrize("engine", ["polars", "spark"])
+def test_a_route_takes_an_asof_join_with_a_tolerance(engine: str) -> None:
+    """#4359: a tolerance is written only in a plan without runtime errors,
+    which the report knows and the route's check does not: it asks as the most
+    permissive report would, and the run decides."""
+    pytest.importorskip(f"sverify_{engine}")
+    left = ibis.table({"t": "int64", "x": "int64"}, name="l")
+    right = ibis.table({"t": "int64", "y": "int64"}, name="r")
+    joined = sv.asof_join(left, right, on="t", tolerance=5)
+    bound = [ibis._.t.between(0, 100)]
+    report = sv.verify(joined, requires={"l": bound, "r": bound}, on_inferred="ignore")
+    route = report.route(engine)
+    assert route.taken == "translated", route.why
+
+
 def test_duckdb_refuses_a_decimal_38_38_text_by_its_writer() -> None:
     """#4359: DuckDB's own scan for a `DECIMAL(38, 38)` cast to text is gone;
     the writer's refusal (`decimal_to_str`) is the route's, with the same

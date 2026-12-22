@@ -104,6 +104,24 @@ def declared_columns(plan: object) -> dict[str, list[list[Declared]]]:
     return found
 
 
+def empty_inputs(plan: object) -> dict[str, pa.Table] | None:
+    """An empty table of the declared types for each named table of a plan;
+    None where a column's type is not known here (a struct, an opaque column,
+    a list of either)."""
+
+    def known(kind: tuple[str, object] | None) -> bool:
+        if kind is None or kind[0] in ("struct", "opaque"):
+            return False
+        return kind[0] != "list" or known(type_kind(kind[1]))
+
+    tables = {}
+    for name, (cols, *_) in declared_columns(plan).items():
+        if not all(known(c.kind) for c in cols):
+            return None
+        tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
+    return tables
+
+
 def _columns(base: dict) -> list[Declared]:
     out = []
     # A schema may name fewer columns than it types: the rest are unnamed.

@@ -87,7 +87,8 @@ def test_the_writers_entry_points_take_the_engine_plan(monkeypatch):
     assert calls(lambda: to_sql(plan, "duckdb")) == ["duckdb"]
     assert calls(lambda: duckdb_rows(plan, {"t": rows})) == ["duckdb"]
     report = sv.verify(sql, tables={"t": ibis.table({"k": "int64", "x": "int64"}, name="t")})
-    assert calls(lambda: report.to_sql("duckdb")) == ["duckdb"]
+    # The route asks the writer about the same form first (#4359).
+    assert calls(lambda: report.to_sql("duckdb")) == ["duckdb", "duckdb"]
 
     class Stated(DuckDBDialect):
         engine_plan = False

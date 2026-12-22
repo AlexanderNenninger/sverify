@@ -7421,6 +7421,8 @@ def to_sql(
         dialect = dialect_of(dialect)
     if rows is None:
         rows = dialect.rows
+    from sverify._checker import checker_build
+
     text = plan if isinstance(plan, str) else json.dumps(plan)
     key = (
         dialect,
@@ -7431,6 +7433,7 @@ def to_sql(
         finite,
         rows,
         PRUNE_COLUMNS,
+        checker_build(),
     )
     with _WRITTEN_LOCK:
         if (sql := _WRITTEN.get(key)) is not None:
@@ -7453,13 +7456,13 @@ def to_sql(
 
 
 #: The SQL `to_sql` wrote, least recently used first, by every input the
-#: writer reads: the dialect (a frozen dataclass, so its fields), a digest
-#: of the plan's text, each option and `PRUNE_COLUMNS` (#4359). A route's dry run
-#: (`Dialect.refuse_plan`) and the run that follows write once, and an
-#: incremental view's delta plans once for every batch. The checker's
-#: lowering table, the writer's one other input, is read once per process
-#: (`sverify.sql.lowering`), so a key on the checker's build would make no
-#: SQL fresher.
+#: writer reads (#4359): the dialect (a frozen dataclass, so its class and
+#: fields), a digest of the plan's text, each option, the `PRUNE_COLUMNS`
+#: switch, and the build of the checker, which answers for the plan's as-of
+#: joins and for the engine's NULLs (`asof_sites`, `keeps_nulls`,
+#: `observations`). The writer reads no environment variable itself. A route's
+#: dry run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: incremental view's delta plans once for every batch.
 _WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
 
 #: Guards `_WRITTEN`: a sharded run writes from several threads

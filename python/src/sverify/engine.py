@@ -769,14 +769,18 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
     """Why `target`, a `Dialect` or an engine's `ProfilePlugin`, cannot run
     `plan_json`, or None: what a route asks before anything runs (#4359). A
     dialect is asked as `writer_plan` asks it, so the run that follows asks
-    nothing more; an engine without one through `Runtime.refuse_plan`."""
+    nothing more; an engine without one through `Runtime.refuse_plan`, over
+    empty tables of the types the plan declares, where they are known."""
+    from sverify._run_schema import empty_inputs
     from sverify.profiles import ProfilePlugin
 
     dialect = target
     if isinstance(target, ProfilePlugin):
         if target.dialect is None:
             refuse = getattr(target.runtime, "refuse_plan", None)
-            return None if refuse is None else _ask(refuse, target.engine, plan_json, refuse)
+            if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
+                return None
+            return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
         dialect = target.dialect()
     out, dialect = _engine_form(plan_json, dialect)
     return _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
