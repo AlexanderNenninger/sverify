@@ -242,16 +242,16 @@ def scan_sql(
         options += ", filename = true, file_row_number = true"
     source = f"read_parquet({files}, {options})"
     present = {r[0] for r in db.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
-    cols = []
+    # Each column's value, as the scan's rows have it: the partition's, the
+    # file's by its physical name, or NULL. An equality delete reads these.
+    values = {}
     for i, (f, t) in enumerate(zip(scan.schema, types, strict=True)):
         if f.name in constant:
-            cols.append(f"{_column(f, t, f'c.{_q(f.name)}', True)} AS {_q(f.name)}")
+            values[f.name] = _column(f, t, f"c.{_q(f.name)}", True)
         else:
             file_name = f.name if scan.physical is None else scan.physical[i]
-            cols.append(
-                f"{_column(f, t, f's.{_q(file_name)}', file_name in present)} AS {_q(f.name)}"
-            )
-    select = ", ".join(cols)
+            values[f.name] = _column(f, t, f"s.{_q(file_name)}", file_name in present)
+    select = ", ".join(f"{v} AS {_q(n)}" for n, v in values.items())
     if positions:
         select += f", s.filename AS {FILE}, s.file_row_number AS {POS}"
     sql = f"SELECT {select} FROM {source} s"
@@ -264,7 +264,7 @@ def scan_sql(
             " WHERE d.file = s.filename AND d.pos = s.file_row_number)"
         )
     for e in scan.equality:
-        conds.append(_equality(e, scan.schema, types))
+        conds.append(_equality(e, scan.schema, types, values))
     if conds:
         sql += " WHERE " + " AND ".join(conds)
     if scan.where is not None:
@@ -272,7 +272,9 @@ def scan_sql(
     return sql
 
 
-def _equality(e: EqualityDelete, schema: pa.Schema, types: list[str]) -> str:
+def _equality(
+    e: EqualityDelete, schema: pa.Schema, types: list[str], values: dict[str, str]
+) -> str:
     """The condition that a row of the data files `e` applies to matches none
     of the delete file's rows on its columns (NULLs equal)."""
     by_name = dict(zip(schema.names, types, strict=True))
@@ -280,7 +282,7 @@ def _equality(e: EqualityDelete, schema: pa.Schema, types: list[str]) -> str:
         f"{i}: {{name: {lit(c)}, type: {lit(by_name[c])}, default_value: NULL}}"
         for i, c in zip(e.ids, e.columns, strict=True)
     )
-    same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM s.{_q(c)}" for c in e.columns)
+    same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
     return (
         f"NOT (s.filename IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(e.file)}, "
