@@ -262,8 +262,9 @@ models:
         "group by g having sum(x) * 2 > 1.0",
         "group by g having sum(x) > avg(x)",
         "group by g having avg(x) > 0.5",
-        "group by g order by s, g limit 5",
         "group by g having s between 0.5 and 7.0",
+        "group by g order by s, g limit 5",
+        "group by g",
     ],
 )
 def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
@@ -273,8 +274,9 @@ def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
     engine only where no sum lies within its rounding bound of a threshold,
     which `Report.run` checks on the data and dbt does not. sverify-dbt
     verifies under its engine's own semantics, which leaves the sum's order
-    open, so the test is not proved and `dbt build` runs it, whatever the
-    values' bounds and the row cap (#5215)."""
+    open, so the test is `not_proved` (`profile_open`) and `dbt build` runs
+    it, whatever the values' bounds and the row cap (#5215). The plain
+    `group by g` is proved and skippable: the setup proves what it can."""
     root = make_project(
         {
             "models/_sources.yml": _DOUBLES,
@@ -297,5 +299,8 @@ def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
     )
     res = sverify_dbt.check(root, counterexamples=0)
     [t] = res["m"].tests
-    assert (t.status, t.skippable) == ("not_proved", False)
-    assert not res.proved_tests and not res.skippable
+    if tail == "group by g":
+        assert (t.status, t.skippable) == ("proved", True)
+    else:
+        assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False)
+        assert not res.proved_tests and not res.skippable

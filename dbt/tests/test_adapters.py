@@ -192,6 +192,59 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     assert not result.skippable
 
 
+@pytest.mark.parametrize(
+    ("tail", "status"),
+    [("group by g having sum(amount) > 0.5", "not_proved"), ("group by g", "proved")],
+)
+def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
+    tmp_path: Path, tail: str, status: str
+) -> None:
+    """With the values bounded and the rows capped, sverify's portable route
+    proves the test; Spark's own profile leaves the sum's order open, so a
+    model with `having sum(amount) > 0.5` is `not_proved` and runs under
+    `dbt build`. That keeps the margin check, which only `Report.run` makes,
+    out of a proof (#5215)."""
+    src, m = "source.shop.raw.pay", "model.shop.totals"
+    nodes = {
+        m: _node(
+            "model",
+            "totals",
+            relation_name="`analytics`.`totals`",
+            compiled_code=(
+                "select g, sum(amount) as total from "
+                f"(select g, amount from `raw`.`pay` limit 100) {tail}"
+            ),
+            depends_on={"nodes": [src]},
+            config={"materialized": "table"},
+        ),
+        "test.shop.g_nn": _test("g_nn", src, "not_null", "g"),
+        "test.shop.amount_range": _test(
+            "amount_range", src, "dbt_utils.accepted_range", "amount", min_value=0, max_value=1
+        ),
+        "test.shop.total_g_nn": _test("total_g_nn", m, "not_null", "g"),
+    }
+    sources = {
+        src: _node(
+            "source",
+            "pay",
+            source_name="raw",
+            relation_name="`raw`.`pay`",
+            columns={"g": {"data_type": "bigint"}, "amount": {"data_type": "double"}},
+        )
+    }
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": nodes,
+        "sources": sources,
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    [totals] = sverify_dbt.check(tmp_path, counterexamples=0).models
+    [t] = totals.tests
+    assert (t.status, t.skippable) == (status, status == "proved")
+    assert t.reason == (None if status == "proved" else "profile_open")
+
+
 @pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
 def test_an_adapter_no_profile_reads_is_refused(tmp_path: Path, adapter: str) -> None:
     """Databricks SQL is refused too: its defaults are not those the Spark
