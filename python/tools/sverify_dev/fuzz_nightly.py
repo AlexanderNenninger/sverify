@@ -159,7 +159,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # A directory used before must not lend its findings to this batch.
-    for old in (*out.glob("progress.json*"), out / "core.json", out / "junit.xml"):
+    excused = out / "excused.json"
+    for old in (*out.glob("progress.json*"), out / "core.json", excused, out / "junit.xml"):
         old.unlink(missing_ok=True)
     shutil.rmtree(out / "duckdb", ignore_errors=True)
     argv, env = command(suite, seed, seconds, out)
@@ -206,6 +207,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         "elapsed": round(time.monotonic() - start),
         "peak_rss_mb": peak,
         "date": dt.date.today().isoformat(),
+        # The raises the fuzz's own rule excused (`fuzz.breaks_its_kind`).
+        "excused": json.loads(excused.read_text()) if excused.exists() else 0,
     }
     (out / "batch.json").write_text(json.dumps(record, indent=1))
     return record
@@ -499,6 +502,8 @@ def report(
         f"closed-issue rules: {len(closed_refs)}"
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
         f"incomplete: {len(caveats)}",
+        "raises excused where the data breaks an assumption of their kind "
+        f"(ruling 236, amendment B): {sum(b.get('excused', 0) for b in batches)}",
         "",
     ]
     if caveats:

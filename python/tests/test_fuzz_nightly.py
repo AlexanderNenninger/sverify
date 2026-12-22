@@ -100,6 +100,8 @@ def test_report_lists_stopped_batches_and_new_findings(tmp_path):
         "elapsed": 40,
         "peak_rss_mb": 7300,
     }
+    text = nightly.report(night, [*ledger["last_batches"], lost, {**lost, "excused": 3}])
+    assert "amendment B): 3\n" in text
     text = nightly.report(night, [*ledger["last_batches"], lost])
     assert "2 batches (1 stopped), 1 distinct signatures, 1 new, 1 without an explanation" in text
     assert "unexplained: 1\nclosed-issue rules: 0\n" in text
