@@ -1,6 +1,8 @@
 import SubstraitLean.Epsilon
 import Sverify.Polars.Engine
 import Sverify.DuckDB.Profile
+import SubstraitLean.RunPlan
+import Sverify.Engines.ProfileReportCases
 
 /-!
 # How each engine realizes a plan (#1166, theme 3)
@@ -25,6 +27,15 @@ engine's observation row there (`ObsTable.row?`, D15):
 * a filter, key or sort on a double the engine computes only within a bound
   may keep other rows (#568's threshold rule): where `Epsilon.rowsExact` does
   not show it keeps the same rows, the plan is refused there.
+
+A row the plan cannot reach leaves the class (#4930, ruling 511): where the
+absorbers give its option a basis (`Rel.absorbers`, `Absorbers.basis`, proved by
+`Rel.allowed_of_basisOn`), a row without a shim, or with one the engine's writer
+does not write under that basis (`shimsUnwrittenUnder`), is not read, and the
+verdict names that theorem, by which such a dependency counts as proved (ruling
+511 amendment A). A row whose shim is written whatever the plan
+reaches stays, since the run goes through it, and so does a refused row.
+`"unreached"` lists every dependency with a basis, and why a kept one stays.
 
 Where an option has no row, the translation's tests stand for it: the class
 does not change, and the evidence is `tested`. `"class_basis"` and
@@ -164,11 +175,12 @@ def sources (es : List EngineProfile) : List EngineProfile :=
 /-- One engine's verdict, as JSON. -/
 def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (reads : List Read)
     (rowsExact : Bool) (exceptions : List (String × List String) := [])
-    (floorsReciprocal : Unit → Bool := fun _ => false) : Json :=
+    (floorsReciprocal : Unit → Bool := fun _ => false) (basisTheorems : List String := []) :
+    Json :=
   let rows := rowsAt E ds
   let cls := planClass E rows rowsExact
   let facts := (rows.flatMap fun (_, r) => r.evidence.facts).eraseDups
-  let theorems := (rows.filterMap fun (_, r) => r.evidence.theorem?).eraseDups
+  let theorems := ((rows.filterMap fun (_, r) => r.evidence.theorem?) ++ basisTheorems).eraseDups
   let shims := rows.filterMap fun (d, r) =>
     if rowClass E d r == .shim then
       r.shim.map fun s => Json.mkObj (where_ d ++ [("shim", toJson s), ("text", toJson r.shimText)])
@@ -194,7 +206,10 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     -- engine's refinement yet (#900).
     ("class_basis", toJson "computed"),
     -- A named exception the plan reaches (ruling 369, K3) rests on the writer's translation.
-    ("evidence", toJson (if planProved ds rows && exceptions.isEmpty then "proved" else "tested")),
+    -- A dependency that left the class by a basis is the absorbers' theorem's (ruling 511
+    -- amendment A, B1): a plan whose rows all left is proved by it.
+    ("evidence", toJson (if (planProved ds rows || (!basisTheorems.isEmpty && rows.isEmpty &&
+        (withoutRow ds rows).isEmpty)) && exceptions.isEmpty then "proved" else "tested")),
     ("rows", toJson rows.length),
     ("without_row", Json.arr ((withoutRow ds rows).map fun d => Json.mkObj (where_ d)).toArray),
     ("theorems", toJson theorems), ("facts", toJson facts),
@@ -214,6 +229,37 @@ def engineJson (es : List EngineProfile) (E : EngineProfile) (ds : List Dep) (re
     ("transfer", Json.mkObj ((sources es).filter (·.name != E.name) |>.map fun P =>
       let fs := transferFailures P E reads
       (P.name, Json.mkObj [("ok", toJson fs.isEmpty), ("failures", Json.arr fs.toArray)])))])
+
+/-- The shims an engine's writer leaves out of a plan whose dependency has the
+basis named (#4930, ruling 511 A3), each shown by a test on the written plan:
+Polars writes `max_nan_greatest` for a `MAX` of doubles only
+(`sverify_polars.engine`, `test_a_max_over_no_double_writes_no_nan_shim`). Every
+other shim is written whatever the plan reaches. -/
+def shimsUnwrittenUnder : List (String × String) := [("max_nan_greatest", "no double")]
+
+/-- Why a dependency with a basis `b` stays where it is, or `none` where its row
+leaves `E`'s class: a refused row stays (ruling 511 A7), and so does a row whose
+shim the writer still writes. A dependency without a row has none to leave, and
+stays among those the evidence counts as lacking one (amendment A, B1). -/
+def keptAt (E : EngineProfile) (d : Dep) (b : String) : Option String :=
+  match E.obs.row? d.group d.option with
+  | none => some "no row"
+  | some r =>
+    if rowClass E d r == .refused then some "refused"
+    else match r.shim with
+      | some s => if shimsUnwrittenUnder.contains (s, b) then none else some s!"shim written: {s}"
+      | none => none
+
+/-- The theorem by which an option with a basis is not reached. -/
+def basisTheorem : String := "Rel.allowed_of_basisOn"
+
+/-- The absorbers' theorem is the one the verdict names for an unreached row. -/
+example := @Rel.allowed_of_basisOn
+
+/-- A double `MAX`'s shim is the one a basis leaves out; Spark's integer `SUM` is
+written whatever the plan reaches. -/
+example : shimsUnwrittenUnder.contains ("max_nan_greatest", "no double") = true ∧
+    shimsUnwrittenUnder.contains ("int_sum_decimal", "unreached: issue") = false := by decide
 
 /-- Whether the plan's result comes out of a sort: its root, under projections,
 is a sort or a fetch of one. -/
@@ -881,10 +927,20 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let rerunEps := epsCols (epsilonBounds none eps)
   let rerunOf (E : Option EngineProfile) :=
     rerunJson E ds rep.classDetermined rep.deterministic rerunLenses rerunEps
+  -- The dependencies the absorbers show the plan cannot reach (#4930, ruling 511), with
+  -- their basis; the plan as written, as `Engine.nativeLost` reads it.
+  let ab := plan.root.absorbers P.R.cat P.R.kenv.cols P.R.kenv.facts (P.R.kenv.windows P.R.cat)
+    P.R.tableKinds (ds.map (·.option))
+  let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
   let profiled := es.map fun E =>
+    let gone := based.filter fun (d, b) => (keptAt E d b).isNone
+    let ds := ds.filter fun d => !gone.any fun (g, _) => g.group == d.group && g.option == d.option
+    let unreached := based.map fun (d, b) =>
+      Json.mkObj (where_ d ++ [("basis", toJson b), ("kept", toJson (keptAt E d b))])
     let because := testedBecause E input rep robust
     let v := engineJson es E ds all (exact E.name)
-      ((exceptionsOf E.name).filter fun (f, _) => called.contains f) fun _ => floors E.name
+      ((exceptionsOf E.name).filter fun (f, _) => called.contains f) (fun _ => floors E.name)
+      (if gone.isEmpty then [] else [basisTheorem])
     let proved := (v.getObjValAs? String "evidence").toOption == some "proved"
     let epsE := epsilonBounds (some E.name) eps
     let v := v.setObjVal! "profile" (toJson true)
@@ -893,6 +949,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       |>.setObjVal! "translated_evidence"
         (toJson (if proved && because.isEmpty then "proved" else "tested"))
       |>.setObjVal! "rerun" (rerunOf (some E))
+      |>.setObjVal! "unreached" (Json.arr unreached.toArray)
     let v := match stated? with
       | some st =>
         let rows := rowsAt E ds

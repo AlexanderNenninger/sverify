@@ -1166,6 +1166,48 @@ def test_min_and_max_of_doubles_match_lean_and_duckdb(sql):
     assert _same(sorted(duck, key=repr), sorted(polars, key=repr)), (duck, polars)
 
 
+def test_a_max_over_no_double_writes_no_nan_shim(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A `MIN` or `MAX` over values that are not doubles reads `nan_order`, which no
+    NaN reaches (the basis "no double"). Polars's writer writes no `max_nan_greatest`
+    for it, so the route's class leaves the row out and is exact, and the verdict
+    names the absorbers' theorem (#4930, ruling 511 A3, A5, A9)."""
+    from sverify import routes
+
+    called: list[int] = []
+    real = shims.max_nan_greatest
+    monkeypatch.setattr(shims, "max_nan_greatest", lambda *a: called.append(1) or real(*a))
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 1, 2], "d": [3, 1, 2], "s": ["b", "a", "c"]}))
+    t = con.table("t")
+    report = sv.verify(t.group_by("g").aggregate(lo=t.d.min(), hi=t.d.max(), w=t.s.max()))
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    report.run(con, "polars")
+    assert not called, "the written plan holds max_nan_greatest"
+    route = report.routes["polars"]
+    assert route.cls == "exact", route
+    assert not any("max_nan_greatest" in s for s in route.shims), route
+    v = routes.verdict(report, "polars")
+    assert v is not None
+    assert "Rel.allowed_of_basisOn" in v["theorems"], v
+    assert {"group": "agg.order", "option": "nan_order", "basis": "no double", "kept": None} in v[
+        "unreached"
+    ], v["unreached"]
+
+
+def test_a_plan_with_no_dependency_rests_on_tests() -> None:
+    """A plan that reads no option has no row and no basis: its evidence on Polars is
+    `tested` (ruling 511 amendment A, B3 and B5)."""
+    from sverify import routes
+
+    con = sv.connect()
+    con.put("t", pa.table({"g": [1, 2], "d": [3, 1]}))
+    t = con.table("t")
+    report = sv.verify(t.select("g", "d"))
+    v = routes.verdict(report, "polars")
+    assert v is not None
+    assert (v["class"], v["evidence"], v["unreached"]) == ("exact", "tested", []), v
+
+
 def test_min_and_max_of_doubles_run_on_polars_by_the_auto_route():
     """The API critique's feature table (#697): `MIN` and `MAX` of doubles
     run on Polars, by a shim, and agree with DuckDB."""
