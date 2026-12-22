@@ -542,7 +542,8 @@ build as the guard.
 | `EngineTables.lean` | `builtinEntries`, the engines with their soundness proofs, `builtinEngines`, their tables, and the dependency and transfer reports over them |
 | `Obligations.lean` | The realizability table: how each engine discharges each option |
 | `Epsilon.lean` | The float tolerance of a plan's double outputs |
-| `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε` and kept to its sign (#1045) |
+| `EngineSign.lean` | What an engine's own doubles keep: a `SUM` of values of one sign keeps the sign (`AVal.mem_sumSign`), and an expression over such columns has the sign its operands give it (`Expr.engineAbs_mem`, #5205) |
+| `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε`, in the sign the engine's own value keeps (#1045) |
 | `Realize.lean` | Each engine's verdict on a plan for `--contract` (`"engines"`): its class over the options the proof depends on, the evidence and its theorems and facts, the shims, the transfer check per profile (`transferB`), #568's threshold rule (#1166), and how the rows meet the postcondition's observation: the observation the plan realizes, the doubles held to the reference's value, and the plan's bound against a stated tolerance (#1071) |
 
 ### Reading, writing and the CLI

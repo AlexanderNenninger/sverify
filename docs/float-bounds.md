@@ -235,6 +235,13 @@ the bound the checker proves on that column (`ε`, below).
   keeps that sign in every order the engines use (`signKeptOn`: DuckDB,
   Polars and Spark). A postcondition that reads only the sign
   (`_.total >= 0`) runs.
+- A double computed from a sum, an average or a variance keeps a sign only
+  where its operands give it one: a negation, a product or quotient with a
+  value of known sign, a sum of terms of one sign, `ABS`, `COALESCE`,
+  `GREATEST` and `LEAST` (`Expr.engineAbs_mem`, `EngineSign.lean`). `_.total * 2 >= 0`
+  runs. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
+  DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it
+  ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 
   A postcondition that reads more (`_.avg <= 100`, proved of the exact mean)
   is refused as for a column with a bound. Its exits are `sv.approx(...)`

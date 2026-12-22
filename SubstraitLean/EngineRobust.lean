@@ -8,17 +8,18 @@ an output double column is an engine's own sum or statistic, the engine's
 value differs from the reference's by up to the column's bound `ε`
 (`Report.epsilon`). A postcondition that reads such a column holds on the
 engine too when it holds of every value the engine may give: the column's
-abstract value widened by `ε` on both sides (`Bound.widen`) and, for a sum,
-an average or a variance, kept to its sign (`Bound.signHull`). That is
+abstract value widened by `ε` on both sides (`Bound.widen`), in the sign the
+engine's own value keeps (`Epsilon.engineEnv`, `EngineSign.lean`). That is
 **engine-robust**: `robust` reports it per postcondition, and the routes
 refuse only a postcondition that is not (`routes._plan_bound`).
 
 Soundness: an engine value `v` within `ε` of the reference's `r`
 (`epsilon_sum_cr`, `epsilon_var_cr`, …) is in the widened bound
-(`Bound.widen_mem`), and one that keeps the sign Lean gave `r` is in its sign
-part (`Bound.signHull_mem`). A sum of values of one sign keeps that sign in
+(`Bound.widen_mem`). A sum of values of one sign keeps that sign in
 every order but Kahan's (`FloatBounds.StdModel.TreeSum.sign`); a variance
-is clamped at `0` (`Stat.clamp_near`). So `engineVal_mem` gives the
+is clamped at `0` (`Stat.clamp_near`). A double computed from one keeps a sign
+only where the engine's own operands give it one (`Expr.engineAbs_mem`, #5205):
+`0.1 - AVG(x)` does not. So `engineVal_mem` gives the
 engine's row the environment the postcondition is checked in, and
 `Expr.absD_sound` its value there.
 -/
@@ -28,112 +29,27 @@ namespace Substrait.EngineRobust
 open Lean (Json toJson)
 open ContractCheck ShardCheck Parse
 
-/-- The sign of `b`: at least `0` where `b` is, at most `0` where it is. -/
-def signHull (b : Bound) : Bound :=
-  ⟨b.lo.bind fun l => if 0 ≤ l then some 0 else none,
-   b.hi.bind fun h => if h ≤ 0 then some 0 else none⟩
-
-/-- A value that keeps the sign `b` gives is in its sign part. -/
-theorem signHull_mem {b : Bound} {v : Int} (hlo : ∀ l, b.lo = some l → 0 ≤ l → 0 ≤ v)
-    (hhi : ∀ h, b.hi = some h → h ≤ 0 → v ≤ 0) : (signHull b).Mem v := by
-  obtain ⟨lo, hi⟩ := b
-  constructor
-  · intro l hl
-    cases lo with
-    | none => simp [signHull] at hl
-    | some x =>
-      simp only [signHull, Option.bind_some] at hl
-      split at hl
-      · next hx => cases hl; exact hlo x rfl hx
-      · cases hl
-  · intro h hh
-    cases hi with
-    | none => simp [signHull] at hh
-    | some x =>
-      simp only [signHull, Option.bind_some] at hh
-      split at hh
-      · next hx => cases hh; exact hhi x rfl hx
-      · cases hh
-
-/-- `b` widened by `t` units of `2⁻¹⁰⁷⁴` (`FloatCode.scaled`) on both sides. -/
-def widen (t : Nat) (b : Bound) : Bound :=
-  ⟨b.lo.map fun l => FloatCode.codeLo (FloatCode.scaled l - t),
-   b.hi.map fun h => FloatCode.codeHi (FloatCode.scaled h + t)⟩
-
-/-- **A value within `t` of one of `b` is in `b` widened by `t`.** -/
-theorem widen_mem {b : Bound} {t : Nat} {r v : Int} (hr : b.Mem r)
-    (hv : (FloatCode.scaled v - FloatCode.scaled r).natAbs ≤ t) : (widen t b).Mem v := by
-  obtain ⟨lo, hi⟩ := b
-  obtain ⟨hlo, hhi⟩ := hr
-  constructor
-  · intro l hl
-    cases lo with
-    | none => simp [widen] at hl
-    | some x =>
-      simp only [widen, Option.map_some, Option.some.injEq] at hl
-      subst hl
-      have := FloatCode.scaled_mono (hlo x rfl)
-      exact FloatCode.codeLo_le (by omega)
-  · intro h hh
-    cases hi with
-    | none => simp [widen] at hh
-    | some x =>
-      simp only [widen, Option.map_some, Option.some.injEq] at hh
-      subst hh
-      have := FloatCode.scaled_mono (hhi x rfl)
-      exact FloatCode.le_codeHi (by omega)
-
 /-- The values an engine may give for an output column whose reference value
-`a` describes: within `t` of it, and, where `sign`, of the same sign. -/
-def engineVal (t : Nat) (sign : Bool) (a : AVal) : AVal :=
-  { a with int := a.int.map fun b => if sign then (widen t b).meet (signHull b) else widen t b }
+`a` describes: within `t` of it (`none`: no bound on the distance), and in `s`. -/
+def engineVal (t : Option Nat) (s : Bound) (a : AVal) : AVal :=
+  { a with int := a.int.map fun b => (t.elim Bound.top b.widen).meet s }
 
-/-- **The engine's value is in `AVal.engine`**: NULL where the reference's
-is, else within `t` of it and, where `sign`, of the sign Lean gave it, by
-canonical codes (D31). -/
-theorem engineVal_mem {a : AVal} {t : Nat} {sign : Bool} {r v : Int} (hr : a.Mem (.float r))
-    (hv : (FloatCode.scaled (FloatCode.canon v) - FloatCode.scaled (FloatCode.canon r)).natAbs ≤ t)
-    (hs : sign = true → ∀ b, a.int = some b →
-      (∀ l, b.lo = some l → 0 ≤ l → 0 ≤ FloatCode.canon v) ∧
-        (∀ h, b.hi = some h → h ≤ 0 → FloatCode.canon v ≤ 0)) :
-    (engineVal t sign a).Mem (.float v) := by
+/-- **The engine's value is in `engineVal`**: NULL where the reference's is, else within `t`
+of it, and in `s`, what `Epsilon.engineEnv` keeps of its sign, by canonical codes (D31). -/
+theorem engineVal_mem {a : AVal} {t : Option Nat} {s : Bound} {r v : Int} (hr : a.Mem (.float r))
+    (hv : ∀ n, t = some n →
+      (FloatCode.scaled (FloatCode.canon v) - FloatCode.scaled (FloatCode.canon r)).natAbs ≤ n)
+    (hs : s.Mem (FloatCode.canon v)) : (engineVal t s a).Mem (.float v) := by
   obtain ⟨b, hb, hm, hk⟩ := hr
-  refine ⟨if sign then (widen t b).meet (signHull b) else widen t b, ?_, ?_, hk⟩
-  · simp [engineVal, hb]
-  · cases sign with
-    | false => exact widen_mem hm hv
-    | true =>
-      obtain ⟨hlo, hhi⟩ := hs rfl b hb
-      exact Bound.mem_meet (widen_mem hm hv) (signHull_mem hlo hhi)
-
-/-- The values an engine may give for an output column with no bound on its
-distance to the reference's (`ε` unbounded): where `sign`, of the sign Lean
-gave `a`, else any double. -/
-def signVal (sign : Bool) (a : AVal) : AVal :=
-  { a with int := a.int.map fun b => if sign then signHull b else Bound.top }
-
-/-- **An engine value that keeps the sign is in `signVal`** (a sum of values
-of one sign keeps it in every order but Kahan's, `FloatBounds.StdModel.TreeSum.sign`;
-a variance is clamped at `0`). -/
-theorem signVal_mem {a : AVal} {sign : Bool} {r v : Int} (hr : a.Mem (.float r))
-    (hs : sign = true → ∀ b, a.int = some b →
-      (∀ l, b.lo = some l → 0 ≤ l → 0 ≤ FloatCode.canon v) ∧
-        (∀ h, b.hi = some h → h ≤ 0 → FloatCode.canon v ≤ 0)) :
-    (signVal sign a).Mem (.float v) := by
-  obtain ⟨b, hb, hm, hk⟩ := hr
-  refine ⟨if sign then signHull b else Bound.top, ?_, ?_, hk⟩
-  · simp [signVal, hb]
-  · cases sign with
-    | false => exact Bound.mem_top _
-    | true =>
-      obtain ⟨hlo, hhi⟩ := hs rfl b hb
-      exact signHull_mem hlo hhi
+  refine ⟨(t.elim Bound.top b.widen).meet s, by simp [engineVal, hb], Bound.mem_meet ?_ hs, hk⟩
+  cases t with
+  | none => exact Bound.mem_top _
+  | some n => exact Bound.widen_mem hm (hv n rfl)
 
 /-- `t` units of `2⁻¹⁰⁷⁴` at least the reported `ε ≥ 0`, read exactly from
 its JSON number: `⌈ε · 2¹⁰⁷⁴⌉`. -/
 def scaledOf (n : Lean.JsonNumber) : Nat :=
-  let q := ExactBound.ofJsonNumber n * ((2 ^ 1074 : Nat) : Rat)
-  q.ceil.toNat
+  Epsilon.unitsUp (ExactBound.ofJsonNumber n)
 
 /-- The `sum_order` behaviours whose sums keep the sign of values of one sign
 (`FloatBounds.StdModel.TreeSum.sign`): every order the engines' rows name
@@ -156,9 +72,8 @@ variable [Boxes.Ambient]
 over the values every engine may give (`engineVal`), and the engines where
 that is a theorem (`signKeptOn`; tested on the others), and its own evaluation
 raises on no row (`Request.postRaisesIn`, #4469): each double column `Report.epsilon` bounds widened by
-its `"abs"`, and a sum's, average's or variance's kept to its sign (not a
-covariance's). A column with no bound on its distance (`"abs": null`) keeps
-its sign alone (`signVal`; `TreeSum.sign` keeps it on every engine): a
+its `"abs"`, in the sign that every engine's own value keeps (`Epsilon.engineEnv`).
+A column with no bound on its distance (`"abs": null`) has that sign alone: a
 postcondition that reads more of it (`avg <= 100`) is not robust. A column
 with no entry is exact and keeps its abstract value. -/
 def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json := do
@@ -172,23 +87,24 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   let names := if plan.names.length == env.length then plan.names
     else (List.range env.length).map (s!"#{·}")
   let eps ← Epsilon.epsilon es P
-  -- A covariance has no sign of its own.
-  let covs : List String := match Epsilon.statCols plan.root with
-    | some cs => (names.zip cs).filterMap fun
-        | (n, some (some m)) => if m.fn matches .cov _ then some n else none
-        | _ => none
-    | none => []
-  let E := (names.zip env).map fun (n, a) =>
+  let some I := P.I? | return Json.arr #[]
+  -- What each engine's own values keep, asked of the columns `eps` names only.
+  let own := Thunk.mk fun _ => es.map fun e =>
+    Epsilon.engineEnv es e.name I.cat I.A I.F I.T I.root
+  -- A sign that both the reference's bound and every engine's own values give.
+  let signOf (i : Nat) (a : AVal) : Bound :=
+    own.get.foldl (fun s E => s.join (E.getD i AVal.top).sign) a.sign
+  let E := (names.zip env).zipIdx.map fun ((n, a), i) =>
     match (eps.getObjVal? n).toOption.bind (·.getObjVal? "abs" |>.toOption) with
-    -- No bound on the distance (`"abs": null`): a postcondition reads only the
-    -- sign, which the engines' sums keep (`signVal_mem`).
-    | some Json.null => signVal (!covs.contains n) a
-    | some j => match j.getNum?.toOption with
-      | some f => if f.mantissa < 0 then { a with int := a.int.map fun _ => Bound.top }
-        else engineVal (scaledOf f) (!covs.contains n) a
-      -- Not a number: nothing is known of the distance.
-      | none => { a with int := a.int.map fun _ => Bound.top }
     | none => a
+    -- The reference's own value.
+    | some (.num ⟨0, _⟩) => a
+    | some (.num f) => if f.mantissa < 0 then engineVal none Bound.top a
+      else engineVal (some (scaledOf f)) (signOf i a) a
+    -- No bound on the distance (`"abs": null`): the sign alone.
+    | some .null => engineVal none (signOf i a) a
+    -- Not a number: nothing is known.
+    | some _ => engineVal none Bound.top a
   -- Each postcondition's columns as expressions over the transformation's
   -- output (`Post.plan`).
   let safe := (R.postRaises R.kenv).flatten.map (·.isEmpty)
