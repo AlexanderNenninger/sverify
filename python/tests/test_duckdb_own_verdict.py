@@ -115,7 +115,7 @@ def test_recheck_is_refused_as_an_unknown_route():
     `"recheck"`, so it left the routes and is refused as any unknown name is."""
     report = _verify("duckdb", "SELECT g, MAX(x) AS a FROM t GROUP BY g")
     with pytest.raises(ValueError, match=r"one of native, translated, transfer, not 'recheck'"):
-        routes.choose(report, "duckdb", route="recheck")
+        routes.choose(report, "duckdb", route="recheck")  # type: ignore[arg-type]
 
 
 def test_native_is_refused_on_a_verdict_of_another_profile():
