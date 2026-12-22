@@ -72,6 +72,9 @@ poe release-set-version <version>
 # docs/CHANGELOG.md: rename "## Unreleased" to "## <version> (<YYYY-MM-DD>)", append the
 #   docs/changelog.d/*.md fragments (file-name order) under it, then git rm the fragments
 #   (keep docs/changelog.d/README.md)
+# docs/upgrading.md: append the docs/upgrading.d/*.md fragments (file-name order) at the end of
+#   "## After <last release>", rename that heading to "## From <last release> to <version>",
+#   then git rm the fragments (keep docs/upgrading.d/README.md); the section's own notes stay
 uv lock                              # the root lock: only the members' own versions change
 # Install the new versions without a lake build: the hook links the checker you
 # have (a sibling worktree's will do) instead of building one. A plain `uv sync`
