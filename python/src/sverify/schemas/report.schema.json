@@ -402,7 +402,7 @@
             "runs": {
               "description": "Per engine, or to_sql, why its last run took the plan as written where the checker gave a rewrite.",
               "type": "object",
-              "additionalProperties": {"enum": ["route", "unchecked", "optimize", "writer"]}
+              "additionalProperties": {"enum": ["route", "unchecked", "near", "optimize", "writer"]}
             },
             "proposals": {
               "description": "The rewrites proposed by sverify.proposers.propose_rewrite, in call order, each with the checker's verdict; a record only, which changes no plan a run takes. Written only where a proposal was made. Outside the 1.x promise, as sverify.proposers is.",
