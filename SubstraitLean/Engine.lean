@@ -71,6 +71,13 @@ theorem builtinEntries_honoursNulls :
     | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
     | _, _ => true
 
+-- IEEE division against each engine's table (ruling 517, #5114). DuckDB gives the zero divisor's
+-- value the plan asks for and rounds as the reference, so its own division is the model's
+-- there; Polars may divide through a reciprocal, and Spark raises on a zero divisor.
+#guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name,
+    ["on_division_by_zero", "rounding"].filter (extraAtB e.engine.table (.bin .fdivIeee)))) ==
+  [("duckdb", []), ("polars", ["rounding"]), ("spark", ["on_division_by_zero"])]
+
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs
 -- its option's scope narrowed. `agg.first` is `first` and `last`, split from

@@ -103,6 +103,16 @@ def Ctor.key : Ctor → Ctor
     | f => f
   | c => c
 
+/-- The behaviours a constructor itself asks option `o` for: what a plan states on a call and
+the parser resolves into the constructor, so that its value there is fixed and no open place.
+IEEE division (`BinFn.fdivIeee`, D39) is `divide` with `on_division_by_zero` = `IEEE`. This is
+the one place that states it: every reader of a table at a call (`CallExtra`, `extraAtB`,
+`ctorReads`, `ProfileTable.ExtraFree`) reads it at `c.asks o`. -/
+def Ctor.asks (c : Ctor) (o : String) : List String :=
+  match c with
+  | .bin .fdivIeee => if o == "on_division_by_zero" then ["IEEE"] else []
+  | _ => []
+
 /-! ## The tables, area by area -/
 
 /-- Logic, comparison and arithmetic: new anchors 100–199. -/

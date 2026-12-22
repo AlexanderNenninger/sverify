@@ -120,6 +120,12 @@ def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     polars = routes.choose(third, "polars", "transfer")
     assert polars.refused, polars
     assert ("fp.div", "rounding") in {(f["group"], f["option"]) for f in polars.failures}
+    # Enough rows for Polars's reciprocal: it returned 0.7.
+    con = sv.connect()
+    con.put("t", pa.table({"x": [2.1] * 6000, "y": [1.0] * 6000}))
+    assert third.run(con, "duckdb").column("q").unique().to_pylist() == [0.7000000000000001]
+    with pytest.raises(routes.RouteError, match=r"fp\.div's rounding"):
+        third.run(con, "polars")
 
     ratio = sv.verify(
         "SELECT x / y AS q FROM t",
@@ -133,6 +139,14 @@ def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     assert spark.refused, spark
     [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
     assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
+    away = sv.verify(
+        "SELECT x / y AS q FROM t",
+        tables=tables,
+        requires={"t": ["x >= 1", "x <= 100", "y >= 1", "y <= 100"]},
+        ensures=["q IS NOT NULL"],
+        semantics="duckdb",
+    )
+    assert away.verdict == sv.Verdict.PROVED
 
 
 def test_transfer_without_a_verdict_is_refused_with_the_reason(con) -> None:

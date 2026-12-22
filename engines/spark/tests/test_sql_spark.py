@@ -328,6 +328,26 @@ def test_ieee_division_by_zero_raises(spark):
                 run([(a, b), (1.0, 2.0)])
 
 
+def test_a_duckdb_verified_division_by_a_possible_zero_does_not_run(spark):
+    """Spark raises on a zero divisor where DuckDB gives `±∞`, so a report
+    verified with `semantics="duckdb"` does not carry over (#4441 W4)."""
+    import sverify as sv
+    from sverify import routes
+
+    report = sv.verify(
+        "SELECT x / y AS q FROM t",
+        tables={"t": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}},
+        requires={"t": ["x >= 1", "x <= 100", "y >= 0", "y <= 100"]},
+        ensures=["q IS NOT NULL"],
+        semantics="duckdb",
+    )
+    con = connect()
+    put_table(con, "t", pa.table({"x": [1.0, 1.0], "y": [0.0, 2.0]}))
+    assert sorted(report.run(con, "duckdb").column("q").to_pylist()) == [0.5, math.inf]
+    with pytest.raises(routes.RouteError, match=r"fp\.div's on_division_by_zero"):
+        report.run(con, "spark")
+
+
 def test_floor_division(spark):
     """A plan that states `division_type: FLOOR` (`semantics="polars"`): the
     SQL writer computes it from Spark's truncating `div` and `%`, so negative
