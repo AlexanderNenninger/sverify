@@ -23,13 +23,6 @@ A route and a report's meaning name the profile their proof is under `semantics`
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
 
-The route `recheck` is gone: it was off for every engine and never applied
-([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
-`route="recheck"` raises `ValueError` as any unknown route does, and
-`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
-`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
-`semantics="portable"`.
-
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
@@ -50,6 +43,13 @@ the bound; state it in `requires`, as in
 keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
 there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
 
 The first refresh after the upgrade computes every node stored in a sink once, and
 writes its table in full: a sink's record now names the conditions that set rows
