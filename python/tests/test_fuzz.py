@@ -267,7 +267,7 @@ def test_a_raise_of_a_kind_the_data_breaks_is_not_a_finding(monkeypatch, sql, ou
     rows = [(2**63 - 1, 1, d, None, None, None) for d in (1.7e308, 1.7e308, -1.7e308)]
     assert check(Query(sql, out), {"t": rows, "u": []}, ("rows", "engines")) == []
     # Polars may raise the doubles' overflow first, which `checked` excuses itself.
-    assert ("duckdb", sql) in fuzz.EXCUSED
+    assert ("tagged", "duckdb", sql) in fuzz.EXCUSED
 
 
 def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
@@ -278,6 +278,43 @@ def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
     # The sums fit; and the report lists no issue of a cast's kind.
     assert not fuzz.breaks_its_kind("sverify: integer overflow in SUM: 1", listed, fits)
     assert not fuzz.breaks_its_kind("sverify: CAST to 32 bits", listed, fits)
+
+
+@pytest.mark.parametrize(
+    ("where", "i", "found"),
+    [
+        # The report lists the overflow of `i + i`.
+        ("i = (i + i)", None, []),
+        # The inferred precondition on `t.i` holds: Spark filters `u` by `k = -k` (#5151).
+        ("i = (- i)", 1, ["rows:spark"]),
+    ],
+)
+def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatch, where, i, found):
+    class SparkError(ArithmeticError):
+        def getCondition(self) -> str:  # noqa: N802 - PySpark's name
+            return condition
+
+    def overflow(*_a, **_k):
+        raise SparkError("long overflow")
+
+    condition = "ARITHMETIC_OVERFLOW"
+    monkeypatch.setattr(fuzz, "EXCUSED", [])
+    monkeypatch.setattr(fuzz, "_run_plan", overflow)
+    joined = "SELECT t.i, u.k FROM t JOIN u ON t.i = u.k"
+    sql = f"SELECT COUNT(i) AS c0 FROM ({joined}) AS q WHERE {where}"
+    q = Query(sql, {"c0": fuzz.INT})
+    tables = {"t": [(i, None, None, None, None, None)], "u": [(2**63 - 1, None)]}
+
+    def oracles() -> list[str]:
+        return [f.oracle for f in check(q, tables, ("rows", "engines"), engines=("spark",))]
+
+    assert oracles() == found
+    # No row of the plan overflows, so the checker finds none: the query is kept.
+    kept = [] if found else [f"spark: {q.sql}"]
+    assert fuzz.excused_record() == {"tagged": 0, "on the data": 0, "report only": kept}
+    # An error class that the table does not hold explains nothing.
+    condition = "INTERNAL_ERROR"
+    assert oracles() == ["rows:spark"]
 
 
 def test_infinity_is_a_value_under_duckdbs_semantics():

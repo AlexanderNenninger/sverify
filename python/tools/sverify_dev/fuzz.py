@@ -437,6 +437,7 @@ class Refused(Exception):
 
 #: The kinds of `Issue` a report names.
 ISSUE_KINDS = frozenset(i["name"] for i in export("issues"))
+ISSUE_CONSTRUCTORS = frozenset(i["ctor"] for i in export("issues"))
 
 
 def named_issue(error: BaseException) -> str | None:
@@ -612,6 +613,35 @@ def duckdb_kinds(error: BaseException) -> frozenset[str]:
     return frozenset().union(*(kinds for phrase, kinds in DUCKDB_RAISES if phrase in text))
 
 
+#: The kinds of `Issue` Spark's own errors stand for, by their error class
+#: (spark-int-arith, spark-sum-int, spark-int-divide, spark-int-modulus,
+#: spark-cast-int-narrow, spark-cast-double-to-int). A class that isn't here
+#: explains no raise.
+SPARK_RAISES: dict[str, frozenset[str]] = {
+    "ARITHMETIC_OVERFLOW": frozenset({"overflow", "SUM overflow"}),
+    "BINARY_ARITHMETIC_OVERFLOW": frozenset({"overflow"}),
+    "CAST_OVERFLOW": frozenset({"overflow", "cast out of range"}),
+    "DIVIDE_BY_ZERO": frozenset({"division by zero"}),
+    "REMAINDER_BY_ZERO": frozenset({"division by zero"}),
+}
+
+
+def engine_kinds(error: BaseException) -> frozenset[str]:
+    """The kinds of `Issue` an engine's own error on a written plan stands for,
+    read from its error class (Spark's `getCondition`); empty for any other."""
+    condition = getattr(error, "getCondition", None)
+    name = condition() if callable(condition) else None
+    return SPARK_RAISES.get(str(name).split(".", 1)[0], frozenset())
+
+
+def lean_finds(plan_with_data: str, kinds: frozenset[str]) -> bool:
+    """Whether the checker finds an issue of one of `kinds` on the data, by
+    `--may-raise`, `--assumed` or `--raises`."""
+    found = [ask(plan_with_data) for ask in (lean_may_raise, lean_assumed, lean_raises)]
+    names = {f.rsplit(".", 1)[-1] for f in found if f}
+    return any(n in kinds or (n in ISSUE_CONSTRUCTORS and issue_name(n) in kinds) for n in names)
+
+
 def lean_kind(error: LeanRaised) -> frozenset[str]:
     """The kind of `Issue` the reference raised (`--raises` names its
     constructor)."""
@@ -644,11 +674,25 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
     )
 
 
-#: The raises `breaks_its_kind` excused where `checked` would not have, each
-#: as its engine and SQL: the nightly's summary counts them (`EXCUSED_FILE`).
-EXCUSED: list[tuple[str, str]] = []
-#: Where `main` writes their number, beside `--json`'s file.
+#: The raises the fuzz's own rules excused, each as its group, engine and SQL, for
+#: the nightly's summary (ruling 236, amendments B and C):
+#: - `tagged`: a written check's (`breaks_its_kind`), which `checked` would not excuse;
+#: - `on the data`: an engine's own error of a kind the report predicts and the
+#:   checker finds on the data;
+#: - `report only`: one the checker does not find. A raise at a place the plan does
+#:   not have (#5151) could hide here, so its queries are kept.
+EXCUSED: list[tuple[str, str, str]] = []
+#: Where `main` writes them, beside `--json`'s file.
 EXCUSED_FILE = "excused.json"
+
+
+def excused_record() -> dict[str, Any]:
+    """`EXCUSED` as the batch's record keeps it: the first two groups' numbers, the
+    third's queries."""
+    return {
+        **{g: sum(e[0] == g for e in EXCUSED) for g in ("tagged", "on the data")},
+        "report only": sorted({f"{e[1]}: {e[2]}" for e in EXCUSED if e[0] == "report only"}),
+    }
 
 
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
@@ -751,8 +795,14 @@ def check(
                     if checked(message, listed, data):
                         continue
                     if breaks_its_kind(message, listed, data):
-                        EXCUSED.append((engine, query.sql))
+                        EXCUSED.append(("tagged", engine, query.sql))
                         continue
+                elif reports_runtime_error(s, query.sql, kinds := engine_kinds(e)):
+                    # The engine's own error, which `verify` reports, or which the
+                    # run's check of an inferred precondition stops first.
+                    seen = lean_finds(s.written_with_data(plan), kinds)
+                    EXCUSED.append(("on the data" if seen else "report only", engine, query.sql))
+                    continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
             got = _arrow_rows(out)
@@ -1046,7 +1096,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         args.json.write_text(
             json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)
         )
-        args.json.with_name(EXCUSED_FILE).write_text(json.dumps(len(EXCUSED)))
+        args.json.with_name(EXCUSED_FILE).write_text(json.dumps(excused_record(), indent=1))
     print(f"{len(findings)} distinct finding(s)")
 
 
