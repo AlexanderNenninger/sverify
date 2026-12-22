@@ -81,6 +81,8 @@ Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
 there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
 
+`sverify.engines.run_sharded` takes no `sharded=`: the split tables are the keys of the shard mappings, which must be the same on every shard. `run_sharded(plan, shards, sharded=["orders"], broadcast=...)` becomes `run_sharded(plan, shards, broadcast=...)`. It also refuses a `reproducible=` that asks for more than a bag of rows with doubles per `floats` (`rows="sequence"`, or any other component off its default), which it used to ignore. State `sv.equivalent(floats=...)` only, or sort the result after the run.
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
