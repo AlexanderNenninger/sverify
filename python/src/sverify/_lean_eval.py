@@ -539,6 +539,9 @@ def parse_rows(output: str, doubles: bool = False) -> list[tuple]:
     # and the N lines after it: a cell holding `rows (` sits on a row's line,
     # indented, and a plan's text before the section can hold it too (#4354, T30).
     lines = output.split("\n")
-    at = max(i for i, line in enumerate(lines) if _ROWS_HEADER.fullmatch(line))
+    heads = [i for i, line in enumerate(lines) if _ROWS_HEADER.fullmatch(line)]
+    if not heads:
+        raise ValueError(f"the checker's output has no rows section: {output[:200]!r}")
+    at = heads[-1]
     n = int(_ROWS_HEADER.fullmatch(lines[at])[1])  # type: ignore[index]
     return [_parse_row(line, doubles) for line in lines[at + 1 : at + 1 + n]]

@@ -139,3 +139,5 @@ def test_rows_are_read_from_the_last_rows_header():
         ]
     )
     assert parse_rows(out) == [("rows (", 1), ("b", 2)]
+    with pytest.raises(ValueError, match="no rows section"):
+        parse_rows("roundtrip: ok\n")

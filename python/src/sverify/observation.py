@@ -31,6 +31,7 @@ component, so refinement is a partial order. Every other condition in
 from __future__ import annotations
 
 import math
+import numbers
 import struct
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -90,9 +91,9 @@ class Within:
         for name in ("abs", "rel", "ulps"):
             v = getattr(self, name)
             # A bool is no bound, and a count of ULPs is whole (#4354, T34).
-            kinds = (int,) if name == "ulps" else (int, float)
+            kind = numbers.Integral if name == "ulps" else numbers.Real
             if v is not None and (
-                isinstance(v, bool) or not isinstance(v, kinds) or not math.isfinite(v) or v < 0
+                isinstance(v, bool) or not isinstance(v, kind) or not math.isfinite(v) or v < 0
             ):
                 what = "a whole number" if name == "ulps" else "a finite number"
                 raise ValueError(f"within's {name} must be {what} ≥ 0, not {v!r}")
