@@ -37,7 +37,7 @@ try:
 except VerificationError as e:
     print(e)
 # 1 precondition needed (e.report has the details)
-#   needs: (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
+#   needs: _.amount.isnull() | (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
 ```
 
 To fix the plan, declare `_.amount < 2**62` or a tighter bound your data
@@ -78,7 +78,7 @@ print(twice_assumed.report)
 An assumed bound is a precondition like the rest. It is checked on the
 data at call time and on every refresh, or proved from Delta and Iceberg
 file statistics. Refresh reports list it as
-`orders: (_.amount < 2**62) (inferred, checked on data)`. Downstream nodes
+`orders: _.amount.isnull() | (_.amount < 2**62) (inferred, checked on data)`. Downstream nodes
 build on it like on any other precondition of a source.
 
 * The inference is untrusted: the checker proves the contract again with the

@@ -31,17 +31,24 @@ def test_an_inferred_precondition_is_an_error_by_default(con) -> None:
     t = con.table("t")
     report = sv.verify(t.select(t.k, per=t.total // t.qty))
     assert report.verdict == sv.Verdict.UNPROVED
-    assert _needed(report) == {"t": ["(_.total >= -9 * 10**18)", "(_.qty != 0)"]}
+    assert _needed(report) == {
+        "t": ["_.total.isnull() | (_.total >= -9 * 10**18)", "_.qty.isnull() | (_.qty != 0)"]
+    }
     text = report.details()
     assert (
-        "needs: (_.total >= -9 * 10**18) and (_.qty != 0) on t, inferred from `total // qty` "
+        "needs: _.total.isnull() | (_.total >= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) "
+        "on t, inferred from `total // qty` "
         "(overflow or division by zero otherwise): declare them in requires (each run then "
         "checks them on the data), or rewrite so no row needs them "
-        "(`t.filter((_.total >= -9 * 10**18) & (_.qty != 0))` first, or a CASE)"
+        "(`t.filter((_.total.isnull() | (_.total >= -9 * 10**18)) "
+        "& (_.qty.isnull() | (_.qty != 0)))` first, or a CASE)"
     ) in text
-    assert "requires t: (_.qty != 0)" not in text
+    assert "requires t: _.qty.isnull() | (_.qty != 0)" not in text
     md = report._repr_markdown_()
-    assert "needs | ❌ (_.total >= -9 * 10**18) and (_.qty != 0) on t" in md
+    assert (
+        "needs | ❌ _.total.isnull() \\| (_.total >= -9 * 10**18) "
+        "and _.qty.isnull() \\| (_.qty != 0) on t" in md
+    )
     assert "assumed (inferred)" not in md
 
 
@@ -62,7 +69,7 @@ def test_declaring_it_proves_the_plan_and_checks_it(con) -> None:
         requires={"t": [_.qty != 0, _.total >= 0]},
     )
     assert report.verdict == sv.Verdict.PROVED and _needed(report) == {}
-    with pytest.raises(PreconditionError, match=r"violate \(_.qty != 0\)"):
+    with pytest.raises(PreconditionError, match=r"violate _.qty.isnull\(\) \| \(_.qty != 0\)"):
         report.run(con)
 
 
@@ -79,14 +86,18 @@ def test_filtering_first_needs_no_precondition(con) -> None:
 def test_warn_and_silent_assume_it(con) -> None:
     t = con.table("t")
     expr = t.select(t.k, per=t.total // t.qty)
-    with pytest.warns(InferredWarning, match=r"\(_.qty != 0\) on t, inferred from"):
+    with pytest.warns(
+        InferredWarning, match=r"_.qty.isnull\(\) \| \(_.qty != 0\) on t, inferred from"
+    ):
         warned = sv.verify(expr, on_inferred="warn")
     assert warned.verdict == sv.Verdict.PROVED and _needed(warned) == {}
     with warnings.catch_warnings():
         warnings.simplefilter("error", InferredWarning)
         silent = sv.verify(expr, on_inferred="ignore")
     assert silent.verdict == sv.Verdict.PROVED
-    assert "requires t: (_.qty != 0) (inferred from total // qty)" in silent.details()
+    assert (
+        "requires t: _.qty.isnull() | (_.qty != 0) (inferred from total // qty)" in silent.details()
+    )
     with pytest.raises(PreconditionError, match="inferred from `total // qty`"):
         silent.run(con)
     with pytest.raises(ValueError, match="on_inferred must be"):
@@ -102,7 +113,7 @@ def test_a_transform_raises_unless_told(con) -> None:
 
     with pytest.raises(
         VerificationError,
-        match=r"needs: \(_.amount < 2\*\*62\) on orders, inferred from "
+        match=r"needs: _.amount.isnull\(\) \| \(_.amount < 2\*\*62\) on orders, inferred from "
         r"`amount \* 2`",
     ):
         src.pipe(doubled)

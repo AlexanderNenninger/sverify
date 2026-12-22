@@ -30,7 +30,7 @@ def unit_price(orders):
 
 report = unit_price.verify(orders={"id": "int64", "amount": "int64", "qty": "int64"})
 print(report.verdict == sv.Verdict.PROVED, [n.label for n in report.needs])
-# False ['(_.qty != 0)']
+# False ['_.qty.isnull() | (_.qty != 0)']
 print(report.ensures[0].message)
 # NOT proved: it may be FALSE or NULL on some rows
 print(report.route("duckdb").cls)

@@ -164,7 +164,7 @@ print(undeclared.verdict)
 # unproved
 print(undeclared)
 # Not proved:
-#   (_.total >= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
+#   _.total.isnull() | (_.total >= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
 # ...
 ```
 
@@ -184,7 +184,7 @@ try:
     declared.run(con)
 except PreconditionError as e:
     print(e)
-# 1 row(s) of orders violate (_.qty != 0): refused before the run
+# 1 row(s) of orders violate _.qty.isnull() | (_.qty != 0): refused before the run
 ```
 
 The other fix is a rewrite under which no row needs the precondition. Put

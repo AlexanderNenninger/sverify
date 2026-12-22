@@ -545,7 +545,11 @@ def _declared_text(columns: Sequence[str], conds: Sequence[Condition]) -> dict[s
             continue  # every text condition is one regular-expression search
         for col in columns:
             for fact in get_args(TextFact):
-                if shown == _squeeze(_text_condition(col, fact).text):
+                text = _text_condition(col, fact).text
+                # The suggestion lets NULL pass; a copy without that stays a fact
+                # (it only rejects more rows).
+                bare = text.split(".isnull() | ", 1)[-1]
+                if shown in (_squeeze(text), _squeeze(bare)):
                     found.setdefault(str(list(columns).index(col)), set()).add(fact)
     out: dict[str, list[str]] = {}
     for pos, facts in found.items():
