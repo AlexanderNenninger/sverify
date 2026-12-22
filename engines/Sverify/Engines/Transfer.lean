@@ -7,8 +7,8 @@ import Sverify.Analysis.Taint
 
 `Rel.AllowedP t` reads `t` only at the options the plan meets
 (`Rel.reads`), each with the preferences it reads it for: its calls' groups'
-options and its aggregates' (with the one its constructor states, `Ctor.asks`,
-and otherwise none: the parser has resolved the plan's own), and an `ORDER BY`'s `null_order` (with the key's placement) and
+options and its aggregates' (with none: the parser has resolved the plan's
+own), and an `ORDER BY`'s `null_order` (with the key's placement) and
 `clustered` (where a key is). So a result one profile allows
 for a plan, another allows too when, at each of those options, its choices
 are within the first's (`Rel.AllowedP_transfer`). Whatever is proved of every
@@ -31,11 +31,10 @@ open Functions (Ctor rowOf groups)
 abbrev Read := String × String × List Behaviour
 
 /-- The options of a call's group that apply to it (`optionApplies`), with
-the group and what the call itself asks for (`Ctor.asks`): a `SUM` does not read
-`avg_int_result`, and IEEE division reads `on_division_by_zero` as `IEEE`. -/
+the group: a `SUM` does not read `avg_int_result`. -/
 def ctorReads (c : Ctor) : List Read :=
   match rowOf c with
-  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map fun o => (r.group, o, c.asks o)
+  | some r => (((groups.lookup r.group).getD []).filter (optionApplies · c)).map (r.group, ·, [])
   | none => []
 
 -- A `SUM` of integers reads its group's `overflow` and
@@ -45,29 +44,6 @@ def ctorReads (c : Ctor) : List Read :=
 -- `first` and `last` read `agg_nulls` (D78); `mode`, in `agg.pick`, does not.
 #guard [AggFn.pick false, .pick true].all fun f => (ctorReads (.agg f)).any (·.2.1 == "agg_nulls")
 #guard !(ctorReads (.agg .mode)).any (·.2.1 == "agg_nulls")
-
--- IEEE division reads `/`'s options, `on_division_by_zero` as the plan states it (ruling 517).
-#guard (ctorReads (.bin .fdivIeee)).map (fun p => (p.1, p.2.1)) ==
-  (ctorReads (.bin .fdiv)).map fun p => (p.1, p.2.1)
-#guard (ctorReads (.bin .fdivIeee)).contains ("fp.div", "on_division_by_zero", ["IEEE"])
--- No other function asks for a behaviour, and unasked the reference answers `/`'s rows as it
--- answers the options elsewhere: with the raise (ruling 517 G).
-#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
-  (ctorReads c).all (·.2.2.isEmpty)
-#guard ["on_domain_error", "nan_creation", "float_overflow"].all fun o =>
-  Profile.reference.table.allows "fp.div" o [] == ["ERROR"] &&
-    Profile.reference.table.allows "fp.arith" o [] == ["ERROR"]
--- What IEEE division asks for is what its evaluator gives: NaN for `∞ / ∞`, `±∞` where the
--- quotient overflows, and `±∞` or NaN by a zero.
-#guard letI := Boxes.Ambient.none
-  let q (a b : Float) := BinFn.apply .fdivIeee (.float (FloatCode.ofFloat a)) (.float (FloatCode.ofFloat b))
-  let inf : Float := 1.0 / 0.0
-  q inf inf == .float FloatCode.nan && q 1e300 1e-300 == .float FloatCode.posInf &&
-    q (-1e300) 1e-300 == .float FloatCode.negInf && q 1.0 0.0 == .float FloatCode.posInf &&
-    q (-1.0) 0.0 == .float FloatCode.negInf && q 0.0 0.0 == .float FloatCode.nan
--- No operation of doubles is without options.
-#guard [BinFn.fadd, .fsub, .fmul, .fdiv, .fdivIeee, .fmod, .fpow, .fatan2].all fun f =>
-  !(ctorReads (.bin f)).isEmpty
 
 def Expr.reads (e : Expr) : List Read := e.ctors.flatMap ctorReads
 
@@ -498,8 +474,7 @@ theorem MeasureExtra.mem_ctorReads {f : AggFn} {r : Functions.FnRow} (hr : rowOf
     (r.group, "agg_nulls", ([] : List String)) ∈ ctorReads (.agg f) := by
   unfold ctorReads
   rw [hr]
-  simp only [hos, Option.getD_some, List.mem_map, List.mem_filter]
-  exact ⟨"agg_nulls", ⟨ho, rfl⟩, rfl⟩
+  simp [hos, ho, optionApplies]
 
 /-- Only a function that reads `agg_nulls` has a `MeasureExtra`. -/
 theorem MeasureExtra.reads {m : Measure} {rows : Relation} {I : Impl}
@@ -639,6 +614,36 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
     · left; simp [J, Impl.restrict, hf]
   · exact Rel.AllowedI.monoOn h ((Rel.allowedI_congr hag out).mp ho)
 
+/-! ## What an IEEE division reads (#5114)
+
+`Rel.reads` finds a call's options by its function row, and IEEE division (`BinFn.fdivIeee`)
+has none: a verdict under DuckDB's own profile needs none, since the constructor's value is
+DuckDB's on every input. Another engine may differ there, so the reports that carry a proof to
+one also check these reads. `Rel.transfer_of_transferB` says nothing of them: they only refuse
+more. Giving the constructor a row is #5114's second part. -/
+
+/-- The calls of a plan's window measures, which `Rel.ctors` and
+`Rel.aggFns` leave out. -/
+def Rel.windowCtors : Rel → List Ctor
+  | .read _ | .values _ _ => []
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.windowCtors
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
+  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
+
+/-- What an IEEE division reads of an engine's table: the options of `/`, and at the four its
+value fixes the behaviour that value is, IEEE 754's quotient. -/
+def ieeeDivisionReads : List Read :=
+  ((groups.lookup "fp.div").getD []).map fun o => ("fp.div", o, match o with
+    | "on_division_by_zero" => ["IEEE"]
+    | "on_domain_error" | "nan_creation" => ["NAN"]
+    | "float_overflow" => ["INFINITY"]
+    | _ => [])
+
+/-- What `r`'s IEEE divisions read, where it holds one. -/
+def Rel.ieeeReads (r : Rel) : List Read :=
+  if (r.ctors ++ r.windowCtors).contains (.bin .fdivIeee) then ieeeDivisionReads else []
+
 /-! ## Deciding it -/
 
 /-- A decidable test of `LeAt`. -/
@@ -650,6 +655,12 @@ theorem ProfileTable.leAt_of_leAtB {t u : ProfileTable} {p : Read}
     (h : t.leAtB u p = true) : t.LeAt u p := fun b hb => by
   simp only [leAtB, List.all_eq_true, List.any_eq_true] at h
   exact h b hb
+
+/-- Does a proof under `t` carry over to `u` at the read `p`? `u` allows no more than `t`, and
+where the read asks for a behaviour, `u` supports it: a table that supports none allows nothing
+(`Choice.pick`), which is within every table. -/
+def ProfileTable.carriesB (t u : ProfileTable) (p : Read) : Bool :=
+  u.leAtB t p && (p.2.2.isEmpty || !(u.allows p.1 p.2.1 p.2.2).isEmpty)
 
 /-! ## Where a table says more than `AllowedI` reads (ruling 289 N2) -/
 
@@ -677,26 +688,15 @@ def ProfileTable.unmodelled (t : ProfileTable) : List (String × String) :=
     !relInterpreted.contains (g, o) && !t.leAtB Profile.reference.table (g, o, [])) ++
   if t.windowSumsOpen then [("win.agg", "window_sum_algo")] else []
 
-/-- Does `t` support none of the behaviours a read asks for? It then allows nothing there
-(`Choice.pick`: the plan is refused), and nothing is within every table. -/
-def ProfileTable.refuses (t : ProfileTable) (p : Read) : Bool :=
-  !p.2.2.isEmpty && (t.allows p.1 p.2.1 p.2.2).isEmpty
-
-/-- The transfer check for `r`, from the profile `t` to `u`: at each option `r` reads, `u`
-supports what `r` asks for (`ProfileTable.refuses`) and allows no more than `t`. -/
-def transferB (r : Rel) (t u : ProfileTable) : Bool :=
-  r.reads.all fun p => !u.refuses p && u.leAtB t p
-
-omit [Boxes.Ambient] in
-theorem leAt_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true) :
-    ∀ p ∈ r.reads, u.LeAt t p := fun p hp =>
-  ProfileTable.leAt_of_leAtB (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h p hp)).2
+/-- The transfer check for `r`, from the profile `t` to `u`. -/
+def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.leAtB t ·)
 
 /-- **What `transferB` says**: whatever holds of every result `t` allows for
 `r` holds of every result `u` allows. -/
 theorem Rel.transfer_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true)
     {cat : Catalog} {out : Relation} (ho : r.AllowedP u cat out) : r.AllowedP t cat out :=
-  Rel.AllowedP_transfer (leAt_of_transferB h) ho
+  Rel.AllowedP_transfer (fun p hp => ProfileTable.leAt_of_leAtB
+    (List.all_eq_true.mp h p hp)) ho
 
 /-! ## Functions an engine lacks -/
 

@@ -91,8 +91,6 @@ def Ctor.key : Ctor → Ctor
   | .bin f => .bin <| match f with
     | .substr _ _ => .substr none true
     | .trim false _ => .trim false true
-    -- IEEE division is `divide` with an option (`Ctor.asks`), so it stands under `/`'s row.
-    | .fdivIeee => .fdiv
     | f => f
   | .agg f => .agg <| match f with
     -- The parser gives only `and`, `or` and `xor`; the writer writes the
@@ -102,22 +100,6 @@ def Ctor.key : Ctor → Ctor
     | .quantile cont _ _ => .quantile cont 0 0
     | f => f
   | c => c
-
-/-- The behaviours a constructor itself asks option `o` for: what a plan states on a call and
-the parser resolves into the constructor, so that its value there is fixed and no open place.
-IEEE division (`BinFn.fdivIeee`, D39) is `divide` with `on_division_by_zero` = `IEEE`, and its
-value is IEEE 754's quotient on every input: `±∞` or NaN by a zero, NaN for `∞ / ∞`, and `±∞`
-where a finite quotient overflows. No other constructor is known to fix an option's value (not
-proved yet: #5114). This is the one place that states it: every reader of a table at a call
-(`CallExtra`, `extraAtB`, `ctorReads`, `ProfileTable.ExtraFree`) reads it at `c.asks o`. -/
-def Ctor.asks (c : Ctor) (o : String) : List String :=
-  match c with
-  | .bin .fdivIeee => match o with
-    | "on_division_by_zero" => ["IEEE"]
-    | "on_domain_error" | "nan_creation" => ["NAN"]
-    | "float_overflow" => ["INFINITY"]
-    | _ => []
-  | _ => []
 
 /-! ## The tables, area by area -/
 

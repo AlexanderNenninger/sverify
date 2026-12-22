@@ -1750,7 +1750,7 @@ def dependsReads (P : Parsed) : Except String (Option (List Read)) := do
       !(g == "cmp" && !cmp) &&
       !(o == "min_mod_neg_one" && !minMod) && !(o == "list_null_order" && !lists) &&
       !(g == "agg.order" && o == "zero_sign" && !zeros)
-  return some reads
+  return some (reads ++ plan.root.ieeeReads)
 
 /-- `"depends"` of a `--contract` request. -/
 def depends (P : Parsed) : Except String Json :=

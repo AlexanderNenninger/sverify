@@ -141,7 +141,7 @@ aggregate there is the reference's, so neither is an extra (`CallExtra`, `AggExt
 def ProfileTable.ExtraFree (v : ProfileTable) : Prop :=
   ∀ (c : Ctor) (r : Functions.FnRow) (gos : List String), Functions.rowOf c = some r →
     Functions.groups.lookup r.group = some gos → ∀ o ∈ gos, o ∉ aggInterpreted →
-      ∀ b ∈ v.allows r.group o (c.asks o), b ∈ Profile.reference.table.allows r.group o (c.asks o)
+      ∀ b ∈ v.allows r.group o [], b ∈ Profile.reference.table.allows r.group o []
 
 /-- The options `os` may be left unreached toward `v`: no choice `AllowedP`
 interprets (`ScopedOnly`), `v` the reference's there, and `v` adds no function a
@@ -461,7 +461,7 @@ theorem Rel.allowedI_target_of_unreached {u vt : ProfileTable} {os : List String
     fun c hc args ⟨row, hr, os', hos', o, ho, hi, ⟨b, hb, hnb⟩, hs⟩ => by
       by_cases hoo : o ∈ os
       · exact ⟨row, hr, os', hos', o, ho, hoo, hs⟩
-      · have hp : (row.group, o, c.asks o) ∈ r.reads := Rel.ctorReads_sub hc _ (by
+      · have hp : (row.group, o, ([] : List Behaviour)) ∈ r.reads := Rel.ctorReads_sub hc _ (by
           simp only [ctorReads, hr, hos', Option.getD_some, List.mem_map, List.mem_filter]
           exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩)
         exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hl _ hp hoo) hi hb)) hnb

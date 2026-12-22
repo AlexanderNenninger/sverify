@@ -4786,29 +4786,6 @@
    },
    {
     "choice": {
-     "behaviours": [
-      "ERROR",
-      "NAN"
-     ],
-     "default": [
-      "ERROR"
-     ],
-     "kind": "asked"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": "fp.div",
-    "option": "on_domain_error",
-    "precondition": "every argument is in its function's domain",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "raise",
-    "version": ""
-   },
-   {
-    "choice": {
      "kind": "any"
     },
     "class": "refines",
@@ -4872,29 +4849,6 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
-    "option": "nan_creation",
-    "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "raise",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "NAN"
-     ],
-     "default": [
-      "ERROR"
-     ],
-     "kind": "asked"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": "fp.div",
     "option": "nan_creation",
     "precondition": "no operation makes a NaN of non-NaN values (∞ − ∞, 0 · ∞, ∞ / ∞, #257)",
     "q": {},
@@ -5532,29 +5486,6 @@
     "evidence": "proved",
     "facts": [],
     "group": null,
-    "option": "float_overflow",
-    "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
-    "q": {},
-    "shim": null,
-    "theorem": "Rel.allowedP_reference",
-    "tool": "raise",
-    "version": ""
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "INFINITY"
-     ],
-     "default": [
-      "ERROR"
-     ],
-     "kind": "asked"
-    },
-    "class": "refines",
-    "evidence": "proved",
-    "facts": [],
-    "group": "fp.div",
     "option": "float_overflow",
     "precondition": "no finite double operation overflows to ±∞: proved from the bounds, or checked on the data (#575)",
     "q": {},
