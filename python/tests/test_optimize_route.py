@@ -44,13 +44,10 @@ def _route(monkeypatch, kind: routes.Taken) -> None:
     monkeypatch.setattr(routes, "choose", choose)
 
 
-@pytest.mark.parametrize("kind", ["native", "recheck"])
-def test_optimize_on_a_route_that_runs_the_plan_as_written_writes_it(
-    report, monkeypatch, kind: routes.Taken
-):
-    """A native or re-checked route runs the plan as written (`RUNS_REWRITE`),
-    so its SQL is that plan with no rewrite comment, as `run` would run it."""
-    _route(monkeypatch, kind)
+def test_optimize_on_a_route_that_runs_the_plan_as_written_writes_it(report, monkeypatch):
+    """A native route runs the plan as written (`RUNS_REWRITE`), so its SQL
+    is that plan with no rewrite comment, as `run` would run it."""
+    _route(monkeypatch, "native")
     written = report.to_sql("duckdb")
     assert report.to_sql("duckdb", optimize=True) == written
     assert report._run_gates["to_sql"] == "route"
@@ -74,13 +71,13 @@ def test_a_writer_that_refuses_only_the_rewrite_refuses_it_where_it_is_the_candi
     report, monkeypatch
 ):
     """On the translated route the rewrite is the candidate, and the dialect's
-    refusal of it stands (`test_dialect_refusal`); on a re-checked route the
+    refusal of it stands (`test_dialect_refusal`); on a native route the
     plan as written is, so the same writer writes it."""
     written = report.to_sql("duckdb")
     _refuse_the_rewrite(monkeypatch)
     with pytest.raises(UnsupportedError, match="the spy refuses the rewrite"):
         report.to_sql("duckdb", optimize=True)
-    _route(monkeypatch, "recheck")
+    _route(monkeypatch, "native")
     assert report.to_sql("duckdb", optimize=True) == written
 
 

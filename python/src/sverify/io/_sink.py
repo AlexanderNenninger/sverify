@@ -591,7 +591,15 @@ class Sink:
             # next write replaces it (or skips, if it is this state).
             self._pending, self._written = None, None
             now = self.contract()
-            if now is None or _state_key(now) != _state_key(contract):
+            if (
+                now is None
+                or _state_key(now) != _state_key(contract)
+                # The plan, versions and digests alone don't make it this
+                # state: rows kept by other conditions, or computed from
+                # other tables of the same names, are another (#4319).
+                or now.conditions != contract.conditions
+                or other_tables(now, contract, _snapshot_sources(view))
+            ):
                 raise
             # The other writer committed this very state: nothing is left to
             # write, and this refresh reports what the next one would.
