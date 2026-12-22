@@ -18,4 +18,5 @@ checked before any node runs, so one refused node stops the refresh of the whole
 
 Decide on an exact value instead: sum decimals or integers, for example
 `_.amount.cast("decimal(18, 2)").sum()`, or store the aggregate in a node of its own and rank or
-filter what it stored.
+filter what it stored. To sum the stored values again, state a bound on them in the first
+node's `ensures`.
