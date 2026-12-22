@@ -100,15 +100,16 @@ def Profile.snowflake.obs : ObsTable := [
   -- Decimal `%`: no fact of its own yet.
   (some "dec.mod", "on_division_by_zero", (ObsRow.native ["sf-ev-021"]).tracking 3854),
   -- Outside its domain an elementary function raises, or gives the NaN `snowflakeUn`
-  -- states, which the guard templates raise on; integer `/` and `POWER` are refused.
+  -- states; integer `/`, integer `POWER` and the logarithms are refused.
   (none, "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved "Rel.snowflake_sound"),
   (some "int.div", "on_domain_error", (ObsRow.native ["sf-ev-020"]).proved
     "Lowering.snowflake_refuses"),
   (some "int.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
     "Lowering.snowflake_refuses"),
-  -- `POWER` and `LOG(b, x)` outside the facts' probes.
+  -- Double `POWER` outside the facts' probes.
   (some "fp.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
-  (some "fp.log", "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
+  (some "fp.log", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
+    "Lowering.snowflake_refuses"),
   -- Of the groups left, double `%` is refused.
   (none, "division_type", (ObsRow.native ["sf-ev-021"]).proved "Lowering.snowflake_refuses"),
   (some "dec.mod", "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
