@@ -249,6 +249,36 @@ def test_a_checked_double_sum_overflow_is_not_a_finding():
     assert check(q, {"t": [row, row], "u": []}, ("rows", "engines")) == []
 
 
+@pytest.mark.parametrize(
+    ("sql", "out"),
+    [
+        # The report assumes that each of two sums fits, and one does not.
+        ("SELECT AVG(i) AS c0, SUM(j) AS c1 FROM t AS q", {"c0": fuzz.DOUBLE, "c1": fuzz.INT}),
+        # `--may-raise` names the doubles' overflow first, `--assumed` the sum's.
+        (
+            "SELECT SUM(d) AS c0, AVG(i) AS c1 FROM t AS q HAVING SUM(d) IS NOT NULL",
+            {"c0": fuzz.DOUBLE, "c1": fuzz.DOUBLE},
+        ),
+    ],
+)
+def test_a_raise_of_a_kind_the_data_breaks_is_not_a_finding(monkeypatch, sql, out):
+    # Ruling 236, amendment B: counted for the nightly's summary.
+    monkeypatch.setattr(fuzz, "EXCUSED", [])
+    rows = [(2**63 - 1, 1, d, None, None, None) for d in (1.7e308, 1.7e308, -1.7e308)]
+    assert check(Query(sql, out), {"t": rows, "u": []}, ("rows", "engines")) == []
+    assert {e for e, _ in fuzz.EXCUSED} == set(fuzz.ENGINES)
+
+
+def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
+    s = fuzz.Session({"t": [(1, 1, None, None, None, None)], "u": []})
+    sql = "SELECT AVG(i) AS c0, SUM(j) AS c1 FROM t AS q"
+    fits = s.written_with_data(s.plan(sql))
+    listed = fuzz.listed_issues(sql)
+    # The sums fit; and the report lists no issue of a cast's kind.
+    assert not fuzz.breaks_its_kind("sverify: integer overflow in SUM: 1", listed, fits)
+    assert not fuzz.breaks_its_kind("sverify: CAST to 32 bits", listed, fits)
+
+
 def test_infinity_is_a_value_under_duckdbs_semantics():
     # The plans run with the checks `Report.run` writes under the fuzz's
     # semantics: DuckDB's gives `±∞` for `d + d`, and the report assumes nothing.

@@ -59,7 +59,14 @@ from hypothesis import strategies as st
 from hypothesis.errors import Flaky, NoSuchExample
 
 from sverify._checker import CheckerMemoryError
-from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_assumed, lean_values
+from sverify._lean_eval import (
+    EPOCH,
+    LeanRaised,
+    inline_tables,
+    lean_assumed,
+    lean_may_raise,
+    lean_values,
+)
 from sverify._lean_tables import export, issue_name
 from sverify.contracts import verify
 from sverify.engine import (
@@ -76,7 +83,7 @@ from sverify.profiles import Lifted
 from sverify.report import Report, _finite
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
-from sverify_dev.checked import checked, tag_of
+from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
 from sverify_polars import engine as polars_engine
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
@@ -623,6 +630,27 @@ def breaks_assumption(s: Session, plan: str, sql: str) -> bool:
     return kind is not None and any(i.split(":", 1)[0] == kind for i in listed_issues(sql))
 
 
+def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> bool:
+    """Whether an engine's tagged raise is of a kind the report lists and the
+    checker finds on the data, by `--may-raise`, `--assumed` or `--raises`: a
+    proof claims nothing of a run on data that breaks what it assumes. The
+    fuzz's rule where the report lists several issues of the kind, or the first
+    one the checker names is of another kind (ruling 236, amendment B);
+    `checked`, the replay's, needs exactly one listed (C1)."""
+    kinds, lean = _kinds(message.split("sverify:", 1)[1].strip())
+    return bool(_named(kinds, listed)) and any(
+        (found := ask(plan_with_data)) and found.rsplit(".", 1)[-1] in lean
+        for ask in (lean_may_raise, lean_assumed, lean_raises)
+    )
+
+
+#: The raises `breaks_its_kind` excused where `checked` would not have, each
+#: as its engine and SQL: the nightly's summary counts them (`EXCUSED_FILE`).
+EXCUSED: list[tuple[str, str]] = []
+#: Where `main` writes their number, beside `--json`'s file.
+EXCUSED_FILE = "excused.json"
+
+
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     """Whether `verify` reports a runtime error of one of `kinds` on this
     input: it names one, or the input breaks a precondition that rules one
@@ -718,10 +746,13 @@ def check(
                 # and stands for its tag.
                 issue = named_issue(e)
                 message = f"sverify: {tag_of(issue) or issue}: {e}" if issue else str(e)
-                if "sverify:" in message and checked(
-                    message, listed_issues(query.sql), s.written_with_data(plan)
-                ):
-                    continue
+                if "sverify:" in message:
+                    listed, data = listed_issues(query.sql), s.written_with_data(plan)
+                    if checked(message, listed, data):
+                        continue
+                    if breaks_its_kind(message, listed, data):
+                        EXCUSED.append((engine, query.sql))
+                        continue
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
             got = _arrow_rows(out)
@@ -1015,6 +1046,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         args.json.write_text(
             json.dumps([to_json(f, args.seed, engines) for f in findings], indent=1)
         )
+        args.json.with_name(EXCUSED_FILE).write_text(json.dumps(len(EXCUSED)))
     print(f"{len(findings)} distinct finding(s)")
 
 
