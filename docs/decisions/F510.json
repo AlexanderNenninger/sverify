@@ -1,0 +1,13 @@
+{
+  "id": "F510",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#4441 (W10): in an aggregate's overflow scope and issue, finite reads a double's canonical code, as every other reader does; -0.0 is finite and one class with +0.0.",
+  "issues": [
+    4441
+  ],
+  "source": "fable-ruling-510-4441-w10-finite-reads-the-canonical-code.md",
+  "note": "Asked by the coordinator for the lane on #4441. Two readers used the raw code, on which -0.0 is not finite, so a group with a -0.0 whose sum of finite values overflows returned an infinity in the model without raising, while the written guard raises. No option is added: the rule that an aggregate of finite values that overflows raises (F417) now applies to that group. No scope or issue may tell the members of a class of doubles apart."
+}
