@@ -130,6 +130,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [layers.md](layers.md) | The layers of the Python package |
 | [teaching.md](teaching.md) | How each feature is taught: its sentence, first contact, notebook and theorem; every refusal with its exit |
 | [build-performance.md](build-performance.md) | The Lean build's time and memory per module, how they are measured, and the budget CI checks |
+| [upgrading.d/](upgrading.d/README.md) | One migration-note fragment per PR; the release folds them into the upgrading notes |
 | [CHANGELOG.md](CHANGELOG.md) | What each release changed; the release folds [changelog.d/](changelog.d/README.md)'s fragments into it |
 
 ## Where each topic lives
