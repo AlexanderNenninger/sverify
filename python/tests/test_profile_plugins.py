@@ -18,7 +18,7 @@ import pytest
 
 import sverify as sv
 from _arrow_store import ArrowStore
-from sverify import _checker, _engine_settings, profiles, routes
+from sverify import _checker, _engine_settings, _engines, profiles, routes
 from sverify.cli import _sql
 from sverify.cli._common import UsageError
 from sverify.errors import PluginConflictError
@@ -201,13 +201,12 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     amendment B): any use of the name raises, naming both, and the reference
     and the other engines work as before. So does an engine whose record did
     not load."""
-    install_plugins(
-        ("twin", ProfilePlugin("twin", title="One")),
-        ("twin2", ProfilePlugin("twin", title="Two")),
-        ("gone", ImportError("no module named gone_engine")),
-    )
     with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
-        profiles.plugins()
+        install_plugins(
+            ("twin", ProfilePlugin("twin", title="One")),
+            ("twin2", ProfilePlugin("twin", title="Two")),
+            ("gone", ImportError("no module named gone_engine")),
+        )
     assert "twin" not in profiles.plugins()
     for use in (
         lambda: profiles.find("twin"),
@@ -233,12 +232,11 @@ def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., No
     def front(read: str) -> SQLFrontEnd:
         return SQLFrontEnd(read=read, lift=_toy_lift)
 
-    install_plugins(
-        ("one", ProfilePlugin("one", sql=front("twinql"))),
-        ("two", ProfilePlugin("two", sql=front("twinql"))),
-    )
     with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
-        profiles.plugins()
+        install_plugins(
+            ("one", ProfilePlugin("one", sql=front("twinql"))),
+            ("two", ProfilePlugin("two", sql=front("twinql"))),
+        )
     assert "twinql" not in profiles.sql_front_ends()
     with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
         profiles.sql_front_end("twinql")
@@ -302,7 +300,7 @@ def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine)
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
 PINNED = (
-    18,
+    19,
     (
         "engine",
         "title",
@@ -513,6 +511,37 @@ def toy_runner(install_plugins: Callable[..., None]) -> None:
     _GIVEN.clear()
 
 
+def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None:
+    """#5000: `profiles.installed` registers a record as its package would,
+    engine lists included, and takes it away again."""
+    import sverify.engines
+
+    class Local(ToyRuntime):
+        local = True
+
+    toy = ProfilePlugin(engine="toyrun", runtime=Local)
+    assert "toyrun" not in sverify.engines.ENGINES
+    with profiles.installed(toy):
+        assert profiles.plugins()["toyrun"] is toy
+        assert "toyrun" in sverify.engines.ENGINES
+    assert "toyrun" not in profiles.plugins()
+    assert "toyrun" not in sverify.engines.ENGINES
+    from sverify.sql import DIALECTS
+
+    assert DIALECTS == _engines.DIALECTS
+
+
+def test_two_records_in_code_for_one_engine_conflict() -> None:
+    """Two records of one engine conflict as two packages' do: neither is used."""
+    twin = ProfilePlugin(engine="toyrun", runtime=ToyRuntime)
+    with (
+        pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'toyrun'"),
+        profiles.installed(TOY_RUNNER, twin),
+        pytest.raises(PluginConflictError),
+    ):
+        profiles.plugins()["toyrun"]
+
+
 @sv.transform()
 def _positive(t):
     return t.filter(t.x > 0)
@@ -597,9 +626,10 @@ def test_no_plugin_takes_the_portable_semantics_name(
     def refuse(plan: object) -> None:
         raise AssertionError("the portable semantics read a plugin's refusal")
 
-    install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    # A record registered in code is checked as it registers (`installed`).
     with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
-        found = profiles.plugins()
+        install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+    found = profiles.plugins()
     assert name not in found and profiles.find(name) is None
     assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
     install_plugins((name, ImportError("no module named acme")))
@@ -884,9 +914,10 @@ def test_a_record_sverify_cannot_use_is_skipped(
 ) -> None:
     """Z71, Z73: a mixed-case name is unreachable by a connection's lookup, and
     a local runtime with no `run` could become the default engine."""
-    install_plugins((record.engine, record))
+    # Registered in code, a record warns where it is registered.
     with pytest.warns(profiles.ProfilePluginWarning, match=reason):
-        found = profiles.plugins()
+        install_plugins((record.engine, record))
+    found = profiles.plugins()
     assert record.engine not in found and profiles.find(record.engine) is None
 
 
