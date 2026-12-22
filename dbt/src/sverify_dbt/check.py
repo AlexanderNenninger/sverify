@@ -491,15 +491,15 @@ class _Checker:
         )
         if why:
             for t in res.tests:
-                t.blocked = True
+                t.must_run = True
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
             # Skipped, a test leaves its failure table as the last run wrote it (Q39).
             if t.test in self.p.tests and self.p.tests[t.test].store_failures:
-                t.blocked = True
+                t.must_run = True
             if t.status == "proved" and t.test:
-                (self.select_only if t.blocked else self.proved).add(t.test)
+                (self.select_only if t.must_run else self.proved).add(t.test)
 
     def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not

@@ -35,11 +35,14 @@ class TestResult:
     """Why it is not proved or not checked."""
     counterexample: str | None = None
     """Inputs meeting every test upstream on which the model breaks it."""
-    blocked: bool = False
+    must_run: bool = False
     """Whether `dbt build` must run the test though it is proved: True for a
     test of a model whose built table is not its SELECT's rows alone (an
     incremental model, or another materialization than a table or view),
-    and for every test of a project with a pre-hook or post-hook."""
+    for every test of a project with a pre-hook or post-hook, for a test
+    proved from tests that dbt may not run before it (an unordered
+    upstream), and for a test that stores its failures (`store_failures`),
+    which a skip would leave as the last run wrote them."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -55,7 +58,7 @@ class TestResult:
     def skippable(self) -> bool:
         """Whether `dbt build` may skip the test: it is proved, and nothing
         blocks it."""
-        return self.status == "proved" and not self.blocked
+        return self.status == "proved" and not self.must_run
 
     def skip(self, why: str) -> None:
         self.status, self.why = "not_checked", why
@@ -63,8 +66,8 @@ class TestResult:
 
 def _test_dict(t: TestResult) -> dict[str, Any]:
     """A test as the JSON writes it: what is derived (`skippable`) in place of
-    what it comes from (`blocked`), and no conditions."""
-    d = {k: v for k, v in asdict(t).items() if k not in ("conditions", "blocked")}
+    what it comes from (`must_run`), and no conditions."""
+    d = {k: v for k, v in asdict(t).items() if k not in ("conditions", "must_run")}
     return d | {"skippable": t.skippable}
 
 
@@ -247,7 +250,7 @@ class CheckResult:
     def skippable(self) -> list[TestResult]:
         """The proved tests `dbt build` may skip (`proved` less an incremental
         model's tests that its incremental runs can still break)."""
-        return [t for t in self.proved_tests if not t.blocked]
+        return [t for t in self.proved_tests if not t.must_run]
 
     @property
     def contract_errors(self) -> list[tuple[str, ContractIssue]]:

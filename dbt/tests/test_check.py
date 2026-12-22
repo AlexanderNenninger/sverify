@@ -2038,7 +2038,7 @@ def test_an_unchecked_test_is_never_skippable(make_project) -> None:
     assert t.status == "not_checked" and not t.skippable
     t.status = "proved"
     assert t.skippable
-    t.blocked = True
+    t.must_run = True
     assert not t.skippable
 
     root = make_project(
@@ -2055,7 +2055,7 @@ def test_an_unchecked_test_is_never_skippable(make_project) -> None:
     flags = {x["label"]: (x["status"], x["skippable"]) for x in got}
     assert flags["not_null(ghost)"] == ("not_checked", False)
     assert all(skip == (status == "proved") for status, skip in flags.values())
-    assert all("blocked" not in x for x in got)
+    assert all("must_run" not in x for x in got)
 
 
 def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
