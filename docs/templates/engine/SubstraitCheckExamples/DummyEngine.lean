@@ -70,16 +70,13 @@ def dummy : EngineEntry :=
 #guard_msgs in
 #check_engine_profiles [{ dummy with soundName := ``Engine.dummy_sorry }]
 
--- So does one in a module that records its generated proofs as checked: there
--- every proof ran, and a `sorry` is written by hand (Amendment C2).
-open Lean Elab Command in
-run_cmd do
-  let name := mkIdent (`_root_ ++ `Substrait.Generated.checkedIn ++ (← getMainModule))
-  elabCommand (← `(command| def $name : Bool := true))
-
-/-- error: dummy: Substrait.DummyEngine.Engine.dummy_sorry rests on `sorry` in Substrait.DummyEngine.Engine.dummy_sorry, outside the generated proofs this build left unchecked -/
+-- A `sorry` is let through only from a generated module recorded unchecked, so
+-- such a module exists exactly when the build reports itself unchecked
+-- (ruling 494, Amendment C2): in a plain build and with `check_generated`.
 #guard_msgs in
-#check_engine_profiles [{ dummy with soundName := ``Engine.dummy_sorry }]
+run_cmd do
+  unless (uncheckedModules (← Lean.getEnv)).isEmpty == !generated_checked% do
+    throwError "a generated module's record disagrees with generated_checked%"
 
 -- A shim without a cost fails the build.
 /-- error: dummy: a shim or row without evidence or cost -/
