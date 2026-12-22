@@ -127,7 +127,11 @@ except AuditError as e:
 # orders@v1→v2: the batches of source 'orders' do not match its table read again in full, so its assumption broke: lines are only appended; nothing was applied. ...
 ```
 
-Nothing was applied, so the node and its sinks keep the last state that passed. A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
+Nothing was applied, so the node and its sinks keep the last state that passed.
+
+An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row that arrived late into a final bucket is not found. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
+
+A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
 
 ## Choosing a helper
 
@@ -259,6 +263,7 @@ for use in stored.credentials():
 ## Fixing common errors
 
 - `AuditError` from `refresh(audit=True)`: the table no longer matches what the batches built, so the source's `assumes` broke. Nothing was applied. Read the source again from scratch, or change it to return `"snapshot"` batches, which assume nothing.
+- `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
 - `ConcurrentWriteError`: another process committed to the sink first. The next refresh writes the whole table.

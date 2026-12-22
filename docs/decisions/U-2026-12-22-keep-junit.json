@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-22-keep-junit",
+  "date": "2026-12-22",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "`sverify check --format junit` stays.",
+  "issues": [
+    793,
+    4947
+  ],
+  "supersedes": [
+    "U-2026-11-05-drop-junit"
+  ],
+  "source": "The maintainer's decision of 2026-12-22 on #4947, relayed by the coordinator to the theory advisor.",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own message. #4947, a design-review issue, reported that the check command had regained the JUnit format the entry of 2026-11-05 dropped; on origin/main db5300787 `CHECK_FORMATS` in `python/src/sverify/cli/_main.py` lists `junit`. The maintainer decided to keep it, and #4947 is closed."
+}

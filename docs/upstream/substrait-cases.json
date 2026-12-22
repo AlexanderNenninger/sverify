@@ -20,8 +20,8 @@
       "disagree": 8
     },
     "arithmetic_decimal": {
-      "agree": 37,
-      "refused": 91,
+      "agree": 39,
+      "refused": 89,
       "disagree": 0
     },
     "arithmetic_unsigned": {
@@ -75,8 +75,8 @@
       "disagree": 0
     },
     "all": {
-      "agree": 620,
-      "refused": 640,
+      "agree": 622,
+      "refused": 638,
       "disagree": 57
     }
   },
@@ -128,8 +128,7 @@
       "checker: bitwise_xor of DECIMAL is not supported yet (#N)": 14,
       "checker: sqrt of DECIMAL is not supported yet (#N)": 14,
       "checker: factorial of DECIMAL is not supported yet (#N)": 7,
-      "checker: avg: option overflow is not supported": 6,
-      "checker: the expected result raises (Substrait.Issue.overflow)": 2
+      "checker: avg: option overflow is not supported": 6
     },
     "arithmetic_unsigned": {
       "harness: unsigned integers (u!u8) are not modelled": 18,

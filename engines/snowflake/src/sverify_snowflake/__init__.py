@@ -24,21 +24,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.profiles import PLUGIN_API as _CORE_API
 from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setting
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 18
-
-if _CORE_API != PLUGIN_API:
-    from importlib.metadata import version
-
-    raise ImportError(
-        f"sverify-snowflake needs sverify's plugin interface {PLUGIN_API}, found "
-        f"{_CORE_API} in sverify {version('sverify')}: install the "
-        "sverify release this package was built for"
-    )
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
@@ -229,6 +215,7 @@ COVERAGE = (
 PROFILE = ProfilePlugin(
     "snowflake",
     title="Snowflake",
+    built_for=19,
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,

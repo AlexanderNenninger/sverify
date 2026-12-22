@@ -30,8 +30,8 @@ two packages register it.
 `SQLFrontEnd` are the parts, `Lifted` what a front-end's lift returns, and
 `Setting` a setting a profile assumes.
 `Finite` says which overflows to ±∞ a run checks (`Runtime.run`).
-`PLUGIN_API` is the revision of this interface, which an engine package
-checks against the one it was built for. A runtime's weighted tables carry
+`PLUGIN_API` is the revision of this interface and `PLUGIN_API_OLDEST` the
+oldest a plugin may be built for (`ProfilePlugin.built_for`). A runtime's weighted tables carry
 each row's copies in the column `WEIGHT`, `fresh` names a temporary column
 apart from a table's own, and a merge plan reads the two
 tables it adds up as `MERGE_A` and `MERGE_B`. `MIN_MOD_GUARD` and
@@ -42,10 +42,11 @@ decimal `%` past 38 digits, which an engine's own refusal repeats.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from importlib.metadata import (
     PackageNotFoundError,
@@ -58,7 +59,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn
 
-from sverify._meta import PLUGIN_API, WEIGHT, fresh
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, fresh
 from sverify._unsupported import (
     DECIMAL_MOD_38,
     MIN_MOD_GUARD,
@@ -84,6 +85,7 @@ __all__ = [
     "MERGE_B",
     "MIN_MOD_GUARD",
     "PLUGIN_API",
+    "PLUGIN_API_OLDEST",
     "RANGE_GUARD",
     "WEIGHT",
     "fresh",
@@ -93,6 +95,7 @@ __all__ = [
     "Lifted",
     "SQLFrontEnd",
     "Setting",
+    "installed",
     "plugins",
     "probed_footer_type",
 ]
@@ -641,7 +644,8 @@ class ProfilePlugin:
     (`sverify.profiles`). This is the plugin interface; sverify's own engines
     use it as a package from outside does. A package registers its plugin
     under the entry-point group `sverify.profiles`, and
-    `docs/build-an-engine-plugin.md` builds one. Only `engine` is required.
+    `docs/build-an-engine-plugin.md` builds one. A record needs only
+    `engine`, but sverify skips one without `built_for`.
 
     An engine has one plugin. An installed package's plugin replaces a
     built-in plugin of the same engine whole, so it names every part, its
@@ -705,6 +709,12 @@ class ProfilePlugin:
     anchored at the start of their text, never by a search: another error may
     quote the SQL or the data that holds a guard's literal. None: no run-time
     check of this engine holds a node (ruling 408)."""
+    built_for: int | None = None
+    """The plugin interface revision the plugin is built for: `PLUGIN_API` of
+    the sverify it was written against, as a number in its source. sverify
+    loads it where `PLUGIN_API_OLDEST <= built_for <= PLUGIN_API`, and skips it
+    otherwise, or where it is missing, with a warning that names the plugin,
+    its revision and the range."""
 
 
 class ProfilePluginWarning(SverifyWarning):
@@ -732,6 +742,15 @@ def _reserved(name: str) -> bool:
 
 def _invalid(plugin: ProfilePlugin) -> str | None:
     """Why `plugin` is a record sverify cannot use, or None."""
+    lo, hi = PLUGIN_API_OLDEST, PLUGIN_API
+    takes = f"this sverify takes plugin interface {lo}" + (f" to {hi}" if hi != lo else "")
+    n = plugin.built_for
+    if n is None:
+        return f"states no built_for; {takes}"
+    if n > hi:
+        return f"is built for plugin interface {n}, newer than this sverify: {takes}"
+    if n < lo:
+        return f"is built for plugin interface {n}, older than this sverify takes: {takes}"
     # `find` and a connection look a name up in lower case.
     if plugin.engine != plugin.engine.lower():
         return f"names the engine {plugin.engine!r}; an engine's name is lower case"
@@ -741,11 +760,66 @@ def _invalid(plugin: ProfilePlugin) -> str | None:
     return None
 
 
+class _InCode:
+    """A record registered in code (`installed`), read as an entry point is."""
+
+    def __init__(self, plugin: ProfilePlugin) -> None:
+        self.name, self._plugin = plugin.engine, plugin
+
+    def load(self) -> ProfilePlugin:
+        return self._plugin
+
+
+#: The records `installed` registers, innermost last.
+_IN_CODE: list[_InCode] = []
+
+
+@contextlib.contextmanager
+def installed(*records: ProfilePlugin) -> Iterator[None]:
+    """Register `records` as installed engines until the block ends, as an
+    installed package's entry points register them: a notebook trying a
+    plugin, or a plugin's own tests.
+
+    Inside the block the records count as installed: they are checked and
+    may conflict as an installed package's are, a record replaces a
+    built-in engine of its name, and the engine lists are refreshed, so
+    `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
+    engine while the block runs.
+
+        with profiles.installed(PLUGIN):
+            sv.connect("toysql")
+    """
+    added = [_InCode(r) for r in records]
+    _IN_CODE.extend(added)
+    _changed()
+    try:
+        yield
+    finally:
+        for a in added:
+            _IN_CODE.remove(a)
+        _changed()
+
+
+#: What derives from the registry and is read again when it changes: the
+#: engine lists of `sverify._engines` register their refresh here, so this
+#: module imports none of them.
+_ON_CHANGE: list[Callable[[], None]] = []
+
+
+def _changed() -> None:
+    """Read the registry again, and what is derived from it."""
+    plugins.cache_clear()
+    for refresh in _ON_CHANGE:
+        refresh()
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
 
 def _dist(ep: Any) -> str:
+    if isinstance(ep, _InCode):
+        return f"the record of {ep.name!r} registered in code"
     dist = getattr(ep, "dist", None)
     return dist.name if dist is not None else f"the entry point {ep.name!r}"
 
@@ -834,7 +908,8 @@ def plugins() -> dict[str, ProfilePlugin]:
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, ProfilePluginWarning, stacklevel=2)
     seen: set[str] = set()
-    for ep in sorted(eps, key=lambda ep: not _builtin(ep)):  # built-ins first
+    # Built-ins first, and the records registered in code last.
+    for ep in [*sorted(eps, key=lambda ep: not _builtin(ep)), *_IN_CODE]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel

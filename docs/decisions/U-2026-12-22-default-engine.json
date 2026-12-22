@@ -1,0 +1,17 @@
+{
+  "id": "U-2026-12-22-default-engine",
+  "date": "2026-12-22",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#5003: the default engine is the engine a call names, else the environment variable `SVERIFY_ENGINE`, else the only installed local engine, else a refusal that names the installed engines and the variable. There is no `sv.configure` and no pyproject table, and a plugin no longer marks itself default.",
+  "issues": [
+    5003,
+    4928
+  ],
+  "amends": [
+    "F405"
+  ],
+  "source": "The maintainer's \"Accept all three\" of 2026-12-22 in the theory advisor's plugin design session, on the advisor's recommendation; the coordinator relayed the same answer.",
+  "note": "Replaces F405's D1 (the plugin marked default, else the only local engine, else an error naming the candidates). F405's other rules stay in force, so the link is `amends`. Its cost, as the advisor put it to the maintainer: a user with two local engines installed sets the variable once, where DuckDB was the default."
+}
