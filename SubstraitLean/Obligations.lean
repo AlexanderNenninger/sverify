@@ -198,11 +198,6 @@ def EngineProfile.evidenced (e : EngineProfile) : Bool :=
     | _ => r.evidence != .none) &&
   e.shims.all fun (n, _) => (shimNames os).contains n
 
-/-- The engine facts a row's evidence cites. -/
-def Evidence.facts : Evidence → List String
-  | .proved _ ids | .tested ids .. | .probed ids .. => ids
-  | .none => []
-
 /-- The reads that ask for a behaviour (ruling 517 F): of the constructors that ask
 (`Functions.Ctor.asks`, all in `Ctor.sharing` by `Ctor.sharing_of_asks`), and of a sort key's
 NULL placement. -/
