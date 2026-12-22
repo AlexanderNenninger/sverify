@@ -159,6 +159,9 @@ class Retention:
         )
 
 
+FLOORED = "the cast before the bucket floors the time past a bucket's edge"
+
+
 def _own_tree(n: Node) -> bool:
     """Whether `find` walks into `n`: a value's own expression, never the
     relations its fields read (#394), whose reductions are other rows'."""
@@ -252,7 +255,9 @@ def _interval_us(op: ops.Value | None) -> int | None:
     return parts[1]
 
 
-def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
+def _bucket(
+    v: ops.Value, *, under_0_11: bool = False
+) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     """The column, width and origin of a bucket expression, and whether it
     is of an instant's UTC wall clock (`ts.cast("timestamp").truncate(...)`),
     or why it is not a bucket with a fixed width."""
@@ -287,8 +292,8 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
             return "not a time bucket"
     # The bucket is of the floored time: it is the row's own only where every
     # bucket edge is a whole step, which flooring never crosses.
-    if width % step or origin % step:
-        return "the cast before the bucket floors the time past a bucket's edge"
+    if not under_0_11 and (width % step or origin % step):
+        return FLOORED
     return f, width, origin, naive
 
 
@@ -325,11 +330,15 @@ def declared(requires: Iterable[Condition]) -> str | None:
 
 
 def plan(
-    query: ir.Table | str, requires: Mapping[str, Sequence[Condition]]
+    query: ir.Table | str,
+    requires: Mapping[str, Sequence[Condition]],
+    *,
+    under_0_11: bool = False,
 ) -> Retention | str | None:
     """How the view of `query` retires buckets, given the preconditions on the
     sources it reads; why it cannot, if a source it reads has a lateness
-    bound; None otherwise."""
+    bound; None otherwise. With `under_0_11`, as releases through 0.11
+    decided it: without the checks of #4465 and #4475."""
     lateness = {
         (t, c.col): c for t, cs in requires.items() for c in cs if isinstance(c, ArrivesWithin)
     }
@@ -345,11 +354,11 @@ def plan(
         return "the aggregate has no GROUP BY"
     if not _row_local(list(agg.groups.values()), agg.parent):
         return "a grouping key reads other rows"
-    if not _group_local(list(agg.metrics.values()), agg.parent):
+    if not under_0_11 and not _group_local(list(agg.metrics.values()), agg.parent):
         return OTHER_GROUPS
     reasons = []
     for name, v in agg.groups.items():
-        b = _bucket(v)
+        b = _bucket(v, under_0_11=under_0_11)
         if isinstance(b, str):
             if b != "not a time bucket":
                 reasons.append(f"{name}: {b}")
@@ -383,6 +392,17 @@ def plan(
         return Retention(table, col, cond.lateness, names[name], width, origin, naive)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
+
+
+def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
+    """Whether the view of `query` would have dropped time buckets under 0.11
+    if a timestamp column of its sources had an `arrives_within`: its sink may
+    hold buckets from a time when one had (`plan`)."""
+    late = {
+        t: [ArrivesWithin(f.name, timedelta(0)) for f in s if pa.types.is_timestamp(f.type)]
+        for t, s in schemas.items()
+    }
+    return isinstance(plan(query, late, under_0_11=True), Retention)
 
 
 def history_unproved(
