@@ -1447,7 +1447,8 @@ def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
     """The types the fact `spark-using-key-type` records, for every chain of
     up to three joins: along them inner and LEFT keep the key and RIGHT takes
     the right column. A FULL one gives a COALESCE, which the lift doesn't read
-    over decimals yet (#3499), unless a RIGHT one follows."""
+    over decimals yet (#3499): also where a RIGHT one follows, whose condition
+    compares it."""
     schemas = {
         "a": ibis.schema({"k": "decimal(10,2)"}),
         "b": ibis.schema({"k": "decimal(12,4)"}),
@@ -1463,15 +1464,15 @@ def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
         for chain in row["observed"].split("; "):
             sides, want = chain.split(": ")
             query = template.format(*sides.split())
-            if "FULL" in sides.split("RIGHT")[-1]:
+            if "FULL" in sides:
                 with pytest.raises(Unsupported, match="COALESCE.* is a decimal"):
                     lift_spark(query, schemas)
                 continue
             got = lift_spark(query, schemas).schema["k"]
             assert str(got).replace(", ", ",").upper() == want, query
             seen += 1
-    # Of 84 chains, those without a FULL join after the last RIGHT one.
-    assert seen == 3 + 10 + 36
+    # Of 84 chains, those without a FULL join.
+    assert seen == 3 + 9 + 27
     # Of one decimal type too, whose COALESCE isn't read either.
     same = lift_spark("SELECT k FROM a JOIN e USING (k)", {**schemas, "e": schemas["a"]})
     assert str(same.schema["k"]) == "decimal(10, 2)" and "coalesce" not in json.dumps(same.plan)
