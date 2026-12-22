@@ -832,6 +832,10 @@ def verify(
     Unlike `transform`, `verify` checks nothing on data and raises nothing
     when a postcondition is unproved: it returns the report.
 
+    To get the rows that were proved, run the report (`Report.run`), not the
+    expression: Ibis on DuckDB rounds a `Decimal` with more than three decimals,
+    so its own `execute` can give rows that break a postcondition (#5149).
+
     Args:
         query: The transformation, as an Ibis table expression, a SQL
             query, or a `sverify.openlineage.Query` read from the events of
