@@ -636,9 +636,12 @@ jobs:
           DBT_PROVED: ${{ steps.dbt.outputs.proved-tests }}
         run: |
           # An older sverify: one failure before any target runs.
-          test "$OLDER_OUTCOME" = failure && test -z "$OLDER"
-          test "$PROVED" = 0 && test "$REQUIRED" = 0
-          test "$UNPROVED" = 1 && test "$UNPROVED_OUTCOME" = failure
+          test "$OLDER_OUTCOME" = failure
+          test -z "$OLDER"
+          test "$PROVED" = 0
+          test "$REQUIRED" = 0
+          test "$UNPROVED" = 1
+          test "$UNPROVED_OUTCOME" = failure
           python - <<'PY'
           import json
           one = json.load(open("proved.sarif"))
@@ -651,8 +654,10 @@ jobs:
           PY
           # The dbt project: one constraint is unproved (a reads gap, #3086), some tests
           # are proved, and the merged SARIF names the models' files from the root.
-          test "$DBT" = 1 && test "$DBT_OUTCOME" = failure
-          test "$DBT_SELECTORS" = dbt/examples/shop/selectors.yml && test -f "$DBT_SELECTORS"
+          test "$DBT" = 1
+          test "$DBT_OUTCOME" = failure
+          test "$DBT_SELECTORS" = dbt/examples/shop/selectors.yml
+          test -f "$DBT_SELECTORS"
           test "$DBT_PROVED" -gt 0
           python - <<'PY'
           import json
