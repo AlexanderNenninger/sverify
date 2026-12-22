@@ -157,6 +157,18 @@ results from any co-moment within `E` of `C`:
   sides are at least `L ≥ 8E` (`corr_le`; Cauchy–Schwarz, `sq_comoment_le`).
   Without such a lower bound, `CORR` can be any double. With `Sxx` or `Syy`
   near `0`, `C / √(Sxx · Syy)` divides rounding errors by almost nothing.
+  The written query raises "overflow to infinity" where an engine's sums of
+  squares can lose their digits or overflow: where a side is not constant and
+  its spread (the largest value minus the smallest), or the product of the two
+  spreads, is below 2⁻⁴⁸⁰ (about 3e-145) or above 2⁴⁶⁸ (about 8e140), or a
+  spread overflows. For two sides of equal spread that is below about 6e-73 or
+  above about 3e70. The spreads are read from the data, never from the engine's
+  value, so the query raises near the edges also where an engine would have
+  been right. Inside the range the value can still lose digits where the
+  values are large next to their spread (about 1e16 beside a spread of 4), and
+  the model then allows any double: the bound above decides how close the value
+  is. For a constant side the value is NULL
+  ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
 ## In contracts
 
