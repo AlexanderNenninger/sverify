@@ -23,6 +23,13 @@ A route and a report's meaning name the profile their proof is under `semantics`
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
 
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
+
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
@@ -106,12 +113,7 @@ stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
 
-The route `recheck` is gone: it was off for every engine and never applied
-([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
-`route="recheck"` raises `ValueError` as any unknown route does, and
-`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
-`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
-`semantics="portable"`.
+An engine package's plugin states the plugin interface revision it is built for: `built_for=19` in its `ProfilePlugin`, the value of `sverify.profiles.PLUGIN_API` it is built against. Sverify skips a plugin without it, with a `ProfilePluginWarning`, and loads a plugin whose `built_for` lies between `PLUGIN_API_OLDEST` and `PLUGIN_API`. `PLUGIN_API` is 19, and `PLUGIN_API_OLDEST` is 19. The package's own check at import, `PLUGIN_API != BUILT_FOR`, is no longer needed ([build an engine plugin](build-an-engine-plugin.md#registering-the-plugin), [#5001](https://github.com/AlexanderNenninger/sverify/issues/5001)).
 
 ## From 0.9 to 0.10
 

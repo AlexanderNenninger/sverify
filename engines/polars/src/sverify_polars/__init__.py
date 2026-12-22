@@ -16,21 +16,8 @@ import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from importlib.util import find_spec
 from typing import Any, Literal
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 19:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-polars`)"
-    )
 
 from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
 from sverify_polars.store import PolarsStore
@@ -274,6 +261,7 @@ PLUGIN = ProfilePlugin(
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
     fired_check=_fired_check,
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

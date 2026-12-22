@@ -38,6 +38,7 @@ import json
 import logging
 import re
 import warnings
+import weakref
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -2274,13 +2275,18 @@ def wants_node(args: Sequence[Any], kwargs: dict[str, Any]) -> bool:
     return any(isinstance(v, Node) or is_source(v) for v in [*args, *kwargs.values()])
 
 
+_SOURCE_NODES: weakref.WeakValueDictionary[int, _Source] = weakref.WeakValueDictionary()
+"""Each source's node, by the source's `id`: the node holds its source, so
+the `id` names that source for as long as the entry lives. Nothing is
+written on the source, which may be immutable (#4938)."""
+
+
 def _source_node(source: VersionedSource) -> _Source:
-    """The node of a source: one per source, so that every transform reading
-    it reads the same table."""
-    node = getattr(source, "_sverify_node", None)
+    """The node of a source: one per source while a node reads it, so that
+    every transform reading it reads the same table."""
+    node = _SOURCE_NODES.get(id(source))
     if node is None:
-        node = _Source(source)
-        source._sverify_node = node  # type: ignore[attr-defined]
+        node = _SOURCE_NODES[id(source)] = _Source(source)
     return node
 
 
