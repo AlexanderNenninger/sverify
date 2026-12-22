@@ -46,7 +46,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import ibis
@@ -210,10 +210,16 @@ START = datetime(2026, 11, 3)
 
 
 def samples(minutes: Iterable[int]) -> pa.Table:
-    """One sample of host `a` at each of `minutes` after `START`."""
-    ts = [START + timedelta(minutes=m) for m in minutes]
+    """One sample of host `a` at each of `minutes` after `START`, its time as
+    `ts` and, as an instant, `at`."""
+    ts = pa.array([START + timedelta(minutes=m) for m in minutes], pa.timestamp("us"))
     return pa.table(
-        {"host": ["a"] * len(ts), "ts": pa.array(ts, pa.timestamp("us")), "cpu": [1] * len(ts)}
+        {
+            "host": ["a"] * len(ts),
+            "ts": ts,
+            "at": ts.cast(pa.timestamp("us", "UTC")),
+            "cpu": [1] * len(ts),
+        }
     )
 
 
@@ -240,11 +246,42 @@ def hourly_abs(samples):
     )
 
 
+# The next four dropped their final buckets under 0.11, and keep them since.
 @sv.transform(requires={"samples": [*_SAMPLES, sv.max_rows(1000)]}, ensures=[sv.max_rows(1000)])
-def hourly_capped(samples):
+def hourly_capped(samples):  # a guarantee that rests on the whole source (#4305)
     return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
         n=samples.count()
     )
+
+
+@sv.transform(requires={"samples": _SAMPLES}, ensures=[sv.max_rows(1000)], on_unproved="check")
+def hourly_checked(samples):  # checked on the whole output (#4304)
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES})
+def hourly_of_all(samples):  # a metric that reads other groups (#4465)
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count(), of=samples.view().cpu.max().as_scalar()
+    )
+
+
+@sv.transform(
+    requires={
+        "samples": [
+            sv.arrives_within("at", timedelta(hours=2)),
+            _.at >= datetime(2000, 1, 1, tzinfo=UTC),
+            _.at < datetime(2100, 1, 1, tzinfo=UTC),
+        ]
+    }
+)
+def floored(samples):  # a cast that floors past a bucket's edge (#4475)
+    seconds = samples.at.cast("timestamp(0)")
+    return samples.group_by(
+        ["host", seconds.bucket(ibis.interval(milliseconds=1500)).name("bucket")]
+    ).aggregate(n=samples.count())
 
 
 @sv.transform(requires={"samples": [_.cpu >= 0, _.cpu < 1000]})
@@ -257,6 +294,9 @@ RESTART = {
     "hourly": hourly,
     "hourly_abs": hourly_abs,
     "hourly_capped": hourly_capped,
+    "hourly_checked": hourly_checked,
+    "hourly_of_all": hourly_of_all,
+    "floored": floored,
     "totals": totals,
 }
 

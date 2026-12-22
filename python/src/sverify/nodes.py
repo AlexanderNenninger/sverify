@@ -867,10 +867,10 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
 
 
 def _dropped(view: IncrementalView, sink: Sink) -> bool:
-    """Whether `view` dropped its final buckets into `sink` under 0.11, whose
-    records don't say: it drops them now, or a fix since then made it keep
-    them (`IncrementalView.kept_column`)."""
-    return sink.keeps_retired and (view.retention is not None or view.kept_column is not None)
+    """Whether an earlier release may have dropped final buckets of `view`
+    into `sink`, whose record doesn't say: by what the user declared, since
+    0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None
 
 
 def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
@@ -885,7 +885,9 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
         return  # no bucket was final
     if record is None and not _dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
-    if record is not None:
+    if record is not None and record["final_through"] is None:
+        holds = "may hold final buckets that an earlier release dropped into it"
+    elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:
         holds = "has a record that predates the field naming its final buckets, so it may hold some"
@@ -931,10 +933,12 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         expired = record.get("expired")
         if expired == 0:
             return
-        count = "some" if expired is None else str(expired)
+        count = "may have expired some" if expired is None else f"expired {expired}"
+        through = record["final_through"]
         holds = (
-            f"holds final buckets of {record['column']} through {record['final_through']}, "
-            f"and the sources expired {count} of their rows"
+            f"holds final buckets of {record['column']}"
+            + ("" if through is None else f" through {through}")
+            + f", and the sources {count} of their rows"
         )
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     upgrade = why.startswith(("sverify changed", "the engine changed"))
@@ -1001,7 +1005,10 @@ class _Stage:
         its versions; the caller refreshes it to `versions`). `target` holds
         the rows an earlier run set aside. With `audit`, a resumed state is
         compared with its recomputation (`AuditError`) before anything else."""
-        found = stored = sink._stored() if sink is not None else None
+        found = sink._stored() if sink is not None else None
+        if found is not None and sink is not None:
+            found = replace(found, keeps_retired=sink.keeps_retired)
+        stored = found
         why: str | None = None
         if stored is not None:
             ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]

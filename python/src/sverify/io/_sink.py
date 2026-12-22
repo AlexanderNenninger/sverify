@@ -474,8 +474,7 @@ class Sink:
             at = record
         if at != record or self.contract() != record:
             return None  # written between the reads
-        stored = Stored.of(f"{self.location}@v{version}", self.location, record, rows)
-        return replace(stored, keeps_retired=self.keeps_retired)
+        return Stored.of(f"{self.location}@v{version}", self.location, record, rows)
 
     def _source(self) -> VersionedSource:
         source = self.source()

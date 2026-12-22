@@ -62,6 +62,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from itertools import chain
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
 
 import ibis
@@ -1364,15 +1365,6 @@ class IncrementalView:
         self.unchecked_since: str | None = None
         """The release that computed the final buckets its sink keeps, where
         this view resumed on them unchecked (`_resumes_unchecked`)."""
-        self.kept_column: str | None = None
-        """The bucket column of a view that keeps every bucket and dropped its
-        final ones under 0.11 (#4304, #4305, #4465, #4475)."""
-        if (
-            self.retention is None
-            and self.context is None
-            and isinstance(found, _retention.Retention | _retention.Kept)
-        ):
-            self.kept_column = found.column
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
@@ -1568,22 +1560,36 @@ class IncrementalView:
         """The view is recomputed and diffed on every batch."""
         return self.fallback is not None and self.touched is None
 
+    @property
+    def lateness_on(self) -> str | None:
+        """The time column of a source's `arrives_within`, None without one.
+        What the user declared decides whether an earlier release may have
+        dropped this view's final buckets, not whether this one would
+        (ruling 518, amendment C): a sink may then hold their only copy."""
+        bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
+        conds = (self.pipeline.requires.get(b, []) for b in bases)
+        return _retention.declared(chain(*self.requires.values(), *conds))
+
     def _resumes_unchecked(self, record: Stored | Contract, keeps_retired: bool) -> bool:
         """Whether this view resumes on `record` across the changes of meaning
         it hasn't seen, with the stored rows as an earlier release computed
         them (ruling 518, amendment B). Only where computing them again would
-        be refused: the view drops final buckets into a sink that keeps them,
-        and the record is from before `Contract.retention`, 0.11 or earlier.
-        And only where no unseen change can have moved the rows: its test on
-        the plan says so, and no `where` or quarantine decides rows outside
-        it. Fixes that `MEANING_CHANGES` doesn't list aren't checked, so the
-        view says so at each refresh (`unchecked_since`)."""
-        if record.retention is not None or self.retention is None or not keeps_retired:
+        be refused: a source has an `arrives_within`, the sink keeps the
+        final buckets a view drops, and the record is from before
+        `Contract.retention`, 0.11 or earlier. And only where no unseen
+        change can have moved the rows: its test on the plan says so, no
+        `where` or quarantine decides rows outside it, and 0.11 didn't
+        maintain them wrongly. Fixes that `MEANING_CHANGES` doesn't list
+        aren't checked, so the view says so at each refresh
+        (`unchecked_since`)."""
+        if record.retention is not None or self.lateness_on is None or not keeps_retired:
+            return False
+        if self.context is not None or self._filtered_outside():
+            return False
+        if any(w in (self.retention_off or "") for w in _retention.WRONG_UNDER_0_11):
             return False
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
-        if not unseen or self._filtered_outside():
-            return False
-        return not any(can_move(c, self.plan) for c in unseen)
+        return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -3367,11 +3373,16 @@ class Pipeline:
         out: list[RetentionReport] = []
         for v in self._views:
             spec = v.retention
+            if (since := v.unchecked_since) is not None:
+                warnings.warn(f"{v.name}: {_retention.unchecked(since)}", SverifyWarning, 2)
             if spec is None:
                 if v.retention_off is not None:
-                    out.append(RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off))
+                    off = RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off)
+                    off.unchecked_since = since
+                    out.append(off)
                 continue
             report = RetentionReport(v.name, spec.column, 0, 0, spec.bound, None)
+            report.unchecked_since = since
             out.append(report)
             if bad := [s for s in v._sinks if not s.keeps_retired]:
                 report.off = (
@@ -3379,9 +3390,6 @@ class Pipeline:
                     "the retired buckets"
                 )
                 continue
-            if (since := v.unchecked_since) is not None:
-                report.unchecked_since = since
-                warnings.warn(f"{v.name}: {_retention.unchecked(since)}", SverifyWarning, 2)
             latest = self.latest.get((spec.table, spec.ts))
             report.watermark = spec.watermark(latest)
             cutoff = spec.cutoff(latest)

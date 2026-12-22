@@ -630,7 +630,7 @@ def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version
             ["host", samples.ts.truncate("h").name("bucket")]
         ).aggregate(n=samples.count(), cpu=samples.cpu.max())
     )
-    with pytest.raises(ValueError, match="the sources expired some of their rows"):
+    with pytest.raises(ValueError, match="the sources may have expired some of their rows"):
         job(changed).refresh()
     assert stored() == (rows, now)
 
@@ -658,19 +658,44 @@ def test_a_resumed_record_floors_the_watermark_by_its_rows(version, tmp_path) ->
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["hourly_capped", "hourly_checked"])
+def test_buckets_a_node_no_longer_drops_are_kept(version, name, tmp_path) -> None:
+    """#5136: the node dropped its final buckets under 0.11 and keeps every
+    bucket since #4304 or #4305. Its sink holds buckets the source lost, and
+    was replaced with those the source has. It resumes and says so."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    folder, job, stored = _restart(version, name, tmp_path)
+    before, _ = stored()
+    assert len(before) == 6
+    write_deltalake(str(folder / "samples"), formats.samples([310]), mode="append")
+    with warnings.catch_warnings(record=True) as caught:
+        (entry,) = job().refresh().nodes
+    assert len(_unchecked(caught)) == 1
+    assert entry.started.startswith("resumed from") and entry.write.mode == "merge", entry
+    rows, now = stored()
+    assert len(rows) == 6 and rows[:5] == before[:5]
+    assert now.retention["unchecked_since"] == version and now.retention["expired"] is None
+    # Never computed again on this sink: another plan is refused.
+    with pytest.raises(ValueError, match="the sources may have expired some of their rows"):
+        job(formats.hourly).refresh()
+    assert stored() == (rows, now)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize(
     "name",
     [
         "hourly_abs",  # a change of meaning touches its plan (D57)
-        # It keeps every bucket since #4305, and dropped them under 0.11: its
-        # sink holds buckets the source lost, which a recompute would replace.
-        "hourly_capped",
+        # Kept since #4465 and #4475, and its stored rows may be wrong (#5136).
+        "hourly_of_all",
+        "floored",
     ],
 )
-def test_final_buckets_that_may_be_wrong_or_lost_are_refused(version, name, tmp_path) -> None:
+def test_final_buckets_that_may_be_wrong_are_refused(version, name, tmp_path) -> None:
     _, job, stored = _restart(version, name, tmp_path)
     before = stored()
-    assert len(before[0]) == 6
     with pytest.raises(ValueError, match="predates the field naming its final buckets") as e:
         job().refresh()
     assert "sverify changed what this plan computes (D57, " in str(e.value)
@@ -701,7 +726,7 @@ def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -
     formats.hourly_capped(DeltaSource(source)).write(DeltaSink(out)).refresh()
     record = DeltaSource(out).contract()
     assert record is not None
-    assert record.retention == {"column": "bucket", "final_through": None, "expired": 0}
+    assert record.retention == {"column": "ts", "final_through": None, "expired": 0}
     changed = formats.totals(DeltaSource(source)).write(DeltaSink(out))
     assert _entry(changed).started.startswith("computed: the plan changed")
 

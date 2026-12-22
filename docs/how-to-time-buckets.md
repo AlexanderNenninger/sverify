@@ -113,8 +113,8 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the life of the sink. The [upgrading page](upgrading.md) lists the fixes.
   The build raises the `ValueError` instead where a fix is known to touch the
   node's plan, where a `where` on the source or a quarantining condition
-  decides its rows, and where the node keeps every bucket now but dropped
-  them under 0.11. A change of the node's plan is refused too, now and later.
+  decides its rows, and where 0.11 may have stored a wrong bucket: a metric
+  that reads other groups, or a cast that floors past a bucket's edge. A change of the node's plan is refused too, now and later.
   The way out is a new sink, with the old one kept as the record.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
