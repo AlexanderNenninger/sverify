@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
+import ibis.expr.operations as ops
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -510,6 +511,15 @@ class Sink:
         view = self._view
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
+        if self.keeps_retired and _reruns_vary(view) and not self._reads_back():
+            warnings.warn(
+                f"{view.name}: two computations of the node may differ in the last digits of a "
+                f"double, and the sink {self.location} keeps retired rows but can't be read back, "
+                "so a restart, or a second job, may leave a row in it twice (#5222). Implement "
+                "source() and set writes_atomically = True on the sink's class",
+                SverifyWarning,
+                stacklevel=2,
+            )
         contract = view_contract_record(view)
         done = self.contract()
         if done is not None:
@@ -629,6 +639,14 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
+    def _reads_back(self) -> bool:
+        """Whether a restarted job can read the sink's rows: `DeltaSink` and
+        `IcebergSink` have a `_stored` of their own, another sink a `source()`
+        and `writes_atomically`."""
+        if type(self)._stored is not Sink._stored:
+            return True
+        return self.writes_atomically and self.source() is not None
+
     def _takes(self, view: IncrementalView, done: Contract) -> bool:
         """Whether this process knows the sink's rows from here on, which
         another job wrote under the record `done` for the view's state. They
@@ -641,7 +659,8 @@ class Sink:
         process goes on as if the rows were its own."""
         stored = self._stored()
         if stored is None:
-            return self.keeps_retired
+            # A sink that reads back gives none where another writer changed rows.
+            return self.keeps_retired and not self._reads_back()
         if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
             return False  # written again since `done` was read
         view._take(self._change_onto(view, stored.table), stored)
@@ -936,6 +955,18 @@ def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
             for f in new
         ]
     )
+
+
+def _reruns_vary(view: IncrementalView) -> bool:
+    """Whether two computations of `view`'s rows on one engine may differ: it
+    leaves a choice open, or the engine adds doubles up in an order of its
+    own, where the view's state doesn't finish them exactly."""
+    if not view.deterministic:
+        return True
+    if isinstance(view.query, str) or (view.linear is not None and view.linear.exact):
+        return isinstance(view.query, str)
+    sums: Any = view.query.op().find(ops.Reduction)
+    return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -4,6 +4,7 @@ skips its write, and its own rows may differ from the stored ones in a double
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -271,8 +272,8 @@ def test_a_sink_that_cannot_be_read_keeps_its_retired_rows(tmp_path):
     def hourly(s):
         return s.group_by(s.ts.truncate("h").name("hour")).aggregate(n=s.count())
 
-    def job():
-        return hourly(DeltaSource(path, name="s")).write(Unread(held))
+    def job(node=hourly):
+        return node(DeltaSource(path, name="s")).write(Unread(held))
 
     put(range(7))
     running = job()
@@ -285,3 +286,35 @@ def test_a_sink_that_cannot_be_read_keeps_its_retired_rows(tmp_path):
     put([7])
     restarted.refresh()
     assert [h.hour for h in sorted(held["rows"])] == list(range(8)), held["modes"]
+
+
+def test_the_shipped_sinks_do_not_warn(tmp_path, out):
+    _put(tmp_path, NEAR)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _job(tmp_path, out).refresh()
+    assert not [w for w in caught if "may leave a row in it twice" in str(w.message)]
+
+
+@pytest.mark.parametrize("readable", [False, True])
+def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, readable):
+    """Until #5222: a restart computes the sum again, and can't compare it."""
+    _put(tmp_path, NEAR)
+    held: dict[str, Any] = {"rows": {}, "record": None, "modes": []}
+
+    class ByGroup(Unread):
+        writes_atomically = readable
+
+        def write(self, change):
+            self.held["record"] = change.contract
+
+        def source(self):
+            return DeltaSource(str(tmp_path / "t")) if readable else None
+
+    node = tops(DeltaSource(str(tmp_path / "t"), name="t")).write(ByGroup(held))
+    for _i in range(2):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            node.refresh()
+        said = [w for w in caught if "may leave a row in it twice" in str(w.message)]
+        assert len(said) == (0 if readable else 1)
