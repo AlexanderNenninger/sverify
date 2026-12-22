@@ -606,6 +606,28 @@ def test_a_first_build_is_exact(engine):
     assert sorted(r[:2] for r in rows(node)) == want
 
 
+def test_a_first_build_checks_domain_errors_as_an_update_does(monkeypatch):
+    """#4319: the first build finishes the groups from the exact state with
+    the domain-error check on (+inf and -inf in one SUM), as every update
+    does, so it publishes no NaN that the next update touching it refuses."""
+    from sverify import _exact_sum
+
+    checks = []
+    attach = _exact_sum.attach
+
+    def spy(*args, check, **kw):
+        checks.append(check)
+        return attach(*args, check=check, **kw)
+
+    monkeypatch.setattr(_exact_sum, "attach", spy)
+    src = StaticSource(table(cancelling()), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine="duckdb")
+    src.apply(Changes(inserts=table([(1, 0.5)])))
+    node.refresh(engine="duckdb")
+    assert checks and all(checks), checks
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_audit_and_a_snapshot_recompute_are_exact(tmp_path, engine):
     """#4295: an audit compares the maintained rows with rows finished from the
