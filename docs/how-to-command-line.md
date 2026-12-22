@@ -148,7 +148,7 @@ file that defines no contracted transform is skipped (exit 0, with a note in
 the text). So a glob or a pre-commit hook can pass every module. Alone, such
 a file is a usage error (exit 2).
 
-With `--format json` each target's document is one line (JSON Lines), and
+With `--format json` each target's document is one compact line, and one target is one line too, and
 with `--format sarif` the targets share one run. `--fix`, `--diff` and
 `--against-sink` take one target.
 

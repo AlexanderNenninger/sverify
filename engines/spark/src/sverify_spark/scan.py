@@ -37,6 +37,7 @@ import pyarrow.compute as pc
 
 from sverify.engines import Scan
 from sverify.engines import UnsupportedError as Unsupported
+from sverify_spark.dialect import SPARK, col
 from sverify_spark.engine import arrow_type, spark_type
 
 if TYPE_CHECKING:
@@ -204,7 +205,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     names = scan.schema.names
     types = {f.name: spark_type(f.type) for f in scan.schema}
     if not scan.files:
-        empty = ", ".join(f"`{n}` {types[n]}" for n in names)
+        empty = ", ".join(f"{SPARK.quote(n)} {types[n]}" for n in names)
         return spark.createDataFrame([], empty)
     deleted = scan.deleted_by_file()
     constant = scan.partition_columns()
@@ -223,7 +224,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
             .select(
                 tag.alias(_FILE),
                 F.col("_metadata.row_index").alias(_POS),
-                *(F.col(f"`{p}`").alias(c) for c, p in physical.items()),
+                *(col(p).alias(c) for c, p in physical.items()),
             )
         )
         if files[0] in deleted:
@@ -240,9 +241,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
                 *(
                     (
                         # nullable, as every column of the Arrow route is
-                        F.when(F.col(_POS).isNotNull(), F.lit(here[c]))
-                        if c in here
-                        else F.col(f"`{c}`")
+                        F.when(F.col(_POS).isNotNull(), F.lit(here[c])) if c in here else col(c)
                     )
                     .cast(types[c])
                     .alias(c)
@@ -263,10 +262,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
     # skips a row group whose only value above 100 is a NaN.
     doubles = [f.name for f in scan.schema if pa.types.is_floating(f.type)]
     return out.select(
-        *(
-            F.nanvl(F.col(f"`{c}`"), F.col(f"`{c}`")).alias(c) if c in doubles else F.col(f"`{c}`")
-            for c in names
-        )
+        *(F.nanvl(col(c), col(c)).alias(c) if c in doubles else col(c) for c in names)
     )
 
 
@@ -331,21 +327,21 @@ def _equality(
 
     schema = StructType(
         [
-            StructField(f"__d_{c}", _read_type(table.field(c).type), True, {"parquet.field.id": i})
-            for i, c in zip(e.ids, e.columns, strict=True)
+            StructField(f"__d_{n}", _read_type(table.field(c).type), True, {"parquet.field.id": i})
+            for n, (i, c) in enumerate(zip(e.ids, e.columns, strict=True))
         ]
     )
     keys = spark.read.schema(schema).parquet(e.file)
     keys = keys.select(
-        *(F.col(f"__d_{c}").cast(types[c]).alias(f"__d_{c}") for c in e.columns)
+        *(F.col(f"__d_{n}").cast(types[c]).alias(f"__d_{n}") for n, c in enumerate(e.columns))
     ).dropDuplicates()
     keys = keys.withColumn(_HIT, F.lit(True))
     same: Any = None
-    for c in e.columns:
-        eq = F.col(f"`{c}`").eqNullSafe(F.col(f"__d_{c}"))
+    for n, c in enumerate(e.columns):
+        eq = col(c).eqNullSafe(F.col(f"__d_{n}"))
         same = eq if same is None else same & eq
     joined = df.join(keys, same, "left")
     # A run of several unaffected files has no file tag: NULL is not in the list.
     applies = F.coalesce(F.col(_FILE).isin(list(e.applies_to)), F.lit(False))
     gone = applies & F.col(_HIT).isNotNull()
-    return joined.filter(~gone).drop(_HIT, *(f"__d_{c}" for c in e.columns))
+    return joined.filter(~gone).drop(_HIT, *(f"__d_{n}" for n in range(len(e.columns))))

@@ -11,6 +11,7 @@ whenever it runs: they are its preconditions, proved or not.
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 from collections import Counter
 from collections.abc import Iterable
@@ -87,6 +88,20 @@ _HOOKED = (
     "the project has hooks (listed at the end), and dbt may run one after this model's "
     "inputs are tested: it may change them, so dbt build keeps running its tests"
 )
+
+
+def _in_names(names: Iterable[str], columns: Iterable[str]) -> tuple[str, ...]:
+    """`names` as the table has its columns: DuckDB and Spark read a name in any case."""
+    have = {k.lower(): k for k in columns}
+    return tuple(have.get(n.lower(), n) for n in names)
+
+
+def _recase(c: Any, columns: Iterable[str]) -> Any:
+    """A key condition (`sv.unique`, `sv.key`) with its columns named as the table has
+    them, which `sv.verify` looks up as written (#4530, Q45)."""
+    if dataclasses.is_dataclass(c) and isinstance(getattr(c, "cols", None), tuple):
+        return dataclasses.replace(c, cols=_in_names(c.cols, columns))  # type: ignore[arg-type]
+    return c
 
 
 class _Checker:
@@ -385,13 +400,12 @@ class _Checker:
         """A foreign key of the table `own` with its columns, and the referenced
         table's, named as the tables have them: DuckDB and Spark read a name in
         any case, but `sv.references` looks it up as written (#4530, Q46)."""
-        if not (hasattr(c, "others") and hasattr(c, "table")):  # not `sv.references`
-            return c
 
         def named(table: str, names: tuple[str, ...]) -> tuple[str, ...]:
-            have = {k.lower(): k for k in self.engine.columns(table)}
-            return tuple(have.get(n.lower(), n) for n in names)
+            return _in_names(names, self.engine.columns(table))
 
+        if not (hasattr(c, "others") and hasattr(c, "table")):  # not `sv.references`
+            return _recase(c, self.engine.columns(own))
         others = named(c.table, c.others)
         return references(
             *named(own, c.cols), to=(c.table, others[0] if len(others) == 1 else list(others))
@@ -669,8 +683,9 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                tr.conditions = got.conditions
-                out.append((tr, got.conditions))
+                conditions = [_recase(k, res.types) for k in got.conditions]
+                tr.conditions = conditions
+                out.append((tr, conditions))
         if m.contract:
             pairs = [(c.name, k) for c in m.columns.values() for k in c.constraints]
             pairs += [(None, k) for k in m.constraints]
@@ -686,8 +701,9 @@ class _Checker:
                 elif not got.conditions:
                     tr.skip(got.reason or "no condition")
                 else:
-                    tr.conditions = got.conditions
-                    out.append((tr, got.conditions))
+                    conditions = [_recase(k, res.types) for k in got.conditions]
+                    tr.conditions = conditions
+                    out.append((tr, conditions))
         return out
 
     def _verify(self, res: ModelResult, tables: dict, requires: dict, ensures: list) -> Any:
