@@ -546,6 +546,79 @@ example : all.all fun r => (groups.lookup r.group).isSome := by decide +kernel
 example : all.all fun r => r.reads == .own ||
     r.ctor matches some (.un _) | some (.bin _) := by decide +kernel
 
+/-! ## Every constructor is covered
+
+A reader that turns a call into options finds the call's row (`rowOf`) and takes a missing
+one as "no options". So a constructor without a row must be one no option speaks of: each is
+named here with its reason, and `Ctor.covered` shows by cases on the constructors that no
+other is without a row. A new constructor breaks that proof until it has a row or a reason. -/
+
+/-- Why no option speaks of a constructor without a row; `none` for one with a row. -/
+def Ctor.noOptions : Ctor → Option String
+  | .un .itof | .un (.dtof _) => some "a conversion to a double, correctly rounded on every engine"
+  | .un (.narrow _) => some "the value itself; where it does not fit, every engine raises"
+  | .un (.narrowOrNull _) => some "the value itself, NULL where it does not fit, on every engine"
+  | .un (.wrap _) | .un (.fit _ _) =>
+    some "a width on the arithmetic inside it, which has a row and reads `overflow`"
+  | .un (.decimal _ _) | .un (.dkind _ _) =>
+    some "a decimal's type on the operation inside it, which has a row and reads `overflow`"
+  | .un .itos | .un .dtext => some "exact text, the same on every engine"
+  | .un .dtextFull => some "exact text; an engine that prints it otherwise widens it first (D72)"
+  | .un .widen | .un .dwiden | .un (.atUtc _) | .un .asTime | .un .epochUs =>
+    some "a change of kind: the value is the same"
+  | .un .toDate | .un .timeOfDay | .un .dateTime => some "exact integer arithmetic on a time"
+  | .un (.structField _) | .un (.listElement _) => some "a reference: it reads a part of the value"
+  | .un (.isNum _) => some "a guard sverify writes: no engine function computes it"
+  | .un (.bbox _) | .bin (.bbox2 _) | .agg (.bbox _) =>
+    some "a black box: an engine without that function refuses the plan"
+  | _ => none
+
+/-- **Every constructor has a row, or a reason to read no option**, and not both. -/
+theorem Ctor.covered (c : Ctor) :
+    (rowOf c).isSome = true ∧ c.noOptions = none ∨
+      rowOf c = none ∧ c.noOptions.isSome = true := by
+  cases c with
+  | un f =>
+    cases f <;> first
+      | exact .inl ⟨rfl, rfl⟩
+      | exact .inr ⟨rfl, rfl⟩
+      | (rename_i a; cases a <;> first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl⟩)
+  | bin f =>
+    cases f <;> first
+      | exact .inl ⟨rfl, rfl⟩
+      | exact .inr ⟨rfl, rfl⟩
+      | (rename_i a; cases a <;> exact .inl ⟨rfl, rfl⟩)
+      | (rename_i a b; cases a <;> cases b <;> exact .inl ⟨rfl, rfl⟩)
+  | agg f =>
+    cases f <;> first
+      | exact .inl ⟨rfl, rfl⟩
+      | exact .inr ⟨rfl, rfl⟩
+      | (rename_i a; cases a <;> exact .inl ⟨rfl, rfl⟩)
+      | (rename_i a b; cases a <;> cases b <;> exact .inl ⟨rfl, rfl⟩)
+      | (rename_i a b c; cases a <;> exact .inl ⟨rfl, rfl⟩)
+  | hof f => cases f <;> exact .inl ⟨rfl, rfl⟩
+
+/-- The constructors that stand under another constructor's row (`Ctor.key`): what the row
+says of its own constructor is to be checked of them too. -/
+def Ctor.sharing : List Ctor := [.bin .fdivIeee]
+
+/-- **`Ctor.key` changes only parameters**, but for `Ctor.sharing`. -/
+theorem Ctor.key_ctorIdx (c : Ctor) : c ∈ Ctor.sharing ∨ match c, c.key with
+    | .un f, .un g => f.ctorIdx = g.ctorIdx
+    | .bin f, .bin g => f.ctorIdx = g.ctorIdx
+    | .agg f, .agg g => f.ctorIdx = g.ctorIdx
+    | .hof f, .hof g => f = g
+    | _, _ => False := by
+  cases c with
+  | un f => cases f <;> exact .inr rfl
+  | bin f =>
+    cases f <;> first
+      | exact .inr rfl
+      | exact .inl (by simp [Ctor.sharing])
+      | (rename_i a b; cases a <;> exact .inr rfl)
+  | agg f => cases f <;> first | exact .inr rfl | (rename_i a; cases a <;> exact .inr rfl)
+  | hof f => exact .inr rfl
+
 /-! ## For the Python mirror -/
 
 /-- A constructor as Lean writes it, without the namespace:

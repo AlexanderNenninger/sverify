@@ -134,10 +134,9 @@ theorem BinFn.issue_of_scope {o : String} (ho : o ∈ issueOptions) {f : BinFn} 
   cases v <;> cases w <;> simp only [optionScope] at h <;> try (simp at h; done)
   rename_i a b
   simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-  rcases h with (h | ⟨rfl, hb⟩) | ⟨⟨rfl, -⟩, hb⟩
+  rcases h with (h | ⟨rfl, hb⟩) | ⟨⟨rfl | rfl, -⟩, hb⟩
   · exact nanCase_issue h hi
-  · simp [BinFn.issue, hb] at hi
-  · simp [BinFn.issue, hb] at hi
+  all_goals simp [BinFn.issue, hb] at hi
 
 /-- **A call in an issue option's scope is an issue**: where `os` holds issue
 options only, every call in their scope adds an issue to `e.issues`. -/

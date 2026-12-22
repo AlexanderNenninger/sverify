@@ -38,11 +38,11 @@ def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
     | none => false
   | none => false
 
-/-- Does the reference raise at option `o` of `group` (`ERROR`,
-`THROW_EXCEPTION`)? An engine's other behaviour there fills only where the
+/-- Does the reference raise at option `o` of `group` (`ERROR`, `THROW_EXCEPTION`), asked for
+the behaviours `ps` (`Ctor.asks`)? An engine's other behaviour there fills only where the
 reference raises, which its profile may keep (ruling 255). -/
-def refRaisesAt (group o : String) : Bool :=
-  (Profile.reference.table.allows group o []).all (["ERROR", "THROW_EXCEPTION"].contains ·)
+def refRaisesAt (group o : String) (ps : List Behaviour := []) : Bool :=
+  (Profile.reference.table.allows group o ps).all (["ERROR", "THROW_EXCEPTION"].contains ·)
 
 /-- Does the reference allow any behaviour at option `o` of `group` (`ANY`, the
 zero sign of a rounding)? Then no engine's behaviour there is another. -/
@@ -66,10 +66,11 @@ def looseAtReference (t : ProfileTable) (group o : String) : Bool :=
   | some (.loose (b :: _)) => Profile.reference.table.allows group o [] == [b]
   | _ => false
 
-/-- The functions with a row (`Functions.all`, `Functions.casts`) that `un` and
-`bin` hold. -/
+/-- The functions with a row (`Functions.all`, `Functions.casts`), and those that share one
+(`Ctor.sharing`), that `un` and `bin` hold. A function without a row reads no option
+(`Functions.Ctor.covered`). -/
 def nativeFns (un : UnFn → Bool) (bin : BinFn → Bool) : List Functions.Ctor :=
-  ((Functions.all ++ Functions.casts).filterMap (·.ctor)).filter fun
+  ((Functions.all ++ Functions.casts).filterMap (·.ctor) ++ Functions.Ctor.sharing).filter fun
     | .un f => un f
     | .bin f => bin f
     | .agg _ | .hof _ => false
@@ -96,7 +97,7 @@ def nativeOffReference (t : ProfileTable) (obs : ObsTable) (un : UnFn → Bool) 
   (nativeFns un bin).flatMap fun c =>
     match Functions.rowOf c with
     | some r => (((Functions.groups.lookup r.group).getD []).filter (optionApplies · c)).filterMap fun o =>
-      if extraAtB t c o && !refRaisesAt r.group o && !refAnyAt r.group o &&
+      if extraAtB t c o && !refRaisesAt r.group o (c.asks o) && !refAnyAt r.group o &&
           !looseAtReference t r.group o && !obsAbsorbs obs r.group o &&
           !asks.any (fun (c', o', _) => c' == c && o' == o) then some (c, o)
       else none

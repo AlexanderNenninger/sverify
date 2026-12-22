@@ -199,7 +199,7 @@ def optionScope (o : String) (c : Ctor) (args : List Value)
   | "nan_creation" => match c, args with
     -- Zeros by their canonical codes: `-0.0` is a zero too (D31).
     | .bin f, [.float a, .float b] => nanCase f a b || (f == .fmod && FloatCode.canon b == 0) ||
-        (f == .fdiv && FloatCode.canon a == 0 && FloatCode.canon b == 0)
+        ((f == .fdiv || f == .fdivIeee) && FloatCode.canon a == 0 && FloatCode.canon b == 0)
     | .agg f, vs => !Value.anyNaN vs && f.nanCase vs
     | _, _ => false
   -- A zero argument or a zero result (underflow, `x − x`, a sum rounding to
