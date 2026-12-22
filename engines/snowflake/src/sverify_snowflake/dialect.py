@@ -167,7 +167,9 @@ class SnowflakeDialect(Dialect):
         """An NTILE count above 2147483647 is not established for Snowflake
         (#4359, U47): refused, as before the limit moved to Spark's dialect."""
         if n > 2**31 - 1:
-            raise Unsupported("NTILE of more than 2147483647 buckets on Snowflake")
+            raise Unsupported(
+                "NTILE of more than 2147483647 buckets on Snowflake; use fewer buckets"
+            )
         return super().ntile(n, over)
 
     def type_name(self, kind: Kind) -> str:
