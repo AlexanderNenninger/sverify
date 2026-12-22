@@ -17,11 +17,12 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
@@ -1046,36 +1047,94 @@ class Approx(_observation.Tolerant):
         except Exception:  # noqa: BLE001 - not read: held as exact
             return False
 
-    def slack(self, k: float) -> float:
+    def slack(self, k: Any) -> Any:
         """How far a comparison with `k` moves: the largest of `abs`,
-        `rel · max(1, |k|)` and `ulps` units in the last place of `k`."""
-        out = 0.0
+        `rel · max(1, |k|)` and `ulps` units in the last place of `k`. In
+        doubles for a double `k`, else exact, from the tolerances as written."""
+        if isinstance(k, float):
+            num, out, size = float, 0.0, max(1.0, abs(k))
+        else:
+            num, out, size = _written, Fraction(0), max(Fraction(1), abs(Fraction(k)))
         if self.abs is not None:
-            out = max(out, self.abs)
+            out = max(out, num(self.abs))
         if self.rel is not None:
-            out = max(out, self.rel * max(1.0, abs(k)))
+            out = max(out, num(self.rel) * size)
         if self.ulps is not None:
-            out = max(out, self.ulps * math.ulp(k))
+            ulp = math.ulp(k)
+            out = max(out, self.ulps * (ulp if num is float else Fraction(ulp)))
         return out
 
 
-def _integers(x: Any, k: Any) -> bool:
-    """Whether `x`, a column's expression, is an integer and `k` an `int`."""
-    return x.dtype.is_integer() and isinstance(k, int) and not isinstance(k, bool)
+def _written(x: float) -> Fraction:
+    """A double as it is written: `0.29` is 29/100, not the double nearest to it."""
+    return Fraction(repr(float(x)))  # a NumPy double's own `repr` names its type
 
 
-def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.BooleanValue:
+def _exact(x: Any, k: Any) -> Fraction | None:
+    """The number `k` to move exactly in a comparison of `x`, a column's
+    expression, with it; None where `x` is a double, and the bound is one too.
+    An integer or a decimal compares exactly with a whole number, a `Decimal`
+    and a double written without an exponent, which is a DECIMAL to DuckDB
+    (#4352, M16). With an exponent (`1e+16`) doubles compare, and an exact
+    bound is at most stricter."""
+    if isinstance(k, bool) or not isinstance(k, int | float | Decimal) or not math.isfinite(k):
+        return None
+    if not (x.dtype.is_decimal() or x.dtype.is_integer()):
+        return None
+    return _written(k) if isinstance(k, float) else Fraction(k)
+
+
+def _inside(x: Any, q: Fraction, up: bool, strict: bool) -> tuple[Any, bool]:
+    """The bound `q` on `x` as a literal, and whether the comparison stays
+    strict: `q` itself, or, where Ibis takes no literal of it beside `x`, the
+    nearest one that is at least `q` (`up`) or at most `q`, never a weaker
+    bound."""
+    places = 0 if x.dtype.is_integer() else x.dtype.scale or 0
+    n = q * 10**places
+    if n.denominator != 1 and x.dtype.is_decimal() and _written(float(q)) == q:
+        # Finer than the scale Ibis gives (an average has its column's there).
+        # Written without an exponent it compares as a DECIMAL. With one, as
+        # 1e-06, doubles compare, which tells it from every value of the
+        # column's scale.
+        return float(q), strict
+    units = math.ceil(n) if up else math.floor(n)
+    if x.dtype.is_integer() and strict and units == n:
+        units, strict = units + (1 if up else -1), False
+    if units % 10**places == 0 and abs(units // 10**places) < 2**63:
+        value: Any = units // 10**places
+    else:
+        # With its type: Ibis writes a bare `Decimal` as a DECIMAL(18, 3).
+        digits = max(len(str(abs(units))), places, 1)
+        exact = Decimal(units).scaleb(-places, Context(prec=80))
+        value = ibis.literal(exact, type=dt.Decimal(digits, places))
+    return value, strict and units == n
+
+
+def _relax(expr: ir.BooleanValue, tolerance: Callable[[Any], Any]) -> ir.BooleanValue:
     """`expr` with each comparison against a number `k` moved outward by
-    `tolerance(k)`."""
+    `tolerance(k)`. Where the comparison is exact (`_exact`), so is the new
+    bound: `k ± d` in doubles rounds a `k` past 2⁵³, and moves even a zero
+    tolerance (#4475 X13, #5144)."""
     import ibis.expr.operations as ops
-
-    def slack(k: Any) -> float:
-        return tolerance(float(k))
 
     def number(node: Any) -> Any:
         if isinstance(node, ops.Literal) and node.dtype.is_numeric():
             return node.value
         return None
+
+    def moved(x: Any, k: Any, up: bool, strict: bool = False) -> tuple[Any, bool]:
+        """`k` moved down (a lower bound, `up`) or up, and whether the
+        comparison with it stays strict."""
+        if (q := _exact(x, k)) is not None:
+            d = Fraction(tolerance(q))
+            return _inside(x, q - d if up else q + d, up, strict)
+        # The comparison is of doubles, and so is the bound.
+        k = float(k) if isinstance(k, Decimal) else k
+        d = float(tolerance(float(k)))
+        return (k - d if up else k + d), strict
+
+    def between(x: Any, lo: Any, hi: Any) -> ir.BooleanValue:
+        return x.to_expr().between(moved(x, lo, up=True)[0], moved(x, hi, up=False)[0])
 
     def go(node: Any) -> ir.BooleanValue:
         if isinstance(node, ops.And):
@@ -1085,12 +1144,7 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
         if isinstance(node, ops.Between):
             lo, hi = number(node.lower_bound), number(node.upper_bound)
             if lo is not None and hi is not None:
-                if _integers(node.arg, lo) and _integers(node.arg, hi):
-                    return node.arg.to_expr().between(
-                        math.ceil(Fraction(lo) - Fraction(slack(lo))),
-                        math.floor(Fraction(hi) + Fraction(slack(hi))),
-                    )
-                return node.arg.to_expr().between(lo - slack(lo), hi + slack(hi))
+                return between(node.arg, lo, hi)
         up = (ops.Less, ops.LessEqual)
         down = (ops.Greater, ops.GreaterEqual)
         if isinstance(node, (*up, *down, ops.Equals)):
@@ -1098,25 +1152,16 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
             if k is None:
                 x, k, flipped = node.right, number(node.left), True
             if k is not None:
-                e = x.to_expr()
-                d = slack(k)
-                # `k <= x` bounds `x` from below, as `x >= k` does.
-                bound_above = isinstance(node, up) != flipped
-                strict = isinstance(node, (ops.Less, ops.Greater))
-                if _integers(x, k):
-                    # Exact integer bounds: `k ± d` in doubles rounds a `k`
-                    # past 2⁵³, and moves even a zero tolerance (#4475 X13).
-                    lo, hi = Fraction(k) - Fraction(d), Fraction(k) + Fraction(d)
-                    if isinstance(node, ops.Equals):
-                        return e.between(math.ceil(lo), math.floor(hi))
-                    if bound_above:
-                        return e <= (math.ceil(hi) - 1 if strict else math.floor(hi))
-                    return e >= (math.floor(lo) + 1 if strict else math.ceil(lo))
                 if isinstance(node, ops.Equals):
-                    return e.between(k - d, k + d)
-                if bound_above:
-                    return e < k + d if strict else e <= k + d
-                return e > k - d if strict else e >= k - d
+                    return between(x, k, k)
+                e = x.to_expr()
+                strict = isinstance(node, (ops.Less, ops.Greater))
+                # `k <= x` bounds `x` from below, as `x >= k` does.
+                if isinstance(node, up) != flipped:
+                    bound, strict = moved(x, k, up=False, strict=strict)
+                    return e < bound if strict else e <= bound
+                bound, strict = moved(x, k, up=True, strict=strict)
+                return e > bound if strict else e >= bound
         what = (
             "it compares two columns"
             if isinstance(node, ops.Comparison)
