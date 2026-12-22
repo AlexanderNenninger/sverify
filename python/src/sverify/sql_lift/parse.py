@@ -264,14 +264,32 @@ def _left_keys(tree: sge.Expr) -> None:
     `DECIMAL(10, 2)` beside a `DECIMAL(12, 4)`, #4351). A RIGHT or FULL join
     keeps the COALESCE."""
     for c in list(tree.find_all(sge.Coalesce)):
-        select = c.find_ancestor(sge.Select)
-        joins = (select.args.get("joins") or []) if select is not None else []
+        keys = [c.this, *c.expressions]
         if (
-            not c.meta.get(_WRITTEN)
-            and joins
-            and all((j.side or "").upper() not in ("RIGHT", "FULL") for j in joins)
+            c.meta.get(_WRITTEN)
+            or not all(isinstance(k, sge.Column) and k.name == c.this.name for k in keys)
+            or len({k.table for k in keys}) != len(keys)
+            or len(keys) < 2
         ):
+            continue
+        joins = _joins_of(c, c.this.table)
+        if joins and all((j.side or "").upper() not in ("RIGHT", "FULL") for j in joins):
             c.replace(c.this)
+
+
+def _joins_of(node: sge.Expr, table: str) -> list[Any]:
+    """The joins of the SELECT that binds `table` where `node` is: the nearest
+    around it with that source, which for a correlated subquery's key is an
+    outer one."""
+    select = node.find_ancestor(sge.Select)
+    while select is not None:
+        joins = select.args.get("joins") or []
+        first = select.args.get("from_")
+        sources = [*([first] if first is not None else []), *joins]
+        if table in {f.this.alias_or_name for f in sources}:
+            return joins
+        select = select.find_ancestor(sge.Select)
+    return []
 
 
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:

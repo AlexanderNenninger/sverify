@@ -11,8 +11,12 @@ import pyarrow as pa
 import pytest
 
 from sverify.engine import run_checker, writer_plan, written_plan
+from sverify.plan_json import Unsupported
+from sverify.sql_lift import reading
+from sverify.sql_lift.parse import parse
 from sverify_dev.lift import check, duckdb_result
 from sverify_duckdb import engine as duckdb_engine
+from sverify_duckdb.sql import DUCKDB_SQL
 from sverify_duckdb.sql import lift_duckdb as lift
 
 
@@ -79,3 +83,41 @@ def test_a_literal_past_the_columns_width_raises_as_duckdb_does(literal):
     assert code == 0, err or out
     with pytest.raises(Exception, match="(?i)overflow|out of range"):
         duckdb_engine.run(writer_plan(written_plan(plan), "duckdb", stated=True), tables)
+
+
+NESTED = {
+    "l": pa.table({"k": [1, 3, None], "i": [10, 30, 5]}),
+    "r": pa.table({"k": [2, 3, None], "j": [20, 33, 6]}),
+    "u": pa.table({"a": [7, 8]}),
+    "w": pa.table({"a": [7, 7, 8], "b": [2, 3, 1]}),
+}
+_MAX = "SELECT j, (SELECT max(w.b) FROM w {inner} u USING (a) WHERE w.b = k) AS m FROM l {outer} r"
+_EXISTS = (
+    "SELECT j FROM l {outer} r USING (k)"
+    " WHERE EXISTS (SELECT 1 FROM w {inner} u USING (a) WHERE w.b = k)"
+)
+
+
+@pytest.mark.parametrize("inner", ["JOIN", "FULL JOIN"])
+@pytest.mark.parametrize("outer", ["JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN"])
+@pytest.mark.parametrize("query", [_MAX + " USING (k)", _EXISTS])
+def test_a_subquery_reads_the_key_of_the_join_it_belongs_to(query, inner, outer):
+    """Whether a USING key is the left column is decided by the joins of the
+    SELECT the key comes from, not by the subquery's own: the key of an outer
+    RIGHT or FULL join keeps its COALESCE, which a scalar subquery is refused
+    over."""
+    schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in NESTED.items()}
+    whole = outer in ("RIGHT JOIN", "FULL JOIN")
+    refused = whole and query is not _EXISTS
+    query = query.format(inner=inner, outer=outer)
+    if refused:
+        with pytest.raises(Unsupported, match="COALESCE"):
+            lift(query, schemas)
+        return
+    with reading(DUCKDB_SQL):
+        resolved = parse(query, schemas).sql("duckdb")
+    assert ("COALESCE" in resolved.split("WHERE")[-1]) == whole
+    want, got = (sorted(map(str, duckdb_result(q, NESTED).to_pylist())) for q in (query, resolved))
+    assert got == want
+    result = check(query, NESTED)
+    assert result.ok, result
