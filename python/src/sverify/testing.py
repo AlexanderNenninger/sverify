@@ -65,6 +65,7 @@ from sverify.engine import (
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
+from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.incremental import StaticSource, arrow_rows
 from sverify.nodes import Node, _Derived
 from sverify.report import Condition, condition_query
@@ -355,7 +356,7 @@ def _violations(
     rows = con._arrow[name].to_pylist()
     t = con.table(name)
     flags = {
-        f"__sverify_{i}": ~resolve(c, t).fill_null(ibis.literal(False))
+        f"__sverify_{i}": ~exact_decimals(resolve(c, t)).fill_null(ibis.literal(False))
         for i, c in enumerate(conds)
         if not isinstance(c, TableCondition | str)
     }
