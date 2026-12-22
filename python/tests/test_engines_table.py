@@ -516,3 +516,21 @@ def test_an_operation_the_running_engine_lacks_is_the_default_engine_s(
         assert breaking_rows(rows, {"positive": "a > 0"}, polars) == {"positive": 1}
         monkeypatch.delenv(_engines.ENGINE_VARIABLE)
         assert breaking_rows(rows, {"positive": "a > 0"}, polars) is None
+
+
+def test_a_connection_whose_engine_has_no_ibis_backend_takes_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An engine whose store gives no Ibis tables (`Runtime.ibis`): its
+    connection takes the default engine's, also inside a refresh on that
+    engine, and has none where no engine is the default (ruling 514, R1)."""
+    pytest.importorskip("sverify_duckdb")
+    polars = pytest.importorskip("sverify_polars")
+    from sverify import _store
+
+    monkeypatch.setattr(polars.PolarsRuntime, "ibis", lambda self: None)
+    with _store.running_on("polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
+        assert sv.connect("polars")._in_ibis() is not None
+        monkeypatch.delenv(_engines.ENGINE_VARIABLE)
+        assert sv.connect("polars")._in_ibis() is None
