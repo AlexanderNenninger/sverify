@@ -209,7 +209,7 @@ def test_a_refresh_pinned_back_is_refused_where_the_table_holds_its_version(lake
     the pipeline's version, the pin is where the table is."""
     cat, node = lake
     pipe = node._view().pipeline
-    with pytest.raises(ValueError, match="before version 4, which the pipeline holds"):
+    with pytest.raises(ValueError, match="is before version 4, which the reader holds"):
         pipe.refresh(until={"orders": 2})
     rollback(cat, 2)
     pipe.refresh(until={"orders": 2})

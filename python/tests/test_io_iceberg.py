@@ -943,13 +943,21 @@ def test_a_sink_rolled_back_reads_its_own_writes_contract(catalog):
 def test_a_replacement_records_its_write_on_the_append_only(catalog):
     """#4320: a replacement deletes the rows, then appends the new ones; only
     the append records the write, so the empty table between, rolled back
-    to, is no write of sverify's."""
+    to, is no write of sverify's: the next refresh writes the rows again. It
+    names the plan, as every snapshot under a contract does."""
     _source([1], 1).pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
-    _source([2], 1).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    node = _source([2], 2).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out"))
+    node.refresh()
     t = catalog.load_table("db.out")
-    deletes = [s for s in t.snapshots() if s.summary.operation == Operation.DELETE]
-    assert deletes and all(s.summary.get("sverify.plan") is None for s in deletes)
-    assert t.current_snapshot().summary.get("sverify.plan") is not None
+    (empty,) = [s for s in t.snapshots() if s.summary.operation == Operation.DELETE]
+    assert empty.summary.get("sverify.plan") is not None
+    marks = ("sverify.epoch", "sverify.app", "sverify.contract-sha256")
+    assert [empty.summary.get(m) for m in marks] == [None] * 3
+    assert all(t.current_snapshot().summary.get(m) is not None for m in marks)
+    t.manage_snapshots().rollback_to_snapshot(empty.snapshot_id).commit()
+    assert catalog.load_table("db.out").scan().to_arrow().num_rows == 0
+    assert node.refresh().writes[0].mode == "overwrite"
+    assert catalog.load_table("db.out").scan().to_arrow().column("x").to_pylist() == [2]
 
 
 def test_a_write_whose_metadata_is_gone_claims_nothing(catalog):

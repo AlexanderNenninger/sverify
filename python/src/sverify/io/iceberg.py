@@ -417,6 +417,14 @@ def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
     return record
 
 
+def _emptied(c: Contract) -> dict[str, str]:
+    """The summary of the snapshot that empties the table before a
+    replacement's rows: its plan, which every snapshot under `c` names
+    (`contract_facts`), and no epoch, app or digest, so that the empty table,
+    rolled back to, is no write."""
+    return {PLAN: c.plan}
+
+
 def _rewrites(summary: Summary) -> bool:
     """Whether the snapshot only rewrites files (`replace`, a compaction)."""
     return summary.operation == Operation.REPLACE
@@ -826,8 +834,15 @@ class IcebergSource(_TableSource):
             )
         if end == since:
             return SourceBatch.unchanged(since, snapshot_facts)
-        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         old = _at(t, since)
+        if end < since and old is not None:
+            # The table still holds `since`: a change back to an older version
+            # would add no file and keep the newer rows (#4320).
+            raise ValueError(
+                f"{self.identifier}: version {end} is before version {since}, which the reader "
+                "holds and the table still has: a refresh only moves forward"
+            )
+        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         if since != 0 and old is None:
             return self._full(
                 since,
@@ -1912,8 +1927,7 @@ class IcebergSink(_TableSink[Table]):
                         _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
                     )
                 if t.current_snapshot() is not None and not created:
-                    # No record on the delete: rolled back to, it is no write.
-                    tx.delete(AlwaysTrue())
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, added, [], props)
             except BaseException:
                 import shutil
@@ -1954,7 +1968,7 @@ class IcebergSink(_TableSink[Table]):
                 # rows by partition with Arrow kernels that need
                 # `pyiceberg-core` for `day()` and the other transforms.
                 if t.current_snapshot() is not None:
-                    tx.delete(AlwaysTrue())
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, rows, [], props)
             else:
                 _commit_rows(tx, t, rows, deletes, props)
