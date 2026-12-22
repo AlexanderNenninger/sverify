@@ -78,12 +78,12 @@ def sverify(*args: str) -> tuple[int, dict[str, Any]]:
     except SystemExit as e:  # argparse
         code = e.code if isinstance(e.code, int) else 2
     text = out.getvalue()
-    # The JSON document is the last thing printed, from a `{` at the start of
-    # a line (its nested objects are indented); a pipeline may print before it,
-    # JSON too.
-    for start in reversed([m.start() for m in re.finditer(r"^\{\n", text, re.M)]):
+    # The document is the last line that is a JSON object: one line per target,
+    # and a pipeline may print before it, JSON too.
+    for line in reversed(text.splitlines()):
         with contextlib.suppress(json.JSONDecodeError):
-            return code, json.loads(text[start:])
+            if isinstance(doc := json.loads(line), dict):
+                return code, doc
     code = code or ExitCode.ERROR  # no document: not a success
     return code, {
         "exit": code,

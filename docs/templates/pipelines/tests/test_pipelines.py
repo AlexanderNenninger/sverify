@@ -308,7 +308,7 @@ def test_the_document_is_the_last_json_printed(monkeypatch):
 
     def main(argv):
         print(json.dumps({"noise": 1}, indent=2))
-        print(json.dumps({"exit": 0, "nodes": []}, indent=2))
+        print(json.dumps({"exit": 0, "nodes": []}))
         return 0
 
     monkeypatch.setattr(cli, "main", main)
