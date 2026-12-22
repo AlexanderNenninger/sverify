@@ -133,8 +133,7 @@ def Profile.snowflake.obs : ObsTable := [
   -- theorem states the aggregate guard on Snowflake yet.
   (some "agg.var", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-044"]).tracking 3854),
   (some "agg.stat", "float_overflow", (ObsRow.native ["sf-ev-030", "sf-ev-008"]).tracking 3854),
-  (none, "zero_sign", ({ ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"] with
-    shim := some "Dialect.canon", shimText := "a zero written with its sign folded to +0" }).tracking 3854),
+  (none, "zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-048", "sf-ev-047"]).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
   (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).proved "Rel.snowflake_sound"),
@@ -222,7 +221,7 @@ def Profile.snowflake.rows : EngineProfile :=
     executes := "batch", exactRuns := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
-      ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
+      ("null_order", .argument), ("sort on the keys", .sort)],
     sameLibm := false,
     elemUlps := [("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0), ("log2", 1.32 + 2.0),
       ("sin", 0.504 + 1.0), ("cos", 0.504 + 1.0), ("tan", 0.504 + 3.0), ("asin", 0.504 + 1.0),

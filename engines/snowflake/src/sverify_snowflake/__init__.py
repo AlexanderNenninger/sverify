@@ -65,6 +65,12 @@ SETTINGS: tuple[Setting, ...] = (
         affects="how the written timestamp literals are read",
     ),
     Setting(
+        "TIME_INPUT_FORMAT",
+        ("auto",),
+        "refuse",
+        affects="how the written time literals are read",
+    ),
+    Setting(
         "QUOTED_IDENTIFIERS_IGNORE_CASE",
         (False,),
         "refuse",

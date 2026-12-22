@@ -456,24 +456,21 @@ def _release(v: str) -> tuple[int, int, int] | None:
     return None if m is None else (int(m[1]), int(m[2]), int(m[3] or 0))
 
 
-def _version_range(versions: Sequence[str]) -> tuple[str, str] | None:
-    """The range of engine versions a profile probed at `versions` covers
-    (D70): the minor releases that hold a probed version, from the lowest
+def _version_ranges(versions: Sequence[str]) -> list[tuple[str, str]]:
+    """The ranges of engine versions a profile probed at `versions` covers
+    (D70), one per minor release that holds a probed version: from its lowest
     probed patch up, as the bounds `(">=", "<")` of the engine package's
-    dependency, `("2.0.0", "2.1")` for `("2.0.0",)`. None without versions.
-    The bounds are exact for probes in one minor, as D70 fixes each engine
-    at 1.0 (`test_the_package_bound_is_the_profiles_range` holds it): with
-    probes at 2.0.0 and 2.2.0 they would span 2.1, which `_in_range` refuses."""
-    found = sorted(r for v in versions if (r := _release(v)) is not None)
-    if not found:
-        return None
-    major, minor = found[-1][:2]
-    return ".".join(map(str, found[0])), f"{major}.{minor + 1}"
+    dependency, `[("2.0.0", "2.1")]` for `("2.0.0",)`. A minor between two
+    probed ones is in none (`_in_range`)."""
+    floors: dict[tuple[int, int], tuple[int, int, int]] = {}
+    for r in sorted(r for v in versions if (r := _release(v)) is not None):
+        floors.setdefault(r[:2], r)
+    return [(".".join(map(str, r)), f"{r[0]}.{r[1] + 1}") for r in floors.values()]
 
 
 def _in_range(version: str, versions: Sequence[str]) -> bool:
     """Whether `version` is in the range of a profile probed at `versions`
-    (`_version_range`): a minor release that holds a probed version, at or
+    (`_version_ranges`): a minor release that holds a probed version, at or
     above that minor's lowest probed patch."""
     r = _release(version)
     if r is None:
@@ -489,7 +486,7 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     Returns:
         None on a version the facts were probed at, or for an engine without
         a profile. On an unprobed version in the profile's range
-        (`_version_range`), what the run assumes, also issued as an
+        (`_version_ranges`), what the run assumes, also issued as an
         `EngineVersionWarning`; `warnings.simplefilter("error",
         EngineVersionWarning)` makes it a refusal.
 
@@ -503,12 +500,12 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if version is None or version in prof.versions:
         return None
     probed = ", ".join(prof.versions)
-    floor, ceiling = _version_range(prof.versions) or (prof.versions[0], "")
+    ranges = _version_ranges(prof.versions) or [(prof.versions[0], "")]
     if not _in_range(version, prof.versions):
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
             f"whose facts were probed at {probed}: install a version of {engine} in "
-            f">={floor},<{ceiling}, "
+            f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
             f"needs its facts probed again (engines/{engine}/facts/)"
         )
