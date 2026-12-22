@@ -682,12 +682,17 @@ def Measure.decides : Measure → List Expr
     filter.toList ++ sort.map (fun k => .field k.col) ++ if distinct then [arg] else []
 
 /-- The expressions a window function decides by: the window's sort keys, and what its
-aggregate's measure decides by. A frame bounds the rows by those keys. -/
+aggregate's measure decides by. A frame bounds the rows by those keys. The filter
+`IGNORE NULLS` stands for (`parseWindow`) tests its argument for NULL only, which has one
+outcome on every double near the reference's, as in `jumps`. -/
 def WinFn.decides : WinFn → List Expr
   | .rowNumber | .lag _ _ _ | .lead _ _ _ | .ntile _ => []
   | .rank sort | .denseRank sort | .percentRank sort | .cumeDist sort
   | .firstValue _ sort _ | .lastValue _ sort _ | .nthValue _ _ sort _ => sort.map fun k => .field k.col
-  | .agg m sort _ => Measure.decides m ++ sort.map fun k => .field k.col
+  | .agg m sort _ =>
+    let skipsNulls := m.filter == some (.un .not (.un .isNull m.arg))
+    Measure.decides (if skipsNulls then { m with filter := none } else m) ++
+      sort.map fun k => .field k.col
 
 /-- The expressions a window decides by: its partition and sort keys, and its functions'. -/
 def windowDecides (part : List Nat) (sort : List SortKey) (fns : List WinFn) : List Expr :=

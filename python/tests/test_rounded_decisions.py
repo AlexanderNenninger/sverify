@@ -73,6 +73,16 @@ def test_a_distinct_measure_of_a_double_sum_is_refused(measure, engine):
     assert route.refused and "sort on a double" in route.why
 
 
+def test_a_window_that_skips_nulls_reads_no_rounded_value():
+    """`IGNORE NULLS` tests a sum for NULL, which every order of additions answers alike."""
+    sql = (
+        "SELECT g, FIRST_VALUE(s IGNORE NULLS) OVER (ORDER BY g) AS v "
+        "FROM (SELECT g, SUM(x) AS s FROM t GROUP BY g)"
+    )
+    report = sv.verify(sql, tables={"t": T}, requires=REQUIRES)
+    assert report.run(connection(), "duckdb").num_rows == 3
+
+
 DECISIONS = {
     "rank": lambda s: s.select("g", k=ibis.row_number().over(order_by=[s.s, s.g])),
     "lag": lambda s: s.select("g", k=s.g.lag().over(order_by=[s.s, s.g])),
