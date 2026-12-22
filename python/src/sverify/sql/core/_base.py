@@ -2569,27 +2569,6 @@ def _const_literal(j: dict) -> Const:
     )
 
 
-def _arrow_cast(c: Const, ty: str) -> Const | None:
-    if ty.startswith("Timestamp("):
-        target = "precisionTimestamp"
-    elif ty in ("Float64", "Float32"):
-        target = "fp64"
-    elif ty == "Date32":
-        target = "date"
-    elif ty.startswith("Int"):
-        target = "i64"
-    elif ty == "Utf8":
-        target = "string"
-    else:
-        return None
-    if _keeps_decimal_text({target: {}}, c):
-        return None
-    try:
-        return _cast_const({target: {}}, c)
-    except Unsupported:
-        return None
-
-
 def _trunc(f: float) -> float:
     if math.isnan(f) or math.isinf(f):
         return f
@@ -2599,8 +2578,6 @@ def _trunc(f: float) -> float:
 def _fold_call(name: str, cs: list[Const]) -> Const | None:
     """`foldFn?`: a function the parser evaluates on constants."""
     match name, cs:
-        case "arrow_cast", [c, Const(tag="str", value=ty)]:
-            return _arrow_cast(c, ty)
         case "negate", [Const(tag="dec") as c]:
             return replace(c, value=-c.value)
         case "negate", [Const(tag="int") as c]:

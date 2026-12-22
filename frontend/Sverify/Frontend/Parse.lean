@@ -280,8 +280,8 @@ def litKind : Value → Kind
   | .str _ => .str
   | .bool _ => .bool
   | .null => .other
-  | .list [] => .list .other
-  | .list (v :: _) => .list (litKind v)
+  -- Its first element of a known kind: a NULL says nothing (#4441 W39).
+  | .list vs => .list (((vs.attach.map fun ⟨v, _⟩ => litKind v).find? (· != .other)).getD .other)
   | .struct vs => .struct (vs.attach.map fun ⟨v, _⟩ => litKind v)
 
 /-- A black box's type as a kind (#325). -/
@@ -700,6 +700,13 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
 literals, whose kinds say nothing (a timestamp literal is an integer). -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 
+/-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
+checked as a column is (#4441 W39), but a constant list without a value that is not NULL
+names no element kind, so any list type takes it. -/
+def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
+  bbAccepts t k || (!e.readsField && k == .list .other &&
+    match t with | .doubles | .ints | .strs => true | _ => false)
+
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
   match field? j "literal", field? j "cast" with
@@ -976,18 +983,6 @@ def parseConstLiteral (j : Json) : J Const := do
       throw s!"{k} literal {i} does not fit {k}"
     return .int i
 
-/-- `arrow_cast(value, '<Arrow type>')`, as Ibis writes casts for DataFusion. -/
-def arrowCast (c : Const) (ty : String) : Option Const :=
-  let dummy (k : String) : Json := Json.mkObj [(k, Json.mkObj [])]
-  let target :=
-    if ty.startsWith "Timestamp(" then some (dummy "precisionTimestamp")
-    else if ty == "Float64" || ty == "Float32" then some (dummy "fp64")
-    else if ty == "Date32" then some (dummy "date")
-    else if ty.startsWith "Int" then some (dummy "i64")
-    else if ty == "Utf8" then some (dummy "string")
-    else none
-  target >>= fun t => if keepsDecimalText t c then none else (castConst t c).toOption
-
 /-- `negate` of a double, as the parse writes it (`mkFloatCall`): IEEE's negation, and
 SQL's one NaN stays NaN, read as one NaN (D31). -/
 def negateExpr (a : Expr) : Expr :=
@@ -1007,7 +1002,6 @@ def fneg (c : Int) : Int := if FloatCode.canon c == FloatCode.nan then c else Fl
 /-- Fold a core function (casts and numbers) applied to constants: the fold
 of the function of this name, if the parser folds it. -/
 def foldCoreFn? : String → Option (List Const → Option Const)
-  | "arrow_cast" => some (fun | [c, .str ty] => arrowCast c ty | _ => none)
   -- Negating a double is `negateExpr`'s value (`fneg`).
   | "negate" => some (fun
     | [.int i] => some (.int (-i))
@@ -2024,7 +2018,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       if parsed.length != bb.args.length then
         throw s!"{bb.name} takes {bb.args.length} argument(s)"
       for (e, t) in parsed.zip bb.args do
-        if e.readsField && !bbAccepts t (e.kind cols) then
+        if !bbTakes t (e.kind cols) e then
           throw s!"{bb.name} of a value of kind {repr (e.kind cols)} is not supported"
       match parsed with
       | [a] => return .un (.bbox bb.name) a
@@ -2426,7 +2420,12 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
       fun (j, e) => argKind cols j e
     if let some s := ks.find? Kind.isStrictTime then
       if ks.any (· != s) then throw (strictRefusal s s!"IN of {s.timeName} against another kind")
-    match opts.map (.bin .eq v) with
+    -- Decimals compare at one scale, as `equal` compares them (#4441 W15).
+    let eq (o : Expr) : J Expr := do
+      if [v, o].any (·.kind cols matches .dec _ _) then
+        if let some e ← decimalCall cols "equal" .null [] [v, o] then return e
+      return .bin .eq v o
+    match ← opts.mapM eq with
     | [] => return .lit (.bool false)
     | e :: es => return es.foldl (.bin .or) e
   | (k, _) => throw s!"unsupported expression: {k}"
@@ -2666,7 +2665,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
       | some bb =>
         -- Integers become doubles, as DuckDB converts them (#326).
         if bb.arg == .double && k == .int then pure (.bbox bb.name, .un .itof arg)
-        else if arg.readsField && !bbAccepts bb.arg k then
+        else if !bbTakes bb.arg k arg then
           throw s!"{n} of a value of kind {repr k} is not supported"
         else pure (.bbox bb.name, arg)
       | none => throw s!"unsupported aggregate function: {n}"
@@ -2947,9 +2946,14 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
     fs.foldl (init := hs) fun hs f => match f with
       | .agg m _ _ => if issueFree m.arg || hs.contains m.arg then hs else hs ++ [m.arg]
       | _ => hs
+  -- Its `IGNORE NULLS` filter names the argument, so it follows it (#4441 W29).
+  let notNull (e : Expr) : Expr := .un .not (.un .isNull e)
   let hoist (f : WinFn) : WinFn := match f with
     | .agg m sort fr => match hoisted.idxOf? m.arg with
-      | some j => .agg { m with arg := .field (n + j) } sort fr
+      | some j =>
+        let arg : Expr := .field (n + j)
+        let filter := m.filter.map fun c => if c == notNull m.arg then notNull arg else c
+        .agg { m with arg, filter } sort fr
       | none => f
     | f => f
   let uses := uses.map fun (part, sort, fs, d) => (part, sort, fs.map hoist, d)
