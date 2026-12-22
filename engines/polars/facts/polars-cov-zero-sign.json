@@ -1,0 +1,57 @@
+{
+  "id": "polars-cov-zero-sign",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A covariance whose products underflow is `-0.0` in memory and `0.0` streaming",
+  "verdict": "`pl.cov` of pairs whose co-moment is a negative underflow gives `-0.0` in memory and `0.0` on the streaming engine; `pl.corr` gives NaN there",
+  "area": "aggregates",
+  "options": [
+    "stat_algo"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_algo",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "cov",
+    "corr",
+    "var"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": [
+    "Over x = [1e-200, -1e-200] and y = [-1e-200, 1e-200] each product of deviations is about -1e-400, below the smallest double, and rounds to `-0.0`. `pl.cov` returns that zero with its sign in memory; the streaming engine returned `0.0`. With pairs of one sign both give `0.0`.",
+    "`pl.corr` of the same pairs is NaN on both. `var` of the values, and of two equal values, is `0.0`."
+  ],
+  "reference": "The co-moment is exact and rounded once (D30), so the reference's covariance here is a zero. `Stat.covProps` reads the result by its canonical code, so it allows either zero (ruling 510); it read the raw code before, which allowed `0.0` only.",
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4441 lane, ruling 510 (polars 2.2.0, Python 3.12.11, macOS arm64)",
+      "evidence": [
+        {
+          "note": "x = [1e-200, -1e-200], y = [-1e-200, 1e-200]: in-memory: cov ddof=0 -0.0, cov ddof=1 -0.0, corr nan, var ddof=0 0.0; streaming: cov ddof=0 0.0, cov ddof=1 0.0, corr nan, var ddof=0 0.0"
+        },
+        {
+          "note": "x = y = [1e-200, -1e-200]: in-memory: cov ddof=0 0.0, cov ddof=1 0.0, corr nan, var ddof=0 0.0; streaming: cov ddof=0 0.0, cov ddof=1 0.0, corr nan, var ddof=0 0.0"
+        },
+        {
+          "note": "x = y = [1.5, 1.5]: in-memory: cov ddof=0 0.0, cov ddof=1 0.0, corr nan, var ddof=0 0.0; streaming: cov ddof=0 0.0, cov ddof=1 0.0, corr nan, var ddof=0 0.0"
+        }
+      ],
+      "notes": "Ungrouped, one run each."
+    }
+  ]
+}

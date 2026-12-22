@@ -298,7 +298,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- by `core_stddev` of the variance), for IEEE rounding (`Mono`, `Grid`).
   -- D30: the reference's statistics are the exact moments rounded once, so
   -- DuckDB's are within the plan's bound of them (`Epsilon.statEps`).
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"] with
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"] with
     rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
   -- `VAR_POP` and `STDDEV_POP` of one value are 0 on DuckDB, NaN included
   -- (DD-3), where the reference gives NaN; sverify's SQL returns NaN for a

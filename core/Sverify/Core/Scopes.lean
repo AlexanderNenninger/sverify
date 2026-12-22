@@ -85,10 +85,11 @@ def divisorZero : List Value → Bool
   | _ => false
 
 /-- A quotient of operands of opposite signs with a remainder: where
-`FLOOR` and `TRUNCATE` division differ. -/
+`FLOOR` and `TRUNCATE` division differ. Doubles are read by their canonical codes: a
+zero of either sign has no sign here (#4441, ruling 510). -/
 def floorDiffers : List Value → Bool
   | [.int a, .int b] => decide (a * b < 0) && a.tmod b != 0
-  | [.float a, .float b] => decide (a * b < 0)
+  | [.float a, .float b] => decide (FloatCode.canon a * FloatCode.canon b < 0)
   -- Decimals, which the parser brings to one scale (D62): their unscaled integers.
   | [x, y] => match x.unscaled?, y.unscaled? with
     | some a, some b => decide (a * b < 0) && a.tmod b != 0
@@ -282,6 +283,13 @@ def optionApplies (o : String) (c : Ctor) : Bool :=
 #guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
   !optionScope o (.un .isNull) [.float FloatCode.nan] && optionScope o (.bin .eq) [.float FloatCode.nan, .float (FloatCode.ofInt 1)]
 
+-- `division_type` reads a double's class: neither zero has a sign to differ by, over a divisor
+-- of either sign, while `-4.0 % 2.0` is in its scope.
+#guard letI := Boxes.Ambient.none
+  let d (f : Float) : Value := .float (FloatCode.ofFloat f)
+  [0.0, -0.0].all (fun z => [5.0, -5.0].all fun y =>
+    !optionScope "division_type" (.bin .fmod) [d z, d y]) &&
+    optionScope "division_type" (.bin .fmod) [d (-4.0), d 2.0]
 -- The scopes read a double's class: the negative NaN is a NaN (#4441 W24), and `-0.0` is a
 -- finite value beside two whose sum overflows, as `0.0` is (W10).
 #guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
