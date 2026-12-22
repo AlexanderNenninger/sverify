@@ -52,9 +52,16 @@ from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
-from sverify._unsupported import CheckFired
-from sverify._weighted import _call
-from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
+from sverify._unsupported import CheckFired, SverifyError
+from sverify._weighted import _call, arrow_of, total
+from sverify.conditions import (
+    ROWS_SHOWN,
+    ArrivesWithin,
+    AuditError,
+    Discharged,
+    TableCondition,
+    label,
+)
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
@@ -866,6 +873,23 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
+class SinkKept(SverifyError, ValueError):
+    """A refresh would replace a sink that may hold the only copy of its rows,
+    and writes nothing (#5136, #5137). Its message holds no row of the data,
+    so that `sverify refresh` shows it; `rows` has some of them."""
+
+    def __init__(self, message: str, rows: pa.Table | None = None):
+        super().__init__(message)
+        self.rows = rows
+
+
+def _dropped(view: IncrementalView, sink: Sink) -> bool:
+    """Whether an earlier release may have dropped final buckets of `view`
+    into `sink`, whose record doesn't say: by what the user declared, since
+    0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None
+
+
 def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
@@ -876,8 +900,8 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     record = stored.retention
     if record is not None and record.get("final_through") is None:
         return  # no bucket was final
-    if record is None and (view.retention is None or not sink.keeps_retired):
-        return  # the record predates the field, and the view keeps every bucket
+    if record is None and not _dropped(view, sink):
+        return  # the record predates the field, and the view kept every bucket
     if record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:
@@ -885,7 +909,7 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
         if (certain := _certainly_final(view, stored)) is not None:
             holds += f" (at least those starting at or before {certain})"
     why = why.removeprefix("computed: ")
-    raise ValueError(
+    raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
         f"it ({why}). Computed from the source as it is now, the view would replace them, "
         "and the source may no longer have their rows. Bring back the version of the "
@@ -904,10 +928,11 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     record = stored.retention
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view.expired_rows = None if record is None else record.get("expired")
+        view.past_retention = record
         _floor_watermark(view, record)
         return
     if record is None:
-        if view.retention is None or not sink.keeps_retired:
+        if not _dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "
@@ -924,12 +949,64 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         )
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     upgrade = why.startswith(("sverify changed", "the engine changed"))
-    raise ValueError(
+    raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
         f"again ({why}), and replace those buckets with what the sources still hold. Write "
         "the node to a new sink and keep this one as the record"
         + (", or stay on the earlier version" if upgrade else "")
         + "."
+    )
+
+
+def _check_forgotten(view: IncrementalView, stored: Stored) -> None:
+    """`view` was computed again over `stored`, and a source may have
+    forgotten what some stored rows came from (#5137, ruling 518, amendment
+    D): a resume would have kept them, and the recompute reads only what is
+    left. Where another release wrote the record, sverify may be the cause, so
+    a stored row that isn't in the result refuses the refresh; a row that a
+    fix corrects looks the same, and stops here too. Under one release the
+    user asked for it: the report says what the sink is rebuilt from."""
+    if view.resumed is None or not view.resumed.startswith("computed: "):
+        return
+    if view.context is not None:  # computed again on every run
+        return
+    forgetful = sorted(
+        t
+        for t, src in view.pipeline.sources.items()
+        # The upgrade is a restart, and each restart reads a source without
+        # `restore` whole: its sink holds nothing the last one hadn't dropped.
+        if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
+    )
+    if not forgetful:
+        return
+    from sverify import profiles
+
+    names = ", ".join(forgetful)
+    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
+        view.resumed += (
+            f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
+            f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
+        )
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
+    open_value = (
+        ""
+        if view.deterministic
+        else "; or the plan leaves a value open, such as a sum of doubles or a tie, and the "
+        "result has another of its values"
+    )
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
+        f"view computed again doesn't have (`rows` of this error has some). This version of "
+        f"sverify computes it again ({why}), and nothing was written. Either {names} no longer "
+        "returns the rows they came from, and the sink has the only copy; or a fix since "
+        f"sverify {stored.sverify or '0.10 or earlier'} corrects them, which the upgrading page "
+        f"lists{open_value}. Write the node to a new sink and keep this one as the record, or "
+        "stay on the earlier version.",
+        missing.slice(0, ROWS_SHOWN),
     )
 
 
@@ -1023,6 +1100,7 @@ class _Stage:
             else:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
+                    _check_forgotten(stage.view, stored)
                     sink._attach(stage.view, stored)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1030,8 +1108,9 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
-        if failed is not None:
+        if failed is not None and found is not None:
             stage.view.resumed = failed
+            _check_forgotten(stage.view, found)
         if sink is not None:
             sink._attach(stage.view)
         return stage

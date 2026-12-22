@@ -1015,6 +1015,8 @@ class _Kept:
     """A stored node's table as this process wrote it: the source of the
     nodes reading it when the sink has none. Each write is a version."""
 
+    _forgets = False
+
     def __init__(self, name: str):
         self.name = name
         self.version = 0

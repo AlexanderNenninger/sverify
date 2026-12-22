@@ -23,6 +23,7 @@ import pytest
 import sverify as sv
 from sverify.io import Contract
 from sverify.io._common import CONTRACT_FORMAT
+from sverify.nodes import SinkKept
 from sverify.substrait_export import TYPE_URL, read
 
 jsonschema = pytest.importorskip("jsonschema")
@@ -553,6 +554,242 @@ def test_report_of_format_1_refused() -> None:
         sv.Report.from_json({"format": 1})
     with pytest.raises(ValueError, match="format 0, which no release wrote"):
         sv.Report.from_json({"format": 0})
+
+
+# -- a restart on the sinks an earlier release wrote (ruling 518) -------------------
+
+RESTARTS = sorted(v for v in VERSIONS if (FORMATS / v / "restart").exists())
+
+
+def _restart(version: str, name: str, tmp_path: Path) -> tuple:
+    """The fixture `name` of `restart/`: its folder, a function that makes its
+    node, and one that reads the sink's rows and record."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder = tmp_path / name
+    shutil.copytree(FORMATS / version / "restart" / name, folder)
+
+    def job(transform=None):
+        source = DeltaSource(str(folder / "samples"))
+        return (transform or formats.RESTART[name])(source).write(DeltaSink(str(folder / "stored")))
+
+    def stored():
+        table = DeltaSource(str(folder / "stored"))
+        rows = sorted(map(str, table.snapshot().table.to_pylist()))
+        return rows, table.contract()
+
+    return folder, job, stored
+
+
+def _entry(node):
+    (entry,) = node.refresh().nodes
+    return entry
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    "name",
+    [
+        "hourly",
+        "hourly_abs",
+        # Dropped under 0.11 and kept since #4305, #4304, #4465 and #4475: the
+        # sink was replaced with the buckets the source still has (#5136).
+        "hourly_capped",
+        "hourly_checked",
+        "hourly_of_all",
+        "floored",
+    ],
+)
+def test_a_sink_that_may_hold_the_only_final_buckets_is_not_replaced(version, name, tmp_path):
+    """The source deleted the first two hours, so the sink holds their only
+    copy, and the record of a release without `retention` doesn't say so."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable
+
+    folder, job, stored = _restart(version, name, tmp_path)
+    before = stored()
+    assert before[1].retention is None
+    held = formats.RESTART[name](_source(folder))
+    held.refresh()
+    assert len(before[0]) > held.to_arrow().num_rows  # the source lost rows the sink has
+    for _ in range(2):  # and not at the next try either
+        with pytest.raises(ValueError, match="predates the field naming its final buckets") as e:
+            job().refresh()
+        assert "sverify changed what this plan computes" in str(e.value)
+        assert "stay on the earlier version" in str(e.value)
+    assert stored() == before
+    assert DeltaTable(str(folder / "stored")).version() == 3
+
+
+def _source(folder: Path):
+    from sverify.io import DeltaSource
+
+    return DeltaSource(str(folder / "samples"))
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_path) -> None:
+    """A Delta source's snapshots and deletes say what left it, so a
+    difference is a correction: also where the sums are of other values."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, "totals", tmp_path)
+    before = stored()[0]
+    started = _entry(job()).started
+    assert started.startswith("computed: sverify changed what this plan computes"), started
+    assert stored()[0] == before
+    assert _entry(job()).started.startswith("resumed from")
+
+    _, job, stored = _restart(version, "totals", tmp_path / "other")
+    doubled = formats.sv.transform(
+        requires={"samples": [formats._.cpu >= 0, formats._.cpu < 1000]}
+    )(
+        lambda samples: samples.group_by("host").aggregate(
+            n=samples.count(), cpu=(samples.cpu * 2).sum()
+        )
+    )
+    started = _entry(job(doubled)).started
+    assert "the plan changed: the query, or how sverify reads it since" in started, started
+    assert stored()[0] != before
+
+
+def _queried(version: str, name: str, tmp_path: Path):
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    out = tmp_path / "stored"
+    shutil.copytree(FORMATS / version / "restart" / name / "stored", out)
+
+    def job(held, transform=None):
+        node = (transform or formats.QUERIED[name])(formats.query(held))
+        return node.write(DeltaSink(str(out)))
+
+    def rows():
+        table = DeltaSource(str(out)).snapshot().table
+        return sorted(tuple(r.values()) for r in table.to_pylist())
+
+    return job, rows
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> None:
+    """#5137: the sink holds ids 1 to 4 and the query returns 3 and 4. The
+    recompute an upgrade asks for replaced the sink with those two."""
+    job, rows = _queried(version, "ids", tmp_path)
+    assert rows() == [(1,), (2,), (3,), (4,)]
+    for held in ([3, 4], [3, 4, 5]):  # new rows are none of the missing ones
+        with pytest.raises(ValueError, match=r"holds 2 row\(s\) that the view computed") as e:
+            job(held).refresh()
+        assert "events no longer returns the rows" in str(e.value)
+        assert "new sink" in str(e.value) and "leaves a value open" not in str(e.value)
+        assert isinstance(e.value, SinkKept) and e.value.rows is not None
+        assert sorted(e.value.rows["id"].to_pylist()) == [1, 2]
+        assert rows() == [(1,), (2,), (3,), (4,)]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_count_over_rows_a_query_forgot_stays_in_the_sink(version, tmp_path) -> None:
+    job, rows = _queried(version, "parity", tmp_path)
+    before = rows()
+    with pytest.raises(ValueError, match=r"holds 1 row\(s\)") as e:
+        job([3, 4]).refresh()
+    assert isinstance(e.value, SinkKept) and e.value.rows is not None
+    assert e.value.rows.to_pylist() == [{"odd": 1, "n": 2}]
+    assert rows() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_query_that_forgot_nothing_is_computed_again(version, tmp_path) -> None:
+    """The cursor of 0.11, a value without its column's name, is read as
+    `cursor_on`'s: the stored rows are compared at it, and the new row comes
+    after, once. The next restart resumes."""
+    job, rows = _queried(version, "ids", tmp_path)
+    (entry,) = job([1, 2, 3, 4, 5]).refresh().nodes
+    assert entry.started.startswith("computed: sverify changed"), entry.started
+    assert rows() == [(1,), (2,), (3,), (4,), (5,)]
+    (entry,) = job([3, 4, 5, 6]).refresh().nodes  # forgets now, under one release
+    assert entry.started.startswith("resumed from"), entry.started
+    assert rows() == [(1,), (2,), (3,), (4,), (5,), (6,)]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_changed_value_over_a_query_is_refused(version, tmp_path) -> None:
+    """A row a fix corrects can't be told from one whose input is gone."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    job, rows = _queried(version, "ids", tmp_path)
+    moved = formats.sv.transform()(lambda events: events.select(id=events.id.clip(lower=100)))
+    with pytest.raises(ValueError, match=r"holds 4 row\(s\).* or a fix since"):
+        job([1, 2, 3, 4], moved).refresh()
+    assert rows() == [(1,), (2,), (3,), (4,)]
+
+
+_PIPELINE = """
+import pyarrow as pa
+from sverify.io import DeltaSink, DeltaSource
+from sverify_dev import formats
+
+node = formats.{node}({source}).write(DeltaSink({stored!r}))
+"""
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["hourly", "ids"])
+def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name, tmp_path, capsys):
+    """`sverify refresh` hides the text of an error that isn't sverify's."""
+    pytest.importorskip("sverify_dev.formats")
+    from sverify.cli import main
+
+    folder = tmp_path / name
+    shutil.copytree(FORMATS / version / "restart" / name, folder)
+    source = (
+        "formats.query([3, 4])" if name == "ids" else f"DeltaSource({str(folder / 'samples')!r})"
+    )
+    file = tmp_path / "pipeline.py"
+    file.write_text(
+        _PIPELINE.format(node=name, source=source, stored=str(folder / "stored")), encoding="utf-8"
+    )
+    for form in ("text", "json"):
+        assert main(["refresh", f"{file}:node", "--format", form]) != 0
+        out = "".join(capsys.readouterr())
+        assert "new sink and keep this one as the record" in out, out
+        assert "earlier version" in out and "its message is not shown" not in out
+        assert "'id': " not in out
+
+
+def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path) -> None:
+    """Under one release the user asked for the recompute: the sink is written
+    from what the query returns now, and the report says so."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable
+
+    from sverify.io import DeltaSink
+
+    out = str(tmp_path / "stored")
+    for held in ([1, 2, 3], [3, 4]):
+        formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
+    some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
+    report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
+    says = "rebuilt from what events returns now: 4 row(s) before, 2 after"
+    assert says in str(report) and says in report.to_json()
+    assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
+
+
+def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:
+    """A sink this release starts for `hourly_capped` says that no bucket was
+    dropped, so a change of its plan computes it again, unlike 0.11's."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    source, out = str(tmp_path / "samples"), str(tmp_path / "stored")
+    write_deltalake(source, formats.samples(range(0, 300, 30)))
+    formats.hourly_capped(DeltaSource(source)).write(DeltaSink(out)).refresh()
+    record = DeltaSource(out).contract()
+    assert record is not None
+    assert record.retention == {"column": "ts", "final_through": None, "expired": 0}
+    changed = formats.totals(DeltaSource(source)).write(DeltaSink(out))
+    assert _entry(changed).started.startswith("computed: the plan changed")
 
 
 # -- the quarantine table and the refresh report (#184) ----------------------------

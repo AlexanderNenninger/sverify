@@ -29,6 +29,10 @@ It writes, under the directory it is given:
   over a source with rows that break its preconditions, and
   `quarantine/refresh.json`, that refresh's `Refresh.to_json`, where the
   version has `on_violation`;
+- `restart/`: Delta source tables and the Delta sinks of the nodes in
+  `RESTART`, for a later release to refresh: rollups that dropped final time
+  buckets whose rows the source then deleted, and nodes without buckets; and
+  those in `QUERIED`, whose query forgot rows they hold;
 - `VERSION`: the version that wrote them.
 
 The release skill (`.claude/skills/release-sverify/SKILL.md`) runs it for
@@ -42,10 +46,14 @@ import json
 import shutil
 import sys
 import tempfile
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import ibis
 import pyarrow as pa
+import pyarrow.compute as pc
 from ibis import _
 
 import sverify as sv
@@ -201,6 +209,160 @@ def _write_quarantine(out: Path) -> None:
     shutil.rmtree(folder / "doubled")
 
 
+START = datetime(2026, 11, 3)
+
+
+def samples(minutes: Iterable[int]) -> pa.Table:
+    """One sample of host `a` at each of `minutes` after `START`, its time as
+    `ts` and, as an instant, `at`."""
+    ts = pa.array([START + timedelta(minutes=m) for m in minutes], pa.timestamp("us"))
+    return pa.table(
+        {
+            "host": ["a"] * len(ts),
+            "ts": ts,
+            "at": ts.cast(pa.timestamp("us", "UTC")),
+            "cpu": [1] * len(ts),
+        }
+    )
+
+
+_SAMPLES = [
+    sv.arrives_within("ts", timedelta(hours=2)),
+    _.ts >= datetime(2000, 1, 1),
+    _.ts < datetime(2100, 1, 1),
+    _.cpu >= 0,
+    _.cpu < 1000,
+]
+
+
+@sv.transform(requires={"samples": _SAMPLES})
+def hourly(samples):
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count(), cpu=samples.cpu.sum()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES})
+def hourly_abs(samples):
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count(), far=samples.cpu.cast("float64").abs().max()
+    )
+
+
+# The next four dropped their final buckets under 0.11, and keep them since.
+@sv.transform(requires={"samples": [*_SAMPLES, sv.max_rows(1000)]}, ensures=[sv.max_rows(1000)])
+def hourly_capped(samples):  # a guarantee that rests on the whole source (#4305)
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES}, ensures=[sv.max_rows(1000)], on_unproved="check")
+def hourly_checked(samples):  # checked on the whole output (#4304)
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES})
+def hourly_of_all(samples):  # a metric that reads other groups (#4465)
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count(), of=samples.view().cpu.max().as_scalar()
+    )
+
+
+@sv.transform(
+    requires={
+        "samples": [
+            sv.arrives_within("at", timedelta(hours=2)),
+            _.at >= datetime(2000, 1, 1, tzinfo=UTC),
+            _.at < datetime(2100, 1, 1, tzinfo=UTC),
+        ]
+    }
+)
+def floored(samples):  # a cast that floors past a bucket's edge (#4475)
+    seconds = samples.at.cast("timestamp(0)")
+    return samples.group_by(
+        ["host", seconds.bucket(ibis.interval(milliseconds=1500)).name("bucket")]
+    ).aggregate(n=samples.count())
+
+
+@sv.transform(requires={"samples": [_.cpu >= 0, _.cpu < 1000]})
+def totals(samples):
+    return samples.group_by("host").aggregate(n=samples.count(), cpu=samples.cpu.sum())
+
+
+#: The nodes of `restart/`, each over a source table of its own.
+RESTART = {
+    "hourly": hourly,
+    "hourly_abs": hourly_abs,
+    "hourly_capped": hourly_capped,
+    "hourly_checked": hourly_checked,
+    "hourly_of_all": hourly_of_all,
+    "floored": floored,
+    "totals": totals,
+}
+
+
+def query(ids: list[int]) -> Any:
+    """A `from_query` source whose table now holds `ids`."""
+    from sverify.io import from_query
+
+    table = pa.table({"id": pa.array(ids, pa.int64())})
+
+    def since(value: int | None) -> pa.Table:
+        return table if value is None else table.filter(pc.field("id") > value)
+
+    return from_query(since, cursor_on="id", name="events")
+
+
+@sv.transform()
+def ids(events):
+    return events.select("id")
+
+
+@sv.transform()
+def parity(events):
+    return events.group_by(odd=events.id % 2).aggregate(n=events.count())
+
+
+#: The nodes over `query`: rows of their own, and an aggregate.
+QUERIED = {"ids": ids, "parity": parity}
+
+
+def _write_queried(out: Path) -> None:
+    """Each node of `QUERIED` on a Delta table: a refresh over ids 1 to 3,
+    then a restart whose query has forgotten 1 and 2 and returns 3 and 4."""
+    from sverify.io import DeltaSink
+
+    for name, node in QUERIED.items():
+        stored = out / "restart" / name / "stored"
+        stored.parent.mkdir(parents=True)
+        for held in ([1, 2, 3], [3, 4]):
+            node(query(held)).write(DeltaSink(str(stored))).refresh()
+
+
+def _write_restart(out: Path) -> None:
+    """Each node of `RESTART` on a Delta table: a first refresh, one after a
+    sample that makes the first hours final, and one after the source deletes
+    the first two hours, which a sink of final buckets keeps."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    for name, node in RESTART.items():
+        folder = out / "restart" / name
+        folder.mkdir(parents=True)
+        source, feed = str(folder / "samples"), {"delta.enableChangeDataFeed": "true"}
+        write_deltalake(source, samples(range(0, 300, 30)), configuration=feed)
+        stored = node(DeltaSource(source)).write(DeltaSink(str(folder / "stored")))
+        stored.refresh()
+        write_deltalake(source, samples([305]), mode="append")
+        stored.refresh()
+        DeltaTable(source).delete(f"ts < '{START + timedelta(hours=2)}'")
+        stored.refresh()
+
+
 def write(out: Path) -> None:
     """Write every fixture this version has under `out`, which must not exist."""
     if out.exists():
@@ -211,6 +373,8 @@ def write(out: Path) -> None:
     _write_substrait(out)
     _write_report(out)
     _write_quarantine(out)
+    _write_restart(out)
+    _write_queried(out)
 
 
 if __name__ == "__main__":
