@@ -991,8 +991,9 @@ def _cause(
         return "the table holds rows computed from another table of a source's name"
     if foreign:
         return "another writer changed the table's rows"
-    assert context
-    return "the view reads the context, which it recomputes on every run"
+    if context:
+        return "the view reads the context, which it recomputes on every run"
+    raise RuntimeError("a sink's rows are replaced for no reason `_commit` gives")
 
 
 def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool]:

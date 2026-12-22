@@ -51,6 +51,8 @@ PARTITION_BYTES = 128 * 2**20
 
 #: The most shuffle partitions a consolidation asks for.
 MAX_PARTITIONS = 4096
+#: Spark's own default of `spark.sql.shuffle.partitions`.
+_SHUFFLE_PARTITIONS = 200
 
 
 def _literal(path: str) -> str:
@@ -87,7 +89,9 @@ class SparkBackend(Backend):
         from sverify_spark.scan import is_connect
 
         if is_connect(self.spark):
-            return int(self.spark.conf.get("spark.sql.shuffle.partitions"))
+            # "auto" on Databricks, where Spark picks the number per query.
+            n = str(self.spark.conf.get("spark.sql.shuffle.partitions"))
+            return int(n) if n.isdigit() else _SHUFFLE_PARTITIONS
         return int(self.spark.sparkContext.defaultParallelism)
 
     def remove(self, path: str) -> None:

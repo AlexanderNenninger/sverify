@@ -598,15 +598,17 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
 def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
     """The touched buckets' range, `r` and its ends, for a recompute that
     reads only that range; None where there is no bucket key, a key is
-    NULL, or the last bucket ends past the calendar's last day (#4319):
-    the recompute then reads every row."""
+    NULL, or the last bucket ends past the calendar's last day or the key's
+    integer type (#4319): the recompute then reads every row."""
     if r is None or keys.column(r.key).null_count:
         return None
     b = keys.column(r.key)
     try:
-        return r, _call("min", b).as_py(), _call("max", b).as_py() + r.width
-    except OverflowError:
+        end = _call("max", b).as_py() + r.width
+        pa.scalar(end, b.type)  # the range is written as a column of this type
+    except (OverflowError, pa.ArrowInvalid):
         return None
+    return r, _call("min", b).as_py(), end
 
 
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
@@ -4437,7 +4439,8 @@ class Pipeline:
                 stores = [views[n].store for n in pending.in_place]
                 stores += [self.runtime] * bool(pending.input_updates)
                 store = stores[0]
-                assert all(type(s) is type(store) for s in stores), stores
+                if any(type(s) is not type(store) for s in stores):
+                    raise RuntimeError(f"one commit updates states of two stores: {stores}")
                 try:
                     store.apply(updates)
                 except BaseException:

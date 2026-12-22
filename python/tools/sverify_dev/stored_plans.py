@@ -122,9 +122,15 @@ def digests() -> dict[str, str]:
     return out
 
 
+def write(out: Path) -> None:
+    """Write the digests under this release to `out`, which must not exist:
+    a release's are written once, since a checkout's would hide every change."""
+    if out.exists():
+        raise SystemExit(f"{out} exists: a release's digests are written once")
+    out.write_text(json.dumps(digests(), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("usage: python tools/sverify_dev/stored_plans.py <plans.json>")
-    Path(sys.argv[1]).write_text(
-        json.dumps(digests(), indent=1, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    write(Path(sys.argv[1]))

@@ -1150,8 +1150,12 @@ def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path
     for held in ([1, 2, 3], [3, 4]):
         formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
     some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
-    report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
-    says = "rebuilt from what events returns now: 4 row(s) before, 2 after"
+    with pytest.warns(SverifyWarning, match="to keep them, write a changed node to a new one"):
+        report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
+    says = (
+        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result, "
+        "2 after"
+    )
     assert says in str(report) and says in report.to_json()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
 

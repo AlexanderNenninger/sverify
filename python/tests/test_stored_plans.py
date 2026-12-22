@@ -52,3 +52,13 @@ def test_plans_keep_the_form_a_release_stored(version: str) -> None:
         "final time buckets. Keep the form, or list it in CHANGED with the reason"
     )
     assert not listed - changed, f"{sorted(listed - changed)} have {version}'s form again"
+
+
+def test_a_releases_digests_are_never_written_over(tmp_path: Path) -> None:
+    """A checkout's digests in a release's place would hide every change."""
+    stored_plans = pytest.importorskip("sverify_dev.stored_plans")
+    out = tmp_path / "plans.json"
+    out.write_text("{}")
+    with pytest.raises(SystemExit, match="written once"):
+        stored_plans.write(out)
+    assert out.read_text() == "{}"
