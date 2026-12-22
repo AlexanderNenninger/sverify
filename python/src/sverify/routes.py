@@ -1063,6 +1063,16 @@ def max_rows_fix(
     return None if ratio is None else CapFix(table, int(n0 * ratio))
 
 
+def _joined(*found: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    """Several fixes' suggestions by table, each table's in order: a table
+    two of them name keeps both lists."""
+    out: dict[str, list[str]] = {}
+    for f in found:
+        for t, labs in f.items():
+            out.setdefault(t, []).extend(labs)
+    return out
+
+
 def ties_fix(report: Report) -> str:
     """How to make the report's result determined up to row order: an
     `ORDER BY` for a `LIMIT` without one, the `sv.unique(...)` it needs
@@ -1444,7 +1454,7 @@ def choose(
                     + ties
                     + (cap.text if cap else "")
                 ),
-                suggested={**report.ties, **(cap.suggested if cap else {})},
+                suggested=_joined(report.ties, cap.suggested if cap else {}),
                 reproducible=reproducible,
                 rerun_evidence=rerun_evidence,
             )
