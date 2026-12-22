@@ -6,6 +6,12 @@
       "shape": "% -\\?",
       "class": "error",
       "fact": "duckdb-R15-int-modulus"
+    },
+    {
+      "kind": "core:rows:spark",
+      "shape": "JOIN u( AS \\w+)? ON t\\.i = u\\d?\\.k\\b.* WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- (i|k)\\)|\\b(i|k) [-+*] |[-+*] (i|k)\\b)",
+      "class": "error",
+      "issue": 5151
     }
   ]
 }
