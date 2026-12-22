@@ -1963,10 +1963,11 @@
     }
    },
    "polars": {
-    "class": "shim",
-    "evidence": "tested",
-    "shims": [
-     "agg.quant's quantile_interp: quantile_guard"
+    "class": "refused",
+    "evidence": null,
+    "shims": [],
+    "refused": [
+     "std_samp of doubles beside a list in one Polars grouping"
     ],
     "rerun": {
      "multiset": "refused",
@@ -7884,16 +7885,16 @@
     }
    },
    "spark": {
-    "class": "shim",
-    "evidence": "tested",
-    "shims": [
-     "dec.arith's overflow: decimal_negate_sub",
-     "agg.isum's overflow: int_sum_decimal"
+    "class": "refused",
+    "evidence": null,
+    "shims": [],
+    "refused": [
+     "comparison of DECIMAL(38"
     ],
     "rerun": {
-     "multiset": "tested",
-     "sequence": "tested",
-     "within": "tested"
+     "multiset": "refused",
+     "sequence": "refused",
+     "within": "refused"
     }
    }
   }
