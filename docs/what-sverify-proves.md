@@ -24,7 +24,7 @@ every possible input, or says why it can't
   - `translated`: through the portable profile's translation.
   - `transfer`: a check that the engine's choices are within the proof's.
   - `recheck`: the checker would prove the plan again under the engine's
-    profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py)). A run on Polars of a plan on its exact route, as written, is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
+    profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py)). A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 
   The route names the plan's class on that engine: exact, equal under
   lenses the postcondition states (a float tolerance is one such lens), or

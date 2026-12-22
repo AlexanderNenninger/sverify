@@ -1054,7 +1054,8 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     states `exact_runs`, of a proved plan (every postcondition proved, which
     the theorem's `Verified` needs: not one only checked on the output data,
     `on_unproved="check"`) on its exact route (`exact_route`), whose
-    preconditions were checked on the data (`checked`), and where the plan
+    preconditions were checked on the rows the run reads (`checked`: checked
+    before the run, and every input pinned, `Report._one_snapshot`), and where the plan
     that runs (`plan`) is the transformation the decision was made for, the
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""

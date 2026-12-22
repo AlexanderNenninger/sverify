@@ -51,7 +51,7 @@ may move between engines later.
   every option the plan reads. The checker decides this, and a Lean theorem
   proves it sufficient. Where it doesn't apply, sverify refuses the run. The
   route `recheck`, which would prove the plan again under the other engine's
-  profile, is off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py)). A run on Polars of a plan on its exact route, as written, is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
+  profile, is off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py)). A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
   open wherever they say nothing. Sverify proves it under the portable semantics and
   checks that Substrait allows nothing more at the options the plan reads.

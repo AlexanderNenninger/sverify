@@ -1875,6 +1875,22 @@ class Report:
         if self.assumed:
             self._check_assumed(con, engine if engine is not None else con.engine)
 
+    def _one_snapshot(self, con: Connection, plan: str) -> bool:
+        """Do the checks before the run and the run of `plan` read the same rows
+        by construction: is every table the plan, a precondition or a referenced
+        table's check reads pinned (`_pinned`)? Another input, such as a plain
+        Parquet file, is trusted not to change in between
+        (`docs/trusted-base.md`), so no theorem about the run is named over it
+        (ruling 512, amendment A)."""
+        from sverify.conditions import References
+        from sverify.engine import read_tables
+
+        tables = {*read_tables(json.loads(plan)), *self.requires}
+        tables |= {
+            c.table for cs in self._conditions.values() for c in cs if isinstance(c, References)
+        }
+        return all(con.has(t) and _pinned(con.get(t)) for t in tables)
+
     def _check_assumed(self, con: Connection, engine: str) -> None:
         """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
 
@@ -2310,7 +2326,9 @@ class Report:
         if chosen is not None:
             # Where a theorem covers this run end to end, the route names it
             # (ruling 478 amendment H): the plan that runs is decided above.
-            exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
+            exact = routes.with_exact_run(
+                self, chosen, plan, checked=check_requires and self._one_snapshot(con, plan)
+            )
             if exact is not chosen:
                 chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)

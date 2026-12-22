@@ -908,6 +908,12 @@ Sverify's words claim no more than these theorems give
   `python/tests/test_margin.py` runs the check against its formula in
   Python's doubles.
 
+  Every run that rests on a checked precondition reads its inputs twice too:
+  once for the check, once for the run. An input that is none of these three
+  is trusted not to change between the two. A route names a theorem that
+  covers the run end to end only where every table the plan and its checks
+  read is one of them (`Report._one_snapshot`).
+
   The bound on [summation orders](float-bounds.md) is another claim beside
   `Engine.Runs`. `Rel.AllowedP` takes `SumBound` for every non-`EXACT`
   `sum_order`. `SumBound` puts a double `SUM` within
