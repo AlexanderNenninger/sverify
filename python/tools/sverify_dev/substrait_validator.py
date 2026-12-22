@@ -259,7 +259,10 @@ def problems(fresh: dict[str, Any], stored: dict[str, Any]) -> tuple[list[str], 
     old = stored.get("results", {})
     for key in sorted(fresh["results"].keys() | old.keys()):
         was = old.get(key, {}).get("outcome")
-        now = fresh["results"].get(key, {}).get("outcome")
+        # A plan that no longer builds is recorded once, under its bare key, where it was
+        # recorded per mode: that is the plan, no longer exported (#4360, V15).
+        base = key.rsplit(" [", 1)[0]
+        now = (fresh["results"].get(key) or fresh["results"].get(base) or {}).get("outcome")
         if was == now:
             continue
         if was == "agree" and now in ("disagree", "refused", "skipped"):

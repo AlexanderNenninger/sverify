@@ -78,21 +78,49 @@ def Profile.snowflake.table : ProfileTable where
     uncharacterized Profile.snowflake.stated
 
 def Profile.snowflake.obs : ObsTable := [
+  -- Integer `+ - *` and negation (`abs` too, which the parser writes through it) are
+  -- `NUMBER(38,0)`'s (`Snowflake.number38`) under the 64-bit guard templates
+  -- (`Snowflake.add_agree`, …); integer `/` and `POWER` are refused.
   (none, "overflow", (ObsRow.shimmed "int_range_check"
-    "integer results checked against the 64-bit range" ["sf-ev-019", "sf-ev-018"]).tracking 3854),
+    "integer results checked against the 64-bit range" ["sf-ev-019", "sf-ev-018"]).proved
+    "Rel.snowflake_sound"),
+  -- Decimals past 38 digits are kept up to 2¹²⁷ (sf-ev-011), which `Profile.snowflake`
+  -- does not state.
+  (some "dec.arith", "overflow", (ObsRow.native ["sf-ev-011"]).tracking 3854),
   (some "agg.isum", "overflow", ((ObsRow.shimmed "int_sum_exact"
     "an integer SUM computed exactly and checked against the 64-bit range" ["sf-ev-043", "sf-ev-015"]).proved
     "Snowflake.int_sum_exact").tracking 3854),
-  (none, "on_division_by_zero", (ObsRow.native ["sf-ev-020", "sf-ev-021"]).tracking 3854),
-  (some "fp.div", "on_division_by_zero", (ObsRow.native ["sf-ev-013"]).tracking 3854),
-  (none, "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
-  (none, "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  -- A zero divisor raises, as the reference's does: integer `MOD` natively, double `/`
+  -- (IEEE `/` is written as `/`, `Spark.ref_fdiv_fdivIeee`); integer `/` and double `%`
+  -- are refused.
+  (none, "on_division_by_zero", (ObsRow.native ["sf-ev-020", "sf-ev-021"]).proved
+    "Rel.snowflake_sound_or_raises"),
+  (some "fp.div", "on_division_by_zero", (ObsRow.native ["sf-ev-013"]).proved
+    "Rel.snowflake_sound_or_raises"),
+  -- Decimal `%`: no fact of its own yet.
+  (some "dec.mod", "on_division_by_zero", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  -- Outside its domain an elementary function raises, or gives the NaN `snowflakeUn`
+  -- states; integer `/`, integer `POWER` and the logarithms are refused.
+  (none, "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved "Rel.snowflake_sound"),
+  (some "int.div", "on_domain_error", (ObsRow.native ["sf-ev-020"]).proved
+    "Lowering.snowflake_refuses"),
+  (some "int.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
+    "Lowering.snowflake_refuses"),
+  -- Double `POWER` outside the facts' probes.
+  (some "fp.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
+  (some "fp.log", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
+    "Lowering.snowflake_refuses"),
+  -- Of the groups left, double `%` is refused.
+  (none, "division_type", (ObsRow.native ["sf-ev-021"]).proved "Lowering.snowflake_refuses"),
+  (some "dec.mod", "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
   (some "int.div", "division_type", ((ObsRow.shimmed "int_div_mod"
     "integer division written through MOD, which truncates" ["sf-ev-020"]).proved
     "Snowflake.int_div_mod").tracking 3854),
-  (some "int.mod", "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
-  (none, "min_mod_neg_one", (ObsRow.native ["sf-ev-021"]).tracking 3854),
+  (some "int.mod", "division_type", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
+  (none, "min_mod_neg_one", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
   (none, "rounding", (ObsRow.native ["sf-ev-012", "sf-ev-017"]).tracking 3854),
+  -- Not proved: `ROUND(x)` and `ROUND(x, 0)` stay native and need a proof of their own.
+  -- `froundEven` is refused (`Lowering.snowflake_refuses`): doubles have no `HALF_TO_EVEN`.
   (some "fp.round", "rounding", (ObsRow.native ["sf-ev-036"]).tracking 3854),
   (none, "nan_creation", (ObsRow.native ["sf-ev-012", "sf-ev-030"]).tracking 3854),
   -- `Shim.makes_infinite` covers the binary operations alone; the aggregates have rows of
@@ -109,7 +137,7 @@ def Profile.snowflake.obs : ObsTable := [
     shim := some "Dialect.canon", shimText := "a zero written with its sign folded to +0" }).tracking 3854),
   (none, "nan_kind", (ObsRow.upTo { zeros := .canon } ["sf-ev-028"]).tracking 3854),
   (none, "nan_order", (ObsRow.native ["sf-ev-027"]).tracking 3854),
-  (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).tracking 3854),
+  (none, "nan_equality", (ObsRow.native ["sf-ev-026"]).proved "Rel.snowflake_sound"),
   (none, "sum_order", ({ ObsRow.approxWithin "plan" ["sf-ev-042", "sf-ev-001"] with
     rerun := some { floats := .within "plan" },
     rerunEvidence := .tested ["sf-ev-042", "sf-ev-001", "sf-ev-015"] }).tracking 3855),
@@ -136,15 +164,20 @@ def Profile.snowflake.obs : ObsTable := [
   (none, "tie_pick", ({ ObsRow.native ["sf-ev-016"] with
     rerun := some { rows := .tiesPermuted },
     rerunEvidence := .probed ["sf-ev-016", "sf-ev-015"] }).tracking 3855),
-  (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
-  (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
-  (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
+  -- The writer passes `SUBSTR` a start of at least 1, and `LIKE` its escape (`Lowering.substring`,
+  -- `Dialect.like`), as on the other engines.
+  (none, "negative_start", (ObsRow.native ["sf-ev-040"]).proved "Rel.snowflake_sound"),
+  (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).proved "Rel.snowflake_sound"),
+  (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).proved
+    "Rel.snowflake_sound"),
+  -- The casts of a double to an integer are refused (`Snowflake.trueWhereReached`).
   (some "cast.num", "float_to_int", (ObsRow.shimmed "float_to_int"
-    "the double truncated before the cast, which rounds" ["sf-ev-004"]).tracking 3854),
+    "the double truncated before the cast, which rounds" ["sf-ev-004"]).proved
+    "Lowering.snowflake_refuses"),
   (none, "round_zero_sign", (ObsRow.upTo { zeros := .canon } ["sf-ev-037"]).tracking 3854),
-  (none, "pow_one_inf", (ObsRow.native ["sf-ev-033"]).tracking 3854),
+  (none, "pow_one_inf", (ObsRow.native ["sf-ev-033"]).proved "Rel.snowflake_sound"),
   (none, "decimal_rescale", (ObsRow.native ["sf-ev-011"]).tracking 3854),
-  (some "str.concat", "null_handling", (ObsRow.native ["sf-ev-006"]).tracking 3854)]
+  (some "str.concat", "null_handling", (ObsRow.native ["sf-ev-006"]).proved "Rel.snowflake_sound")]
 
 /-- What reruns give at the options a plan may read without an observation row here
 (ruling 291; #3274 refuses a rerun at an option without one). Exact where the value
@@ -186,7 +219,7 @@ in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruli
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
     reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
-    recheckRoute := false,
+    executes := "batch", exactRuns := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],

@@ -1296,13 +1296,12 @@ def _(con, mo, sv):
 def _(mo):
     mo.md(r"""
     The portable semantics isn't the only semantics to prove a plan under. With
-    `semantics="polars"`, sverify proves the plan under the Polars rules,
-    the ones your Polars run follows. The proof then reaches Polars
-    directly (`native`). It reaches another engine only by a route that
-    carries it there. One such route is `transfer`, where that engine's
-    choices stay within those of Polars on every option the plan reads. A
-    native run on DuckDB is refused, since DuckDB's rules aren't the ones
-    the plan was verified under:
+    `semantics="polars"`, sverify also gives the verdict under the Polars rules,
+    the ones your Polars run follows, as `report.meaning`. The rest of the
+    report is the portable one, so a run on Polars takes the `translated`
+    route. The `native` route, where the engine runs its own operations
+    without a shim, is for `semantics="duckdb"` on DuckDB. A native run on
+    DuckDB is refused here, since the plan wasn't verified under DuckDB's rules:
     """)
     return
 

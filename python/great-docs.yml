@@ -247,6 +247,7 @@ reference:
       - engines.plan.delta_plans
       - engines.plan.read_tables
       - engines.plan.rename_tables
+      - engines.plan.widen_tables
       - engines.plan.engine_plan
       - engines.plan.function_names
       - engines.plan.quantile_fraction
@@ -327,6 +328,7 @@ reference:
       - profiles.SQLFrontEnd
       - profiles.Lifted
       - profiles.plugins
+      - profiles.installed
       - profiles.PLUGIN_API
       - profiles.Finite
       - profiles.probed_footer_type

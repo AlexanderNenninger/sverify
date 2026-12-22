@@ -25,7 +25,7 @@ def _script():
 
 def _copy(mod, root: Path) -> None:
     """The files `set_version` writes, copied under `root`."""
-    for name in (*mod.PINS, *mod.MINOR, *mod.ACTION):
+    for name in (*mod.PINS, *mod.MINOR, *mod.ACTION, mod.ACTION_YML):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / name, root / name)
 
@@ -261,3 +261,28 @@ def test_the_template_is_built_for_this_plugin_api():
     built_for = re.search(r"(?m)^BUILT_FOR = ([0-9]+)$", init.read_text())
     assert built_for is not None
     assert int(built_for[1]) == PLUGIN_API
+
+
+@needs_repo
+def test_a_release_writes_itself_as_the_actions_default_and_main_keeps_it_empty(tmp_path):
+    """At a release tag the action installs that release unless `version:` says
+    otherwise; the step that reopens main empties the default again (#4960)."""
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("0.12.0", tmp_path)
+    assert mod.action_defaults(tmp_path) == {mod.ACTION_YML: {"0.12.0"}}
+    assert mod.check("0.12.0", tmp_path) == []
+    mod.set_version("0.13.0.dev0", tmp_path)
+    assert mod.action_defaults(tmp_path) == {mod.ACTION_YML: {""}}
+    assert mod.check("0.13.0.dev0", tmp_path) == []
+
+
+@needs_repo
+def test_check_fails_where_a_releases_action_names_another_version(tmp_path):
+    mod = _script()
+    _copy(mod, tmp_path)
+    mod.set_version("0.12.0", tmp_path)
+    yml = tmp_path / mod.ACTION_YML
+    yml.write_text(yml.read_text().replace('default: "0.12.0"', 'default: "0.11.0"'))
+    (problem,) = mod.check("0.12.0", tmp_path)
+    assert mod.ACTION_YML in problem and "0.11.0" in problem

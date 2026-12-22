@@ -1,7 +1,7 @@
-# The toysql example's Python package (docs/engine-profiles.md, "An engine that runs on another engine"):
-# the Toy SQL front-end of docs/how-to-sql-dialect-plugin.md, with an engine
-# profile and a runtime. The Outside engine workflow installs it beside
-# sverify and runs its tests against the checker it builds.
+# The package `docs/build-an-engine-plugin.md` builds: Toy SQL as an engine of
+# sverify, with a front-end, a runtime and a profile. Never published: CI
+# installs it and runs its tests (`python/tests/test_engine_plugin_tutorial.py`),
+# and the Outside engine workflow runs them against the checker it builds.
 [project]
 name = "sverify-toysql"
 version = "0.1.0"

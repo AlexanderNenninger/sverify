@@ -263,6 +263,19 @@ def test_the_ibis_frontend_gives_ibis_on_duckdbs_values(seed):
     assert _bag(ran) == _bag(want), ibis.to_sql(expr, dialect="duckdb")
 
 
+def test_the_ibis_frontend_reads_nearly_every_seed():
+    """The test above skips a seed the frontend refuses; a regression that refuses
+    them all would skip all of them. A floor on the seeds it reads (#4360, V82)."""
+    read = 0
+    for seed in range(CASES):
+        try:
+            to_substrait_json(_shape(random.Random(seed)))
+            read += 1
+        except Unsupported:
+            pass
+    assert read >= 0.9 * CASES, f"the frontend reads only {read} of {CASES} seeds"
+
+
 def test_isnan_of_null_is_null_as_on_ibis_duckdb():
     """`isnan()` of NULL is NULL, as Ibis on DuckDB computes it, so `~isnan()` drops the
     NULL rows a filter on it drops there (D74)."""

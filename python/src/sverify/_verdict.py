@@ -106,6 +106,7 @@ def verdict(
         _fk_joins=_fk_joins(out.get("fk_joins"), request.get("columns") or {}),
         _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
+        _standalone=bool((out.get("assumed_check") or {}).get("standalone")),
         _run_plan=out.get("run_plan"),
         _run_gate=out.get("run_gate"),
         _run_unchecked=out.get("run_unchecked"),

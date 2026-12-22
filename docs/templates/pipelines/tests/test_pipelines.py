@@ -192,6 +192,37 @@ def test_refresh_then_catalog(env, tmp_path):
     assert not Path(env["SVERIFY_LAKE"]).exists()
 
 
+def test_a_catalog_regenerated_without_data_leaves_no_old_file(env, tmp_path):
+    """Switching `SVERIFY_CATALOG_DATA` to `none` must not leave the data files, or
+    the pages of a removed table, of an earlier site where the pages workflow
+    publishes them (#4316)."""
+    done = lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    site = tmp_path / "site"
+    args = ("catalog", "--out", str(site), "--refresh", str(tmp_path / "refresh.json"))
+    assert lake(*args, "--stage", "production", "--data", "snapshot", env=env).returncode == 0
+    assert (site / "data" / "gdp.parquet").exists()
+    (site / "removed_table.html").write_text("old page")
+    assert lake(*args, "--stage", "production", "--data", "none", env=env).returncode == 0
+    assert not (site / "data").exists() and not (site / "removed_table.html").exists()
+    assert (site / "gdp.html").exists()
+
+
+def test_a_catalog_refuses_a_folder_that_is_not_a_catalog(env, tmp_path):
+    """`--out .` in a project must not delete the project (#4316)."""
+    done = lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "notes.txt").write_text("mine")
+    done = lake("catalog", "--out", str(project), "--stage", "production", env=env)
+    assert done.returncode != 0 and str(project) in done.stderr + done.stdout
+    assert (project / "notes.txt").read_text() == "mine"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert lake("catalog", "--out", str(empty), "--stage", "production", env=env).returncode == 0
+
+
 def test_data_that_breaks_the_contract_fails_the_refresh(env, tmp_path):
     """A duplicated key in the source fails the precondition the proof
     rests on: the refresh exits 1 and writes the alert."""
@@ -308,7 +339,7 @@ def test_the_document_is_the_last_json_printed(monkeypatch):
 
     def main(argv):
         print(json.dumps({"noise": 1}, indent=2))
-        print(json.dumps({"exit": 0, "nodes": []}, indent=2))
+        print(json.dumps({"exit": 0, "nodes": []}))
         return 0
 
     monkeypatch.setattr(cli, "main", main)
@@ -415,3 +446,15 @@ def test_a_table_page_proves_only_what_its_commit_recorded():
     proved = page.split("<h2>Proved about every row</h2>")[1].split("</ul>")[0]
     assert "x is never NULL" in proved and "x &gt;= 0" not in proved
     assert "s: x &gt;= 0" in page  # what each refresh checks
+
+
+def test_an_export_that_reads_back_otherwise_is_not_written(env, tmp_path, monkeypatch):
+    import sverify as sv
+
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    other = argparse.Namespace(verdict="unproved")
+    monkeypatch.setattr(sv.Report, "from_substrait", lambda plan: other)
+    problems = lake_module().export_plans("pipelines/gdp.py", tmp_path / "plans")
+    assert len(problems) == 2 and all("reads back as unproved" in p for p in problems)
+    assert not list(tmp_path.glob("plans/*"))

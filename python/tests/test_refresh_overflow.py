@@ -14,6 +14,7 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import make_orders, paid
 from sverify import _exact_sum
+from sverify.conditions import PreconditionError
 from sverify.incremental import _raising
 from sverify.io import DeltaSink, from_frame
 
@@ -215,21 +216,18 @@ def _ints(xs):
     return pa.table({"g": [1] * len(xs), "x": pa.array(xs, pa.int64())})
 
 
-#: How a refresh past 64 bits ends today, by engine and case (ruling 483,
-#: E4): a fired check, or the engine's own error where the batch's
-#: contribution multiplies past 64 bits (DuckDB `duckdb-R15-int-arith`, Spark
-#: `spark-int-arith` under ANSI). Each commits nothing; #4665 makes
-#: every one a check of sverify's own.
-_ENDS = {
-    ("duckdb", "product"): "error",
-    ("spark", "product"): "error",
-}
+#: What a node holds on when a sum the state keeps leaves 64 bits, the same
+#: on every engine (ruling 485).
+SUM_HELD = (
+    "a run-time check fired: SUM overflow; the batch breaks an assumed precondition, "
+    "sum(x) fits 64 bits in every group; nothing was committed"
+)
 
 
 @pytest.mark.parametrize("case", ["product", "sum"])
 @pytest.mark.parametrize("engine", PROFILED)
 def test_an_unread_integer_sum_past_64_bits_commits_nothing(engine, case):
-    """C7, D1, E1, E4: an integer SUM the view drops, past 64 bits. The view
+    """C7, D1, E1, ruling 485: an integer SUM the view drops, past 64 bits. The view
     takes no whole-input check for it: no build and no refresh commits a group
     whose sum left 64 bits, on every engine. "product": a batch of two equal
     rows, whose contribution multiplies 2^62 by 2; "sum": rows 2^62 - 1 and
@@ -243,12 +241,8 @@ def test_an_unread_integer_sum_past_64_bits_commits_nothing(engine, case):
     assert not view.assumed
     before, versions = view.rows(), dict(view.versions)
     source["t"] = _ints([2**62] * 3 if case == "product" else [2**62, 2**62 - 1, 2**62 + 1])
-    if _ENDS.get((engine, case)) == "error":
-        with pytest.raises(Exception, match="(?i)overflow"):
-            node.refresh(engine=engine)
-    else:
-        r = node.refresh(engine=engine)
-        assert r.outcome == "held" and "overflow" in str(r.nodes[0].held)
+    r = node.refresh(engine=engine)
+    assert r.outcome == "held" and r.nodes[0].held.startswith(SUM_HELD), r.nodes[0].held
     assert view.rows() == before and view.versions == versions
 
 
@@ -343,3 +337,119 @@ def test_a_fused_touched_groups_sum_past_64_bits_holds():
     assert r.outcome == "held"
     assert "overflow" in str(r.nodes[0].held)
     assert view.rows() == before and view.versions == versions
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= -(2**62), _.x <= 2**62]})
+def int_sums(samples):
+    return samples.group_by("g").aggregate(n=samples.count(), s=samples.x.sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_batch_whose_contribution_leaves_64_bits_commits_the_group_sum(engine):
+    """#4665, ruling 485: a group at -2^62 and a batch of two equal rows of
+    2^62, one entry of weight 2 whose contribution is 2^63. The group's sum,
+    2^62, fits: the batch commits it on every engine."""
+    source = {"t": _ints([-(2**62)])}
+    node = int_sums(from_frame(lambda: source["t"], name="samples"))
+    assert node.refresh(engine=engine).outcome != "held"
+    source["t"] = _ints([-(2**62), 2**62, 2**62])
+    r = node.refresh(engine=engine)
+    assert r.outcome != "held", str(r)
+    assert node._stage.view.rows() == [(1, 3, 2**62)]
+
+
+INT_BOUNDS = [_.x.notnull(), _.x >= -(2**62), _.x <= 2**62]
+
+
+@sv.transform(requires={"samples": [*INT_BOUNDS, _.y.notnull(), _.y >= 0, _.y <= 1]})
+def int_and_double_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.sum(), f=samples.y.sum())
+
+
+@sv.transform(requires={"samples": INT_BOUNDS})
+def int_sum_and_min(samples):
+    return samples.group_by("g").aggregate(s=samples.x.sum(), m=samples.x.min())
+
+
+def _rows(xs, ys=None):
+    t = _ints(xs)
+    return t if ys is None else t.append_column("y", pa.array(ys, pa.float64()))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_wide_contribution_beside_a_double_sum_commits_the_group_sum(engine):
+    """#4665: as above, in a view whose state also keeps a double SUM's exact
+    moments, where the batch's contributions are added up per group before
+    the merge (ruling 485: that pre-aggregate stays wide)."""
+    source = {"t": _rows([-(2**62)], [0.5])}
+    node = int_and_double_sums(from_frame(lambda: source["t"], name="samples"))
+    assert node.refresh(engine=engine).outcome != "held"
+    source["t"] = _rows([-(2**62), 2**62, 2**62], [0.5, 0.25, 0.25])
+    r = node.refresh(engine=engine)
+    assert r.outcome != "held", str(r)
+    assert node._stage.view.rows() == [(1, 2**62, 1.0)]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_wide_contribution_beside_a_min_that_deletes_commits_the_group_sum(engine):
+    """#4665: as above, in a view with a MIN, whose batch also deletes from
+    the group, so the group is recomputed (`regroup`)."""
+    source = {"t": _ints([-(2**62), 5])}
+    node = int_sum_and_min(from_frame(lambda: source["t"], name="samples"))
+    assert node.refresh(engine=engine).outcome != "held"
+    source["t"] = _ints([-(2**62), 2**62, 2**62])
+    r = node.refresh(engine=engine)
+    assert r.outcome != "held", str(r)
+    assert node._stage.view.rows() == [(1, 2**62, -(2**62))]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_stored_integer_sum_state_resumes_under_the_wide_plans(engine, tmp_path):
+    """#4665, ruling 485: the state keeps its BIGINT sums, so a state stored
+    before resumes as it is, not computed again; the next batch, whose
+    contribution leaves 64 bits, gives what a full recompute gives."""
+    source = {"t": _ints([-(2**62)])}
+
+    def job():
+        node = int_sums(from_frame(lambda: source["t"], name="samples"))
+        return node.write(DeltaSink(str(tmp_path / "sums")))
+
+    job().refresh(engine=engine)
+    node = job()
+    entry = node.refresh(engine=engine)[node.name]
+    assert entry.started is not None and entry.started.startswith("resumed from")
+    source["t"] = _ints([-(2**62), 2**62, 2**62])
+    r = node.refresh(engine=engine)
+    assert r.outcome != "held", str(r)
+    view = node._stage.view
+    assert view.rows() == view.recompute() == [(1, 3, 2**62)]
+
+
+@sv.transform(requires={"samples": [_.x.notnull(), _.x >= 0, _.x <= 2**62]}, on_inferred="warn")
+def narrow_cast_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.cast("int32").sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_users_cast_guard_is_checked_before_the_first_build(engine):
+    """Ruling 485 B2: the user's own guards in `init` and `regroup` are the
+    report's preconditions, checked on the same input before the plan runs,
+    so a check that fires inside it is a sum the state keeps (`_decides`
+    takes only those). A cast out of range stops at its own precondition."""
+    node = narrow_cast_sums(from_frame(lambda: _ints([2**40]), name="samples"))
+    with pytest.raises(PreconditionError, match=r"_\.x < 2\*\*31"):
+        node.refresh(engine=engine)
+
+
+@sv.transform(on_unproved="warn")
+def unproved_cast_sums(samples):
+    return samples.group_by("g").aggregate(s=samples.x.cast("int32").sum())
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_an_unverified_users_cast_guard_is_checked_before_the_first_build(engine):
+    """Ruling 485 C: an unverified node checks the same preconditions on its
+    input before `init`, so its own cast never fires as a sum's check."""
+    node = unproved_cast_sums(from_frame(lambda: _ints([2**40]), name="samples"))
+    with pytest.raises(PreconditionError, match=r"_\.x < 2\*\*31"):
+        node.refresh(engine=engine, unverified=True)
