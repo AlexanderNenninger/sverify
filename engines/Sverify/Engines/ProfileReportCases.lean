@@ -1175,10 +1175,12 @@ theorem ctorReads_answered (c : Ctor) : Answered (ctorReads c) := by
       rcases hrow with rfl | h
       · simp [optionApplies] at happ
       · rw [ha]; exact h
-    · obtain ⟨rfl, rfl⟩ := Functions.Ctor.asks_ne_nil ha
+    · obtain ⟨rfl, ho'⟩ := Functions.Ctor.asks_ne_nil ha
       have hg : (Functions.rowOf (.bin .fdivIeee)).map (·.group) = some "fp.div" := by decide +kernel
       rw [hr, Option.map_some, Option.some.injEq] at hg
-      rw [hg]; decide +kernel
+      rw [hg]
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ho'
+      rcases ho' with rfl | rfl | rfl | rfl <;> decide +kernel
   · simp at hp
 
 omit [Boxes.Ambient] in

@@ -71,12 +71,14 @@ theorem builtinEntries_honoursNulls :
     | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
     | _, _ => true
 
--- IEEE division against each engine's table (ruling 517, #5114). DuckDB gives the zero divisor's
--- value the plan asks for and rounds as the reference, so its own division is the model's
--- there. Polars may give another value, through a reciprocal. Spark gives no other value: it
--- raises on a zero divisor, so its table supports no `IEEE` there and refuses the read.
+-- IEEE division against each engine's table (ruling 517, #5114): the options it reads at which
+-- the engine may give another value than the model's, and those whose asked behaviour the table
+-- doesn't support. DuckDB's own division is the model's at every option, so its own verdicts
+-- stand. Polars may give another value at the rounding, through a reciprocal. Spark gives no
+-- other value: it raises on a zero divisor, so its table refuses `IEEE` there.
 #guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name,
-    ["on_division_by_zero", "rounding"].filter (extraAtB e.engine.table (.bin .fdivIeee)),
+    ["rounding", "on_division_by_zero", "on_domain_error", "nan_creation", "float_overflow"].filter
+      (extraAtB e.engine.table (.bin .fdivIeee)),
     (ctorReads (.bin .fdivIeee)).filter e.engine.table.refuses |>.map (·.2.1))) ==
   [("duckdb", [], []), ("polars", ["rounding"], []), ("spark", [], ["on_division_by_zero"])]
 -- The reads each engine refuses, among those that ask for a behaviour (`askingReads`): no
@@ -85,6 +87,13 @@ theorem builtinEntries_honoursNulls :
 #guard letI := Boxes.Ambient.none; builtinEntries.map (fun e =>
     (e.engine.name, askingReads.filter e.engine.table.refuses)) ==
   [("duckdb", []), ("polars", []), ("spark", [("fp.div", "on_division_by_zero", ["IEEE"])])]
+-- DuckDB's table is within the reference's at every read of an IEEE division, and gives it no
+-- other value at any (`CallExtra`), so `semantics="duckdb"` keeps its proofs over one.
+#guard letI := Boxes.Ambient.none
+  (ctorReads (.bin .fdivIeee)).all fun p => !extraAtB (Profile.duckdb.table {}) (.bin .fdivIeee) p.2.1
+#guard letI := Boxes.Ambient.none
+  let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
+  transferB r Profile.reference.table (Profile.duckdb.table {})
 -- So a plan proved under DuckDB's table that divides doubles transfers to neither.
 #guard letI := Boxes.Ambient.none
   let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]

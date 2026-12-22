@@ -502,10 +502,14 @@ def Profile.reference.table : ProfileTable where
     -- Outside their domains the elementary functions raise (`Numeric.lean`,
     -- #215); no operation creates a NaN (#257). Integers have no domain error.
     (none, "on_domain_error", .asked ["ERROR"] ["ERROR"]),
+    -- IEEE division asks for IEEE's value where `/` raises (`Ctor.asks`, ruling 517): here, at
+    -- `nan_creation` and at `float_overflow`. A plan cannot state it (`Parse.optionAccepts`).
+    (some "fp.div", "on_domain_error", .asked ["ERROR", "NAN"] ["ERROR"]),
     (some "int.div", "on_domain_error", .any),
     (some "int.pow", "on_domain_error", .any),
     (none, "on_log_zero", .asked ["ERROR"] ["ERROR"]),
     (none, "nan_creation", .oneOf ["ERROR"]),
+    (some "fp.div", "nan_creation", .asked ["ERROR", "NAN"] ["ERROR"]),
     -- One zero and one NaN, equal to itself and above `+∞` (#89).
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
     -- Either zero; `eval` gives IEEE's `-0.0` for a negative value that rounds to
@@ -553,6 +557,7 @@ def Profile.reference.table : ProfileTable where
     (none, "empty_group_aggregates", .oneOf ["NULL"]),
     (none, "agg_nulls", .oneOf ["SKIP"]),
     (none, "float_overflow", .oneOf ["ERROR"]),
+    (some "fp.div", "float_overflow", .asked ["ERROR", "INFINITY"] ["ERROR"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"])]
 
 /-! ## Checks -/

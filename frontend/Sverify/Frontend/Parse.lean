@@ -1307,9 +1307,14 @@ def optionGroup (base : String) (float : Bool) : Option String :=
   | b => if doubleFns.contains b then (Functions.all.find? (·.name == b)).map (·.group) else none
 
 /-- The preferences an option of `base` may list (`none`: any), and whether
-the option is known at all. `float` says the call is on doubles. -/
+the option is known at all. `float` says the call is on doubles. The reference's table also
+answers a division of doubles at `on_domain_error` = `NAN`, which only the constructor of IEEE
+division asks for (`Ctor.asks`): stated on a `divide` it would say nothing of the other mode,
+whose domain error raises, so a plan cannot state it. -/
 def optionAccepts (base : String) (float : Bool) (opt : String) : Option (Option (List String)) :=
-  (optionGroup base float).bind (Profile.reference.table.accepts · opt)
+  (optionGroup base float).bind fun g =>
+    if g == "fp.div" && opt == "on_domain_error" then some (some ["ERROR"])
+    else Profile.reference.table.accepts g opt
 
 /-- The names the parser reads options of: the function tables' and the parser's own. -/
 private def optionNames : List String :=
@@ -1360,6 +1365,12 @@ def checkOptions (name : String) (float : Bool) (opts : List Json) : J (List Jso
   ("preference", Json.arr #["LIMIT"])]]).toBool
 #guard (checkOptions "divide" false [Json.mkObj [("name", "on_division_by_zero"),
   ("preference", Json.arr #["IEEE"])]]).toBool == false
+#guard (checkOptions "divide" true [Json.mkObj [("name", "on_domain_error"),
+  ("preference", Json.arr #["NAN"])]]).toBool == false
+#guard (checkOptions "divide" true [Json.mkObj [("name", "on_domain_error"),
+  ("preference", Json.arr #["ERROR"])]]).toBool
+#guard [("nan_creation", "NAN"), ("float_overflow", "INFINITY")].all fun (o, b) =>
+  !(checkOptions "divide" true [Json.mkObj [("name", o), ("preference", Json.arr #[b])]]).toBool
 #guard (checkOptions "add" true [Json.mkObj [("name", "rounding"),
   ("preference", Json.arr #["TIE_AWAY_FROM_ZERO"])]]).toBool == false
 #guard (checkOptions "like:str_str" false [Json.mkObj [("name", "case_sensitivity"),

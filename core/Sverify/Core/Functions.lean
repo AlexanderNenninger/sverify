@@ -105,13 +105,18 @@ def Ctor.key : Ctor → Ctor
 
 /-- The behaviours a constructor itself asks option `o` for: what a plan states on a call and
 the parser resolves into the constructor, so that its value there is fixed and no open place.
-IEEE division (`BinFn.fdivIeee`, D39) is `divide` with `on_division_by_zero` = `IEEE`; no
-other constructor does (`Ctor.asks_ne_nil`). This is
-the one place that states it: every reader of a table at a call (`CallExtra`, `extraAtB`,
-`ctorReads`, `ProfileTable.ExtraFree`) reads it at `c.asks o`. -/
+IEEE division (`BinFn.fdivIeee`, D39) is `divide` with `on_division_by_zero` = `IEEE`, and its
+value is IEEE 754's quotient on every input: `±∞` or NaN by a zero, NaN for `∞ / ∞`, and `±∞`
+where a finite quotient overflows. No other constructor asks
+(`Ctor.asks_ne_nil`). This is the one place that states it: every reader of a table at a call
+(`CallExtra`, `extraAtB`, `ctorReads`, `ProfileTable.ExtraFree`) reads it at `c.asks o`. -/
 def Ctor.asks (c : Ctor) (o : String) : List String :=
   match c with
-  | .bin .fdivIeee => if o == "on_division_by_zero" then ["IEEE"] else []
+  | .bin .fdivIeee => match o with
+    | "on_division_by_zero" => ["IEEE"]
+    | "on_domain_error" | "nan_creation" => ["NAN"]
+    | "float_overflow" => ["INFINITY"]
+    | _ => []
   | _ => []
 
 /-! ## The tables, area by area -/
@@ -602,14 +607,14 @@ theorem Ctor.covered (c : Ctor) :
 says of its own constructor is to be checked of them too. -/
 def Ctor.sharing : List Ctor := [.bin .fdivIeee]
 
-/-- Only a constructor that shares a row asks for a behaviour of its own. -/
+/-- Only IEEE division asks for a behaviour of its own, at the four options its value fixes. -/
 theorem Ctor.asks_ne_nil {c : Ctor} {o : String} (h : c.asks o ≠ []) :
-    c = .bin .fdivIeee ∧ o = "on_division_by_zero" := by
+    c = .bin .fdivIeee ∧
+      o ∈ ["on_division_by_zero", "on_domain_error", "nan_creation", "float_overflow"] := by
   unfold Ctor.asks at h
   split at h
-  · split at h
-    · rename_i ho; exact ⟨rfl, by simpa using ho⟩
-    · exact absurd rfl h
+  · refine ⟨rfl, ?_⟩
+    split at h <;> first | simp | exact absurd rfl h
   · exact absurd rfl h
 
 /-- `Ctor.sharing` holds every constructor that asks (`Ctor.asks`). -/
