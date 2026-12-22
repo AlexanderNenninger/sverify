@@ -14,6 +14,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import _checker, _proof_cache
+from sverify._meta import VERSION
 from sverify.report import UNCHECKED_CHECKER, Report
 
 orders = ibis.table({"id": "int64", "total": "int64"}, name="orders")
@@ -99,6 +100,7 @@ def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch, tmp_path)
     monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "bundled"))
     checker = json.loads(_verify(monkeypatch, True).to_json())["checker"]
     assert checker == {
+        "sverify": VERSION,
         "generated_proofs": True,
         "sha256": _proof_cache.binary_hash(str(path)),
         "source": "bundled",
@@ -152,11 +154,12 @@ def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
 
 
 def test_a_report_before_the_checker_keys_reads() -> None:
-    """A report written before #3705 has only `generated_proofs`."""
+    """A report written before #3705 has only `generated_proofs`; written
+    again, it names no sverify that verified it (#4961)."""
     doc = json.loads(
         sv.verify(orders.select("id"), requires=BOUNDED, ensures=[sv.unique("id")]).to_json()
     )
     doc["checker"] = {"generated_proofs": True}
     back = Report.from_json(doc)
     assert back._generated_proofs is True
-    assert json.loads(back.to_json())["checker"] == {"generated_proofs": True}
+    assert json.loads(back.to_json())["checker"] == {"sverify": None, "generated_proofs": True}
