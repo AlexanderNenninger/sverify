@@ -47,7 +47,7 @@ import os
 import random
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -56,7 +56,7 @@ import ibis
 import pyarrow as pa
 from hypothesis import HealthCheck, find, settings
 from hypothesis import strategies as st
-from hypothesis.errors import NoSuchExample
+from hypothesis.errors import Flaky, NoSuchExample
 
 from sverify._checker import CheckerMemoryError
 from sverify._lean_eval import EPOCH, LeanRaised, inline_tables, lean_assumed, lean_values
@@ -73,7 +73,7 @@ from sverify.engine import (
 )
 from sverify.errors import UnsupportedError
 from sverify.profiles import Lifted
-from sverify.report import Report
+from sverify.report import Report, _finite
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql
 from sverify_dev.checked import checked, tag_of
@@ -702,9 +702,11 @@ def check(
             try:
                 # As `Report.run` runs it: a result whose order no ORDER BY
                 # fixes is a bag, which the engine may build in any order
-                # (`rows="multiset"`, #3072).
+                # (`rows="multiset"`, #3072), and `±∞` is a value but under
+                # the portable semantics (#747).
                 rows = None if query.ordered else "multiset"
-                out = _run_plan(s.con, written, engine, rows=rows)
+                finite = _finite(SEMANTICS == "portable")
+                out = _run_plan(s.con, written, engine, finite=finite, rows=rows)
             except REFUSALS as e:
                 if refusals:
                     found(f"rows:{engine}", f"{engine} refuses the written plan: {e}")
@@ -855,7 +857,10 @@ def search(
             suppress_health_check=list(HealthCheck),
         )
 
-        def new(case: tuple) -> bool:
+        # The first findings of this search, before Hypothesis shrinks them.
+        first: list[tuple[tuple, Finding]] = []
+
+        def new(case: tuple, first: list[tuple[tuple, Finding]] = first) -> bool:
             # A checker over its memory cap is kept as found, unshrunk:
             # shrinking would run the runaway again and again.
             fs = _findings(case, engines)
@@ -863,7 +868,10 @@ def search(
                 if f.oracle == "checker" and f.signature() not in found:
                     found[f.signature()] = f
                     print(f, end="\n\n", flush=True)
-            return any(f.signature() not in found for f in fs if f.oracle != "checker")
+            fresh = [f for f in fs if f.oracle != "checker" and f.signature() not in found]
+            if fresh and not first:
+                first.extend((case, f) for f in fresh)
+            return bool(fresh)
 
         try:
             case = find(
@@ -873,6 +881,16 @@ def search(
                 random=random.Random(rng.random()),
             )
         except NoSuchExample:
+            continue
+        except Flaky:
+            # A finding that a second run of its case does not give, such as an
+            # engine's transient error: kept as it first came, and the search
+            # goes on (#747).
+            for once, f in first:
+                again = replace(f, oracle=f"flaky:{f.oracle}", case=once)
+                if again.signature() not in found:
+                    found[again.signature()] = again
+                    print(again, end="\n\n", flush=True)
             continue
         for f in _findings(case, engines):
             f.case = case

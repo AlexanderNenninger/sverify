@@ -249,6 +249,31 @@ def test_a_checked_double_sum_overflow_is_not_a_finding():
     assert check(q, {"t": [row, row], "u": []}, ("rows", "engines")) == []
 
 
+def test_infinity_is_a_value_under_duckdbs_semantics():
+    # The plans run with the checks `Report.run` writes under the fuzz's
+    # semantics: DuckDB's gives `±∞` for `d + d`, and the report assumes nothing.
+    q = Query("SELECT DISTINCT (d + d) AS c0 FROM t AS q ORDER BY c0", {"c0": fuzz.DOUBLE}, True)
+    rows = [(1, None, d, None, None, None) for d in (1.7e308, -1.7e308, 1.5, None)]
+    assert check(q, {"t": rows, "u": []}, ("rows", "engines")) == []
+
+
+def test_a_finding_that_does_not_come_again_is_kept_and_the_search_goes_on(monkeypatch):
+    # An engine's transient error: Hypothesis raises `FlakyFailure` where a second run
+    # of the case passes, which ended a nightly batch with all it had found.
+    seen = []
+
+    def once(case, engines=()):
+        seen.append(case)
+        q, tables = case[0], case[1]
+        found = Finding("rows:spark", q.sql, dict(tables), "spark raises")
+        return [found] if len(seen) == 1 else []
+
+    monkeypatch.setattr(fuzz, "_findings", once)
+    (f,) = fuzz.search(1.0, contracts=False)
+    assert f.oracle == "flaky:rows:spark" and f.detail == "spark raises"
+    assert f.case is seen[0] and len(seen) > 200
+
+
 def test_a_tlp_predicate_that_raises_is_not_a_finding():
     # The partition `WHERE (k // k) = 1` raises on k = 0 where the whole query
     # doesn't: no partition to compare, and no harness error (the first
