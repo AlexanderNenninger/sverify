@@ -1292,13 +1292,13 @@ by `ref`: the engine's range where it has finite ends. An `AVG` without a row ca
 size and a little more (`overflowSlack`), of the sign the engine keeps. For the overflow alone:
 it says nothing of a domain, a sign or a bound, nor how small the engine's value may be. -/
 def overflowRange (eng ref : AVal) : AVal :=
-  if eng.finiteEnds || !ref.finiteEnds then eng
-  else { ref with int := ref.int.map fun b =>
-    let mag (x : Option Int) : Nat := (x.map fun c => (FloatCode.scaled c).natAbs).getD 0
+  let mag (x : Option Int) : Nat := (x.map fun c => (FloatCode.scaled c).natAbs).getD 0
+  let sized (b : Bound) : Bound :=
     let size := max (mag b.lo) (mag b.hi)
-    let top : Int := size + size / overflowSlack + 1
-    (⟨some (FloatCode.codeLo (-top)), some (FloatCode.codeHi top)⟩ : Bound).meet
-      (eng.int.getD Bound.top) }
+    let most : Int := size + size / overflowSlack + 1
+    let around : Bound := ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
+    around.meet (eng.int.getD Bound.top)
+  if eng.finiteEnds || !ref.finiteEnds then eng else { ref with int := ref.int.map sized }
 
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the

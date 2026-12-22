@@ -284,7 +284,7 @@ the bound the checker proves on that column (`ε`, below).
   or of values past about 2.6e120, has no proved upper end. There an operation
   is refused only where it would overflow with a value 0.1 % larger than the
   exact range allows, which is a precaution and not a proof. Past that, or
-  where such a mean divides, the operation may overflow on the engine although
+  where such a mean divides and comes out far too small, the operation may overflow on the engine although
   the exact result is finite, and give an infinity, or a NaN where that
   infinity meets a zero or an opposite infinity
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
