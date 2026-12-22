@@ -560,11 +560,10 @@ class Sink:
             # write replaces it.
             same = done.sources == contract.sources or _same_contents(view, done, contract)
             # Where this process neither wrote the commit nor resumed from it,
-            # another job did: its rows for the same state may differ from the
-            # view's in a double (#5217).
+            # another job did, and its rows for the same state may differ.
             own = self._written is not None and self._synced == _state_key(done)
-            holds = same and (own or self._holds(view, done))
-            self._written = view.serial if holds else None
+            knows = same and (own or self._takes(view, done))
+            self._written = view.serial if knows else None
             self._synced = _state_key(done) if self._written is not None else None
             if same:
                 self._keep(view, contract, None)
@@ -611,6 +610,8 @@ class Sink:
                 raise
             # The other writer committed this very state: nothing is left to
             # write, and this refresh reports what the next one would.
+            if self._takes(view, now):
+                self._written, self._synced = view.serial, _state_key(now)
             self._keep(view, contract, None)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         self._pending = None
@@ -628,20 +629,27 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
-    def _holds(self, view: IncrementalView, done: Contract) -> bool:
-        """Whether the sink's rows under the record `done`, which another job
-        wrote for the view's state, are the view's own, in its open buckets.
-        False where the rows can't be read under that record: the next write
-        then replaces them."""
+    def _takes(self, view: IncrementalView, done: Contract) -> bool:
+        """Whether this process knows the sink's rows from here on, which
+        another job wrote under the record `done` for the view's state. They
+        may differ from the view's in a double, so the view takes them as its
+        state: a change is then computed from the rows the sink holds (#5217).
+
+        A sink that can't be read back (no `source()`, or not
+        `writes_atomically`) is replaced at the next write, but for one that
+        keeps retired buckets: it may hold the only copy of some, so this
+        process goes on as if the rows were its own."""
         stored = self._stored()
         if stored is None:
-            return False
+            return self.keeps_retired
         if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
             return False  # written again since `done` was read
-        return not self._change_onto(view, stored.table).num_rows
+        view._take(self._change_onto(view, stored.table), stored)
+        return True
 
     def _change_onto(self, view: IncrementalView, rows: pa.Table) -> pa.Table:
-        """The change from the sink's `rows` in the view's open buckets to its state."""
+        """The change from the sink's `rows` in the view's open buckets to
+        its state, as a weighted table."""
         rows = rows.select(view.schema.names).cast(view.schema)
         if view.retired_through is not None:
             assert view.retention is not None

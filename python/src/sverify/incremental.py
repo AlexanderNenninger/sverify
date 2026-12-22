@@ -2118,6 +2118,19 @@ class IncrementalView:
         else:
             self._log = []
 
+    def _take(self, change: pa.Table, stored: Stored) -> None:
+        """Take the rows of `stored`, which another job computed for this very
+        state, as the view's own (#5217); `change` is the change from them to
+        the view's. A guarantee their record lacks is checked, as at a resume."""
+        if not change.num_rows:
+            return
+        back = negated(change)
+        self.state = self._merge(self.state, back, keep=self.store.keep)
+        self._record(back)
+        self._publish()
+        self._check_resumed(stored)
+        self._check(self.table, self.checked, "row(s)")
+
     def changes_since(self, serial: int) -> pa.Table | None:
         """The view's change since its state at `serial`, as a weighted
         table; None if it is not known (the state was replaced since)."""
