@@ -542,7 +542,7 @@ build as the guard.
 | `EngineTables.lean` | `builtinEntries`, the engines with their soundness proofs, `builtinEngines`, their tables, and the dependency and transfer reports over them |
 | `Obligations.lean` | The realizability table: how each engine discharges each option |
 | `Epsilon.lean` | The float tolerance of a plan's double outputs |
-| `EngineSign.lean` | What an engine's own doubles keep: a `SUM` of values of one sign keeps the sign (`AVal.mem_sumSign`), and an expression over such columns has the sign its operands give it (`Expr.engineAbs_mem`, #5205) |
+| `EngineSign.lean` | What an engine's own doubles keep: a `SUM` is at least its smallest value where that is at least 0 (`AVal.mem_sumEnds`), an `AVG` keeps the sign and stays away from 0 (`AVal.mem_avgEnds`), and an expression over such columns has the sign its operands give it (`Expr.engineAbs_mem`, #5205) |
 | `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε`, in the sign the engine's own value keeps (#1045) |
 | `Realize.lean` | Each engine's verdict on a plan for `--contract` (`"engines"`): its class over the options the proof depends on, the evidence and its theorems and facts, the shims, the transfer check per profile (`transferB`), #568's threshold rule (#1166), and how the rows meet the postcondition's observation: the observation the plan realizes, the doubles held to the reference's value, and the plan's bound against a stated tolerance (#1071) |
 
@@ -570,7 +570,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Model.lean` | The standard model of binary64 rounding |
 | `Link.lean` | `NativeLink`, the trusted link to Lean's `Float` |
 | `Sum.lean` | Rounded sums and means in list order |
-| `Tree.lean` | Sums in any order the reference allows |
+| `Tree.lean` | Sums in any order the reference allows: their error, their sign (`TreeSum.sign`), and that a sum of values `≥ m ≥ 0` is `≥ m` (`TreeSum.bound`) and an average of values away from 0 isn't 0 (`TreeSum.avg_away`) |
 | `Kahan.lean` | Kahan's compensated sum |
 | `Core.lean` | The core's trusted sum and mean bounds, proved |
 | `Epsilon.lean` | The `epsilon` bounds `--contract` reports |

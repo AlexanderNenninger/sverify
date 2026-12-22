@@ -275,7 +275,8 @@ def sortedRoot : Rel → Bool
 tests, beside the rows (`"without_row"`): `"robust_by_facts"` where, under
 the plan's bound, a postcondition holds on the engine's doubles by the
 engine's facts and not by a theorem (`"robust"`'s `"proved_on"`, #1045:
-Kahan sums, whose sign `TreeSum.sign` does not cover). A proved
+Kahan sums, whose sign `TreeSum.sign` does not cover), or by the sign of a
+double computed from a measure (`Epsilon.ownCols`, #5205). A proved
 postcondition holds on every result the reference allows
 (`check_proved_allowed`), so no run rests on tests for its orders alone. -/
 def testedBecause (E : EngineProfile) (input : Json) (rep : ContractCheck.Report)

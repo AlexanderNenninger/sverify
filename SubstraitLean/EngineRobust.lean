@@ -51,16 +51,10 @@ its JSON number: `⌈ε · 2¹⁰⁷⁴⌉`. -/
 def scaledOf (n : Lean.JsonNumber) : Nat :=
   Epsilon.unitsUp (ExactBound.ofJsonNumber n)
 
-/-- The `sum_order` behaviours whose sums keep the sign of values of one sign
-(`FloatBounds.StdModel.TreeSum.sign`): every order the engines' rows name
-but Kahan's (`COMPENSATED`), whose sign is a fact, not yet a theorem. -/
-def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
-
-/-- The engines whose sums keep the sign by the theorem: an engine-robust
+/-- The engines whose sums keep the sign by the theorem (`Epsilon.treeSums`): an engine-robust
 postcondition is proved there, and tested on the others. -/
 def signKeptOn (es : List EngineProfile) : List String :=
-  es.filterMap fun e =>
-    if (e.table.allows "agg.fsum" "sum_order" []).all (signKept.contains ·) then some e.name else none
+  (es.filter Epsilon.treeSums).map (·.name)
 
 -- Every built-in engine's sums are trees (Polars's streaming sums,
 -- polars-sum-float-streaming; Kahan's is the in-memory engine's, #2411).
@@ -72,7 +66,9 @@ variable [Boxes.Ambient]
 over the values every engine may give (`engineVal`), and the engines where
 that is a theorem (`signKeptOn`; tested on the others), and its own evaluation
 raises on no row (`Request.postRaisesIn`, #4469): each double column `Report.epsilon` bounds widened by
-its `"abs"`, in the sign that every engine's own value keeps (`Epsilon.engineEnv`).
+its `"abs"`, in the sign that every engine's own value keeps, and away from `0` where it
+is (`Epsilon.engineEnv`). `"proved_on"` is empty where a column that is not a measure's own
+(`Epsilon.ownCols`) needs its sign: those steps count as tested (ruling 521, amendment J).
 A column with no bound on its distance (`"abs": null`) has that sign alone: a
 postcondition that reads more of it (`avg <= 100`) is not robust. A column
 with no entry is exact and keeps its abstract value. -/
@@ -89,12 +85,14 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   let eps ← Epsilon.epsilon es P
   let some I := P.I? | return Json.arr #[]
   -- What each engine's own values keep, asked of the columns `eps` names only.
-  let own := Thunk.mk fun _ => es.map fun e =>
+  let kept := Thunk.mk fun _ => es.map fun e =>
     Epsilon.engineEnv es e.name I.cat I.A I.F I.T I.root
-  -- A sign that both the reference's bound and every engine's own values give.
-  let signOf (i : Nat) (a : AVal) : Bound :=
-    own.get.foldl (fun s E => s.join (E.getD i AVal.top).sign) a.sign
-  let E := (names.zip env).zipIdx.map fun ((n, a), i) =>
+  let owned := Thunk.mk fun _ => es.map fun e =>
+    Epsilon.ownCols es e.name I.cat I.A I.F I.T I.root
+  -- What both the reference's bound and every engine's own values keep (`AVal.zeroPart`).
+  let keptOf (i : Nat) (a : AVal) : Bound :=
+    kept.get.foldl (fun s E => s.join (E.getD i AVal.top).zeroPart) a.zeroPart
+  let cols (signOf : Nat → AVal → Bound) := (names.zip env).zipIdx.map fun ((n, a), i) =>
     match (eps.getObjVal? n).toOption.bind (·.getObjVal? "abs" |>.toOption) with
     | none => a
     -- The reference's own value.
@@ -108,13 +106,16 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   -- Each postcondition's columns as expressions over the transformation's
   -- output (`Post.plan`).
   let safe := (R.postRaises R.kenv).flatten.map (·.isEmpty)
-  let out := (R.posts.flatMap fun p =>
+  let holds (E : List AVal) := (R.posts.flatMap fun p =>
     let cs := (List.range env.length).map Expr.field ++ p.exprs
     p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue).zipIdx.map
       fun (b, i) => b && safe.getD i false
-  return toJson (out.map fun b => Json.mkObj [("robust", toJson b),
-    ("proved_on", toJson (if b then signKeptOn es else []))])
-
+  -- With what the measures' own theorems give, and with the steps over them.
+  let base := holds (cols fun i a =>
+    if owned.get.all (·.getD i false) then keptOf i a else Bound.top)
+  let out := if base.all id then base else holds (cols keptOf)
+  return toJson ((out.zip base).map fun (b, p) => Json.mkObj [("robust", toJson b),
+    ("proved_on", toJson (if p then signKeptOn es else []))])
 
 /-- `"source_threshold"` issues of a `--contract` request (D52, ruling 104):
 where the plan carries a source mark, every row decision that reads a marked

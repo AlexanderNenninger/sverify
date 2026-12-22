@@ -12,7 +12,9 @@ import sverify as sv
 from sverify import routes
 
 T = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
-SUMS = T.group_by("g").aggregate(s=_.x.sum(), a=_.x.mean(), n=_.count(), sd=_.x.std(how="pop"))
+SUMS = T.group_by("g").aggregate(
+    s=_.x.sum(), a=_.x.mean(), n=_.count(), sd=_.x.std(how="pop"), sq=(_.x * _.x).sum()
+)
 REQUIRES = {"t": [_.x.between(0, 0.1), sv.max_rows(1000)]}
 
 LOST = {
@@ -26,6 +28,7 @@ KEPT = {
     "sd": (lambda t: t.sd, "v >= 0"),
     "s * 2": (lambda t: t.s * 2.0, "v >= 0"),
     "-s": (lambda t: -t.s, "v <= 0"),
+    "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
     "s / 3": (lambda t: t.s / 3.0, "v >= 0"),
     "s + a": (lambda t: t.s + t.a, "v >= 0"),
     "abs(0.1 - a)": (lambda t: (0.1 - t.a).abs(), "v >= 0"),
@@ -52,8 +55,28 @@ def test_a_difference_from_a_mean_has_no_sign_on_the_engines(name):
 
 @pytest.mark.parametrize("name", KEPT)
 def test_a_sign_the_operands_give_is_kept(name):
+    """A measure's own column rests on the theorem of its sum, and is proved on the engines;
+    a sign carried through an expression counts as tested (ruling 521, amendment J)."""
     report = report_of(KEPT, name)
-    assert report.verdict == sv.Verdict.PROVED and report.ensures[0].robust
+    [post] = report.ensures
+    assert report.verdict == sv.Verdict.PROVED and post.robust
+    assert post.robust_on == (("duckdb", "polars", "spark") if name in ("s", "a", "sd") else ())
+
+
+@pytest.mark.parametrize("caps", [[], [sv.max_rows(1000)]], ids=["no cap", "cap"])
+@pytest.mark.parametrize("name", ["s", "a"])
+def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
+    """In every order a sum is at least its smallest value (`TreeSum.bound`), and an average
+    of values at least 2⁻⁹⁰⁰ can't underflow (`TreeSum.avg_away`)."""
+    report = sv.verify(
+        SUMS.select("g", v=SUMS[name]),
+        requires={"t": [_.x.between(0.01, 1e6), *caps]},
+        ensures=["v > 0"],
+        counterexamples=0,
+    )
+    [post] = report.ensures
+    assert report.verdict == sv.Verdict.PROVED and post.robust
+    assert post.robust_on == ("duckdb", "polars", "spark")
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

@@ -92,27 +92,120 @@ theorem AVal.mem_sign {a : AVal} {v : Int} (h : a.Mem (.float v)) : a.sign.Mem (
   simp only [AVal.sign, hb, Option.elim]
   exact Bound.signPart_of_sign hm id id
 
-/-- The sign of a `SUM` or `AVG` of values `a` describes: theirs, where each is a double. -/
-def AVal.sumSign (a : AVal) : Bound := if a.kindOnly .float then a.sign else Bound.top
+/-- `b`'s sign part, and whether `b` is away from `0`: above `0` (code `1` on) where `b` is,
+below it where `b` is. -/
+def Bound.zeroPart (b : Bound) : Bound :=
+  ⟨b.lo.bind fun l => if 0 < l then some 1 else if 0 ≤ l then some 0 else none,
+    b.hi.bind fun h => if h < 0 then some (-1) else if h ≤ 0 then some 0 else none⟩
 
 omit [Boxes.Ambient] in
-/-- **A sum that keeps the sign of its values is in `sumSign`.** `hp` and `hn` are what
-`FloatBounds.StdModel.TreeSum.sign` gives of every order but Kahan's. -/
-theorem AVal.mem_sumSign {a : AVal} {cs : List Int} {s : Int}
-    (h : ∀ c ∈ cs, a.Mem (.float c)) (hp : (∀ c ∈ cs, 0 ≤ canon c) → 0 ≤ canon s)
-    (hn : (∀ c ∈ cs, canon c ≤ 0) → canon s ≤ 0) : a.sumSign.Mem (canon s) := by
-  unfold AVal.sumSign
+theorem Bound.mem_zeroPart {b : Bound} {v : Int} (h : b.Mem v) : b.zeroPart.Mem v := by
+  constructor
+  · intro l hl
+    obtain ⟨x, hx, hl⟩ := Option.bind_eq_some_iff.mp hl
+    have := h.1 x hx
+    split at hl
+    · cases hl; omega
+    · split at hl
+      · cases hl; omega
+      · cases hl
+  · intro l hl
+    obtain ⟨x, hx, hl⟩ := Option.bind_eq_some_iff.mp hl
+    have := h.2 x hx
+    split at hl
+    · cases hl; omega
+    · split at hl
+      · cases hl; omega
+      · cases hl
+
+/-- `Bound.zeroPart` of the numbers `a` describes. -/
+def AVal.zeroPart (a : AVal) : Bound := a.int.elim Bound.top Bound.zeroPart
+
+omit [Boxes.Ambient] in
+theorem AVal.mem_zeroPart {a : AVal} {v : Int} (h : a.Mem (.float v)) :
+    a.zeroPart.Mem (canon v) := by
+  obtain ⟨b, hb, hm, _⟩ := h
+  simp only [AVal.zeroPart, hb, Option.elim]
+  exact Bound.mem_zeroPart hm
+
+/-- The code of `2⁻⁹⁰⁰`: an average over fewer than `2⁶⁴` values at least that far from `0`
+can't underflow to `0`. -/
+def awayCode : Int := 2 * 2 ^ 174 + 1
+
+#guard letI := Boxes.Ambient.none; awayCode == FloatCode.ofFloat (Float.scaleB 1.0 (-900))
+
+/-- The ends of `a`'s doubles that a sum of one or more of them keeps: a lower end at least
+`0`, an upper end at most `0`. -/
+def AVal.sumEnds (a : AVal) : Bound :=
+  if a.kindOnly .float then
+    a.int.elim Bound.top fun b => ⟨b.lo.filter (0 ≤ ·), b.hi.filter (· ≤ 0)⟩
+  else Bound.top
+
+/-- What an average of one or more of `a`'s doubles keeps: their sign, and that they are away
+from `0` where each is by `2⁻⁹⁰⁰`. -/
+def AVal.avgEnds (a : AVal) : Bound :=
+  if a.kindOnly .float then
+    a.int.elim Bound.top fun b =>
+      ⟨b.lo.bind fun l => if awayCode ≤ l then some 1 else if 0 ≤ l then some 0 else none,
+        b.hi.bind fun h => if h ≤ -awayCode then some (-1) else if h ≤ 0 then some 0 else none⟩
+  else Bound.top
+
+omit [Boxes.Ambient] in
+/-- **A sum in any order is in `sumEnds`.** `hp` and `hn` are what
+`FloatBounds.StdModel.TreeSum.bound` gives of every order but Kahan's. -/
+theorem AVal.mem_sumEnds {a : AVal} {cs : List Int} {s : Int} (h : ∀ c ∈ cs, a.Mem (.float c))
+    (hp : ∀ l, 0 ≤ l → (∀ c ∈ cs, l ≤ canon c) → l ≤ canon s)
+    (hn : ∀ l, l ≤ 0 → (∀ c ∈ cs, canon c ≤ l) → canon s ≤ l) : a.sumEnds.Mem (canon s) := by
+  unfold AVal.sumEnds
   split
-  · unfold AVal.sign
-    cases hb : a.int with
+  · cases hb : a.int with
     | none => exact Bound.mem_top _
     | some b =>
-      simp only [Option.elim]
       have hm : ∀ c ∈ cs, b.Mem (canon c) := fun c hc => by
         obtain ⟨b', hb', hm, _⟩ := h c hc
         rw [hb] at hb'; cases hb'; exact hm
-      exact Bound.signPart_mem (fun l hl h0 => hp fun c hc => Int.le_trans h0 ((hm c hc).1 l hl))
-        fun l hl h0 => hn fun c hc => Int.le_trans ((hm c hc).2 l hl) h0
+      constructor
+      · intro l hl
+        obtain ⟨hl, h0⟩ := Option.filter_eq_some_iff.mp hl
+        exact hp l (by simpa using h0) fun c hc => (hm c hc).1 l hl
+      · intro l hl
+        obtain ⟨hl, h0⟩ := Option.filter_eq_some_iff.mp hl
+        exact hn l (by simpa using h0) fun c hc => (hm c hc).2 l hl
+  · exact Bound.mem_top _
+
+omit [Boxes.Ambient] in
+/-- **An average is in `avgEnds`.** `hp` and `hn` are `FloatBounds.StdModel.TreeSum.avg_sign`,
+`hp'` and `hn'` `FloatBounds.StdModel.TreeSum.avg_away`. -/
+theorem AVal.mem_avgEnds {a : AVal} {cs : List Int} {s : Int} (h : ∀ c ∈ cs, a.Mem (.float c))
+    (hp : (∀ c ∈ cs, 0 ≤ canon c) → 0 ≤ canon s) (hn : (∀ c ∈ cs, canon c ≤ 0) → canon s ≤ 0)
+    (hp' : (∀ c ∈ cs, awayCode ≤ canon c) → 0 < canon s)
+    (hn' : (∀ c ∈ cs, canon c ≤ -awayCode) → canon s < 0) : a.avgEnds.Mem (canon s) := by
+  unfold AVal.avgEnds
+  split
+  · cases hb : a.int with
+    | none => exact Bound.mem_top _
+    | some b =>
+      have hm : ∀ c ∈ cs, b.Mem (canon c) := fun c hc => by
+        obtain ⟨b', hb', hm, _⟩ := h c hc
+        rw [hb] at hb'; cases hb'; exact hm
+      constructor
+      · intro l hl
+        obtain ⟨x, hx, hl⟩ := Option.bind_eq_some_iff.mp hl
+        split at hl
+        · next h0 => cases hl; exact hp' fun c hc => Int.le_trans h0 ((hm c hc).1 x hx)
+        · split at hl
+          · next h0 => cases hl; exact hp fun c hc => Int.le_trans h0 ((hm c hc).1 x hx)
+          · cases hl
+      · intro l hl
+        obtain ⟨x, hx, hl⟩ := Option.bind_eq_some_iff.mp hl
+        split at hl
+        · next h0 =>
+          cases hl
+          have := hn' fun c hc => Int.le_trans ((hm c hc).2 x hx) h0
+          omega
+        · split at hl
+          · next h0 => cases hl; exact hn fun c hc => Int.le_trans ((hm c hc).2 x hx) h0
+          · cases hl
   · exact Bound.mem_top _
 
 /-! ### The calls an engine may compute otherwise -/
