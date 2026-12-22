@@ -142,6 +142,7 @@ class FlightSource(Source):
         self.timeout = timeout
         self._client: fl.FlightClient | None = None
         self._held: dict[int, pa.RecordBatch] = {}
+        self._undo: tuple[dict[int, pa.RecordBatch], list[int]] | None = None
         """The batches read and not dropped yet, by number, in order."""
 
     def __getstate__(self) -> dict[str, Any]:
@@ -223,8 +224,13 @@ class FlightSource(Source):
         got, floor, log = self._get(after)
         if since is not None:
             self._same_log(since, log)
-        deletes = [self._held.pop(s) for s in [s for s in self._held if s < floor]]
+        gone = {s: b for s, b in self._held.items() if s < floor}
+        deletes = [self._held.pop(s) for s in gone]
         self._held.update(got)
+        # Until the source takes the batch, it can be undone: a batch the
+        # source refuses leaves the batches held as they were, so the next
+        # read deletes the dropped ones again (#4354, T1).
+        self._undo = (gone, [s for s, _ in got])
         if not got and not deletes:
             return None
         table = pa.Table.from_batches([b for _, b in got]) if got else None
@@ -240,6 +246,18 @@ class FlightSource(Source):
             kind="changes",
             deletes=pa.Table.from_batches(deletes),
         )
+
+    def _take(self, batch: Batch | None) -> None:
+        undo, self._undo = self._undo, None
+        try:
+            super()._take(batch)
+        except BaseException:
+            if undo is not None:
+                gone, added = undo
+                for s in added:
+                    self._held.pop(s, None)
+                self._held.update(gone)
+            raise
 
     def reread(self, cursor: Any) -> Any:
         """The server's batches up to `cursor`, for `refresh(audit=True)`."""

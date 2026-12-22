@@ -701,3 +701,25 @@ def test_a_flight_source_shows_its_location_without_userinfo():
     with pytest.raises(ValueError, match="now serves the log") as e:
         source._same_log({"seq": 3, "log": "a"}, "b")
     assert "sv-test-pw" not in str(e.value) and "127.0.0.1:8815" in str(e.value)
+
+
+def test_a_refused_batch_keeps_its_deletes_for_the_next_read(server, monkeypatch):
+    """A read whose batch the source refuses leaves the batches it holds as
+    they were: the next read deletes the batches the log dropped, so no
+    expired row stays (#4354, T1)."""
+    put(server, "samples", [sample("a", 1, 0.5)], [sample("a", 2, 0.6)])
+    src = FlightSource(location(server), "samples")
+    src.latest()
+    put(server, "samples", [sample("a", 3, 0.7)])
+    server.drop("samples", below=2)
+
+    def refuse(*args):
+        raise ValueError("a batch does not fit")
+
+    monkeypatch.setattr(src, "_changed", refuse)
+    with pytest.raises(ValueError, match="does not fit"):
+        src.latest()
+    monkeypatch.undo()
+    src.latest()
+    got = sorted(r["ts"] for r in src._st().table.to_pylist())
+    assert got == [2, 3]
