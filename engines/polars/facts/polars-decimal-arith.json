@@ -32,6 +32,7 @@
   },
   "description": [
     "Arithmetic on decimals returns `Decimal(38, max(s₁, s₂))` for `+`, `-`, `*` and `/` (an integer operand counts as scale 0), and `sum` returns `Decimal(38, s)`: the result's precision is always 38, so `Decimal(6, 2) * 1000` gives 9999990.00 and overflows only past 38 digits, where it raises (`ComputeError`).",
+    "`sum` of decimals raises past 38 digits too (`ComputeError: overflow in decimal addition in sum`), under the streaming engine as sverify runs it.",
     "A result with more digits than the scale rounds half to even: `0.05 * 0.5` is 0.02, `1.00 / 8` is 0.12, a cast from scale 3 to scale 1 makes 1.050 into 1.0 and 1.150 into 1.2, and a double cast to a decimal rounds half to even on its exact value (0.625 is 0.62). Division by zero raises. `mean` of decimals is a `Float64`.",
     "The docs are silent on the result's precision and scale and on the half-to-even rounding: a docs gap."
   ],
@@ -280,6 +281,17 @@
         }
       ],
       "notes": "Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (`engines/polars/probes/py-2.2.0/`, against Lean's outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions."
+    },
+    {
+      "checked_at": "2026-12-21",
+      "method": "probe",
+      "checked_by": "store lane, #4756 (ruling 489 D4): the store's own written contrib and merge plans on a hand-built $in and $contrib, macOS arm64; polars 2.2.0, streaming",
+      "evidence": [
+        {
+          "file": "python/tests/test_refresh_decimal_overflow.py",
+          "note": "test_a_sum_past_38_digits_stops[polars]: a SUM at Decimal(38, 0) past 38 digits raises `ComputeError: overflow in decimal addition in sum`"
+        }
+      ]
     }
   ],
   "issues": [

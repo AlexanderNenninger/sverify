@@ -766,10 +766,10 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `recheckRoute` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a run under its
-  profile takes the re-check route, and its elementary functions' bounds in
-  ulps) have no default on purpose: `engine_entry%` writes `false` and
+  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
+  the engine's doubles call the reference's `libm`, whether a theorem covers
+  its run of a plan on its exact route end to end, and its elementary
+  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading

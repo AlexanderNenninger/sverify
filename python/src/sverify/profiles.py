@@ -642,8 +642,8 @@ class ProfilePlugin:
     (`sverify.profiles`). This is the plugin interface; sverify's own engines
     use it as a package from outside does. A package registers its plugin
     under the entry-point group `sverify.profiles`, and
-    `docs/build-an-engine-plugin.md` builds one. Only `engine` and
-    `built_for` are required.
+    `docs/build-an-engine-plugin.md` builds one. A record needs only
+    `engine`, but sverify skips one without `built_for`.
 
     An engine has one plugin. An installed package's plugin replaces a
     built-in plugin of the same engine whole, so it names every part, its

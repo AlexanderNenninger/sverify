@@ -2289,6 +2289,12 @@ class Report:
             # The proof is about this schema, so it is checked whatever
             # `check_requires` says.
             refuse_schema(json.loads(internal), con, target)
+        if chosen is not None:
+            # Where a theorem covers this run end to end, the route names it
+            # (ruling 478 amendment H): the plan that runs is decided above.
+            exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
+            if exact is not chosen:
+                chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
             chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)

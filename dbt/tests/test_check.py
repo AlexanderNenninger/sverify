@@ -2132,3 +2132,45 @@ def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
         'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
     )
     assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'
+
+
+def test_a_key_names_its_columns_in_any_case(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so a `unique` on it is proved, and
+    the reader downstream gets the key it assumes (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id, 2 as x\n",
+            "models/reader.sql": "select id, count(*) as n from {{ ref('m') }} group by id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [unique]}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [unique]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["m"]) == {"unique(ID)": "proved"}
+    assert statuses(res["reader"]) == {"unique(id)": "proved"}
+
+
+def test_a_suggestion_with_a_multiline_reason_stays_a_comment(make_project) -> None:
+    """A newline in a reason must not end its YAML comment (#4530, Q73)."""
+    from sverify_dbt.manifest import load
+    from sverify_dbt.result import Suggestion, suggestions_yaml
+
+    proj = load(make_project({"models/m.sql": "select 1 as id\n"}))
+    rel = next(r for r in proj.relations.values() if r.name == "m")
+    s = Suggestion(
+        relation=rel,
+        column="id",
+        test="accepted_range: {min_value: 0}",
+        why=["first line\nsecond: line\n  - x"],
+    )
+    for own in (None, set()):  # pasteable, and a comment that says where it would go
+        data = yaml.safe_load(suggestions_yaml([s], own))
+        assert data is None or isinstance(data, dict)

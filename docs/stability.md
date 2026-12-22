@@ -22,7 +22,7 @@ Jobs and tools read these formats that sverify writes:
 | The sink's contract record | the key `sverify.contract` in a Delta commit's `commitInfo` and in an Iceberg table's properties, and the snapshot summary keys `sverify.plan`, `sverify.epoch` and `sverify.app`; wherever a `Sink` of your own stores `Contract.to_json()` | `format` 3 in the record | [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json) |
 | The Substrait contract metadata | the message `io.sverify.substrait.v1.Contract` in an exported plan's `advanced_extensions`, from `Report.to_substrait`, and `Report.substrait_contract()` | `format` 3 in the manifest | [`substrait_contract.proto`](../python/src/sverify/substrait_contract.proto) and [`substrait-manifest.schema.json`](../python/src/sverify/schemas/substrait-manifest.schema.json) |
 | The report's JSON | `Report.to_json()`, read back by `Report.from_json()` | `format` 6 in the document | [`report.schema.json`](../python/src/sverify/schemas/report.schema.json) |
-| The command line's JSON | what `sverify check`, `refresh` and `explain` print with `--format json`, with each node's report as `Report.to_json()` writes it; the exit codes are part of it | `format` 2 in the document | [`cli.schema.json`](../python/src/sverify/schemas/cli.schema.json) |
+| The command line's JSON | what `sverify check`, `refresh` and `explain` print with `--format json`, one compact document per line, one line for one target, with each node's report as `Report.to_json()` writes it; the exit codes are part of it | `format` 2 in the document | [`cli.schema.json`](../python/src/sverify/schemas/cli.schema.json) |
 | The quarantine table | a Delta or Iceberg table next to a node's sink; each write's record in a Delta commit's `commitInfo`, or an Iceberg snapshot's summary, under the key `sverify.quarantine` | `format` 1 in the record | [`quarantine.schema.json`](../python/src/sverify/schemas/quarantine.schema.json) |
 | The refresh report's JSON | `Refresh.to_json()` | `format` 2 in the document | [`refresh.schema.json`](../python/src/sverify/schemas/refresh.schema.json) |
 | The OpenLineage facet | the dataset facet `sverify_contract` of each refreshed node's OpenLineage events (`sverify.openlineage`) | `format` 3 in the facet | [`openlineage-contract-facet.schema.json`](../python/src/sverify/schemas/openlineage-contract-facet.schema.json) |
@@ -151,6 +151,15 @@ The exported plan is Substrait, at the version the export names: 0.106.0
 today. The plan names it in `version`, and the manifest in `substrait`. A
 minor release may move to a newer Substrait version, and its changelog says
 so.
+
+`sv.Report.from_substrait` reads an export whose Substrait revision is one
+sverify has written in a format it reads, 0.106.0 today, and a release that
+moves to a newer revision keeps reading the old one. The plan's `version` and
+the manifest's `substrait` must name the same revision. Another revision is
+treated as a newer format: an error that says to upgrade. The manifest's
+`format` is a whole number of 1 or more. A lens value or component that this
+version does not know is an error that names it, and a component the manifest
+leaves out keeps its default.
 
 ## Proofs
 
