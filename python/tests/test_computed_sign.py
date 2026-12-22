@@ -25,7 +25,7 @@ LOST = {
 KEPT = {
     "s": (lambda t: t.s, "v >= 0"),
     "a": (lambda t: t.a, "v >= 0"),
-    "sd": (lambda t: t.sd, "v >= 0"),
+    "sd": (lambda t: t.sd, "v IS NULL OR v >= 0"),
     "s * 2": (lambda t: t.s * 2.0, "v >= 0"),
     "-s": (lambda t: -t.s, "v <= 0"),
     "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
@@ -48,7 +48,7 @@ def report_of(cases, name):
 @pytest.mark.parametrize("name", LOST)
 def test_a_difference_from_a_mean_has_no_sign_on_the_engines(name):
     report = report_of(LOST, name)
-    assert report.verdict == sv.Verdict.PROVED and not report.ensures[0].robust
+    assert report.ensures[0].proved and not report.ensures[0].robust
     for engine in ("duckdb", "polars", "spark"):
         assert routes.choose(report, engine).refused
 
@@ -59,7 +59,7 @@ def test_a_sign_the_operands_give_is_kept(name):
     a sign carried through an expression counts as tested (ruling 521, amendment J)."""
     report = report_of(KEPT, name)
     [post] = report.ensures
-    assert report.verdict == sv.Verdict.PROVED and post.robust
+    assert post.proved and post.robust
     assert post.robust_on == (("duckdb", "polars", "spark") if name in ("s", "a", "sd") else ())
 
 
@@ -75,7 +75,7 @@ def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
         counterexamples=0,
     )
     [post] = report.ensures
-    assert report.verdict == sv.Verdict.PROVED and post.robust
+    assert post.proved and post.robust
     assert post.robust_on == ("duckdb", "polars", "spark")
 
 

@@ -5,7 +5,7 @@ import Sverify.Core.MarginCheck
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
-import SubstraitLean.EngineSign
+import Sverify.Analysis.EngineSign
 
 /-!
 # The float tolerance of a plan's outputs (#444, #85)

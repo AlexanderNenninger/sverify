@@ -21,6 +21,7 @@ import Sverify.Analysis.Contracts.Sound
 import Sverify.Analysis.Contracts.Transfer
 import Sverify.Analysis.Contracts.TransferSound
 import Sverify.Analysis.CrossRows
+import Sverify.Analysis.EngineSign
 import Sverify.Analysis.FiniteSum
 import Sverify.Analysis.FixedMembers
 import Sverify.Analysis.FunctionalDeps
