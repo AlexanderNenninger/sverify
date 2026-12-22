@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept, unchecked
+from sverify._retention import RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -1343,8 +1343,7 @@ class StageRefresh:
     def _unchecked(self) -> list[str]:
         """What a summary says of rows an earlier release stored, which this
         one keeps as they are (`RetentionReport.unchecked_since`)."""
-        since = [r.unchecked_since for r in self.retention]
-        return [unchecked(s) for s in since if s is not None]
+        return [r._unchecked for r in self.retention if r._unchecked is not None]
 
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format

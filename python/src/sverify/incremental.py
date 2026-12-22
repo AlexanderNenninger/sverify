@@ -92,7 +92,13 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Resident, Scan, ScanSnapshot, _q
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_runtime
-from sverify._unsupported import ROWS_ASIDE, CheckFired, SverifyError, SverifyWarning
+from sverify._unsupported import (
+    ROWS_ASIDE,
+    CheckFired,
+    SverifyError,
+    SverifyWarning,
+    UnsupportedError,
+)
 from sverify._weighted import (
     WEIGHT,
     ChangeLog,
@@ -1554,7 +1560,7 @@ class IncrementalView:
         except NotIncrementalError as e:
             try:
                 linear = _linear.plan(self.name, query)
-            except Exception as refused:  # noqa: BLE001 - a plan refused: the other strategies
+            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 linear = f"the state per group could not be planned ({first_line(refused)})"
             if isinstance(linear, _linear.Linear):
                 self.deltas, self.linear = [], linear
@@ -1562,7 +1568,7 @@ class IncrementalView:
                 return
             try:
                 semi = _semi.plan(self.name, query)
-            except Exception as refused:  # noqa: BLE001 - a plan refused: the other strategies
+            except (UnsupportedError, NotIncrementalError) as refused:  # the other strategies
                 semi = f"the count per key could not be planned ({first_line(refused)})"
             if isinstance(semi, _semi.Semi):
                 self.deltas, self.semi = [], semi
@@ -1666,8 +1672,6 @@ class IncrementalView:
             # expiry would reach the final ones, or 0.11 stored wrong ones
             # (#4465, #4475).
             return False
-        if self.margins:
-            return False  # 0.11 stored its rows without the margin check (#5207).
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
         return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
 
@@ -2023,7 +2027,8 @@ class IncrementalView:
         """Run the margin checks of `margins` on the view's inputs at
         `new_tables`, as `Report.run` does before its plan
         (`Report._check_margins`): a filter on a double sum keeps the portable
-        semantics' groups only where every sum is away from the threshold.
+        semantics' groups only where every sum is away from the threshold. Those
+        of an unverified node too: its sink's rows must be reproducible as well.
 
         Raises:
             PreconditionError: A group is too close. Nothing is stored.
@@ -2036,11 +2041,18 @@ class IncrementalView:
         with _at_new(self.con, new_tables, self.tables):
             for report, renamed in self.margins:
                 try:
-                    report._check_margins(self.con, self.engine, target, True, renamed=renamed)
+                    report._check_margins(
+                        self.con, self.engine, target, True, renamed=renamed, stores=True
+                    )
                 except PreconditionError as e:
+                    from sverify.report import MARGIN_EXITS
+
+                    why = str(e).partition(MARGIN_EXITS)[0].removesuffix(".")
                     raise PreconditionError(
-                        f"{self.name}: {e}. Nothing was stored. Or write the aggregate to a "
-                        "sink of its own, which keeps exact sums, and filter in the next node"
+                        f"{self.name}: {why}. Nothing was stored. Write the aggregate to a sink "
+                        "of its own, which keeps exact sums, and filter in the next node; or "
+                        "keep the values away from the threshold by a precondition, or sum in "
+                        "DECIMAL"
                     ) from e
 
     def _fused_report(self) -> Report | None:
@@ -3550,15 +3562,16 @@ class Pipeline:
         for v in self._views:
             spec = v.retention
             if (since := v.unchecked_since) is not None:
-                warnings.warn(f"{v.name}: {_retention.unchecked(since)}", SverifyWarning, 2)
+                kept = _retention.unchecked(since, margin=bool(v.margins))
+                warnings.warn(f"{v.name}: {kept}", SverifyWarning, 2)
             if spec is None:
                 if v.retention_off is not None:
                     off = RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off)
-                    off.unchecked_since = since
+                    off.unchecked_since, off._margin = since, bool(v.margins)
                     out.append(off)
                 continue
             report = RetentionReport(v.name, spec.column, 0, 0, spec.bound, None)
-            report.unchecked_since = since
+            report.unchecked_since, report._margin = since, bool(v.margins)
             out.append(report)
             if bad := [s for s in v._sinks if not s.keeps_retired]:
                 report.off = (

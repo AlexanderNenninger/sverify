@@ -359,6 +359,11 @@ def _renamed(plan: Any, names: Mapping[str, str]) -> Any:
     return plan
 
 
+#: Where the ways out begin in a margin check's message (`marginChecksJson`):
+#: they are a run's, and a refresh names its own.
+MARGIN_EXITS = " Widen the threshold's margin"
+
+
 def _pinned(table: Any) -> bool:
     """Does every read of `table` see the same rows: an Arrow table, a table
     DuckDB holds, or a Delta or Iceberg table's files at one version?"""
@@ -2510,6 +2515,7 @@ class Report:
         deterministic: bool = False,
         shared: Shared | None = None,
         renamed: Mapping[str, str] = MappingProxyType({}),
+        stores: bool = False,
     ) -> int:
         """Run the margin checks of the plan's threshold filters on double
         sums (`Rel.marginCheck`) on `engine`, on the tables of `con`
@@ -2528,7 +2534,9 @@ class Report:
         the result, `reproducible=`). A check whose input the run reads from one
         table with it (`shared`, `_share_margins`) reads that table. `con`
         holds each table the checks read under its name in `renamed`, else its
-        own: a refresh runs them on its view's inputs (`IncrementalView._check_margins`).
+        own: a refresh runs them on its view's inputs (`IncrementalView._check_margins`),
+        with `stores`: a sink's rows are what a rerun must reproduce, so
+        `on_inferred="warn"` doesn't keep a flagged group there (ruling 521 H3).
 
         Raises:
             PreconditionError: A check flags a group, and the report was not
@@ -2565,6 +2573,7 @@ class Report:
                     "margin check",
                     self._margin_choices(target, shared),
                     "the check's count may miss groups the run sums differently",
+                    warns=not stores,
                 )
             # Without the overflow checks of #575: the margin is at most `A`, and
             # a `v − t` past the largest double is farther than any bound.
@@ -2577,7 +2586,7 @@ class Report:
                 continue
             total += k
             msg = on["message"].replace("{k}", str(k))
-            if self._on_inferred == "warn":
+            if self._on_inferred == "warn" and not stores:
                 warnings.warn(InferredWarning(msg, self), stacklevel=3)
             else:
                 raise PreconditionError(msg)
@@ -2593,6 +2602,7 @@ class Report:
         miss: str,
         *,
         refuse: bool = True,
+        warns: bool = True,
         exits: str = _OPEN_ROWS_EXITS,
     ) -> None:
         """Refuse a check that runs as a statement of its own over open choices
@@ -2602,7 +2612,7 @@ class Report:
         so the check says nothing of the run's (ruling 463). One rule for the
         margin and the assumed check. `miss` says what the check may miss and
         `exits` the ways out; nothing happens where `what` is empty, and
-        `refuse=False` only warns.
+        `refuse=False` only warns. Without `warns`, `on_inferred="warn"` refuses too.
 
         Raises:
             PreconditionError: The report was not verified with
@@ -2610,7 +2620,7 @@ class Report:
         """
         if not what:
             return
-        if refuse and self._on_inferred != "warn":
+        if refuse and not (warns and self._on_inferred == "warn"):
             raise PreconditionError(
                 f"the {check} and the run each evaluate {what} on {target}, whose rows are "
                 f"open (ties, or the rows of a LIMIT): {miss}; {exits}"

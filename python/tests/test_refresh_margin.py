@@ -17,6 +17,7 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify import _linear
+from sverify._retention import RetentionReport
 from sverify.errors import PreconditionError
 
 pytest.importorskip("deltalake")
@@ -115,6 +116,18 @@ def test_a_first_refresh_stores_nothing(tmp_path, shape):
     assert not (tmp_path / "out").exists()
 
 
+@pytest.mark.parametrize("options", [{"on_inferred": "warn"}, {}])
+def test_a_sink_stores_no_flagged_group_whatever_was_asked(tmp_path, options):
+    """`on_inferred="warn"` lets a run keep the group. A sink's rows are what a
+    rerun must reproduce (ruling 521, H3), and the error suggests no `warn`."""
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    with pytest.raises(PreconditionError, match="Nothing was stored") as e:
+        _node(tmp_path, [_limit], **options).refresh()
+    assert "on_inferred" not in str(e.value)
+    assert "a sink of its own, which keeps exact sums" in str(e.value)
+    assert not (tmp_path / "out").exists()
+
+
 def test_exact_sums_need_no_check(tmp_path):
     """A state per group finishes the sums exactly: the group is kept."""
     _put(str(tmp_path / "t"), FAR)
@@ -133,6 +146,36 @@ def test_exact_sums_need_no_pandas(monkeypatch):
     t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
     plan = _linear.plan("kept", _kept(t))
     assert isinstance(plan, _linear.Linear) and plan.exact
+
+
+def test_an_error_while_planning_the_exact_state_is_no_refusal(tmp_path, monkeypatch):
+    """Only the planner's own refusal takes another strategy."""
+
+    def broken(*args):
+        raise ImportError("no such package")
+
+    monkeypatch.setattr(_linear, "plan", broken)
+    _put(str(tmp_path / "t"), FAR)
+    with pytest.raises(ImportError, match="no such package"):
+        _node(tmp_path, [_kept]).refresh()
+
+
+def test_the_strategy_says_why_the_sums_are_not_exact(tmp_path):
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [lambda t: t.group_by("g").aggregate(s=t.x.sum(), top=t.x.max())])
+    node.refresh()
+    assert node._stage is not None
+    view = node._stage.view
+    assert view.strategy == "touched groups"
+    assert "a SUM, AVG or statistical aggregate of doubles beside a MIN or MAX" in view.cause
+
+
+def test_kept_rows_of_0_11_say_that_the_check_was_missing():
+    """A node that resumes on final buckets keeps rows 0.11 stored unchecked."""
+    report = RetentionReport("hourly", "hour", 1, 0, 3, None, unchecked_since="0.11.0")
+    assert "threshold" not in str(report)
+    report._margin = True
+    assert "stored without the check that each sum is away" in str(report)
 
 
 def test_the_way_out_the_error_names(tmp_path):
