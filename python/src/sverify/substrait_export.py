@@ -1604,6 +1604,13 @@ def _table_condition(j: Mapping[str, Any]) -> Any:
     if cls not in allowed:
         raise ValueError(f"unknown table condition {cls!r}")
     fields = dict(j.get("fields") or {})
+    if cls == "References" and ("col" in fields or "other" in fields):
+        raise ValueError(
+            "this export has a foreign key with one column (`col`, `other`), as sverify "
+            "before 0.9 wrote it, and this version reads `cols` and `others`: export the "
+            "report again with sverify 0.9 or later, or this version "
+            "(docs/upgrading.md, 'References has cols, table and others')"
+        )
     if cls == "ArrivesWithin":
         fields["lateness"] = timedelta(seconds=fields["lateness"])
     for k in ("cols", "others"):
@@ -1854,7 +1861,6 @@ def _manifest(m: Mapping[str, Any]) -> Json:
             f"reads format {FORMAT} or older: upgrade sverify"
         )
     _check_substrait(m.get("substrait"))
-    _check_lenses(m.get("lenses_components") or m.get("equivalence_components") or {})
     out = dict(m)
     if fmt < FORMAT:
         out = {_RENAMED.get(k, k): v for k, v in out.items()}
@@ -1862,6 +1868,7 @@ def _manifest(m: Mapping[str, Any]) -> Json:
             {_RENAMED.get(k, k): v for k, v in u.items()} for u in out.get("up_to") or []
         ]
         out["format"] = FORMAT
+    _check_lenses(out.get("lenses_components") or {})
     if "semantics" in out:
         from sverify.report_json import _portable
 

@@ -1372,3 +1372,23 @@ def test_an_import_refuses_what_it_does_not_know(edit, message: str) -> None:
 
 def test_a_missing_lens_component_keeps_its_default() -> None:
     sv.Report.from_substrait(_import_edited(lambda m, p: m["lenses_components"].pop("floats")))
+
+
+def test_an_export_with_a_one_column_foreign_key_says_to_export_again() -> None:
+    """A 0.8 record names `col` and `other`; it was a bare `TypeError` (#4994)."""
+    from sverify.substrait_export import _table_condition
+
+    old = {"class": "References", "fields": {"col": "a", "table": "t", "other": "id"}}
+    with pytest.raises(ValueError, match="export the report again"):
+        _table_condition(old)
+    new = {"class": "References", "fields": {"cols": ["a"], "table": "t", "others": ["id"]}}
+    assert _table_condition(new).cols == ("a",)
+
+
+def test_a_format_1_export_with_an_unknown_component_is_refused() -> None:
+    """Format 1 wrote `observation_components`: the check runs after the rename."""
+    from sverify.substrait_export import _manifest
+
+    old = {"format": 1, "substrait": "0.106.0", "observation_components": {"sorting": "loose"}}
+    with pytest.raises(ValueError, match="component 'sorting'"):
+        _manifest(old)
