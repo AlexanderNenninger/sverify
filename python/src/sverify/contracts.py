@@ -97,6 +97,7 @@ from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
+from sverify._unsupported import ConditionFailure as _ConditionFailure
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify._user_text import did_you_mean
@@ -713,6 +714,18 @@ def _flat_conditions(items: Sequence[Any]) -> list[Any]:
     return out
 
 
+def _origins(conds: Sequence[Condition]) -> list[int]:
+    """For each condition `expand_keys(conds)` gives, the index in `conds`
+    it comes from: a key stands for several."""
+    return [i for i, c in enumerate(conds) for _ in expand_keys([c])]
+
+
+def _listed(requires: Any) -> list[Any]:
+    """One table's `requires` given as a list, or as one condition."""
+    single = isinstance(requires, str | TableCondition | _Key | _Threshold)
+    return [requires] if single else list(requires)
+
+
 def requires_by_input(
     requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None,
     inputs: Sequence[str],
@@ -736,11 +749,7 @@ def requires_by_input(
         return expand_keys(conds)
 
     if not isinstance(requires, Mapping):
-        conds: list[Any] = (
-            [requires]
-            if isinstance(requires, str | TableCondition | _Key | _Threshold)
-            else list(requires)
-        )
+        conds = _listed(requires)
         if len(inputs) != 1:
             raise error(
                 f"requires: a list of conditions needs exactly one input {kind}, and there "
@@ -967,6 +976,16 @@ def verify(
     _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(inputs, requires, ensures)
     by_input = requires_by_input(requires, inputs)
+    # Where each condition the proof reads was given, so that a
+    # `ConditionError` names the caller's positions (#4935).
+    given = requires if isinstance(requires, Mapping) else {inputs[0]: requires} if by_input else {}
+    req_origin = {t: _origins(_listed(cs)) for t, cs in given.items()}
+    ens_origin = [
+        i
+        for i, c in enumerate(ensures)
+        for d in expand_keys([c])
+        if not isinstance(d, _observation.Lenses)
+    ]
     if not isinstance(transform, str):
         # A function is read once, here, over its table's schema: the proof
         # and every later check state that value (#4325).
@@ -980,17 +999,20 @@ def verify(
             **by_input,
             _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
         }
-    report = infer_bounds(
-        transform,
-        requires=by_input,
-        ensures=ensures,
-        tables=tables,
-        counterexamples=_counterexamples(counterexamples),
-        params=bound,
-        infer=on_inferred != "off",
-        semantics=_checked_semantics(semantics),
-        on_inferred=on_inferred,
-    )
+    try:
+        report = infer_bounds(
+            transform,
+            requires=by_input,
+            ensures=ensures,
+            tables=tables,
+            counterexamples=_counterexamples(counterexamples),
+            params=bound,
+            infer=on_inferred != "off",
+            semantics=_checked_semantics(semantics),
+            on_inferred=on_inferred,
+        )
+    except _ConditionError as e:
+        raise e._placed(req_origin, ens_origin) from e.__cause__
     if context is not None:
         report._context = context.to_pyarrow()
         report._unbound = unbound
@@ -1826,34 +1848,37 @@ def _prove_once(
             elif isinstance(c, _References):
                 c.check_types(t, schemas)
 
-    unreadable: dict[str, _Unsupported] = {}
+    unreadable: list[_ConditionFailure] = []
 
     from ibis.common.exceptions import IbisError
 
-    def condition_plan(table: Transform, c: Condition, where: str) -> Any:
-        """The plan of a condition; one sverify cannot read is collected, so
-        that `ConditionError` names every such condition at once (#699)."""
+    def condition_plan(table: Transform, c: Condition, t: str | None, i: int) -> Any:
+        """The plan of the `i`-th condition of `requires[t]`, or of `ensures`
+        where `t` is None; one sverify cannot read is collected with where it
+        is, so that `ConditionError` names every such condition at once (#699,
+        #4935)."""
+        side: Literal["requires", "ensures"] = "ensures" if t is None else "requires"
         try:
-            return plan(condition_query(table, c, lift(c)), where)
+            return plan(condition_query(table, c, lift(c)), f"the {side} condition {_label(c)}")
         except _Unsupported as e:
-            unreadable[_label(c)] = e
+            err = e
         except IbisError as e:  # the condition does not type-check (#687)
-            unreadable[_label(c)] = _Unsupported(f"does not type-check: {e}")
+            err = _Unsupported(f"does not type-check: {e}")
         except AttributeError as e:  # a column the table lacks
-            unreadable[_label(c)] = _Unsupported(str(e))
+            err = _Unsupported(str(e))
+        unreadable.append(_ConditionFailure(side, t, i, _label(c), err))
         return None
 
     req_plans = []
     for t, cs in requires.items():
-        for c in cs:
-            where = f"the requires condition {_label(c)}"
-            if planned(c) and (p := condition_plan(table_ref(t, c), c, where)):
+        for i, c in enumerate(cs):
+            if planned(c) and (p := condition_plan(table_ref(t, c), c, t, i)):
                 req_plans.append(p)
     ens_plans = []
-    for c in ensures:
+    for i, c in enumerate(ensures):
         if isinstance(c, TableCondition):
             continue
-        p = condition_plan(output(c), c, f"the ensures condition {_label(c)}")
+        p = condition_plan(output(c), c, None, i)
         if p is not None:
             p["relations"][0]["root"]["names"] = [_label(c)]
             ens_plans.append(p)

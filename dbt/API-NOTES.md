@@ -503,4 +503,10 @@ A refusal keeps its hint, the rewrite it suggests, as `UnsupportedError.hint`, b
 
 ### A condition's label is `sverify.label` (#4003)
 
-sverify-dbt matches a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.
+Before #4935, sverify-dbt matched a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.
+
+### A condition error says where each failure is (#4935, #4945)
+
+`ConditionError.failures` lists each unreadable condition as a `sverify.errors.ConditionFailure`: its side (`requires` or `ensures`), its input table, its position in the list it was given in, its label and its error (ruling 495). sverify-dbt drops exactly those conditions, an input's by its table and position and a test's by its position among the conditions it passed, so a condition of the same text elsewhere stays assumed. `ConditionError.errors` stays, keyed by label, derived from `failures`.
+
+`references(...).check_types` raises `sverify.errors.ConditionTypeError`, a `TypeError`, for columns whose types do not compare. sverify-dbt catches that class, where it matched the words "which do not compare". Its rendering of other refusals still reads the message's words around "is not supported"; reading `construct` and `hint` alone loses the reason and the issue some refusals carry only in their message, so that part of #4945 stays open.

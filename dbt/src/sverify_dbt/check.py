@@ -21,7 +21,7 @@ from typing import Any
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
 from sverify import label, references
-from sverify.errors import ConditionError, UnsupportedError
+from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
@@ -71,16 +71,10 @@ _BLAME_COLUMNS = 12
 _BLAME_CALLS = 24
 
 #: What `sv.verify` raises for a condition it cannot take: a refusal, a value it
-#: rejects, or types that do not compare (`check_types`' `TypeError`, #4530).
-_REJECTED = (UnsupportedError, ValueError, TypeError)
-
-
-def _only_rejected(e: Exception) -> None:
-    """Re-raise `e` unless it is a rejection `sv.verify` means: a `TypeError` is one only
-    from `check_types` ("which do not compare"). Any other is a bug in sverify or here,
-    which a refusal would hide."""
-    if isinstance(e, TypeError) and "which do not compare" not in str(e):
-        raise e
+#: rejects, or types that do not compare (`ConditionTypeError`, #4530, #4945).
+_REJECTED = (UnsupportedError, ValueError, ConditionTypeError)
+#: A condition `sv.verify` rejects as written, which may be an input's (#3159).
+_AS_WRITTEN = (ValueError, ConditionTypeError)
 
 
 #: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
@@ -731,7 +725,7 @@ class _Checker:
                     return None
             except UnsupportedError as e:  # a refusal after planning: the model or a condition
                 return self._isolate(go, res, requires, ensures, e)
-            except (ValueError, TypeError) as e:  # a condition sverify rejects as written (#3159)
+            except _AS_WRITTEN as e:  # a condition sverify rejects as written (#3159)
                 return self._isolate(go, res, requires, ensures, e)
 
     @staticmethod
@@ -743,17 +737,15 @@ class _Checker:
         none = {t: [] for t in requires}
         try:
             go(none, [])
-        except _REJECTED as e:
-            _only_rejected(e)
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
-        for t, cs in requires.items() if isinstance(first, (ValueError, TypeError)) else ():
+        for t, cs in requires.items() if isinstance(first, _AS_WRITTEN) else ():
             for c in list(cs):
                 try:
                     go({**none, t: [c]}, [])
                 except _REJECTED as e:
-                    _only_rejected(e)
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
                         f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
@@ -764,34 +756,34 @@ class _Checker:
             try:
                 go(none, cs)
             except _REJECTED as e:
-                _only_rejected(e)
                 tr.skip(f"sverify cannot read its condition: {_first_line(e)}")
         try:
             return go(requires, _checked(ensures))
-        except _REJECTED as e:
-            _only_rejected(e)
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
 
     @staticmethod
     def _drop(e: ConditionError, res: ModelResult, requires: dict, ensures: list) -> bool:
-        """Drop every condition `e` names, with its reason; False if it
-        names none that is still there."""
-        dropped = False
-        for name, err in e.errors.items():
-            for t, cs in requires.items():
-                hit = [c for c in cs if label(c) == name]
-                if hit:
-                    requires[t] = [c for c in cs if c not in hit]
-                    res.not_assumed.append(
-                        f"{t}: {label(hit[0])}: sverify cannot read it ({_first_line(err)})"
-                    )
-                    dropped = True
-            for tr, cs in ensures:
-                if tr.status != "not_checked" and any(label(c) == name for c in cs):
-                    tr.skip(f"sverify cannot read its condition: {_first_line(err)}")
-                    dropped = True
-        return dropped
+        """Drop exactly the conditions `e.failures` names, each where it was
+        given (#4935): an input's condition by its table and position, a
+        test's by its position among `_checked(ensures)`. A condition with the
+        same label elsewhere stays. False if it names none."""
+        gone: dict[str, set[int]] = {}
+        for f in e.failures:
+            if f.side == "requires" and f.table in requires:
+                c = requires[f.table][f.position]
+                gone.setdefault(f.table, set()).add(f.position)
+                res.not_assumed.append(
+                    f"{f.table}: {label(c)}: sverify cannot read it ({_first_line(f.error)})"
+                )
+        for t, at in gone.items():
+            requires[t] = [c for i, c in enumerate(requires[t]) if i not in at]
+        tests = [tr for tr, cs in ensures if tr.status != "not_checked" for _ in cs]
+        skipped = {f.position: f.error for f in e.failures if f.side == "ensures"}
+        for i, err in skipped.items():
+            tests[i].skip(f"sverify cannot read its condition: {_first_line(err)}")
+        return bool(gone or skipped)
 
     def _read(self, report: Any, m: Relation, res: ModelResult, ensures: list) -> None:
         # `report.ensures` is in the order of the conditions given, each

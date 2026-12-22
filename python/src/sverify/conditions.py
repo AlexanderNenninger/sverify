@@ -28,7 +28,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import observation as _observation
 from sverify._duration import Duration, duration
-from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, SverifyError
+from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, ConditionTypeError, SverifyError
 from sverify.counterexample import Counterexample
 from sverify.observation import Lenses
 
@@ -503,7 +503,7 @@ class References(TableCondition):
 
     def check_types(self, t: str, schemas: Mapping[str, Any]) -> None:
         """Refuse a pair of columns that do not compare, on which the data
-        check's join would fail."""
+        check's join would fail (`ConditionTypeError`, a `TypeError`)."""
 
         if t not in schemas or self.table not in schemas:
             return
@@ -511,7 +511,7 @@ class References(TableCondition):
             a = schemas[t][c] if c in schemas[t].names else None
             b = schemas[self.table][o] if o in schemas[self.table].names else None
             if a is not None and b is not None and _value_kind(a) != _value_kind(b):
-                raise TypeError(
+                raise ConditionTypeError(
                     f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
                     "which do not compare: a reference holds between values of one kind "
                     "(integers, or decimals of one scale, …); cast one column to the other's "

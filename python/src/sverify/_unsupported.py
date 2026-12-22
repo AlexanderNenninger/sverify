@@ -10,8 +10,9 @@ name for `UnsupportedError`.
 """
 
 import warnings
-from collections.abc import Mapping
-from typing import ClassVar
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import ClassVar, Literal
 
 #: Where what sverify does not cover yet is tracked: the open coverage issues.
 COVERAGE_ISSUES = (
@@ -180,6 +181,31 @@ Unsupported = UnsupportedError
 """The internal modules' name for `UnsupportedError`."""
 
 
+@dataclass(frozen=True)
+class ConditionFailure:
+    """One condition `verify` cannot read (`ConditionError.failures`), by
+    where it is: its side, its table and its position there, as the caller
+    gave them. `sverify.errors.ConditionFailure`."""
+
+    side: Literal["requires", "ensures"]
+    """Whether it is a precondition or a postcondition."""
+    table: str | None
+    """The input table of a precondition; None for a postcondition."""
+    position: int
+    """Its index in the list it was given in: `requires[table]`, or
+    `ensures`. A key (`sv.key`) is one entry, whichever of its conditions
+    fails."""
+    label: str
+    """Its label, as `str(condition)` and the report name it."""
+    error: UnsupportedError
+    """Why sverify cannot read it; its message says why."""
+
+    @property
+    def where(self) -> str:
+        """The side and the table, in words: `requires on orders`, `ensures`."""
+        return f"requires on {self.table}" if self.side == "requires" else "ensures"
+
+
 class ConditionError(UnsupportedError):
     """Conditions of `requires` or `ensures` that sverify cannot read: a
     column the table or the result does not have, SQL outside what the lift
@@ -190,19 +216,51 @@ class ConditionError(UnsupportedError):
     `sverify.errors.ConditionError`.
 
     Attributes:
-        errors: Each unreadable condition, by its label, with its own
-            refusal (an `UnsupportedError`; its message says why).
+        failures: Each unreadable condition, with its side, table and
+            position (`ConditionFailure`), in the order they were given.
+        errors: Each unreadable condition's refusal by its label, derived
+            from `failures`. It keeps one error per label, the last; two
+            conditions with one label, such as a table's and the result's,
+            each have their own entry in `failures`.
     """
 
     code = "condition_unreadable"
 
-    def __init__(self, errors: Mapping[str, UnsupportedError]):
-        self.errors = dict(errors)
-        listed = "".join(f"\n  {label}: {e}" for label, e in self.errors.items())
+    def __init__(self, failures: Sequence[ConditionFailure]):
+        self.failures = list(failures)
+        self.errors: dict[str, UnsupportedError] = {f.label: f.error for f in self.failures}
+        listed = "".join(f"\n  {f.label} ({f.where}): {f.error}" for f in self.failures)
         super().__init__(
-            f"{len(self.errors)} condition(s) cannot be read:{listed}\n"
+            f"{len(self.failures)} condition(s) cannot be read:{listed}\n"
             "fix or drop them; the query is not refused"
         )
+
+    def _placed(
+        self,
+        requires: Mapping[str, Sequence[int]],
+        ensures: Sequence[int],
+    ) -> "ConditionError":
+        """The same failures, each at its position in the caller's lists:
+        `requires[t][i]` and `ensures[i]` are the caller's position of the
+        `i`-th condition this error counted. A table the caller did not key
+        keeps its position."""
+
+        def at(f: ConditionFailure) -> int:
+            origin = ensures if f.side == "ensures" else requires.get(f.table or "")
+            return origin[f.position] if origin is not None else f.position
+
+        placed = ConditionError([replace(f, position=at(f)) for f in self.failures])
+        placed.__cause__ = self.__cause__
+        return placed
+
+
+class ConditionTypeError(SverifyError, TypeError):
+    """A condition over columns whose types do not compare, such as a
+    `references` from an integer column to a date column: the data check's
+    join would fail. Raised by `verify` before it proves anything.
+    `sverify.errors.ConditionTypeError`. A `TypeError`."""
+
+    code = "condition_types"
 
 
 class MemoryLimitError(SverifyError, MemoryError):

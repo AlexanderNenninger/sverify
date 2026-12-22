@@ -896,6 +896,44 @@ def test_an_unreadable_condition_is_dropped_and_the_rest_proved() -> None:
     assert [r.condition for r in report.ensures] == ["x IS NOT NULL"]
 
 
+def test_an_inputs_condition_stays_when_a_test_of_the_same_text_is_unreadable() -> None:
+    """#4935 (ruling 495, A4): `x > 0` on the input reads, the model's test
+    `x > 0` does not (the model renames `x`). Only the test is dropped; the
+    input's condition stays assumed."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.adapters import engine
+    from sverify_dbt.check import _Checker
+    from sverify_dbt.result import ModelResult, TestResult
+
+    bad, good = (
+        TestResult(test=None, name=None, label="x > 0", kind="test"),
+        TestResult(test=None, name=None, label="y not null", kind="test"),
+    )
+    res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="m")
+    res.sql = "SELECT x AS y FROM t"
+    requires = {"t": ["x > 0"]}
+    report = _Checker._verify(
+        cast(
+            Any,
+            SimpleNamespace(
+                counterexamples=0,
+                engine=engine("duckdb"),
+                _drop=_Checker._drop,
+                _isolate=_Checker._isolate,
+            ),
+        ),
+        res,
+        {"t": {"x": "BIGINT"}},
+        requires,
+        [(bad, ["x > 0"]), (good, ["y IS NOT NULL"])],
+    )
+    assert bad.status == "not_checked" and "cannot read" in (bad.why or "")
+    assert requires == {"t": ["x > 0"]} and res.not_assumed == []
+    assert report is not None and [r.condition for r in report.ensures] == ["y IS NOT NULL"]
+
+
 def test_a_refusal_after_planning_is_isolated_to_its_test() -> None:
     """A refusal `ConditionError` does not name (the checker's) skips only the
     test whose conditions fail; the others are proved."""
