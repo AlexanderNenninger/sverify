@@ -31,6 +31,7 @@
     "`+` and `-` give `DECIMAL(max(p₁−s₁, p₂−s₂) + max(s₁, s₂) + 1, max(s₁, s₂))`, at most 38 digits: `DECIMAL(18,2) + DECIMAL(18,2)` is `DECIMAL(19,2)`, `DECIMAL(38,0) + DECIMAL(38,0)` stays `DECIMAL(38,0)` and raises past 38 digits (`Overflow in addition of DECIMAL(38)`).",
     "`*` gives `DECIMAL(p₁ + p₂, s₁ + s₂)`, but where both operands fit 64 bits (`p ≤ 18`) and the sum of the precisions does not, the result is capped at `DECIMAL(18, s₁ + s₂)` and raises when a value needs more: `DECIMAL(10,2) * DECIMAL(10,2)` is `DECIMAL(18,4)`, and `9999999999999.99 * 9999999999999.99` (`DECIMAL(15,2)`) raises `Overflow in multiplication of DECIMAL(18)`. Wider operands give up to `DECIMAL(38, s₁ + s₂)` (`DECIMAL(20,10) * DECIMAL(20,10)` is `DECIMAL(38,20)`); a scale above 38 raises (`Needed scale 74 …`).",
     "`/` of decimals is a `DOUBLE` (`1.00 / 8` is 0.125, `10 / 3` is 3.3333333333333335). `sum` is `DECIMAL(38, s)` and raises past 38 digits (`Overflow in SUM of DECIMAL`); `avg` is a `DOUBLE`; `min` keeps the type; `round(x, d)` is `DECIMAL(p, d)`.",
+    "A product at `DECIMAL(38, s)` raises past 38 digits too (`Overflow in multiplication of DECIMAL(38)`): `(10²⁰ − 1) × 2·10¹⁸` does.",
     "Every drop of decimal places rounds half away from zero: a cast to a smaller scale (1.25 → 1.3, -1.25 → -1.3, 0.125 → 0.13, ±2.5 → ±3), `round` (±2.5 → ±3, ±1.25 → ±1.3 at one digit), a cast to an integer (±2.5 → ±3, 3.5 → 4) and a cast of a double to a decimal (0.625 → 0.63, -0.125 → -0.13, 2.675 → 2.68: the double just below 2.675 is scaled in doubles first).",
     "The docs are silent on the result widths, the 18-digit cap of `*` and the tie rule of `round`, of a cast to a smaller scale and of a double to a DECIMAL: a docs gap. No upstream test pins the double-to-DECIMAL tie; it may change between versions.",
     "The writer's rendering of a decimal product (`Dialect.decimal_arith`) casts the left operand to `DECIMAL(38, s)` first and the product to the plan's type, so that DuckDB's own result type cannot overflow before the reference's."
@@ -154,6 +155,21 @@
       "checked_by": "session quantile-2983 (#2824, ruling 314)",
       "evidence": [
         {"file": "engines/duckdb/tests/test_duckdb_renderings.py", "note": "test_a_decimal_product_past_64_bits: DECIMAL(15, 2) products up to 9999999999999.99 squared equal the reference."}
+      ]
+    },
+    {
+      "checked_at": "2026-12-21",
+      "method": "probe",
+      "checked_by": "store lane, #4756 (ruling 489 D4): the store's own written contrib and merge plans on a hand-built $in and $contrib, macOS arm64; duckdb 2.0.1",
+      "evidence": [
+        {
+          "file": "python/tests/test_refresh_decimal_overflow.py",
+          "note": "test_a_product_past_its_type_stops[duckdb-20/27]: a DECIMAL(38, 0) product past 38 digits raises `Overflow in multiplication of DECIMAL(38)`"
+        },
+        {
+          "file": "python/tests/test_refresh_decimal_overflow.py",
+          "note": "test_a_sum_past_38_digits_stops[duckdb]: a SUM at DECIMAL(38, 0) past 38 digits raises `Overflow in SUM of DECIMAL: the result does not fit in DECIMAL(38)`"
+        }
       ]
     }
   ],
