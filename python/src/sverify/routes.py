@@ -1410,19 +1410,25 @@ def not_verified(report: Report) -> str:
 
 
 def refuse_unreproducible(
-    report: Report, engine: str, needed: Lenses | None, where: str = ""
+    report: Report,
+    engine: str,
+    needed: Lenses | None,
+    where: str = "",
+    *,
+    checks_margins: bool,
 ) -> Evidence | None:
     """Raise `RouteError` where a rerun of the plan on `engine` need not
     reproduce what `needed` asks: an unverified run keeps the ask (#4502
     Z16), and a stored node meets a refresh's beside its sink's (ruling
-    499), and has no margin check. Else the rerun evidence, None where
-    nothing is asked."""
+    499). A run without a proof makes no margin check (`checks_margins`
+    False), so a plan that has one is refused too. Else the rerun evidence,
+    None where nothing is asked."""
     if needed is None:
         return None
     problems, evidence = reproducibility(report, engine, needed)
-    if any(engine in (c.get("engines") or {}) for c in report._margin_checks):
-        # The check that keeps a group near the threshold from the run is part of a
-        # verified run only (`Report._check_margins`).
+    if not checks_margins and any(
+        engine in (c.get("engines") or {}) for c in report._margin_checks
+    ):
         problems.append(
             "a filter compares a double sum or mean with a threshold, and an unverified run "
             "does not check that every group is away from it, so a rerun may keep other groups"

@@ -2284,7 +2284,9 @@ class Report:
             raise missing
         chosen = None
         if unverified and not routes.verified(self):
-            routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
+            routes.refuse_unreproducible(
+                self, routes.engine_name(target), reproducible, checks_margins=False
+            )
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
             kind = chosen.taken
@@ -2306,7 +2308,9 @@ class Report:
                 if not unverified:
                     raise
                 # A proved plan on a version outside the range (D70).
-                routes.refuse_unreproducible(self, routes.engine_name(target), reproducible)
+                routes.refuse_unreproducible(
+                    self, routes.engine_name(target), reproducible, checks_margins=False
+                )
                 chosen = routes.unverified(self, target, str(err))
                 warnings.warn(
                     f"running on {chosen.engine} unverified: {chosen.why}",
