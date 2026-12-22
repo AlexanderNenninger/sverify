@@ -49,7 +49,7 @@ may move between engines later.
 - A run on an engine other than the one the proof is for takes the route
   `transfer`, where the other engine's choices are within this profile's at
   every option the plan reads. The checker decides this, and a Lean theorem
-  proves it sufficient. Where it doesn't apply, sverify refuses the run. A run on Polars of a plan on its exact route, as written, is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
+  proves it sufficient. Where it doesn't apply, sverify refuses the run. A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 - `semantics="substrait"` proves a plan under Substrait's extension YAMLs,
   open wherever they say nothing. Sverify proves it under the portable semantics and
   checks that Substrait allows nothing more at the options the plan reads.

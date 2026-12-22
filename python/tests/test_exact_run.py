@@ -8,11 +8,13 @@ from __future__ import annotations
 import json
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
 from sverify import routes
 from sverify._checker import run_checker
+from sverify._scan import Scan
 from sverify.engine import written_plan
 from sverify.errors import SverifyWarning
 from sverify.io import StaticSource
@@ -124,6 +126,42 @@ def test_unchecked_preconditions_do_not_name_the_theorem(con) -> None:
     report = _plain(con)
     report.run(con, "polars", optimize=False, check_requires=False)
     assert not report.routes["polars"].exact_run
+
+
+@pytest.mark.parametrize(("origin", "named"), [("", False), ("t@v3", True)])
+def test_a_file_that_may_change_does_not_name_the_theorem(con, tmp_path, origin, named) -> None:
+    """The check of the preconditions and the run are two reads (ruling 512,
+    amendment A): over a plain Parquet file the run goes on by the same route
+    and names no theorem; over a file of a table at one version it does."""
+    data = con.get("t")
+    pq.write_table(data, tmp_path / "t.parquet")
+    files = sv.connect()
+    files.put("t", Scan((str(tmp_path / "t.parquet"),), data.schema, origin=origin))
+    report = _plain(con)
+    out = report.run(files, "polars", optimize=False)
+    r = report.routes["polars"]
+    assert out.num_rows == 3 and r.taken == "translated" and r.cls == "exact"
+    assert r.exact_run == ((POST,) if named else ()), r
+    assert ("covered end to end" in str(r)) == named
+
+
+def test_one_snapshot_reads_every_table_a_check_reads(con, tmp_path) -> None:
+    """A referenced table is read by the check alone, and it counts too."""
+    data = con.get("t")
+    pq.write_table(data, tmp_path / "p.parquet")
+    con.put("p", data)
+    t = con.table("t")
+    report = sv.verify(
+        t.select("k", "x"),
+        ensures=["k IS NOT NULL"],
+        requires={"t": ["k IS NOT NULL", sv.references("k", to=("p", "k"))]},
+        tables={"p": con.table("p").schema()},
+    )
+    assert report.internal_plan is not None
+    plan = written_plan(report.internal_plan)
+    assert report._one_snapshot(con, plan)
+    con.put("p", Scan((str(tmp_path / "p.parquet"),), data.schema))
+    assert not report._one_snapshot(con, plan)
 
 
 def test_reported_keys_name_the_keys_theorem(con) -> None:
