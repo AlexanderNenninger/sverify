@@ -22,8 +22,9 @@ import sqlglot.expressions as sge
 from ibis.common.exceptions import IbisError
 
 from sverify._decimals import EXACT, MAX_DIGITS
-from sverify._unsupported import UnsupportedError
 from sverify.ibis_substrait._base import exact
+from sverify.ibis_substrait._constructs import op_construct
+from sverify.plan_json import ProducerUnsupported
 from sverify.profiles import SQL_DIALECT
 
 #: The digits of Python's default decimal context.
@@ -39,10 +40,6 @@ def _type(value: Decimal) -> dt.Decimal | None:
     return dt.Decimal(width, places) if width <= MAX_DIGITS else None
 
 
-def _refused(why: str, hint: str) -> UnsupportedError:
-    return UnsupportedError(f"{why}; {hint}", hint=hint)
-
-
 def _widened(x: Any, places: int) -> Any:
     """`x`, a decimal, cast to a type with at least `places` decimal places
     that holds each of its values. Ibis's own type may have fewer than the value:
@@ -53,17 +50,19 @@ def _widened(x: Any, places: int) -> Any:
         return x
     t = exact(x)
     if not t.is_decimal() or t.precision is None or t.scale is None:
-        raise _refused(
+        raise ProducerUnsupported(
             f"Ibis compares a {t} with a number of {places} decimal places at a type of its own",
             "cast the value to a decimal type first",
+            construct="DECIMAL",
         )
     scale = max(t.scale, places)
     width = t.precision - t.scale + scale
     if width > MAX_DIGITS:
-        raise _refused(
+        raise ProducerUnsupported(
             f"a DECIMAL({t.precision}, {t.scale}) and a number with {places} decimal places have "
             f"no common type of {MAX_DIGITS} digits for Ibis to compare them at",
             f"write the number with at most {t.scale} decimal places",
+            construct="DECIMAL",
         )
     return ops.Cast(x, to=dt.Decimal(width, scale))
 
@@ -74,8 +73,10 @@ def _typed(node: Any, new: dict[str, Any] | None) -> Any:
             return node
         t = _type(node.value) if node.dtype.precision is None else node.dtype
         if t is None:
-            raise _refused(
-                f"{node.value} has more than {MAX_DIGITS} digits", "write a number that has fewer"
+            raise ProducerUnsupported(
+                f"{node.value} has more than {MAX_DIGITS} digits",
+                "write a number that has fewer",
+                construct="DECIMAL",
             )
         value = Decimal(f"{node.value:f}")
         if "E" in str(value) or len(value.as_tuple().digits) > _WRITTEN:
@@ -91,9 +92,10 @@ def _typed(node: Any, new: dict[str, Any] | None) -> Any:
     try:
         return node.__recreate__(new)
     except (IbisError, TypeError) as err:
-        raise _refused(
+        raise ProducerUnsupported(
             f"Ibis writes a number of this condition rounded: {err}",
             "give the number a type with ibis.literal(value, type=...) or cast the column",
+            construct=op_construct(node),
         ) from None
 
 

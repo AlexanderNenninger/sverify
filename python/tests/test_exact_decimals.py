@@ -169,6 +169,7 @@ def test_a_number_ibis_takes_at_no_exact_type_is_refused(type_, cond):
     """Never rounded, and never an engine's own error at the run."""
     with pytest.raises(UnsupportedError) as e:
         violations(_memtable([D("1.10")], type_), cond)
+    assert e.value.construct
     assert e.value.hint and str(e.value).endswith(e.value.hint)
 
 
