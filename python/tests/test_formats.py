@@ -15,12 +15,14 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import warnings
 from pathlib import Path
 
 import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._unsupported import SverifyWarning
 from sverify.io import Contract
 from sverify.io._common import CONTRACT_FORMAT
 from sverify.nodes import SinkKept
@@ -578,18 +580,21 @@ def test_report_of_format_1_refused() -> None:
 RESTARTS = sorted(v for v in VERSIONS if (FORMATS / v / "restart").exists())
 
 
-def _restart(version: str, name: str, tmp_path: Path) -> tuple:
-    """The fixture `name` of `restart/`: its folder, a function that makes its
-    node, and one that reads the sink's rows and record."""
+def _restart(version: str, fixture: str, tmp_path: Path, name: str | None = None) -> tuple:
+    """A fixture of `restart/`: its folder, a function that makes its node (the
+    one called `name`, by default as the fixture), and one that reads the
+    sink's rows and record."""
     formats = pytest.importorskip("sverify_dev.formats")
     from sverify.io import DeltaSink, DeltaSource
 
-    folder = tmp_path / name
-    shutil.copytree(FORMATS / version / "restart" / name, folder)
+    folder = tmp_path / fixture
+    shutil.copytree(FORMATS / version / "restart" / fixture, folder)
 
     def job(transform=None):
         source = DeltaSource(str(folder / "samples"))
-        return (transform or formats.RESTART[name])(source).write(DeltaSink(str(folder / "stored")))
+        return (transform or formats.RESTART[name or fixture])(source).write(
+            DeltaSink(str(folder / "stored"))
+        )
 
     def stored():
         table = DeltaSource(str(folder / "stored"))
@@ -608,14 +613,14 @@ def _entry(node):
 @pytest.mark.parametrize(
     "name",
     [
-        "hourly",
-        "hourly_abs",
-        # Dropped under 0.11 and kept since #4305, #4304, #4465 and #4475: the
-        # sink was replaced with the buckets the source still has (#5136).
-        "hourly_capped",
-        "hourly_checked",
+        "hourly_abs",  # a change of meaning touches its plan (D57)
+        # Under 0.11 these dropped buckets, and now they keep every one: since
+        # #4465 and #4475, where the stored rows may be wrong too, and since
+        # #4304 and #4305, where the source's next expiry would reach them.
         "hourly_of_all",
         "floored",
+        "hourly_capped",
+        "hourly_checked",
     ],
 )
 def test_a_sink_that_may_hold_the_only_final_buckets_is_not_replaced(version, name, tmp_path):
@@ -637,6 +642,91 @@ def test_a_sink_that_may_hold_the_only_final_buckets_is_not_replaced(version, na
         assert "stay on the earlier version" in str(e.value)
     assert stored() == before
     assert DeltaTable(str(folder / "stored")).version() == 3
+
+
+def _unchecked(caught) -> list[str]:
+    return [str(w.message) for w in caught if "as it computed them" in str(w.message)]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, tmp_path):
+    """Ruling 518, amendment B: no change of meaning touches the plan, so the
+    node resumes on the rows as they are. It says so in a warning at each
+    refresh, in the report, and in the record, which keeps it."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    before, record = stored()
+    assert len(before) == 6 and record.retention is None
+    node = job()
+    for minute in (None, 310, 311):
+        if minute is not None:
+            write_deltalake(str(folder / "samples"), formats.samples([minute]), mode="append")
+        with warnings.catch_warnings(record=True) as caught:
+            (entry,) = node.refresh().nodes
+        assert len(_unchecked(caught)) == 1, (minute, caught)
+        (retention,) = entry.retention
+        assert retention.unchecked_since == version and "upgrading page" in str(retention)
+        if minute is None:
+            assert entry.started.startswith("resumed from"), entry.started
+            assert stored() == (before, record)
+        else:
+            assert entry.write.mode == "merge", entry.write
+    rows, now = stored()
+    assert len(rows) == 6 and rows[:5] == before[:5]
+    assert now.plan != record.plan
+    assert now.retention["expired"] is None and now.retention["unchecked_since"] == version
+    with warnings.catch_warnings(record=True) as caught:  # a new process
+        job().refresh()
+    assert len(_unchecked(caught)) == 1
+    # The count of expired rows stays unknown, so another plan is refused.
+    with pytest.raises(ValueError, match="the sources may have expired some of their rows"):
+        job(formats.totals).refresh()
+    assert stored() == (rows, now)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("minute", [180, 150])
+def test_an_expiry_after_the_resume_keeps_the_final_buckets(version, minute, tmp_path) -> None:
+    """The source goes on deleting its oldest samples: the rest of hour 2, or
+    half of it. The buckets are final, so the sink keeps them as 0.11
+    computed them."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from datetime import timedelta
+
+    from deltalake import DeltaTable, write_deltalake
+
+    folder, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()[0]
+    node = job()
+    node.refresh()
+    until = (formats.START + timedelta(minutes=minute)).isoformat()
+    assert DeltaTable(str(folder / "samples")).delete(f"ts < '{until}'")["num_deleted_rows"]
+    for at, one in ((310, node), (311, job())):  # and after a restart
+        write_deltalake(str(folder / "samples"), formats.samples([at]), mode="append")
+        entry = _entry(one)
+        assert entry.retention[0].unchecked_since == version
+        rows = stored()[0]
+        assert len(rows) == 6 and rows[:5] == before[:5]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_resumed_record_floors_the_watermark_by_its_rows(version, tmp_path) -> None:
+    """The source's times fell back to hour 0. The six stored hours show that
+    hours 0 to 2 are final, so a sample of hour 1 is late."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
+    from sverify.errors import PreconditionError
+
+    folder, job, stored = _restart(version, "hourly_back", tmp_path, name="hourly")
+    before = stored()
+    assert len(before[0]) == 6
+    write_deltalake(str(folder / "samples"), formats.samples([90]), mode="append")
+    with pytest.raises(PreconditionError, match="violate arrives_within"):
+        job().refresh()
+    assert stored() == before
 
 
 def _source(folder: Path):
@@ -668,6 +758,64 @@ def test_a_source_with_history_is_computed_again_and_not_compared(version, tmp_p
     started = _entry(job(doubled)).started
     assert "the plan changed: the query, or how sverify reads it since" in started, started
     assert stored()[0] != before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["stopped", "stopped_half", "hourly"])
+def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
+    version, name, tmp_path
+) -> None:
+    """The node dropped its final buckets, its source expired the first two
+    hours, or half of the second, and its user removed the `arrives_within`,
+    under 0.11 or, for `hourly`, with the upgrade. Neither the record nor the
+    node says that the sink has the only copy."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()
+    assert len(before[0]) == 6 and before[1].retention is None
+    for _again in range(2):
+        with pytest.raises(SinkKept, match=r"holds 2 row\(s\) that the view computed") as e:
+            job(formats.by_hour_bare).refresh()
+        assert "had an `arrives_within`" in str(e.value) and "or a fix since" in str(e.value)
+        assert "new sink" in str(e.value) and e.value.rows is not None
+        assert sorted(t.hour for t in e.value.rows["bucket"].to_pylist()) == [0, 1]
+        assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    "name",
+    ["hourly", "hourly_abs", "hourly_capped", "hourly_checked", "hourly_of_all", "floored"],
+)
+def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) -> None:
+    """Also the shapes that 0.11 dropped buckets of and this release doesn't
+    (#4465, #4475), without their `arrives_within`."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.conditions import ArrivesWithin
+
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()
+    was = formats.RESTART[name]
+    kept = [c for c in was.requires["samples"] if not isinstance(c, ArrivesWithin)]
+    assert len(kept) < len(was.requires["samples"])
+    with pytest.raises(SinkKept, match="had an `arrives_within`"):
+        job(formats.sv.transform(requires={"samples": kept})(was.fn)).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["by_hour", "by_day", "by_quarter", "by_hour_busy"])
+def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, tmp_path) -> None:
+    """Every stored row comes back, so the upgrade replaces the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()[0]
+    node = job(formats.PLAIN[name])
+    started = _entry(node).started
+    assert started.startswith("computed: sverify changed what this plan computes"), started
+    assert node._stage.view.could_drop
+    assert stored()[0] == before
+    assert _entry(job(formats.PLAIN[name])).started.startswith("resumed from")
 
 
 def _queried(version: str, name: str, tmp_path: Path):
@@ -750,7 +898,7 @@ node = formats.{node}({source}).write(DeltaSink({stored!r}))
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-@pytest.mark.parametrize("name", ["hourly", "ids"])
+@pytest.mark.parametrize("name", ["hourly_abs", "ids"])
 def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name, tmp_path, capsys):
     """`sverify refresh` hides the text of an error that isn't sverify's."""
     pytest.importorskip("sverify_dev.formats")
@@ -771,6 +919,29 @@ def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name
         assert "new sink and keep this one as the record" in out, out
         assert "earlier version" in out and "its message is not shown" not in out
         assert "'id': " not in out
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_the_command_line_says_that_rows_are_kept_unchecked(version, tmp_path, capsys) -> None:
+    """At each refresh, in both formats, with what the user can do."""
+    pytest.importorskip("sverify_dev.formats")
+    from sverify.cli import main
+
+    folder = tmp_path / "hourly"
+    shutil.copytree(FORMATS / version / "restart" / "hourly", folder)
+    file = tmp_path / "pipeline.py"
+    source = f"DeltaSource({str(folder / 'samples')!r})"
+    file.write_text(
+        _PIPELINE.format(node="hourly", source=source, stored=str(folder / "stored")),
+        encoding="utf-8",
+    )
+    for form in ("text", "json", "text"):
+        with pytest.warns(SverifyWarning, match="write the node to a new sink"):
+            assert main(["refresh", f"{file}:node", "--format", form]) == 0
+        out = capsys.readouterr().out
+        says = out if form == "text" else json.loads(out)["nodes"][0]["summary"]
+        for part in (f"the rows sverify {version} stored", "list of fixes", "to a new sink"):
+            assert part in says, says
 
 
 def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path) -> None:

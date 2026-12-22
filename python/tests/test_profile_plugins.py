@@ -366,6 +366,7 @@ PINNED_PARTS = {
         "read_route",
         "read_settings",
         "refuse_declared_types",
+        "refuse_plan",
         "restore",
         "run",
         "run_tables",

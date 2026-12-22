@@ -47,3 +47,15 @@ def test_the_stores_helpers_take_a_name_whole(name):
     assert backend.duplicates(frame, schema, [name], 10)[0] == 1
     copies = backend.copies(backend.with_weight(frame, 2), [name])
     assert backend.arrow(copies, pa.schema([(name, pa.int64())])).num_rows == 6
+
+
+@pytest.mark.parametrize("name", ["__sverify_file", "__sverify_pos", "__sverify_hit"])
+def test_a_scan_refuses_a_column_named_like_its_own_helper(tmp_path, name):
+    from sverify.engines import UnsupportedError
+    from sverify_spark.scan import spark_scan
+
+    data = tmp_path / "data.parquet"
+    pq.write_table(pa.table({name: [1]}), data)
+    scan = Scan((str(data),), pa.schema([(name, pa.int64())]))
+    with pytest.raises(UnsupportedError, match="reads rows by"):
+        spark_scan(session(), scan)

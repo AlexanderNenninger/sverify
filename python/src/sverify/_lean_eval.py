@@ -282,7 +282,9 @@ class LeanRaised(Exception):
 def _raised(plan_json: str) -> str | None:
     """The first error the portable semantics raises anywhere in the plan (`--raises`:
     filters, projections, joins on the pairs the hash join tests, and
-    aggregates); None where it raises none."""
+    aggregates); None where it finds none. That is no proof that the plan does not
+    raise: a join condition that raises only on a pair without matching keys is
+    missed (#4441 W27), where an engine may skip the pair too (ruling 164)."""
     code, out, _ = run_checker(("--raises",), plan_json)
     return (out.strip() or None) if code == 0 else None
 

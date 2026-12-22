@@ -882,6 +882,34 @@ integer of at most `2⁵³`, which is a double, so every order adds exactly and
 every engine's `SUM` is the exact sum. A mean divides that sum once by the
 count, as the reference's rounds the exact mean once: the same double. -/
 
+omit [Boxes.Ambient] in
+theorem anyCode_canonV (p : Int → Bool) (vs : List Value) :
+    anyCode p (vs.map Value.canonV) = anyCode p vs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih =>
+    simp only [anyCode, List.map_cons, List.any_cons] at ih ⊢
+    rw [ih]; cases v <;> simp [Value.canonV, canon_idem]
+
+omit [Boxes.Ambient] in
+theorem exactSum_canonV (vs : List Value) : exactSum (vs.map Value.canonV) = exactSum vs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih => cases v <;> simp [exactSum, Value.canonV, canon_idem, ih]
+
+omit [Boxes.Ambient] in
+theorem nonFinite_canonV (vs : List Value) : nonFinite (vs.map Value.canonV) = nonFinite vs := by
+  simp only [nonFinite, anyCode_canonV]
+
+omit [Boxes.Ambient] in
+/-- The reference's `SUM` and `AVG` read the canonical codes only. -/
+theorem floatSumCR_canonV (vs : List Value) : floatSumCR (vs.map Value.canonV) = floatSumCR vs := by
+  simp only [floatSumCR, nonFinite_canonV, exactSum_canonV]
+
+omit [Boxes.Ambient] in
+theorem floatAvgCR_canonV (vs : List Value) : floatAvgCR (vs.map Value.canonV) = floatAvgCR vs := by
+  simp only [floatAvgCR, nonFinite_canonV, exactSum_canonV, List.length_map]
+
 /-- A double that is an integer: `k · 2¹⁰⁷⁴` in units of `2⁻¹⁰⁷⁴`. -/
 def IntVal (v : Value) : Prop := ∃ c, v = .float c ∧ IsFin c ∧ ∃ k : Int, scaled c = k * unitK
 
@@ -1116,25 +1144,26 @@ reference's is. The shapes prove it; the shapeless behaviours state it
 (D35, amended 2026-11-19). -/
 theorem SumOrder.int_exact {b : Behaviour} {vs : List Value} {c : Int} (h : SumOrder b vs c)
     (hs : SmallInts vs) : canon c = canon (floatSumCR vs) := by
-  obtain ⟨hw, hb⟩ := hs
-  have hw' : ∀ v ∈ vs, IntVal v := hw
-  obtain ⟨hk, hE⟩ := exactSum_int hw'
-  obtain ⟨hfE, -⟩ := ofExact_int_val hk (Nat.le_trans hE hb)
-  have hcr : canon (floatSumCR vs) = ofExact (exactSum vs) := by
-    rw [floatSumCR, nonFinite_int hw', Option.getD_none, fin_canon hfE]
   by_cases hX : b = "EXACT"
   · simp only [SumOrder, hX, ↓reduceIte] at h
     rw [h]
   simp only [SumOrder, hX, ↓reduceIte] at h
   obtain ⟨-, h⟩ := h
-  rw [hcr]
+  -- A sum of the values in some shape has the class of one of their canonical values.
+  have shaped (h : FloatSums vs c) : canon c = canon (floatSumCR vs) := by
+    obtain ⟨hw, hb⟩ := hs
+    have hw' : ∀ v ∈ vs.map Value.canonV, IntVal v := hw
+    obtain ⟨hk, hE⟩ := exactSum_int hw'
+    obtain ⟨hfE, -⟩ := ofExact_int_val hk (Nat.le_trans hE hb)
+    obtain ⟨c', h', e⟩ := h.canonV
+    rw [← e, FloatSums.int_exact h' hw' hb, ← floatSumCR_canonV, floatSumCR, nonFinite_int hw',
+      Option.getD_none, fin_canon hfE]
   split at h
-  · exact FloatSums.int_exact h hw' hb
+  · exact shaped h
   · split at h
     · obtain ⟨ws, hp, rfl⟩ := h
-      rw [floatSum_int (fun v hv => hw' v (hp.mem_iff.mp hv)) (by rw [scaledAbsSum_perm hp]; exact hb),
-        exactSum_perm hp]
-    · rw [h ⟨hw, hb⟩, hcr]
+      exact shaped (.seq hp)
+    · exact h hs
 
 omit [Boxes.Ambient] in
 /-- **Every engine's `AVG` of small integers is the reference's**: the sum
@@ -1150,10 +1179,13 @@ theorem AvgOrder.int_exact {b : Behaviour} {vs : List Value} {c : Int} (h : AvgO
   obtain ⟨s, hsum, rfl⟩ := h
   have hcs := SumOrder.int_exact hsum hs
   obtain ⟨hw, hb⟩ := hs
-  have hw' : ∀ v ∈ vs, IntVal v := hw
+  have hw' : ∀ v ∈ vs.map Value.canonV, IntVal v := hw
   obtain ⟨hk, hEb⟩ := exactSum_int hw'
-  obtain ⟨hfE, hsE⟩ := ofExact_int_val hk (Nat.le_trans hEb hb)
   have hnf := nonFinite_int hw'
+  -- The exact sum and the non-finite cases read canonical codes already.
+  rw [exactSum_canonV] at hk hEb
+  rw [nonFinite_canonV] at hnf
+  obtain ⟨hfE, hsE⟩ := ofExact_int_val hk (Nat.le_trans hEb hb)
   rw [floatSumCR, hnf, Option.getD_none, fin_canon hfE] at hcs
   have hb0 : ofInt vs.length = exactCode vs.length := ofInt_exact (by simpa using hn)
   have hfn : IsFin (ofInt vs.length) := ofInt_bounds _
@@ -1197,30 +1229,6 @@ theorem scaledAbsSum_le_mul {cs : List Int} {M : Nat} (hM : ∀ c ∈ cs, (scale
     have := hM c List.mem_cons_self
     have := ih fun x hx => hM x (List.mem_cons_of_mem _ hx)
     omega
-
-omit [Boxes.Ambient] in
-theorem anyCode_canonV (p : Int → Bool) (vs : List Value) :
-    anyCode p (vs.map Value.canonV) = anyCode p vs := by
-  induction vs with
-  | nil => rfl
-  | cons v vs ih =>
-    simp only [anyCode, List.map_cons, List.any_cons] at ih ⊢
-    rw [ih]; cases v <;> simp [Value.canonV, canon_idem]
-
-omit [Boxes.Ambient] in
-theorem exactSum_canonV (vs : List Value) : exactSum (vs.map Value.canonV) = exactSum vs := by
-  induction vs with
-  | nil => rfl
-  | cons v vs ih => cases v <;> simp [exactSum, Value.canonV, canon_idem, ih]
-
-omit [Boxes.Ambient] in
-/-- The reference's `SUM` and `AVG` read the canonical codes only. -/
-theorem floatSumCR_canonV (vs : List Value) : floatSumCR (vs.map Value.canonV) = floatSumCR vs := by
-  simp only [floatSumCR, nonFinite, anyCode_canonV, exactSum_canonV]
-
-omit [Boxes.Ambient] in
-theorem floatAvgCR_canonV (vs : List Value) : floatAvgCR (vs.map Value.canonV) = floatAvgCR vs := by
-  simp only [floatAvgCR, nonFinite, anyCode_canonV, exactSum_canonV, List.length_map]
 
 omit [Boxes.Ambient] in
 /-- A group of doubles whose canonical codes are finite and at most `M` in

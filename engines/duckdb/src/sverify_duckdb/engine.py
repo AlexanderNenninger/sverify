@@ -35,28 +35,6 @@ else:
     from sverify._duckdb import lazy as duckdb
 
 
-@functools.lru_cache(maxsize=4096)
-def _sql(
-    plan: str,
-    guards: bool = True,
-    finite: Finite = True,
-    unchecked: str = "null",
-    rows: Literal["sequence", "multiset"] = "sequence",
-    deterministic: bool = False,
-) -> str:
-    """`to_sql` of a JSON plan, memoized: an incremental view runs the same
-    delta plans on every batch. `unchecked`: its marks, as JSON."""
-    return to_sql(
-        json.loads(plan),
-        DUCKDB,
-        deterministic=deterministic,
-        guards=guards,
-        finite=finite,
-        unchecked=json.loads(unchecked),
-        rows=rows,
-    )
-
-
 def setting(name: str) -> object:
     """The value of DuckDB setting `name` on the engine's cursor, which
     every `run` uses: a session's `SET GLOBAL` shows here, a `SET` on
@@ -141,18 +119,16 @@ def run(
     `guards=False`, `finite=False`, `unchecked`, `rows` and
     `deterministic`: see `sverify.sql.to_sql`; without the ordinal of
     `rows="sequence"`, an input needs no copy to number its rows."""
-    sql = (
-        _sql(plan, guards, finite, json.dumps(unchecked), rows, deterministic)
-        if isinstance(plan, str)
-        else to_sql(
-            plan,
-            DUCKDB,
-            deterministic=deterministic,
-            guards=guards,
-            finite=finite,
-            unchecked=unchecked,
-            rows=rows,
-        )
+    # `to_sql` keeps what it wrote: an incremental view's delta plans, and a
+    # plan the route's dry run wrote, are written once.
+    sql = to_sql(
+        plan,
+        DUCKDB,
+        deterministic=deterministic,
+        guards=guards,
+        finite=finite,
+        unchecked=unchecked,
+        rows=rows,
     )
     _check_names(plan, tables)
     tables = widen_tables(plan, tables)

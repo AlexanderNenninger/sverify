@@ -496,7 +496,7 @@
 },
 "coverage: windows: group_concat over a window": {
   "duckdb": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
-  "polars": {"class": "exact", "evidence": "proved", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
+  "polars": {"class": "refused", "evidence": null, "refused": ["string_agg over a frame that grows with its partition (an unbounded end"], "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []},
   "spark": {"class": "exact", "evidence": "tested", "rerun": {"multiset": "refused", "sequence": "refused", "within": "refused"}, "shims": []}
 },
 "coverage: windows: stddev over group": {

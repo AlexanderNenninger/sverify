@@ -3,6 +3,7 @@ apply to keep their matching rows, and a scan that reads no column keeps each
 file's row count (#4488, #4489)."""
 
 import ibis
+import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -55,3 +56,15 @@ def test_a_scan_of_partition_columns_only_keeps_the_rows(tmp_path) -> None:
     partitions = pa.table({"file": [path], "p": pa.array([5], pa.int64())})
     scan = Scan(files=(path,), schema=schema, field_ids=(2,), partitions=partitions)
     assert _rows(scan).column("p").to_pylist() == [5, 5, 5]
+
+
+def test_files_with_different_physical_types_are_read_apart(tmp_path):
+    """One `scan_parquet` of an int32 and an int64 file fails before the cast
+    to the table's type (#4492), so such files are read in runs of their own."""
+    small, big = tmp_path / "small.parquet", tmp_path / "big.parquet"
+    pq.write_table(pa.table({"a": pa.array([1, 2], pa.int32())}), small)
+    pq.write_table(pa.table({"a": pa.array([3], pa.int64())}), big)
+    scan = Scan((str(small), str(big)), pa.schema([("a", pa.int64())]))
+    got = lazy_scan(scan).collect()
+    assert got.schema["a"] == pl.Int64
+    assert got["a"].to_list() == [1, 2, 3]

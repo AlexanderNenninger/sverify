@@ -44,7 +44,7 @@ Names are verb-object, grouped by their first word:
 | `docs-*` | `docs-pages`, `docs-navbar`, `docs-build`, `docs-build-versions`, `docs-preview` | Needs [Quarto](https://quarto.org) and `uv sync --group docs` | Laptop |
 | `release-*` | `release-set-version`, `release-pin-links`, `release-notebooks`, `release-wheel-notebooks`, `release-check-packages`, `release-check-inventory`, `release-check-wheel` | Seconds | The release branch ([the release skill](../.claude/skills/release-sverify/SKILL.md)) |
 | `doctor`, `report-*` | `doctor` checks the setup (elan and Lean, uv and `.venv`, Java, the checker); `report-coverage` summarises `test-cov`'s report as CI does | Seconds | Laptop |
-| `ci-*`, `lean-*` | `ci-changes`: the CI jobs a pull request from this branch runs ([How CI picks jobs](#how-ci-picks-jobs)); `lean-packages`: the Lean packages the root lakefile requires | Seconds | Laptop |
+| `ci-*`, `lean-*` | `ci-changes`: the CI jobs a pull request from this branch runs ([How CI picks jobs](#how-ci-picks-jobs)); `ci-base-checker`: main's checker for the checker job's speed comparison, with `REPO` and `GH_TOKEN` set; `lean-packages`: the Lean packages the root lakefile requires | Seconds | Laptop |
 | `start-*`, `stop-*` | `start-marquez`, `stop-marquez`: a Marquez server for the OpenLineage tests | Needs podman or Docker | Laptop |
 | `qa` | `check-proofs`, `build-checker`, `lint`, `typecheck`, `test-all` (the golden tests among them), `test-notebooks` in order | All of the above | Homelab (`qa-homelab BRANCH`) or CI |
 
@@ -222,6 +222,21 @@ private evidence (Snowflake, Fabric) stay on homelab.
 [core-semantics.md](core-semantics.md) says what belongs in the core and what
 in a profile, and [the prove-lean skill](../.claude/skills/prove-lean/SKILL.md)
 has the workflow.
+
+## When a fix changes a stored result
+
+A sink records a digest of its node's plan and of `MEANING_CHANGES`
+(`python/src/sverify/incremental.py`). A change that makes an unchanged plan
+compute another result, a decision or the fix of a wrong lowering, adds an
+entry there, and every stored node is computed again at its next refresh.
+
+A node that drops final time buckets is the exception: only its sink may hold
+them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
+it can have moved such a node's rows, read off the plan. The test may err only
+towards yes. Count every function whose result the change can move, also one
+that the model or a writer computes through the changed one, and say why in
+one line. Leave the test out where that line can't be written: the entry then
+moves every plan, which is safe.
 
 ## Adding a function, a fact or an engine
 

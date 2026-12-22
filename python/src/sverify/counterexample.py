@@ -250,7 +250,9 @@ class _Search:
 
 def evaluate(plan: dict, tables: Mapping[str, list[tuple]]) -> list[tuple]:
     """`Rel.eval` of a plan over the given rows. It raises `LeanRaised` where
-    the portable semantics raises, where `Rel.eval` has a value (a NULL, #4441)."""
+    the portable semantics raises, where `Rel.eval` has a value (a NULL, #4441), but
+    for a join condition that raises only on a pair without matching keys
+    (`sverify._lean_eval._raised`)."""
     return lean_values(json.dumps(with_tables(plan, tables)))
 
 

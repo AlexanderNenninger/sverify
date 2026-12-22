@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import math
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
@@ -292,9 +295,31 @@ class Dialect:
     def refuse_plan(self, plan: dict) -> None:
         """Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
         for its engine, which the route check reports before anything runs
-        (`sverify.routes`). A plan the writer cannot read is not refused here.
-        None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string
-        (ruling 405)."""
+        (`sverify.routes`, ruling 456 W1): a route that is not refused claims
+        the plan can be written. The default writes it and turns the writer's
+        `Unsupported` into the refusal (#4359). It refuses only what no run
+        could write: a refusal that depends on the report (its checks, its
+        ties, what its result observes) is `to_sql`'s. A plan the writer
+        cannot read is not refused here.
+
+        It writes a plain run's SQL first, which `to_sql` keeps for the run,
+        and where that fails the other runs': the same without ties, and
+        without checks, the rows as a multiset, with and without ties."""
+        try:
+            parse_plan(plan)
+        except Unsupported:
+            return
+        tie_free = functools.partial(to_sql, deterministic=True)
+        open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
+        refused: Unsupported | None = None
+        for write in (to_sql, tie_free, open_run, functools.partial(open_run, deterministic=True)):
+            try:
+                write(plan, self)
+            except Unsupported as e:
+                refused = e
+            else:
+                return
+        raise ValueError(str(refused)) from refused
 
     # Identifiers and types
 
@@ -3004,6 +3029,8 @@ class _Parser:
 
                 out_ty = _field(v, "outputType")
                 # Decimals (#27): `Parse.decimalCall`.
+                if (null := self.decimal_null(name, parsed, out_ty, cols)) is not None:
+                    return null
                 overflow = _option(v, "overflow", "ERROR")
                 if any(isinstance(lean_expr_kind(e, cols.lean), Dec) for e in parsed):
                     if overflow in ("SILENT", "SATURATE"):
@@ -3927,6 +3954,30 @@ class _Parser:
                     return Distinct(inp)
                 return Distinct(Emit(inp, keys))
         return Aggregate(inp, tuple(groups), tuple(self.measure(m, cols) for m in measures))
+
+    def decimal_null(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Lit | None:
+        """The NULL that DECIMAL arithmetic on a NULL literal gives, typed as the
+        call declares it, or None where the literal decides nothing: another
+        operand may raise, by its own expression or in the cast to the sum's
+        scale that `decimalCall` checks past 38 digits (D56). A NULL literal has
+        no kind in `Expr.kind`, so `decimal_call` cannot type it."""
+        nulls = [e for e in args if isinstance(e, Lit) and e.value is None]
+        # A zero divisor beside a NULL dividend is `decimal_call`'s to check.
+        strict = name in ("add", "subtract", "multiply", "negate", "abs")
+        if not strict and not (name == "modulus" and len(nulls) == len(args)):
+            return None
+        if not nulls or not all(isinstance(e, (Lit, Field)) for e in args):
+            return None
+        out = _lean_type_kind(out_ty) if len(args) > 1 else nulls[0].kind
+        if not isinstance(out, Dec):
+            return None
+        if name in ("add", "subtract"):
+            for e in args:
+                k = lean_expr_kind(e, cols.lean)
+                p, sc = (k.p, k.s) if isinstance(k, Dec) else (19, 0)
+                if e not in nulls and p + out.s - sc > 38:
+                    return None
+        return Lit(None, out)
 
     def decimal_call(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Expr | None:
         """`decimalCall`: a call with a `DECIMAL` argument (#27), or None where
@@ -7416,10 +7467,77 @@ def to_sql(
         from sverify.sql import dialect_of
 
         dialect = dialect_of(dialect)
-    if isinstance(plan, str):
-        plan = json.loads(plan)
     if rows is None:
         rows = dialect.rows
+    from sverify._checker import checker_build
+
+    text = plan if isinstance(plan, str) else json.dumps(plan)
+    key = (
+        dialect,
+        hashlib.blake2b(text.encode(), digest_size=16).digest(),
+        deterministic,
+        guards,
+        json.dumps(unchecked),
+        finite,
+        rows,
+        PRUNE_COLUMNS,
+        checker_build(),
+    )
+    with _WRITTEN_LOCK:
+        if (sql := _WRITTEN.get(key)) is not None:
+            _WRITTEN.move_to_end(key)
+            return sql
+    sql = _write(
+        json.loads(text) if isinstance(plan, str) else plan,
+        dialect,
+        deterministic,
+        guards,
+        unchecked,
+        finite,
+        rows,
+    )
+    with _WRITTEN_LOCK:
+        _WRITTEN[key] = sql
+        if len(_WRITTEN) > WRITTEN_LIMIT:
+            _WRITTEN.popitem(last=False)
+    return sql
+
+
+#: The SQL `to_sql` wrote, least recently used first, by every input the
+#: writer reads (#4359): the dialect (a frozen dataclass, so its class and
+#: fields), a digest of the plan's text, each option, the `PRUNE_COLUMNS`
+#: switch, and the build of the checker, which answers for the plan's as-of
+#: joins and for the engine's NULLs (`asof_sites`, `keeps_nulls`,
+#: `observations`). The writer reads no environment variable itself. A route's
+#: dry run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: incremental view's delta plans once for every batch.
+_WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
+
+#: Guards `_WRITTEN`: a sharded run writes from several threads
+#: (`run_sharded`). The writing itself runs outside it.
+_WRITTEN_LOCK = threading.Lock()
+
+#: The most SQL texts `_WRITTEN` holds.
+WRITTEN_LIMIT = 256
+
+
+def forget_written() -> None:
+    """Drop the SQL `to_sql` kept: for a test that patches the writer or a
+    dialect's class, which no key can name."""
+    with _WRITTEN_LOCK:
+        _WRITTEN.clear()
+
+
+def _write(
+    plan: dict,
+    dialect: Dialect,
+    deterministic: bool,
+    guards: bool,
+    unchecked: dict | None,
+    finite: Finite,
+    rows: Literal["sequence", "multiset"],
+) -> str:
+    """`to_sql`'s writing, unmemoized."""
     if not guards:
         dialect = replace(dialect, guards=False)
     if finite is not True:
