@@ -240,7 +240,10 @@ sources:
       - name: readings
         columns:
           - {name: g, data_type: bigint, data_tests: [not_null]}
-          - {name: x, data_type: double}
+          - name: x
+            data_type: double
+            data_tests:
+              - dbt_utils.accepted_range: {min_value: 0, max_value: 1000000}
 """
 
 _GROUPS = """\
@@ -262,7 +265,8 @@ models:
 def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
     make_project, having, status, skippable
 ) -> None:
-    """A proof over `having sum(x) > 0.5` holds only where no group's sum lies
+    """With the values bounded and the rows capped, a proof over
+    `having sum(x) > 0.5` holds only where no group's sum lies
     within its rounding bound of the threshold. `Report.run` checks that on the
     data. dbt runs the model itself, so nothing does: the test is not proved,
     says why, and `dbt build` keeps running it."""
@@ -271,7 +275,8 @@ def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
             "models/_sources.yml": _DOUBLES,
             "models/_models.yml": _GROUPS,
             "models/m.sql": (
-                "select g, sum(x) as s from {{ source('raw', 'readings') }} "
+                "select g, sum(x) as s from "
+                "(select g, x from {{ source('raw', 'readings') }} limit 100) "
                 f"group by g {having}\n"
             ),
         }
