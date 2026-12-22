@@ -231,7 +231,7 @@ def test_a_sum_agrees_up_to_the_order_of_its_terms(monkeypatch):
             (1.5,),
         ),
     ],
-    ids=["minimum beside it", "key beside it", "integers' mean", "computed from it", "picked by it"],
+    ids=["minimum beside it", "key beside it", "integer mean", "computed from it", "picked by it"],
 )
 def test_only_a_sums_own_column_has_the_bound(monkeypatch, sql, lean, got):
     # The bound of a cancelling sum is larger than any other double of the row
