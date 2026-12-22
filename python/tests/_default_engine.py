@@ -10,7 +10,8 @@ where the outermost sverify function on the stack, the one the test called,
 was given no engine, and otherwise what a user without the variable gets.
 
 A test that sets the variable itself (`monkeypatch.setenv`) gets sverify's own
-`default`. A Python a test starts has no default: give it `SVERIFY_ENGINE`.
+`default`, and one about the refusal calls `as_a_user`. A Python a test starts
+has no default: name an engine there, or give it `SVERIFY_ENGINE`.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ import sysconfig
 from importlib.util import find_spec
 from pathlib import Path
 from types import FrameType
+
+import pytest
 
 #: The functions that take no engine and do work that belongs to none: where
 #: several engines are installed and none is the default, they refuse a user
@@ -90,4 +93,14 @@ def install() -> None:
         return own()
 
     default.__doc__ = own.__doc__
+    default.own = own  # type: ignore[attr-defined] - for `as_a_user`
     _engines.default = default
+
+
+def as_a_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For the rest of the test, `default` is sverify's own and the variable
+    is unset: what a user who names no engine gets."""
+    from sverify import _engines
+
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    monkeypatch.setattr(_engines, "default", getattr(_engines.default, "own", _engines.default))

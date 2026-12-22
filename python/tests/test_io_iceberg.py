@@ -11,6 +11,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.table.snapshots import Operation
 
 import sverify as sv
+from _default_engine import as_a_user
 from _pipelines import batch, discharged, recomputed, rows
 from sverify import routes
 from sverify.conditions import ON_DATA
@@ -267,7 +268,7 @@ def test_changes_without_an_engine_are_refused_not_read_in_full(catalog, monkeyp
     src = make_orders(catalog, [(1, "ada", 5), (2, "bob", 7)])
     since = src.latest()
     src.table().delete("id = 2")
-    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    as_a_user(monkeypatch)
     with pytest.raises(ValueError, match="several engines run plans here"):
         src.changes(since)
     monkeypatch.setenv("SVERIFY_ENGINE", "polars")

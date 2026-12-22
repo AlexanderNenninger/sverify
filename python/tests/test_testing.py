@@ -54,7 +54,8 @@ def test_the_plugin_is_registered():
 
 
 @pytest.mark.slow
-def test_the_example_test_file_passes(pytester):
+def test_the_example_test_file_passes(pytester, monkeypatch):
+    monkeypatch.setenv("SVERIFY_ENGINE", "duckdb")  # its tests name no engine
     example = Path(__file__).with_name("test_plugin_example.py").read_text()
     pytester.makepyfile(test_example=example)
     result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
@@ -96,7 +97,8 @@ def test_the_plugin_can_be_turned_off(pytester):
     result.assert_outcomes(errors=1)
 
 
-def test_a_failing_assertion_reads_well(pytester):
+def test_a_failing_assertion_reads_well(pytester, monkeypatch):
+    monkeypatch.setenv("SVERIFY_ENGINE", "duckdb")  # the test it runs names no engine
     pytester.makepyfile(
         """
         from ibis import _

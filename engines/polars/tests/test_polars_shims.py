@@ -357,7 +357,7 @@ import ibis
 from sverify.engine import connect, substrait_json, written_plan
 from sverify_polars import engine as polars_engine
 TIE = "CASE WHEN {c} = 0.0 THEN 0.0 WHEN isnan({c}) THEN CAST('NaN' AS DOUBLE) ELSE {c} END"
-con = connect()
+con = connect("duckdb")
 rows = [(None, None, None, None)] * 5 + [(None, None, 0, -0.0)]
 con.create("w", ibis.schema({"p": "int64", "k": "int64", "j": "int64", "v": "float64"}), rows)
 # 300 rows: groups of two -0.0 and groups of one, between groups of 1.0.

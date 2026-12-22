@@ -56,7 +56,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +124,27 @@ LEDGER = frozenset(
     }
 )
 _LEDGER_PATHS = {_PYTHON.parent / p for p in LEDGER}
+
+
+_ENGINE_BEFORE = pytest.StashKey[str | None]()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Iterator[None]:
+    """A test that leaves `SVERIFY_ENGINE` set would answer every later request
+    for a default engine in its process: it fails (`_default_engine`)."""
+    before = item.stash.get(_ENGINE_BEFORE, None)
+    yield
+    if (after := os.environ.get("SVERIFY_ENGINE")) != before:
+        os.environ.pop("SVERIFY_ENGINE", None)
+        if before is not None:
+            os.environ["SVERIFY_ENGINE"] = before
+        pytest.fail(f"{item.nodeid} left SVERIFY_ENGINE={after!r}, which was {before!r}")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    item.stash[_ENGINE_BEFORE] = os.environ.get("SVERIFY_ENGINE")
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

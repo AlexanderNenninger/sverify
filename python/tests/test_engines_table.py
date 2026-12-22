@@ -19,6 +19,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _default_engine import as_a_user
 from _repo import needs_repo
 from sverify import _engines, engines, profiles, routes
 from sverify.contracts import semantics_names
@@ -287,7 +288,7 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     found = profiles.plugins()
     duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": duckdb})
     assert _engines.default() == "duckdb"
     monkeypatch.setattr(profiles, "plugins", lambda: two)
@@ -312,7 +313,7 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     found = profiles.plugins()
     duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     monkeypatch.setattr(profiles, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
@@ -322,7 +323,9 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     assert _engines.sql_dialect() is found["duckdb"].dialect
 
 
-def test_an_unnamed_engine_or_dialect_is_the_default_engine_s() -> None:
+def test_an_unnamed_engine_or_dialect_is_the_default_engine_s(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Ruling 405 Q1: where a value picks who runs or writes a proved plan,
     None is the default engine's: `Report.to_sql`, `Node.to_sql` and
     `Report.route`."""
@@ -333,6 +336,7 @@ def test_an_unnamed_engine_or_dialect_is_the_default_engine_s() -> None:
 
     t = ibis.table({"id": "!int64", "x": "!int64"}, name="t")
     report = sv.verify(t.select(t.id, y=t.x))
+    monkeypatch.setenv(_engines.ENGINE_VARIABLE, "duckdb")
     default = _engines.default()
     assert report.to_sql() == report.to_sql(default)
     assert report.route() == report.route(default)
@@ -426,7 +430,7 @@ def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
     from sverify.io import Changes, StaticSource, from_frame
     from sverify.testing import assert_contract
 
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     assert {"duckdb", "polars"} <= set(_engines.LOCAL)
     orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
     node = _big(orders)
@@ -463,7 +467,7 @@ def test_with_two_engines_and_no_variable_a_pipeline_runs_on_its_engine(
     from sverify.incremental import Pipeline
     from sverify.io import Changes, IcebergSource, StaticSource
 
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     con = sv.connect("polars")
     con.put("fees", pa.table({"id": [1, 2], "fee": [3, 4]}))
     pipe = Pipeline(con, "polars")
@@ -550,7 +554,7 @@ def test_a_duckdb_connection_is_the_same_whichever_engine_is_the_default(
     if default:
         monkeypatch.setenv(_engines.ENGINE_VARIABLE, default)
     else:
-        monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+        as_a_user(monkeypatch)
     assert not isinstance(sv.connect("duckdb")._source, _NoBackend)
     assert isinstance(sv.connect("polars")._source, _NoBackend)
 
@@ -567,7 +571,7 @@ def test_verify_and_a_connection_s_files_need_no_default_engine(
 
     from sverify.io import DeltaSource
 
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     t = ibis.table({"s": "string"}, name="t")
     assert sv.verify(t.select(u=t.s.upper()), semantics="duckdb").verdict is not None
     assert sv.verify(t.filter(t.s.ilike("a%"))).verdict is not None
@@ -590,7 +594,7 @@ def test_a_node_over_a_frame_is_built_before_an_engine_is_named(
     pytest.importorskip("sverify_duckdb")
     from sverify.io import from_frame
 
-    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    as_a_user(monkeypatch)
     rows = pa.table({"id": [1, 1, 2], "amount": [30, 30, 5]})
     source = from_frame(lambda: rows, name="orders")
     assert source.schema().names == ["id", "amount"]

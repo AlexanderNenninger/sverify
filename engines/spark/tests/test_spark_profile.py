@@ -23,6 +23,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _default_engine import as_a_user
 from _pipelines import make_orders, orders_table, paid
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
@@ -289,7 +290,7 @@ def test_a_refresh_that_names_spark_needs_no_default_engine(spark, tmp_path, mon
     refresh on Spark and one over a change both run: neither asks for the
     default engine, which would refuse (ruling 514, R1; #5003)."""
     pytest.importorskip("sverify_polars")
-    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    as_a_user(monkeypatch)
     with pytest.raises(ValueError, match="several engines"):
         sv.connect()
 
