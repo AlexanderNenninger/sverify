@@ -671,6 +671,7 @@ def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
     place, and the other targets still run (#4957)."""
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
     other = write(tmp_path, PROVED, "proved.py")
+    monkeypatch.setattr("importlib.util.find_spec", lambda _: object())  # core has no sverify-dbt
     calls: list[list[str]] = []
 
     def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:

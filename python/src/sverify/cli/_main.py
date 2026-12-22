@@ -669,7 +669,7 @@ def _dbt(args: argparse.Namespace, path: Path) -> int:
     )
     if args.format == "json" and (why := _dbt_json_problem(done)):
         message = f"sverify-dbt on {project}: {why}"
-        result = {"file": str(path), "error": _error("error", message, "DbtCheckError")}
+        result = {"file": str(path), "error": _error("error", message)}
         return _emit(args, ExitCode.ERROR, result, lambda: message)
     sys.stdout.write(done.stdout)
     return done.returncode
