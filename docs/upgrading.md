@@ -9,6 +9,8 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
+`--format json` prints one compact document per line, for any number of targets, where one target printed an indented document. A reader that parses the whole output of one target keeps working. A reader that looks for a `{` alone on a line does not: read the last line that is a JSON object. A project made from the `pipelines` template changes `sverify()` in `scripts/lake.py` the same way.
+
 Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes
 `sv.sql(query, tables={"orders": orders})`. Keys such as `name` and `dialect` are then
 ordinary table names. A step inside `pipe` still takes its inputs from the pipeline.

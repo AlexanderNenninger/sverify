@@ -400,7 +400,7 @@ def _emit(args: argparse.Namespace, code: int, result: dict, text: Callable[[], 
             "status": result.pop("status", ExitCode(code).status),
             **result,
         }
-        print(json.dumps(doc, indent=2, default=str))
+        print(json.dumps(doc, default=str))
     else:
         out = text()
         if out:

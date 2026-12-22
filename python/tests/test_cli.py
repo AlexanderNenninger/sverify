@@ -427,10 +427,7 @@ def _strict(text: str) -> list[dict]:
     def refuse(constant: str) -> None:
         raise ValueError(f"{constant} is no JSON")
 
-    try:  # one target prints one indented document, several print a line each
-        return [json.loads(text, parse_constant=refuse)]
-    except json.JSONDecodeError:
-        return [json.loads(line, parse_constant=refuse) for line in text.splitlines()]
+    return [json.loads(line, parse_constant=refuse) for line in text.splitlines()]
 
 
 @pytest.mark.parametrize("source", ["flag", "environment"])
@@ -646,6 +643,24 @@ def test_several_targets_exit_with_the_worst_and_skip_a_plain_module(tmp_path, c
     assert f"{plain}: skipped, it defines no contracted transform" in out
     assert run(capsys, "check", str(plain))[0] == 2  # alone, still a usage error
     assert run(capsys, "check", proved, str(plain))[0] == 0
+
+
+def test_json_is_one_compact_document_per_line_for_any_number_of_targets(tmp_path, capsys):
+    """One target is one line, which is also the whole output as one document; a
+    failure before the loop is one line too (#4944)."""
+    proved = str(write(tmp_path, PROVED, "proved.py"))
+    other = str(write(tmp_path, NOT_PROVED, "other.py"))
+    for targets in ([proved], [proved, other]):
+        _, out = run(capsys, "check", *targets, "--format", "json")
+        assert len(out.splitlines()) == len(targets)
+        assert [json.loads(line)["command"] for line in out.splitlines()] == ["check"] * len(
+            targets
+        )
+    assert len(json.loads(run(capsys, "check", proved, "--format", "json")[1])) > 1
+    code, out = run(capsys, "check", str(tmp_path / "missing.py"), "--format", "json")
+    assert code == 2 and len(out.splitlines()) == 1
+    code, out = run(capsys, "check", proved, other, "--fix", "--format", "json")
+    assert code == 2 and len(out.splitlines()) == 1 and json.loads(out)["status"] == "usage"
 
 
 def test_several_targets_print_json_lines_and_one_sarif_run(tmp_path, capsys):
