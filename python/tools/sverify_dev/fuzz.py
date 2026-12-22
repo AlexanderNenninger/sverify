@@ -797,7 +797,7 @@ def check(
                     if breaks_its_kind(message, listed, data):
                         EXCUSED.append(("tagged", engine, query.sql))
                         continue
-                elif reports_runtime_error(s, query.sql, kinds := engine_kinds(e)):
+                elif (kinds := engine_kinds(e)) and reports_runtime_error(s, query.sql, kinds):
                     # The engine's own error, which `verify` reports, or which the
                     # run's check of an inferred precondition stops first.
                     seen = lean_finds(s.written_with_data(plan), kinds)

@@ -317,6 +317,33 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
     assert oracles() == ["rows:spark"]
 
 
+def test_an_error_class_outside_the_table_is_a_finding(monkeypatch):
+    """Also where the data breaks a precondition that names no issue, which
+    explains an error of any kind."""
+
+    class SparkError(ArithmeticError):
+        def getCondition(self) -> str:  # noqa: N802 - PySpark's name
+            return condition
+
+    def fails(*_a, **_k):
+        raise SparkError("no")
+
+    need = SimpleNamespace(table="t", sql="i < 0", issue=None)
+    monkeypatch.setattr(fuzz, "report_of", lambda _sql: SimpleNamespace(errors=[], needs=[need]))
+    monkeypatch.setattr(fuzz, "EXCUSED", [])
+    monkeypatch.setattr(fuzz, "_run_plan", fails)
+    q = Query("SELECT i AS c0 FROM t", {"c0": fuzz.INT})
+    tables = {"t": [(1, None, None, None, None, None)]}
+
+    def oracles() -> list[str]:
+        return [f.oracle for f in check(q, tables, ("rows", "engines"), engines=("spark",))]
+
+    condition = "ARITHMETIC_OVERFLOW"
+    assert oracles() == []
+    condition = "INTERNAL_ERROR"
+    assert oracles() == ["rows:spark"]
+
+
 def test_infinity_is_a_value_under_duckdbs_semantics():
     # The plans run with the checks `Report.run` writes under the fuzz's
     # semantics: DuckDB's gives `±∞` for `d + d`, and the report assumes nothing.
