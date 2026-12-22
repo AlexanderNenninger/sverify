@@ -2108,21 +2108,26 @@ def _with_chain(
 
 def _evidence(routes: Sequence[Route], verdicts: Sequence[Mapping[str, Any] | None]) -> Evidence:
     """The evidence of a stage's chain, as the checker gives one plan's
-    (`planProved` in `SubstraitLean/Realize.lean`, ruling 492 E3): "proved"
-    where some report has rows and every report's route is "proved" or its
-    report has nothing to prove (no rows, no option without a row, no
-    exception, nothing resting on a test); else "tested". `routes` and
+    (`engineJson` in `SubstraitLean/Realize.lean`, ruling 492 E3): "proved"
+    where some report reads an option and every report's route is "proved" or
+    its report has nothing left to prove (no rows, no option without a row,
+    no exception, nothing resting on a test); else "tested". A report reads
+    an option where it has rows, or where a dependency left its class by a
+    basis (`unreached`, not `kept`; ruling 511 B1). `routes` and
     `verdicts` are the chain's, in order; a report without a verdict on the
     engine is "tested"."""
 
     def empty(v: Mapping[str, Any]) -> bool:
         return not any(v.get(k) for k in ("rows", "without_row", "exceptions", "tested_because"))
 
+    def reads(v: Mapping[str, Any]) -> bool:
+        return bool(v.get("rows")) or any(u["kept"] is None for u in v.get("unreached", ()))
+
     if any(v is None for v in verdicts):
         return "tested"
     vs = [v for v in verdicts if v is not None]
     every = all(r.evidence == "proved" or empty(v) for r, v in zip(routes, vs, strict=True))
-    return "proved" if every and any(v.get("rows") for v in vs) else "tested"
+    return "proved" if every and any(map(reads, vs)) else "tested"
 
 
 def _coarsest(a: Lenses, b: Lenses) -> Lenses:
