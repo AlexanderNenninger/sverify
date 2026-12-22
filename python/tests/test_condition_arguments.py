@@ -92,6 +92,11 @@ BIG = 2**53 + 1
         ("int64", sv.approx(_.h <= -float(BIG + 1), abs=1.0), _.h <= -BIG + 1, False),
         ("int64", sv.approx(_.h <= -float(BIG + 1), abs=1.0), _.h <= -BIG, True),
         ("int64", sv.approx(_.h.between(BIG, 1e18), abs=0.0), _.h == BIG - 1, False),
+        # The edge is what a double can't hold: the tolerance can be any size.
+        ("int64", sv.approx(_.h >= float(BIG + 3), abs=3.0), _.h >= BIG - 1, False),
+        ("int64", sv.approx(_.h >= float(BIG + 3), abs=3.0), _.h >= BIG, True),
+        ("decimal(38, 0)", sv.approx(_.h >= float(BIG + 3), abs=3.0), _.h >= BIG - 1, False),
+        ("decimal(38, 0)", sv.approx(_.h >= float(BIG + 3), abs=3.0), _.h >= BIG, True),
         # A decimal compares with a double exactly, as it is written.
         ("decimal(12, 2)", sv.approx(_.h >= 1.1, abs=0.0), _.h >= D("1.10"), True),
         ("decimal(38, 0)", sv.approx(_.h >= float(BIG + 3), abs=1.0), _.h >= BIG + 1, False),
