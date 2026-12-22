@@ -104,8 +104,9 @@ def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     """A plan lifted with `semantics="duckdb"` divides doubles by IEEE's `/`,
     which reads the options of `/` (#4441 W4): Polars may divide by a literal
     through its reciprocal, an ulp off a postcondition proved on DuckDB, and
-    Spark raises on a zero divisor. DuckDB's own verdict stands, since it gives
-    what the plan asks for there."""
+    Spark raises on a zero divisor. The check reads the option and not the
+    data, so Spark is refused where `y >= 1` too. DuckDB's own verdict stands,
+    since it gives what the plan asks for there."""
     tables = {"t": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}}
     bounds = ["x >= 2.1", "x <= 2.1", "y >= 0", "y <= 100"]
     third = sv.verify(
@@ -130,23 +131,16 @@ def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     ratio = sv.verify(
         "SELECT x / y AS q FROM t",
         tables=tables,
-        requires={"t": bounds},
-        ensures=["q IS NOT NULL"],
-        semantics="duckdb",
-    )
-    assert ratio.verdict == sv.Verdict.PROVED
-    spark = routes.choose(ratio, "spark", "transfer")
-    assert spark.refused, spark
-    [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
-    assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
-    away = sv.verify(
-        "SELECT x / y AS q FROM t",
-        tables=tables,
         requires={"t": ["x >= 1", "x <= 100", "y >= 1", "y <= 100"]},
         ensures=["q IS NOT NULL"],
         semantics="duckdb",
     )
-    assert away.verdict == sv.Verdict.PROVED
+    assert ratio.verdict == sv.Verdict.PROVED
+    assert routes.choose(ratio, "duckdb").taken == "native"
+    spark = routes.choose(ratio, "spark", "transfer")
+    assert spark.refused, spark
+    [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
+    assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
 
 
 def test_transfer_without_a_verdict_is_refused_with_the_reason(con) -> None:

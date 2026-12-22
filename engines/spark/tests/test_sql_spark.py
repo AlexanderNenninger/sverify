@@ -330,9 +330,11 @@ def test_ieee_division_by_zero_raises(spark):
 
 def test_a_duckdb_verified_division_by_a_possible_zero_does_not_run(spark):
     """Spark raises on a zero divisor where DuckDB gives `±∞`, so a report
-    verified with `semantics="duckdb"` does not carry over (#4441 W4)."""
+    verified with `semantics="duckdb"` does not carry over (#4441 W4). On
+    DuckDB the run refuses the zero before it starts."""
     import sverify as sv
     from sverify import routes
+    from sverify.errors import PreconditionError
 
     report = sv.verify(
         "SELECT x / y AS q FROM t",
@@ -340,10 +342,12 @@ def test_a_duckdb_verified_division_by_a_possible_zero_does_not_run(spark):
         requires={"t": ["x >= 1", "x <= 100", "y >= 0", "y <= 100"]},
         ensures=["q IS NOT NULL"],
         semantics="duckdb",
+        on_inferred="warn",
     )
     con = connect()
     put_table(con, "t", pa.table({"x": [1.0, 1.0], "y": [0.0, 2.0]}))
-    assert sorted(report.run(con, "duckdb").column("q").to_pylist()) == [0.5, math.inf]
+    with pytest.raises(PreconditionError):
+        report.run(con, "duckdb")
     with pytest.raises(routes.RouteError, match=r"fp\.div's on_division_by_zero"):
         report.run(con, "spark")
 
