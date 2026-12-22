@@ -17,13 +17,13 @@ import math
 import ibis
 import pyarrow as pa
 import pytest
-from deltalake import DeltaTable
+from deltalake import DeltaTable, write_deltalake
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _pipelines import make_orders, paid
+from _pipelines import make_orders, orders_table, paid
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
 from sverify_spark.dialect import SPARK_CONF
@@ -279,6 +279,29 @@ def test_refresh_on_spark(spark, tmp_path) -> None:
     out = node.refresh(engine="spark")
     route = out["totals"].route
     assert route is not None and (route.taken, route.engine) == ("translated", "spark")
+    rows = DeltaTable(str(tmp_path / "totals")).to_pyarrow_table().to_pylist()
+    assert sorted((r["customer"], r["total"]) for r in rows) == [("ada", 12), ("bob", 2)]
+
+
+@pytest.mark.backend("spark")
+def test_a_refresh_that_names_spark_needs_no_default_engine(spark, tmp_path, monkeypatch) -> None:
+    """With DuckDB and Polars installed and `SVERIFY_ENGINE` unset, a first
+    refresh on Spark and one over a change both run: neither asks for the
+    default engine, which would refuse (ruling 514, R1; #5003)."""
+    pytest.importorskip("sverify_polars")
+    monkeypatch.delenv("SVERIFY_ENGINE", raising=False)
+    with pytest.raises(ValueError, match="several engines"):
+        sv.connect()
+
+    @sv.transform(requires={"t": [_.amount >= 0, _.amount < 1_000_000_000]})
+    def totals(t):
+        return t.group_by("customer").aggregate(total=t.amount.sum())
+
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 2)])
+    node = totals(paid(orders)).write(sv.io.DeltaSink(str(tmp_path / "totals")))
+    node.refresh(engine="spark")
+    write_deltalake(orders.uri, orders_table([(3, "ada", 7)]), mode="append")
+    node.refresh(engine="spark")
     rows = DeltaTable(str(tmp_path / "totals")).to_pyarrow_table().to_pylist()
     assert sorted((r["customer"], r["total"]) for r in rows) == [("ada", 12), ("bob", 2)]
 
