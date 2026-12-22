@@ -714,6 +714,24 @@ def test_a_changed_value_over_a_query_is_refused(version, tmp_path) -> None:
     assert rows() == [(1,), (2,), (3,), (4,)]
 
 
+def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path) -> None:
+    """Under one release the user asked for the recompute: the sink is written
+    from what the query returns now, and the report says so."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import DeltaTable
+
+    from sverify.io import DeltaSink
+
+    out = str(tmp_path / "stored")
+    for held in ([1, 2, 3], [3, 4]):
+        formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
+    some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
+    report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
+    says = "rebuilt from what events returns now: 4 row(s) before, 2 after"
+    assert says in str(report) and says in report.to_json()
+    assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
+
+
 def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:
     """A sink this release starts for `hourly_capped` says that no bucket was
     dropped, so a change of its plan computes it again, unlike 0.11's."""

@@ -240,7 +240,8 @@ class Source(Pipeable, ABC):
     """Whether rows can leave the source without a delete, so that a stored
     node may hold rows no recompute gives back (#5137). A source's snapshots
     and reported deletes say what left; a source that only appends doesn't.
-    True unless a kind says otherwise."""
+    True unless a kind says otherwise. A source without `restore` isn't asked:
+    a restart reads it whole and replaces the sink, on an upgrade as ever."""
 
     assumes: str | None = None
     credentials: tuple[Secret | Storage, ...] = ()
@@ -684,7 +685,7 @@ class _Query(Source):
         """The table up to a cursor of 0.11 or earlier, a value without its
         column's name, taken as `cursor_on`'s. A node of that release is
         computed again, and its stored rows are compared with this table's
-        (`_refuse_forgotten`), which another column's value doesn't pass."""
+        (`_check_forgotten`), which another column's value doesn't pass."""
         try:
             return self.reread({"on": self.cursor_on, "value": value})
         except pa.ArrowException:  # a value of another type

@@ -18,3 +18,7 @@ new sink and keep the old one as the record, or stay on the earlier version.
 table again. The reason "the plan changed" says where the query may be the
 same and sverify reads it in another way since the release that wrote the
 sink.
+
+After a change of a node's own plan, over such a source, the refresh report
+says that the sink was rebuilt from what the source returns now, with its rows
+before and after.

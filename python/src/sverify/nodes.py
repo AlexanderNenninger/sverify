@@ -53,7 +53,7 @@ from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
-from sverify._weighted import _call
+from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import connect, plain_schema, written_plan
@@ -940,28 +940,37 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     )
 
 
-def _refuse_forgotten(view: IncrementalView, stored: Stored) -> None:
-    """Refuse to replace `stored` with `view`, computed again because sverify
-    changed, where a stored row isn't in the result and a source may have
-    forgotten what it came from (#5137, ruling 518, amendment D). A resume
-    would have kept the row; a source that forgets reads only what is left. A
-    row that a fix corrects looks the same, so it stops here too. A recompute
-    the user asks for under one release isn't compared."""
+def _check_forgotten(view: IncrementalView, stored: Stored) -> None:
+    """`view` was computed again over `stored`, and a source may have
+    forgotten what some stored rows came from (#5137, ruling 518, amendment
+    D): a resume would have kept them, and the recompute reads only what is
+    left. Where another release wrote the record, sverify may be the cause, so
+    a stored row that isn't in the result refuses the refresh; a row that a
+    fix corrects looks the same, and stops here too. Under one release the
+    user asked for it: the report says what the sink is rebuilt from."""
     if view.resumed is None or not view.resumed.startswith("computed: "):
         return
     if view.context is not None:  # computed again on every run
         return
-    from sverify import profiles
-
-    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
-        return
     forgetful = sorted(
         t
         for t, src in view.pipeline.sources.items()
-        # Without `restore`, each restart reads the table again anyway.
+        # The upgrade is a restart, and each restart reads a source without
+        # `restore` whole: its sink holds nothing the last one hadn't dropped.
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
-    missing = view._missing(stored.table) if forgetful else None
+    if not forgetful:
+        return
+    from sverify import profiles
+
+    names = ", ".join(forgetful)
+    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
+        view.resumed += (
+            f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
+            f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
+        )
+        return
+    missing = view._missing(stored.table)
     if missing is None or not missing.num_rows:
         return
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
@@ -969,7 +978,7 @@ def _refuse_forgotten(view: IncrementalView, stored: Stored) -> None:
     raise ValueError(
         f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
         f"view computed again doesn't have, such as {shown}. This version of sverify computes "
-        f"it again ({why}), and nothing was written. Either {', '.join(forgetful)} no longer "
+        f"it again ({why}), and nothing was written. Either {names} no longer "
         "returns the rows they came from, and the sink has the only copy; or a fix since "
         f"sverify {stored.sverify or '0.10 or earlier'} corrects them, which the upgrading page "
         "lists. Write the node to a new sink and keep this one as the record, or stay on the "
@@ -1067,7 +1076,7 @@ class _Stage:
             else:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
-                    _refuse_forgotten(stage.view, stored)
+                    _check_forgotten(stage.view, stored)
                     sink._attach(stage.view, stored)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -1077,7 +1086,7 @@ class _Stage:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
         if failed is not None and found is not None:
             stage.view.resumed = failed
-            _refuse_forgotten(stage.view, found)
+            _check_forgotten(stage.view, found)
         if sink is not None:
             sink._attach(stage.view)
         return stage
