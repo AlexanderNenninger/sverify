@@ -593,7 +593,7 @@ def test_a_tolerance_refuses_a_having_on_a_split_double():
     shards = [{"f": f_arrow([(0, 1.5), (1, 3.0)])}, {"f": f_arrow([(0, 1.0)])}]
     loose = sv.equivalent(floats=sv.within(abs=100.0))
     with pytest.raises(ValueError, match=r"a filter above the aggregate \(HAVING\)"):
-        run_sharded(plan, shards, sharded=["f"], reproducible=loose)
+        run_sharded(plan, shards, reproducible=loose)
 
 
 def test_no_bound_where_it_does_not_carry_over():
