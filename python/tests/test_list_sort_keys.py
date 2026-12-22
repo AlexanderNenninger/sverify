@@ -80,7 +80,7 @@ def test_polars_refuses_a_struct_key_that_holds_a_list() -> None:
     con = sv.connect()
     kind = pa.struct([("a", pa.list_(pa.int64()))])
     con.put("t", pa.table({"s": pa.array([{"a": [None]}, {"a": [0]}], kind)}))
-    with pytest.raises(sv.errors.RouteError, match="#3004"):
+    with pytest.raises(sv.errors.UnsupportedError, match="#3004"):
         report.run(con, "polars")
 
 
@@ -102,12 +102,14 @@ def struct_table() -> pa.Table:
 @pytest.mark.parametrize("name", list(STRUCT_QUERIES))
 def test_polars_refuses_a_struct_key(name: str) -> None:
     """Polars sorts `{a: 1, b: NULL}` before `{a: 1, b: 2}`: the limit would keep
-    `nullfield`, where the reference keeps `plain` (#3098)."""
+    `nullfield`, where the reference keeps `plain` (#3098). The run refuses it: the
+    route has no answer over a struct column, whose type it can't build an empty
+    table of (`empty_inputs`, #4359)."""
     pytest.importorskip("sverify_polars")
     report = sv.verify(STRUCT_QUERIES[name], counterexamples=0)
     con = sv.connect()
     con.put("t", struct_table())
-    with pytest.raises(sv.errors.RouteError, match="#3098"):
+    with pytest.raises(sv.errors.UnsupportedError, match="#3098"):
         report.run(con, "polars")
 
 
