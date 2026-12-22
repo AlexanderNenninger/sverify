@@ -136,6 +136,7 @@ from sverify.engine import (
     checker_failed,
     plan_and_differences,
     run_checker,
+    tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
 from sverify.profiles import SQL_DIALECT, _dialect_tables, dialect_type
@@ -957,12 +958,11 @@ def verify(
             dialect, tables or {}, lambda column, t: _column_type(column, t, dialect)
         )
         if dialect != SQL_DIALECT:
-            from sverify.sql_model import query_tables, sql
+            from sverify.sql_model import sql
 
             # Only the tables the query reads are its inputs, so a column of
             # another one refuses nothing.
-            read = query_tables(transform, dialect)
-            given = {t: tables[t] for t in read if t in tables}
+            given = tables_read_of(transform, tables, dialect)
             transform = sql(
                 transform, dialect=dialect, semantics=semantics or "portable", tables=given
             )

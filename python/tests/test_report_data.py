@@ -207,6 +207,23 @@ def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
     assert read["t"].schema() == ibis.schema({"a": "float64"})
 
 
+@pytest.mark.parametrize(
+    ("key", "source"),
+    [("shop.main.orders", "shop.main.orders"), ("Orders", "Orders"), ("orders", "orders")],
+)
+def test_a_dialects_query_finds_its_tables_by_every_key(key: str, source: str) -> None:
+    """A key may be qualified, as an OpenLineage dataset's name is, or in the
+    case the query writes; the query's other tables are left out."""
+    from sverify.engine import tables_read_of
+
+    _spark("spark")
+    schema, other = {"id": "BIGINT"}, {"z": "TIMESTAMP"}
+    query, tables = f"select id from {source}", {key: schema, "shop.main.other": other}
+    assert tables_read_of(query, tables, "spark") == {key: schema}
+    report = sv.verify(query, dialect="spark", tables=tables)
+    assert report.output == {"id": ibis.dtype("int64")}
+
+
 def test_a_sql_string_in_a_dialect_is_its_sv_sql() -> None:
     """`verify(sql, dialect=, tables=)` is `verify` of `sv.sql` over tables of
     those schemas, and a SQL condition beside it stays DuckDB's: `"n"` is a
