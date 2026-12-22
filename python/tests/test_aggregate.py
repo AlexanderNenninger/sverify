@@ -27,7 +27,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import routes
-from sverify._lean_eval import LeanRaised, inline_tables, lean_values
+from sverify._lean_eval import LeanRaised, inline_tables, lean_assumed, lean_values
 from sverify.contracts import decode_double
 from sverify.engine import connect, run_plan, substrait_json, written_plan
 from sverify.engines import ENGINES
@@ -643,6 +643,21 @@ def test_a_sum_is_the_reference_s_or_raises_in_every_order(target, engine, xs, f
             assert re.search("(?i)overflow|infinit|domain|NaN", str(e)), (order, e)
             continue
         assert got == want, (order, got, want)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("zero", [0.0, -0.0], ids=["+0", "-0"])
+def test_a_sum_beside_either_zero_overflows(target, engine, zero):
+    """#4441 W10: a `SUM` of finite values that overflows raises on every engine
+    beside `-0.0` as beside `0.0`, and the reference reports it for both."""
+    t = ibis.table({"x": "float64"}, name="t")
+    rows = [(1.7e308,), (1.7e308,), (zero,)]
+    plan = to_substrait_json(t.aggregate(v=t.x.sum()))
+    assert lean_assumed(json.dumps(inline_tables(json.loads(plan), {"t": rows}))) is not None
+    con = connect()
+    con.create("t", t.schema(), rows)
+    with pytest.raises(Exception, match="overflow to infinity"):
+        run_plan(con, written_plan(plan), target).column("v").to_pylist()
 
 
 # #55: FIRST and LAST in a given order, NULLs skipped; ties in list order.
