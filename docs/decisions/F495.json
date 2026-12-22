@@ -1,0 +1,13 @@
+{
+  "id": "F495",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4935: `ConditionError` carries one structured list of its failures (side, input table, position, label, error); `errors` stays the label-keyed mapping F115 ruled, derived from it, and sverify-dbt drops exactly the conditions the list names.",
+  "issues": [
+    4935
+  ],
+  "source": "fable-ruling-495-4935-condition-errors-name-their-place.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. A defect: the dbt retry dropped a valid assumption that shared a label with an unreadable condition and recorded the wrong reason; the retry stayed sound and proved less."
+}
