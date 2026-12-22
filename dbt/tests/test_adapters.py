@@ -196,7 +196,7 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     ("tail", "status"),
     [
         (
-            "sum(amount) as total from `raw`.`pay` group by g having sum(amount) > 0.5",
+            "sum(amount) as total from `raw`.`pay` group by g having sum(amount) > cast(0.5 as double)",
             "not_proved",
         ),
         ("count(*) as n from `raw`.`pay` group by g", "proved"),
