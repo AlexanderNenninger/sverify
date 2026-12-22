@@ -559,7 +559,12 @@ class Sink:
             # cannot restore); else (another writer is ahead, #517) the next
             # write replaces it.
             same = done.sources == contract.sources or _same_contents(view, done, contract)
-            self._written = view.serial if same else None
+            # Where this process neither wrote the commit nor resumed from it,
+            # another job did: its rows for the same state may differ from the
+            # view's in a double (#5217).
+            own = self._written is not None and self._synced == _state_key(done)
+            holds = same and (own or self._holds(view, done))
+            self._written = view.serial if holds else None
             self._synced = _state_key(done) if self._written is not None else None
             if same:
                 self._keep(view, contract, None)
@@ -623,22 +628,39 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
+    def _holds(self, view: IncrementalView, done: Contract) -> bool:
+        """Whether the sink's rows under the record `done`, which another job
+        wrote for the view's state, are the view's own, in its open buckets.
+        False where the rows can't be read under that record: the next write
+        then replaces them."""
+        stored = self._stored()
+        if stored is None:
+            return False
+        if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
+            return False  # written again since `done` was read
+        return not self._change_onto(view, stored.table).num_rows
+
+    def _change_onto(self, view: IncrementalView, rows: pa.Table) -> pa.Table:
+        """The change from the sink's `rows` in the view's open buckets to its state."""
+        rows = rows.select(view.schema.names).cast(view.schema)
+        if view.retired_through is not None:
+            assert view.retention is not None
+            rows = after(rows, view.retention.column, view.retired_through)
+        state = expanded(arrow_of(view.state)).cast(view.schema)
+        return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
+
     def _onto_retired(self, view: IncrementalView) -> pa.Table:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
         the state no longer holds them, and the sink keeps them (#4302)."""
-        spec, cutoff = view.retention, view.retired_through
-        assert spec is not None
         source = self.source()
         if source is None:
             raise ValueError(
                 f"{self.location}: the sink must be rewritten, and {view.name} retired the "
-                f"buckets through {cutoff}, which only the sink holds and it cannot be read"
+                f"buckets through {view.retired_through}, which only the sink holds and it "
+                "cannot be read"
             )
-        rows = source.snapshot(source.latest()).table
-        stored = after(rows.select(view.schema.names).cast(view.schema), spec.column, cutoff)
-        state = expanded(arrow_of(view.state)).cast(view.schema)
-        return arrow_of(view._merge(weighted(state, 1), weighted(stored, -1)))
+        return self._change_onto(view, source.snapshot(source.latest()).table)
 
     def _keep(self, view: IncrementalView, contract: Contract, change: SinkChange | None) -> None:
         """Hand the written state to the nodes reading the stored node, when
