@@ -280,8 +280,8 @@ def litKind : Value → Kind
   | .str _ => .str
   | .bool _ => .bool
   | .null => .other
-  -- Its first element of a known kind: a NULL says nothing (#4441 W39).
-  | .list vs => .list (((vs.attach.map fun ⟨v, _⟩ => litKind v).find? (· != .other)).getD .other)
+  | .list [] => .list .other
+  | .list (v :: _) => .list (litKind v)
   | .struct vs => .struct (vs.attach.map fun ⟨v, _⟩ => litKind v)
 
 /-- A black box's type as a kind (#325). -/
@@ -697,15 +697,22 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
   | .hof _ l b => l.readsFieldFrom k || b.readsFieldFrom (k + 1)
 
 /-- Does the expression read a column? One that doesn't is built from
-literals, whose kinds say nothing (a timestamp literal is an integer). -/
+literals. -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
-checked as a column is (#4441 W39), but a constant list without a value that is not NULL
-names no element kind, so any list type takes it. -/
+checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
+(`litKind`) is its first element's, which may be NULL or differ from the others'. -/
 def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
-  bbAccepts t k || (!e.readsField && k == .list .other &&
-    match t with | .doubles | .ints | .strs => true | _ => false)
+  match e, t with
+  | .lit (.list vs), .doubles | .lit (.list vs), .ints | .lit (.list vs), .strs =>
+    vs.all fun v => v == .null || bbAccepts t (.list (litKind v))
+  | _, _ => bbAccepts t k
+
+#guard letI := Boxes.Ambient.none
+  let takes (t : BlackBox.Ty) (vs : List Value) := bbTakes t (litKind (.list vs)) (.lit (.list vs))
+  takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
+    !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=

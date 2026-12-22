@@ -184,11 +184,11 @@ def test_a_constant_arrow_cast_is_refused() -> None:
 
 def test_a_black_box_checks_a_constant_list() -> None:
     """W39: `list_sum([1.5, 2.5])`, a function of integers here, was NULL, though
-    the same list in a column was refused. A NULL first hides no element type."""
-    one, two = {"i64": "1"}, {"i64": "2"}
+    the same list in a column was refused. Every element counts, not the first."""
+    one, two, half = {"i64": "1"}, {"i64": "2"}, {"fp64": 2.5}
     null = {"null": {"i64": {"nullability": "NULLABILITY_NULLABLE"}}}
     got = lean_values(json.dumps(call_of("list_sum", {"list": {"values": [null, one, two]}})))
     assert got == [(3,)] * len(ROWS)
-    for values in ([{"fp64": 1.5}, {"fp64": 2.5}], [null, {"fp64": 1.5}]):
+    for values in ([half, half], [null, half], [one, half]):
         p = call_of("list_sum", {"list": {"values": values}})
         assert "list_sum of a value of kind" in refusal(p)
