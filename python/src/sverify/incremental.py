@@ -3314,9 +3314,18 @@ class Pipeline:
         report: list[SourceRefresh] = []
         moved: dict[str, _quarantine.Moves] = {}
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
+        from sverify.io._common import rolled_back
+
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
+            if pin is not None and pin < start and not rolled_back(src, start):
+                # The table still holds the pipeline's version: a change
+                # back to an older one would keep the newer rows (#4320).
+                raise ValueError(
+                    f"{t}: refresh(until=...) pins version {pin}, before version {start}, "
+                    "which the pipeline holds: a refresh only moves forward"
+                )
             batch = src.changes(start) if pin is None else src.changes(start, pin)
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;

@@ -1011,6 +1011,9 @@ def test_a_restart_with_another_where_reads_its_own_rows(tmp_path):
     node = job("amount > 10")
     report = node.refresh()
     assert report.writes[0].mode != "skipped"
+    assert report.writes[0].cause == (
+        "the table holds rows computed from another table of a source's name"
+    )
     assert rows(node) == delta_rows(out) == [(2, 50)]
 
 
@@ -1022,7 +1025,8 @@ def test_a_sink_of_a_view_reading_the_context_is_written_each_run(tmp_path):
     node = src.pipe(lambda o: o.select(o.id).mutate(ts=ibis.now())).write(DeltaSink(out))
     node.refresh()
     first = node.to_arrow().column("ts").to_pylist()
-    node.refresh()
+    w = node.refresh().writes[0]
+    assert w.cause == "the view reads the context, which it recomputes on every run"
     assert node.to_arrow().column("ts").to_pylist() != first
     stored = DeltaTable(out).to_pyarrow_table().column("ts").to_pylist()
     assert stored == node.to_arrow().column("ts").to_pylist()

@@ -1315,6 +1315,7 @@ class StageRefresh:
                 "version": self.write.version,
                 "inserts": self.write.inserts,
                 "deletes": self.write.deletes,
+                "cause": self.write.cause,
             },
             "credentials": [c.to_dict() for c in self.credentials],
         }

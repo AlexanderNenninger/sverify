@@ -593,7 +593,10 @@ def test_another_callable_rule_replaces_the_rows(tmp_path):
     uri = str(tmp_path / "paid")
     restart(uri, ruled(lambda t: t.amount >= 0))
     assert sink_rows(uri) == [(1, 30)]
-    restart(uri, ruled(lambda t: t.amount >= 50))
+    node = StaticSource(table([(1, 30), (2, -5)]), name="orders", version=0)
+    node = node.pipe(ruled(lambda t: t.amount >= 50)).write(DeltaSink(uri))
+    w = node.refresh()[node.name].write
+    assert w is not None and w.cause == "the table holds rows kept by other conditions"
     assert sink_rows(uri) == []
 
 
