@@ -9,7 +9,10 @@ of its own and picks no store. `sverify._state` adds up states (`Merger`).
 
 from __future__ import annotations
 
+import contextlib
 import inspect
+from collections.abc import Iterator
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -53,19 +56,45 @@ def store_for(engine: object) -> Runtime[Any]:
 
 _DEFAULT: dict[str, Runtime[Any]] = {}
 
+#: The store of the engine the running call runs on (`running_on`): a
+#: refresh's, while the refresh reads its sources.
+_RUNNING: ContextVar[Runtime[Any] | None] = ContextVar("sverify_running", default=None)
 
-def default_runtime() -> Runtime[Any]:
-    """The runtime that groups rows no engine holds: a source's change log,
-    which every reader shares (ruling 403, amendment E, E-2). The default
-    engine's (`sverify._engines.default`), one instance per
-    process.
+
+@contextlib.contextmanager
+def running_on(store: Runtime[Any]) -> Iterator[None]:
+    """Run the block on `store`: engine-less work in it, a source's change
+    log grouped or its files read, takes `store` where it names none
+    (`default_runtime`)."""
+    token = _RUNNING.set(store)
+    try:
+        yield
+    finally:
+        _RUNNING.reset(token)
+
+
+def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
+    """The runtime that does work no engine's data needs: grouping a source's
+    change log, which every reader shares, or reading a table format's files
+    (ruling 403, amendment E, E-2, as the ruling on engine-less work amends
+    it). `own`, the store of the engine the call runs on, where the call runs
+    on one (given, or set by `running_on`); else the default engine's
+    (`sverify._engines.default`), one instance per process. The
+    operations give equal Arrow tables on every store, so which one runs
+    changes no result. A caller whose operation is
+    optional on a store (`ibis`, `sink_writer`) asks the default engine's
+    where `own` has none.
 
     Raises:
-        ValueError: No engine that runs plans is the default
-            (`sverify._engines.default`).
+        ValueError: `own` is None and no engine that runs plans is the
+            default (`sverify._engines.default`).
     """
     from sverify import _engines
 
+    if own is None:
+        own = _RUNNING.get()
+    if own is not None:
+        return own
     engine = _engines.default()
     if (runtime := _DEFAULT.get(engine)) is None:
         runtime = _DEFAULT[engine] = store_for(engine)

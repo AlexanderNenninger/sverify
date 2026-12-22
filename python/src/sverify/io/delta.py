@@ -1426,7 +1426,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             # the rows are in: check them first, as the native path does.
             # Where DuckDB cannot read one (None), delta-rs's check is the
             # only one.
-            broken = breaking_rows(rows, _row_checks(contract))
+            broken = breaking_rows(rows, _row_checks(contract), self._view.store)
             if broken:
                 raise _breaks_constraints(self.location, contract, broken)
             self._check(dt, contract, read)

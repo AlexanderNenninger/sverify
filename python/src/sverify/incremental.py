@@ -61,7 +61,15 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Concatenate,
+    Literal,
+    Protocol,
+    cast,
+    overload,
+)
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -78,6 +86,7 @@ from sverify import (
     _quarantine,
     _retention,
     _semi,
+    _store,
     _touched,
     profiles,
 )
@@ -242,10 +251,11 @@ def change_table(ch: Changes, schema: pa.Schema) -> pa.Table:
     )
 
 
-def snapshot_diff(old: pa.Table, new: pa.Table) -> pa.Table:
+def snapshot_diff(old: pa.Table, new: pa.Table, store: profiles.Runtime | None = None) -> pa.Table:
     """The change turning `old` into `new` (bag difference), as a weighted
-    table."""
-    return default_runtime().consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
+    table, grouped by `store`, the store of the engine the call runs on, or
+    else the default engine's (`default_runtime`)."""
+    return default_runtime(store).consolidated(weighted(new, 1), weighted(old.cast(new.schema), -1))
 
 
 @dataclass(kw_only=True)
@@ -2573,6 +2583,22 @@ def _label_at(request: dict, name: str, i: int) -> str:
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
 
 
+def _on_own_store[**P, R](
+    method: Callable[Concatenate[Any, P], R],
+) -> Callable[Concatenate[Any, P], R]:
+    """`method` of a pipeline run on the pipeline's own store: the work in it
+    that belongs to no engine, its sources' change logs and files, is done
+    by the store of the engine it runs on (the ruling on engine-less work,
+    amending ruling 403, E-2)."""
+
+    @functools.wraps(method)
+    def run(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
+        with _store.running_on(self.runtime):
+            return method(self, *args, **kwargs)
+
+    return run
+
+
 class Pipeline:
     """Views that read each other, maintained together.
 
@@ -3272,6 +3298,7 @@ class Pipeline:
         bound_to = ", ".join(f"{c} = {row[c][0].as_py()}" for c in row.column_names)
         view.fallback = f"{_context.RECOMPUTES}, bound to {bound_to}"
 
+    @_on_own_store
     def refresh(
         self,
         *,
@@ -3538,8 +3565,8 @@ class Pipeline:
         if t not in self.inputs:
             current = self._with_quarantined(t, self.con.get(t))
             if applying is not None:
-                current = _apply_change(current, applying, t)
-            return snapshot_diff(current, new)
+                current = _apply_change(current, applying, t, self.runtime)
+            return snapshot_diff(current, new, self.runtime)
         state, merge = self.inputs[t]
         store = self.runtime
         if applying is not None:
@@ -3721,7 +3748,7 @@ class Pipeline:
         for t, ch in changes.items():
             given = (whole or {}).get(t)
             if given is None and t not in self.inputs:
-                given = _apply_change(_as_arrow(self.con.get(t)), ch, t)
+                given = _apply_change(_as_arrow(self.con.get(t)), ch, t, self.runtime)
             if given is not None:
                 new_tables[t] = given
         runtime = self.runtime
@@ -4139,16 +4166,19 @@ def _as_arrow(table: pa.Table | Native) -> pa.Table:
     return arrow_of(table)
 
 
-def _apply_change(current: pa.Table, change: pa.Table, t: str) -> pa.Table:
+def _apply_change(
+    current: pa.Table, change: pa.Table, t: str, store: profiles.Runtime | None = None
+) -> pa.Table:
     """`current` with the rows of `change` (a weighted table) deleted (one
-    occurrence each) and inserted. Raises `ValueError`, naming a row, if a
+    occurrence each) and inserted, grouped by `store` or else the default
+    engine's (`default_runtime`). Raises `ValueError`, naming a row, if a
     delete is not in `current`, even where the change also inserts it."""
     deletes = negative(change)
     inserts = positive(change)
     if not deletes.num_rows:
         return concat([current, expanded(inserts)])
     # Only the rows equal to a deleted row change, at the cost of the change.
-    runtime = default_runtime()
+    runtime = default_runtime(store)
     hit, rest = runtime.split_matching(current, deletes)
     kept = runtime.consolidated(weighted(hit, 1), deletes)
     missing = negative(kept)

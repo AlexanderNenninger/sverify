@@ -15,8 +15,10 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pytest
 
+import sverify as sv
 from _repo import needs_repo
 from sverify import _engines, engines, profiles, routes
 from sverify.contracts import semantics_names
@@ -403,3 +405,35 @@ def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -
     node = StaticSource(pa.table({"i": [1, 2]}), name="t").pipe(sv.transform()(lambda t: t))
     with pytest.raises(EngineVersionError, match="version is unknown"):
         node.refresh(engine="duckdb")
+
+
+@sv.transform()
+def _big(orders):
+    return orders.filter(orders.amount > 10)
+
+
+def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With DuckDB and Polars installed and `SVERIFY_ENGINE` unset, work that
+    belongs to no engine is done by the engine the call runs on: a refresh
+    on Polars groups its source's change log, and a DuckDB connection has
+    DuckDB's Ibis backend. Where nothing names an engine, as a bare
+    `snapshot_diff`, it refuses, naming the engines and the variable (the
+    ruling on engine-less work, amending ruling 403, E-2 and F-C; #5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.incremental import snapshot_diff
+    from sverify.io import Changes, StaticSource
+
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    assert {"duckdb", "polars"} <= set(_engines.LOCAL)
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+    node = _big(orders)
+    node.refresh(engine="polars")
+    orders.apply(Changes(inserts=pa.table({"id": [3], "amount": [40]})))
+    node.refresh(engine="polars")
+    assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 3]
+    assert sv.connect("duckdb")._in_ibis() is not None
+    with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
+        snapshot_diff(pa.table({"a": [1]}), pa.table({"a": [2]}))

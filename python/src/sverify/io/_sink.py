@@ -71,17 +71,22 @@ class _SinkWriter(Protocol):
     ) -> dict[str, int] | None: ...
 
 
-def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] | None:
+def breaking_rows(
+    rows: pa.Table, conditions: dict[str, str], store: Any = None
+) -> dict[str, int] | None:
     """How many of the Arrow `rows` break each of `conditions` (`_SinkWriter`),
-    by the writer of the default engine's runtime: Arrow rows belong to no
-    engine (ruling 403, E-2). None where there is none, or it cannot
-    evaluate a condition."""
+    by the writer of `store`, the store of the view the sink writes, or else
+    of the default engine's runtime (ruling 403, E-2, as amended for
+    engine-less work). None where there is none, or it cannot evaluate a
+    condition."""
     from sverify._store import default_runtime
 
-    try:
-        writer = default_runtime().sink_writer()
-    except ValueError:  # no engine that runs plans is the default
-        return None
+    writer = store.sink_writer() if store is not None else None
+    if writer is None:
+        try:
+            writer = default_runtime().sink_writer()
+        except ValueError:  # no engine that runs plans is the default
+            return None
     return None if writer is None else writer.breaking_rows(rows, conditions)
 
 

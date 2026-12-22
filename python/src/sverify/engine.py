@@ -14,6 +14,7 @@ or the one a call names.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import threading
@@ -222,15 +223,20 @@ class Connection:
         return ops.DatabaseTable(name, schema=schema, source=self._source).to_expr()
 
     def _in_ibis(self) -> Any:
-        """The connection's tables in Ibis (`Runtime.ibis`): the default
-        engine's runtime's, asked once; None where there is none."""
+        """The connection's tables in Ibis (`Runtime.ibis`): its own engine's
+        runtime's, else the default engine's, asked once; None where there is
+        none."""
         if self._ibis_tables is _UNASKED:
-            from sverify._store import default_runtime
+            from sverify._store import default_runtime, store_for
 
-            try:
-                tables = default_runtime().ibis()
-            except ValueError:  # no engine that runs plans is the default
-                tables = None
+            tables = None
+            with contextlib.suppress(ValueError):  # its engine keeps no state
+                tables = store_for(self.engine).ibis()
+            if tables is None:
+                try:
+                    tables = default_runtime().ibis()
+                except ValueError:  # no engine that runs plans is the default
+                    tables = None
             if tables is not None:
                 for name, table in self._tables.items():
                     tables.put(name, table, _calendar_columns(name, table, rows_checked=True))
