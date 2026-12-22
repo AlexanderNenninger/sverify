@@ -302,15 +302,16 @@ class Dialect:
         cannot read is not refused here.
 
         It writes a plain run's SQL first, which `to_sql` keeps for the run,
-        and where that fails the most permissive runs': without checks, the
-        rows as a multiset, with and without ties."""
+        and where that fails the other runs': the same without ties, and
+        without checks, the rows as a multiset, with and without ties."""
         try:
             parse_plan(plan)
         except Unsupported:
             return
+        tie_free = functools.partial(to_sql, deterministic=True)
         open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
         refused: Unsupported | None = None
-        for write in (to_sql, open_run, functools.partial(open_run, deterministic=True)):
+        for write in (to_sql, tie_free, open_run, functools.partial(open_run, deterministic=True)):
             try:
                 write(plan, self)
             except Unsupported as e:
