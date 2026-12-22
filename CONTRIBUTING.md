@@ -204,8 +204,7 @@ content is welcome as an issue. A well-researched one has:
 A substantial contribution with conceptual depth, such as a new engine
 profile, a proof approach or a change to the semantics, starts with an issue
 that discusses the idea, before any code, so the design is settled before
-anyone writes it. When the issue agrees on it, a
-maintainer's pull request carries your work over with your commits and your
+anyone writes it. When the issue agrees on it, a maintainer's pull request carries your work over with your commits and your
 authorship. That pull request runs the full CI, which a pull request from a
 fork waits on approval for, and goes through the reviewer session and the
 merge queue. Your pull request is then closed with thanks and a link to it.
