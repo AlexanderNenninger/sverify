@@ -719,7 +719,7 @@ def test_a_refused_batch_keeps_its_deletes_for_the_next_read(server, monkeypatch
     monkeypatch.setattr(src, "_changed", refuse)
     with pytest.raises(ValueError, match="does not fit"):
         src.latest()
+    assert list(src._held) == [1, 2]  # as before the refused read, in order
     monkeypatch.undo()
     src.latest()
-    got = sorted(r["ts"] for r in src._st().table.to_pylist())
-    assert got == [2, 3]
+    assert [r["ts"] for r in src._st().table.to_pylist()] == [2, 3]

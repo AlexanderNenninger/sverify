@@ -142,8 +142,10 @@ class FlightSource(Source):
         self.timeout = timeout
         self._client: fl.FlightClient | None = None
         self._held: dict[int, pa.RecordBatch] = {}
-        self._undo: tuple[dict[int, pa.RecordBatch], list[int]] | None = None
         """The batches read and not dropped yet, by number, in order."""
+        self._undo: tuple[dict[int, pa.RecordBatch], list[int]] | None = None
+        """What the last `read` changed in `_held`, until the source takes its
+        batch: the batches it popped, and the numbers it added."""
 
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()
@@ -256,7 +258,8 @@ class FlightSource(Source):
                 gone, added = undo
                 for s in added:
                     self._held.pop(s, None)
-                self._held.update(gone)
+                # In number order again: the window reads the batches in it.
+                self._held = dict(sorted({**self._held, **gone}.items()))
             raise
 
     def reread(self, cursor: Any) -> Any:
