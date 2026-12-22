@@ -45,6 +45,7 @@ import json
 import math
 import os
 import random
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -473,7 +474,14 @@ def _key(v: object) -> tuple:
     return (4, str(v))
 
 
-def _same(a: object, b: object) -> bool:
+def _row_key(row: tuple) -> tuple:
+    """Rows sort by what is exact first, so that a double that differs a little
+    does not pair a row with another group's."""
+    keys = tuple(map(_key, row))
+    return tuple(k for k, v in zip(keys, row, strict=True) if not isinstance(v, float)), keys
+
+
+def _same(a: object, b: object, slack: float = 0.0) -> bool:
     if a is None or b is None:
         return a is b
     if isinstance(a, bool) or isinstance(b, bool):
@@ -487,23 +495,61 @@ def _same(a: object, b: object) -> bool:
         if math.isinf(a) or math.isinf(b):
             return a == b
         # Lean prints doubles with six decimals.
-        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-6)
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=max(1e-6, slack))
     return a == b
+
+
+def _cells(
+    got: Sequence[tuple], expected: Sequence[tuple], ordered: bool
+) -> list[tuple[object, object]] | None:
+    """The values two results pair up, rows as bags (or as lists if `ordered`),
+    or None where their shapes differ."""
+    got = [tuple(map(_norm, r)) for r in got]
+    expected = [tuple(map(_norm, r)) for r in expected]
+    if not ordered:
+        got, expected = sorted(got, key=_row_key), sorted(expected, key=_row_key)
+    if [*map(len, got)] != [*map(len, expected)]:
+        return None
+    return [c for a, b in zip(got, expected, strict=True) for c in zip(a, b, strict=True)]
 
 
 def same_rows(got: Sequence[tuple], expected: Sequence[tuple], ordered: bool = False) -> bool:
     """Equal as bags (or as lists if `ordered`): integers and timestamps
     exactly, doubles approximately."""
-    got = [tuple(map(_norm, r)) for r in got]
-    expected = [tuple(map(_norm, r)) for r in expected]
-    if len(got) != len(expected):
+    cells = _cells(got, expected, ordered)
+    return cells is not None and all(_same(a, b) for a, b in cells)
+
+
+def open_choices(sql: str) -> frozenset[str]:
+    """What the query's report leaves to the engine (`Meaning.open`)."""
+    meaning = report_of(sql).meaning
+    return frozenset(meaning.open or ()) if meaning else frozenset()
+
+
+def _finite_doubles(tables: Mapping[str, list[tuple]]) -> list[float]:
+    doubles = (v for rows in tables.values() for r in rows for v in r if isinstance(v, float))
+    return [abs(v) for v in doubles if math.isfinite(v)]
+
+
+def sum_slack(sql: str, tables: Mapping[str, list[tuple]]) -> float:
+    """How far a sum of the input's doubles may be from the exact one, where the
+    report leaves the order of addition open (`sum_order`): n terms added in any
+    order are off by at most n · 2⁻⁵³ · Σ|x|, which is more than the sum itself
+    where huge terms cancel. 0.0 where the order is not open."""
+    if "sum_order" not in open_choices(sql):
+        return 0.0
+    terms = _finite_doubles(tables)
+    return len(terms) * sum(x * 2.0**-53 for x in terms)
+
+
+def may_overflow(value: object, sql: str, tables: Mapping[str, list[tuple]]) -> bool:
+    """Whether `value` is an infinity or a NaN that a sum may give by leaving the
+    double range part-way (duckdb-sum-partial-overflow): the report leaves that
+    open, and the input's doubles are large enough for it."""
+    if not isinstance(value, float) or math.isfinite(value):
         return False
-    if not ordered:
-        got = sorted(got, key=lambda r: tuple(map(_key, r)))
-        expected = sorted(expected, key=lambda r: tuple(map(_key, r)))
-    return all(
-        len(a) == len(b) and all(map(_same, a, b)) for a, b in zip(got, expected, strict=True)
-    )
+    needed = {"sum_order", "float_overflow"} | ({"nan_creation"} if math.isnan(value) else set())
+    return needed <= open_choices(sql) and math.isinf(sum(_finite_doubles(tables)))
 
 
 def _arrow_rows(table: Any) -> list[tuple]:
@@ -675,24 +721,99 @@ def breaks_its_kind(message: str, listed: list[str], plan_with_data: str) -> boo
 
 
 #: The raises the fuzz's own rules excused, each as its group, engine and SQL, for
-#: the nightly's summary (ruling 236, amendments B and C):
+#: the nightly's summary (ruling 236, amendments B, C and E):
 #: - `tagged`: a written check's (`breaks_its_kind`), which `checked` would not excuse;
 #: - `on the data`: an engine's own error of a kind the report predicts and the
 #:   checker finds on the data;
 #: - `report only`: one the checker does not find. A raise at a place the plan does
-#:   not have (#5151) could hide here, so its queries are kept.
+#:   not have (#5151) could hide here, so its queries are kept;
+#: - `guard`: a guard's in Lean, which a broken precondition rules out.
 EXCUSED: list[tuple[str, str, str]] = []
+#: The comparisons of sums of doubles that held only by a rule of `rows_agree`, with
+#: the cells it let pass, Lean's and the engine's, and the data.
+HELD: list[dict[str, Any]] = []
+#: The query of each comparison those rules could apply to (`adds_doubles`).
+ADDED: list[str] = []
 #: Where `main` writes them, beside `--json`'s file.
 EXCUSED_FILE = "excused.json"
 
 
 def excused_record() -> dict[str, Any]:
-    """`EXCUSED` as the batch's record keeps it: the first two groups' numbers, the
-    third's queries."""
+    """`EXCUSED` as the batch's record keeps it, a number for each group and for
+    `report only` its queries, `HELD`, and how many `ADDED`."""
     return {
-        **{g: sum(e[0] == g for e in EXCUSED) for g in ("tagged", "on the data")},
+        **{g: sum(e[0] == g for e in EXCUSED) for g in ("tagged", "on the data", "guard")},
         "report only": sorted({f"{e[1]}: {e[2]}" for e in EXCUSED if e[0] == "report only"}),
+        "held": HELD,
+        "added": len(ADDED),
     }
+
+
+def adds_doubles(sql: str, rows: Sequence[tuple]) -> bool:
+    """Whether the rows hold doubles and the query adds some in an order its
+    report leaves open. The SQL is read first, which spares most queries a
+    `verify`."""
+    return (
+        re.search(r"\b(SUM|AVG)\(", sql) is not None
+        and any(isinstance(v, float) for r in rows for v in r)
+        and "sum_order" in open_choices(sql)
+    )
+
+
+def rows_agree(
+    engine: str,
+    query: Query,
+    tables: Mapping[str, list[tuple]],
+    lean: Sequence[tuple],
+    got: Sequence[tuple],
+    own_sql: bool = False,
+) -> bool:
+    """Whether an engine's rows are Lean's, up to the order it adds doubles in
+    (`sum_slack`; ruling 236, amendment D). For the engine's `own_sql`, which has
+    no written check, also up to a sum's overflow part-way (`may_overflow`;
+    amendment F)."""
+    if adds_doubles(query.sql, lean):
+        ADDED.append(query.sql)
+    cells = _cells(lean, got, query.ordered)
+    if cells is None:
+        return False
+    apart = [(a, b) for a, b in cells if not _same(a, b)]
+    if own_sql:
+        beyond = [
+            c for c in apart if isinstance(c[0], float) and may_overflow(c[1], query.sql, tables)
+        ]
+        apart = [c for c in apart if c not in beyond]
+    else:
+        beyond = []
+    slack = sum_slack(query.sql, tables) if apart else 0.0
+    if not all(_same(a, b, slack) for a, b in apart):
+        return False
+    # A bound that is no smaller than the values told nothing apart.
+    blind = any(_same(a, 0.0, slack) and _same(b, 0.0, slack) for a, b in apart)
+    data = {n: [[_encode(v) for v in r] for r in rows] for n, rows in tables.items()}
+    for rule, held in (("order", apart), ("overflow", beyond)):
+        if held:
+            HELD.append(
+                {
+                    "rule": rule,
+                    "engine": engine,
+                    "sql": query.sql,
+                    "blind": rule == "order" and blind,
+                    "cells": [[_encode(a), _encode(b)] for a, b in held],
+                    "tables": data,
+                }
+            )
+    return True
+
+
+def breaks_need(s: Session, sql: str, kinds: frozenset[str]) -> bool:
+    """Whether the input breaks a precondition the report infers against an
+    issue of one of `kinds`, or one that names no issue."""
+    return any(
+        duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
+        for n in report_of(sql).needs
+        if n.issue is None or n.issue.kind in kinds
+    )
 
 
 def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
@@ -700,14 +821,16 @@ def reports_runtime_error(s: Session, sql: str, kinds: frozenset[str]) -> bool:
     input: it names one, or the input breaks a precondition that rules one
     out (`x IS NULL OR x <> 0`), which the proof rests on (#638, #2101). An
     issue of another kind does not explain the raise."""
-    report = report_of(sql)
-    if any(i.kind in kinds for i in report.errors):
-        return True
-    return any(
-        duckdb_sql(s.con, f"SELECT 1 FROM {n.table} WHERE ({n.sql}) IS FALSE LIMIT 1").num_rows
-        for n in report.needs
-        if n.issue is None or n.issue.kind in kinds
-    )
+    listed = any(i.kind in kinds for i in report_of(sql).errors)
+    return listed or breaks_need(s, sql, kinds)
+
+
+def guard_ruled_out(s: Session, sql: str, kinds: frozenset[str]) -> bool:
+    """Whether Lean's raise is a guard's, which a precondition the input breaks
+    rules out: the bound that keeps `k` off -2⁶³ for `k // k` also keeps the
+    guard of `k % -1` from raising (ruling 236, amendment E)."""
+    ruled_out = frozenset({"overflow", "division by zero"})
+    return "raised by a guard" in kinds and breaks_need(s, sql, ruled_out)
 
 
 def check(
@@ -735,7 +858,12 @@ def check(
     except LeanRaised as e:
         # The reference raises (a zero divisor, an overflow): `verify` must
         # report the possible runtime error, as for an engine that raises.
-        if not reports_runtime_error(s, query.sql, lean_kind(e)):
+        kinds = lean_kind(e)
+        if reports_runtime_error(s, query.sql, kinds):
+            return findings
+        if guard_ruled_out(s, query.sql, kinds):
+            EXCUSED.append(("guard", "Lean", query.sql))
+        else:
             found("runtime", f"Lean raises {e}; verify reports no runtime error of its kind")
         return findings
     try:
@@ -754,7 +882,7 @@ def check(
     if (
         "rows" in oracles
         and df is not None
-        and not same_rows(lean, df, query.ordered)
+        and not rows_agree("DuckDB's SQL", query, s.tables, lean, df, own_sql=True)
         and not breaks_assumption(s, plan, query.sql)
     ):
         found("rows", f"Lean:   {lean!r}\nDuckDB: {df!r}")
@@ -806,7 +934,7 @@ def check(
                 found(f"rows:{engine}", f"{engine} raises {e!r} (Lean: {lean!r})")
                 continue
             got = _arrow_rows(out)
-            if not same_rows(lean, got, query.ordered):
+            if not rows_agree(engine, query, s.tables, lean, got):
                 found(f"rows:{engine}", f"Lean: {lean!r}\n{engine}: {got!r}")
                 continue
             # The types `Report.output` declares, which `Report.run` returns

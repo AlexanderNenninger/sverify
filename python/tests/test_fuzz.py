@@ -165,6 +165,91 @@ def test_a_raise_on_data_that_breaks_an_inferred_precondition_is_not_a_finding()
     assert fuzz._findings((q, {"t": [], "u": [(0, "a")]})) == []
 
 
+def test_a_guards_raise_is_covered_by_the_bound_that_rules_it_out(monkeypatch):
+    # `k % -1` raises in Lean by its guard at k = -2^63, which the bound verify
+    # infers for `k // k` keeps out. On data within the bound, or by an error
+    # that is only listed, the guard's raise is not explained.
+    monkeypatch.setattr(fuzz, "EXCUSED", [])
+    q = Query("SELECT COUNT(k) AS c0 FROM u AS q WHERE ((k // k) = (k % -1))", {"c0": fuzz.INT})
+    assert fuzz._findings((q, {"t": [], "u": [(-(2**63), None)]})) == []
+    assert [("guard", "Lean", q.sql)] == fuzz.EXCUSED
+    guard = frozenset({"raised by a guard"})
+    assert not fuzz.guard_ruled_out(fuzz.Session({"u": [(5, None)]}), q.sql, guard)
+    s = fuzz.Session({"u": [(-(2**63), None)]})
+    listed = "SELECT (k % 0) AS c0 FROM u"
+    assert fuzz.reports_runtime_error(s, listed, frozenset({"division by zero"}))
+    assert not fuzz.reports_runtime_error(s, listed, guard)
+    assert not fuzz.guard_ruled_out(s, listed, guard)
+    # Nor does the bound explain a raise that is no guard's.
+    assert not fuzz.guard_ruled_out(s, q.sql, frozenset({"cast out of range"}))
+
+
+def test_a_sum_agrees_up_to_the_order_of_its_terms(monkeypatch):
+    huge = 1.7e308
+    sql = "SELECT i AS c0, SUM(d) AS c1 FROM t AS q GROUP BY i"
+    q = Query(sql, {"c0": fuzz.INT, "c1": fuzz.DOUBLE})
+    monkeypatch.setattr(fuzz, "HELD", [])
+    monkeypatch.setattr(fuzz, "ADDED", [])
+
+    def agree(terms: list[float], lean: float, got: object, query: Query = q, i: int = 2) -> bool:
+        rows = [(2, None, d, None, None, None) for d in terms]
+        return fuzz.rows_agree("polars", query, {"t": rows}, [(2, lean)], [(i, got)])
+
+    cancel = [-huge, huge, 2.0, 2.0]
+    assert agree(cancel, 4.0, 4.0) and fuzz.HELD == []
+    assert [sql] == fuzz.ADDED
+    assert agree(cancel, 4.0, 2.0)
+    [kept] = fuzz.HELD
+    assert (kept["engine"], kept["sql"], kept["blind"]) == ("polars", sql, True)
+    assert kept["rule"] == "order" and kept["cells"] == [[4.0, 2.0]]
+    assert kept["tables"]["t"][0][2] == -huge
+    # The integers stay exact, and a NULL, an infinity or a NaN is no small error.
+    assert not agree(cancel, 4.0, 4.0, i=3)
+    assert not any(agree(cancel, 4.0, v) for v in (None, math.inf, math.nan))
+    # A bound below the values still tells them apart: here it is 6.7e-4.
+    assert agree([1e12, -1e12, 1e4], 1e4, 1e4 + 6e-4) and not fuzz.HELD[1]["blind"]
+    assert not agree([1e12, -1e12, 1e4], 1e4, 1e4 + 1e-3)
+    # Without huge terms, or where no order is open, the values must agree.
+    assert not agree([2.0, 2.0], 4.0, 2.0)
+    counted = len(fuzz.ADDED)
+    assert not agree(cancel, 4.0, 2.0, Query("SELECT i AS c0, d AS c1 FROM t AS q", q.out))
+    assert len(fuzz.ADDED) == counted
+
+
+def test_a_sum_that_overflows_part_way_agrees_in_duckdbs_own_sql_only(monkeypatch):
+    h, inf, nan = 1.7e308, math.inf, math.nan
+    sql = "SELECT i AS c0, SUM(d) AS c1 FROM t AS q GROUP BY i"
+    q = Query(sql, {"c0": fuzz.INT, "c1": fuzz.DOUBLE})
+    monkeypatch.setattr(fuzz, "HELD", [])
+
+    def agree(
+        terms: list[float],
+        lean: object,
+        got: object,
+        query: Query = q,
+        own: bool = True,
+        i: int = 2,
+    ) -> bool:
+        rows = [(2, None, d, None, None, None) for d in terms]
+        return fuzz.rows_agree("d", query, {"t": rows}, [(2, lean)], [(i, got)], own_sql=own)
+
+    part = [-h, -h, h]
+    assert agree(part, -h, -inf) and agree([h, h, -inf], -inf, nan)
+    assert [r["rule"] for r in fuzz.HELD] == ["overflow"] * 2
+    # A written plan has its check, and the other cells compare as ever.
+    assert not agree(part, -h, -inf, own=False)
+    assert not agree(part, -h, -inf, i=3) and not agree(part, None, -inf)
+    # The input cannot overflow, or the report leaves no sum open.
+    assert not agree([1.0, 2.0], 3.0, inf) and not agree([1.0, inf], inf, nan)
+    assert not agree(part, -h, -inf, Query("SELECT i AS c0, d AS c1 FROM t AS q", q.out))
+    some = frozenset({"sum_order", "float_overflow"})
+    monkeypatch.setattr(fuzz, "open_choices", lambda _sql: some)
+    assert agree(part, -h, -inf) and not agree([h, h, -inf], -inf, nan)
+    for missing in some:
+        monkeypatch.setattr(fuzz, "open_choices", lambda _sql, m=missing: some - {m})
+        assert not agree(part, -h, -inf)
+
+
 def test_an_assumed_issue_does_not_cover_an_unrelated_raise():
     # The report assumes the `SUM` fits 64 bits: an assumption is no cover for
     # a raise, which `checked` ties to its own issue (#2162).
@@ -299,6 +384,8 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
 
     condition = "ARITHMETIC_OVERFLOW"
     monkeypatch.setattr(fuzz, "EXCUSED", [])
+    monkeypatch.setattr(fuzz, "HELD", [])
+    monkeypatch.setattr(fuzz, "ADDED", [])
     monkeypatch.setattr(fuzz, "_run_plan", overflow)
     joined = "SELECT t.i, u.k FROM t JOIN u ON t.i = u.k"
     sql = f"SELECT COUNT(i) AS c0 FROM ({joined}) AS q WHERE {where}"
@@ -311,7 +398,14 @@ def test_an_engines_own_raise_is_a_finding_where_verify_predicts_none(monkeypatc
     assert oracles() == found
     # No row of the plan overflows, so the checker finds none: the query is kept.
     kept = [] if found else [f"spark: {q.sql}"]
-    assert fuzz.excused_record() == {"tagged": 0, "on the data": 0, "report only": kept}
+    assert fuzz.excused_record() == {
+        "tagged": 0,
+        "on the data": 0,
+        "guard": 0,
+        "report only": kept,
+        "held": [],
+        "added": 0,
+    }
     # An error class that the table does not hold explains nothing.
     condition = "INTERNAL_ERROR"
     assert oracles() == ["rows:spark"]

@@ -100,10 +100,19 @@ def test_report_lists_stopped_batches_and_new_findings(tmp_path):
         "elapsed": 40,
         "peak_rss_mb": 7300,
     }
-    excused = {"tagged": 3, "on the data": 2, "report only": ["spark: SELECT 1"]}
+    held = [
+        {"rule": rule, "engine": "polars", "sql": f"SELECT {n}", "blind": n == 1}
+        for n, rule in enumerate(("order", "order", "overflow"))
+    ]
+    excused = {"tagged": 3, "on the data": 2, "guard": 5, "report only": ["spark: SELECT 1"]}
+    excused = {**excused, "held": held, "added": 7}
     text = nightly.report(night, [*ledger["last_batches"], lost, {**lost, "excused": excused}])
     assert "data breaks: 3\n" in text and "found on the data: 2\n" in text
     assert "only the report predicts: 1\n  - `spark: SELECT 1`\n" in text
+    assert "rules out: 5\n" in text
+    assert "in an open order: 7. " in text and "order of addition: 2\n" in text
+    assert "than the values: 1\n  - `polars: SELECT 1`\n" in text
+    assert "overflowing part-way: 1\n  - `polars: SELECT 2`\n" in text
     text = nightly.report(night, [*ledger["last_batches"], lost])
     assert "2 batches (1 stopped), 1 distinct signatures, 1 new, 1 without an explanation" in text
     assert "unexplained: 1\nclosed-issue rules: 0\n" in text
