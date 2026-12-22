@@ -860,10 +860,8 @@ class IcebergSource(_TableSource):
             ops = sorted({str(s.summary.operation.value) for s in between if s.summary})
             try:
                 gone, came = _changed_tasks(t, old, current)
-                diff = snapshot_diff(
-                    self._filter(_scan(t, gone).cast(schema)),
-                    self._filter(_scan(t, came).cast(schema)),
-                )
+                before = self._filter(_scan(t, gone).cast(schema))
+                after = self._filter(_scan(t, came).cast(schema))
             except Exception as e:
                 return self._full(
                     since,
@@ -875,7 +873,8 @@ class IcebergSource(_TableSource):
                 )
             paths = {task.file.file_path for task in came}
             changed = [e for e in files if e["data_file"]["file_path"] in paths]
-            inserts, deletes = split(diff)
+            # Outside the `try`: a refusal for want of an engine is no unreadable file.
+            inserts, deletes = split(snapshot_diff(before, after))
             return SourceBatch.from_changes(
                 since,
                 end,
