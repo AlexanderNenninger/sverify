@@ -573,6 +573,7 @@ def Ctor.noOptions : Ctor → Option String
     some "a change of kind: the value is the same"
   | .un .toDate | .un .timeOfDay | .un .dateTime => some "exact integer arithmetic on a time"
   | .un (.structField _) | .un (.listElement _) => some "a reference: it reads a part of the value"
+  | .un (.isNum .int) => none
   | .un (.isNum _) => some "a guard sverify writes: no engine function computes it"
   | .un (.bbox _) | .bin (.bbox2 _) | .agg (.bbox _) =>
     some "a black box: an engine without that function refuses the plan"
@@ -614,7 +615,7 @@ theorem Ctor.asks_ne_nil {c : Ctor} {o : String} (h : c.asks o ≠ []) :
   unfold Ctor.asks at h
   split at h
   · refine ⟨rfl, ?_⟩
-    split at h <;> first | simp | exact absurd rfl h
+    split at h <;> first | (simp; done) | exact absurd rfl h
   · exact absurd rfl h
 
 /-- `Ctor.sharing` holds every constructor that asks (`Ctor.asks`). -/
@@ -633,7 +634,7 @@ theorem Ctor.key_ctorIdx (c : Ctor) : c ∈ Ctor.sharing ∨ match c, c.key with
   | bin f =>
     cases f <;> first
       | exact .inr rfl
-      | exact .inl (by simp [Ctor.sharing])
+      | exact .inl (List.mem_singleton_self _)
       | (rename_i a b; cases a <;> exact .inr rfl)
   | agg f => cases f <;> first | exact .inr rfl | (rename_i a; cases a <;> exact .inr rfl)
   | hof f => exact .inr rfl
