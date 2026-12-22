@@ -421,7 +421,7 @@ class Measure:
     @property
     def vals(self) -> list[Val]:
         """What the input's rows are guarded for: the argument on the rows the
-        filter keeps (#5105), and the filter on every row."""
+        filter keeps (polars-filter-argument), and the filter on every row."""
         if self.filter is None:
             return [self.arg]
         keep = is_true(self.filter.expr)

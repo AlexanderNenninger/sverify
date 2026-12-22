@@ -5730,7 +5730,8 @@ class _Writer:
                     kept, skips = _without_null_skip(ms)
                 if kept is not None:
                     # The argument and its checks only on the rows the filter keeps:
-                    # an engine evaluates a bare one on every row (#5105).
+                    # an engine evaluates a bare column on every row
+                    # (duckdb-filter-argument, spark-filter-argument).
                     keep = d.is_true(self.expr(kept, ref, ks, "bool"))
                     x = d.case_when(keep, x, d.null(k))
                     if d.keeps_nulls(ms.fn) and not skips:
