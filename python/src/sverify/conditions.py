@@ -1067,20 +1067,21 @@ class Approx(_observation.Tolerant):
 
 def _written(x: float) -> Fraction:
     """A double as it is written: `0.29` is 29/100, not the double nearest to it."""
-    return Fraction(repr(x))
+    return Fraction(repr(float(x)))  # a NumPy double's own `repr` names its type
 
 
 def _exact(x: Any, k: Any) -> Fraction | None:
-    """The number `k` where a comparison of `x`, a column's expression, with it
-    is exact; None where it compares doubles. A decimal column compares
-    exactly with every number, a double as it is written; an integer column
-    with an `int` or a `Decimal`, and with a double as a double; a double
-    column with none."""
+    """The number `k` to move exactly in a comparison of `x`, a column's
+    expression, with it; None where `x` is a double, and the bound is one too.
+    An integer or a decimal compares exactly with a whole number, a `Decimal`
+    and a double written without an exponent, which is a DECIMAL to DuckDB
+    (#4352, M16). With an exponent (`1e+16`) doubles compare, and an exact
+    bound is at most stricter."""
     if isinstance(k, bool) or not isinstance(k, int | float | Decimal) or not math.isfinite(k):
         return None
-    if isinstance(k, float):
-        return _written(k) if x.dtype.is_decimal() else None
-    return Fraction(k) if x.dtype.is_decimal() or x.dtype.is_integer() else None
+    if not (x.dtype.is_decimal() or x.dtype.is_integer()):
+        return None
+    return _written(k) if isinstance(k, float) else Fraction(k)
 
 
 def _inside(x: Any, q: Fraction, up: bool, strict: bool) -> tuple[Any, bool]:
@@ -1091,8 +1092,10 @@ def _inside(x: Any, q: Fraction, up: bool, strict: bool) -> tuple[Any, bool]:
     places = 0 if x.dtype.is_integer() else x.dtype.scale or 0
     n = q * 10**places
     if n.denominator != 1 and x.dtype.is_decimal() and _written(float(q)) == q:
-        # Finer than the scale Ibis gives (an average has its column's there):
-        # a decimal compares with a double as it is written.
+        # Finer than the scale Ibis gives (an average has its column's there).
+        # Written without an exponent it compares as a DECIMAL. With one, as
+        # 1e-06, doubles compare, which tells it from every value of the
+        # column's scale.
         return float(q), strict
     units = math.ceil(n) if up else math.floor(n)
     if x.dtype.is_integer() and strict and units == n:

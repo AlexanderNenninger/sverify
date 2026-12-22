@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import ibis
+import numpy as np
 import pytest
 from ibis import _
 
@@ -85,6 +86,12 @@ BIG = 2**53 + 1
             True,
         ),
         ("float64", sv.approx(_.h >= D("1.5"), abs=0.1), _.h >= 1.45, True),
+        # So does an integer beside a double written without an exponent (#4352, M16).
+        ("int64", sv.approx(_.h >= float(BIG + 1), abs=1.0), _.h >= BIG - 1, False),
+        ("int64", sv.approx(_.h >= float(BIG + 1), abs=1.0), _.h >= BIG, True),
+        ("int64", sv.approx(_.h <= -float(BIG + 1), abs=1.0), _.h <= -BIG + 1, False),
+        ("int64", sv.approx(_.h <= -float(BIG + 1), abs=1.0), _.h <= -BIG, True),
+        ("int64", sv.approx(_.h.between(BIG, 1e18), abs=0.0), _.h == BIG - 1, False),
         # A decimal compares with a double exactly, as it is written.
         ("decimal(12, 2)", sv.approx(_.h >= 1.1, abs=0.0), _.h >= D("1.10"), True),
         ("decimal(38, 0)", sv.approx(_.h >= float(BIG + 3), abs=1.0), _.h >= BIG + 1, False),
@@ -117,6 +124,9 @@ def test_approx_writes_a_bound_no_weaker_than_the_tolerance():
     fine = D("0.00000000000000000001")
     assert bound(sv.approx(_.h >= 1 + fine, abs=0.0))[0] == D("1.01")
     assert bound(sv.approx(_.i <= BIG, abs=0.0))[0] == BIG
+    assert bound(sv.approx(_.i >= float(BIG + 1), abs=1.0))[0] == BIG
+    assert bound(sv.approx(_.i <= -float(BIG + 1), abs=1.0))[0] == -BIG
+    assert bound(sv.approx(_.h >= 100, abs=np.float64(0.29)))[0] == D("99.71")
     assert bound(sv.approx(_.i < 10, abs=0.5))[0] == 10
     assert bound(sv.approx(_.i < 10, abs=0.0))[0] == 9
 
