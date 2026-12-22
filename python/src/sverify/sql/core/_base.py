@@ -3004,6 +3004,8 @@ class _Parser:
 
                 out_ty = _field(v, "outputType")
                 # Decimals (#27): `Parse.decimalCall`.
+                if (null := self.decimal_null(name, parsed, out_ty, cols)) is not None:
+                    return null
                 overflow = _option(v, "overflow", "ERROR")
                 if any(isinstance(lean_expr_kind(e, cols.lean), Dec) for e in parsed):
                     if overflow in ("SILENT", "SATURATE"):
@@ -3927,6 +3929,30 @@ class _Parser:
                     return Distinct(inp)
                 return Distinct(Emit(inp, keys))
         return Aggregate(inp, tuple(groups), tuple(self.measure(m, cols) for m in measures))
+
+    def decimal_null(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Lit | None:
+        """The NULL that DECIMAL arithmetic on a NULL literal gives, typed as the
+        call declares it, or None where the literal decides nothing: another
+        operand may raise, by its own expression or in the cast to the sum's
+        scale that `decimalCall` checks past 38 digits (D56). A NULL literal has
+        no kind in `Expr.kind`, so `decimal_call` cannot type it."""
+        nulls = [e for e in args if isinstance(e, Lit) and e.value is None]
+        # A zero divisor beside a NULL dividend is `decimal_call`'s to check.
+        strict = name in ("add", "subtract", "multiply", "negate", "abs")
+        if not strict and not (name == "modulus" and len(nulls) == len(args)):
+            return None
+        if not nulls or not all(isinstance(e, (Lit, Field)) for e in args):
+            return None
+        out = _lean_type_kind(out_ty) if len(args) > 1 else nulls[0].kind
+        if not isinstance(out, Dec):
+            return None
+        if name in ("add", "subtract"):
+            for e in args:
+                k = lean_expr_kind(e, cols.lean)
+                p, sc = (k.p, k.s) if isinstance(k, Dec) else (19, 0)
+                if e not in nulls and p + out.s - sc > 38:
+                    return None
+        return Lit(None, out)
 
     def decimal_call(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Expr | None:
         """`decimalCall`: a call with a `DECIMAL` argument (#27), or None where
