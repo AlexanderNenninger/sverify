@@ -22,6 +22,7 @@ EXPRESSIONS = [
     f"{NULL} + {NULL}",
     f"i - {NULL}",
     f"{NULL} * 2",
+    f"{NULL} % {NULL}",
 ]
 
 

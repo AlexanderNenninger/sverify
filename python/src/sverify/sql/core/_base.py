@@ -3954,9 +3954,11 @@ class _Parser:
         operand may raise, by its own expression or in the cast to the sum's
         scale that `decimalCall` checks past 38 digits (D56). A NULL literal has
         no kind in `Expr.kind`, so `decimal_call` cannot type it."""
-        if name not in ("add", "subtract", "multiply", "negate", "abs"):
-            return None
         nulls = [e for e in args if isinstance(e, Lit) and e.value is None]
+        # A zero divisor beside a NULL dividend is `decimal_call`'s to check.
+        strict = name in ("add", "subtract", "multiply", "negate", "abs")
+        if not strict and not (name == "modulus" and len(nulls) == len(args)):
+            return None
         if not nulls or not all(isinstance(e, (Lit, Field)) for e in args):
             return None
         out = _lean_type_kind(out_ty) if len(args) > 1 else nulls[0].kind
