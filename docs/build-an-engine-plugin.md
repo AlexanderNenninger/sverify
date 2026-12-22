@@ -255,7 +255,7 @@ class ToysqlRuntime(DuckDBRuntime):
     credentials = MappingProxyType({"token": "toysql-token"})
 ```
 
-An engine of your own subclasses `sverify.profiles.Runtime` and implements its state operations; [`Runtime`](https://alexandernenninger.github.io/sverify/reference/) lists each attribute and method with its default. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
+An engine of your own subclasses `sverify.profiles.Runtime` and implements its state operations; [`Runtime`](https://alexandernenninger.github.io/sverify/reference/) lists each attribute and method with its default. Where only a connection tells the engine's version, as with a warehouse, set `run_version` to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
 
 ```python
 # src/sverify_toysql/__init__.py
