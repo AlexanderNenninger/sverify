@@ -108,7 +108,9 @@ theorem WinFn.AllowedP.of_writeSorts (hu : u.SortsRef) {pb : List Row} {x : Row}
       exact h.imp (Measure.AllowedP.of_writeSorts hu) id
     · rename_i hf
       simp only [hf, Bool.false_eq_true, ↓reduceIte] at h
-      rwa [Measure.fn_writeSorts, Measure.inputs_writeSorts, Measure.eval_writeSorts] at h
+      exact h.imp (fun h => by
+        rwa [Measure.fn_writeSorts, Measure.inputs_writeSorts, Measure.eval_writeSorts] at h)
+        fun h => h
   | _ => exact h
 
 theorem windowRowsP.of_writeSorts (hu : u.SortsRef) {part : List Nat} {fns : List WinFn} :

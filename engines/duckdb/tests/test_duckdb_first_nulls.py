@@ -102,7 +102,8 @@ def test_no_plan_reaches_a_window_list() -> None:
     because no plan has a windowed `array_agg` (ruling 354 L1): the checker's
     parser builds none (`parseWindow`), so the window skip `null_handling: IGNORE_NULLS`
     (ruling 353) never meets a list. If it ever builds one, this fails, and the row is
-    looked at again."""
+    looked at again. So is `WinFn.AllowedP`, which leaves out `empty_group_aggregates`, a
+    list over a frame of no values: its docstring says what to add first (ruling 513)."""
     con = connect("duckdb")
     w = ibis.window(group_by=T.k, order_by=T.o)
     plan = json.loads(plan_json(con, T.mutate(f=T.x.first().over(w))))
