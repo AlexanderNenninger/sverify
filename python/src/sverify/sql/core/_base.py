@@ -334,6 +334,10 @@ class Dialect:
     def bool_lit(self, b: bool) -> str:
         return "TRUE" if b else "FALSE"
 
+    def ntile(self, n: int, over: str) -> str:
+        """`NTILE(n) over` for a positive constant `n` of 64 bits."""
+        return f"NTILE({n}) {over}"
+
     def int_lit(self, i: int) -> str:
         """A BIGINT constant; `i` is in the 64-bit range."""
         return self.cast(str(i), "int")
@@ -6203,11 +6207,8 @@ class _Writer:
             elif f.fn == "ntile":
                 # The SQL standard's NTILE (`ntileOf`), as DuckDB, Spark and
                 # Snowflake compute it, in the same row order as ROW_NUMBER.
-                # A bare literal: Spark's NTILE takes an INT, and the count is
-                # a positive constant (`positive`).
-                if f.offset > 2**31 - 1:
-                    raise WriterUnsupported("NTILE of more than 2147483647 buckets")
-                sql = f"NTILE({int(f.offset)}) {over()}"
+                # A bare literal: the count is a positive constant (`positive`).
+                sql = d.ntile(int(f.offset), over())
             elif f.fn in ("percent_rank", "cume_dist"):
                 n = f"COUNT(*) {whole()}"
                 if f.fn == "percent_rank":
@@ -6666,11 +6667,12 @@ class _Writer:
                         return low
                     return self.finite(low, unknown)
                 sql = f(sa, sb)
+                if op != "fmod" and not shrinks:
+                    # `fmod` is exact: it never overflows. The finite check is
+                    # `d.finite`'s, which `guards=False` keeps (#4359, U28).
+                    sql = self.finite(sql, unknown)
                 if not d.guards:
                     return sql
-                if op != "fmod" and not shrinks:
-                    # `fmod` is exact: it never overflows.
-                    sql = self.finite(sql, unknown)
                 if not _nan_ruled_out(op, a, b):
                     sql = self.domain(sa, self.nan_case(op, sa, sb), sql)
                 if op != "fdiv":
@@ -6791,6 +6793,14 @@ class _Writer:
                     )
                 return d.decimal_div(a, b, ka.s if isinstance(ka, Dec) else 0, k)
             case "mod", [a, b]:
+                # An integer literal at its own digits, as the types count it
+                # (D79): as a BIGINT, DuckDB computes the `%` in DOUBLE (#4359, U4).
+                a, b = (
+                    d.decimal_lit(x.value, Dec(len(str(abs(x.value))), 0))
+                    if isinstance(x, Lit) and x.kind == "int" and type(x.value) is int
+                    else s
+                    for x, s in zip(e.args, (a, b), strict=True)
+                )
                 return d.decimal_mod(a, b, k)
         raise WriterUnsupported(f"decimal {e.op} of {len(xs)} arguments")
 

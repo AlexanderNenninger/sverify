@@ -969,6 +969,12 @@ class SparkDialect(Dialect):
             f"ELSE CAST(LEAST(GREATEST({x}, -2147483648), 2147483647) AS INT) END)"
         )
 
+    def ntile(self, n: int, over: str) -> str:
+        """Spark's NTILE takes an INT (#4359, U47)."""
+        if n > 2**31 - 1:
+            raise Unsupported("NTILE of more than 2147483647 buckets on Spark")
+        return super().ntile(n, over)
+
     def substring(self, s: str, start: str, length: str | None) -> str:
         start = self._int(start)
         if length is None:
