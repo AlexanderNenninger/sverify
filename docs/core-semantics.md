@@ -852,7 +852,9 @@ The table below lists where the two profiles differ. `substrait-check
 --profile-diff` generates it from the tables
 (`python -m sverify_dev.profile_diff --write`), and
 `tests/test_substrait_profile.py` fails while it is stale. "Any preference"
-is a choice that accepts every value the plan states.
+is a choice that accepts every value the plan states. At `fp.div` the
+reference's `NAN` and `INFINITY` answer IEEE division alone; a plan can't
+state them.
 
 <!-- substrait-diff:start -->
 | Option | Group | Substrait | Reference | Reference's tool |
@@ -871,11 +873,12 @@ is a choice that accepts every value the plan states.
 | `rounding` | all others | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO`, `TRUNCATE`, `CEILING`, `FLOOR` | `TIE_TO_EVEN` | choose |
 | `rounding` | `fp.round` | `TIE_TO_EVEN`, `TIE_AWAY_FROM_ZERO`, `TRUNCATE`, `CEILING`, `FLOOR`, `AWAY_FROM_ZERO`, `TIE_DOWN`, `TIE_UP`, `TIE_TOWARDS_ZERO`, `TIE_TO_ODD` | `TIE_AWAY_FROM_ZERO`, `TIE_TO_EVEN`; `TIE_AWAY_FROM_ZERO` by default | choose |
 | `on_domain_error` | all others | `NAN`, `ERROR` | `ERROR` | raise |
-| `on_domain_error` | `fp.div` | `NAN`, `NULL`, `ERROR` | `ERROR` | raise |
+| `on_domain_error` | `fp.div` | `NAN`, `NULL`, `ERROR` | `ERROR`, `NAN`; `ERROR` by default | raise |
 | `on_domain_error` | `fp.log` | `NAN`, `NULL`, `ERROR` | `ERROR` | raise |
 | `on_domain_error` | `int.div` | `NULL`, `ERROR` | any preference; `NAN`, `NULL`, `ERROR` by default | raise |
 | `on_log_zero` | all others | `NAN`, `ERROR`, `MINUS_INFINITY` | `ERROR` | raise |
 | `nan_creation` | all others | `NAN`, `ERROR` | `ERROR` | raise |
+| `nan_creation` | `fp.div` | `NAN`, `ERROR` | `ERROR`, `NAN`; `ERROR` by default | raise |
 | `zero_sign` | all others | `IEEE` | `ONE_ZERO` | choose |
 | `round_zero_sign` | all others | `ANY`, `IEEE`, `POSITIVE` | `ANY` | leave open |
 | `pow_one_inf` | all others | `ONE`, `NAN` | `ONE` | choose |
@@ -907,6 +910,7 @@ is a choice that accepts every value the plan states.
 | `distribution` | all others | `SAMPLE`, `POPULATION` | `SAMPLE`, `POPULATION`; `SAMPLE` by default | choose |
 | `agg_nulls` | all others | `SKIP`, `KEEP` | `SKIP` | choose |
 | `float_overflow` | all others | `ERROR`, `INFINITY` | `ERROR` | raise |
+| `float_overflow` | `fp.div` | `ERROR`, `INFINITY` | `ERROR`, `INFINITY`; `ERROR` by default | raise |
 <!-- substrait-diff:end -->
 
 Two options are the same in the reference and in `Profile.substrait`, so
