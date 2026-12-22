@@ -2586,14 +2586,15 @@ def _label_at(request: dict, name: str, i: int) -> str:
 def _on_own_store[**P, R](
     method: Callable[Concatenate[Any, P], R],
 ) -> Callable[Concatenate[Any, P], R]:
-    """`method` of a pipeline run on the pipeline's own store: the work in it
-    that belongs to no engine, its sources' change logs and files, is done
-    by the store of the engine it runs on (the ruling on engine-less work,
-    amending ruling 403, E-2)."""
+    """`method` of a pipeline run on the pipeline's own engine: the work in
+    it that belongs to no engine, its sources' change logs and files, is
+    done by the store of the engine it runs on (ruling 514, amending ruling
+    403, E-2)."""
 
     @functools.wraps(method)
-    def run(self: Any, *args: P.args, **kwargs: P.kwargs) -> R:
-        with _store.running_on(self.runtime):
+    def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:
+        engine = self._views[0].engine if self._views else self.engine or self.con.engine
+        with _store.running_on(engine, self.runtime):
             return method(self, *args, **kwargs)
 
     return run
@@ -2675,6 +2676,7 @@ class Pipeline:
         """Rows set aside by an earlier run (read back from the quarantine
         table), whose time and version the first load keeps."""
 
+    @_on_own_store
     def source(self, name: str, source: VersionedSource, *, version: int | None = None) -> ir.Table:
         """Load the snapshot of `source` at `version` (default: the latest)
         as base table `name`, record its version and what its metadata says
@@ -2829,6 +2831,7 @@ class Pipeline:
         engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
 
+    @_on_own_store
     def view(
         self,
         name: str,
@@ -3209,6 +3212,7 @@ class Pipeline:
             and v._retires()
         ]
 
+    @_on_own_store
     def retire(self) -> list[RetentionReport]:
         """Drop the final buckets from the state of every view that retires
         them (`sverify._retention`), where every sink of the view has written
@@ -3277,6 +3281,7 @@ class Pipeline:
                     )
         return found
 
+    @_on_own_store
     def apply(self, changes: Mapping[str, Changes]) -> None:
         """Apply changes to base tables and bring every view up to date."""
         sourced = set(changes) & set(self.sources)

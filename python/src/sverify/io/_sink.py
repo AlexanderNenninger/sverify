@@ -76,8 +76,8 @@ def breaking_rows(
 ) -> dict[str, int] | None:
     """How many of the Arrow `rows` break each of `conditions` (`_SinkWriter`),
     by the writer of `store`, the store of the view the sink writes, or else
-    of the default engine's runtime (ruling 403, E-2, as amended for
-    engine-less work). None where there is none, or it cannot evaluate a
+    of the default engine's runtime (ruling 403, E-2, as ruling 514 amends
+    it). None where there is none, or it cannot evaluate a
     condition."""
     from sverify._store import default_runtime
 

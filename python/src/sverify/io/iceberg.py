@@ -490,12 +490,14 @@ def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
 
 
 def _default_reads(scan: Scan) -> bool:
-    """Whether the default engine's runtime reaches the files of `scan`
-    (`Runtime.reads`): a source's own read is that runtime's (ruling 403, E-2)."""
+    """Whether the runtime of the engine the call runs on, else the default
+    engine's, reaches the files of `scan` (`Runtime.reads`): a source's own
+    read is that runtime's (ruling 403, E-2, as ruling 514 amends it)."""
     from sverify import _engines
-    from sverify._store import default_runtime
+    from sverify._store import default_runtime, running_engine
 
-    return default_runtime().reads(scan, _engines.default())
+    engine = running_engine()
+    return default_runtime().reads(scan, _engines.default() if engine is None else engine)
 
 
 class IcebergSource(_TableSource):

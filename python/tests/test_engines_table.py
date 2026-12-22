@@ -437,3 +437,50 @@ def test_with_two_engines_and_no_variable_a_call_that_names_one_runs_on_it(
     assert sv.connect("duckdb")._in_ibis() is not None
     with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
         snapshot_diff(pa.table({"a": [1]}), pa.table({"a": [2]}))
+
+
+def test_with_two_engines_and_no_variable_a_pipeline_runs_on_its_engine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A pipeline built by hand on Polars, with DuckDB installed too and
+    `SVERIFY_ENGINE` unset: its sources, views, applied changes and refresh
+    group rows on Polars's store, an Iceberg source's files are read as
+    Polars reads them, and a static source's own `apply` of a delete, which
+    no engine runs, refuses naming the engines and the variable (ruling 514,
+    R1 and R5)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    sql_catalog = pytest.importorskip("pyiceberg.catalog.sql")
+    from sverify.incremental import Pipeline
+    from sverify.io import Changes, IcebergSource, StaticSource
+
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    con = sv.connect("polars")
+    con.put("fees", pa.table({"id": [1, 2], "fee": [3, 4]}))
+    pipe = Pipeline(con, "polars")
+    orders = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
+    o = pipe.source("orders", orders)
+    big = pipe.view("big", o.filter(o.amount > 10))
+    f = con.table("fees")
+    dear = pipe.view("dear", f.filter(f.fee > 3))
+    pipe.apply({"fees": Changes(inserts=[(3, 5)], deletes=[(2, 4)])})
+    orders.apply(Changes(inserts=[(3, 40)]))
+    pipe.refresh()
+    assert sorted(big.rows()) == [(1, 30), (3, 40)]
+    assert dear.rows() == [(3, 5)]
+
+    catalog = sql_catalog.SqlCatalog(
+        "test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}"
+    )
+    catalog.create_namespace("db")
+    schema = pa.schema({"id": pa.int64(), "amount": pa.int64()})
+    table = catalog.create_table("db.orders", schema=schema)
+    table.append(pa.table({"id": [1, 2], "amount": [30, 5]}))
+    node = _big(IcebergSource(catalog, "db.orders"))
+    node.refresh(engine="polars")
+    table.append(pa.table({"id": [3], "amount": [40]}))
+    node.refresh(engine="polars")
+    assert sorted(node.to_arrow().column("id").to_pylist()) == [1, 3]
+
+    with pytest.raises(ValueError, match=r"several engines.*duckdb.*polars.*SVERIFY_ENGINE"):
+        orders.apply(Changes(deletes=[(1, 30)]))

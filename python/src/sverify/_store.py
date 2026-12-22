@@ -56,34 +56,49 @@ def store_for(engine: object) -> Runtime[Any]:
 
 _DEFAULT: dict[str, Runtime[Any]] = {}
 
-#: The store of the engine the running call runs on (`running_on`): a
-#: refresh's, while the refresh reads its sources.
-_RUNNING: ContextVar[Runtime[Any] | None] = ContextVar("sverify_running", default=None)
+#: The engine the running call runs on and its store (`running_on`): a
+#: pipeline's, while one of its methods runs.
+_RUNNING: ContextVar[tuple[object, Runtime[Any]] | None] = ContextVar(
+    "sverify_running", default=None
+)
 
 
 @contextlib.contextmanager
-def running_on(store: Runtime[Any]) -> Iterator[None]:
-    """Run the block on `store`: engine-less work in it, a source's change
-    log grouped or its files read, takes `store` where it names none
-    (`default_runtime`)."""
-    token = _RUNNING.set(store)
+def running_on(engine: object, store: Runtime[Any]) -> Iterator[None]:
+    """Run the block on `engine`, whose store is `store` (ruling 514, R1):
+    engine-less work in it, a source's change log grouped or its files read,
+    takes them where it names none (`default_runtime`, `running_engine`).
+    The public source protocol (`changes(since, until)`) takes no engine,
+    so the block carries it.
+
+    Only work that takes Arrow and gives Arrow reads it. Pipeline code on
+    data its engine may hold as a handle passes its runtime explicitly
+    (ruling 403, E-1). A thread started inside the block sees none of it
+    unless it copies the context (`contextvars.copy_context`); there the
+    work refuses as outside a refresh, and gives no other result."""
+    token = _RUNNING.set((engine, store))
     try:
         yield
     finally:
         _RUNNING.reset(token)
 
 
+def running_engine() -> object | None:
+    """The engine the running call runs on (`running_on`), or None."""
+    running = _RUNNING.get()
+    return None if running is None else running[0]
+
+
 def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
     """The runtime that does work no engine's data needs: grouping a source's
     change log, which every reader shares, or reading a table format's files
-    (ruling 403, amendment E, E-2, as the ruling on engine-less work amends
-    it). `own`, the store of the engine the call runs on, where the call runs
-    on one (given, or set by `running_on`); else the default engine's
-    (`sverify._engines.default`), one instance per process. The
-    operations give equal Arrow tables on every store, so which one runs
-    changes no result. A caller whose operation is
-    optional on a store (`ibis`, `sink_writer`) asks the default engine's
-    where `own` has none.
+    (ruling 403, amendment E, E-2, as ruling 514 amends it). `own`, the
+    store of the engine the call runs on, where the call runs on one (given,
+    or set by `running_on`); else the default engine's
+    (`sverify._engines.default`), one instance per process. The operations
+    give equal Arrow tables on every store, so which one runs changes no
+    result. A caller whose operation is optional on a store (`ibis`,
+    `sink_writer`) asks the default engine's where `own` has none.
 
     Raises:
         ValueError: `own` is None and no engine that runs plans is the
@@ -91,8 +106,8 @@ def default_runtime(own: Runtime[Any] | None = None) -> Runtime[Any]:
     """
     from sverify import _engines
 
-    if own is None:
-        own = _RUNNING.get()
+    if own is None and (running := _RUNNING.get()) is not None:
+        own = running[1]
     if own is not None:
         return own
     engine = _engines.default()
