@@ -6,11 +6,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import difflib
+import importlib.util
 import io
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -654,9 +654,9 @@ def _check_path(args: argparse.Namespace, path: Path, target: str | None, skip_e
 
 
 def _dbt(args: argparse.Namespace, path: Path) -> int:
-    """A dbt project: `sverify-dbt check`, its exit status passed through."""
-    exe = shutil.which("sverify-dbt")
-    if exe is None:
+    """A dbt project: `sverify_dbt.cli check`, run by this interpreter so that it is
+    the sverify-dbt this sverify imports, its exit status passed through (#4957)."""
+    if importlib.util.find_spec("sverify_dbt") is None:
         message = "a dbt project: install sverify-dbt to check it (pip install sverify-dbt)"
         result = {"file": str(path), "error": _error("usage", message, "UsageError")}
         return _emit(args, ExitCode.USAGE, result, lambda: message)
@@ -668,10 +668,28 @@ def _dbt(args: argparse.Namespace, path: Path) -> int:
         flags += ["--memory-limit", args.memory_limit]
     # Through this process's stdout, which several targets collect.
     done = subprocess.run(
-        [exe, "check", str(project), *flags], stdout=subprocess.PIPE, encoding="utf-8"
+        [sys.executable, "-m", "sverify_dbt.cli", "check", str(project), *flags],
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
     )
+    if args.format == "json" and (why := _dbt_json_problem(done)):
+        message = f"sverify-dbt on {project}: {why}"
+        result = {"file": str(path), "error": _error("error", message)}
+        return _emit(args, ExitCode.ERROR, result, lambda: message)
     sys.stdout.write(done.stdout)
     return done.returncode
+
+
+def _dbt_json_problem(done: subprocess.CompletedProcess[str]) -> str | None:
+    """Why `done.stdout` is not the JSON document of a dbt check that ended
+    with `done.returncode`: it did not start, crashed, or is another release's."""
+    try:
+        doc = json.loads(done.stdout)
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict) or doc.get("exit") != done.returncode:
+        return f"exited {done.returncode} without a JSON document that says so (see its stderr)"
+    return None
 
 
 def _nothing_to_check(d: Discovery, check: Check, target: str | None) -> bool:
