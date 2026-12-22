@@ -1053,7 +1053,7 @@ class _Stage:
         is built again with them."""
         from sverify.io._common import _TableSource
 
-        con = connect(engine if engine in _engines.LOCAL else None)
+        con = connect(_store.holds_tables(engine))
         pipe = Pipeline(con)
         mapping = {}
         for leaf in leaves:
