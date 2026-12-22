@@ -55,7 +55,7 @@ from sverify._unsupported import CheckFired
 from sverify._weighted import _call
 from sverify.conditions import ArrivesWithin, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import ENGINES, connect, plain_schema, written_plan
+from sverify.engine import connect, plain_schema, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import (
     BatchRefresh,
@@ -1046,7 +1046,7 @@ class _Stage:
         is built again with them."""
         from sverify.io._common import _TableSource
 
-        con = connect(engine if engine in ENGINES else None)
+        con = connect(engine if engine in _engines.LOCAL else None)
         pipe = Pipeline(con)
         mapping = {}
         for leaf in leaves:
@@ -1084,7 +1084,7 @@ class _Stage:
         return stage
 
     def use(self, engine: Any) -> None:
-        if engine in ENGINES:
+        if engine in _engines.LOCAL:
             self.pipe.con.engine = engine
         self.view.engine = engine
 
