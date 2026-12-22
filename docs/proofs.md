@@ -240,7 +240,7 @@ declares no instance. An engine's theorems name the instance: DuckDB's is
 | `Decomposable.lean` | Aggregates that combine from parts or ignore the order of their rows; `Measure.eval_perm` |
 | `Allowed.lean` | `Rel.Allowed`, the results the reference allows |
 | `Ties.lean` | Every row order the reference allows is one `Rel.Allowed` allows |
-| `StatProps.lean` | The properties any variance, covariance or correlation algorithm keeps; the written variance's NaN guard keeps them (`Stat.nanGuard_varStat`, DD-3) |
+| `StatProps.lean` | The properties any variance, covariance or correlation algorithm keeps; the written variance's NaN guard keeps them (`Stat.nanGuard_varStat`, DD-3); `CORR`'s doesn't depend on which side comes first (`Stat.corrProps_swap`) |
 | `Functions.lean` | The function tables: names, anchors, groups, how the parser reads each |
 | `Options.lean` | The option catalogue and each profile's choices |
 | `Scopes.lean` | Each option's scope, where its behaviours may differ from the reference (D34) |
