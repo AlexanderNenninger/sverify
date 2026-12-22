@@ -808,9 +808,14 @@ def unitsUp (x : Rat) : Nat := (x * ((2 ^ 1074 : Nat) : Rat)).ceil.toNat
 but Kahan's (`COMPENSATED`), whose sign is a fact, not yet a theorem. -/
 def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
 
-/-- Are the engine's double sums trees of additions (`signKept`)? -/
+/-- Are the engine's double sums trees of additions (`signKept`)? Not where its table names no
+order: a missing fact gives no bound (ruling 409). -/
 def treeSums (e : EngineProfile) : Bool :=
-  (e.table.allows "agg.fsum" "sum_order" []).all (signKept.contains ·)
+  let orders := e.table.allows "agg.fsum" "sum_order" []
+  !orders.isEmpty && orders.all (signKept.contains ·)
+
+#guard builtinEngines.all treeSums &&
+  !(builtinEngines.map fun e => { e with table := { e.table with choices := [] } }).any treeSums
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
