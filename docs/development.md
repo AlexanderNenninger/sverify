@@ -44,7 +44,7 @@ Names are verb-object, grouped by their first word:
 | `docs-*` | `docs-pages`, `docs-navbar`, `docs-build`, `docs-build-versions`, `docs-preview` | Needs [Quarto](https://quarto.org) and `uv sync --group docs` | Laptop |
 | `release-*` | `release-set-version`, `release-pin-links`, `release-notebooks`, `release-wheel-notebooks`, `release-check-packages`, `release-check-inventory`, `release-check-wheel` | Seconds | The release branch ([the release skill](../.claude/skills/release-sverify/SKILL.md)) |
 | `doctor`, `report-*` | `doctor` checks the setup (elan and Lean, uv and `.venv`, Java, the checker); `report-coverage` summarises `test-cov`'s report as CI does | Seconds | Laptop |
-| `ci-*`, `lean-*` | `ci-changes`: the CI jobs a pull request from this branch runs ([How CI picks jobs](#how-ci-picks-jobs)); `lean-packages`: the Lean packages the root lakefile requires | Seconds | Laptop |
+| `ci-*`, `lean-*` | `ci-changes`: the CI jobs a pull request from this branch runs ([How CI picks jobs](#how-ci-picks-jobs)); `ci-base-checker`: main's checker for the checker job's speed comparison, with `REPO` and `GH_TOKEN` set; `lean-packages`: the Lean packages the root lakefile requires | Seconds | Laptop |
 | `start-*`, `stop-*` | `start-marquez`, `stop-marquez`: a Marquez server for the OpenLineage tests | Needs podman or Docker | Laptop |
 | `qa` | `check-proofs`, `build-checker`, `lint`, `typecheck`, `test-all` (the golden tests among them), `test-notebooks` in order | All of the above | Homelab (`qa-homelab BRANCH`) or CI |
 
