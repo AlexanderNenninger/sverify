@@ -196,7 +196,7 @@ def Profile.polars.obs : ObsTable := [
   -- ruling 374); `COVAR_*` take their NULL and NaN cases the same way
   -- (`Polars.covGuard_covStat`). `stat_degenerate` is outside the slice, so the shim sits
   -- on this row and `reruns` states that value exact.
-  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["polars-var-std-streaming", "polars-cov", "polars-corr-2", "polars-var-bound", "polars-corr-degenerate-ungrouped"] with
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["polars-var-std-streaming", "polars-cov", "polars-cov-zero-sign", "polars-corr-2", "polars-var-bound", "polars-corr-degenerate-ungrouped"] with
     shim := some "corr_degenerate_null", shimText := "corr degenerate null",
     rerun := some { floats := .within "plan" },
     note := "COVAR_* and CORR: Polars's cov and corr meet StatProps on finite values (FloatBounds.StdModel.core_cov_polars, core_corr_polars; ruling 271). The run writes the NULL and NaN cases itself (Polars.corr_degenerate_null, Polars.covGuard_covStat; ruling 374)." }).proved "FloatBounds.StdModel.core_cov_polars"),
@@ -300,7 +300,7 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-scalar-divisor).
   (some "fp.mod", "division_type", ({ ObsRow.native ["polars-double-modulus", "polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor"] with
     cls := .refused
-    note := "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause." }).tracking 2544),
+    note := "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause. A zero remainder is `0.0` on Polars whatever the dividend's sign; the reported meaning is the reference's zero, `-0.0` for a negative dividend or `-0.0`." }).tracking 2544),
   -- `x + 0.0`, `x - 0.0` and `0.0 - x` take the literal kernel's shortcut in a morsel of two
   -- rows or more (polars-zero-sign-streaming, polars-zero-add): a zero result is a member of
   -- the class of IEEE's, which morsels pick, so not a function of the inputs (ruling 300),

@@ -111,8 +111,9 @@ theorem Engine.polars_sumsNear :
   refine ⟨Engine.polars_sum_noExtra _, fun _ b _ c => ⟨fun _ h => ?_, fun h => by cases h⟩⟩
   have hsi : SmallInts [.float FloatCode.one] := by
     refine ⟨fun v hv => ?_, by decide +kernel⟩
-    simp only [List.mem_singleton] at hv
-    exact ⟨_, hv, by unfold FloatCode.IsFin; decide +kernel, 1, by decide +kernel⟩
+    simp only [List.map_cons, List.map_nil, List.mem_singleton] at hv
+    exact ⟨FloatCode.canon FloatCode.one, hv.trans (by simp [Value.canonV]),
+      by unfold FloatCode.IsFin; decide +kernel, 1, by decide +kernel⟩
   have he := SumOrder.int_exact h hsi
   have hcr : floatSumCR [.float FloatCode.one] = FloatCode.one := by decide +kernel
   rw [hcr, show FloatCode.canon FloatCode.one = FloatCode.one by decide +kernel] at he

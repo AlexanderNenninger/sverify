@@ -1,0 +1,57 @@
+{
+  "id": "duckdb-covar-zero-sign",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A covariance whose products underflow is `-0.0`",
+  "verdict": "`covar_pop` and `covar_samp` of pairs whose co-moment is a negative underflow give `-0.0`; `corr` gives NaN there",
+  "area": "aggregates",
+  "options": [
+    "stat_algo"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_algo",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "covar_pop",
+    "covar_samp",
+    "corr",
+    "var_pop",
+    "var_samp"
+  ],
+  "settings": {},
+  "description": [
+    "Over the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) each product of deviations is about -1e-400, below the smallest double, and rounds to `-0.0`. `covar_pop` and `covar_samp` return that zero with its sign. With pairs of one sign the result is `0.0`.",
+    "`corr` of the same pairs is NaN: both variances underflow to 0.0. `var_pop` and `var_samp` of the values, and of two equal values, are `0.0`."
+  ],
+  "reference": "The co-moment is exact and rounded once (D30), so the reference's covariance here is a zero. `Stat.covProps` reads the result by its canonical code, so it allows either zero (ruling 510); it read the raw code before, which allowed `0.0` only.",
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4441 lane, ruling 510 (duckdb 2.0.1, Python 3.12.11, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "SELECT covar_pop(y, x) AS covar_pop, covar_samp(y, x) AS covar_samp, corr(y, x) AS corr, var_pop(x) AS var_pop, var_samp(x) AS var_samp FROM (VALUES (CAST(1e-200 AS DOUBLE), CAST(-1e-200 AS DOUBLE)), (CAST(-1e-200 AS DOUBLE), CAST(1e-200 AS DOUBLE))) AS t(x, y)",
+          "observed": "covar_pop -0.0, covar_samp -0.0, corr nan, var_pop 0.0, var_samp 0.0"
+        },
+        {
+          "sql": "SELECT covar_pop(y, x) AS covar_pop, covar_samp(y, x) AS covar_samp, corr(y, x) AS corr, var_pop(x) AS var_pop, var_samp(x) AS var_samp FROM (VALUES (CAST(1e-200 AS DOUBLE), CAST(1e-200 AS DOUBLE)), (CAST(-1e-200 AS DOUBLE), CAST(-1e-200 AS DOUBLE))) AS t(x, y)",
+          "observed": "covar_pop 0.0, covar_samp 0.0, corr nan, var_pop 0.0, var_samp 0.0"
+        },
+        {
+          "sql": "SELECT covar_pop(y, x) AS covar_pop, covar_samp(y, x) AS covar_samp, corr(y, x) AS corr, var_pop(x) AS var_pop, var_samp(x) AS var_samp FROM (VALUES (CAST(1.5 AS DOUBLE), CAST(1.5 AS DOUBLE)), (CAST(1.5 AS DOUBLE), CAST(1.5 AS DOUBLE))) AS t(x, y)",
+          "observed": "covar_pop 0.0, covar_samp 0.0, corr nan, var_pop 0.0, var_samp 0.0"
+        }
+      ],
+      "notes": "One run of each query."
+    }
+  ]
+}
