@@ -161,10 +161,10 @@
       "checked_by": "Claude session for #2824 (Polars R3, ruling 314), Polars 2.1.0 against Rel.eval",
       "evidence": [
         {
-          "test": "engines/polars/tests/test_polars_renderings.py::test_p11_double_to_decimal"
+          "test": "engines/polars/tests/test_polars_decimal.py::test_the_double_to_decimal_rendering_is_the_references"
         },
         {
-          "test": "engines/polars/tests/test_polars_renderings.py::test_p11_nan_and_a_decimal_too_small_raise"
+          "test": "engines/polars/tests/test_polars_decimal.py::test_the_double_to_decimal_rendering_raises_where_the_reference_does"
         }
       ]
     },
