@@ -339,7 +339,7 @@ def test_no_rewrite_no_engine_answer(rules):
     assert report._run_plan is None and report._run_engines is None
 
 
-@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "recheck", "unverified"])
+@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "unverified"])
 def test_the_route_table_decides_which_plan_runs(rules, kind):
     rules(DISTINCT)
     report = sv.verify(T.distinct(), requires=KEY)

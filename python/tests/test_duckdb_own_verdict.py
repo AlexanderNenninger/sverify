@@ -75,6 +75,70 @@ def test_an_option_duckdb_pins_otherwise_reads_as_not_covered_yet():
     assert [c.why for c in back.ensures] == [c.why for c in duck.ensures]
 
 
+@pytest.mark.parametrize(
+    ("sql", "requires"),
+    [
+        (
+            "SELECT x / y AS q FROM d",
+            ["x between -100 and 100", "y between -100 and 100", "y <> 0"],
+        ),
+        (
+            "SELECT x / y AS q FROM d WHERE y <> 0",
+            ["x between -100 and 100", "y between -100 and 100"],
+        ),
+        ("SELECT x / y AS q FROM d", ["y <> 0"]),
+        ("SELECT x / 3.0::DOUBLE AS q FROM d", []),
+        *(
+            (
+                f"SELECT x / y AS q, {other} AS h FROM d",
+                ["x between -100 and 100", "y between -100 and 100", "y <> 0"],
+            )
+            for other in (
+                "x * y",
+                "x + y",
+                "k / 2",
+                "x % 3.0::DOUBLE",
+                "x % y",
+                "x < y",
+                "sum(x) OVER (PARTITION BY k)",
+            )
+        ),
+    ],
+    ids=[
+        "required",
+        "filtered",
+        "unbounded",
+        "literal",
+        "times",
+        "plus",
+        "int",
+        "mod",
+        "mod-column",
+        "less",
+        "sum",
+    ],
+)
+def test_a_division_of_doubles_keeps_its_duckdb_verdict(sql, requires):
+    """DuckDB's `/` is the model's IEEE quotient on every input, an overflow to
+    `±∞` by a divisor near zero included, so a proof over one is DuckDB's own
+    (#5114), also beside another operation whose options DuckDB's profile opens.
+    No catalogue query states a postcondition on a quotient."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        report = sv.verify(
+            sql,
+            tables={"d": {"k": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}},
+            requires={"d": requires} if requires else None,
+            ensures=["q IS NOT NULL"],
+            semantics="duckdb",
+            counterexamples=0,
+        )
+    assert report.verdict == sv.Verdict.PROVED, [c.why for c in report.ensures]
+    assert routes.choose(report, "duckdb").taken == "native"
+    assert routes.choose(report, "polars", "transfer").refused
+    assert routes.choose(report, "spark", "transfer").refused
+
+
 def test_a_check_on_the_data_reports_the_violation():
     """The run stays native and checks the unproved postcondition on the
     data: three rows of 0.1 average to more than 0.1 on DuckDB."""
@@ -104,11 +168,18 @@ def test_a_proved_duckdb_verdict_runs_natively():
         ("native", "duckdb", "duckdb"),
         ("transfer", "substrait", "substrait"),
         ("transfer", "portable", "reference"),
-        ("recheck", "portable", None),
     ],
 )
 def test_each_route_cites_the_verdict_of_the_profile_it_realizes(kind, source, cited):
     assert routes._cited_profile(kind, "duckdb", source) == cited
+
+
+def test_recheck_is_refused_as_an_unknown_route():
+    """#4916 (ruling 478, amendment H, R10): no proof stands behind
+    `"recheck"`, so it left the routes and is refused as any unknown name is."""
+    report = _verify("duckdb", "SELECT g, MAX(x) AS a FROM t GROUP BY g")
+    with pytest.raises(ValueError, match=r"one of native, translated, transfer, not 'recheck'"):
+        routes.choose(report, "duckdb", route="recheck")  # type: ignore[arg-type]
 
 
 def test_native_is_refused_on_a_verdict_of_another_profile():

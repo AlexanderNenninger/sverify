@@ -146,12 +146,14 @@ example := @Rel.duckdb_marks_written
 
 def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("option", toJson d.option)]
 
-/-- The options where `E` allows a behaviour `P` does not, among `reads`: a
-proof under `P` carries over to `E` where there are none (`transferB`). -/
+/-- The options where `E` allows a behaviour `P` does not, among `reads`, or supports none a
+read asks for (`"to"` is then what `E` gives unasked): a proof under `P` carries over to `E`
+where there are none (`ProfileTable.carriesB`, `transferB`). -/
 def transferFailures (P E : EngineProfile) (reads : List Read) : List Json :=
-  reads.eraseDups.filter (!E.table.leAtB P.table ·) |>.map fun (g, o, ps) =>
+  reads.eraseDups.filter (!P.table.carriesB E.table ·) |>.map fun (g, o, ps) =>
+    let to := E.table.allows g o ps
     Json.mkObj [("group", toJson g), ("option", toJson o), ("preferences", toJson ps),
-      ("from", toJson (P.table.allows g o ps)), ("to", toJson (E.table.allows g o ps)),
+      ("from", toJson (P.table.allows g o ps)), ("to", toJson (if to.isEmpty then E.table.allows g o [] else to)),
       ("facts", toJson (E.obs.factsAt (some g) o))]
 
 /-- The profiles besides the reference that a plan may be verified under. -/
@@ -852,7 +854,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let some reads ← Epsilon.dependsReads P | return []
   let some plan := P.R.transform | return []
   let input := P.R.input
-  let all := plan.root.reads
+  let all := plan.root.reads ++ plan.root.ieeeReads
   let ds := deps reads
   -- The functions the plan calls, by name: those a named exception labels (ruling 369, K3).
   let called : List String := (plan.root.ctors ++ plan.root.aggCtors).filterMap fun c =>
