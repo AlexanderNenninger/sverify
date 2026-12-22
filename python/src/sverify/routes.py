@@ -1122,25 +1122,48 @@ def recheck(report: Report, profile: str) -> tuple[bool | None, str]:
 # -- choosing the route (D13) -------------------------------------------------
 
 
+class CapFix(NamedTuple):
+    """The row cap `max_rows_fix` estimates for one input table."""
+
+    table: str
+    n: int
+    """The cap; below 1 where no cap of one row or more meets the tolerance."""
+
+    @property
+    def suggested(self) -> dict[str, list[str]]:
+        """`Route.suggested`'s entry: `max_rows(n)` on the table, or nothing
+        where no cap meets the tolerance, since `max_rows(0)` is a condition
+        of its own (#4951)."""
+        return {self.table: [f"max_rows({self.n})"]} if self.n >= 1 else {}
+
+    @property
+    def text(self) -> str:
+        """The sentence a refusal adds for the cap."""
+        if self.n < 1:
+            return f"; no row cap on {self.table} makes the plan's bound meet the tolerance"
+        cap = f"sv.max_rows({self.n:_})"
+        return f"; or declare {cap} on {self.table}, under which the bound meets it"
+
+
 def max_rows_fix(
     report: Report, engine: str, required: Lenses | None, between_runs: bool = False
-) -> dict[str, list[str]]:
+) -> CapFix | None:
     """The `sv.max_rows(N)` under which the plan's bound on its doubles
     (`Report._epsilon`) meets the tolerance `required` states, by the input
     table that has a row cap now: the bound grows linearly with the rows,
     so `N` is the cap scaled by the tightest ratio of tolerance to bound.
-    Empty where there is no stated tolerance, no single capped input, or
-    the bound already meets it; `sv.max_rows(0)` where no cap does. With
+    None where there is no stated tolerance, no single capped input, or
+    the bound already meets it; `N` below 1 where no cap does. With
     `between_runs`, for a rerun, the absolute bound counts twice: two runs
     are within twice each run's distance to the portable profile's value
     (`Realize.rerunBound`)."""
     from sverify.conditions import MaxRows
 
     if required is None or not isinstance(required.floats, Within) or not report._epsilon:
-        return {}
+        return None
     caps = {t: c.n for t, cs in report._conditions.items() for c in cs if isinstance(c, MaxRows)}
     if len(caps) != 1:
-        return {}
+        return None
     ((table, n0),) = caps.items()
     ratio = None
     for eps in report._epsilon.values():
@@ -1158,22 +1181,17 @@ def max_rows_fix(
         if met or not bounds or not any(v for v, _ in bounds.values()):
             continue
         ratio = best if ratio is None else min(ratio, best)
-    if ratio is None:
-        return {}
-    n = int(n0 * ratio)
-    return {table: [f"max_rows({n})"]}
+    return None if ratio is None else CapFix(table, int(n0 * ratio))
 
 
-def _cap_text(found: Mapping[str, list[str]]) -> str:
-    """The sentence for a row cap `max_rows_fix` found."""
-    for t, labs in found.items():
-        for lab in labs:
-            if lab.startswith("max_rows("):
-                n = int(lab[len("max_rows(") : -1])
-                if n < 1:
-                    return f"; no row cap on {t} makes the plan's bound meet the tolerance"
-                return f"; or declare sv.max_rows({n:_}) on {t}, under which the bound meets it"
-    return ""
+def _joined(*found: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    """Several fixes' suggestions by table, each table's in order: a table
+    two of them name keeps both lists."""
+    out: dict[str, list[str]] = {}
+    for f in found:
+        for t, labs in f.items():
+            out.setdefault(t, []).extend(labs)
+    return out
 
 
 def ties_fix(report: Report) -> str:
@@ -1541,7 +1559,10 @@ def choose(
     if not verified(report):
         if report.floats_unmet:
             cap = max_rows_fix(report, e, report.lenses)
-            return replace(refuse(not_verified(report) + _cap_text(cap)), suggested=cap)
+            return replace(
+                refuse(not_verified(report) + (cap.text if cap else "")),
+                suggested=cap.suggested if cap else {},
+            )
         return refuse(not_verified(report))
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
@@ -1554,9 +1575,9 @@ def choose(
                     "a rerun must give the same result: "
                     + "; ".join(problems)
                     + ties
-                    + _cap_text(cap)
+                    + (cap.text if cap else "")
                 ),
-                suggested={**report.ties, **cap},
+                suggested=_joined(report.ties, cap.suggested if cap else {}),
                 reproducible=reproducible,
                 rerun_evidence=rerun_evidence,
             )
@@ -1611,7 +1632,10 @@ def choose(
         got = realization(e, v, report)
         if got.problems:
             cap = max_rows_fix(report, e, seen)
-            return replace(refuse("; ".join(got.problems) + _cap_text(cap)), suggested=cap)
+            return replace(
+                refuse("; ".join(got.problems) + (cap.text if cap else "")),
+                suggested=cap.suggested if cap else {},
+            )
         gives = got.observation
         if gives is not None and gives.rows == "sequence" and not report._sequence_determined:
             # The reference leaves open the order of an unsorted result and of tied sort keys.
