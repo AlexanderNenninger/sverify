@@ -660,7 +660,8 @@ def windowSumsBounded (es : List EngineProfile) : Bool :=
 
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
-`StdModel.margin_check` covers. The check runs on the data before the plan. -/
+`StdModel.margin_check` covers. That it sums the reference's values is `rowSites`' to ask
+(`summedExact`), which sees every node. The check runs on the data before the plan. -/
 def marginCovered (es : List EngineProfile) (engine : String) (cat : Catalog) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (r : Rel) (c : Expr) : Bool :=
   let on := es.filter (·.name == engine)
@@ -861,6 +862,34 @@ def Rel.markDeps (cat : Catalog) : Rel → List Bool
   | .semi a _ _ _ => Rel.markDeps cat a
   | .unionAll a b => List.zipWith (· || ·) (Rel.markDeps cat a) (Rel.markDeps cat b)
 
+/-- Does column `j` of `r` come from a measure that reads the reference's values on `engine`: its
+argument and what it decides by (`Measure.decides`), over the aggregate's input? The margin
+check bounds the additions of a `SUM` or `AVG` alone, so one over an engine's own sums is not
+covered (#5214). Through the operators `Rel.traceWin` follows; `false` for anything else. -/
+def summedExact (es : List EngineProfile) (engine : String) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) : Rel → Nat → Bool
+  | .aggregate r gs ms, j =>
+    gs.length ≤ j && (ms[j - gs.length]?).any fun m => reads r (m.arg :: Measure.decides m)
+  | .window r part sort fns, j =>
+    let n := r.arity cat
+    n ≤ j && reads r (windowDecides part sort []) &&
+      (match fns[j - n]? with
+        | some f@(.agg m _ _) => reads r (m.arg :: WinFn.decides f)
+        | _ => false)
+  | .emit r m, j => (m[j]?).any (summedExact es engine cat A F T r)
+  | .project r xs, j =>
+    let n := r.arity cat
+    if j < n then summedExact es engine cat A F T r j
+    else (match xs[j - n]? with
+      | some (.field k) => summedExact es engine cat A F T r k
+      | _ => false)
+  | .filter r _, j | .orderBy r _, j => summedExact es engine cat A F T r j
+  | _, _ => false
+where
+  reads (r : Rel) (xs : List Expr) : Bool :=
+    (colEps es engine cat A F T r).any fun cs =>
+      xs.all fun x => exactP (exprEps es engine (r.aeval cat A F T) cs x (r.polarsHeldOver cat))
+
 /-- Every row decision of the plan on `engine`: whether `rowsExact`'s check
 passes there, whether it reads a value a mark taints, and what it is.
 `rowsExact` is that every site passes. -/
@@ -870,7 +899,9 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .filter r c => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs =>
         exactP (exprEps es engine (r.aeval cat A F T) cs c (r.polarsHeldOver cat)) ||
-          marginCovered es engine cat (r.aeval cat A F T) cs r c,
+          (marginCovered es engine cat (r.aeval cat A F T) cs r c &&
+            (ShardCheck.reads c).all fun j =>
+              exactP (cs.getD j none) || summedExact es engine cat A F T r j),
         Expr.markDep (Rel.markDeps cat r) c, s!"the filter {c.render}")]
   | .orderBy r keys => rowSites es engine cat A F T r ++
       [((colEps es engine cat A F T r).any fun cs => keys.all fun k => exactP (cs.getD k.col none),

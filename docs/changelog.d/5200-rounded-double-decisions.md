@@ -9,6 +9,9 @@ value, and missed these cases:
   DuckDB, Polars and Spark could return a wrong value for a plan reported as proved. These
   plans are now refused: order by, or count, an exact column, such as a sum of decimals or
   integers ([#5200](https://github.com/AlexanderNenninger/sverify/issues/5200)).
+- `HAVING SUM(total)` or `AVG(total)`, where `total` is itself a sum of doubles: the check a run
+  makes on the data covered the outer sum alone
+  ([#5214](https://github.com/AlexanderNenninger/sverify/issues/5214)).
 - `MODE(total)`, and a function that jumps: a remainder as in `total % 1.0`, `atan2`, `tan` and
   a black box.
 - `reproducible=` with a plan verified under the engine's own semantics
