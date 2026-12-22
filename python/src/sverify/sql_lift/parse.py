@@ -26,6 +26,7 @@ from sverify.plan_json import (
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
+    USING_KEY,
     _category,
     _current,
     _from_context,
@@ -258,14 +259,14 @@ _WRITTEN = "sverify_written"
 
 
 def _own_keys(s: Surface, tree: sge.Expr) -> None:
-    """Read the key of USING and NATURAL joins, which `qualify` writes as the
-    `COALESCE` of every joined source's `k`, as the engines do, with their
-    type (a `DECIMAL(10, 2)` beside a `DECIMAL(12, 4)`, #4351). Along the
-    joins an inner or LEFT one keeps the key, a RIGHT one takes the right
-    column, and a FULL one gives the COALESCE of the key so far and the right
-    column; after a FULL join DuckDB keeps every source's
-    (`Surface.full_key_of_all`)."""
-    for c in list(tree.find_all(sge.Coalesce)):
+    """Mark the key of USING and NATURAL joins, which `qualify` writes as the
+    `COALESCE` of every joined source's `k`, with the arguments the engines
+    read (`USING_KEY`). Along the joins an inner or LEFT one keeps the key, a
+    RIGHT one takes the right column, and a FULL one gives the COALESCE of the
+    key so far and the right column; after a FULL join DuckDB keeps every
+    source's (`Surface.full_key_of_all`). The values are those of the whole
+    COALESCE; the type is not where the columns' types differ (#4351)."""
+    for c in tree.find_all(sge.Coalesce):
         columns = [c.this, *c.expressions]
         if (
             c.meta.get(_WRITTEN)
@@ -274,15 +275,15 @@ def _own_keys(s: Surface, tree: sge.Expr) -> None:
         ):
             continue
         sides = _sides(c, c.this.table)
-        key = [c.this]
-        for k in c.expressions:
+        key, full = [0], False
+        for i, k in enumerate(columns[1:], 1):
             side = sides.get(k.table, "FULL")
-            key = [k] if side == "RIGHT" else [*key, k] if side == "FULL" else key
-        if len(key) == 1:
-            c.replace(key[0])
-        elif not s.full_key_of_all:
-            c.set("expressions", key[1:])
-            c.set("this", key[0])
+            if side == "RIGHT":
+                key, full = [i], False
+            elif side == "FULL":
+                key, full = [*key, i], True
+        if not (full and s.full_key_of_all):
+            c.meta[USING_KEY] = key
 
 
 def _sides(node: sge.Expr, table: str) -> dict[str, str]:

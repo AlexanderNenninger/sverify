@@ -13,11 +13,8 @@ import pytest
 
 from sverify.engine import run_checker, writer_plan, written_plan
 from sverify.plan_json import Unsupported
-from sverify.sql_lift import reading
-from sverify.sql_lift.parse import parse
 from sverify_dev.lift import check, duckdb_result
 from sverify_duckdb import engine as duckdb_engine
-from sverify_duckdb.sql import DUCKDB_SQL
 from sverify_duckdb.sql import lift_duckdb as lift
 
 
@@ -106,24 +103,31 @@ _EXISTS = (
 @pytest.mark.parametrize("outer", ["JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN"])
 @pytest.mark.parametrize("query", [_MAX + " USING (k)", _EXISTS])
 def test_a_subquery_reads_the_key_of_the_join_it_belongs_to(query, inner, outer):
-    """Whether a USING key is the left column is decided by the joins of the
-    SELECT the key comes from, not by the subquery's own: the key of an outer
-    FULL join keeps its COALESCE, which a scalar subquery is refused over."""
-    schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in NESTED.items()}
-    whole = outer == "FULL JOIN"
-    refused = whole and query is not _EXISTS
+    """Which columns give a USING key its type is decided by the joins of the
+    SELECT the key comes from, not by the subquery's own. The key stays the
+    COALESCE, which a scalar subquery is refused over, so the rows are
+    DuckDB's whatever the join."""
+    scalar = query is not _EXISTS
     query = query.format(inner=inner, outer=outer)
-    if refused:
+    schemas = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in NESTED.items()}
+    if scalar:
         with pytest.raises(Unsupported, match="COALESCE"):
             lift(query, schemas)
         return
-    with reading(DUCKDB_SQL):
-        resolved = parse(query, schemas).sql("duckdb")
-    assert ("COALESCE" in resolved.split("WHERE")[-1]) == whole
-    want, got = (sorted(map(str, duckdb_result(q, NESTED).to_pylist())) for q in (query, resolved))
-    assert got == want
     result = check(query, NESTED)
     assert result.ok, result
+
+
+def test_a_using_key_of_one_type_keeps_its_stored_form():
+    """Both sides' types equal, the plan reads the COALESCE of both, as every
+    release has written it: another form would compute each stored node with
+    such a join again (ruling 518). Where they differ, it is one column."""
+    same = {n: ibis.schema({"k": "int64"}) for n in "ab"}
+    differ = {"a": ibis.schema({"k": "decimal(10,2)"}), "b": ibis.schema({"k": "decimal(12,4)"})}
+    for join in ("JOIN", "LEFT JOIN", "RIGHT JOIN"):
+        query = f"SELECT k FROM a {join} b USING (k)"
+        assert "coalesce" in json.dumps(lift(query, same).plan)
+        assert "coalesce" not in json.dumps(lift(query, differ).plan)
 
 
 CHAINED = {"a": (10, 2), "b": (12, 4), "c": (9, 3), "d": (15, 1)}

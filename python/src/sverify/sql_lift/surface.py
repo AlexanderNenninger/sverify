@@ -295,6 +295,10 @@ _SURFACE: contextvars.ContextVar[Surface | None] = contextvars.ContextVar(
     "sverify_sql_surface", default=None
 )
 
+#: The mark on a USING key's `COALESCE`: the positions of the arguments that
+#: give its type (`parse._own_keys`), which the lift reads where the types differ.
+USING_KEY = "sverify_using_key"
+
 #: The tables `parse` resolves names against, for the dialect's rewrites and
 #: the parse rewrites that need a table's or column's name as declared
 #: (`relations._unpivot`, #4076; Spark's `_check_spark_rejects`, #4667).

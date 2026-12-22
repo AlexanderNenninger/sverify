@@ -31,7 +31,7 @@ from sverify.plan_json import (
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.plan_json import same_type as _same
 from sverify.sql_lift._base import _Lift
-from sverify.sql_lift.surface import CONSTANT_FIX, DUCKDB, _category, _shown
+from sverify.sql_lift.surface import CONSTANT_FIX, DUCKDB, USING_KEY, _category, _shown
 from sverify.sql_lift.temporal import (
     _count_times,
     _temporal_literals,
@@ -569,8 +569,14 @@ def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
 
 def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E:
     es = [sub(node.this), *(sub(a) for a in node.expressions)]
-    if len(es) == 1 and not es[0].type.is_null():
-        return es[0]  # the argument itself, a literal where it is one (`E.literal`)
+    if (key := node.meta.get(USING_KEY)) and any(not _same(e.type, es[0].type) for e in es):
+        # A USING key has the type of the columns the engine reads. Of one
+        # type, the COALESCE of all stays: a stored node keeps its plan's form.
+        es = [es[i] for i in key]
+        if len(es) == 1:
+            return es[0]
+    if len(es) == 1 and es[0].literal:
+        return es[0]  # still a literal (`E.literal`)
     t = lf.common(es, "COALESCE")
     if t.is_null():
         t = dt.int32
