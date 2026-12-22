@@ -53,12 +53,10 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engines, counterexample, observation
-from sverify._engines import MODULES
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
 from sverify.engine import (
-    ENGINES,
     Connection,
     connect,
     plain_schema,
@@ -180,7 +178,9 @@ def installed_engines() -> tuple[str, ...]:
     Returns:
         Engine names, in the order of `ENGINES`.
     """
-    return tuple(e for e in ENGINES if all(importlib.util.find_spec(m) for m in MODULES[e]))
+    return tuple(
+        e for e in _engines.LOCAL if all(importlib.util.find_spec(m) for m in _engines.MODULES[e])
+    )
 
 
 def _arrow_schema(schema: Any) -> pa.Schema:

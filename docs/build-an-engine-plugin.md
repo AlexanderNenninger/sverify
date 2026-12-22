@@ -166,7 +166,7 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. In a new Python process, check that it finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with profiles.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
 
 ```python
 from sverify import profiles
@@ -253,7 +253,7 @@ class ToysqlRuntime(DuckDBRuntime):
     credentials = MappingProxyType({"token": "toysql-token"})
 ```
 
-An engine of your own subclasses `sverify.profiles.Runtime` and implements its state operations; [`Runtime`](https://alexandernenninger.github.io/sverify/reference/) lists each attribute and method with its default. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
+An engine of your own subclasses `sverify.profiles.Runtime` and implements its state operations; [`Runtime`](https://alexandernenninger.github.io/sverify/reference/) lists each attribute and method with its default. Where only a connection tells the engine's version, as with a warehouse, set `run_version` to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
 
 ```python
 # src/sverify_toysql/__init__.py
@@ -318,6 +318,8 @@ cp .lake/build/bin/dummy-check ../src/sverify_toysql/toysql-check
 ```
 
 `$SVERIFY` is a checkout of sverify's repository. Pin the lakefile's requirement to the commit or tag your package builds against; the template says `main`.
+
+This build takes sverify's generated proofs as checked, which keeps it quick. Build the checker you release with them checked ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side) shows the option). A proof of your own that rests on `sorry` fails either build.
 
 Toy SQL's profile is DuckDB's under another name, with the checker you built. In `__init__.py`, import what the profile needs and replace `PLUGIN` once more:
 

@@ -328,6 +328,7 @@ reference:
       - profiles.SQLFrontEnd
       - profiles.Lifted
       - profiles.plugins
+      - profiles.installed
       - profiles.PLUGIN_API
       - profiles.PLUGIN_API_OLDEST
       - profiles.Finite

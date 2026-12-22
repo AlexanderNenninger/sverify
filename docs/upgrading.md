@@ -98,6 +98,14 @@ A precondition on a node's result that does not follow from what that node prove
 `UnverifiedRunError` at the refresh, not `ValueError`: catch `VerificationError`
 ([#4878](https://github.com/AlexanderNenninger/sverify/issues/4878)).
 
+An engine package's Lean build fails where its soundness theorem rests on a `sorry`
+of the package's own, or on an axiom outside sverify's
+[trusted base](trusted-base.md). Prove the theorem; until then the package can't
+register the engine's profile. The generated proofs of sverify's own engines may
+stay unchecked in a quick build, but build the checker you release with
+`check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
+[#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
+
 An engine package's plugin states the plugin interface revision it is built for: `built_for=19` in its `ProfilePlugin`, the value of `sverify.profiles.PLUGIN_API` it is built against. Sverify skips a plugin without it, with a `ProfilePluginWarning`, and loads a plugin whose `built_for` lies between `PLUGIN_API_OLDEST` and `PLUGIN_API`. `PLUGIN_API` is 19, and `PLUGIN_API_OLDEST` is 19. The package's own check at import, `PLUGIN_API != BUILT_FOR`, is no longer needed ([build an engine plugin](build-an-engine-plugin.md#registering-the-plugin), [#5001](https://github.com/AlexanderNenninger/sverify/issues/5001)).
 
 ## From 0.9 to 0.10
