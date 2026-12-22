@@ -674,7 +674,7 @@ class Measure:
                     pl.col(fin) & outside,
                     InfiniteAggregate,
                     "corr of finite values whose spreads are outside the range "
-                    "where corr is reliable (about 3e-145 to 8e140 for a spread "
+                    "sverify allows (about 3e-145 to 8e140 for a spread "
                     "and for the product of both)",
                 ),
             )

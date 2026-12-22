@@ -180,7 +180,7 @@ def test_a_spread_outside_the_range_raises(sx, sy):
     # Ruling 520 (#5191): the engine's value there is 0.0, or off by digits, under a
     # proved verdict; the reference has a number.
     con, plan = _corr_plan(sx, sy)
-    with pytest.raises(Exception, match="where corr is reliable"):
+    with pytest.raises(Exception, match="range sverify allows"):
         run_plan(con, plan, "polars", tie_free=False)
 
 
