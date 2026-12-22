@@ -196,7 +196,7 @@ def _scan(spark: Any, scan: Scan) -> DataFrame:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Spark does not read")
     if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
         raise Unsupported(
-            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by"
+            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
         )
     if positions_off_driver(spark, scan) is not None:
         raise Unsupported(f"{scan.origin}: " + _POSITIONS_OFF_DRIVER)

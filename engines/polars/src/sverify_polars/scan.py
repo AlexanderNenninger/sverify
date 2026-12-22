@@ -76,7 +76,7 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Polars does not read")
     if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
         raise Unsupported(
-            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by"
+            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
         )
     dtypes = pl.from_arrow(scan.schema.empty_table()).schema  # type: ignore[union-attr]
     if not scan.files:
