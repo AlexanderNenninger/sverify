@@ -1367,6 +1367,9 @@ class IncrementalView:
         self.retired_rows = 0
         """How many rows retiring dropped from the state: the sink alone holds
         them (`Contract.retention`)."""
+        self.past_retention: dict[str, Any] | None = None
+        """`Contract.retention` of the record the view resumed from: the final
+        buckets its sink holds, which this view may keep without dropping any."""
         self.expired_rows: int | None = 0
         """How many rows of its final buckets the sources expired, over the
         sink's whole history (`Contract.retention`): a recompute can't bring
