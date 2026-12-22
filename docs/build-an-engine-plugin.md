@@ -168,7 +168,7 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. In a new Python process, check that it finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with profiles.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
 
 ```python
 from sverify import profiles

@@ -11,6 +11,7 @@ their own is the checker's (`substrait-check --options`, `"profiles"`);
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -21,38 +22,57 @@ from sverify.profiles import SQL_DIALECT, plugins
 from sverify.profiles import _engine_extras as _engine_extras
 from sverify.profiles import not_installed as not_installed
 
-_FOUND = plugins()
-
 #: The engines a `Connection` runs plans on (`sverify.engines.ENGINES`).
-LOCAL: tuple[str, ...] = tuple(e for e, p in _FOUND.items() if p.runtime and p.runtime.local)
+LOCAL: tuple[str, ...]
 #: The engines sverify supports, local or not: every plugin that runs plans
 #: or writes their SQL (a profile alone, Substrait's, is no engine).
-SUPPORTED: tuple[str, ...] = tuple(e for e, p in _FOUND.items() if p.runtime or p.dialect)
+SUPPORTED: tuple[str, ...]
 #: The dialects `to_sql` writes.
-DIALECTS: tuple[str, ...] = tuple(e for e, p in _FOUND.items() if p.dialect)
+DIALECTS: tuple[str, ...]
 #: Every engine sverify names: each plugin's.
-NAMED: frozenset[str] = frozenset(_FOUND)
+NAMED: frozenset[str]
 #: The modules each engine needs.
-MODULES: Mapping[str, tuple[str, ...]] = {
-    e: p.runtime.modules if p.runtime else () for e, p in _FOUND.items()
-}
+MODULES: Mapping[str, tuple[str, ...]]
 #: The engines whose plans read the context source (`Profile.context_fact`).
-CONTEXT: frozenset[str] = frozenset(
-    e for e, p in _FOUND.items() if p.profile and p.profile.context_fact
-)
+CONTEXT: frozenset[str]
 #: The Ibis backends of those engines, by the engine's name or a module it
 #: runs on (Spark's `pyspark`).
-CONTEXT_BACKENDS: frozenset[str] = frozenset(name for e in CONTEXT for name in (e, *MODULES[e]))
-
+CONTEXT_BACKENDS: frozenset[str]
 #: The engines whose Ibis backend gives each `now()` its own value, by the
 #: engine's name or a module it runs on, with the fact that says so
 #: (`Profile.context_refused`).
-CONTEXT_REFUSED: Mapping[str, str] = {
-    name: p.profile.context_refused
-    for e, p in _FOUND.items()
-    if p.profile and p.profile.context_refused
-    for name in (e, *MODULES[e])
-}
+CONTEXT_REFUSED: Mapping[str, str]
+
+
+def _refresh() -> None:
+    """Derive the sets above from the registry: when sverify is imported, and
+    again when `profiles.installed` changes it. The public copies
+    (`sverify.engines.ENGINES`, `sverify.sql.DIALECTS`) follow."""
+    global LOCAL, SUPPORTED, DIALECTS, NAMED, MODULES, CONTEXT, CONTEXT_BACKENDS
+    global CONTEXT_REFUSED
+    found = plugins()
+    LOCAL = tuple(e for e, p in found.items() if p.runtime and p.runtime.local)
+    SUPPORTED = tuple(e for e, p in found.items() if p.runtime or p.dialect)
+    DIALECTS = tuple(e for e, p in found.items() if p.dialect)
+    NAMED = frozenset(found)
+    MODULES = {e: p.runtime.modules if p.runtime else () for e, p in found.items()}
+    CONTEXT = frozenset(e for e, p in found.items() if p.profile and p.profile.context_fact)
+    CONTEXT_BACKENDS = frozenset(name for e in CONTEXT for name in (e, *MODULES[e]))
+    CONTEXT_REFUSED = {
+        name: p.profile.context_refused
+        for e, p in found.items()
+        if p.profile and p.profile.context_refused
+        for name in (e, *MODULES[e])
+    }
+    if (engine := sys.modules.get("sverify.engine")) is not None:
+        vars(engine)["ENGINES"] = LOCAL
+    if (sql := sys.modules.get("sverify.sql")) is not None:
+        vars(sql)["DIALECTS"] = DIALECTS
+    if (engines := sys.modules.get("sverify.engines")) is not None:
+        vars(engines).pop("ENGINES", None)  # read again on first use
+
+
+_refresh()
 
 
 def default() -> str:

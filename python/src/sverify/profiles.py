@@ -42,10 +42,11 @@ decimal `%` past 38 digits, which an engine's own refusal repeats.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from importlib.metadata import (
     PackageNotFoundError,
@@ -93,6 +94,7 @@ __all__ = [
     "Lifted",
     "SQLFrontEnd",
     "Setting",
+    "installed",
     "plugins",
     "probed_footer_type",
 ]
@@ -741,11 +743,61 @@ def _invalid(plugin: ProfilePlugin) -> str | None:
     return None
 
 
+class _InCode:
+    """A record registered in code (`installed`), read as an entry point is."""
+
+    def __init__(self, plugin: ProfilePlugin) -> None:
+        self.name, self._plugin = plugin.engine, plugin
+
+    def load(self) -> ProfilePlugin:
+        return self._plugin
+
+
+#: The records `installed` registers, innermost last.
+_IN_CODE: list[_InCode] = []
+
+
+@contextlib.contextmanager
+def installed(*records: ProfilePlugin) -> Iterator[None]:
+    """Register `records` as installed engines until the block ends, as an
+    installed package's entry points register them: a notebook trying a
+    plugin, or a plugin's own tests.
+
+    Inside the block the records count as installed: they are checked and
+    may conflict as an installed package's are, a record replaces a
+    built-in engine of its name, and the engine lists are refreshed, so
+    `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
+    engine while the block runs.
+
+        with profiles.installed(PLUGIN):
+            sv.connect("toysql")
+    """
+    added = [_InCode(r) for r in records]
+    _IN_CODE.extend(added)
+    _changed()
+    try:
+        yield
+    finally:
+        for a in added:
+            _IN_CODE.remove(a)
+        _changed()
+
+
+def _changed() -> None:
+    """Read the registry again, and what is derived from it."""
+    from sverify import _engines
+
+    plugins.cache_clear()
+    _engines._refresh()
+
+
 def _builtin(ep: Any) -> bool:
     return getattr(ep, "value", "").startswith("sverify._builtin.")
 
 
 def _dist(ep: Any) -> str:
+    if isinstance(ep, _InCode):
+        return f"the record of {ep.name!r} registered in code"
     dist = getattr(ep, "dist", None)
     return dist.name if dist is not None else f"the entry point {ep.name!r}"
 
@@ -834,7 +886,8 @@ def plugins() -> dict[str, ProfilePlugin]:
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, ProfilePluginWarning, stacklevel=2)
     seen: set[str] = set()
-    for ep in sorted(eps, key=lambda ep: not _builtin(ep)):  # built-ins first
+    # Built-ins first, and the records registered in code last.
+    for ep in [*sorted(eps, key=lambda ep: not _builtin(ep)), *_IN_CODE]:
         value = getattr(ep, "value", None)
         if value is not None and value in seen:
             continue  # one module:attribute, as an editable install beside a wheel
