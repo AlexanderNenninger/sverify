@@ -6,7 +6,7 @@ import Sverify.Core.NoDouble
 
 `TaintSources.ofReset_sim`: the table `u.refAt X`, which takes the reference's
 choices at the options `X`, and the functions `I.reset u X`, which take Lean's
-own at each call reading one of them, differ from `u` and `I` only at the
+own at each call `u` gives an extra behaviour at one of them (`ExtraAt`), differ from `u` and `I` only at the
 sources `TaintSources.ofReset u X`. So `Rel.taint_sim` gives, for each result
 `u` allows, one `u.refAt X` allows that agrees with it on the clean columns.
 
