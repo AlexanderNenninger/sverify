@@ -896,6 +896,13 @@ producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no
 part. A proof is about the plan that producer writes, under `Rel.eval`. So
 the meaning is the same whichever Ibis backend the expression came from.
 
+Ibis's own `execute` or `to_pyarrow` of an expression a transform returned runs
+Ibis's SQL, not the proved plan. On DuckDB, Ibis rounds a Python `Decimal` with
+more than three decimals: it reads `t.price >= Decimal("1.1234")` as
+`price >= 1.123`, so the result can hold a row that breaks a proved
+postcondition ([#5149](https://github.com/AlexanderNenninger/sverify/issues/5149)).
+`Report.run` runs the proved plan with the exact number.
+
 Where Ibis backends disagree (`catalogue/backend_semantics.py`), the table
 gives the meaning `verify` takes. `python/tests/test_ibis_semantics.py` runs each row through the
 producer and checks Lean's evaluation against it. "Same" means the
