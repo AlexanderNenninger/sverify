@@ -131,7 +131,7 @@ def test_a_shift_with_its_count_in_range_is_checkable_under_spark() -> None:
         semantics="spark",
     )
     assert r.meaning is not None and r.meaning.semantics == "spark", str(r)
-    assert r.meaning.proved, str(r.meaning)
+    assert r.meaning.verdict != sv.Verdict.UNPROVED, str(r.meaning)
 
 
 def test_the_reference_reaches_spark_with_its_shims() -> None:

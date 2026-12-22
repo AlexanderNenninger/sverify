@@ -183,3 +183,12 @@ def test_the_plan_layer_always_writes_the_checks(opt_out):
     plan = written_plan(report.internal_plan)
     with pytest.raises(TypeError):
         to_sql(plan, "duckdb", **opt_out)
+
+
+def test_run_takes_no_keep():
+    """`run` returns a table; the engines' state handles stay internal (#4954)."""
+    import inspect
+
+    from sverify.engines import run
+
+    assert "keep" not in inspect.signature(run).parameters

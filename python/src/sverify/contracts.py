@@ -97,6 +97,7 @@ from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._quarantine import Policy, check_policy
 from sverify._unsupported import ConditionError as _ConditionError
+from sverify._unsupported import ConditionFailure as _ConditionFailure
 from sverify._unsupported import SverifyWarning as _SverifyWarning
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify._user_text import did_you_mean
@@ -713,6 +714,18 @@ def _flat_conditions(items: Sequence[Any]) -> list[Any]:
     return out
 
 
+def _origins(conds: Sequence[Condition]) -> list[int]:
+    """For each condition `expand_keys(conds)` gives, the index in `conds`
+    it comes from: a key stands for several."""
+    return [i for i, c in enumerate(conds) for _ in expand_keys([c])]
+
+
+def _listed(requires: Any) -> list[Any]:
+    """One table's `requires` given as a list, or as one condition."""
+    single = isinstance(requires, str | TableCondition | _Key | _Threshold)
+    return [requires] if single else list(requires)
+
+
 def requires_by_input(
     requires: Mapping[str, Sequence[Condition]] | Sequence[Condition] | None,
     inputs: Sequence[str],
@@ -736,11 +749,7 @@ def requires_by_input(
         return expand_keys(conds)
 
     if not isinstance(requires, Mapping):
-        conds: list[Any] = (
-            [requires]
-            if isinstance(requires, str | TableCondition | _Key | _Threshold)
-            else list(requires)
-        )
+        conds = _listed(requires)
         if len(inputs) != 1:
             raise error(
                 f"requires: a list of conditions needs exactly one input {kind}, and there "
@@ -967,6 +976,16 @@ def verify(
     _context.refuse_reads(unbound, requires, ensures)
     _refuse_context_named(inputs, requires, ensures)
     by_input = requires_by_input(requires, inputs)
+    # Where each condition the proof reads was given, so that a
+    # `ConditionError` names the caller's positions (#4935).
+    given = requires if isinstance(requires, Mapping) else {inputs[0]: requires} if by_input else {}
+    req_origin = {t: _origins(_listed(cs)) for t, cs in given.items()}
+    ens_origin = [
+        i
+        for i, c in enumerate(ensures)
+        for d in expand_keys([c])
+        if not isinstance(d, _observation.Lenses)
+    ]
     if not isinstance(transform, str):
         # A function is read once, here, over its table's schema: the proof
         # and every later check state that value (#4325).
@@ -980,17 +999,20 @@ def verify(
             **by_input,
             _context.CONTEXT: [_unique(), *stated, *_context.clock_ranges(context)],
         }
-    report = infer_bounds(
-        transform,
-        requires=by_input,
-        ensures=ensures,
-        tables=tables,
-        counterexamples=_counterexamples(counterexamples),
-        params=bound,
-        infer=on_inferred != "off",
-        semantics=_checked_semantics(semantics),
-        on_inferred=on_inferred,
-    )
+    try:
+        report = infer_bounds(
+            transform,
+            requires=by_input,
+            ensures=ensures,
+            tables=tables,
+            counterexamples=_counterexamples(counterexamples),
+            params=bound,
+            infer=on_inferred != "off",
+            semantics=_checked_semantics(semantics),
+            on_inferred=on_inferred,
+        )
+    except _ConditionError as e:
+        raise e._placed(req_origin, ens_origin) from e.__cause__
     if context is not None:
         report._context = context.to_pyarrow()
         report._unbound = unbound
@@ -1826,34 +1848,37 @@ def _prove_once(
             elif isinstance(c, _References):
                 c.check_types(t, schemas)
 
-    unreadable: dict[str, _Unsupported] = {}
+    unreadable: list[_ConditionFailure] = []
 
     from ibis.common.exceptions import IbisError
 
-    def condition_plan(table: Transform, c: Condition, where: str) -> Any:
-        """The plan of a condition; one sverify cannot read is collected, so
-        that `ConditionError` names every such condition at once (#699)."""
+    def condition_plan(table: Transform, c: Condition, t: str | None, i: int) -> Any:
+        """The plan of the `i`-th condition of `requires[t]`, or of `ensures`
+        where `t` is None; one sverify cannot read is collected with where it
+        is, so that `ConditionError` names every such condition at once (#699,
+        #4935)."""
+        side: Literal["requires", "ensures"] = "ensures" if t is None else "requires"
         try:
-            return plan(condition_query(table, c, lift(c)), where)
+            return plan(condition_query(table, c, lift(c)), f"the {side} condition {_label(c)}")
         except _Unsupported as e:
-            unreadable[_label(c)] = e
+            err = e
         except IbisError as e:  # the condition does not type-check (#687)
-            unreadable[_label(c)] = _Unsupported(f"does not type-check: {e}")
+            err = _Unsupported(f"does not type-check: {e}")
         except AttributeError as e:  # a column the table lacks
-            unreadable[_label(c)] = _Unsupported(str(e))
+            err = _Unsupported(str(e))
+        unreadable.append(_ConditionFailure(side, t, i, _label(c), err))
         return None
 
     req_plans = []
     for t, cs in requires.items():
-        for c in cs:
-            where = f"the requires condition {_label(c)}"
-            if planned(c) and (p := condition_plan(table_ref(t, c), c, where)):
+        for i, c in enumerate(cs):
+            if planned(c) and (p := condition_plan(table_ref(t, c), c, t, i)):
                 req_plans.append(p)
     ens_plans = []
-    for c in ensures:
+    for i, c in enumerate(ensures):
         if isinstance(c, TableCondition):
             continue
-        p = condition_plan(output(c), c, f"the ensures condition {_label(c)}")
+        p = condition_plan(output(c), c, None, i)
         if p is not None:
             p["relations"][0]["root"]["names"] = [_label(c)]
             ens_plans.append(p)
@@ -1929,7 +1954,7 @@ def _prove_once(
         # The observation the checker meets each engine's rows against, and what each
         # postcondition reads (`Realize.lean`, #1071). A tolerance goes as the exact
         # decimal of the double the run compares with.
-        "lenses": obs.checker_json(),
+        "lenses": obs._checker_json(),
         "ensures_meta": [
             {
                 "kind": "unique"
@@ -3524,6 +3549,9 @@ class ViewContract:
     """What the report's observation reads of the rows (`Report._rows`): their
     order only under a `rows="sequence"` lens. Where no single report speaks
     for the view, the view's state is the observation: a bag."""
+    check_engine: Engine | None = None
+    """Where the transformation runs its data checks (`transform(check_engine=)`);
+    None: the pipeline's engine."""
 
 
 def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
@@ -3573,6 +3601,7 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         semantics=prov.report.semantics if prov else "portable",
         deterministic=bool(prov and prov.report.deterministic and not prov.report._reference_only),
         rows=prov.report._rows if prov else "multiset",
+        check_engine=prov.transform.check_engine if prov else None,
     )
 
 
@@ -3960,46 +3989,52 @@ class ContractedTransform:
 
     def verify(
         self,
-        *args: Any,
-        counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None,
-        **kwargs: Any,
+        *inputs: Any,
+        tables: Mapping[str, Any] | None = None,
+        counterexamples: int | None = None,
+        **named: Any,
     ) -> Report:
         """Prove the contract for the input schemas, and return the report
         without raising and without reading data.
 
-        `doubled.verify(orders=schema)` is `doubled(orders)` on an unbound
-        table of that schema: the postconditions are proved, the needed
-        preconditions inferred, and the report kept in `report`. An
+        `doubled.verify(tables={"orders": schema})` is `doubled(orders)` on
+        an unbound table of that schema: the postconditions are proved, the
+        needed preconditions inferred, and the report kept in `report`. An
         unproved contract does not raise `VerificationError`, a bound table
         stands for its schema (its data is not read, so `requires` is not
         checked on it), and `on_unproved` does not apply. An editor, a test
         or a CI step reads the report (`Report.verdict`, `Report.needs`).
+        With no input, it proves the contract for the schemas the transform
+        declares (`transform(schemas=)`), as `sverify check` does.
 
         Args:
-            *args: The inputs, positionally: Ibis tables, `ibis.Schema`s, or
+            *inputs: The inputs, positionally: Ibis tables, `ibis.Schema`s, or
                 mappings from column name to type (`{"id": "int64"}`).
+            tables: The inputs by parameter name, likewise, as `sv.verify`
+                and `sv.sql` take theirs (#4942). An input may be named
+                `counterexamples` or `tables`.
             counterexamples: Inputs tried per unproved postcondition for one
                 that breaks it (`sverify.counterexample`); 0 skips the
                 search. Default: `default_counterexamples()`, as a call uses.
-                A transform with an input of that name takes it as the input,
-                and searches with the default, unless the input is given by
-                position.
-            **kwargs: The inputs by parameter name, likewise.
 
         Returns:
             The `Report` of the proof.
 
         Raises:
-            TypeError: The inputs do not match the function's parameters, or
-                one is no table or schema (a source or a node: check the
-                transform on its `schema` instead).
+            TypeError: An input is given by keyword (pass `tables=`), the
+                inputs do not match the function's parameters, one is no
+                table or schema (a source or a node: check the transform on
+                its `schema` instead), or, with no input, one has neither a
+                declared schema nor a default.
         """
-        if (
-            counterexamples is not None
-            and "counterexamples" in self.signature.parameters
-            and "counterexamples" not in self.signature.bind_partial(*args).arguments
-        ):
-            kwargs["counterexamples"], counterexamples = counterexamples, None
+        if named:
+            raise TypeError(
+                f"{self.name}.verify takes its inputs by position or as "
+                f"tables={{name: schema}}, not by keyword: {', '.join(named)}"
+            )
+        if not inputs and tables is None:
+            tables = self._declared_inputs()
+        args, kwargs = self._placed(inputs, tables or {})
         given = self.signature.bind(*args, **kwargs).arguments
         bound = self._bound(args, kwargs)
         for name, value in bound.arguments.items():
@@ -4023,12 +4058,56 @@ class ContractedTransform:
                 bound.kwargs,
                 node=False,
                 raise_unproved=False,
-                # an int here: an input of that name moved to `kwargs` above
-                counterexamples=counterexamples,  # pyrefly: ignore[bad-argument-type]
+                counterexamples=counterexamples,
             )[1]
         except _VerificationError as e:  # from a link of a composed input
             self.report = e.report
             return e.report
+
+    def _declared_inputs(self) -> dict[str, Any]:
+        """The schemas `transform(schemas=)` declares (each input's, when
+        any), for `verify()` with no input. Without them, every input must
+        have a default."""
+        if self.schemas is not None:
+            return dict(self.schemas)
+        P = inspect.Parameter
+        missing = [
+            p
+            for p, v in self.signature.parameters.items()
+            if v.default is P.empty and v.kind not in (P.VAR_POSITIONAL, P.VAR_KEYWORD)
+        ]
+        if missing:
+            raise TypeError(
+                f"{self.name}.verify() has no schema for {', '.join(missing)}: pass the "
+                "inputs, or declare their schemas with transform(schemas=...)"
+            )
+        return {}
+
+    def _placed(
+        self, inputs: Sequence[Any], tables: Mapping[str, Any]
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """`inputs` by position and `tables` by name, as a call passes them:
+        an input that only takes a position comes in its place."""
+        params = self.signature.parameters
+        unknown = [t for t in tables if t not in params]
+        if unknown:
+            raise TypeError(
+                f"{self.name} has no input {', '.join(map(repr, unknown))}; "
+                f"it reads {', '.join(params)}"
+            )
+        args, kwargs = list(inputs), {}
+        for i, (p, v) in enumerate(params.items()):
+            if p not in tables:
+                continue
+            if i < len(inputs):
+                raise TypeError(f"{self.name}.verify: {p} is given by position and in tables")
+            if v.kind is inspect.Parameter.POSITIONAL_ONLY:
+                if i != len(args):
+                    raise TypeError(f"{self.name}.verify: give {p} by position")
+                args.append(tables[p])
+            else:
+                kwargs[p] = tables[p]
+        return args, kwargs
 
     def _bound(self, args: Sequence[Any], kwargs: Mapping[str, Any]) -> inspect.BoundArguments:
         """The call's arguments by parameter, a defaulted one among them: an
@@ -4365,7 +4444,7 @@ def transform(
             `ibis.Schema` or a mapping from column name to type
             (`{"orders": {"id": "int64", "total": "int64"}}`). They let
             `sverify check file.py` prove the contract of a transform the
-            file never applies, which is `fn.verify(**schemas)`. Calls ignore them. Default: none.
+            file never applies, which is `fn.verify()`. Calls ignore them. Default: none.
 
     Returns:
         A decorator that turns the function into a `ContractedTransform`.

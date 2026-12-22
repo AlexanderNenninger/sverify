@@ -1157,8 +1157,9 @@ A sort key's NULL placement shows each case of the table. Take a plan with
   profile. On DuckDB, `q` is `NULLS_LAST` by default, so the key needs the
   shim: the written SQL says `NULLS FIRST`. The writers do this for every
   key today, so DuckDB realizes every placement.
-- A `CLUSTERED` key allows any order with equal keys adjacent, under the
-  reference as under Substrait. An engine without clustering realizes it by
+- A `CLUSTERED` key allows any order with equal keys adjacent, `-0.0` and
+  `0.0` among them (`ValidCmp`), under the reference as under Substrait. An
+  engine without clustering realizes it by
   sorting on the keys: a sorted order is clustered, at the cost of a sort.
 
 A window's sort and a measure's sort (`string_agg`, `first`, … with an

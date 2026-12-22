@@ -32,6 +32,7 @@ from sverify.io._common import (
     check_same_state,
     other_tables,
     public_uri,
+    rolled_back,
     sink_schema,
     view_contract_record,
 )
@@ -523,8 +524,12 @@ class Sink:
             # that state, as a restarted job finds it. Write on from there.
             self._written, self._last = pending
             self._synced = _state_key(pending[1])
-        other = done is not None and bool(other_tables(done, contract, _snapshot_sources(view)))
+        rolled: list[str] = []
+        other = done is not None and bool(
+            other_tables(done, contract, _snapshot_sources(view), _gone(view, rolled))
+        )
         foreign = self._foreign()
+        cause: str | None = None
         if done is not None and done.plan == contract.plan and not other:
             contract = _align(view, done, contract, kept=not foreign)
         if done is not None and (
@@ -542,6 +547,7 @@ class Sink:
             # skip this epoch, which says nothing about these rows, nor write
             # a change on top of them; replace them.
             self._written = None
+            cause = _cause(done, contract, other, rolled, foreign, view.context is not None)
         elif done is not None and (
             _at_or_after(done, contract) or _same_contents(view, done, contract)
         ):
@@ -601,6 +607,8 @@ class Sink:
         self._last = contract
         self._synced = _state_key(contract)
         self._keep(view, contract, change)
+        if cause is not None:
+            out = replace(out, cause=cause)
         return out
 
     def _onto_retired(self, view: IncrementalView) -> pa.Table:
@@ -892,6 +900,40 @@ def _state_key(record: Contract | Stored) -> tuple:
     """What identifies the state a sink's record names: the plan, the source
     versions and the static tables' digests."""
     return record.plan, sorted(record.sources.items()), sorted(record.digests.items())
+
+
+def _cause(
+    done: Contract, contract: Contract, other: bool, rolled: list[str], foreign: bool, context: bool
+) -> str:
+    """Why the sink's rows are replaced, in a few words (`SinkWrite.cause`)."""
+    if done.plan != contract.plan:
+        return "the table holds another plan's rows"
+    if done.conditions != contract.conditions:
+        return "the table holds rows kept by other conditions"
+    if rolled:
+        return (
+            f"source {', '.join(sorted(rolled))} no longer holds the version the table's rows read"
+        )
+    if other:
+        return "the table holds rows computed from another table of a source's name"
+    if foreign:
+        return "another writer changed the table's rows"
+    assert context
+    return "the view reads the context, which it recomputes on every run"
+
+
+def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool]:
+    """`other_tables`' question to the view's table sources: whether source
+    `t` no longer holds version `n` (ruling 515). Each that doesn't goes into
+    `rolled`, for the report. Other sources hold every version they read."""
+
+    def gone(t: str, n: int) -> bool:
+        if rolled_back(view.pipeline.sources.get(t), n):
+            rolled.append(t)
+            return True
+        return False
+
+    return gone
 
 
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:

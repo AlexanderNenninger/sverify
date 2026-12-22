@@ -175,12 +175,12 @@ class Meaning:
 
     semantics: str
     """The engine whose profile the plan's meaning is under."""
-    proved: bool
-    """Every postcondition holds on every result that profile allows."""
-    with_checks: bool
-    """The proof rests on the issues the report assumes (`Report.assumed`),
-    which the job checks on the data before it uses the result: the verdict
-    is PROVED_WITH_CHECKS, as the portable route's."""
+    verdict: Verdict
+    """The verdict under that profile, as `Report.verdict` gives the report's:
+    PROVED where every postcondition holds on every result the profile
+    allows; PROVED_WITH_CHECKS where that rests on the issues the report
+    assumes (`Report.assumed`), which the job checks on the data before it
+    uses the result; UNPROVED otherwise (#4949)."""
     bases: dict[str, str]
     """Each option where the profile allows more than the portable semantics, and why
     it does not change the verdict: `"unreached: issue"` (the plan raises
@@ -189,7 +189,7 @@ class Meaning:
     lists and structs read the option), `"nonzero divisor"` (every divisor is
     a nonzero constant, so no division is by zero) or `"unreached: issue (assumed,
     checked on the data)"` (the plan raises nowhere there on data that passes
-    the assumed checks, `with_checks`)."""
+    the assumed checks, `Verdict.PROVED_WITH_CHECKS`)."""
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
     leaves the postconditions unproved under the profile."""
@@ -202,15 +202,19 @@ class Meaning:
     that runs. None where the report's verdict is the portable profile's."""
 
     @classmethod
-    def _from_json(cls, j: Mapping[str, Any] | None) -> Meaning | None:
+    def _from_checker(cls, j: Mapping[str, Any] | None) -> Meaning | None:
+        """The checker's answer's `meaning`."""
         if not j:
             return None
         opts = j.get("options") or []
+        proved = bool(j.get("ok")) and all(e.get("proved", False) for e in j.get("ensures") or [])
         return cls(
             semantics=j["profile"],
-            proved=bool(j.get("ok"))
-            and all(e.get("proved", False) for e in j.get("ensures") or []),
-            with_checks=bool(j.get("with_checks")),
+            verdict=Verdict.UNPROVED
+            if not proved
+            else Verdict.PROVED_WITH_CHECKS
+            if j.get("with_checks")
+            else Verdict.PROVED,
             bases={o["option"]: o["basis"] for o in opts if o.get("basis")},
             open=tuple(dict.fromkeys(o["option"] for o in opts if not o.get("basis"))),
             _any_value=tuple(dict.fromkeys(o["option"] for o in opts if o.get("open_scope"))),
@@ -222,12 +226,12 @@ class Meaning:
         """The verdict in one line, beside the portable route's (`portable`)."""
         if self._portable is not None:
             return self._own_line()
-        if not self.proved:
+        if self.verdict == Verdict.UNPROVED:
             why = f": {', '.join(self.open)} allow more" if self.open else ""
             if self._any_value:
                 why += f"; at {', '.join(self._any_value)}, {self._any_value_label}"
             return f"under {self.semantics}'s own profile: not proved{why}"
-        checks = " with checks (the assumed issues, on the data)" if self.with_checks else ""
+        checks = self._checks
         if portable:
             return f"under {self.semantics}'s own profile: proved{checks}"
         return (
@@ -238,9 +242,8 @@ class Meaning:
     def _own_line(self) -> str:
         """The verdict in one line where it is the report's own, with the
         portable profile's beside it."""
-        if self.proved:
-            checks = " with checks (the assumed issues, on the data)" if self.with_checks else ""
-            head = f"verdict under {self.semantics}'s own profile: proved{checks}"
+        if self.verdict != Verdict.UNPROVED:
+            head = f"verdict under {self.semantics}'s own profile: proved{self._checks}"
         else:
             why = f": {', '.join(self.open)} allow more" if self.open else ""
             if self._any_value:
@@ -248,6 +251,12 @@ class Meaning:
             head = f"verdict under {self.semantics}'s own profile: not proved{why}"
         tail = "proved" if self._portable else "not proved"
         return f"{head}; under the portable semantics: {tail}"
+
+    @property
+    def _checks(self) -> str:
+        if self.verdict == Verdict.PROVED_WITH_CHECKS:
+            return " with checks (the assumed issues, on the data)"
+        return ""
 
 
 @dataclass(frozen=True)
@@ -897,9 +906,8 @@ class Report:
     meaning: Meaning | None = None
     """Under an engine's own profile (`verify(semantics="polars")`, or
     `"duckdb"`, where it is the report's verdict), the verdict on the plan's
-    meaning there. None under every other semantics, and in a
-    report read back from its JSON form (`sverify.report_json`), which does not
-    keep it."""
+    meaning there. None under every other semantics. The report's JSON keeps
+    it (#4949); one written before that reads back with None."""
     _profile: str | None = field(default="reference", repr=False, compare=False)
     """The profile the checker's verdict is under, as its answer labels it:
     `"reference"`, `"substrait"`, or under `semantics="duckdb"` `"duckdb"`
@@ -2706,7 +2714,7 @@ class Report:
         evaluation fills in (determinism, the output's facts) speaks for the
         portable semantics alone, and no run reads it (ruling 375 S5)."""
         m = self.meaning
-        return m is not None and m._portable is not None and not m.proved
+        return m is not None and m._portable is not None and m.verdict == Verdict.UNPROVED
 
     @staticmethod
     def _holds(c: Postcondition) -> bool:
@@ -2809,7 +2817,8 @@ class Report:
             line += f"; {', '.join(met)} meet {want}"
         elif not met:
             line += f"; NOT met: no engine meets {want}"
-            line += _routes._cap_text(_routes.max_rows_fix(self, "", obs))
+            if cap := _routes.max_rows_fix(self, "", obs):
+                line += cap.text
         else:
             line += f"; {', '.join(met)} meet {want}, {', '.join(missed)} do not"
         return [line] + [f"  on {e}: {p}" for e in missed for p in self._floats_on[e]]
@@ -3884,7 +3893,10 @@ def _table_counts(
     if con is None:
         # The caller's own Ibis backend (a database, a memtable): its rows stay
         # there, and it counts the same relations (`Report.run`'s engines work
-        # on a connection's tables).
+        # on a connection's tables). A named engine cannot run there, as for a
+        # row condition (#4502 Z31).
+        if engine is not None:
+            raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         backend = ibis.get_backend(table)
         return [
             c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())

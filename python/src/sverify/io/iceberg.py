@@ -417,6 +417,14 @@ def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
     return record
 
 
+def _emptied(c: Contract) -> dict[str, str]:
+    """The summary of the snapshot that empties the table before a
+    replacement's rows: its plan, which every snapshot under `c` names
+    (`contract_facts`), and no epoch, app or digest, so that the empty table,
+    rolled back to, is no write."""
+    return {PLAN: c.plan}
+
+
 def _rewrites(summary: Summary) -> bool:
     """Whether the snapshot only rewrites files (`replace`, a compaction)."""
     return summary.operation == Operation.REPLACE
@@ -777,6 +785,14 @@ class IcebergSource(_TableSource):
         where = f"{self.identifier}@v{_version(s)}"
         return Stored.of(where, self.identifier, c, _read(t, s))
 
+    def _gone(self, version: int) -> bool:
+        # Sequence numbers grow along the current snapshot's ancestry, newest
+        # first. Where it reaches back past `version` without it, a rollback
+        # gave it up (ruling 515); where expiry cut it above `version`,
+        # nothing says so.
+        history = [_version(s) for s in _ancestry(self.table())]
+        return version not in history and (not history or history[-1] < version)
+
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from sequence number `since` to `until`, as a refresh
         reads it.
@@ -819,8 +835,15 @@ class IcebergSource(_TableSource):
             )
         if end == since:
             return SourceBatch.unchanged(since, snapshot_facts)
-        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         old = _at(t, since)
+        if end < since and old is not None:
+            # The table still holds `since`: a change back to an older version
+            # would add no file and keep the newer rows (#4320).
+            raise ValueError(
+                f"{self.identifier}: version {end} is before version {since}, which the reader "
+                "holds and the table still has: a refresh only moves forward"
+            )
+        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         if since != 0 and old is None:
             return self._full(
                 since,
@@ -1625,11 +1648,13 @@ class IcebergSink(_TableSink[Table]):
     def _head_of(self, table: Table) -> tuple[int | None, Contract | None, bool]:
         """In one walk of the current snapshot's ancestry: the app's last
         epoch, the contract, and whether the snapshots after the app's last
-        one only rewrite files (a compaction keeps the rows)."""
+        one only rewrite files (a compaction keeps the rows). The contract is
+        the one that write recorded, by its digest: after a rollback the
+        table's properties still hold a later write's (#4320)."""
         kept = True
         for s in _ancestry(table):
             if s.summary is not None and s.summary.get(APP) == self.app_id:
-                return int(s.summary.get(EPOCH, "-1")), self._contract_of(table), kept
+                return int(s.summary.get(EPOCH, "-1")), _contract_of(table, s, _version(s)), kept
             if s.summary is None or not _rewrites(s.summary):
                 kept = False
         return None, None, True
@@ -1903,7 +1928,7 @@ class IcebergSink(_TableSink[Table]):
                         _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
                     )
                 if t.current_snapshot() is not None and not created:
-                    tx.delete(AlwaysTrue(), snapshot_properties=props)
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, added, [], props)
             except BaseException:
                 import shutil
@@ -1938,15 +1963,14 @@ class IcebergSink(_TableSink[Table]):
             if found is None:
                 if not created:
                     _replace_schema(tx, _arrow_schema(t), schema)
-                if tx.table_metadata.spec().is_unpartitioned():
-                    tx.overwrite(rows, snapshot_properties=props)
-                else:
-                    # pyiceberg's overwrite splits rows by partition with
-                    # Arrow kernels that need `pyiceberg-core` for `day()`
-                    # and the other transforms: delete, then append ours.
-                    if t.current_snapshot() is not None:
-                        tx.delete(AlwaysTrue(), snapshot_properties=props)
-                    _commit_rows(tx, t, rows, [], props)
+                # Delete, then append ours, the record on the append only:
+                # the empty table between, rolled back to, is no write
+                # (#4320). pyiceberg's overwrite records both, and splits
+                # rows by partition with Arrow kernels that need
+                # `pyiceberg-core` for `day()` and the other transforms.
+                if t.current_snapshot() is not None:
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
+                _commit_rows(tx, t, rows, [], props)
             else:
                 _commit_rows(tx, t, rows, deletes, props)
         return SinkWrite(

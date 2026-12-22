@@ -352,6 +352,11 @@ class Lazy:
     def view(self, *_: Any) -> Any:
         return self.frame
 
+    def to_arrow(self) -> pa.Table:
+        """The rows collected, for a reader that takes Arrow (a retention
+        view's snapshot fallback, #4321)."""
+        return self.backend.arrow(self.frame, self.schema)
+
 
 class PartsState(Native):
     """A weighted table held as parts of Parquet files.
@@ -520,6 +525,11 @@ class Expanded(Native):
 
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
+
+    def readable(self) -> bool:
+        """Whether its parts can still be read here: a Spark state on an
+        executor's disk is not, and DuckDB then does not attach it (#4321)."""
+        return self.state.readable()
 
     def attach(
         self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False

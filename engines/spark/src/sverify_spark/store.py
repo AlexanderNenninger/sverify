@@ -81,6 +81,15 @@ class SparkBackend(Backend):
             "run on a local session"
         )
 
+    def parallelism(self) -> int:
+        """The session's parallelism. A Spark Connect client has no
+        `sparkContext` (#4321): its shuffle partitions stand in."""
+        from sverify_spark.scan import is_connect
+
+        if is_connect(self.spark):
+            return int(self.spark.conf.get("spark.sql.shuffle.partitions"))
+        return int(self.spark.sparkContext.defaultParallelism)
+
     def remove(self, path: str) -> None:
         if "://" not in path:
             return super().remove(path)
@@ -98,7 +107,7 @@ class SparkBackend(Backend):
             return None
         size = sum(os.path.getsize(f) for p in parts for f in glob.glob(part_glob(p.path)))
         wanted = -(-size // PARTITION_BYTES)
-        return int(min(MAX_PARTITIONS, max(self.spark.sparkContext.defaultParallelism, wanted)))
+        return int(min(MAX_PARTITIONS, max(self.parallelism(), wanted)))
 
     @contextlib.contextmanager
     def sized(self, parts: Sequence[Part]) -> Iterator[None]:
@@ -118,7 +127,7 @@ class SparkBackend(Backend):
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
-        out = frame.toDF(*schema.names).coalesce(self.spark.sparkContext.defaultParallelism)
+        out = frame.toDF(*schema.names).coalesce(self.parallelism())
         out.write.mode("overwrite").parquet(path)
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
@@ -150,7 +159,7 @@ class SparkBackend(Backend):
             jvm = self.spark._jsparkSession
             jdf = jvm.createDataFrame(out._jdf.rdd(), jvm.parseDataType(struct.json()))
             out = DataFrame(jdf, self.spark)
-        out = out.coalesce(self.spark.sparkContext.defaultParallelism)
+        out = out.coalesce(self.parallelism())
         # Microsecond timestamps: Spark's default writes an instant as INT96,
         # which no Delta or Iceberg reader takes for it (`spark-parquet-writer`).
         from sverify_spark.engine import setting

@@ -173,6 +173,14 @@ def run(
                     "by, so the plan cannot follow its row order: rename the column"
                 )
     with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
+        if ordered and not _keeps_insertion_order(db):
+            # The copies below number their rows with `rowid` in the order
+            # they are inserted, which DuckDB keeps only with the setting on:
+            # off, a parallel insert numbers them in any order (#4359, U64).
+            raise UnsupportedError(
+                "this plan follows its input's row order, which DuckDB keeps only with "
+                "preserve_insertion_order on: SET preserve_insertion_order = true"
+            )
         drops: list[Callable[[], None]] = []
         try:
             for name, table in tables.items():
@@ -203,6 +211,12 @@ def run(
         finally:
             for drop in drops:
                 drop()
+
+
+def _keeps_insertion_order(db: Any) -> bool:
+    """Is `preserve_insertion_order` on in `db`'s session?"""
+    rows = db.execute("SELECT current_setting('preserve_insertion_order')").fetchall()
+    return bool(rows and rows[0][0])
 
 
 #: DuckDB folds the case of ASCII letters only, in column names too.

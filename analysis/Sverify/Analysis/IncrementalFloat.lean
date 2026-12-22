@@ -47,8 +47,9 @@ def exactOf : Value → Int
   | .float c => exact (canon c)
   | _ => 0
 
-/-- The predicates `nonFinite` reads: NaN, `+∞`, `-∞`. -/
-def isNanCode (c : Int) : Bool := decide (nan ≤ c)
+/-- The predicates `nonFinite` reads, on canonical codes only (`codeCount`, `pairCount`):
+NaN, `+∞`, `-∞`. On any code, `FloatCode.isNanCode` is the test for a NaN. -/
+def isCanonNan (c : Int) : Bool := decide (nan ≤ c)
 def isPosInfCode (c : Int) : Bool := decide (posInf ≤ c ∧ c < nan)
 def isNegInfCode (c : Int) : Bool := decide (c ≤ negInf)
 
@@ -62,7 +63,7 @@ def nonFiniteOf (a b d : Int) : Option Int :=
 /-- The state of a `SUM` (`avg = false`) or `AVG` of doubles: the count,
 the exact sum, and the counts of NaN, `+∞` and `-∞`. -/
 def floatState (avg : Bool) : LinState where
-  feats := [fun _ => 1, exactOf, codeCount isNanCode, codeCount isPosInfCode,
+  feats := [fun _ => 1, exactOf, codeCount isCanonNan, codeCount isPosInfCode,
     codeCount isNegInfCode]
   fin l :=
     let n := l.getD 0 0
@@ -94,13 +95,13 @@ theorem anyCode_eq (p : Int → Bool) :
     all_goals simp_all <;> omega
 
 theorem nonFinite_eq (vs : List Value) :
-    nonFinite vs = nonFiniteOf ((vs.map (codeCount isNanCode)).sum)
+    nonFinite vs = nonFiniteOf ((vs.map (codeCount isCanonNan)).sum)
       ((vs.map (codeCount isPosInfCode)).sum) ((vs.map (codeCount isNegInfCode)).sum) := by
-  have h1 := anyCode_eq isNanCode vs
+  have h1 := anyCode_eq isCanonNan vs
   have h2 := anyCode_eq isPosInfCode vs
   have h3 := anyCode_eq isNegInfCode vs
   unfold nonFinite nonFiniteOf
-  rw [show (fun c : Int => decide (nan ≤ c)) = isNanCode from rfl,
+  rw [show (fun c : Int => decide (nan ≤ c)) = isCanonNan from rfl,
     show (fun c : Int => decide (posInf ≤ c ∧ c < nan)) = isPosInfCode from rfl,
     show (fun c : Int => decide (c ≤ negInf)) = isNegInfCode from rfl, h1, h2, h3]
   simp only [decide_eq_true_eq]
@@ -241,7 +242,7 @@ theorem pairCodes_count (p : Int → Bool) : ∀ ps : List (Int × Int),
 
 omit [Boxes.Ambient] in
 theorem nonFinite_pairs (vs : List Value) :
-    nonFinite (pairCodes (pairsOf vs)) = nonFiniteOf ((vs.map (pairCount isNanCode)).sum)
+    nonFinite (pairCodes (pairsOf vs)) = nonFiniteOf ((vs.map (pairCount isCanonNan)).sum)
       ((vs.map (pairCount isPosInfCode)).sum) ((vs.map (pairCount isNegInfCode)).sum) := by
   rw [nonFinite_eq]
   simp only [pairCodes_count, pairs_sum]
@@ -250,7 +251,7 @@ theorem nonFinite_pairs (vs : List Value) :
 /-- The state of `VAR_*` (`sqrt = false`) or `STDDEV_*`: the count, `Σx`,
 `Σx²`, and the counts of NaN, `+∞` and `-∞`. -/
 def varState (sample sqrt : Bool) : LinState where
-  feats := [fun _ => 1, exactOf, sqOf, codeCount isNanCode, codeCount isPosInfCode,
+  feats := [fun _ => 1, exactOf, sqOf, codeCount isCanonNan, codeCount isPosInfCode,
     codeCount isNegInfCode]
   fin l :=
     let n := l.getD 0 0
@@ -290,7 +291,7 @@ theorem varState_sound {m : Measure} {sample sqrt : Bool} (hf : m.fn = .var samp
 counts of NaN, `+∞` and `-∞` on either side. -/
 def covState (sample : Bool) : LinState where
   feats := [pairFeat fun _ => 1, pairFeat fun q => scaled q.1, pairFeat fun q => scaled q.2,
-    pairFeat fun q => scaled q.1 * scaled q.2, pairCount isNanCode, pairCount isPosInfCode,
+    pairFeat fun q => scaled q.1 * scaled q.2, pairCount isCanonNan, pairCount isPosInfCode,
     pairCount isNegInfCode]
   fin l :=
     let n := l.getD 0 0
@@ -305,7 +306,7 @@ def covState (sample : Bool) : LinState where
 def corrState : LinState where
   feats := [pairFeat fun _ => 1, pairFeat fun q => scaled q.1, pairFeat fun q => scaled q.2,
     pairFeat fun q => scaled q.1 * scaled q.2, pairFeat fun q => scaled q.1 * scaled q.1,
-    pairFeat fun q => scaled q.2 * scaled q.2, pairCount isNanCode, pairCount isPosInfCode,
+    pairFeat fun q => scaled q.2 * scaled q.2, pairCount isCanonNan, pairCount isPosInfCode,
     pairCount isNegInfCode]
   fin l :=
     let n := l.getD 0 0
