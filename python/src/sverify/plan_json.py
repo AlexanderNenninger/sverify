@@ -61,13 +61,14 @@ class SqlUnsupported(Unsupported):
         construct: str | None = None,
         sql: str | None = None,
     ):
-        if hint:
-            message = f"{message}; {hint}"
-        elif "#" not in message and "Ibis" not in message:
+        why = message
+        if not hint and "#" not in message and "Ibis" not in message:
             where = f" ({_ISSUES}/{issue})" if issue else ""
             tracked = f"tracked in #{issue}{where}; until then, " if issue else ""
-            message = f"{message}; {tracked}write this step in Ibis"
-        super().__init__(message, construct=construct, sql=sql, issue=issue, hint=hint)
+            hint = f"{tracked}write this step in Ibis"
+        if hint:
+            message = f"{message}; {hint}"
+        super().__init__(message, construct=construct, sql=sql, issue=issue, hint=hint, why=why)
 
 
 class ProducerUnsupported(Unsupported):
@@ -85,11 +86,12 @@ class ProducerUnsupported(Unsupported):
         construct: str | None = None,
         issue: int | None = None,
     ):
+        why = message
+        if not hint and issue is None and "#" not in message:
+            hint = "rewrite it with a supported operation or column type"
         if hint:
             message = f"{message}; {hint}"
-        elif issue is None and "#" not in message:
-            message = f"{message}; rewrite it with a supported operation or column type"
-        super().__init__(message, construct=construct, issue=issue, hint=hint)
+        super().__init__(message, construct=construct, issue=issue, hint=hint, why=why)
 
 
 # --------------------------------------------------------------------------

@@ -150,8 +150,13 @@ class UnsupportedError(SverifyError, ValueError):
         sql: str | None = None,
         issue: int | None = None,
         hint: str | None = None,
+        why: str | None = None,
     ):
         super().__init__(*args)
+        self.why = why if why is not None else (str(args[0]) if args else "")
+        """Why it is refused, in words, as the site that refused it says it:
+        the message without its `hint` (#4945). A reader that words a refusal
+        its own way reads this, `hint` and `construct`, never the message."""
         self.construct = construct
         """The construct refused, as `"function md5"` for a function (its lower-case
         name as the user writes it) and otherwise the SQL keywords in upper case
@@ -165,8 +170,8 @@ class UnsupportedError(SverifyError, ValueError):
         #866); None where none does. The message may name it too, for the reader."""
         self.hint = hint
         """What to do instead, as the end of the message says it (a rewrite sverify
-        reads, or the reason a construct stays refused); None where the refusal
-        gives none."""
+        reads, the general exit, as writing the step in Ibis, or the reason a
+        construct stays refused); None where the refusal gives none."""
 
     @property
     def reads_clock(self) -> bool:

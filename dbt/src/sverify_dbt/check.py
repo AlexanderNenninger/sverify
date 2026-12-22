@@ -1106,26 +1106,17 @@ _CLOCK_HINT = (
 
 
 def _refusal(e: BaseException) -> str:
-    """sverify's refusal of a model, in the user's terms: all of its message,
-    so the exit sverify names at its end stays."""
-    msg = " ".join(str(e).split()) or type(e).__name__
-    construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
+    """sverify's refusal of a model, in the user's terms: why sverify refuses
+    it and what to do instead, from the refusal's fields (`why`, `hint`),
+    never its message's words (#4945). Another exception keeps all of its
+    message."""
+    if not isinstance(e, UnsupportedError):
+        return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if hint and isinstance(e, UnsupportedError) and e.reads_clock:
-        msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
-    head, sep, tail = msg.partition(" is not supported")
-    if sep:
-        # The refusal names its construct (`UnsupportedError.construct`); what
-        # follows the sentence "… is not supported yet" is the lift's own hint.
-        what = (construct or head).strip()
-        if len(what) > 70:
-            what = what[:67] + "..."
-        hint = tail.removeprefix(" yet").lstrip("; ").strip()
-        if hint and not hint.startswith("("):
-            hint = f"({hint})"
-        return f"sverify cannot read {what} yet" + (f" {hint}" if hint else "")
-    return f"sverify cannot check it: {msg}"
+    hint = _CLOCK_HINT if e.reads_clock else e.hint
+    why = " ".join(e.why.split()) or type(e).__name__
+    return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
 
 
 _WHY = {
