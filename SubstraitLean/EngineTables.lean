@@ -174,7 +174,8 @@ def Rel.dependenciesJson (es : List EngineProfile) (r : Rel) : Json :=
         ("choice", choiceAt t p), ("allows", toJson (t.allows p.1 p.2.1 p.2.2)),
         ("row", rowAt obs p), ("version", toJson t.version)]))).toArray),
     ("transfer", Json.mkObj ((reportProfiles es).map fun (t, _) => (t.name,
-      Json.mkObj ((reportProfiles es).map fun (u, _) => (u.name, toJson (transferB r t u)))))),
+      Json.mkObj ((reportProfiles es).map fun (u, _) => (u.name,
+        toJson (transferB r t u && (t.name == u.name || r.ieeeReads.all (t.carriesB u ·)))))))),
     ("functions", toJson r.functions),
     ("missing", Json.mkObj (es.map fun e => (e.name,
       Json.arr <| ((e.missingIn r.functions).map fun (f, ids) =>
@@ -220,8 +221,10 @@ def transferJson (es : List EngineProfile) (input : Json) : Except String Json :
     let option ← row.getObjValAs? String "option"
     let ps := (row.getObjValAs? (List String) "preferences").toOption.getD []
     let used := (row.getObjValAs? (List String) "behaviours").toOption.getD (P.allowsAt group option ps)
-    let target := E.allowsAt group option ps
-    unless target.all (fun b => used.any (behaviourLe option b ·)) do
+    -- A target that supports none of the preferences refuses the plan (`carriesB`).
+    let refused := !ps.isEmpty && (E.allowsAt group option ps).isEmpty
+    let target := E.allowsAt group option (if refused then [] else ps)
+    unless !refused && target.all (fun b => used.any (behaviourLe option b ·)) do
       failures := failures.push (Json.mkObj [("group", toJson group), ("option", toJson option),
         ("from", toJson used), ("to", toJson target), ("facts", toJson (obsE.factsAt group option))])
   let fns := (input.getObjValAs? (List String) "functions").toOption.getD []

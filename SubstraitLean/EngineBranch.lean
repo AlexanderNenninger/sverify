@@ -198,12 +198,15 @@ def Rel.hasWindow : Rel → Bool
 /-- **The exact route** (ruling 478 amendment A, R2): branch (i) without window keys, the
 approximate table within the reference's choices at every option the plan reads
 (`transferB`, so `Rel.transfer_of_transferB` gives a result the reference allows), and no
-assumed issue below open rows or in a window (R4). -/
+assumed issue below open rows or in a window (R4). A plan with an IEEE division is on it only
+where the engine's own is the model's (`ProfileTable.dividesIeeeB`, ruling 517 H): the division
+reads nothing in `Rel.reads`, and the trusted claim does not hold Polars's reciprocal there. -/
 def Engine.exactRouteB (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (K : TableCond) (tk : String → List Kind) (r : Rel) : Bool :=
   E.branchB L Fl cat A F .none tk r && transferB r Profile.reference.table E.table.approx &&
-    !((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow))
+    (!((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow)) &&
+      (r.ieeeReads.isEmpty || E.table.dividesIeeeB))
 
 /-- **The exact route's field** (ruling 478 amendments A and B): `Engine.exactRouteB` for the
 request's transformation, read on the request's catalog and knowledge (`Request.kenv`), per

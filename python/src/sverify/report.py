@@ -2917,7 +2917,10 @@ class Report:
             verb = "" if stated == _context.ON_CLOCK else "state "
             return f"{both}{where}: {verb}{stated}"
         it = "it" if len(labs) == 1 else "them"
-        cond = labs[0] if len(labs) == 1 else " & ".join(labs)
+        # `a | b` binds looser than `&`, so a NULL-passing label is grouped.
+        cond = (
+            labs[0] if len(labs) == 1 else " & ".join(f"({x})" if " | " in x else x for x in labs)
+        )
         return (
             f"{both} on {table}{where}: declare {it} in requires (each run then checks "
             f"{it} on the data), or rewrite so no row needs {it} (`{table}.filter({cond})` "
@@ -3661,11 +3664,13 @@ class Needed:
     """The whole condition as DuckDB's SQL, NULL passing where the column
     is nullable: `"qty" IS NULL OR "qty" < 9000000000000000000`."""
     label: str
-    """The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`."""
+    """The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`, or
+    `_.qty.isnull() | (_.qty < 9 * 10**18)` where `sql` lets NULL pass."""
     code: str
     """The condition as the Python a user writes in `requires`, for an
     editor's quick fix: `_.qty < 9 * 10**18`, `_.qty != 0`,
-    `_.qty.notnull()`. `sql` is the form for a SQL contract."""
+    `_.qty.notnull()`, each as `_.qty.isnull() | (...)` where `qty` may be NULL
+    and `sql` lets it pass. `sql` is the form for a SQL contract."""
     issue: Issue | None
     """The runtime error it rules out, and where; None where it rules out
     none (a suggestion for a postcondition) or is the `Issue`'s own."""

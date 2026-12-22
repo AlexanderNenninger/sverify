@@ -110,7 +110,7 @@ def Engine.RefWithin (E : Engine) (r : Rel) : Prop :=
 
 theorem Engine.refWithin_of_transferB {E : Engine} {r : Rel}
     (h : transferB r E.table Profile.reference.table = true) : E.RefWithin r :=
-  fun p hp => ProfileTable.leAt_of_leAtB (List.all_eq_true.mp h p hp)
+  leAt_of_transferB h
 
 /-- Where the reference's choices are within `E`'s, `E`'s table allows the
 run too. -/

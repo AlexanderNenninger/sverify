@@ -313,7 +313,7 @@ def test_a_timestamp_bound_in_the_last_year_keeps_its_microseconds():
     lo = (last - _EPOCH) // timedelta(microseconds=1)
     (c,) = _bound_conditions("ts", ibis.dtype("timestamp"), lo, None)
     assert "9999-12-31 23:59:59.500000" in str(c)
-    assert label(c) == "(_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"
+    assert label(c) == "_.ts.isnull() | (_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"
 
 
 class _Installed:

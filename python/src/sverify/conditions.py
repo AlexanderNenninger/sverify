@@ -1576,7 +1576,8 @@ TextFact = Literal["ascii", "plain", "upper_agreed", "lower_agreed"]
 class Inferred(str):
     """A bound inferred to rule out an overflow: a SQL condition on one
     column of an input table, labelled as the Ibis code that states it
-    (`(_.amount < 2**62)`). NULL passes, since only a value can overflow. It
+    (`(_.amount < 2**62)`). NULL passes, since only a value can overflow, in the
+    SQL and in the text (`_.amount.isnull() | (_.amount < 2**62)`). It
     is checked, proved and reported like a precondition the user wrote."""
 
     text: str

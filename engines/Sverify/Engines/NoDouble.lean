@@ -555,7 +555,7 @@ theorem Rel.transfer_of_noDouble (hcat : cat.WF) (hk : cat.HasKinds tk) {r : Rel
     r.AllowedP t cat out → r.AllowedP Profile.reference.table cat out := by
   rintro ⟨I, hI, ho⟩
   exact ⟨Impl.lean, Impl.lean_within _, (Rel.allowedI_noDouble hI hcat hk hd
-    (fun p hp => ProfileTable.leAt_of_leAtB (List.all_eq_true.mp htr p hp)) ho).1⟩
+    (leAt_of_transferB htr) ho).1⟩
 
 
 /-- **A plan without doubles is `FloatOpenSafeP`** under the same conditions,
