@@ -198,6 +198,35 @@ def EngineProfile.evidenced (e : EngineProfile) : Bool :=
     | _ => r.evidence != .none) &&
   e.shims.all fun (n, _) => (shimNames os).contains n
 
+/-- The engine facts a row's evidence cites. -/
+def Evidence.facts : Evidence → List String
+  | .proved _ ids | .tested ids .. | .probed ids .. => ids
+  | .none => []
+
+/-- The reads that ask for a behaviour (ruling 517 F): of the constructors that ask
+(`Functions.Ctor.asks`, all in `Ctor.sharing` by `Ctor.sharing_of_asks`), and of a sort key's
+NULL placement. -/
+def askingReads : List Read :=
+  ((Functions.Ctor.sharing.flatMap ctorReads).filter (!·.2.2.isEmpty)) ++
+    ["NULLS_FIRST", "NULLS_LAST"].map fun b => ("rel.sort", "null_order", [b])
+
+/-- **The engine returns no value where its table refuses a read.** `Engine.Runs` speaks of a
+result the engine returned, and gives such a call the model's value. That is true where the
+engine supports what the read asks for, or raises: what its table allows unasked is a raise,
+and its row names the fact. -/
+def EngineProfile.refusalsRaise (e : EngineProfile) : Bool :=
+  askingReads.all fun p => !e.table.refuses p ||
+    (!e.table.refuses (p.1, p.2.1, []) && (e.table.allows p.1 p.2.1 []).all behaviourRaises &&
+      (e.obs.row? p.1 p.2.1).any (!·.evidence.facts.isEmpty))
+
+/-- The engine's table answers at every option a function's group, a sort or a key reads. An
+option without a row would refuse every plan that reads it (`ProfileTable.withinB`). -/
+def EngineProfile.answersAll (e : EngineProfile) : Bool :=
+  (Functions.groups.flatMap fun (g, os) => os.map fun o => (g, o, ([] : List Behaviour))).all
+      (!e.table.refuses ·) &&
+    (keyReads ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
+      ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
+
 /-- Both checks of this repository's engines, decided by the kernel at once:
 it computes each engine's `obligations` once for the two. -/
 theorem obligations_checked : builtinEngines.all (fun e => e.consistent && e.evidenced) := by
@@ -390,7 +419,7 @@ open Lean Elab Command Meta in
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
+and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -426,6 +455,9 @@ elab "#check_engine_profiles " t:term : command => do
     unless e.consistent do throwError "{e.name}: a row differs from the reference with no shim"
     unless e.evidenced do throwError "{e.name}: a shim or row without evidence or cost"
     unless e.tracked do throwError "{e.name}: a tested or probed row names no issue tracking its proof"
+    unless e.answersAll do throwError "{e.name}: an option a plan reads has no row in the table"
+    unless e.refusalsRaise do
+      throwError "{e.name}: the table lacks a behaviour a call asks for, and doesn't say it raises"
     unless e.elemBounded do
       throwError "{e.name}: an elementary function with no bound: state sameLibm or its elemUlps"
 

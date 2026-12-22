@@ -106,7 +106,7 @@ def Ctor.key : Ctor → Ctor
 /-- The behaviours a constructor itself asks option `o` for: what a plan states on a call and
 the parser resolves into the constructor, so that its value there is fixed and no open place.
 IEEE division (`BinFn.fdivIeee`, D39) is `divide` with `on_division_by_zero` = `IEEE`; no
-other constructor is known to fix an option's value (not proved yet: #5114). This is
+other constructor does (`Ctor.asks_ne_nil`). This is
 the one place that states it: every reader of a table at a call (`CallExtra`, `extraAtB`,
 `ctorReads`, `ProfileTable.ExtraFree`) reads it at `c.asks o`. -/
 def Ctor.asks (c : Ctor) (o : String) : List String :=
@@ -601,6 +601,20 @@ theorem Ctor.covered (c : Ctor) :
 /-- The constructors that stand under another constructor's row (`Ctor.key`): what the row
 says of its own constructor is to be checked of them too. -/
 def Ctor.sharing : List Ctor := [.bin .fdivIeee]
+
+/-- Only a constructor that shares a row asks for a behaviour of its own. -/
+theorem Ctor.asks_ne_nil {c : Ctor} {o : String} (h : c.asks o ≠ []) :
+    c = .bin .fdivIeee ∧ o = "on_division_by_zero" := by
+  unfold Ctor.asks at h
+  split at h
+  · split at h
+    · rename_i ho; exact ⟨rfl, by simpa using ho⟩
+    · exact absurd rfl h
+  · exact absurd rfl h
+
+/-- `Ctor.sharing` holds every constructor that asks (`Ctor.asks`). -/
+theorem Ctor.sharing_of_asks {c : Ctor} {o : String} (h : c.asks o ≠ []) : c ∈ Ctor.sharing := by
+  rw [(Ctor.asks_ne_nil h).1]; exact List.mem_singleton_self _
 
 /-- **`Ctor.key` changes only parameters**, but for `Ctor.sharing`. -/
 theorem Ctor.key_ctorIdx (c : Ctor) : c ∈ Ctor.sharing ∨ match c, c.key with

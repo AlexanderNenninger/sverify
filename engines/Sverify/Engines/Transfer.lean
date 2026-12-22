@@ -625,15 +625,39 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
 
 /-! ## Deciding it -/
 
-/-- A decidable test of `LeAt`. -/
-def ProfileTable.leAtB (t u : ProfileTable) (p : Read) : Bool :=
+/-- A decidable test of `LeAt`. Every reader takes `ProfileTable.withinB` instead: an empty
+answer is within every table. -/
+private def ProfileTable.leAtB (t u : ProfileTable) (p : Read) : Bool :=
   (t.allows p.1 p.2.1 p.2.2).all fun b => (u.allows p.1 p.2.1 p.2.2).any (behaviourLe p.2.1 b ·)
 
+/-- **Does `t` refuse a read**: does it allow nothing there? It supports none of the behaviours
+the read asks for (`Choice.pick`: the plan is refused), or has no row for the option. -/
+def ProfileTable.refuses (t : ProfileTable) (p : Read) : Bool :=
+  (t.allows p.1 p.2.1 p.2.2).isEmpty
+
+/-- **Is `t` within `u` at a read**: does `t` answer it, with nothing `u` does not allow? The
+one test the transfer check, the unreached options and the reports share (ruling 517 F). -/
+def ProfileTable.withinB (t u : ProfileTable) (p : Read) : Bool := !t.refuses p && t.leAtB u p
+
 omit [Boxes.Ambient] in
-theorem ProfileTable.leAt_of_leAtB {t u : ProfileTable} {p : Read}
-    (h : t.leAtB u p = true) : t.LeAt u p := fun b hb => by
-  simp only [leAtB, List.all_eq_true, List.any_eq_true] at h
-  exact h b hb
+theorem ProfileTable.leAt_of_withinB {t u : ProfileTable} {p : Read}
+    (h : t.withinB u p = true) : t.LeAt u p := fun b hb => by
+  simp only [withinB, leAtB, Bool.and_eq_true, List.all_eq_true, List.any_eq_true] at h
+  exact h.2 b hb
+
+omit [Boxes.Ambient] in
+/-- A table is within itself wherever it answers. -/
+theorem ProfileTable.withinB_self {t : ProfileTable} {p : Read} (h : t.refuses p = false) :
+    t.withinB t p = true := by
+  simp only [withinB, h, Bool.not_false, Bool.true_and, leAtB, List.all_eq_true, List.any_eq_true]
+  exact fun b hb => ⟨b, hb, by simp [behaviourLe]⟩
+
+omit [Boxes.Ambient] in
+/-- `withinB` reads only what the two tables allow. -/
+theorem ProfileTable.withinB_congr {t t' u : ProfileTable} {p : Read}
+    (h : t.allows p.1 p.2.1 p.2.2 = t'.allows p.1 p.2.1 p.2.2) :
+    t.withinB u p = t'.withinB u p := by
+  simp only [withinB, refuses, leAtB, h]
 
 /-! ## Where a table says more than `AllowedI` reads (ruling 289 N2) -/
 
@@ -658,23 +682,17 @@ reference, and `window_sum_algo` where `windowSumsOpen`. Where this is empty,
 states its list (`EngineEntry.modelled`). -/
 def ProfileTable.unmodelled (t : ProfileTable) : List (String × String) :=
   (relationalReads.filter fun (g, o) =>
-    !relInterpreted.contains (g, o) && !t.leAtB Profile.reference.table (g, o, [])) ++
+    !relInterpreted.contains (g, o) && !t.withinB Profile.reference.table (g, o, [])) ++
   if t.windowSumsOpen then [("win.agg", "window_sum_algo")] else []
 
-/-- Does `t` support none of the behaviours a read asks for? It then allows nothing there
-(`Choice.pick`: the plan is refused), and nothing is within every table. -/
-def ProfileTable.refuses (t : ProfileTable) (p : Read) : Bool :=
-  !p.2.2.isEmpty && (t.allows p.1 p.2.1 p.2.2).isEmpty
-
 /-- The transfer check for `r`, from the profile `t` to `u`: at each option `r` reads, `u`
-supports what `r` asks for (`ProfileTable.refuses`) and allows no more than `t`. -/
-def transferB (r : Rel) (t u : ProfileTable) : Bool :=
-  r.reads.all fun p => !u.refuses p && u.leAtB t p
+answers, with nothing `t` does not allow (`ProfileTable.withinB`). -/
+def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.withinB t ·)
 
 omit [Boxes.Ambient] in
 theorem leAt_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true) :
     ∀ p ∈ r.reads, u.LeAt t p := fun p hp =>
-  ProfileTable.leAt_of_leAtB (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h p hp)).2
+  ProfileTable.leAt_of_withinB (List.all_eq_true.mp h p hp)
 
 /-- **What `transferB` says**: whatever holds of every result `t` allows for
 `r` holds of every result `u` allows. -/

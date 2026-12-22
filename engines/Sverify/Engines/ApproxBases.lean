@@ -522,9 +522,10 @@ theorem ProfileTable.approx_nearRef {u : ProfileTable} {cat : Catalog} {tk : Str
 
 /-! ## The decision, toward the approximate table -/
 
-/-- The options `r` reads at which `u` allows a behaviour `approx u` does not. -/
+/-- The options `r` reads at which `u` allows a behaviour `approx u` does not, or refuses the read
+(`ProfileTable.withinB`). -/
 def Rel.untransferredA (u : ProfileTable) (r : Rel) : List String :=
-  ((r.reads.filter fun p => !u.leAtB u.approx p).map (·.2.1)).eraseDups
+  ((r.reads.filter fun p => !u.withinB u.approx p).map (·.2.1)).eraseDups
 
 /-- `Rel.absorbers`, with the analysis over the approximate results: the issue analysis
 with `approx := true` and C2's loose rows (`Rel.looseSubI`), and the non-empty
@@ -614,8 +615,8 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
       (try rcases h with rfl | rfl | rfl | rfl | rfl | rfl) <;> (try subst h) <;> decide
   have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ osZ))) → u.LeAt u.approx p :=
     fun p hp hn => by
-      by_cases hle : u.leAtB u.approx p = true
-      · exact ProfileTable.leAt_of_leAtB hle
+      by_cases hle : u.withinB u.approx p = true
+      · exact ProfileTable.leAt_of_withinB hle
       · exact absurd (hsub _ (List.mem_eraseDups.mpr (List.mem_map.mpr
           ⟨p, List.mem_filter.mpr ⟨hp, by simpa using hle⟩, rfl⟩))) hn
   have hnI : ¬r.HitsAllI u.approx cat osI := by

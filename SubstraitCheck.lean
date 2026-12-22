@@ -29,8 +29,10 @@ verdict changes (a check that proved too much, #4990), so that a stale build
 fails with a clear message instead of a `KeyError`, a plan its writers misread
 (#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
 proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
-per engine (#5007, ruling 494 R3). -/
-def protocol : Nat := 8
+per engine (#5007, ruling 494 R3). 11: the transfer check reads the options of an IEEE
+division and refuses an option the target has no answer at (#5114, ruling 517); it rules out
+the checkers from before #5118 too. -/
+def protocol : Nat := 11
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -443,14 +445,14 @@ def listOrder : Read := ("agg.order", "list_null_order", [])
 `u` leave the reference's order of lists, and may a sort key of `p` hold one
 (`Epsilon.listSortKey`)? A sort reads no option, so no transfer sees it. -/
 def listSortOpen (u : ProfileTable) (p : Parse.Plan) : Bool :=
-  !u.leAtB Profile.reference.table listOrder &&
+  !u.withinB Profile.reference.table listOrder &&
     Epsilon.listSortKey (Write.planSchemas p) p.catalog p.root
 
 -- Polars's, Spark's and Substrait's order of lists is not the reference's; DuckDB's is.
 #guard letI := Boxes.Ambient.none
-  (builtinEngines.filter fun e => !e.table.leAtB Profile.reference.table listOrder).map (·.name)
+  (builtinEngines.filter fun e => !e.table.withinB Profile.reference.table listOrder).map (·.name)
       == ["polars", "spark"] &&
-    !Profile.substrait.table.leAtB Profile.reference.table listOrder
+    !Profile.substrait.table.withinB Profile.reference.table listOrder
 
 open Lean (Json toJson) in
 /-- The report's verdict under an engine's own profile (#2545, rulings 308 to
@@ -471,7 +473,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
   let T := p.root
   let os := T.untransferred u
   let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds os
-  let reads := T.reads.eraseDups.filter fun q => !u.leAtB Profile.reference.table q
+  let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
   -- An option `AllowedI` does not read the table at says nothing of the engine, so it
   -- is never absorbed (ruling 289 N2): it fails closed.
   let ok0 := reads.all fun (g, o, _) => (a.readBasis u g o).isSome
@@ -563,7 +565,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := plan.root.reads.eraseDups.filter fun p => S.refuses p || !S.leAtB P p
+  let failures := plan.root.reads.eraseDups.filter fun p => !S.withinB P p
   -- A sort on a list reads nothing, yet compares by Substrait's order of lists (#3004).
   let failures := if listSortOpen S plan && !failures.contains listOrder then
     failures ++ [listOrder] else failures

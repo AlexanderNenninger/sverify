@@ -81,6 +81,8 @@ def Profile.spark.table : ProfileTable where
     (none, "tie_pick", .oneOf ["ANY_ROW"]),
     -- `first` and `last` keep a NULL (spark-first-last, D78).
     (some "agg.first", "agg_nulls", .oneOf ["KEEP"]),
+    -- `collect_list` and `array_agg` skip NULLs (spark-collect-empty).
+    (some "agg.list", "agg_nulls", .oneOf ["SKIP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),

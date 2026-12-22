@@ -886,9 +886,10 @@ theorem Rel.not_hitsAll_nil {cat : Catalog} {r : Rel} : ¬r.HitsAll cat [] :=
 
 /-! ## The decision -/
 
-/-- The options `r` reads at which `u` allows a behaviour the reference does not. -/
+/-- The options `r` reads at which `u` allows a behaviour the reference does not, or refuses
+the read (`ProfileTable.withinB`). -/
 def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
-  ((r.reads.filter fun p => !u.leAtB Profile.reference.table p).map (·.2.1)).eraseDups
+  ((r.reads.filter fun p => !u.withinB Profile.reference.table p).map (·.2.1)).eraseDups
 
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
 none (A1), whether no double occurs (A2), whether no aggregate group of an
@@ -988,8 +989,8 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
   have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) →
       u.LeAt Profile.reference.table p :=
     fun p hp hn => by
-      by_cases hle : u.leAtB Profile.reference.table p = true
-      · exact ProfileTable.leAt_of_leAtB hle
+      by_cases hle : u.withinB Profile.reference.table p = true
+      · exact ProfileTable.leAt_of_withinB hle
       · exact absurd (hsub _ (List.mem_eraseDups.mpr (List.mem_map.mpr
           ⟨p, List.mem_filter.mpr ⟨hp, by simpa using hle⟩, rfl⟩))) hn
   have hnI : ¬r.HitsAll cat osI := by
@@ -1133,10 +1134,132 @@ with one the reset allows on the columns `Rel.taint` leaves clean
 is a result the reference allows (`Rel.allowed_of_basisOn`). A condition that
 reads only clean columns keeps the reference's proof. -/
 
+/-! ### The reference answers every read of a plan (ruling 517 F) -/
+
+/-- The reference refuses no read of `l`. -/
+abbrev Answered (l : List Read) : Prop := ∀ p ∈ l, Profile.reference.table.refuses p = false
+
 omit [Boxes.Ambient] in
-theorem ProfileTable.leAtB_self (t : ProfileTable) (p : Read) : t.leAtB t p = true := by
-  simp only [leAtB, List.all_eq_true, List.any_eq_true]
-  exact fun b hb => ⟨b, hb, by simp [behaviourLe]⟩
+theorem Answered.append {l l' : List Read} (h : Answered l) (h' : Answered l') :
+    Answered (l ++ l') := fun p hp => (List.mem_append.mp hp).elim (h p) (h' p)
+
+omit [Boxes.Ambient] in
+theorem Answered.flatMap {α : Type} {l : List α} {f : α → List Read}
+    (h : ∀ x, Answered (f x)) : Answered (l.flatMap f) := fun p hp => by
+  obtain ⟨x, -, hp⟩ := List.mem_flatMap.mp hp
+  exact h x p hp
+
+omit [Boxes.Ambient] in
+theorem Answered.nil : Answered [] := fun _ h => absurd h List.not_mem_nil
+
+omit [Boxes.Ambient] in
+/-- The reference has an answer at every option of a function's group but
+`time_interval_months`, which applies to no call (`optionApplies`). -/
+theorem Functions.rows_answered : (Functions.all ++ Functions.casts).all (fun row =>
+    ((Functions.groups.lookup row.group).getD []).all fun o => o == "time_interval_months" ||
+      !Profile.reference.table.refuses (row.group, o, [])) = true := by
+  decide +kernel
+
+omit [Boxes.Ambient] in
+theorem ctorReads_answered (c : Ctor) : Answered (ctorReads c) := by
+  intro p hp
+  unfold ctorReads at hp
+  split at hp
+  · rename_i r hr
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hp
+    obtain ⟨hmem, happ⟩ := List.mem_filter.mp ho
+    by_cases ha : c.asks o = []
+    · have hrow := List.all_eq_true.mp (List.all_eq_true.mp Functions.rows_answered r
+        (List.mem_of_find?_eq_some hr)) o hmem
+      simp only [Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hrow
+      rcases hrow with rfl | h
+      · simp [optionApplies] at happ
+      · rw [ha]; exact h
+    · obtain ⟨rfl, rfl⟩ := Functions.Ctor.asks_ne_nil ha
+      have hg : (Functions.rowOf (.bin .fdivIeee)).map (·.group) = some "fp.div" := by decide +kernel
+      rw [hr, Option.map_some, Option.some.injEq] at hg
+      rw [hg]; decide +kernel
+  · simp at hp
+
+omit [Boxes.Ambient] in
+theorem Expr.reads_answered (e : Expr) : Answered e.reads := Answered.flatMap ctorReads_answered
+
+omit [Boxes.Ambient] in
+theorem AggFn.reads_answered (f : AggFn) : Answered f.reads := by
+  refine (ctorReads_answered _).append ?_
+  have h : Answered [("agg.fsum", "sum_order", []), ("agg.var", "stat_algo", []),
+      ("agg.stat", "stat_algo", []), ("agg.quant", "quantile_interp", [])] := by decide +kernel
+  intro p hp
+  refine h p ?_
+  clear h
+  cases f with
+  | quantile cont _ _ => cases cont <;> simp_all
+  | _ => simp_all
+
+omit [Boxes.Ambient] in
+theorem sortReads_answered (keys : List SortKey) : Answered (sortReads keys) := by
+  refine Answered.append (fun p hp => ?_) ?_
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.mp hp
+    have h : ∀ ps ∈ [[], ["NULLS_FIRST"], ["NULLS_LAST"]],
+        Profile.reference.table.refuses ("rel.sort", "null_order", ps) = false := by decide +kernel
+    exact h _ k.nullPrefs_mem
+  · split
+    · have h : Answered [("rel.sort", "clustered", [])] := by decide +kernel
+      exact h
+    · exact Answered.nil
+
+omit [Boxes.Ambient] in
+theorem keyReads_answered : Answered keyReads := by decide +kernel
+
+omit [Boxes.Ambient] in
+theorem Measure.reads_answered (m : Measure) : Answered m.reads := by
+  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append ?_)
+  · cases m.filter with
+    | none => exact Answered.nil
+    | some c => exact Expr.reads_answered c
+  · unfold Measure.sortReads
+    split
+    · exact sortReads_answered m.sort
+    · exact Answered.nil
+
+omit [Boxes.Ambient] in
+theorem WinFn.reads_answered (f : WinFn) : Answered f.reads := by
+  cases f with
+  | agg m _ _ =>
+    refine (Measure.reads_answered m).append ?_
+    split
+    · have h : Answered [("win.agg", "window_sum_algo", [])] := by decide +kernel
+      exact h
+    · exact Answered.nil
+  | _ => exact Answered.nil
+
+omit [Boxes.Ambient] in
+/-- **The reference refuses no read of a plan.** -/
+theorem Rel.reads_answered : ∀ r : Rel, Answered r.reads
+  | .read _ | .values _ _ => Answered.nil
+  | .filter r c => (Rel.reads_answered r).append (Expr.reads_answered c)
+  | .project r _ => (Rel.reads_answered r).append (Answered.flatMap Expr.reads_answered)
+  | .emit r _ | .fetch r _ _ | .unnest r _ => Rel.reads_answered r
+  | .window r part sort fns => by
+    simp only [Rel.reads, windowReads]
+    refine (Rel.reads_answered r).append
+      (((Answered.flatMap WinFn.reads_answered).append (sortReads_answered sort)).append ?_)
+    split
+    · exact Answered.nil
+    · exact keyReads_answered
+  | .distinct r => (Rel.reads_answered r).append keyReads_answered
+  | .orderBy r keys => (Rel.reads_answered r).append (sortReads_answered keys)
+  | .cross a b | .unionAll a b => (Rel.reads_answered a).append (Rel.reads_answered b)
+  | .join a b _ on | .semi a b _ on =>
+    (((Rel.reads_answered a).append (Rel.reads_answered b)).append
+      (Expr.reads_answered on)).append keyReads_answered
+  | .aggregate r gs ms => by
+    simp only [Rel.reads]
+    refine (((Rel.reads_answered r).append (Answered.flatMap Expr.reads_answered)).append
+      (Answered.flatMap Measure.reads_answered)).append ?_
+    split
+    · exact Answered.nil
+    · exact keyReads_answered
 
 omit [Boxes.Ambient] in
 /-- The reset moves off the reference only options outside `X` that `u` moves. -/
@@ -1144,17 +1267,14 @@ theorem Rel.untransferred_refAt {u : ProfileTable} {X : List String} {r : Rel} {
     (h : o ∈ r.untransferred (u.refAt X)) : o ∉ X ∧ o ∈ r.untransferred u := by
   obtain ⟨p, hpf, rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp h)
   obtain ⟨hp, hle⟩ := List.mem_filter.mp hpf
-  have hle' : (u.refAt X).leAtB Profile.reference.table p = false := by simpa using hle
+  have hle' : (u.refAt X).withinB Profile.reference.table p = false := by simpa using hle
   have hx : p.2.1 ∉ X := fun hm => by
-    have : (u.refAt X).leAtB Profile.reference.table p =
-        Profile.reference.table.leAtB Profile.reference.table p := by
-      simp only [ProfileTable.leAtB, ProfileTable.refAt_allows_of_mem hm]
-    rw [this, ProfileTable.leAtB_self] at hle'
+    rw [ProfileTable.withinB_congr (ProfileTable.refAt_allows_of_mem hm _ _),
+      ProfileTable.withinB_self (Rel.reads_answered r p hp)] at hle'
     exact Bool.noConfusion hle'
-  have heq : (u.refAt X).leAtB Profile.reference.table p = u.leAtB Profile.reference.table p := by
-    simp only [ProfileTable.leAtB, ProfileTable.refAt_allows_of_not_mem hx]
+  rw [ProfileTable.withinB_congr (ProfileTable.refAt_allows_of_not_mem hx _ _)] at hle'
   exact ⟨hx, List.mem_eraseDups.mpr (List.mem_map.mpr
-    ⟨p, List.mem_filter.mpr ⟨hp, by simp [← heq, hle']⟩, rfl⟩)⟩
+    ⟨p, List.mem_filter.mpr ⟨hp, by simp [hle']⟩, rfl⟩)⟩
 
 /-- The options to reset for the options `X₀` without a basis: `X₀`, and each
 tainted measure's interpreted options (`Rel.resetTotal` asks for them). Each

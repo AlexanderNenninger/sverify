@@ -221,7 +221,7 @@ def transferJson (es : List EngineProfile) (input : Json) : Except String Json :
     let ps := (row.getObjValAs? (List String) "preferences").toOption.getD []
     let used := (row.getObjValAs? (List String) "behaviours").toOption.getD (P.allowsAt group option ps)
     -- A target that supports none of the preferences refuses the plan (`ProfileTable.refuses`).
-    let refused := !ps.isEmpty && (E.allowsAt group option ps).isEmpty
+    let refused := (E.allowsAt group option ps).isEmpty
     let target := E.allowsAt group option (if refused then [] else ps)
     unless !refused && target.all (fun b => used.any (behaviourLe option b ·)) do
       failures := failures.push (Json.mkObj [("group", toJson group), ("option", toJson option),

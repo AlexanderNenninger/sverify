@@ -22,6 +22,9 @@ namespace Substrait
 (`ONE_ZERO`). -/
 abbrev Behaviour := String
 
+/-- Is the behaviour a raise: the engine or the reference returns no value there? -/
+def behaviourRaises (b : Behaviour) : Bool := b == "ERROR" || b == "THROW_EXCEPTION"
+
 /-- One option of the catalogue. -/
 structure OptionSpec where
   /-- `overflow`, `zero_sign`, … -/

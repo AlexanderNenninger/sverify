@@ -87,10 +87,6 @@ def rowClass (E : EngineProfile) (d : Dep) (r : ObsRow) : RouteClass :=
     | .refines, some _ => .shim
     | .refines, none => .exact
 
-def _root_.Substrait.Evidence.facts : Evidence → List String
-  | .proved _ ids | .tested ids .. | .probed ids .. => ids
-  | .none => []
-
 def _root_.Substrait.Evidence.theorem? : Evidence → Option String
   | .proved thm _ => some thm
   | _ => none
@@ -150,7 +146,7 @@ def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("op
 (`ProfileTable.refuses`; `"to"` is then what `E` gives unasked), among `reads`: a proof under
 `P` carries over to `E` where there are none (`transferB`). -/
 def transferFailures (P E : EngineProfile) (reads : List Read) : List Json :=
-  reads.eraseDups.filter (fun p => E.table.refuses p || !E.table.leAtB P.table p) |>.map fun (g, o, ps) =>
+  reads.eraseDups.filter (fun p => !E.table.withinB P.table p) |>.map fun (g, o, ps) =>
     Json.mkObj [("group", toJson g), ("option", toJson o), ("preferences", toJson ps),
       ("from", toJson (P.table.allows g o ps)), ("to", toJson (E.table.allows g o (if E.table.refuses (g, o, ps) then [] else ps))),
       ("facts", toJson (E.obs.factsAt (some g) o))]

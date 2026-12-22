@@ -42,7 +42,7 @@ def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
 the behaviours `ps` (`Ctor.asks`)? An engine's other behaviour there fills only where the
 reference raises, which its profile may keep (ruling 255). -/
 def refRaisesAt (group o : String) (ps : List Behaviour := []) : Bool :=
-  (Profile.reference.table.allows group o ps).all (["ERROR", "THROW_EXCEPTION"].contains ·)
+  (Profile.reference.table.allows group o ps).all behaviourRaises
 
 /-- Does the reference allow any behaviour at option `o` of `group` (`ANY`, the
 zero sign of a rounding)? Then no engine's behaviour there is another. -/
