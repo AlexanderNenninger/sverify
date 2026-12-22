@@ -348,7 +348,7 @@ def test_the_native_types_are_the_ones_the_sql_lift_reads() -> None:
 def test_the_report_json_keeps_the_context() -> None:
     """The report writes the context it reads as the schema describes it, and
     reads it back."""
-    import jsonschema
+    jsonschema = pytest.importorskip("jsonschema")
 
     report = _verify("select id, now() as loaded_at from orders", [])
     written = report_json.to_json(report)
