@@ -97,7 +97,7 @@
           "observed": "2020-01-02 12:00:00, TIMESTAMP"
         },
         {
-          "test": "python/tests/test_aggregate.py::test_quantile_cont_between_infinities_stays_between_them"
+          "test": "python/tests/test_aggregate.py::test_quantile_cont_between_infinities_raises"
         }
       ]
     },

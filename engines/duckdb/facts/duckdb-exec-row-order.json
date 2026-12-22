@@ -151,6 +151,18 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 3 recorded queries (a multi-statement entry checked statement by statement). At 4 threads `ORDER BY k` over ties varied in 2 of 5 runs of the first 2,000 rows (5 of 5 recorded): the order still varies, as stated."
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4359 U64 (duckdb 2.0.1, Python 3.12, macOS arm64, 10 cores)",
+      "evidence": [
+        {
+          "file": "engines/duckdb/src/sverify_duckdb/engine.py",
+          "note": "the ordered run's copy into a temp table, whose rowid numbers the rows (#4359, U64)"
+        }
+      ],
+      "notes": "`CREATE TEMP TABLE x AS SELECT * FROM` a registered Arrow table of 4,000,000 rows `i = 0..n-1`, at threads 8: with `preserve_insertion_order` true, `rowid <> i` on 0 rows; with it false, on 3,686,400. The setting off reorders the rows a parallel insert numbers, as the description states for queries without ORDER BY."
     }
   ]
 }
