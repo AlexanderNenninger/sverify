@@ -44,6 +44,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import keyword
 import subprocess
 import warnings
 from collections.abc import Mapping, Sequence
@@ -174,7 +175,7 @@ def _year_of(code: int, per_year_unit: timedelta) -> int:
 def _names(col: str) -> tuple[str, str]:
     """How a condition names `col`: as an Ibis deferred (`_.col`, or
     `_["col"]` where it is no identifier) and as a quoted SQL identifier."""
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
+    ref = f"_.{col}" if col.isidentifier() and not keyword.iskeyword(col) else f"_[{col!r}]"
     return ref, '"' + col.replace('"', '""') + '"'
 
 

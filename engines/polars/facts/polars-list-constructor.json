@@ -2,7 +2,7 @@
   "id": "polars-list-constructor",
   "engine": "polars",
   "engine_version": "2.2.0",
-  "title": "`pl.concat_list` of scalar elements keeps NULL elements in place, and the order and type of its elements",
+  "title": "`pl.list` keeps NULL elements in place, the order and type of its elements, and nests elements that are lists; `pl.concat_list` flattens those",
   "verdict": "native",
   "area": "nested",
   "constructs": [
@@ -14,7 +14,7 @@
       "streaming"
     ]
   },
-  "description": "`pl.concat_list([a, b, …])` of scalar columns or literals is the list of its elements in argument order, typed as the elements' common type. A NULL element stays in the list wherever it stands (first, middle, last, all of them, a single one); NaN, -0.0, 0.0 and inf are kept as they are. Probed over literals in a `select` and over `first()` aggregates in a `group_by().agg()`, in memory and streaming, at Polars 2.1.0 and 2.2.0.",
+  "description": "`pl.list([a, b, …])` of columns or literals is the list of its elements in argument order, typed as the elements' common type. A NULL element stays in the list wherever it stands (first, middle, last, all of them, a single one); NaN, -0.0, 0.0 and inf are kept as they are. An element that is a list, NULL, empty or `[NULL]` included, is one element. `pl.concat_list` gives the same list for scalar elements, but appends the items of an element that is a list, and is NULL where one is NULL. Probed over literals in a `select` and over `first()` aggregates in a `group_by().agg()`, in memory and streaming: `pl.concat_list` of scalars at Polars 2.1.0 and 2.2.0, `pl.list` and lists as elements at 2.2.0.",
   "reference": "`list_prepend(a, list_prepend(b, []))`, the producer's `[a, b]` (#1955): the list `[a, b]`, a NULL element kept in its place. The chain's tail is the empty list literal, so a NULL list is never prepended to.",
   "status": "no-finding",
   "evidence": "probe",
@@ -29,6 +29,17 @@
         }
       ],
       "notes": "The probe (`engines/polars/probes/list_constructor.py`) gives the same lists at 2.1.0 and 2.2.0, in memory and streaming, for a `select` and an aggregation: NULL first, middle, last, all and alone, one element, and doubles with NaN, -0.0 and inf. The writer (`Translator.list_constructor`) reads a `list_prepend` chain ending in `[]` and writes `concat_list`; any other `list_prepend` stays refused."
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4492 Y25 (polars 2.2.0, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/list_constructor.py"
+        }
+      ],
+      "notes": "The probe now runs `pl.list` beside `pl.concat_list`. On its 18 scalar runs (9 cases, in memory and streaming) the two give the same lists. With lists as elements, `pl.list` gives `[[1, 2], [3]]` and `[NULL, [], [NULL]]`, where `concat_list` gives `[1, 2, 3]` and NULL. The writer (`Translator.list_constructor`) wrote `concat_list`, so `[a, b].length()` of two lists counted their items; it writes `pl.list` now."
     }
   ]
 }

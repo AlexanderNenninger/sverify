@@ -36,7 +36,7 @@ def test_each_extra_is_one_an_engine_lists() -> None:
     """The extras are standard functions, and each is listed by an engine in the
     tree (ruling 409 R1), so none is refused everywhere."""
     plugins = _in_tree().values()
-    assert _support.standard_names() >= _support.EXTRAS
+    assert black_box.standard_names() >= _support.EXTRAS
     assert all(any(n in p.functions for p in plugins) for n in _support.EXTRAS)
     assert all(any(n in p.window_functions for p in plugins) for n in _support.WINDOW_EXTRAS)
 
@@ -52,7 +52,7 @@ def test_the_extras_give_the_lists_verdicts() -> None:
         restricted = frozenset().union(*(getattr(q, field) for q in plugins.values()))
         return name not in p.refuses and (name not in restricted or name in getattr(p, field))
 
-    names = _support.standard_names() | black_box.NAMES
+    names = black_box.standard_names() | black_box.NAMES
     names |= {n for p in plugins.values() for n in (*p.functions, *p.window_functions)}
     for engine in plugins:
         for name in names:
@@ -73,7 +73,7 @@ def test_a_plugins_list_changes_no_other_engine(
     from sverify import profiles
 
     found = profiles.plugins()
-    names = _support.standard_names() | black_box.NAMES
+    names = black_box.standard_names() | black_box.NAMES
     before = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
               for e in found for n in names}  # fmt: skip
     fake = dataclasses.replace(
@@ -263,6 +263,6 @@ def test_every_name_the_model_writes_is_standard() -> None:
         cwd=root, capture_output=True, text=True, check=True,
     )  # fmt: skip
     names = {n.strip('"') for n in out.stdout.split()}
-    known = _support.standard_names() | black_box.NAMES
+    known = black_box.standard_names() | black_box.NAMES
     assert names, "the Lean sources name no sverify_ function"
     assert names <= known, names - known

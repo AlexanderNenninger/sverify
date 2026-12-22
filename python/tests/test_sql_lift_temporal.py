@@ -449,3 +449,16 @@ def test_the_time_guards_overflow_only_where_the_reference_does(engine, request)
     assert rows(bucket) == [(0, dt.datetime(1970, 1, 1)), (1, None)]
     least = "SELECT i, ts - INTERVAL '-9223372036854775808' MICROSECOND AS m FROM u WHERE i = 1"
     assert rows(least) == [(1, None)]
+
+
+@pytest.mark.parametrize("test", ["d = {}", "d < {}", "d IN ({})", "d BETWEEN {} AND {}"])
+def test_a_date_against_a_zoned_constant_is_refused(test):
+    """#4351: DuckDB takes the DATE's midnight in the session's time zone, so
+    a constant at midnight UTC is no date. Without a zone it is one."""
+    schemas = {"t": ibis.schema({"d": "date"})}
+    query = "SELECT " + test + " AS v FROM t"
+    zoned = "TIMESTAMPTZ '2024-01-01 00:00:00+00'"
+    with pytest.raises(Refused, match="session time zone"):
+        lift(query.format(zoned, zoned), schemas)
+    plain = "TIMESTAMP '2024-01-01 00:00:00'"
+    lift(query.format(plain, plain), schemas)

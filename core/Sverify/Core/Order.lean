@@ -447,12 +447,29 @@ theorem sortLeWith_unclustered (cmp : Value → Value → Bool) : ∀ {ks : List
     simp only [List.map_cons, sortLeWith, sortLe, sortLeWith_unclustered cmp h.2, SortKey.leWith,
       SortKey.le, nullRankOf_firstNulls, hv]
 
-/-- An order a clustered key's groups may take: total, and telling every
-two values apart up to `canonV` (D31). -/
+/-- An order a clustered key's groups may take: total, and tying two values
+exactly where they are one value (`canonV`, D31). So equal keys are adjacent
+(`ValidCmp.adjacent`, #4441 W21). -/
 def ValidCmp (cmp : Value → Value → Bool) : Prop :=
-  TotalPre cmp ∧ ∀ a b, cmp a b = true → cmp b a = true → a.canonV = b.canonV
+  TotalPre cmp ∧ ∀ a b, (cmp a b = true ∧ cmp b a = true) ↔ a.canonV = b.canonV
 
-theorem Value.le_validCmp : ValidCmp Value.le := ⟨Value.le_totalPre, fun _ _ => Value.le_antisymm⟩
+theorem Value.le_validCmp : ValidCmp Value.le :=
+  ⟨Value.le_totalPre, fun a b => ⟨fun h => Value.le_antisymm h.1 h.2, fun h =>
+    ⟨(Value.le_canon_right h).symm.trans (Value.le_totalPre.refl a),
+      (Value.le_canon_right h).trans (Value.le_totalPre.refl b)⟩⟩⟩
+
+/-- The groups in the opposite order. -/
+theorem ValidCmp.flip {cmp : Value → Value → Bool} (h : ValidCmp cmp) :
+    ValidCmp fun a b => cmp b a :=
+  ⟨h.1.flip, fun a b => ⟨fun hab => (h.2 a b).1 ⟨hab.2, hab.1⟩,
+    fun hc => ⟨((h.2 a b).2 hc).2, ((h.2 a b).2 hc).1⟩⟩⟩
+
+/-- **A clustered key keeps equal values together**: a value ordered between two
+that are one value, as `-0.0` and `0.0` are, is that value too. -/
+theorem ValidCmp.adjacent {cmp : Value → Value → Bool} (h : ValidCmp cmp) {x y z : Value}
+    (hxy : cmp x y = true) (hyz : cmp y z = true) (hxz : x.canonV = z.canonV) :
+    y.canonV = x.canonV :=
+  (h.2 y x).1 ⟨h.1.trans _ _ _ hyz ((h.2 x z).2 hxz).2, hxy⟩
 
 /-- The orders the reference allows for `keys`: each key's NULL placement as
 it states (last where open), each clustered key's groups in any order. -/

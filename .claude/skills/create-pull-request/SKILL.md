@@ -47,6 +47,7 @@ Never use a plain `uv run`: after a `pyproject.toml` or `uv.lock` change it rebu
 - **Improvement:** one line for performance and one for code quality, each with a number before and after (CLAUDE.md, "Every PR leaves its area faster and simpler"). A PR with nothing measurable says so.
 - **Not verified:** what you did not run, such as engines, homelab or the full suite.
 - **Changelog:** a change a user notices adds one file to `docs/changelog.d/` (its README). Never edit `docs/CHANGELOG.md`.
+- **Migration note:** a breaking change also adds its note as one file in `docs/upgrading.d/` (its README), never an edit of `docs/upgrading.md`.
 - **Generated files:** the generated tables are not committed on a feature branch; generated Lean modules are committed after `poe regen-*` ([development.md, Generated files](../../../docs/development.md#generated-files) lists both).
 - **Closing line:** end with the attribution line the session's instructions give.
 
