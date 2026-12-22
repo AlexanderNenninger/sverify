@@ -207,8 +207,8 @@ def batch(suite: str, seed: int, seconds: float, out: Path, timeout: float, rss_
         "elapsed": round(time.monotonic() - start),
         "peak_rss_mb": peak,
         "date": dt.date.today().isoformat(),
-        # The raises the fuzz's own rule excused (`fuzz.breaks_its_kind`).
-        "excused": json.loads(excused.read_text()) if excused.exists() else 0,
+        # The raises the fuzz's own rules excused (`fuzz.EXCUSED`).
+        "excused": json.loads(excused.read_text()) if excused.exists() else {},
     }
     (out / "batch.json").write_text(json.dumps(record, indent=1))
     return record
@@ -491,6 +491,13 @@ def report(
     lost = [b for b in batches if b["status"] != "ok"]
     new = [f for f in by_id.values() if f["new"]]
     unexplained = [f for f in by_id.values() if not f["explained"]]
+    excused = [b.get("excused") or {} for b in batches]
+    groups = ("tagged", "on the data", "guard")
+    tagged, on_data, guard = (sum(e.get(g, 0) for e in excused) for g in groups)
+    held = [r for e in excused for r in e.get("held", [])]
+    blind = [f"{r['engine']}: {r['sql']}" for r in held if r["blind"]]
+    overflow = [f"{r['engine']}: {r['sql']}" for r in held if r["rule"] == "overflow"]
+    report_only = sorted({q for e in excused for q in e.get("report only", [])})
     lines = [
         "# Nightly fuzz",
         "",
@@ -502,8 +509,24 @@ def report(
         f"closed-issue rules: {len(closed_refs)}"
         + (f" ({', '.join(sorted(closed_refs))})" if closed_refs else ""),
         f"incomplete: {len(caveats)}",
-        "raises excused where the data breaks an assumption of their kind "
-        f"(ruling 236, amendment B): {sum(b.get('excused', 0) for b in batches)}",
+        "",
+        "Excused by the fuzz's own rules (ruling 236). Raises:",
+        "",
+        f"- a written check's, of a kind the data breaks: {tagged}",
+        f"- an engine's own, predicted, and found on the data: {on_data}",
+        f"- an engine's own, which only the report predicts: {len(report_only)}",
+        *(f"  - `{q}`" for q in report_only),
+        f"- a guard's in Lean, which a precondition the data breaks rules out: {guard}",
+        "",
+        f"Comparisons with sums of doubles in an open order: "
+        f"{sum(e.get('added', 0) for e in excused)}. Those that held only by a rule (each batch's "
+        "`excused.json` has their data):",
+        "",
+        f"- up to the order of addition: {sum(r['rule'] == 'order' for r in held)}",
+        f"- of those blind, the bound being no smaller than the values: {len(blind)}",
+        *(f"  - `{q}`" for q in sorted(set(blind))),
+        f"- DuckDB's own SQL, overflowing part-way: {len(overflow)}",
+        *(f"  - `{q}`" for q in sorted(set(overflow))),
         "",
     ]
     if caveats:

@@ -254,7 +254,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 134 facts, 94 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 136 facts, 96 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -275,7 +275,9 @@ Of the 134 facts, 94 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [collect-empty](spark-collect-empty.json) | shimmed | probe | none | — |
 | [concat](spark-concat.json) | no-finding | probe | 3 cases | — |
 | [corr](spark-corr.json) | decided | fuzz | 5 cases | 204 of 204 |
+| [corr-underflow](spark-corr-underflow.json) | open | probe | none | — |
 | [covar](spark-covar.json) | decided | fuzz | 2 cases | 408 of 408 |
+| [covar-zero-sign](spark-covar-zero-sign.json) | decided | probe | none | — |
 | [current-timestamp-per-query](spark-current-timestamp-per-query.json) | no-finding | probe | none | — |
 | [date-range](spark-date-range.json) | decided | fuzz | 8 cases | 3360 of 3360 |
 | [decimal-arith](spark-decimal-arith.json) | no-finding | probe | 10 cases | — |
