@@ -67,6 +67,12 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   A delete before the watermark in a bucket that is still open rejects the
   batch. With no view that drops buckets of `ts`, every delete is applied as
   it is.
+- A node can stop dropping buckets, for example when you add a `max_rows` or
+  remove its `arrives_within`. Its sink may still have the only copy of the
+  final buckets from before. A change of the source that would delete or
+  replace one of their rows raises a `ValueError`, and nothing is written.
+  Go back to the node that drops buckets, or write the changed node to a new
+  sink and keep the old one as the record.
 - The buckets the sink keeps after an expiry were each final on a state of
   the source that met every precondition, but they need not meet a
   precondition about the whole table together. So a postcondition about each

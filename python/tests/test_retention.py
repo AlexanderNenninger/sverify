@@ -19,9 +19,11 @@ from _engines import PROFILED
 from _pipelines import recomputed
 from sverify import incremental
 from sverify._meta import WEIGHT
+from sverify._retention import held_final
 from sverify._state import arrow_of
 from sverify.errors import CompositionError, PostconditionError, PreconditionError
 from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
+from sverify.nodes import SinkKept
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
@@ -978,20 +980,8 @@ def test_a_view_that_keeps_every_bucket_records_what_was_dropped_before(tmp_path
     before = _sink_state(out)[1]
     assert before is not None and before.retention is not None
     assert before.retention["expired"] == 6
-    capped = change == "max_rows"
-    late = sv.arrives_within("ts", timedelta(hours=2))
-
-    @sv.transform(
-        requires={"samples": [late, sv.max_rows(1000), *BOUNDS] if capped else BOUNDS},
-        ensures=[sv.max_rows(1000)] if capped else [],
-    )
-    def hourly(samples):
-        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
-            n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
-        )
-
     src = StaticSource(rows, name="samples", version=version)
-    node = src.pipe(hourly).write(DeltaSink(out))
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
     entry = node.refresh()["rollup"]
     assert entry.started is not None and entry.started.startswith("resumed from"), entry.started
     assert view(node).retention is None
@@ -1007,6 +997,99 @@ def test_a_view_that_keeps_every_bucket_records_what_was_dropped_before(tmp_path
     with pytest.raises(ValueError, match="expired 6 of their rows"):
         _changed_job(left, out).refresh()
     assert _sink_state(out) == (held, now)
+
+
+def _stopped(change):
+    """`rollup`'s plan under a contract that keeps every bucket."""
+    capped = change == "max_rows"
+    late = sv.arrives_within("ts", timedelta(hours=2))
+
+    @sv.transform(
+        requires={"samples": [late, sv.max_rows(1000), *BOUNDS] if capped else BOUNDS},
+        ensures=[sv.max_rows(1000)] if capped else [],
+    )
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
+        )
+
+    return hourly
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+@pytest.mark.parametrize(("before", "after"), [(60, 120), (60, 90), (90, 120)])
+def test_an_expiry_after_a_view_stops_dropping_deletes_no_final_bucket(
+    tmp_path, engine, change, before, after
+):
+    """#5169: hours 0 and 1 are final, and the source expired the samples
+    before minute `before`: hour 0, or half of hour 1 too. The node stops
+    dropping buckets, then the source expires those before `after`. That
+    deleted hour 1 from the sink, or left it with the count of the rest."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    first = _hourly_job(src, out)
+    first.refresh(engine=engine)
+
+    def expire(minute):
+        nonlocal rows
+        src.apply(Changes(deletes=samples([r for r in rows if r[1] < minute])))
+        rows = [r for r in rows if r[1] >= minute]
+
+    expire(before)
+    first.refresh(engine=engine)
+    held = _sink_state(out)[0]
+    assert {r[1]: r[2] for r in held}[T0 + timedelta(hours=1)] == 6
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
+    node.refresh(engine=engine)
+    assert view(node).retention is None
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))  # a new bucket goes on
+    node.refresh(engine=engine)
+    kept = _sink_state(out)
+    assert len(kept[0]) == len(held) + 1
+    expire(after)
+    for job in (node, src.pipe(_stopped(change)).write(DeltaSink(out))):  # and a restart
+        with pytest.raises(SinkKept, match="of final buckets of bucket") as e:
+            job.refresh(engine=engine)
+        assert "new sink" in str(e.value) and e.value.rows is not None
+        assert e.value.rows["n"].to_pylist() == [6]
+        assert _sink_state(out) == kept
+    # The node as it was drops its final buckets, and goes on.
+    _hourly_job(src, out).refresh(engine=engine)
+    assert _sink_state(out)[0] == kept[0]
+
+
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_an_open_bucket_changes_after_a_view_stops_dropping(tmp_path, change):
+    """Buckets after `final_through` are whole in the source: a delete there
+    is applied, as in any node that keeps every bucket."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    src = StaticSource(rows, name="samples", version=version)
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
+    node.refresh()
+    src.apply(Changes(deletes=samples([("a", 290, 1)])))
+    node.refresh()
+    counts = {r[1]: r[2] for r in _sink_state(out)[0]}
+    assert counts[T0 + timedelta(hours=4)] == 5 and counts[T0] == 6
+
+
+@pytest.mark.parametrize(
+    ("type_", "naive"),
+    [(pa.timestamp("us"), True), (pa.timestamp("us", "UTC"), False), (pa.date32(), True)],
+)
+def test_the_final_buckets_of_a_record_by_the_columns_type(type_, naive):
+    from datetime import UTC, datetime
+
+    days = [datetime(2026, 11, d, tzinfo=None if naive else UTC) for d in (2, 3, 4)]
+    values = [d.date() for d in days] if pa.types.is_date(type_) else days
+    rows = pa.table({"b": pa.array([*values, None], type_)})
+    record = {"column": "b", "final_through": days[1].isoformat(), "expired": 0}
+    assert held_final(rows, record)["b"].to_pylist() == values[:2]
+    open_ = {"column": "b", "final_through": None}
+    assert held_final(rows, {**open_, "expired": 0}).num_rows == 0
+    assert held_final(rows, {**open_, "expired": None}).num_rows == 4
 
 
 def test_a_meaning_change_after_an_expiry_keeps_the_final_buckets(tmp_path, monkeypatch):

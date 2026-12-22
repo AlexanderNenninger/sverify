@@ -39,6 +39,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 from ibis.common.graph import Node
 
+from sverify._unsupported import SverifyError
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
     WEIGHT,
     _call,
@@ -310,6 +311,32 @@ def unchecked(since: str) -> str:
 #: The warning is repeated at every refresh, where Python shows one once per
 #: place; a filter of the user's own comes first.
 warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kept", append=True)
+
+
+class SinkKept(SverifyError, ValueError):
+    """A refresh would replace a sink that may hold the only copy of its rows,
+    and writes nothing (#5136, #5137). Its message holds no row of the data,
+    so that `sverify refresh` shows it; `rows` has some of them."""
+
+    def __init__(self, message: str, rows: pa.Table | None = None):
+        super().__init__(message)
+        self.rows = rows
+
+
+def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
+    """The rows of `rows` in a bucket that `record` (`Contract.retention`)
+    says the sink may hold the only copy of: one starting at `final_through`
+    or before. Every row where the record can't say which are final."""
+    if record["final_through"] is None:
+        return rows if record["expired"] != 0 else rows.slice(0, 0)
+    column = rows.column(record["column"])
+    at = datetime.fromisoformat(record["final_through"])
+    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    if pa.types.is_date(column.type):
+        last: Any = at.date()
+    else:
+        last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
+    return rows.filter(_call("less_equal", column, pa.scalar(last)))
 
 
 def declared(requires: Iterable[Condition]) -> str | None:
