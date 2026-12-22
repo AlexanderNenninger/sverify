@@ -314,9 +314,16 @@ a double `SUM` or `AVG` any sum `sum_order` allows, a `MIN` or `MAX` any
 member of its class (D45). Every other aggregate gives what the reference
 allows (`WinFn.Allowed`), or any value where `t` lets it keep the NULLs its
 measure skips (`MeasureExtra`, #4441 W20): `FIRST` over a frame that starts with
-one. Every other window function gives its value. The frame's rows come from the window's
-own columns, so the measure reads them with Lean's functions, as
-`WinFn.valueIn` does. -/
+one. Every other window function gives its value. The frame's rows come from the
+window's own columns, so the measure reads them with Lean's functions, as
+`WinFn.valueIn` does.
+
+Left out: the other options a grouped aggregate reads through `AggExtra`, such as
+`empty_group_aggregates` at `array_agg` over a frame of no values, which engines
+open. No plan reaches it: the parser refuses a window's `array_agg`. The
+change that lifts that refusal reads the frame's inputs through `AggExtra` with the
+reference's rows at `tie_pick` and `tie_order`: a frame's rows come in the window's
+order, so its aggregate breaks no tie of its own (ruling 513). -/
 def WinFn.AllowedP (t : ProfileTable) (pb : List Row) (x : Row) (pa : List Row) (f : WinFn)
     (v : Value) : Prop :=
   match f with
