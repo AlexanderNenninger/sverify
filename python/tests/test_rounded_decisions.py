@@ -81,14 +81,15 @@ FRACTIONS = [(1, 0.7), (1, 0.2), (1, 0.1), (2, 0.1), (2, 0.2), (2, 0.3), (3, 0.6
     [
         SUMS.aggregate(v=SUMS.s.mode()),
         SUMS.select("g", v=SUMS.s % 1.0),
-        SUMS.aggregate(v=(SUMS.s % 1.0).sum()),
+        SUMS.aggregate(v=(SUMS.s % 1.0).max()),
     ],
-    ids=["mode", "remainder", "sum of remainders"],
+    ids=["mode", "remainder", "largest remainder"],
 )
 def test_a_value_that_jumps_in_a_double_sum_is_refused(query):
     """`MODE` counts equal sums, and 0.1 + 0.2 + 0.3 is not 0.6 on DuckDB; a sum just below
     1.0 has the remainder 0.9999999999999999, where the exact one has 0.0."""
     report = sv.verify(query, requires={"t": [_.x.between(0, 1), sv.max_rows(1000)]})
+    assert report.verdict == sv.Verdict.PROVED
     route = routes.choose(report, "duckdb")
     assert route.refused and "rounds, casts or compares" in route.why
 
