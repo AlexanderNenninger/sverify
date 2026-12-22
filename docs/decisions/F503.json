@@ -1,0 +1,13 @@
+{
+  "id": "F503",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4950: a transform's last-call `report` and `to_substrait()` stay in 1.0, and no lookup of a report by result is added before 1.0; the shipped skill stops naming an internal function.",
+  "issues": [
+    4950
+  ],
+  "source": "fable-ruling-503-4950-last-call-report-stays.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. The lookup is deferred to after 1.0, with its name to be ruled then."
+}
