@@ -1,4 +1,4 @@
-<!-- Outside authors: small pull requests are closed. Open an issue instead; see [Pull requests](../CONTRIBUTING.md#pull-requests). -->
+<!-- Outside authors: small pull requests are closed. Open an issue instead; see https://github.com/AlexanderNenninger/sverify/blob/main/CONTRIBUTING.md#pull-requests. -->
 
 ## What
 

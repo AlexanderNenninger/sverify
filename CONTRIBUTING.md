@@ -191,23 +191,28 @@ version, a smaller reproduction or a real project it blocks.
 
 ## Pull requests
 
-Please send a small change as an issue, not a pull request. A small pull
-request is a bug fix, a docs fix, a single fact or a catalogue query.
-Claude Code sessions write the code and check it against the project's own
-proofs and tests, so a session writes the change from your issue. The same
-content is welcome as an issue. A well-researched one has:
+Please send a small change as an issue. A small pull request is a bug fix, a
+docs fix, a single fact or a catalogue query. Claude Code sessions write the
+code and check it against the project's own proofs and tests, so a session
+writes the change from your issue.
+
+For a bug, a well-researched issue has:
 
 - the smallest query that goes wrong, with its input rows;
 - the sverify and engine versions;
 - what you expected, and what a real run gave, pasted from the run.
 
+For a docs fix, name the page and what is wrong on it. For a catalogue query
+or a fact, give the query or the probe and its output.
+
 A substantial contribution with conceptual depth, such as a new engine
 profile, a proof approach or a change to the semantics, starts with an issue
 that discusses the idea, before any code, so the design is settled before
-anyone writes it. When the issue agrees on it, a maintainer's pull request carries your work over with your commits and your
-authorship. That pull request runs the full CI, which a pull request from a
-fork waits on approval for, and goes through the reviewer session and the
-merge queue. Your pull request is then closed with thanks and a link to it.
+anyone writes it. When the issue agrees on it, send your pull request. A
+maintainer's pull request then carries your work over with your commits and
+your authorship. It runs the full CI, which a pull request from a fork waits
+on approval for, and goes through the reviewer session and the merge queue.
+Yours is then closed with thanks and a link to it.
 [Taking SQL inputs through a tables mapping](https://github.com/AlexanderNenninger/sverify/pull/3186)
 went this way and landed as
 [its carried-over pull request](https://github.com/AlexanderNenninger/sverify/pull/3250).
@@ -217,5 +222,7 @@ Small pull requests are closed with a link to this section. The rules the
 agent sessions follow are in [CLAUDE.md](CLAUDE.md), and the tasks and checks
 in the [development guide](docs/development.md).
 
-To start, open an issue with one of the
-[issue forms](https://github.com/AlexanderNenninger/sverify/issues/new/choose).
+To start, open an
+[issue](https://github.com/AlexanderNenninger/sverify/issues/new/choose). A
+counterexample, a field report and an audit finding have forms. For an idea, a
+docs fix or a catalogue query, open a blank issue.
