@@ -644,6 +644,7 @@ class Measure:
             nan: x.is_nan().any() | y.is_nan().any(),
         }
         pairs, has_nan = pl.col(n), pl.col(nan)
+        spreads: tuple = ()
         if self.fn == "corr":
             aggs[name] = pl.corr(x, y)
             for side, z in (("x", x), ("y", y)):
@@ -661,6 +662,22 @@ class Measure:
                 for side in ("x", "y")
             ]
             result = shims.corr_degenerate_null(pl.col(name), pairs, flat[0], flat[1], has_nan)
+            # A spread or the product of the two outside the range where Polars's sums of
+            # squares stay normal doubles (ruling 520, #5191): its value is then not the
+            # correlation, and the reference's is a number.
+            sx, sy = (pl.col(f"{name}_max_{z}") - pl.col(f"{name}_min_{z}") for z in "xy")
+            lo, hi = _support.CORR_SPREAD_MIN, _support.CORR_SPREAD_MAX
+            inside = pl.all_horizontal((z >= lo) & (z <= hi) for z in (sx, sy, sx * sy))
+            outside = (pairs >= 2) & ~flat[0] & ~flat[1] & ~inside
+            spreads = (
+                (
+                    pl.col(fin) & outside,
+                    InfiniteAggregate,
+                    "corr of finite values whose spreads are outside the range "
+                    "sverify allows (about 3e-145 to 8e140 for a spread "
+                    "and for the product of both)",
+                ),
+            )
         else:
             aggs[name] = pl.cov(x, y, ddof=1 if self.fn == "cov_samp" else 0)
             result = shims.cov_guard(pl.col(name), pairs, self.fn == "cov_samp", has_nan)
@@ -668,6 +685,7 @@ class Measure:
             aggs,
             result,
             (
+                *spreads,
                 (pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                 (
                     pl.col(fin) & result.is_infinite(),
