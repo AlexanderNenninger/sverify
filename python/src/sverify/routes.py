@@ -593,9 +593,10 @@ def profiles() -> dict[str, EngineProfile]:
         if p.profile is not None and p.profile.versions:
             # A profile from outside; sverify's own are the checker's.
             out[e] = EngineProfile(e, p.profile.versions)
+    # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
-        if isinstance(p, dict) and p.get("engine"):
-            out[name] = EngineProfile(p["engine"], tuple(p.get("versions") or ()))
+        if p.get("engine"):
+            out[name] = EngineProfile(p["engine"], tuple(p["versions"]))
     return out
 
 
