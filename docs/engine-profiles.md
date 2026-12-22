@@ -777,10 +777,11 @@ the engine and the side condition off its type. It refuses a theorem that
 does not state `Engine.Sound`, and a side condition that is no named
 predicate. Every engine is sound under the side condition `False`, so the
 checker prints the side an entry states. `#check_engine_profiles` also
-fails on an entry whose theorem rests on a `sorry` outside substrait-lean's
-generated modules, or on an axiom outside sverify's
+fails on an entry whose theorem rests on a `sorry` other than a generated
+proof the build left unchecked, or on an axiom outside sverify's
 [trusted base](trusted-base.md): Lean's three standard axioms and
-`FloatCode.exp_fin`.
+`FloatCode.exp_fin`. Where it lets a generated `sorry` through, `--build`
+reports the build unchecked.
 
 `builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker
 computes every engine-wide fact over its own entries' tables (each entry's

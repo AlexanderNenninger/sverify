@@ -326,8 +326,9 @@ opaque evalEngines (e : Lean.Expr) : TermElabM (List EngineEntry)
 
 /-- The axioms an entry's soundness theorem may rest on: Lean's three
 standard ones and sverify's one trusted axiom, `FloatCode.exp_fin`
-(`docs/trusted-base.md`). `sorryAx` is let through only from substrait-lean's
-generated modules (`untrustedSound`). -/
+(`docs/trusted-base.md`, whose list `test_trusted_base.py` holds this to).
+`sorryAx` is let through only from the generated proofs a plain build leaves
+unchecked (`untrustedSound`). -/
 def trustedAxioms : List Lean.Name :=
   [``propext, ``Classical.choice, ``Quot.sound, `Substrait.FloatCode.exp_fin]
 
@@ -349,32 +350,37 @@ partial def axiomsAndSorries (env : Environment) :
     | none => axiomsAndSorries env todo seen axs sorries
 
 open Lean in
-/-- The modules whose proofs `check_generated` may leave to `sorry`: those
-that record `Substrait.Generated.checkedIn` (`generated_entries`). -/
-def generatedModules (env : Environment) : NameSet :=
-  env.constants.fold (init := {}) fun ms n _ =>
-    if (`Substrait.Generated.checkedIn).isPrefixOf n then
+/-- The generated modules this build left unchecked: those whose
+`Substrait.Generated.checkedIn` record (`generated_entries`) is `false`. A
+module recorded `true` ran every proof (`proveOrAdmit`), so a `sorry` there
+is written by hand (ruling 494, Amendment C2). -/
+def uncheckedModules (env : Environment) : NameSet :=
+  env.constants.fold (init := {}) fun ms n info =>
+    if (`Substrait.Generated.checkedIn).isPrefixOf n &&
+        info.value?.any (·.isConstOf ``Bool.false) then
       ms.insert (n.replacePrefix `Substrait.Generated.checkedIn .anonymous)
     else ms
 
 open Lean in
 /-- Why the soundness theorem `thm` of `engine` is not one the checker may
-trust (ruling 494, R5), or none: it rests on a `sorry` outside
-substrait-lean's generated modules, or on an axiom outside `trustedAxioms`. A
-plain build leaves the generated entries to `sorry`, which `--build` reports;
-a plugin's released checker is built with `check_generated`. -/
+trust (ruling 494, R5 and Amendment C), or none: it rests on a `sorry`
+outside the generated modules this build left unchecked, or on an axiom
+outside `trustedAxioms`. Whenever a `sorry` is let through, some module's
+`checkedIn` is `false`, so `generated_checked%` is `false`: `--build` reports
+the build unchecked. A plugin's released checker is built with
+`check_generated`. -/
 def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option String :=
   let (axs, sorries) := axiomsAndSorries env [thm] {} {} {}
-  -- Read the generated modules only where a `sorry` is found: a checked build has none.
+  -- Read the records only where a `sorry` is found: a checked build has none.
   let outside := if sorries.isEmpty then [] else
-    let generated := generatedModules env
+    let generated := uncheckedModules env
     sorries.toList.filter fun c =>
       match env.getModuleIdxFor? c with
       | some i => !generated.contains env.allImportedModuleNames[i]!
       | none => true
   match outside, axs.toList.filter (fun a => a != ``sorryAx && !trustedAxioms.contains a) with
   | c :: _, _ =>
-    some s!"{engine}: {thm} rests on `sorry` in {c}, outside substrait-lean's generated modules"
+    some s!"{engine}: {thm} rests on `sorry` in {c}, outside the generated proofs this build left unchecked"
   | [], a :: _ =>
     some s!"{engine}: {thm} rests on the axiom {a}, outside sverify's trusted base"
   | [], [] => none

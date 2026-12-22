@@ -66,7 +66,18 @@ def dummy : EngineEntry :=
 -- build (ruling 494, R5). A plain build leaves substrait-lean's generated
 -- entries to `sorry`, which passes: a released checker builds with
 -- `check_generated`.
-/-- error: dummy: Substrait.DummyEngine.Engine.dummy_sorry rests on `sorry` in Substrait.DummyEngine.Engine.dummy_sorry, outside substrait-lean's generated modules -/
+/-- error: dummy: Substrait.DummyEngine.Engine.dummy_sorry rests on `sorry` in Substrait.DummyEngine.Engine.dummy_sorry, outside the generated proofs this build left unchecked -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with soundName := ``Engine.dummy_sorry }]
+
+-- So does one in a module that records its generated proofs as checked: there
+-- every proof ran, and a `sorry` is written by hand (Amendment C2).
+open Lean Elab Command in
+run_cmd do
+  let name := mkIdent (`_root_ ++ `Substrait.Generated.checkedIn ++ (← getMainModule))
+  elabCommand (← `(command| def $name : Bool := true))
+
+/-- error: dummy: Substrait.DummyEngine.Engine.dummy_sorry rests on `sorry` in Substrait.DummyEngine.Engine.dummy_sorry, outside the generated proofs this build left unchecked -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with soundName := ``Engine.dummy_sorry }]
 
