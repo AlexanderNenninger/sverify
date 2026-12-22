@@ -343,8 +343,15 @@ def _deleted(dt: DeltaTable, paths: dict[str, str]) -> pa.Table | None:
     by_path = {whole(p): local for p, local in paths.items()}
     files, positions = [], []
     for uri, sel in zip(dvs.column("filepath"), dvs.column("selection_vector"), strict=True):
-        local = by_path.get(unquote(urlparse(uri.as_py()).path))
+        path = unquote(urlparse(uri.as_py()).path)
+        local = by_path.get(path)
         if local is None:
+            if not path.startswith(root + "/"):
+                # Skipping it would bring its deleted rows back.
+                raise ValueError(
+                    f"the deletion vector of {uri.as_py()!r} names a file outside the "
+                    f"table's root {dt.table_uri!r}: its rows can't be matched to a file"
+                )
             continue  # a file the scan does not read
         # A row beyond the selection vector's end is kept.
         gone = pc.call_function("indices_nonzero", [pc.call_function("invert", [sel.values])])

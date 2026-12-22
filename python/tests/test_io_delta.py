@@ -971,6 +971,11 @@ def test_a_deletion_vector_goes_to_its_own_file_only():
     )
     got = _deleted(dt, {"x.parquet": "/l/x.parquet", "a/x.parquet": "/l/a/x.parquet"})
     assert got is not None and got.to_pylist() == [{"file": "/l/a/x.parquet", "pos": 1}]
+    # A vector whose path spells the root another way is refused, not skipped:
+    # its deleted rows would come back.
+    dvs["filepath"] = ["file:///private/data/t/a/x.parquet"]
+    with pytest.raises(ValueError, match="outside the table's root"):
+        _deleted(dt, {"a/x.parquet": "/l/a/x.parquet"})
 
 
 # -- Pruning files with a proved criterion -------------------------------------
