@@ -44,6 +44,7 @@ def test_distinct_stays_on_branch_ii() -> None:
     branch = branches(T.select("k").distinct())["duckdb"]
     assert branch["branch"] == "ii"
     assert "DISTINCT or UNNEST" in branch["reasons"]
+    assert not branch["exact_route"]
 
 
 def test_the_census_counts_the_plans_the_table_free_check_keeps_out() -> None:
@@ -146,6 +147,8 @@ def test_the_census_counts_each_moved_option_and_what_it_alone_keeps_off() -> No
 
 
 def test_a_plain_projection_takes_the_exact_route() -> None:
-    """Ruling 478 amendment A, R2: a plain projection transfers exactly on every engine."""
+    """Ruling 478 amendment A, R2: a plain projection transfers exactly on every engine,
+    by the checker's own decision, and its verdict on each engine is class exact with no
+    problem (amendment G)."""
     got = branches(T.select("k", "x"))
-    assert all(b["exact_route"] and not b["double_agg"] for b in got.values())
+    assert all(b["exact_route"] and b["exact_class"] and not b["double_agg"] for b in got.values())

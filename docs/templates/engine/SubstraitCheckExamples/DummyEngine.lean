@@ -41,6 +41,10 @@ def Engine.dummy : Engine :=
 /-- Its run is sound under Spark's side condition, as Spark's is. -/
 theorem Engine.dummy_sound : Engine.dummy.Sound Engine.SparkSide := Engine.spark_sound
 
+set_option warn.sorry false in
+/-- The same claim left to `sorry`, which `#check_engine_profiles` refuses below. -/
+theorem Engine.dummy_sorry : Engine.dummy.Sound Engine.SparkSide := sorry
+
 end
 
 def dummy : EngineEntry :=
@@ -48,7 +52,7 @@ def dummy : EngineEntry :=
     executes := "batch",
     shims := Profile.spark.shimCosts,
     -- Spark's doubles: Java's functions, not the reference's `libm` (`sparkRows`).
-    sameLibm := false, recheckRoute := false, elemUlps := sparkRows.elemUlps }
+    sameLibm := false, exactRuns := false, elemUlps := sparkRows.elemUlps }
 
 #check_engine_profiles [dummy]
 
@@ -57,6 +61,22 @@ def dummy : EngineEntry :=
 -- condition is no named predicate.
 #guard_msgs (drop info) in
 #check_failure (engine_entry% Profile.spark_le_core)
+
+-- A soundness theorem that rests on a `sorry` of the package's own fails the
+-- build (ruling 494, R5). A plain build leaves substrait-lean's generated
+-- entries to `sorry`, which passes: a released checker builds with
+-- `check_generated`.
+/-- error: dummy: Substrait.DummyEngine.Engine.dummy_sorry rests on `sorry` in Substrait.DummyEngine.Engine.dummy_sorry, outside the generated proofs this build left unchecked -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with soundName := ``Engine.dummy_sorry }]
+
+-- A `sorry` is let through only from a generated module recorded unchecked, so
+-- such a module exists exactly when the build reports itself unchecked
+-- (ruling 494, Amendment C2): in a plain build and with `check_generated`.
+#guard_msgs in
+run_cmd do
+  unless (uncheckedModules (← Lean.getEnv)).isEmpty == generated_checked% do
+    throwError "a generated module's record disagrees with generated_checked%"
 
 -- A shim without a cost fails the build.
 /-- error: dummy: a shim or row without evidence or cost -/

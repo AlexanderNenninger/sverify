@@ -98,7 +98,7 @@ on 2026-11-07.
 | `UnverifiedRunError`, "refused on E: not verified" | Unproved plans | `unverified=True`; for refresh, `on_unproved="warn"` |
 | `RouteError`, "verify with semantics='portable' to run on E" | Routes | `semantics="portable"` |
 | `RouteError` for an explicit `route=` that does not apply | Routes | `semantics="portable"`, or `route="auto"` |
-| "a contract checked under semantics=E carries the reference's verdict" | Routes | `semantics="portable"`; lifted by [#3811] |
+| "a contract checked under semantics=E carries the reference's verdict" | Routes | `semantics="portable"`; a `semantics="polars"` request runs through the portable route, with Polars's verdict beside it as `meaning` ([#3811]) |
 | An option of class `refused` in an engine's table | Routes | The facts; some rows are `refused` (Spark's `atan2` and `power`, and Polars's list null order, among others) |
 | "E agrees with the reference only up to q" | Lenses | State it in `sv.equivalent(...)` |
 | "the postcondition X reads c, which is within ..." | Tolerance | `sv.approx(X)` or `sv.equivalent(floats=...)` |

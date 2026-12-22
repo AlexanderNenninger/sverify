@@ -766,21 +766,31 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `recheckRoute` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a run under its
-  profile takes the re-check route, and its elementary functions' bounds in
-  ulps) have no default on purpose: `engine_entry%` writes `false` and
+  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
+  the engine's doubles call the reference's `libm`, whether a theorem covers
+  its run of a plan on its exact route end to end, and its elementary
+  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
 does not state `Engine.Sound`, and a side condition that is no named
 predicate. Every engine is sound under the side condition `False`, so the
-checker prints the side an entry states. `builtinEntries` holds DuckDB's, Polars's and Spark's entries.
-Every engine-wide fact is computed over their tables (`builtinEngines`, each
-entry's `EngineEntry.rows`). These facts include `Epsilon.statsProvedOn`,
-`EngineRobust.signKeptOn`, and the `--options` and `--realizability`
-tables.
+checker prints the side an entry states. `#check_engine_profiles` also
+fails on an entry whose theorem rests on a `sorry` other than a generated
+proof the build left unchecked, or on an axiom outside sverify's
+[trusted base](trusted-base.md): Lean's three standard axioms and
+`FloatCode.exp_fin`. Where it lets a generated `sorry` through, `--build`
+reports the build unchecked.
+
+`builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker
+computes every engine-wide fact over its own entries' tables (each entry's
+`EngineEntry.rows`): `substrait-check` over the built-in engines, a plugin's
+checker over those and its own engine. These facts include
+`Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and
+`--realizability` tables. The one exception is the `near` gate of the plan to
+run, which reads the built-in engines' tables
+([#5007](https://github.com/AlexanderNenninger/sverify/issues/5007)).
 
 Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), shows the whole Lean side of a dialect over an engine that already has a profile, in [`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean):
 
@@ -849,7 +859,8 @@ substrait-lean's plain `lake build` does
 (`engines/Sverify/Engines/Generated.lean`). Adding
 ``with NameMap.empty.insert `check_generated "true"`` checks their proofs
 too, as substrait-lean's CI does, and makes a cold build several times as
-long. Inside the root package every module is in scope, so only a build
+long. Build a checker you release that way, so that no verdict rests on an
+unchecked entry. Inside the root package every module is in scope, so only a build
 outside it shows that an engine from outside resolves.
 
 The [Outside engine workflow](../.github/workflows/outside-engine.yml)

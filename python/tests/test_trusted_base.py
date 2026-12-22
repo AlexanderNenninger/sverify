@@ -189,6 +189,17 @@ def test_the_trusted_axioms_are_leans_and_the_pages() -> None:
     }
 
 
+def test_the_build_trusts_the_axioms_the_page_trusts() -> None:
+    """`#check_engine_profiles` fails an engine whose soundness theorem rests on
+    an axiom outside `trustedAxioms` (ruling 494, R5 and Amendment C3): the
+    list is the page's."""
+    lean = (ROOT / "SubstraitLean/Obligations.lean").read_text()
+    listed = re.search(r"def trustedAxioms : List Lean.Name :=\n\s*\[([^\]]*)\]", lean)
+    assert listed is not None
+    names = {n.strip().lstrip("`") for n in listed[1].split(",")}
+    assert names == trusted_base.trusted_axioms()
+
+
 def test_check_names_each_theorem_on_an_untrusted_axiom() -> None:
     """`--check` fails on a `sorryAx` (or any axiom the page doesn't trust)
     under any theorem Lean prints, not only the tables' (#3551), and on a

@@ -81,7 +81,8 @@ expr = doubled(paid(orders))
 print(doubled.report)  # requires paid: ... (what `paid` guarantees)
 ```
 
-`sv.contracts.provenance(expr)` shows what a contracted result assumed and
-guarantees.
+`doubled.report` is the report of the transform's last call: what that
+result assumed and guarantees. Read it right after the call. A pipeline
+node's `report` is its own result's.
 
 ASOF joins (`sv.asof_join`) are in the `sverify-engines` skill.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sverify.errors import UnsupportedError
 
@@ -116,6 +118,15 @@ def test_the_json_of_a_result_has_the_exit_the_cli_gives(monkeypatch, capsys):
     assert (doc["exit"], doc["status"]) == (cli.NOT_PROVED, "not_proved")
     assert doc["exit"] == _run(monkeypatch, result, "--format", "json")
     assert result.to_dict(0)["status"] == "proved"  # an explicit exit stays
+
+
+def test_the_json_is_one_compact_line(monkeypatch, capsys):
+    """One document on one line, as `sverify check` prints it, so a reader of the
+    last line finds it whether the project is the only target or one of several
+    (#4944, ruling 504)."""
+    _run(monkeypatch, _project(), "--format", "json")
+    out = capsys.readouterr().out
+    assert len(out.splitlines()) == 1 and json.loads(out)["command"] == "check"
 
 
 def test_the_scratch_database_runs_under_the_memory_budget(monkeypatch):

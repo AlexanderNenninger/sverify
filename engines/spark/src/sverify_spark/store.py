@@ -31,6 +31,21 @@ from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
 
+
+def col(name: str) -> Any:
+    """`sverify_spark.dialect.col`, imported where used: the dialect imports the
+    SQL writers, which cannot load while sverify is loading this plugin."""
+    from sverify_spark.dialect import col as whole
+
+    return whole(name)
+
+
+def _quote(name: str) -> str:
+    from sverify_spark.dialect import SPARK
+
+    return SPARK.quote(name)
+
+
 #: The bytes of state one shuffle partition of a consolidation holds.
 PARTITION_BYTES = 128 * 2**20
 
@@ -108,7 +123,6 @@ class SparkBackend(Backend):
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
         from pyspark.sql import DataFrame
-        from pyspark.sql import functions as F
         from pyspark.sql.pandas.types import from_arrow_type
 
         from sverify_spark.scan import shares_filesystem
@@ -122,7 +136,7 @@ class SparkBackend(Backend):
         cols = []
         for n, f in zip(frame.columns, schema, strict=True):
             # The sink's own types: Spark's columns are 64-bit (`spark_type`).
-            c = F.col(f"`{n}`").cast(from_arrow_type(f.type))
+            c = col(n).cast(from_arrow_type(f.type))
             fid = (f.metadata or {}).get(b"PARQUET:field_id")
             meta = {} if fid is None else {"parquet.field.id": int(fid)}
             cols.append(c.alias(f.name, metadata=meta))
@@ -148,7 +162,9 @@ class SparkBackend(Backend):
         return _files(directory)
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
-        return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(*schema.names)
+        return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(
+            *map(col, schema.names)
+        )
 
     def run(self, plan: str, schema: pa.Schema, a: Any, b: Any) -> Any:
         from sverify.engines.plan import engine_plan
@@ -205,7 +221,7 @@ class SparkBackend(Backend):
         # `sequence(1, w)` has w copies for w >= 1.
         tag = fresh("__copy", [*names, WEIGHT])
         copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias(tag)
-        return frame.select(*names, copies).drop(tag)
+        return frame.select(*map(col, names), copies).drop(tag)
 
     def filtered(
         self, left: Any, schema: pa.Schema, columns: Sequence[str], keys: Any, *, anti: bool
@@ -215,15 +231,15 @@ class SparkBackend(Backend):
         right = keys.toDF(*[f"__k{i}" for i in range(len(columns))])
         on = None
         for i, c in enumerate(columns):
-            cond = left[c].eqNullSafe(right[f"__k{i}"])
+            cond = left[_quote(c)].eqNullSafe(right[f"__k{i}"])
             on = cond if on is None else on & cond
         return left.join(right.dropDuplicates(), on, "left_anti" if anti else "left_semi")
 
     def split(self, frame: Any, column: str, cutoff: Any) -> tuple[int, Any]:
-        from pyspark.sql import functions as F
 
-        gone = frame.filter(F.col(column) <= cutoff).select(column).distinct().count()
-        return int(gone), frame.filter(F.col(column) > cutoff)
+        key = col(column)
+        gone = frame.filter(key <= cutoff).select(key).distinct().count()
+        return int(gone), frame.filter(key > cutoff)
 
     def duplicates(
         self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
@@ -233,12 +249,12 @@ class SparkBackend(Backend):
         # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
         # equal to `0.0` (`NormalizeFloatingNumbers`).
         count = fresh("__n", cols)
-        repeated = frame.groupBy(*cols).agg(F.count(F.lit(1)).alias(count))
+        repeated = frame.groupBy(*map(col, cols)).agg(F.count(F.lit(1)).alias(count))
         repeated = repeated.filter(F.col(count) > 1)
         n = repeated.agg(F.sum(F.col(count) - 1)).first()[0]
         rows = schema.empty_table()
         if n and limit:
-            dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)
+            dup = self.filtered(frame, schema, cols, repeated.select(*map(col, cols)), anti=False)
             rows = self.arrow(dup.limit(limit), schema)
         return int(n or 0), rows
 
