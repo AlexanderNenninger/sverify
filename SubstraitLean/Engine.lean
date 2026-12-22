@@ -78,6 +78,9 @@ theorem builtinEntries_honoursNulls :
   builtinEntries.map (fun e => (e.engine.name,
       (r.ieeeReads.filter (!(Profile.duckdb.table {}).carriesB e.engine.table ·)).map (·.2.1))) ==
     [("duckdb", []), ("polars", ["rounding"]), ("spark", ["on_division_by_zero"])]
+#guard letI := Boxes.Ambient.none
+  builtinEntries.map (fun e => (e.engine.name, e.engine.table.dividesIeeeB)) ==
+    [("duckdb", true), ("polars", false), ("spark", false)]
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs

@@ -93,10 +93,30 @@ def test_an_option_duckdb_pins_otherwise_reads_as_not_covered_yet():
                 f"SELECT x / y AS q, {other} AS h FROM d",
                 ["x between -100 and 100", "y between -100 and 100", "y <> 0"],
             )
-            for other in ("x * y", "k / 2", "x % 3.0::DOUBLE", "x % y")
+            for other in (
+                "x * y",
+                "x + y",
+                "k / 2",
+                "x % 3.0::DOUBLE",
+                "x % y",
+                "x < y",
+                "sum(x) OVER (PARTITION BY k)",
+            )
         ),
     ],
-    ids=["required", "filtered", "unbounded", "literal", "times", "int", "mod", "mod-column"],
+    ids=[
+        "required",
+        "filtered",
+        "unbounded",
+        "literal",
+        "times",
+        "plus",
+        "int",
+        "mod",
+        "mod-column",
+        "less",
+        "sum",
+    ],
 )
 def test_a_division_of_doubles_keeps_its_duckdb_verdict(sql, requires):
     """DuckDB's `/` is the model's IEEE quotient on every input, an overflow to

@@ -662,6 +662,13 @@ where the read asks for a behaviour, `u` supports it: a table that supports none
 def ProfileTable.carriesB (t u : ProfileTable) (p : Read) : Bool :=
   u.leAtB t p && (p.2.2.isEmpty || !(u.allows p.1 p.2.1 p.2.2).isEmpty)
 
+/-- Is `u`'s IEEE division the model's on every input? It gives the behaviours the constructor's
+value is, and rounds and signs a zero as the reference does. -/
+def ProfileTable.dividesIeeeB (u : ProfileTable) : Bool :=
+  ieeeDivisionReads.all fun p =>
+    if p.2.2.isEmpty then u.leAtB Profile.reference.table p
+    else u.allows p.1 p.2.1 p.2.2 == p.2.2
+
 /-! ## Where a table says more than `AllowedI` reads (ruling 289 N2) -/
 
 /-- The relational options a plan can read, by group: a sort's, a join's
@@ -688,15 +695,20 @@ def ProfileTable.unmodelled (t : ProfileTable) : List (String × String) :=
     !relInterpreted.contains (g, o) && !t.leAtB Profile.reference.table (g, o, [])) ++
   if t.windowSumsOpen then [("win.agg", "window_sum_algo")] else []
 
-/-- The transfer check for `r`, from the profile `t` to `u`. -/
-def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.leAtB t ·)
+/-- The transfer check for `r`, from the profile `t` to `u`, at every option `r` reads
+(`ProfileTable.carriesB`). -/
+def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (t.carriesB u ·)
+
+omit [Boxes.Ambient] in
+theorem leAt_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true) :
+    ∀ p ∈ r.reads, u.LeAt t p := fun p hp =>
+  ProfileTable.leAt_of_leAtB (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h p hp)).1
 
 /-- **What `transferB` says**: whatever holds of every result `t` allows for
 `r` holds of every result `u` allows. -/
 theorem Rel.transfer_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true)
     {cat : Catalog} {out : Relation} (ho : r.AllowedP u cat out) : r.AllowedP t cat out :=
-  Rel.AllowedP_transfer (fun p hp => ProfileTable.leAt_of_leAtB
-    (List.all_eq_true.mp h p hp)) ho
+  Rel.AllowedP_transfer (leAt_of_transferB h) ho
 
 /-! ## Functions an engine lacks -/
 
