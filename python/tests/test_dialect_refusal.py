@@ -101,7 +101,7 @@ def test_to_sql_keeps_one_text_per_plan_and_options(monkeypatch) -> None:
     from sverify.sql.core import _base
 
     monkeypatch.setattr(_base, "WRITTEN_LIMIT", 2)
-    _base._WRITTEN.clear()  # noqa: SLF001
+    _base.forget_written()
     plan = to_substrait_json(T.select(y=T.x + 1))
     duckdb = dialect_of("duckdb")
     plain = _base.to_sql(plan, duckdb)

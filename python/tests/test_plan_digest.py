@@ -143,6 +143,7 @@ def test_a_sink_written_before_the_spark_regex_fix_recomputes(
     sink a build of that time wrote holds `'x\\n'` for `x$`; the next refresh
     recomputes it, names the change, and gives the fixed result."""
     from sverify.io import DeltaSink, StaticSource
+    from sverify.sql.core._base import forget_written
     from sverify_spark.dialect import SparkDialect
 
     @sv.transform()
@@ -159,6 +160,7 @@ def test_a_sink_written_before_the_spark_regex_fix_recomputes(
         old = ends_x(src).write(DeltaSink(out))
         old.refresh(engine="spark")
         assert sorted(r["id"] for r in old.to_arrow().to_pylist()) == [1, 2]
+    forget_written()
     again = ends_x(StaticSource(rows, name="t", version=src.version)).write(DeltaSink(out))
     (entry,) = again.refresh(engine="spark").nodes
     assert "#4491" in str(entry), str(entry)

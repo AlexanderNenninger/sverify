@@ -125,7 +125,8 @@ def generated_proofs() -> bool | None:
 
 def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
-    (#3705): `generated_proofs`, the binary's `sha256`, and its `source`:
+    (#3705): the `sverify` version that runs it (#4961), `generated_proofs`,
+    the binary's `sha256`, and its `source`:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
     installed engine profile that names it, or `"bundled"`, in that order of
     precedence; and the host it runs on (#3794): its `platform` and `libm`
@@ -141,7 +142,10 @@ def checker_record() -> dict[str, Any]:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
         sha256 = None
+    from sverify._meta import VERSION
+
     return {
+        "sverify": VERSION,
         "generated_proofs": generated_proofs(),
         "sha256": sha256,
         "source": source,

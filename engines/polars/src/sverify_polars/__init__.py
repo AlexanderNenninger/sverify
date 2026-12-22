@@ -16,21 +16,8 @@ import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from importlib.util import find_spec
 from typing import Any, Literal
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 19:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-polars`)"
-    )
 
 from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
 from sverify_polars.store import PolarsStore
@@ -76,28 +63,39 @@ def _run(
 
 def _refuse_plan(plan: dict) -> None:
     """A plan Polars's translator refuses, translated and not run, over empty
-    tables of the types the plan declares (`Runtime.refuse_plan`, #4359). A
-    table with a column of no declared type (a struct, an opaque column) gives
-    no answer, nor does a plan the translator cannot read, nor a process
+    tables of the types the plan declares (`Runtime.refuse_plan`, #4359), as
+    the most permissive report would run it: with its checks, else without. A
+    table with a column of no declared type (a struct, an opaque column, a
+    list of either) gives no answer, nor does a plan the translator cannot read, nor a process
     without Polars, whose route says so itself."""
     if not PolarsRuntime.local:
         return
     import pyarrow as pa
 
+    from sverify._plan_read import type_kind
     from sverify._run_schema import declared_columns
     from sverify._unsupported import Unsupported
     from sverify_polars import engine
 
+    def typed(kind: Any) -> bool:
+        """Does `Declared.arrow` know the type of a column of this kind?"""
+        if kind is None or kind[0] in ("struct", "opaque"):
+            return False
+        return kind[0] != "list" or typed(type_kind(kind[1]))
+
     tables: dict[str, pa.Table] = {}
     for name, schemas in declared_columns(plan).items():
         cols = schemas[0]
-        if any(c.kind is None for c in cols):
+        if not all(typed(c.kind) for c in cols):
             return
         tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
     try:
-        engine._translate(plan, tables)
-    except Unsupported as e:
-        raise ValueError(str(e)) from e
+        engine._translate(plan, tables, inspects=True)
+    except Unsupported:
+        try:
+            engine._translate(plan, tables, guards=False, inspects=True)
+        except Unsupported as e:
+            raise ValueError(str(e)) from e
 
 
 def _checks(checks: frozenset[str], finite: Finite) -> frozenset[str]:
@@ -301,6 +299,7 @@ PLUGIN = ProfilePlugin(
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
     fired_check=_fired_check,
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

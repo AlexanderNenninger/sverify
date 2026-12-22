@@ -726,8 +726,9 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
-    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606); for
-    a plugin without a `Dialect`, its runtime's (`Runtime.refuse_plan`, #4359).
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
+    engine without a `Dialect` refuses as its runner translates the plan,
+    which is what its route asked (`writer_refusal`).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
@@ -738,24 +739,47 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
         ValueError: `dialect` names no dialect.
     """
     from sverify.profiles import ProfilePlugin
+    from sverify.sql.core._base import WriterUnsupported
 
-    runtime = None
     if isinstance(dialect, ProfilePlugin):
-        runtime = (dialect.engine, dialect.runtime) if dialect.dialect is None else None
         dialect = dialect.dialect() if dialect.dialect is not None else None
+    out, dialect = _engine_form(plan_json, dialect, stated=stated)
+    if dialect is not None and (
+        reason := _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+    ):
+        raise WriterUnsupported(
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
+    return out
+
+
+def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple[str, Any]:
+    """The plan a writer for `dialect` takes (`writer_plan`), before its
+    refusals, and the `Dialect` a name stands for."""
     if isinstance(dialect, str):
         from sverify.sql import dialect_of
 
         dialect = dialect_of(dialect)
     if getattr(dialect, "engine_plan", False) and _shims_open(dialect.name):
-        out = engine_plan(plan_json, dialect.name)
-    else:
-        out = plan_json if stated else stated_plan(plan_json)
-    if dialect is not None:
-        _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
-    elif runtime is not None and (refuse := getattr(runtime[1], "refuse_plan", None)):
-        _ask(refuse, runtime[0], out, refuse)
-    return out
+        return engine_plan(plan_json, dialect.name), dialect
+    return (plan_json if stated else stated_plan(plan_json)), dialect
+
+
+def writer_refusal(plan_json: str, target: Any) -> str | None:
+    """Why `target`, a `Dialect` or an engine's `ProfilePlugin`, cannot run
+    `plan_json`, or None: what a route asks before anything runs (#4359). A
+    dialect is asked as `writer_plan` asks it, so the run that follows asks
+    nothing more; an engine without one through `Runtime.refuse_plan`."""
+    from sverify.profiles import ProfilePlugin
+
+    dialect = target
+    if isinstance(target, ProfilePlugin):
+        if target.dialect is None:
+            refuse = getattr(target.runtime, "refuse_plan", None)
+            return None if refuse is None else _ask(refuse, target.engine, plan_json, refuse)
+        dialect = target.dialect()
+    out, dialect = _engine_form(plan_json, dialect)
+    return _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
 
 
 #: Each engine's answer for a plan it was asked about, keyed by its
@@ -765,13 +789,11 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
 
 
-def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> None:
-    """The engine's refusal (`refuse`, a `Dialect.refuse_plan` or a
-    `Runtime.refuse_plan`) of the plan it is to write or run, as the
-    writer's: the one place sverify asks it, from the route choice and from
-    every path that writes or runs (#4359)."""
-    from sverify.sql.core._base import WriterUnsupported
-
+def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
+    """The reason the engine refuses the plan it is to write or run (`refuse`,
+    a `Dialect.refuse_plan` or a `Runtime.refuse_plan`), or None: the one place
+    sverify asks it, for the route choice and for every path that writes
+    (#4359)."""
     key = (key_fn, name, plan_json)
     if key not in _REFUSALS:
         if len(_REFUSALS) >= 256:
@@ -781,10 +803,7 @@ def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None])
             _REFUSALS[key] = None
         except ValueError as e:
             _REFUSALS[key] = str(e) or f"{name} refuses the plan"
-    if (reason := _REFUSALS[key]) is not None:
-        raise WriterUnsupported(
-            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
-        )
+    return _REFUSALS[key]
 
 
 def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:

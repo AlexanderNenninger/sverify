@@ -52,7 +52,6 @@ from sverify.engine import (
     read_tables,
     run_guard_free,
     run_plan,
-    writer_plan,
     written_plan,
 )
 from sverify.observation import Lenses
@@ -1001,9 +1000,11 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
-    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
-    read back from one written before 1.0."""
+    #3705): the `sverify` version that verified the plan (#4961),
+    `generated_proofs`, its binary's `sha256` and its `source`, and the host
+    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it, so writing it again keeps the version that verified it. Empty in a
+    report read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
@@ -1107,7 +1108,7 @@ class Report:
 
         Raises:
             ValueError: The document's `format` is newer than this version
-                reads.
+                reads, or older than format 2 (sverify 0.6 and 0.7 wrote format 1).
         """
         return _hooks.report_json().from_json(data)
 
@@ -1708,10 +1709,7 @@ class Report:
             elif self.internal_plan:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
-                try:
-                    writer_plan(self.internal_plan, d)
-                except ValueError as e:
-                    reason = str(e) or f"{d.name} refuses the plan"
+                reason = routes.written_by(self, d, rewrite=False)
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",

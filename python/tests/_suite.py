@@ -230,7 +230,7 @@ def _fresh_writes() -> Iterator[None]:
     from sverify import engine
     from sverify.sql.core import _base
 
-    _base._WRITTEN.clear()  # noqa: SLF001
+    _base.forget_written()
     engine._REFUSALS.clear()  # noqa: SLF001
 
 

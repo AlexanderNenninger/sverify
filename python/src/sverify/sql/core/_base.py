@@ -296,13 +296,15 @@ class Dialect:
         for its engine, which the route check reports before anything runs
         (`sverify.routes`, ruling 456 W1): a route that is not refused claims
         the plan can be written. The default writes it, as the most permissive
-        report would (no ties on a window's keys), and turns the writer's
-        `Unsupported` into the refusal (#4359); what depends on the report is
-        `to_sql`'s. A plan the writer cannot read is not refused here.
+        report would (no ties on a window's keys, no runtime error left), and
+        turns the writer's `Unsupported` into the refusal (#4359); what depends
+        on the report is `to_sql`'s. A plan the writer cannot read is not
+        refused here.
 
         It writes a plain run's SQL first, which `to_sql` keeps for the run,
         and only where that fails the most permissive: so it assumes that
-        `deterministic=True` writes every plan the plain options write."""
+        `deterministic=True` with `issue_free` writes every plan the plain
+        options write."""
         try:
             parse_plan(plan)
         except Unsupported:
@@ -313,7 +315,7 @@ class Dialect:
             to_sql(plan, self)
         except Unsupported:
             try:
-                to_sql(plan, self, deterministic=True)
+                to_sql(plan, replace(self, issue_free=True), deterministic=True)
             except Unsupported as e:
                 raise ValueError(str(e)) from e
 
@@ -7428,6 +7430,7 @@ def to_sql(
         json.dumps(unchecked),
         finite,
         rows,
+        PRUNE_COLUMNS,
     )
     with _WRITTEN_LOCK:
         if (sql := _WRITTEN.get(key)) is not None:
@@ -7451,7 +7454,7 @@ def to_sql(
 
 #: The SQL `to_sql` wrote, least recently used first, by every input the
 #: writer reads: the dialect (a frozen dataclass, so its fields), a digest
-#: of the plan's text, and each option (#4359). A route's dry run
+#: of the plan's text, each option and `PRUNE_COLUMNS` (#4359). A route's dry run
 #: (`Dialect.refuse_plan`) and the run that follows write once, and an
 #: incremental view's delta plans once for every batch. The checker's
 #: lowering table, the writer's one other input, is read once per process
@@ -7465,6 +7468,13 @@ _WRITTEN_LOCK = threading.Lock()
 
 #: The most SQL texts `_WRITTEN` holds.
 WRITTEN_LIMIT = 256
+
+
+def forget_written() -> None:
+    """Drop the SQL `to_sql` kept: for a test that patches the writer or a
+    dialect's class, which no key can name."""
+    with _WRITTEN_LOCK:
+        _WRITTEN.clear()
 
 
 def _write(

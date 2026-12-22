@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 import pyarrow as pa
 
 from sverify._cursor import _TAG, cursor_json, cursor_value
+from sverify._meta import fresh
 from sverify._weighted import (
     WEIGHT,
     _call,
@@ -194,7 +195,10 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
         return []
     out: list[tuple[str, pa.Array]] = []
     name = "__sverify_quarantine"
-    put_table(con, name, rows.append_column(_IDX, _indices(n)))
+    # A name no column of `rows` has, case aside: DuckDB reads names
+    # case-insensitively (#4354, T13).
+    idx = fresh(_IDX, (c.lower() for c in rows.column_names))
+    put_table(con, name, rows.append_column(idx, _indices(n)))
     try:
         table: Any = con.table(name)
         for c in conds:
@@ -202,12 +206,11 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
                 import ibis
 
                 backend: Any = ibis.get_backend(table)
-                sql = ibis.to_sql(table, dialect=backend.name)
-                query = f'SELECT "{_IDX}" FROM ({sql}) AS "t" WHERE NOT coalesce(({c}), FALSE)'
+                query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
                 hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
             else:
                 pred: Any = resolve_cond(c, table)
-                bad = table.filter(~pred.fill_null(False)).select(_IDX)
+                bad = table.filter(~pred.fill_null(False)).select(idx)
                 hit = bad.to_pyarrow().column(0).combine_chunks()
             out.append((label(c), hit.cast(pa.int64())))
     finally:
