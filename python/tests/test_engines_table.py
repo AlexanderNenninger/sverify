@@ -293,10 +293,8 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     monkeypatch.setattr(profiles, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines.*\(duckdb, other\).*SVERIFY_ENGINE"):
         _engines.default()
-    assert not _engines.is_default("duckdb")
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "other")
     assert _engines.default() == "other"
-    assert _engines.is_default("other")
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "acme")
     with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
         _engines.default()
@@ -318,6 +316,7 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     monkeypatch.setattr(profiles, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
+    assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
     none = {"duckdb": replace(duckdb, runtime=None), "substrait": found["substrait"]}
     monkeypatch.setattr(profiles, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect
@@ -534,3 +533,48 @@ def test_a_connection_whose_engine_has_no_ibis_backend_takes_the_default_engine_
         assert sv.connect("polars")._in_ibis() is not None
         monkeypatch.delenv(_engines.ENGINE_VARIABLE)
         assert sv.connect("polars")._in_ibis() is None
+
+
+@pytest.mark.parametrize("default", ["", "duckdb", "polars"], ids=["unset", "itself", "another"])
+def test_a_duckdb_connection_is_the_same_whichever_engine_is_the_default(
+    monkeypatch: pytest.MonkeyPatch, default: str
+) -> None:
+    """`sv.connect("duckdb")` binds its tables to DuckDB's Ibis backend, and
+    `sv.connect("polars")` binds none, whatever `SVERIFY_ENGINE` names: the
+    Polars replay caught a connection that asked whether it was the default,
+    and read narrow floats and fixed-size lists otherwise (#5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    from sverify.engine import _NoBackend
+
+    if default:
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, default)
+    else:
+        monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    assert not isinstance(sv.connect("duckdb")._source, _NoBackend)
+    assert isinstance(sv.connect("polars")._source, _NoBackend)
+
+
+def test_verify_and_a_connection_s_files_need_no_default_engine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With two engines and no variable, `verify` suggests a condition on text
+    (`UPPER`) without asking for an engine, and a connection reads the files
+    of a table it holds on its own engine (ruling 514, R1; #5003)."""
+    pytest.importorskip("sverify_polars")
+    deltalake = pytest.importorskip("deltalake")
+    import ibis
+
+    from sverify.io import DeltaSource
+
+    monkeypatch.delenv(_engines.ENGINE_VARIABLE, raising=False)
+    t = ibis.table({"s": "string"}, name="t")
+    assert sv.verify(t.select(u=t.s.upper()), semantics="duckdb").verdict is not None
+    assert sv.verify(t.filter(t.s.ilike("a%"))).verdict is not None
+    deltalake.write_deltalake(tmp_path / "t", pa.table({"a": [1, 2]}))
+    scan = DeltaSource(str(tmp_path / "t"), name="t")._native()
+    assert scan is not None
+    for engine in ("duckdb", "polars"):
+        con = sv.connect(engine)
+        con.put("t", scan.scan)
+        assert con._arrow["t"].column("a").to_pylist() == [1, 2]

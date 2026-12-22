@@ -122,30 +122,39 @@ def default() -> str:
     )
 
 
-def is_default(engine: str) -> bool:
-    """Whether `engine` is the one plans run on where a call names none; False
-    where no engine is (`default` raises)."""
-    try:
-        return default() == engine
-    except (ValueError, EngineMissingError):
-        return False
-
-
 def sql_dialect() -> Callable[[], Any]:
-    """The SQL dialect of the engine that runs plans, or where it has none (or
-    none is installed: `verify` needs no engine), DuckDB's.
+    """The SQL dialect of the engine that runs plans where a call names none,
+    or where it has none (or no engine is installed), DuckDB's.
 
     Raises:
         EngineMissingError: DuckDB's writer is needed and its extra is not
             installed.
+        ValueError: Several engines run plans here and none is the default
+            (`default`), as running the plan would.
     """
     from sverify import profiles
 
+    local = any(p.runtime and p.runtime.local for p in profiles.plugins().values())
+    return _dialect(default() if local else None)
+
+
+def condition_dialect() -> Callable[[], Any]:
+    """The SQL dialect of a condition `verify` suggests: `sql_dialect`'s, or
+    DuckDB's where no engine is the default. `verify` needs no engine, so it
+    never refuses for want of one (#5003)."""
+    try:
+        engine = default()
+    except (ValueError, EngineMissingError):
+        engine = None
+    return _dialect(engine)
+
+
+def _dialect(engine: str | None) -> Callable[[], Any]:
+    """`engine`'s SQL dialect, or DuckDB's where it has none or is None."""
+    from sverify import profiles
+
     found = profiles.plugins()
-    # No local engine: DuckDB's writer. Several and no default: `default()`
-    # raises, as running the plan would.
-    local = any(p.runtime and p.runtime.local for p in found.values())
-    dialect = found[default()].dialect if local else None
+    dialect = found[engine].dialect if engine is not None else None
     if dialect is None:
         default_sql = found.get(SQL_DIALECT)
         dialect = default_sql.dialect if default_sql is not None else None

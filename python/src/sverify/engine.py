@@ -124,7 +124,10 @@ class _Arrow(MutableMapping[str, pa.Table]):
     def __getitem__(self, name: str) -> pa.Table:
         table = self._con._tables[name]
         if isinstance(table, Native):
-            self._con.put(name, table.to_arrow())
+            from sverify._store import running_on
+
+            with running_on(self._con.engine):  # its files are read by the connection's engine
+                self._con.put(name, table.to_arrow())
             table = self._con._tables[name]
         assert isinstance(table, pa.Table)
         return table
@@ -192,13 +195,13 @@ class Connection:
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
         # The tables in Ibis (`Runtime.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
-        # The backend a bound table reads through: the Ibis backend on the
-        # default engine's connection, a stub that runs nothing on the others.
-        self._source: Any = (
-            self._ibis
-            if _engines.is_default(plugin.engine) and self._in_ibis() is not None
-            else _NoBackend(self, self.engine)
-        )
+        # The backend a bound table reads through: the engine's own Ibis
+        # backend where its runtime gives one (DuckDB's), and a stub that runs
+        # nothing where the tables are in another engine's (Polars's are in
+        # DuckDB's). Which engine is the default changes nothing (#5003).
+        tables = self._in_ibis()
+        own = tables is not None and tables.name == self.engine
+        self._source: Any = self._ibis if own else _NoBackend(self, self.engine)
         # A bound table keeps its backend alive, and the backend its connection.
         self._source._sverify_connection = self
         # Held while a run binds its context row (`Report.run`, D80): the row
@@ -240,9 +243,9 @@ class Connection:
     @property
     def _ibis(self) -> Any:
         """The Ibis backend, made on first need with the tables the
-        connection holds. The default engine's connection asks for it at
-        once; the others only when something executes SQL over their
-        tables through Ibis."""
+        connection holds. A connection on the engine the backend is of
+        (DuckDB) asks for it at once; the others only when something
+        executes SQL over their tables through Ibis."""
         tables = self._in_ibis()
         if tables is None:
             return _Refusal(self.engine)()  # raises
