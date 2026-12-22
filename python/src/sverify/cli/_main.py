@@ -173,6 +173,13 @@ class Check:
     def file(self) -> str:
         return str(self.d.path)
 
+    def _selected(self, var: str) -> bool:
+        """Whether node `var` is among the target: the target is the variable
+        itself, or the transform that built it (`Discovery.select`)."""
+        return (
+            self.target is None or var == self.target or any(var in c.nodes for c in self.checked)
+        )
+
     def credential_uses(self) -> list[tuple[str, Any]]:
         """Per node variable, the credentials its refresh uses, each
         table and credential once."""
@@ -180,7 +187,7 @@ class Check:
             self._uses = []
             seen: set[Any] = set()
             for var, node in self.d.nodes.items():
-                if self.target is not None and var != self.target:
+                if not self._selected(var):
                     continue
                 try:
                     got = node.credentials()
@@ -212,7 +219,7 @@ class Check:
 
         self.drift = {}
         for var, node in self.d.nodes.items():
-            if (self.target is not None and var != self.target) or not isinstance(node, _Stored):
+            if not self._selected(var) or not isinstance(node, _Stored):
                 continue
             try:
                 committed = node.sink.contract()
@@ -321,7 +328,11 @@ class Check:
         found = self.findings()
         cases = []
         for c in self.checked:
-            bad = [f for f in found if f["item"] == c.name and f["level"] == "error"]
+            bad = [
+                f
+                for f in found
+                if (f["item"] == c.name or f["item"] in c.nodes) and f["level"] == "error"
+            ]
             case: dict[str, Any] = {"name": _label(c.name, c.nodes), "status": "passed"}
             if bad:
                 text = "\n".join(
