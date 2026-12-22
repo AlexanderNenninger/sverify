@@ -767,7 +767,11 @@ def deps (reads : List Read) : List Dep :=
   (reads.map fun (g, o, _) => (g, o)).eraseDups.map fun (g, o) =>
     let here := reads.filter fun (g', o', _) => g' == g && o' == o
     { group := g, option := o, stated := here.all fun (_, _, ps) => !ps.isEmpty
-      behaviours := (here.flatMap fun (_, _, ps) => Profile.reference.table.allows g o ps).eraseDups }
+      -- The reference answers none of what an IEEE division asks beside `on_division_by_zero`:
+      -- the behaviour the proof used is the constructor's own (`ieeeDivisionReads`).
+      behaviours := (here.flatMap fun (_, _, ps) =>
+        let bs := Profile.reference.table.allows g o ps
+        if bs.isEmpty then ps else bs).eraseDups }
 
 open Lean (Json toJson) in
 def Dep.json (d : Dep) : Json :=
