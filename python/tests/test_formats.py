@@ -521,6 +521,8 @@ def test_report_only_gains_keys() -> None:
     )
     now = json.loads(report.to_json())
     _valid(now, "report.schema.json")
+    undescribed = set(now) - set(_schema("report.schema.json")["properties"])
+    assert not undescribed, f"the schema does not describe {sorted(undescribed)}"
     for version, case in REPORTS:
         if case == "proved":
             old = _as_format_6(
