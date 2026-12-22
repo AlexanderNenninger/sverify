@@ -79,7 +79,8 @@ uv lock                              # the root lock: only the members' own vers
 SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" uv sync
 cd python
 ../.venv/bin/python -m sverify_dev.formats tests/formats/<version>   # the formats this release writes
-../.venv/bin/pytest tests/test_formats.py && cd ..                     # every earlier release's still read
+../.venv/bin/python -m sverify_dev.stored_plans tests/formats/<version>/plans.json   # its plans' stored forms
+../.venv/bin/pytest tests/test_formats.py tests/test_stored_plans.py && cd ..   # every earlier release's still read
 git add python/tests/formats/<version>
 git diff --stat                      # these files, the removed fragments and the fixtures
 git commit -am "Release <version>"
