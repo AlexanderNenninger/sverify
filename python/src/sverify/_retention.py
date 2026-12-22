@@ -28,6 +28,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -297,6 +298,23 @@ def _bucket(
     return f, width, origin, naive
 
 
+def unchecked(since: str) -> str:
+    """What the warning, the refresh report and the docs say of rows that an
+    earlier release stored and this one keeps (ruling 518, amendment B)."""
+    return (
+        f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
+        "again, as the source may no longer have what they came from, and aren't checked "
+        "against the fixes since. Look for what the node uses in the upgrading page's list of "
+        "fixes. To have every row computed again, write the node to a new sink and keep this one "
+        "as the record"
+    )
+
+
+#: The warning is repeated at every refresh, where Python shows one once per
+#: place; a filter of the user's own comes first.
+warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kept", append=True)
+
+
 class SinkKept(SverifyError, ValueError):
     """A refresh would replace a sink that may hold the only copy of its rows,
     and writes nothing (#5136, #5137). Its message holds no row of the data,
@@ -553,10 +571,14 @@ class RetentionReport:
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None
     """Why the node keeps every bucket, if it does."""
+    unchecked_since: str | None = None
+    """The release that computed the rows the sink keeps, where the node
+    resumed on them and they weren't checked against later fixes."""
 
     def __str__(self) -> str:
+        kept = "" if self.unchecked_since is None else f"; {unchecked(self.unchecked_since)}"
         if self.off is not None:
-            return f"retention {self.node}: off ({self.off})"
+            return f"retention {self.node}: off ({self.off}){kept}"
         wm = "none yet" if self.watermark is None else show_time(self.watermark)
         line = (
             f"retention {self.node}.{self.column}: {self.open} bucket(s) open "
@@ -565,4 +587,4 @@ class RetentionReport:
         )
         if self.waiting:
             line += f"; final buckets kept until {self.waiting}"
-        return line
+        return line + kept

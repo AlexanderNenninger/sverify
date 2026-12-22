@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept
+from sverify._retention import RetentionReport, SinkKept, unchecked
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -888,11 +888,13 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     field says nothing, so where the view drops final buckets it is refused
     too."""
     record = stored.retention
-    if record is not None and record.get("final_through") is None:
+    if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
     if record is None and not _dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
-    if record is not None:
+    if record is not None and record["final_through"] is None:
+        holds = "may hold final buckets that an earlier release dropped into it"
+    elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:
         holds = "has a record that predates the field naming its final buckets, so it may hold some"
@@ -919,6 +921,13 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     if view.resumed is None or not view.resumed.startswith("computed: "):
         view.expired_rows = None if record is None else record.get("expired")
         view.past_retention = record
+        spec = view.retention
+        if record is None and spec is not None and sink.keeps_retired:
+            # A record of 0.11 or earlier: its rows show some final buckets.
+            certain = _certainly_final(view, stored)
+            if certain is not None:
+                final = spec.start(certain).isoformat()
+                record = {"column": spec.column, "final_through": final}
         _floor_watermark(view, record)
         return
     if record is None:
@@ -932,10 +941,12 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         expired = record.get("expired")
         if expired == 0:
             return
-        count = "some" if expired is None else str(expired)
+        count = "may have expired some" if expired is None else f"expired {expired}"
+        through = record["final_through"]
         holds = (
-            f"holds final buckets of {record['column']} through {record['final_through']}, "
-            f"and the sources expired {count} of their rows"
+            f"holds final buckets of {record['column']}"
+            + ("" if through is None else f" through {through}")
+            + f", and the sources {count} of their rows"
         )
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     upgrade = why.startswith(("sverify changed", "the engine changed"))
@@ -1077,7 +1088,10 @@ class _Stage:
         its versions; the caller refreshes it to `versions`). `target` holds
         the rows an earlier run set aside. With `audit`, a resumed state is
         compared with its recomputation (`AuditError`) before anything else."""
-        found = stored = sink._stored() if sink is not None else None
+        found = sink._stored() if sink is not None else None
+        if found is not None and sink is not None:
+            found = replace(found, keeps_retired=sink.keeps_retired)
+        stored = found
         why: str | None = None
         if stored is not None:
             ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
@@ -1324,7 +1338,13 @@ class StageRefresh:
         if self.write is not None and self.write.mode == "overwrite":
             out.append("the sink overwrote its table")
         out += [f"retention off: {r.off}" for r in self.retention if r.off is not None]
-        return out
+        return out + self._unchecked()
+
+    def _unchecked(self) -> list[str]:
+        """What a summary says of rows an earlier release stored, which this
+        one keeps as they are (`RetentionReport.unchecked_since`)."""
+        since = [r.unchecked_since for r in self.retention]
+        return [unchecked(s) for s in since if s is not None]
 
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
@@ -1381,7 +1401,7 @@ class StageRefresh:
             parts.append(_write_text(w))
             if w.mode == "overwrite":
                 parts.append("the sink overwrote its table")
-        return f"{self.heading}: " + ", ".join(parts)
+        return f"{self.heading}: " + ", ".join(parts + self._unchecked())
 
     def to_dict(self, *, examples: bool = False) -> dict[str, Any]:
         """The entry as JSON values (`Refresh.to_json`)."""
