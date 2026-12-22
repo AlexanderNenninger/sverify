@@ -173,7 +173,8 @@ SETTINGS: tuple[Setting, ...] = (
         "preserve_insertion_order",
         (True,),
         "warn",
-        affects="the order of rows without an ORDER BY, which no route relies on",
+        affects="the order of rows without an ORDER BY; a plan that follows its input's "
+        "row order is refused when it is off",
     ),
 )
 
