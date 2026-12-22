@@ -63,10 +63,14 @@ def unevaluated {α : Type} [Inhabited α] (name : String) : α :=
 start of its ISO year is not a DuckDB date. -/
 def yearweekMin : Int := -2147483453
 
+/-- DuckDB's last date, 5881580-07-10. -/
+def yearweekMax : Int := 2147483646
+
 /-- `yearweek(d)` of the day `d`: the ISO year of its Thursday times 100,
-plus its ISO week, which DuckDB subtracts in the years up to 0. -/
+plus its ISO week, which DuckDB subtracts in the years up to 0. NULL outside
+DuckDB's dates, so its laws hold for every day (`Boxes.Lawful`, #4441 W16). -/
 def yearweek (d : Int) : Value :=
-  if d < yearweekMin then .null else
+  if d < yearweekMin || yearweekMax < d then .null else
     let y := Time.monthIndex (d - (d + 3) % 7 + 3) / 12
     let w := Time.isoWeek d
     .int (if 0 < y then y * 100 + w else y * 100 - w)
@@ -75,6 +79,8 @@ def yearweek (d : Int) : Value :=
   yearweek 18628 == .int 202053
 #guard yearweek Time.dayMin == .int 101 && yearweek (Time.dayMin - 1) == .int (-52)
 #guard yearweek yearweekMin == .int (-587764001) && yearweek (yearweekMin - 1) == .null
+#guard (match yearweek yearweekMax with | .int v => v ≤ 588158053 | _ => false) &&
+  yearweek (yearweekMax + 1) == .null
 
 /-- The sum of the integers among `vs`; none without any. -/
 def listSum (vs : List Value) : Option Int :=
