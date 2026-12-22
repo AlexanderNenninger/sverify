@@ -361,10 +361,17 @@ Sverify's words claim no more than these theorems give
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
 - The check of the assumed issues (`assumedCheck`, #2018) is proved at
-  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  expression sites and at an aggregate's `SUM`. Where the check passes, no overflow to ±∞ occurs at a
   filter, a projection, a join condition, or an aggregate's grouping
   expression, argument or filter (`assumedCheck_sound`,
-  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)), and
+  no integer or decimal `SUM` of an aggregate leaves its type
+  (`Rel.assumedSites_of_sumWraps`,
+  [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
+    a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
+    sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
+    same values there. `assumed_check.covered` is false for such a report.
   - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
     no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
     overflow and the sum's. The theorem covers the row's, and the bridge to
@@ -378,10 +385,11 @@ Sverify's words claim no more than these theorems give
     well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
     is true, any result the reference allows for the check, such as an
     engine's run of it as its own statement, that gives no `1` gives the
-    assumptions under the reference for an overflow to ±∞ at a scalar site
-    (`assumed_pass_standalone`, ruling 482, amendment Q). A `SUM`'s site and
-    a request under an engine's profile have no such theorem; tests cover
-    them.
+    assumptions under the reference (`assumed_pass_standalone`, ruling 482,
+    amendment Q), where the check covers every assumed issue:
+    `assumed_check.covered` (`Request.assumedCoveredIn`, ruling 512). A
+    window's site and a request under an engine's profile have no such
+    theorem; tests cover them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan
@@ -916,6 +924,12 @@ Sverify's words claim no more than these theorems give
   refuses the run under the deterministic profile (`reproducible=`).
   `python/tests/test_margin.py` runs the check against its formula in
   Python's doubles.
+
+  Every run that rests on a checked precondition reads its inputs twice too:
+  once for the check, once for the run. An input that is none of these three
+  is trusted not to change between the two. A route names a theorem that
+  covers the run end to end only where every table the plan and its checks
+  read is one of them (`Report._one_snapshot`).
 
   The bound on [summation orders](float-bounds.md) is another claim beside
   `Engine.Runs`. `Rel.AllowedP` takes `SumBound` for every non-`EXACT`

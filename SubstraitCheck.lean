@@ -30,8 +30,9 @@ fails with a clear message instead of a `KeyError`, a plan its writers misread
 (#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
 proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
 per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a fused
-stage's evidence reads (#4930, ruling 511). -/
-def protocol : Nat := 9
+stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
+ruling 512). -/
+def protocol : Nat := 10
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

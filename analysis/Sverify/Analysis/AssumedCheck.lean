@@ -127,7 +127,7 @@ digits for fewer than `10^(38 - p)` values, at least `10¹¹`, below `2⁶³`.
 Past that count each engine's decimal `SUM` raises past 38 digits
 (duckdb-decimal-arith, polars-decimal-arith, and spark-decimal-arith under
 ANSI, which Spark's runs require), so the check stops the run instead of
-passing it. The check has no theorem yet (#2018). -/
+passing it. `Measure.wide_sum` relates the two sums. -/
 def Measure.wide (m : Measure) : Measure :=
   if m.widens then
     let (sc, x) := m.unscaledArg
@@ -164,6 +164,30 @@ def Rel.aggArgs : Rel → List Expr
   | .window r _ _ fns => r.aggArgs ++ (WinFn.aggs fns).map (·.arg)
   | .aggregate r _ ms => r.aggArgs ++ ms.map (·.arg)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggArgs ++ b.aggArgs
+
+/-- Does the check of a `SUM` of `e` that leaves its type see every such `SUM`
+of the plan (ruling 512, A1): no window sums `e`, whose check covers the
+frames of one tie order only, and no aggregate takes a `SUM(DISTINCT e)` of
+anything but a decimal? The check sums an integer as a decimal, and `DISTINCT`
+might merge values there that the plan's own `SUM` keeps apart. -/
+def Rel.sumCovered (e : Expr) : Rel → Bool
+  | .read _ | .values _ _ => true
+  | .fetch r _ _ | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r
+  | .unnest r _ => r.sumCovered e
+  | .window r _ _ fns =>
+    r.sumCovered e && (WinFn.aggs fns).all fun m => !decide (m.fn = .sum ∧ m.arg = e)
+  | .aggregate r _ ms => r.sumCovered e && ms.all fun m =>
+      !decide (m.fn = .sum ∧ m.arg = e) || !m.distinct || m.sumDigits.isSome
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.sumCovered e && b.sumCovered e
+
+/-- **The assumed issues whose check is proved** (`Rel.assumedHold_of_check`,
+ruling 512, A1): an overflow to `±∞` outside the measures' arguments, or a
+`SUM` that leaves its type at an aggregate (`Rel.sumCovered`). -/
+def Rel.AssumedCovered (r : Rel) (p : Issue × Expr) : Prop :=
+  (p.1 = .infinite ∧ p.2 ∉ r.aggArgs) ∨ (p.1 = .sumWraps ∧ r.sumCovered p.2 = true)
+
+instance (r : Rel) (p : Issue × Expr) : Decidable (r.AssumedCovered p) :=
+  inferInstanceAs (Decidable (_ ∨ _))
 
 /-- The site of the expressions `es` evaluated on the rows of `r`. -/
 def exprSite (p : Issue × Expr) (r : Rel) (es : List Expr) : List Site :=
