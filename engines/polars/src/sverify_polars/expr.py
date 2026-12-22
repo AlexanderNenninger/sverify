@@ -1342,7 +1342,8 @@ class Exprs:
         """`[a, b, …]` of computed values, which the producer writes as
         `list_prepend(a, list_prepend(b, … []))` (#1955): a chain of
         `list_prepend` ending in an empty list literal, so no list in it is NULL
-        (ruling 372). Polars's own `concat_list` of the elements (polars-list-constructor).
+        (ruling 372). Polars's own `pl.list` of the elements (polars-list-constructor):
+        `concat_list` appends the items of an element that is itself a list.
         A `list_prepend` onto anything else is refused."""
         items: list[Val] = []
         while True:
@@ -1362,7 +1363,7 @@ class Exprs:
             elem = unify(elem, v.dtype, "list elements")
         elem = materialize(elem)
         parts = [v.expr.cast(elem) if v.dtype != elem else v.expr for v in items]
-        return Val(pl.concat_list(parts), pl.List(elem), issues(*items))
+        return Val(pl.list(parts), pl.List(elem), issues(*items))
 
     @staticmethod
     def decimal_types(

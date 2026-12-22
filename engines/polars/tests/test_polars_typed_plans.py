@@ -1,16 +1,18 @@
-"""Plans whose types Polars read wrongly (#4359): decimal operands and declared
-results, a virtual table's declared types and TIME unit, nested integers to
-widen, and a negative REPEAT count. Each plan is written by hand, as Lean
-writes it."""
+"""Plans whose types Polars read wrongly (#4359, #4492): decimal operands and
+declared results, a virtual table's declared types and TIME unit, nested integers
+to widen, a list of lists, and a negative REPEAT count. Most plans are written by
+hand, as Lean writes them."""
 
 import datetime as dt
 import json
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
+from sverify.ibis_substrait import to_substrait_json
 from sverify_polars.engine import run
 
 N = {"nullability": "NULLABILITY_NULLABLE"}
@@ -133,3 +135,18 @@ def test_a_list_of_narrow_integers_widens() -> None:
     p = plan(named(["l"], [{"list": {"type": {"i64": N}, **N}}]), [sel(0)], ["l"])
     got = run(p, {"t": pa.table({"l": pa.array([[1, 2]], pa.list_(pa.int32()))})})
     assert got.column(0).to_pylist() == [[1, 2]]
+
+
+def test_a_list_of_lists_stays_nested() -> None:
+    """#4492, Y25: `[a, b]` of two lists holds two lists, a NULL and an empty one
+    included; `pl.concat_list` joined their items, and `length` counted those."""
+    t = ibis.table({"a": "array<int64>", "b": "array<int64>"}, name="t")
+    ints = pa.list_(pa.int64())
+    rows = {"a": pa.array([[1, 2], None, []], ints), "b": pa.array([[3], [4], [None]], ints)}
+    pair = ibis.array([t.a, t.b])
+    expr = t.select(n=pair.length(), first=pair[0], pair=pair, one=ibis.array([t.a]))
+    assert run(to_substrait_json(expr), {"t": pa.table(rows)}).to_pylist() == [
+        {"n": 2, "first": [1, 2], "pair": [[1, 2], [3]], "one": [[1, 2]]},
+        {"n": 2, "first": None, "pair": [None, [4]], "one": [None]},
+        {"n": 2, "first": [], "pair": [[], [None]], "one": [[]]},
+    ]
