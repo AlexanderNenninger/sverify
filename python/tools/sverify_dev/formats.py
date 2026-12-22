@@ -292,6 +292,49 @@ def totals(samples):
     return samples.group_by("host").aggregate(n=samples.count(), cpu=samples.cpu.sum())
 
 
+def by_hour(samples):
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count(), cpu=samples.cpu.sum()
+    )
+
+
+#: One node with and without its `arrives_within`, which its user removed.
+by_hour_late = sv.transform(requires={"samples": _SAMPLES})(by_hour)
+by_hour_bare = sv.transform(requires={"samples": _SAMPLES[1:]})(by_hour)
+
+
+@sv.transform(requires={"samples": _SAMPLES[1:]})
+def by_day(samples):
+    load = samples.cpu.cast("float64") / 3.0
+    return samples.group_by(samples.ts.truncate("D").name("day")).aggregate(
+        total=load.sum(), mean=load.mean(), hosts=samples.host.nunique()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES[1:]})
+def by_quarter(samples):
+    quarter = samples.ts.bucket(ibis.interval(minutes=15)).name("quarter")
+    return samples.group_by(["host", quarter]).aggregate(
+        low=samples.cpu.min(), high=samples.cpu.max(), last=samples.ts.max()
+    )
+
+
+@sv.transform(requires={"samples": _SAMPLES[1:]})
+def by_hour_busy(samples):
+    busy = samples.filter(samples.cpu > 0)
+    counts = busy.group_by(busy.ts.truncate("h").name("hour")).aggregate(n=busy.count())
+    return counts.filter(counts.n > 1)
+
+
+#: Nodes by a time bucket that never had an `arrives_within`.
+PLAIN = {
+    "by_hour": by_hour_bare,
+    "by_day": by_day,
+    "by_quarter": by_quarter,
+    "by_hour_busy": by_hour_busy,
+}
+
+
 #: The nodes of `restart/`, each over a source table of its own.
 RESTART = {
     "hourly": hourly,
@@ -302,6 +345,27 @@ RESTART = {
     "floored": floored,
     "totals": totals,
 }
+
+
+def _write_back(out: Path) -> None:
+    """`hourly` on a source whose newest sample, which made hours 0 to 5
+    final, is deleted again, and then hours 1 to 5: its times fall back to
+    hour 0, and only the sink shows that the others were final."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    folder = out / "restart" / "hourly_back"
+    folder.mkdir(parents=True)
+    source, feed = str(folder / "samples"), {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(source, samples(range(0, 360, 30)), configuration=feed)
+    stored = hourly(DeltaSource(source)).write(DeltaSink(str(folder / "stored")))
+    stored.refresh()
+    write_deltalake(source, samples([485]), mode="append")
+    stored.refresh()
+    for hours in (8, 1):
+        DeltaTable(source).delete(f"ts >= '{START + timedelta(hours=hours)}'")
+        stored.refresh()
 
 
 def query(ids: list[int]) -> Any:
@@ -363,6 +427,34 @@ def _write_restart(out: Path) -> None:
         stored.refresh()
 
 
+def _write_plain(out: Path) -> None:
+    """Each node of `PLAIN` on a Delta table that loses and gains samples; and
+    `by_hour` in `stopped` and `stopped_half`, whose `arrives_within` its user
+    removed after the source had expired two hours, or one and a half, that
+    the sink still holds."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    expired = {"stopped": 120, "stopped_half": 90}
+    for name, node in {**PLAIN, **dict.fromkeys(expired, by_hour_late)}.items():
+        folder = out / "restart" / name
+        folder.mkdir(parents=True)
+        source, stored = str(folder / "samples"), str(folder / "stored")
+        feed = {"delta.enableChangeDataFeed": "true"}
+        write_deltalake(source, samples(range(0, 300, 10)), configuration=feed)
+        node(DeltaSource(source)).write(DeltaSink(stored)).refresh()
+        if name in expired:
+            gone = f"ts < '{START + timedelta(minutes=expired[name])}'"
+        else:
+            gone = f"ts = '{START + timedelta(minutes=20)}'"
+        DeltaTable(source).delete(gone)
+        node(DeltaSource(source)).write(DeltaSink(stored)).refresh()
+        write_deltalake(source, samples([305]), mode="append")
+        after = by_hour_bare if name in expired else node
+        after(DeltaSource(source)).write(DeltaSink(stored)).refresh()
+
+
 def write(out: Path) -> None:
     """Write every fixture this version has under `out`, which must not exist."""
     if out.exists():
@@ -375,6 +467,8 @@ def write(out: Path) -> None:
     _write_quarantine(out)
     _write_restart(out)
     _write_queried(out)
+    _write_back(out)
+    _write_plain(out)
 
 
 if __name__ == "__main__":

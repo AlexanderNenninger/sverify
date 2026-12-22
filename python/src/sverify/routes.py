@@ -1453,6 +1453,28 @@ def _cited_profile(kind: RouteKind, engine: str, source: str) -> str:
     return "reference" if source == "portable" else source
 
 
+def written_by(report: Report, target: Any, *, rewrite: bool) -> str | None:
+    """Why `target` (a `Dialect` or a `ProfilePlugin`) can't write or run
+    `report`'s plan, or None (`sverify.engine.writer_refusal`, #4359). The
+    plan is the one a run takes: with `rewrite`, the checker's plan to run,
+    and where `target` refuses that, or without it, the plan as written
+    (`Report._plan_to_run`, `Report._with_plan`)."""
+    from sverify.engine import writer_refusal, written_plan
+
+    if not report.internal_plan:
+        return None
+    if (
+        rewrite
+        and report._run_plan is not None
+        and writer_refusal(json.dumps(report._run_plan), target) is None
+    ):
+        return None
+    try:
+        return writer_refusal(written_plan(report.internal_plan), target)
+    except ValueError as e:
+        return str(e)
+
+
 def choose(
     report: Report,
     engine: Any,
@@ -1562,12 +1584,20 @@ def choose(
 
     try:
         _support.check(plan, e)
-        if isinstance(plan, dict) and (p := profiles.find(e)) is not None and p.dialect:
-            p.dialect().refuse_plan(plan)
     except ValueError as err:
         return refuse(str(err))
 
     def taken(kind: RouteKind, profile: str, reason: str) -> Route:
+        """The route `kind`, refused where the engine can't write or run the
+        plan (`written_by`), which is asked last: it costs a write."""
+        r = claimed(kind, profile, reason)
+        p = profiles.find(e)
+        if r.taken is None or p is None:
+            return r
+        why = written_by(report, p, rewrite=runs_rewrite(kind))
+        return r if why is None else refuse(why)
+
+    def claimed(kind: RouteKind, profile: str, reason: str) -> Route:
         cited = _cited_profile(kind, e, source)
         if report._profile is None:
             return refuse("the checker's answer names no profile its verdict is under")

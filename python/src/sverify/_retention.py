@@ -28,6 +28,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -38,6 +39,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 from ibis.common.graph import Node
 
+from sverify._unsupported import SverifyError
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
     WEIGHT,
     _call,
@@ -158,6 +160,9 @@ class Retention:
         )
 
 
+FLOORED = "the cast before the bucket floors the time past a bucket's edge"
+
+
 def _own_tree(n: Node) -> bool:
     """Whether `find` walks into `n`: a value's own expression, never the
     relations its fields read (#394), whose reductions are other rows'."""
@@ -251,7 +256,9 @@ def _interval_us(op: ops.Value | None) -> int | None:
     return parts[1]
 
 
-def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
+def _bucket(
+    v: ops.Value, *, under_0_11: bool = False
+) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     """The column, width and origin of a bucket expression, and whether it
     is of an instant's UTC wall clock (`ts.cast("timestamp").truncate(...)`),
     or why it is not a bucket with a fixed width."""
@@ -286,9 +293,52 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
             return "not a time bucket"
     # The bucket is of the floored time: it is the row's own only where every
     # bucket edge is a whole step, which flooring never crosses.
-    if width % step or origin % step:
-        return "the cast before the bucket floors the time past a bucket's edge"
+    if not under_0_11 and (width % step or origin % step):
+        return FLOORED
     return f, width, origin, naive
+
+
+def unchecked(since: str) -> str:
+    """What the warning, the refresh report and the docs say of rows that an
+    earlier release stored and this one keeps (ruling 518, amendment B)."""
+    return (
+        f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
+        "again, as the source may no longer have what they came from, and aren't checked "
+        "against the fixes since. Look for what the node uses in the upgrading page's list of "
+        "fixes. To have every row computed again, write the node to a new sink and keep this one "
+        "as the record"
+    )
+
+
+#: The warning is repeated at every refresh, where Python shows one once per
+#: place; a filter of the user's own comes first.
+warnings.filterwarnings("always", message=r".*the rows sverify .* stored are kept", append=True)
+
+
+class SinkKept(SverifyError, ValueError):
+    """A refresh would replace a sink that may hold the only copy of its rows,
+    and writes nothing (#5136, #5137). Its message holds no row of the data,
+    so that `sverify refresh` shows it; `rows` has some of them."""
+
+    def __init__(self, message: str, rows: pa.Table | None = None):
+        super().__init__(message)
+        self.rows = rows
+
+
+def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
+    """The rows of `rows` in a bucket that `record` (`Contract.retention`)
+    says the sink may hold the only copy of: one starting at `final_through`
+    or before. Every row where the record can't say which are final."""
+    if record["final_through"] is None:
+        return rows if record["expired"] != 0 else rows.slice(0, 0)
+    column = rows.column(record["column"])
+    at = datetime.fromisoformat(record["final_through"])
+    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    if pa.types.is_date(column.type):
+        last: Any = at.date()
+    else:
+        last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
+    return rows.filter(_call("less_equal", column, pa.scalar(last)))
 
 
 def declared(requires: Iterable[Condition]) -> str | None:
@@ -298,11 +348,15 @@ def declared(requires: Iterable[Condition]) -> str | None:
 
 
 def plan(
-    query: ir.Table | str, requires: Mapping[str, Sequence[Condition]]
+    query: ir.Table | str,
+    requires: Mapping[str, Sequence[Condition]],
+    *,
+    under_0_11: bool = False,
 ) -> Retention | str | None:
     """How the view of `query` retires buckets, given the preconditions on the
     sources it reads; why it cannot, if a source it reads has a lateness
-    bound; None otherwise."""
+    bound; None otherwise. With `under_0_11`, as releases through 0.11
+    decided it: without the checks of #4465 and #4475."""
     lateness = {
         (t, c.col): c for t, cs in requires.items() for c in cs if isinstance(c, ArrivesWithin)
     }
@@ -318,11 +372,11 @@ def plan(
         return "the aggregate has no GROUP BY"
     if not _row_local(list(agg.groups.values()), agg.parent):
         return "a grouping key reads other rows"
-    if not _group_local(list(agg.metrics.values()), agg.parent):
+    if not under_0_11 and not _group_local(list(agg.metrics.values()), agg.parent):
         return OTHER_GROUPS
     reasons = []
     for name, v in agg.groups.items():
-        b = _bucket(v)
+        b = _bucket(v, under_0_11=under_0_11)
         if isinstance(b, str):
             if b != "not a time bucket":
                 reasons.append(f"{name}: {b}")
@@ -356,6 +410,17 @@ def plan(
         return Retention(table, col, cond.lateness, names[name], width, origin, naive)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
+
+
+def could_drop(query: ir.Table | str, schemas: Mapping[str, pa.Schema]) -> bool:
+    """Whether the view of `query` would have dropped time buckets under 0.11
+    if a timestamp column of its sources had an `arrives_within`: its sink may
+    hold buckets from a time when one had (`plan`)."""
+    late = {
+        t: [ArrivesWithin(f.name, timedelta(0)) for f in s if pa.types.is_timestamp(f.type)]
+        for t, s in schemas.items()
+    }
+    return isinstance(plan(query, late, under_0_11=True), Retention)
 
 
 def history_unproved(
@@ -506,10 +571,14 @@ class RetentionReport:
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None
     """Why the node keeps every bucket, if it does."""
+    unchecked_since: str | None = None
+    """The release that computed the rows the sink keeps, where the node
+    resumed on them and they weren't checked against later fixes."""
 
     def __str__(self) -> str:
+        kept = "" if self.unchecked_since is None else f"; {unchecked(self.unchecked_since)}"
         if self.off is not None:
-            return f"retention {self.node}: off ({self.off})"
+            return f"retention {self.node}: off ({self.off}){kept}"
         wm = "none yet" if self.watermark is None else show_time(self.watermark)
         line = (
             f"retention {self.node}.{self.column}: {self.open} bucket(s) open "
@@ -518,4 +587,4 @@ class RetentionReport:
         )
         if self.waiting:
             line += f"; final buckets kept until {self.waiting}"
-        return line
+        return line + kept

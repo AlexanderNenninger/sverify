@@ -143,8 +143,7 @@ def duckdb_rows(plan_json: str, tables: Mapping[str, pa.Table] | None = None) ->
         raise profiles.not_installed("duckdb") or EngineMissingError(
             "engine 'duckdb' is not installed: pip install 'sverify[duckdb]'"
         )
-    dialect = plugin.dialect() if plugin.dialect is not None else None
-    return arrow_rows(run(writer_plan(plan_json, dialect), tables or {}))
+    return arrow_rows(run(writer_plan(plan_json, plugin), tables or {}))
 
 
 def _one_zero(v: Any) -> Any:

@@ -113,8 +113,8 @@ def exact_decimals(expr: Any) -> Any:
 
 def exact_text(table: ir.Table) -> sge.Expr:
     """The DuckDB SQL Ibis writes for `table`, parsed, with each number at a
-    type that holds it. One that DuckDB's default DECIMAL(18, 3) holds keeps its
-    text, which sinks have stored."""
+    type that holds it. One that DuckDB reads as written keeps its text, which
+    sinks have stored."""
     # SQLGlot negates a negative number, in Python's 28 digits by default.
     with localcontext(EXACT):
         tree = sg.parse_one(ibis.to_sql(table, dialect=SQL_DIALECT), read=SQL_DIALECT)
@@ -133,4 +133,7 @@ def exact_text(table: ir.Table) -> sge.Expr:
             written = sge.Literal.number(f"{value:f}")
             cast.set("this", sge.Neg(this=written) if negative else written)
             cast.set("to", sge.DataType.build(f"DECIMAL({t.precision}, {t.scale})", "duckdb"))
+        elif given == [18, 3] and "E" in number.name and round(float(value) * 1000) != value * 1000:
+            # Held, but the double DuckDB reads `1.5844402681343E+14` as isn't it.
+            number.set("this", f"{value:f}")
     return tree

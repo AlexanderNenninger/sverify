@@ -109,7 +109,13 @@ theorem Engine.polars_sumsNear :
   intro vs hgi _
   rw [Engine.sum_groupInputs hgi]
   refine ⟨Engine.polars_sum_noExtra _, fun _ b _ c => ⟨fun _ h => ?_, fun h => by cases h⟩⟩
+  -- `Value.canonV` recurses into lists, so `decide` does not reduce it.
+  have hcv : [Value.float FloatCode.one].map Value.canonV = [Value.float FloatCode.one] := by
+    simp only [List.map_cons, List.map_nil, Value.canonV,
+      show FloatCode.canon FloatCode.one = FloatCode.one by decide +kernel]
   have hsi : SmallInts [.float FloatCode.one] := by
+    unfold SmallInts
+    rw [hcv]
     refine ⟨fun v hv => ?_, by decide +kernel⟩
     simp only [List.mem_singleton] at hv
     exact ⟨_, hv, by unfold FloatCode.IsFin; decide +kernel, 1, by decide +kernel⟩

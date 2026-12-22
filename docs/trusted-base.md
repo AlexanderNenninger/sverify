@@ -361,10 +361,17 @@ Sverify's words claim no more than these theorems give
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
 - The check of the assumed issues (`assumedCheck`, #2018) is proved at
-  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  expression sites and at an aggregate's `SUM`. Where the check passes, no overflow to ±∞ occurs at a
   filter, a projection, a join condition, or an aggregate's grouping
   expression, argument or filter (`assumedCheck_sound`,
-  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)), and
+  no integer or decimal `SUM` of an aggregate leaves its type
+  (`Rel.assumedSites_of_sumWraps`,
+  [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
+    a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
+    sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
+    same values there. `assumed_check.covered` is false for such a report.
   - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
     no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
     overflow and the sum's. The theorem covers the row's, and the bridge to
@@ -378,10 +385,11 @@ Sverify's words claim no more than these theorems give
     well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
     is true, any result the reference allows for the check, such as an
     engine's run of it as its own statement, that gives no `1` gives the
-    assumptions under the reference for an overflow to ±∞ at a scalar site
-    (`assumed_pass_standalone`, ruling 482, amendment Q). A `SUM`'s site and
-    a request under an engine's profile have no such theorem; tests cover
-    them.
+    assumptions under the reference (`assumed_pass_standalone`, ruling 482,
+    amendment Q), where the check covers every assumed issue:
+    `assumed_check.covered` (`Request.assumedCoveredIn`, ruling 512). A
+    window's site and a request under an engine's profile have no such
+    theorem; tests cover them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan
@@ -725,7 +733,7 @@ Sverify's words claim no more than these theorems give
   | DuckDB's `split_part(s, t, 1)` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, where the portable semantics gives `s` | duckdb-split-part | `Lowering.split_native_not_excepted` | — |
   | Polars's `str.find` (`strpos`) | every input | a 0-based character offset, NULL when absent | polars-strpos-2 | `Lowering.polars_no_strpos` (no entry calls it) | — |
   | Polars's `str.slice` (`substring`) | a string and an offset outside `Text.substrInRange` (`Polars.sliceExcepted`) | clips the window, where the portable semantics raises | polars-substring-range | `Polars.substr_native_not_excepted` | — |
-  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder, where the portable profile's `fmod` truncates exactly and keeps the dividend's sign | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
+  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder whatever the operands' signs (`-4.0 % -2.0`, `-0.0 % 5.0`), where the portable profile's `fmod` truncates exactly and keeps the dividend's sign, `-0.0` included | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
   | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the portable profile's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
   | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the portable semantics raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
   | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the portable semantics gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
@@ -924,6 +932,12 @@ Sverify's words claim no more than these theorems give
   refuses the run under the deterministic profile (`reproducible=`).
   `python/tests/test_margin.py` runs the check against its formula in
   Python's doubles.
+
+  Every run that rests on a checked precondition reads its inputs twice too:
+  once for the check, once for the run. An input that is none of these three
+  is trusted not to change between the two. A route names a theorem that
+  covers the run end to end only where every table the plan and its checks
+  read is one of them (`Report._one_snapshot`).
 
   The bound on [summation orders](float-bounds.md) is another claim beside
   `Engine.Runs`. `Rel.AllowedP` takes `SumBound` for every non-`EXACT`

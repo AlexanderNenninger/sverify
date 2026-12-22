@@ -7,7 +7,8 @@ new sink and keep the old one as the record, or stay on the earlier version.
 
 - A node over a source with `arrives_within`, on a `DeltaSink` or your own sink
   with `keeps_retired = True` that sverify 0.11 or earlier wrote. Such a sink
-  may hold final buckets whose rows the source has deleted
+  may hold final buckets whose rows the source has deleted. Most of these nodes
+  resume instead (#4303)
   ([#5136](https://github.com/AlexanderNenninger/sverify/issues/5136)).
 - A node over `from_query`, `from_files` or a source of your own with
   `restore`, where the sink holds a row that the view computed again lacks

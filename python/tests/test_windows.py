@@ -590,6 +590,7 @@ def test_a_bound_window_aggregate_reads_quoted_names_and_literals(monkeypatch):
             "bound_windows",
             lambda self, items, _m, _a, src, _o: self.select(items, src),
         )
+        _base.forget_written()
         assert report.to_sql("duckdb").count("SUM(") > 1
         assert rows() == bound
     assert [r[2] for r in bound] == [1, 3, 6, 5]

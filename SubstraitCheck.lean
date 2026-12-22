@@ -29,9 +29,11 @@ verdict changes (a check that proved too much, #4990), so that a stale build
 fails with a clear message instead of a `KeyError`, a plan its writers misread
 (#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
 proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
-per engine (#5007, ruling 494 R3). 11: the transfer check reads the options of an IEEE
-division and refuses an option the target has no answer at (#5114, ruling 517); it rules out
-the checkers from before #5118 too. -/
+per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a fused
+stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
+ruling 512). 11: the transfer check reads the options of an IEEE division and refuses an
+option the target has no answer at (#5114, ruling 517); it rules out the checkers from before
+#5118 too. -/
 def protocol : Nat := 11
 
 open Lean Elab in

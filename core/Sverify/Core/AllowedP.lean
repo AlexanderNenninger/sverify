@@ -80,16 +80,20 @@ canonical codes (D35, amended 2026-11-21, ruling 242): IEEE addition treats
 `-0.0` and `+0.0` alike but for the sign of a zero result, so an engine's sum
 of `vs` is, up to `canon`, a sum in the same order of the canonical values,
 which `SumBoundRaw` bounds. A group holding `-0.0` meets the second clause's
-premise where it fails the first's (`IsFin` excludes `-0.0`'s code). -/
+premise where it fails the first's (`IsFin` excludes `-0.0`'s code). The first
+clause reads the sum's own code, so it excludes a sum of `-0.0` over values without
+one: rounding to nearest gives `-0.0` only from `-0.0`s. -/
 def SumBound (vs : List Value) (c : Int) : Prop :=
   SumBoundRaw vs c ∧ SumBoundRaw (vs.map Value.canonV) (FloatCode.canon c)
 
 /-- Every value of `vs` a finite double that is an integer, and
 `Σ |vᵢ| ≤ 2⁵³`: a sum of them, in any order, adds exactly (D35, amended
-2026-11-19). -/
+2026-11-19). The values are read by their canonical codes, so `-0.0` is the integer
+`0` (#4441, ruling 510). -/
 def SmallInts (vs : List Value) : Prop :=
-  (∀ v ∈ vs, ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
-    scaledAbsSum vs ≤ 2 ^ 53 * FloatCode.unitK
+  (∀ v ∈ vs.map Value.canonV,
+    ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
+    scaledAbsSum (vs.map Value.canonV) ≤ 2 ^ 53 * FloatCode.unitK
 
 /-- The doubles a `SUM` of `vs` gives under a `sum_order` behaviour: the
 correctly rounded exact sum for `EXACT`, the reference's (D25); for every

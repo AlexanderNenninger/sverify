@@ -1734,10 +1734,7 @@ class Report:
             elif self.internal_plan:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
-                try:
-                    d.refuse_plan(json.loads(self.internal_plan))
-                except ValueError as e:
-                    reason = str(e) or f"{d.name} refuses the plan"
+                reason = routes.written_by(self, d, rewrite=False)
             chosen = routes.Route(
                 d.name,
                 None if reason else "translated",
@@ -1883,6 +1880,22 @@ class Report:
                     )
         if self.assumed:
             self._check_assumed(con, engine if engine is not None else con.engine)
+
+    def _one_snapshot(self, con: Connection, plan: str) -> bool:
+        """Do the checks before the run and the run of `plan` read the same rows
+        by construction: is every table the plan, a precondition or a referenced
+        table's check reads pinned (`_pinned`)? Another input, such as a plain
+        Parquet file, is trusted not to change in between
+        (`docs/trusted-base.md`), so no theorem about the run is named over it
+        (ruling 512, amendment A)."""
+        from sverify.conditions import References
+        from sverify.engine import read_tables
+
+        tables = {*read_tables(json.loads(plan)), *self.requires}
+        tables |= {
+            c.table for cs in self._conditions.values() for c in cs if isinstance(c, References)
+        }
+        return all(con.has(t) and _pinned(con.get(t)) for t in tables)
 
     def _check_assumed(self, con: Connection, engine: str) -> None:
         """Check the assumed issues on the data, on `engine` (`_assumed_broken`).
@@ -2317,9 +2330,10 @@ class Report:
             refuse_schema(json.loads(internal), con, target)
         if chosen is not None:
             # Where a theorem covers this run end to end, the route names it
-            # (ruling 478 amendment H): the plan that runs is decided above.
+            # (ruling 478 amendment H): the plan that runs is decided above. Only
+            # over inputs the check and the run read as one (ruling 512).
             exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
-            if exact is not chosen:
+            if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:

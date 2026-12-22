@@ -322,14 +322,16 @@ theorem FloatSumsK.sumBoundRaw {vs : List Value} {c : Int} (h : FloatSumsK vs c)
 theorem sumOrder_of {b : Behaviour} {vs : List Value} {c : Int}
     (hb1 : b ≠ "EXACT") (hb2 : ¬ (b = "ANY" ∨ b = "PAIRWISE")) (hb3 : b ≠ "SEQUENTIAL")
     (hs : SumBound vs c)
-    (hx : (∀ v ∈ vs, IntVal v) → scaledAbsSum vs ≤ 2 ^ 53 * unitK → canon c = ofExact (exactSum vs)) :
+    (hx : (∀ v ∈ vs.map Value.canonV, IntVal v) → scaledAbsSum (vs.map Value.canonV) ≤ 2 ^ 53 * unitK →
+      canon c = ofExact (exactSum (vs.map Value.canonV))) :
     SumOrder b vs c := by
   simp only [SumOrder, hb1, hb2, hb3, ↓reduceIte]
   refine ⟨hs, fun ⟨hw, hbd⟩ => ?_⟩
-  have hw' : ∀ v ∈ vs, IntVal v := hw
+  have hw' : ∀ v ∈ vs.map Value.canonV, IntVal v := hw
   obtain ⟨hk, hE⟩ := exactSum_int hw'
   obtain ⟨hfE, -⟩ := ofExact_int_val hk (Nat.le_trans hE hbd)
-  rw [hx hw' hbd, floatSumCR, nonFinite_int hw', Option.getD_none, fin_canon hfE]
+  rw [hx hw' hbd, ← floatSumCR_canonV, floatSumCR, nonFinite_int hw', Option.getD_none,
+    fin_canon hfE]
 
 /-- **A sum with constant runs meets `SumOrder` under `SCALED_CONSTANT`**
 (#1196): DuckDB's double `SUM` (duckdb-sum-double), a tree of sequential sums
@@ -339,7 +341,9 @@ theorem FloatSumsK.sumOrder {vs : List Value} {c : Int} (h : FloatSumsK vs c) :
     SumOrder "SCALED_CONSTANT" vs c :=
   sumOrder_of (by decide) (by decide) (by decide)
     (SumBound.of_raw FloatSumsK.canonV FloatSumsK.sumBoundRaw h)
-    (fun hw hb => FloatSumsK.int_exact h hw hb)
+    (fun hw hb => by
+      obtain ⟨c', h', e⟩ := FloatSumsK.canonV h
+      rw [← e, FloatSumsK.int_exact h' hw hb])
 
 /-! ## Kahan's sum -/
 
@@ -538,6 +542,8 @@ theorem KahanSums.sumOrder {vs : List Value} {c : Int} (h : KahanSums vs c) :
     SumOrder "COMPENSATED" vs c :=
   sumOrder_of (by decide) (by decide) (by decide)
     (SumBound.of_raw KahanSums.canonV KahanSums.sumBoundRaw h)
-    (fun hw hb => KahanSums.int_exact h hw hb)
+    (fun hw hb => by
+      obtain ⟨c', h', e⟩ := KahanSums.canonV h
+      rw [← e, KahanSums.int_exact h' hw hb])
 
 end FloatBridge
