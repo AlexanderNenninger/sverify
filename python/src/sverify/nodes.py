@@ -51,8 +51,8 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport
-from sverify._unsupported import CheckFired, SverifyError
+from sverify._retention import RetentionReport, SinkKept, unchecked
+from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
     ROWS_SHOWN,
@@ -762,7 +762,8 @@ class Node:
         # can drop the changes before them (`Pipeline.release`).
         stage.pipe.release()
         # After the write: a sink keeps the buckets the state drops.
-        out.retention = self._stage.pipe.retire()
+        out.retention = stage.pipe.retire()
+        out.unchecked_since = stage.view.unchecked_since
         return out
 
 
@@ -873,14 +874,8 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
-class SinkKept(SverifyError, ValueError):
-    """A refresh would replace a sink that may hold the only copy of its rows,
-    and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
-
-    def __init__(self, message: str, rows: pa.Table | None = None):
-        super().__init__(message)
-        self.rows = rows
+#: What `Contract.unchecked_since` says of a sink that would be replaced.
+_UNCHECKED = "keeps rows that sverify {} computed, which can't be computed again"
 
 
 def _dropped(view: IncrementalView, sink: Sink) -> bool:
@@ -900,9 +895,11 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and not _dropped(view, sink):
+    if record is None and stored.unchecked_since is None and not _dropped(view, sink):
         return  # the record predates the field, and the view kept every bucket
-    if record is not None and record["final_through"] is None:
+    if record is None and stored.unchecked_since is not None:
+        holds = _UNCHECKED.format(stored.unchecked_since)
+    elif record is not None and record["final_through"] is None:
         holds = "may hold final buckets that an earlier release dropped into it"
     elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
@@ -940,7 +937,9 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
                 record = {"column": spec.column, "final_through": final}
         _floor_watermark(view, record)
         return
-    if record is None:
+    if record is None and stored.unchecked_since is not None:
+        holds = _UNCHECKED.format(stored.unchecked_since)
+    elif record is None:
         if not _dropped(view, sink):
             return
         holds = (
@@ -962,7 +961,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     upgrade = why.startswith(("sverify changed", "the engine changed"))
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
-        f"again ({why}), and replace those buckets with what the sources still hold. Write "
+        f"again ({why}), and replace them with what the sources still hold. Write "
         "the node to a new sink and keep this one as the record"
         + (", or stay on the earlier version" if upgrade else "")
         + "."
@@ -1114,8 +1113,21 @@ class _Stage:
             else:
                 if sink is not None:
                     _expired_on_load(stage.view, sink, stored)
-                    _check_forgotten(stage.view, stored)
+                    try:
+                        _check_forgotten(stage.view, stored)
+                    except SinkKept:
+                        # The rows can't be computed again: resume on them as
+                        # they are, where no listed fix can have moved them.
+                        lost = replace(stored, forgotten=True)
+                        again = _Stage._load(
+                            node, leaves, stored.sources, engine, lost, target=target
+                        )
+                        if again.view.unchecked_since is None:
+                            raise
+                        stage = again
+                        _expired_on_load(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
+                    stage.view._keep_alone(stored.table)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
@@ -1265,6 +1277,10 @@ class StageRefresh:
     """On the first refresh: the postconditions the node's transform did not
     prove and checks on its output (`on_unproved="check"`), checked on the
     full result (later batches: `report.postconditions`)."""
+    unchecked_since: str | None = None
+    """The release that computed rows the sink keeps, where the node resumed
+    on them and they aren't checked against the fixes since: they can't be
+    computed again."""
     route: Route | None = None
     """With `refresh(route=...)`: how the node's proof reached the engine,
     with its class; None without a route or a contract. Where nodes are
@@ -1324,6 +1340,8 @@ class StageRefresh:
         if self.write is not None and self.write.mode == "overwrite":
             out.append("the sink overwrote its table")
         out += [f"retention off: {r.off}" for r in self.retention if r.off is not None]
+        if self.unchecked_since is not None:
+            out.append(f"rows of sverify {self.unchecked_since} kept unchecked")
         return out
 
     def summary(self) -> str:
@@ -1415,6 +1433,7 @@ class StageRefresh:
                 "deletes": self.write.deletes,
             },
             "credentials": [c.to_dict() for c in self.credentials],
+            "unchecked_since": self.unchecked_since,
         }
 
     def __str__(self) -> str:
@@ -1434,6 +1453,8 @@ class StageRefresh:
         if self.write is not None:
             lines.append(f"  wrote {self.write}")
         lines += [f"  {r}" for r in self.retention]
+        if self.unchecked_since is not None:
+            lines.append(f"  {unchecked(self.unchecked_since)}")
         return "\n".join(lines)
 
 

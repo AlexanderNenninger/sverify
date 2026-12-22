@@ -201,6 +201,13 @@
             }
           }
         },
+        "unchecked_since": {
+          "description": "The sverify release that computed rows the sink keeps, where the node resumed on them and they are not checked against the fixes since. Null otherwise, and absent from reports of 0.11 or earlier.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "credentials": {
           "description": "The credentials the node's stage used, by name, never a value (#778): one entry per table and credential, for reading its sources or writing its sink.",
           "type": "array",

@@ -39,6 +39,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 from ibis.common.graph import Node
 
+from sverify._unsupported import SverifyError
 from sverify._weighted import (  # noqa: F401  (`after`, `buckets`, `through` are called from here by incremental)
     WEIGHT,
     _call,
@@ -300,6 +301,16 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     return f, width, origin, naive
 
 
+class SinkKept(SverifyError, ValueError):
+    """A refresh would replace a sink that may hold the only copy of its rows,
+    and writes nothing (#5136, #5137). Its message holds no row of the data,
+    so that `sverify refresh` shows it; `rows` has some of them."""
+
+    def __init__(self, message: str, rows: pa.Table | None = None):
+        super().__init__(message)
+        self.rows = rows
+
+
 def unchecked(since: str) -> str:
     """What the warning, the refresh report and the docs say of rows that an
     earlier release stored and this one keeps (ruling 518, amendment B)."""
@@ -530,14 +541,10 @@ class RetentionReport:
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None
     """Why the node keeps every bucket, if it does."""
-    unchecked_since: str | None = None
-    """The release that computed the rows the sink keeps, where the node
-    resumed on them and they weren't checked against later fixes."""
 
     def __str__(self) -> str:
-        kept = "" if self.unchecked_since is None else f"; {unchecked(self.unchecked_since)}"
         if self.off is not None:
-            return f"retention {self.node}: off ({self.off}){kept}"
+            return f"retention {self.node}: off ({self.off})"
         wm = "none yet" if self.watermark is None else show_time(self.watermark)
         line = (
             f"retention {self.node}.{self.column}: {self.open} bucket(s) open "
@@ -546,4 +553,4 @@ class RetentionReport:
         )
         if self.waiting:
             line += f"; final buckets kept until {self.waiting}"
-        return line + kept
+        return line

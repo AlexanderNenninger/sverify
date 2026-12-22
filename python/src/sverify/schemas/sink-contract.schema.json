@@ -98,10 +98,13 @@
       "properties": {
         "column": {"type": "string"},
         "final_through": {"type": ["string", "null"]},
-        "expired": {"type": ["integer", "null"], "minimum": 0},
-        "unchecked_since": {"description": "The sverify release that computed the final buckets, where a later one resumed on them without checking them against the fixes since. Never cleared. Absent otherwise.", "type": "string"}
+        "expired": {"type": ["integer", "null"], "minimum": 0}
       },
       "required": ["column", "final_through", "expired"]
+    },
+    "unchecked_since": {
+      "description": "The sverify release that computed rows the sink keeps, where a later one resumed on them without checking them against the fixes since, as it can't compute them again. Never cleared, and a restart that cannot resume from this record refuses to compute the node again. Absent otherwise.",
+      "type": "string"
     }
   },
   "additionalProperties": true

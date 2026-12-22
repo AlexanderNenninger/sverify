@@ -645,8 +645,9 @@ class _Query(Source):
         assumes = f"rows only arrive with a greater {cursor_on}"
         super().__init__(name, schema=schema, assumes=assumes)
         self.fn, self.cursor_on = fn, cursor_on
-        self._unnamed = False
-        """Whether it was restored from a cursor without its column's name."""
+        self._unplaced = False
+        """Whether it was restored from a cursor without its column's name,
+        and no row of the query has its value in `cursor_on`."""
 
     # The cursor names its column, `{"on": cursor_on, "value": greatest}`: a
     # job restarted on another column reads the whole table (#4320, H18).
@@ -701,8 +702,8 @@ class _Query(Source):
             value = None
             if self.cursor_on in st.table.column_names:
                 value = pc.call_function("max", [st.table.column(self.cursor_on)]).as_py()
+            self._unplaced = value is None or value != st.cursor
             st.cursor = {"on": self.cursor_on, "value": st.cursor if value is None else value}
-            self._unnamed = True
         return st
 
 

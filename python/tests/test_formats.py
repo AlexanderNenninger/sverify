@@ -642,8 +642,7 @@ def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version
         with warnings.catch_warnings(record=True) as caught:
             (entry,) = node.refresh().nodes
         assert len(_unchecked(caught)) == 1, (minute, caught)
-        (retention,) = entry.retention
-        assert retention.unchecked_since == version and "upgrading page" in str(retention)
+        assert entry.unchecked_since == version and "upgrading page" in str(entry)
         if minute is None:
             assert entry.started.startswith("resumed from"), entry.started
             assert stored() == (before, record)
@@ -652,7 +651,7 @@ def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version
     rows, now = stored()
     assert len(rows) == 6 and rows[:5] == before[:5]
     assert now.plan != record.plan
-    assert now.retention["expired"] is None and now.retention["unchecked_since"] == version
+    assert now.retention["expired"] is None and now.unchecked_since == version
     with warnings.catch_warnings(record=True) as caught:  # a new process
         job().refresh()
     assert len(_unchecked(caught)) == 1
@@ -729,31 +728,91 @@ def _queried(version: str, name: str, tmp_path: Path):
     return job, rows
 
 
+def _record(tmp_path: Path):
+    from sverify.io import DeltaSink
+
+    record = DeltaSink(str(tmp_path / "stored")).contract()
+    assert record is not None
+    return record
+
+
 @pytest.mark.parametrize("version", RESTARTS)
 def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> None:
-    """#5137: the sink holds ids 1 to 4 and the query returns 3 and 4. The
-    recompute an upgrade asks for replaced the sink with those two."""
+    """#5137: the sink holds ids 1 to 4 and the query returns 4 on. The
+    recompute an upgrade asks for replaced the sink with what is left. The
+    node resumes on the four rows, and says so at every refresh, in the
+    report and in the record."""
     job, rows = _queried(version, "ids", tmp_path)
-    assert rows() == [(1,), (2,), (3,), (4,)]
-    for held in ([3, 4], [3, 4, 5]):  # new rows are none of the missing ones
-        with pytest.raises(ValueError, match=r"holds 2 row\(s\) that the view computed") as e:
+    kept = [(1,), (2,), (3,), (4,)]
+    assert rows() == kept and _record(tmp_path).unchecked_since is None
+    held = [3, 4]
+    node = job(held)
+    for new in (None, 5, 6):
+        held += [new] * (new is not None)
+        with warnings.catch_warnings(record=True) as caught:
+            (entry,) = node.refresh().nodes
+        assert len(_unchecked(caught)) == 1, (new, caught)
+        assert entry.unchecked_since == version == entry.to_dict()["unchecked_since"]
+        assert "upgrading page" in str(entry)
+        if new is None:
+            assert entry.started.startswith("resumed from"), entry.started
+            assert "kept 2 row(s) its sources no longer give" in entry.started
+        else:
+            kept.append((new,))
+            assert entry.write.mode == "merge", entry.write
+            assert _record(tmp_path).unchecked_since == version
+        assert rows() == kept
+    with warnings.catch_warnings(record=True) as caught:  # a new process
+        (entry,) = job([6, 7]).refresh().nodes
+    assert len(_unchecked(caught)) == 1 and "kept 5 row(s)" in entry.started
+    assert rows() == [*kept, (7,)] and _record(tmp_path).unchecked_since == version
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_kept_rows_are_never_computed_again(version, tmp_path) -> None:
+    """A changed plan is refused for the life of the sink, under this release
+    too, and an audit has nothing to compare the kept rows with."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    job, rows = _queried(version, "ids", tmp_path)
+    (entry,) = job([3, 4, 5]).refresh(audit=True).nodes
+    assert "audit: not compared" in entry.started
+    assert rows() == [(1,), (2,), (3,), (4,), (5,)]
+    some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
+    with pytest.raises(ValueError, match="which can't be computed again"):
+        job([3, 4, 5], some).refresh()
+    assert rows() == [(1,), (2,), (3,), (4,), (5,)]
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+def test_a_cursor_no_row_has_is_not_resumed_from(version, tmp_path) -> None:
+    """0.11's cursor names no column. Where no row of the query has its value,
+    it may be another column's, and the next read could give rows again."""
+    job, rows = _queried(version, "ids", tmp_path)
+    for held in ([3, 5], []):
+        with pytest.raises(ValueError, match=r"row\(s\) that the view computed") as e:
             job(held).refresh()
-        assert "events no longer returns the rows" in str(e.value)
         assert "new sink" in str(e.value) and "leaves a value open" not in str(e.value)
         assert isinstance(e.value, SinkKept) and e.value.rows is not None
-        assert sorted(e.value.rows["id"].to_pylist()) == [1, 2]
+        assert {1, 2} <= set(e.value.rows["id"].to_pylist())
         assert rows() == [(1,), (2,), (3,), (4,)]
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_count_over_rows_a_query_forgot_stays_in_the_sink(version, tmp_path) -> None:
+def test_a_group_whose_rows_are_partly_gone_is_not_computed_from_the_rest(
+    version, tmp_path
+) -> None:
+    """The count of the odd ids is 2, and the query still has one of them. A
+    new odd id would count what is left; the sink keeps its rows."""
     job, rows = _queried(version, "parity", tmp_path)
     before = rows()
-    with pytest.raises(ValueError, match=r"holds 1 row\(s\)") as e:
-        job([3, 4]).refresh()
-    assert isinstance(e.value, SinkKept) and e.value.rows is not None
-    assert e.value.rows.to_pylist() == [{"odd": 1, "n": 2}]
-    assert rows() == before
+    held = [3, 4]
+    node = job(held)
+    assert "kept 1 row(s)" in _entry(node).started and rows() == before
+    held.append(5)
+    for refresh in (node.refresh, job(held).refresh):  # and after a restart
+        with pytest.raises(SinkKept, match="the sink has the only copy"):
+            refresh()
+        assert rows() == before
 
 
 @pytest.mark.parametrize("version", RESTARTS)

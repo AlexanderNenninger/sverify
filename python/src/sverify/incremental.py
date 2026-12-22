@@ -107,6 +107,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    total,
     weighted,
 )
 from sverify.conditions import (
@@ -792,6 +793,15 @@ class Stored:
     keeps_retired: bool = False
     """Whether the sink keeps the final buckets a view drops
     (`Sink.keeps_retired`), so that it may hold the only copy."""
+    forgotten: bool = False
+    """Whether computing the state again lost some of its rows, which a source
+    no longer gives (`sverify.nodes._check_forgotten`)."""
+
+    @property
+    def unchecked_since(self) -> str | None:
+        """The release whose rows the sink keeps unchecked
+        (`Contract.unchecked_since`)."""
+        return None if self.contract is None else self.contract.unchecked_since
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -1359,8 +1369,11 @@ class IncrementalView:
                     "the buckets the sink keeps need not meet together"
                 )
         self.unchecked_since: str | None = None
-        """The release that computed the final buckets its sink keeps, where
-        this view resumed on them unchecked (`_resumes_unchecked`)."""
+        """The release that computed rows its sink keeps, where this view
+        resumed on them unchecked (`_resumes_unchecked`)."""
+        self.kept_alone: pa.Table | None = None
+        """The stored rows that the sources don't give any more (`_keep_alone`):
+        a batch that changes one is refused. None where there are none."""
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
@@ -1413,9 +1426,8 @@ class IncrementalView:
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
-            if resume.retention is not None:
-                self.unchecked_since = resume.retention.get("unchecked_since")
-            elif self._resumes_unchecked(resume, resume.keeps_retired):
+            self.unchecked_since = resume.unchecked_since
+            if self._resumes_unchecked(resume, resume.keeps_retired):
                 self.unchecked_since = resume.sverify or "0.11 or earlier"
             self._uncompared = resume.location
             self._open_engine = note is not None and not self.deterministic
@@ -1569,28 +1581,62 @@ class IncrementalView:
         conds = (self.pipeline.requires.get(b, []) for b in bases)
         return _retention.declared(chain(*self.requires.values(), *conds))
 
-    def _resumes_unchecked(self, record: Stored | Contract, keeps_retired: bool) -> bool:
+    def _resumes_unchecked(self, record: Stored, keeps_retired: bool) -> bool:
         """Whether this view resumes on `record` across the changes of meaning
         it hasn't seen, with the stored rows as an earlier release computed
         them (ruling 518, amendment B). Only where computing them again would
-        be refused: a source has an `arrives_within`, the sink keeps the
-        final buckets a view drops, and the record is from before
+        be refused: it lost rows that a source forgot (`Stored.forgotten`),
+        or it might, since a source has an `arrives_within`, the sink keeps
+        the final buckets a view drops, and the record is from before
         `Contract.retention`, 0.11 or earlier. And only where no unseen
         change can have moved the rows: its test on the plan says so, no
         `where` or quarantine decides rows outside it, and 0.11 didn't
         maintain them wrongly. Fixes that `MEANING_CHANGES` doesn't list
         aren't checked, so the view says so at each refresh
         (`unchecked_since`)."""
-        if record.retention is not None or self.lateness_on is None or not keeps_retired:
+        dropped = record.retention is None and self.lateness_on is not None and keeps_retired
+        if not (record.forgotten or dropped):
             return False
         if self.context is not None or self._filtered_outside():
             return False
-        if any(getattr(s, "_unnamed", False) for s in self.pipeline.sources.values()):
-            return False  # its cursor may be another column's, and nothing is compared
+        if any(getattr(s, "_unplaced", False) for s in self.pipeline.sources.values()):
+            return False  # the next read could give rows the sink has already
         if any(w in (self.retention_off or "") for w in _retention.WRONG_UNDER_0_11):
             return False
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
         return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)
+
+    def _keep_alone(self, stored: pa.Table) -> None:
+        """Find the rows of `stored` that the sources don't give any more, for
+        a view that resumed on them unchecked and holds every row: they are
+        the only copy, so a batch may not change one (`_refuse_kept`). A
+        view that drops its final buckets keeps them out of its state."""
+        if self.unchecked_since is None or self._retires():
+            return
+        now = self.store.weighted(self._finished_on({}).cast(self.schema))
+        alone = self._missing(stored, now)
+        if alone is not None and alone.num_rows:
+            self.kept_alone = alone
+            self.resumed = (
+                f"{self.resumed}; kept {alone.num_rows} row(s) its sources no longer give"
+            )
+
+    def _refuse_kept(self, delta: pa.Table) -> None:
+        """Refuse a change that removes a row of `kept_alone`. A row of a
+        group or a window whose input is partly gone would be replaced by
+        one computed from what is left."""
+        kept = self.kept_alone
+        if kept is None or not delta.num_rows:
+            return
+        removed = negated(positive(negated(delta)))
+        left = positive(arrow_of(self._merge(weighted(kept, 1), removed)))
+        if total(left) < kept.num_rows:
+            raise _retention.SinkKept(
+                f"{self.name}: a change of its sources would replace rows of the sink that "
+                "the sources no longer hold the input of, so the sink has the only copy, as "
+                f"sverify {self.unchecked_since} computed it. Nothing was written. Write the "
+                "node to a new sink and keep this one as the record."
+            )
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -1606,11 +1652,13 @@ class IncrementalView:
             or any(w is not None for w in given)
         )
 
-    def _as_now[R: (Stored, Contract)](self, record: R, keeps_retired: bool) -> R:
-        """`record` under today's digest where this view resumes on it across
-        changes of meaning (`_resumes_unchecked`): a sink compares digests to
+    def _as_now[R: (Stored, Contract)](self, record: R) -> R:
+        """`record` under today's digest where this view resumed across
+        changes of meaning (`unchecked_since`): a sink compares digests to
         tell whether it holds this view's state."""
-        if not self._resumes_unchecked(record, keeps_retired):
+        if self.unchecked_since is None or not unseen_changes(
+            record.plan, self.plan, self.semantics
+        ):
             return record
         return replace(record, plan=plan_digest(self.plan, semantics=self.semantics))
 
@@ -1762,17 +1810,19 @@ class IncrementalView:
             arrow_of(self._merge(weighted(want, 1), self.store.negated(self._kept(state)))).num_rows
         )
 
-    def _missing(self, stored: pa.Table) -> pa.Table | None:
-        """The rows of `stored`, each with its copies, that the view's state
-        lacks: all of them where they don't fit its types. None where the two
-        don't have the same columns, which only a change of the query does."""
+    def _missing(self, stored: pa.Table, state: State | None = None) -> pa.Table | None:
+        """The rows of `stored`, each with its copies, that `state` (default:
+        the view's) lacks: all of them where they don't fit its types. None
+        where the two don't have the same columns, which only a change of the
+        query does."""
         if set(stored.column_names) != set(self.schema.names):
             return None
         try:
             rows = stored.select(self.schema.names).cast(self.schema)
         except pa.ArrowException:
             return stored
-        rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
+        have = self.state if state is None else state
+        rest = self._merge(weighted(rows, 1), self.store.negated(have))
         return expanded(positive(arrow_of(rest)))
 
     def _compare_resumed(self) -> str | None:
@@ -1789,6 +1839,9 @@ class IncrementalView:
         if self._open_engine:
             self._uncompared = None
             return "audit: not compared, the plan leaves a value open"
+        if self.kept_alone is not None:
+            self._uncompared = None
+            return "audit: not compared, the sources no longer have the input of some rows"
         if self._differs(self.state, {}):
             raise AuditError(self._unmatched(at))
         self._uncompared = None
@@ -3391,12 +3444,9 @@ class Pipeline:
                 warnings.warn(f"{v.name}: {_retention.unchecked(since)}", SverifyWarning, 2)
             if spec is None:
                 if v.retention_off is not None:
-                    off = RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off)
-                    off.unchecked_since = since
-                    out.append(off)
+                    out.append(RetentionReport(v.name, "", 0, 0, 0, None, off=v.retention_off))
                 continue
             report = RetentionReport(v.name, spec.column, 0, 0, spec.bound, None)
-            report.unchecked_since = since
             out.append(report)
             if bad := [s for s in v._sinks if not s.keeps_retired]:
                 report.off = (
@@ -3862,6 +3912,8 @@ class Pipeline:
         """Compare every view's new state with its recomputation on the new
         tables, before the commit."""
         for v in self._views:
+            if v.kept_alone is not None:  # no recomputation has them (`_refuse_kept`)
+                continue
             if v._differs(pending.states.get(v.name, v.state), pending.new_tables):
                 raise AuditError(
                     f"view {v.name} differs from its recomputation; nothing was applied. "
@@ -4041,6 +4093,7 @@ class Pipeline:
                     (framed if how == "frames" else touched)[v.name] = n
             else:
                 delta = v._delta(deltas)
+            v._refuse_kept(delta)
             deltas[v.name] = delta
             # A checked key is checked on the whole new state.
             keyed = any(map(_on_state, v.checked))

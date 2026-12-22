@@ -565,6 +565,11 @@ class Contract:
     again over them, and one that recomputes from the recorded versions
     refuses where `expired` is not 0 (ruling 464). None for any other node,
     and in records written before this field."""
+    unchecked_since: str | None = None
+    """The sverify release that computed rows the sink keeps, where a later
+    one resumed on them unchecked against the fixes since, as they can't be
+    computed again: the source may no longer have what they came from. It
+    stays for the life of the sink."""
 
     writes: int | None = None
     """The sink's writes since its last compaction, this one included, where
@@ -839,6 +844,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
         sverify=rt["sverify"],
         package=rt["package"],
         retention=_retention(view),
+        unchecked_since=view.unchecked_since,
     )
 
 
@@ -855,10 +861,9 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         late = view.lateness_on
         if late is None or not any(s.keeps_retired for s in view._sinks):
             return None
-        none = {"column": late, "final_through": None}
-        if view.unchecked_since is not None:  # 0.11 may have dropped some, and didn't say
-            return {**none, "expired": None, "unchecked_since": view.unchecked_since}
-        return {**none, "expired": 0}
+        # An unchecked record is of 0.11, which may have dropped some and didn't say.
+        expired = 0 if view.unchecked_since is None else None
+        return {"column": late, "final_through": None, "expired": expired}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff.
@@ -869,10 +874,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
-    if view.unchecked_since is not None:
-        out["unchecked_since"] = view.unchecked_since
-    return out
+    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:

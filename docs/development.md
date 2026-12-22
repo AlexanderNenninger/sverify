@@ -230,8 +230,8 @@ A sink records a digest of its node's plan and of `MEANING_CHANGES`
 compute another result, a decision or the fix of a wrong lowering, adds an
 entry there, and every stored node is computed again at its next refresh.
 
-A node that drops final time buckets is the exception: only its sink may hold
-them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
+A node whose rows can't be computed again is the exception: its sink may hold
+the only copy of final time buckets, or of rows its source forgot. `MEANING_TESTS` says of an entry whether
 it can have moved such a node's rows, read off the plan. The test may err only
 towards yes. Count every function whose result the change can move, also one
 that the model or a writer computes through the changed one, and say why in

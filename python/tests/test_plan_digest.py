@@ -1,5 +1,6 @@
 """The plan digest sinks record is stable across releases (#1485, finding 24)."""
 
+import dataclasses
 import json
 import re
 
@@ -143,7 +144,7 @@ def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
         "plain": (t.select("x"), []),
         "abs": (t.select(v=t.x.abs()), ["D57"]),
         "search": (t.filter(t.s.re_search("x$")).select("s"), ["#4491"]),
-        "cast": (t.select(v=t.x.cast("string")), []),
+        "cast": (t.select(v=t.x.cast("float32")), []),
         "log": (t.select(v=t.x.log(t.y)), ["#4441"]),
         "variance": (t.aggregate(v=t.x.var()), ["#4863"]),
         "stddev": (t.group_by("s").aggregate(v=t.x.std()), ["#4863"]),
@@ -200,6 +201,8 @@ def test_rows_decided_outside_the_plan_are_not_resumed_unchecked(outside, tmp_pa
     )
     assert view._resumes_unchecked(old, True) == (outside in ("arrival", None))
     assert not view._resumes_unchecked(old, False)  # the sink keeps no final bucket
+    forgotten = dataclasses.replace(old, forgotten=True)
+    assert view._resumes_unchecked(forgotten, False) == (outside in ("arrival", None))
     old.plan = plan_digest(view.plan)
     assert not view._resumes_unchecked(old, True)  # nothing unseen
 
