@@ -157,7 +157,9 @@ A `.sql` file holds one query, and a second statement is a usage error
 least one input table. `--schema FILE` gives the types of the tables it
 reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is
 written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in
-DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL.
+DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL. Among several targets,
+`--schema`, `--dialect` and `--semantics` apply to the `.sql` ones, and a
+batch without a `.sql` target rejects them.
 
 The verdict is the one `verify` gives with no contract: what the query
 computes and what it can raise, with the preconditions it needs. A table the

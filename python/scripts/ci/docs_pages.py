@@ -1107,14 +1107,9 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             "Who writes and checks the project, and how to disagree",
         ),
         (
-            "docs/how-to-engine-from-outside.md",
-            "Add an engine from outside",
-            "Register a profile, runner or dialect from your own package",
-        ),
-        (
-            "docs/how-to-sql-dialect-plugin.md",
-            "Add a SQL dialect",
-            "A profile plugin that reads another SQL dialect into plans sverify checks",
+            "docs/build-an-engine-plugin.md",
+            "Build an engine plugin",
+            "A package that gives sverify an engine: its SQL dialect, a runtime and a profile",
         ),
     ],
     "dbt": [

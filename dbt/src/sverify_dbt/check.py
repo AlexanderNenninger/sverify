@@ -19,7 +19,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sverify import label
+from sverify import label, references
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -292,9 +292,14 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if r.is_model and r.contract and r.materialized == "table":
+        if (
+            r.is_model
+            and r.contract
+            and r.materialized == "table"
+            and "table" not in self.p.materializations
+        ):
             # The table's DDL enforces them (a view's DDL, an incremental
-            # model's older table, do not).
+            # model's older table, and whatever an override builds, may not).
             for c in r.columns.values():
                 for k in c.constraints:
                     if k.get("type") in ("not_null", "primary_key"):
@@ -362,7 +367,7 @@ class _Checker:
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
                 )
                 if got.conditions:
-                    conds += got.conditions
+                    conds += [self._in_case(c, name) for c in got.conditions]
                 elif t.kind in ("relationships", "dbt_constraints.foreign_key") and (
                     eph := self._ephemeral_parents(t)
                 ):
@@ -375,6 +380,22 @@ class _Checker:
             conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
+
+    def _in_case(self, c: Any, own: str) -> Any:
+        """A foreign key of the table `own` with its columns, and the referenced
+        table's, named as the tables have them: DuckDB and Spark read a name in
+        any case, but `sv.references` looks it up as written (#4530, Q46)."""
+        if not (hasattr(c, "others") and hasattr(c, "table")):  # not `sv.references`
+            return c
+
+        def named(table: str, names: tuple[str, ...]) -> tuple[str, ...]:
+            have = {k.lower(): k for k in self.engine.columns(table)}
+            return tuple(have.get(n.lower(), n) for n in names)
+
+        others = named(c.table, c.others)
+        return references(
+            *named(own, c.cols), to=(c.table, others[0] if len(others) == 1 else list(others))
+        )
 
     # ---- one model ----------------------------------------------------------
 
@@ -445,13 +466,24 @@ class _Checker:
             return self._refuse(res, m, str(e))
         names = [self.names[r.unique_id] for r in inputs]
         try:
-            res.types = _contract_order(self.engine.plan(res.sql, names), m)
+            selected = self.engine.plan(res.sql, names)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
             return self._refuse(res, m, _refusal(e))
+        res.types = _contract_order(selected, m)
+        override = self.p.materializations.get(m.materialized or "view")
+        if override and list(res.types) != list(selected):
+            res.sql = None
+            return self._refuse(
+                res,
+                m,
+                f"its materialization `{m.materialized}` is overridden by `{override}`, so "
+                "whether the built table has its contract's column order or its SELECT's is "
+                "unknown",
+            )
         tables = {n: self.engine.columns(n) for n in names}
         requires, res.not_assumed = self._requires(m, inputs)
         ensures = self._ensures(m, res)
@@ -475,15 +507,15 @@ class _Checker:
         )
         if why:
             for t in res.tests:
-                t.skippable = False
+                t.must_run = True
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
             # Skipped, a test leaves its failure table as the last run wrote it (Q39).
             if t.test in self.p.tests and self.p.tests[t.test].store_failures:
-                t.skippable = False
+                t.must_run = True
             if t.status == "proved" and t.test:
-                (self.proved if t.skippable else self.select_only).add(t.test)
+                (self.select_only if t.must_run else self.proved).add(t.test)
 
     def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not

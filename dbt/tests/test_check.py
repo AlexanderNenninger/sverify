@@ -1781,6 +1781,32 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert "    2 nodes, such as model.tiny." in str(res)
 
 
+def test_a_bare_function_call_in_a_test_argument_is_rendered_by_dbt(make_project) -> None:
+    """dbt renders `var("ok")` in a test's arguments without braces, so the
+    test reads `paid`, not the text (#4525): it is not proved as written."""
+    root = make_project(
+        {
+            "dbt_project.yml": (
+                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\nvars: {ok: paid}\n"
+            ),
+            "models/m.sql": "select 'var(\"ok\")' as c\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - name: c
+                    data_tests:
+                      - accepted_values:
+                          arguments: {values: ['var("ok")']}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    (found,) = res.tests
+    assert found.status == "not_checked" and "is Jinja" in (found.why or "")
+
+
 def _contracted(
     name: str, materialized: str, select: str, columns: str, tests: str = ""
 ) -> dict[str, str]:
@@ -1949,6 +1975,112 @@ def test_an_enforced_view_keeps_its_selects_column_order(
     ]
     assert ordered == [as_select, as_contract]
     assert statuses(res["child"]) == {"not_null(x)": child}
+
+
+@pytest.mark.parametrize("field", ["id", "ID", '"ID"'])
+def test_a_foreign_key_names_the_parents_column_in_any_case(make_project, field: str) -> None:
+    """DuckDB reads `ID` and `"ID"` as the parent's `id`, so the foreign key a reader
+    assumes is kept, not dropped as naming an unknown column (#4530, Q46)."""
+    root = make_project(
+        {
+            "models/parent.sql": "select 1 as id\n",
+            "models/child.sql": "select 1 as id\n",
+            "models/reader.sql": (
+                "select c.id from {{ ref('child') }} c join {{ ref('parent') }} p on c.id = p.id\n"
+            ),
+            "models/_models.yml": f"""\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: ID
+                    data_tests:
+                      - relationships: {{to: ref('parent'), field: '{field}'}}
+        """,
+        }
+    )
+    assert sverify_dbt.check(root, counterexamples=0)["reader"].not_assumed == []
+
+
+#: A project's own `table` materialization, which may build anything.
+_OVERRIDDEN_TABLE = (
+    "{% materialization table, adapter='duckdb' %}\n"
+    "  {{ return({'relations': []}) }}\n"
+    "{% endmaterialization %}\n"
+)
+
+
+def test_an_overridden_table_materialization_enforces_no_constraint(make_project) -> None:
+    """The project's `table` materialization may not create the contract's DDL,
+    so its `not_null` makes no strict key for a reader's `unique`."""
+    cols = (
+        "      - name: cents\n        data_type: integer\n"
+        "        constraints: [{type: not_null}]\n        data_tests: [unique]\n"
+    )
+    root = make_project(
+        {
+            "macros/table.sql": _OVERRIDDEN_TABLE,
+            "models/_sources.yml": SOURCES,
+            **_contracted("m", "table", "select cents from {{ source('raw', 'payments') }}", cols),
+            "models/child.sql": "select cents from {{ ref('m') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: cents, data_tests: [unique]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["child"]) == {"unique(cents)": "not_proved"}
+
+
+def test_an_overridden_table_materialization_leaves_the_column_order_unknown(make_project) -> None:
+    """Where the contract's column order is not the SELECT's, which one the
+    project's `table` materialization builds is unknown: the model is refused."""
+    root = make_project(
+        {
+            "macros/table.sql": _OVERRIDDEN_TABLE,
+            **_contracted(
+                "m",
+                "table",
+                "select 1 as a, 2 as b",
+                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "is overridden by" in (res["m"].refused or "")
+
+
+def test_an_unchecked_test_is_never_skippable(make_project) -> None:
+    """Only a proved test that nothing blocks is skippable, in the object and in
+    its JSON, so a reader filtering on the flag cannot omit a test dbt must run
+    (#4940)."""
+    from sverify_dbt.result import TestResult
+
+    t = TestResult(test="test.p.id", name="id", label="not_null(id)", kind="test")
+    assert not t.skippable  # pending
+    t.skip("missing column")
+    assert t.status == "not_checked" and not t.skippable
+    t.status = "proved"
+    assert t.skippable
+    t.must_run = True
+    assert not t.skippable
+
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id\n",
+            "models/_models.yml": (
+                "version: 2\nmodels:\n  - name: m\n    columns:\n"
+                "      - {name: id, data_tests: [not_null, accepted_values: {values: [1]}]}\n"
+                "      - {name: ghost, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    got = sverify_dbt.check(root, counterexamples=0).to_dict()["items"][0]["tests"]
+    flags = {x["label"]: (x["status"], x["skippable"]) for x in got}
+    assert flags["not_null(ghost)"] == ("not_checked", False)
+    assert all(skip == (status == "proved") for status, skip in flags.values())
+    assert all("must_run" not in x for x in got)
 
 
 def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
