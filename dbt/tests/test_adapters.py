@@ -246,8 +246,9 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     [totals] = sverify_dbt.check(tmp_path, counterexamples=0).models
     [t] = totals.tests
-    assert (t.status, t.skippable) == (status, status == "proved")
-    assert t.reason == (None if status == "proved" else "profile_open")
+    why = (totals.refused, t.why)
+    assert (t.status, t.skippable) == (status, status == "proved"), why
+    assert t.reason == (None if status == "proved" else "profile_open"), why
 
 
 @pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
