@@ -7,5 +7,3 @@
     than three arguments;
   - `LAG`, `LEAD`, `FIRST_VALUE`, `LAST_VALUE` or `NTH_VALUE` with
     `IGNORE NULLS`.
-
-  Plans from Ibis and the SQL lift don't take these forms.
