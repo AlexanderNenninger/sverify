@@ -49,6 +49,7 @@ from sverify.sql_lift.surface import (
     CONSTANT_FIX,
     CONTEXT,
     OVER,
+    USING_KEY,
     _category,
     _current,
     _function,
@@ -1677,6 +1678,8 @@ class _Lift:
             inner.set("negate", None)
             e = self.expr(inner, scope, bound)
             return E(fn("not", [_bool_json(self, e)], dt.boolean), dt.boolean)
+        if (key := self._own_column(node, scope, bound)) is not None:
+            return key
         rule = self.surface.translations.get(type(node)) or RULES.get(type(node))
         if rule is None:
             raise SqlUnsupported(
@@ -1696,6 +1699,21 @@ class _Lift:
             if e.sql is None:  # the innermost node being read is the fragment (#700)
                 e.sql = _shown(node)
             raise
+
+    def _own_column(
+        self,
+        node: sge.Expression,
+        scope: list[Column],
+        bound: Mapping[sge.Expression, E] | None,
+    ) -> E | None:
+        """The one column a USING key is read from (`USING_KEY`), where the
+        joined columns' types differ; None for any other node. Of one type,
+        the `COALESCE` of all stays: a stored node keeps its plan's form."""
+        at = node.meta.get(USING_KEY)
+        if at is None or len(at) != 1:
+            return None
+        es = [self.expr(c, scope, bound) for c in (node.this, *node.args["expressions"])]
+        return None if all(_same(e.type, es[0].type) for e in es) else es[at[0]]
 
     def operand(
         self,

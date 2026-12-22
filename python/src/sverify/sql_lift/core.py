@@ -570,11 +570,8 @@ def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
 def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E:
     es = [sub(node.this), *(sub(a) for a in node.expressions)]
     if (key := node.meta.get(USING_KEY)) and any(not _same(e.type, es[0].type) for e in es):
-        # A USING key has the type of the columns the engine reads. Of one
-        # type, the COALESCE of all stays: a stored node keeps its plan's form.
+        # The type of the columns the engine reads (`_Lift._own_column` for one).
         es = [es[i] for i in key]
-        if len(es) == 1:
-            return es[0]
     if len(es) == 1 and es[0].literal:
         return es[0]  # still a literal (`E.literal`)
     t = lf.common(es, "COALESCE")

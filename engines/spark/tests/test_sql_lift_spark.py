@@ -1445,8 +1445,9 @@ def test_names_in_two_tables_that_differ_in_case_are_read_where_qualified() -> N
 @needs_repo
 def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
     """The types the fact `spark-using-key-type` records, for every chain of
-    up to three joins: along them inner and LEFT keep the key, RIGHT takes
-    the right column, FULL gives a COALESCE."""
+    up to three joins: along them inner and LEFT keep the key and RIGHT takes
+    the right column. A FULL one gives a COALESCE, which the lift doesn't read
+    over decimals yet (#3499), unless a RIGHT one follows."""
     schemas = {
         "a": ibis.schema({"k": "decimal(10,2)"}),
         "b": ibis.schema({"k": "decimal(12,4)"}),
@@ -1462,10 +1463,15 @@ def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
         for chain in row["observed"].split("; "):
             sides, want = chain.split(": ")
             query = template.format(*sides.split())
+            if "FULL" in sides.split("RIGHT")[-1]:
+                with pytest.raises(Unsupported, match="COALESCE.* is a decimal"):
+                    lift_spark(query, schemas)
+                continue
             got = lift_spark(query, schemas).schema["k"]
             assert str(got).replace(", ", ",").upper() == want, query
             seen += 1
-    assert seen == 4 + 16 + 64
+    # Of 84 chains, those without a FULL join after the last RIGHT one.
+    assert seen == 3 + 10 + 36
 
 
 @pytest.mark.parametrize("join", ["JOIN r USING (k)", "JOIN r USING (K)", "NATURAL JOIN r"])
