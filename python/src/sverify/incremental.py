@@ -1268,10 +1268,12 @@ def _margin_reads(report: Report) -> set[str]:
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
 
 
-def _computes_doubles(query: ir.Table) -> bool:
-    """Whether `query` computes a double, in place of only reading some."""
+def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
+    """Whether `query` computes a double, in place of only reading some; without
+    `aggregates`, one other than an aggregate's value."""
+    known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
     values: Any = query.op().find(ops.Value)
-    return any(v.dtype.is_floating() and not isinstance(v, ops.Field | ops.Literal) for v in values)
+    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
 
 
 def _sums_doubles(query: ir.Table | str) -> bool:
@@ -2004,9 +2006,7 @@ class IncrementalView:
 
     def _margins(self, prov: Provenance | None) -> list[tuple[Report, Mapping[str, str]]]:
         """The reports whose margin checks guard the view's rows, each with
-        the tables it reads by their names here. None where the state per group
-        finishes the doubles exactly (`Linear.exact`): a filter then reads the
-        portable value, which no margin guards.
+        the tables it reads by their names here; none where `_reads_exact`.
 
         A node of several transforms is judged by the report of its whole
         query (`_joined_report`): each step's own report takes a double that
@@ -2015,7 +2015,7 @@ class IncrementalView:
         Raises:
             UnsupportedError: A check reads a table the view doesn't.
         """
-        if prov is None or (self.linear is not None and self.linear.exact):
+        if prov is None or self._reads_exact(prov):
             return []
         if not prov.upstream:
             found: tuple[Report, Mapping[str, str]] = (prov.report, prov.inputs)
@@ -2033,6 +2033,17 @@ class IncrementalView:
             )
         return [found] if reads else []
 
+    def _reads_exact(self, prov: Provenance) -> bool:
+        """Whether a filter of the view reads the portable value of each sum:
+        the state per group finishes them exactly (`Linear.exact`). A node of
+        several transforms may also add up, or compare, a double the engine
+        rounds itself, such as `x / 49`; in one transform its report sees that."""
+        if self.linear is None or not self.linear.exact:
+            return False
+        if not prov.upstream:
+            return True
+        return isinstance(self.query, ir.Table) and not _computes_doubles(self.query, False)
+
     def _refuse_rounded(self, target: str) -> None:
         """Refuse a node of several transforms in which a step decides on a
         double that `target` rounds in an earlier one: the route's threshold
@@ -2042,16 +2053,18 @@ class IncrementalView:
         from sverify.routes import verified
 
         prov = self._prov
-        if prov is None or not prov.upstream or self._joined is None:
+        if prov is None or not prov.upstream or self.semantics != "portable":
             return
-        if (self.linear is not None and self.linear.exact) or self.semantics != "portable":
+        if not isinstance(self.query, ir.Table) or not _computes_doubles(self.query):
+            return
+        if self._reads_exact(prov):
             return
         chain = [prov]
         for p in chain:
             chain += [u for u in p.upstream if all(u is not c for c in chain)]
         if not all(verified(p.report) for p in chain):
             return
-        if not (self._joined._rows_exact or {}).get(target):
+        if not (self._joined_report()._rows_exact or {}).get(target):
             raise Unsupported(
                 f"{self.name}: a step of the node filters, sorts, groups, joins, compares or "
                 f"rounds by a double that an earlier step computes, and {target} rounds that "

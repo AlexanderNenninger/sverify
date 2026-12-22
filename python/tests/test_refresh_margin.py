@@ -86,11 +86,14 @@ def _put(path, rows):
 
 def _node(tmp_path, steps, **options):
     first, *rest = steps
+    if first is _positive_rows:  # the next step's sum needs the bounds too
+        options["ensures"] = REQUIRES
     node = DeltaSource(str(tmp_path / "t"), name="t").pipe(
         sv.transform(requires=REQUIRES, **options)(first)
     )
     for step in rest:
-        node = node.pipe(sv.transform()(step))
+        bounds = REQUIRES if first is _positive_rows else []
+        node = node.pipe(sv.transform(requires=bounds)(step))
     return node.write(DeltaSink(str(tmp_path / "out")))
 
 
@@ -196,6 +199,19 @@ def test_a_later_step_does_not_read_a_rounded_sum_as_exact(tmp_path, step, sink,
     assert not (tmp_path / "out").exists()
 
 
+def test_an_exact_sum_of_rounded_values_is_judged_by_the_whole_query():
+    """The state adds `x / 49` up exactly, but an engine may round each value."""
+    t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
+    plain = _sums(t).filter(_.s > 0.5).select("g")
+    assert incremental._computes_doubles(plain)
+    assert not incremental._computes_doubles(plain, aggregates=False)
+    for rounded in (
+        t.group_by("g").aggregate(s=(t.x / 49).sum()).filter(_.s > 0.5),
+        _sums(t).filter(_.s / 49 > 0.5),
+    ):
+        assert incremental._computes_doubles(rounded, aggregates=False)
+
+
 def test_a_later_step_reads_an_exact_sum(tmp_path):
     """The store keeps the sum of the whole query exactly, so nothing is refused."""
     _put(str(tmp_path / "t"), FAR + NEAR)
@@ -274,6 +290,31 @@ def test_an_audit_of_kept_rows_names_the_release_that_stored_them(tmp_path):
     assert "stored, which this node keeps" not in view._unmatched("out")
     view.unchecked_since = "0.11.0"
     assert "rows sverify 0.11.0 stored, which this node keeps" in view._unmatched("out")
+
+
+def test_a_max_of_a_non_null_column_says_why_it_is_recomputed(tmp_path):
+    """Planning it raised a TypeError, which the store swallowed (#5225)."""
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [lambda t: t.group_by("g").aggregate(top=t.r.max())])
+    node.refresh()
+    assert node._stage is not None
+    view = node._stage.view
+    assert view.strategy == "touched groups"
+    assert "top is a MAX of a column that is never NULL" in (view.cause or "")
+
+
+def test_steps_without_a_double_are_not_refused(tmp_path):
+    """A whole query asked for its assumed preconditions alone, here that an
+    integer SUM fits, is no reason to refuse a filter on it."""
+    _put(str(tmp_path / "t"), FAR)
+    node = (
+        DeltaSource(str(tmp_path / "t"), name="t")
+        .pipe(sv.transform(requires=REQUIRES)(lambda t: t.group_by("g").aggregate(n=t.r.sum())))
+        .pipe(sv.transform()(lambda s: s.filter(s.n > 0).select("g")))
+    )
+    node.refresh()
+    assert node._stage is not None
+    assert sorted(node._stage.view.rows()) == [(2,), (3,)]
 
 
 def test_the_way_out_the_error_names(tmp_path):
