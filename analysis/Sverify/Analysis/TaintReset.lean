@@ -101,7 +101,7 @@ def Impl.reset (u : ProfileTable) (X : List String) (I : Impl) : Impl where
 
 omit [Boxes.Ambient] in
 /-- **The reset keeps a call's extra behaviours** where `X` holds none of them. -/
-theorem ExtraAt.refAt {t : ProfileTable} {X : List String} {c : Ctor}
+theorem ExtraAt.reset {t : ProfileTable} {X : List String} {c : Ctor}
     (hc : X.any (extraAtB t c) = false) {o : String} (h : ExtraAt t c o) :
     ExtraAt (t.refAt X) c o := by
   have hx : o ∉ X := fun hm => by
@@ -110,17 +110,17 @@ theorem ExtraAt.refAt {t : ProfileTable} {X : List String} {c : Ctor}
   obtain ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩ := h
   exact ⟨r, hr, os, hos, ho, hi, b, by rwa [ProfileTable.refAt_allows_of_not_mem hx], hn⟩
 
-theorem CallExtra.refAt {t : ProfileTable} {X : List String} {c : Ctor}
+theorem CallExtra.reset {t : ProfileTable} {X : List String} {c : Ctor}
     (hc : X.any (extraAtB t c) = false) {args : List Value} {q : Option Nat} :
     CallExtra t c args q → CallExtra (t.refAt X) c args q :=
-  fun ⟨o, ho, hs⟩ => ⟨o, ho.refAt hc, hs⟩
+  fun ⟨o, ho, hs⟩ => ⟨o, ho.reset hc, hs⟩
 
-theorem MeasureExtra.refAt {t : ProfileTable} {X : List String} {m : Measure}
+theorem MeasureExtra.reset {t : ProfileTable} {X : List String} {m : Measure}
     (hc : X.any (extraAtB t (.agg m.fn)) = false) {rows : Relation} {J : Impl} :
     MeasureExtra t m rows J → MeasureExtra (t.refAt X) m rows J := by
   rintro ⟨r, hr, os, hos, ho, hb, hs⟩
   obtain ⟨r', hr', os', hos', -, -, hb'⟩ :=
-    ExtraAt.refAt hc (o := "agg_nulls") ⟨r, hr, os, hos, ho, by simp [aggInterpreted], hb⟩
+    ExtraAt.reset hc (o := "agg_nulls") ⟨r, hr, os, hos, ho, by simp [aggInterpreted], hb⟩
   obtain rfl : r = r' := Option.some.inj (hr.symm.trans hr')
   exact ⟨r, hr, os, hos, ho, hb', hs⟩
 
@@ -130,11 +130,11 @@ theorem Impl.Within.reset {t : ProfileTable} {I : Impl} (h : I.Within t) (X : Li
   · simp only [Impl.reset]
     split
     · exact .inl rfl
-    · next hc => exact (h.1 f v).imp id (CallExtra.refAt (by simpa using hc))
+    · next hc => exact (h.1 f v).imp id (CallExtra.reset (by simpa using hc))
   · simp only [Impl.reset]
     split
     · exact .inl rfl
-    · next hc => exact (h.2 f v w).imp id (CallExtra.refAt (by simpa using hc))
+    · next hc => exact (h.2 f v w).imp id (CallExtra.reset (by simpa using hc))
 
 /-- Tables that agree at `f`'s interpreted options agree on its choice. -/
 theorem AggFn.allowedChoice_congr {t t' : ProfileTable} {f : AggFn}
@@ -188,10 +188,10 @@ theorem TaintSources.ofReset_sim {u : ProfileTable} (hu : u.nullsTotal = true) (
         have := List.any_eq_false.mp hs.2 o ho; simp_all) g []
     rcases h with h | h
     · exact .inl ((AggFn.allowedChoice_congr hi _ _).mpr h)
-    · exact .inr (CallExtra.refAt hs.1 h)
+    · exact .inr (CallExtra.reset hs.1 h)
   extra m hs rows J h := by
     simp only [TaintSources.ofReset, Bool.or_eq_false_iff] at hs
-    exact MeasureExtra.refAt hs.1 h
+    exact MeasureExtra.reset hs.1 h
   winSum hs m h := ⟨h.1, by
     rw [ProfileTable.refAt_allows_of_not_mem (by simpa [TaintSources.ofReset] using hs)]; exact h.2⟩
   sorted keys rows out h := by

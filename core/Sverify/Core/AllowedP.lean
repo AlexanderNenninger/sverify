@@ -546,7 +546,7 @@ theorem reference_allows_clustered :
 
 theorem AggExtra.not_reference (f : AggFn) (q : Option Nat) (vs : List Value) :
     ¬AggExtra Profile.reference.table f q vs :=
-  fun ⟨_, _, _, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb
+  fun ⟨_, ⟨_, _, _, _, _, _, _, hb, hn⟩, _⟩ => hn hb
 
 theorem MeasureExtra.not_reference (m : Measure) (rows : Relation) (I : Impl) :
     ¬MeasureExtra Profile.reference.table m rows I :=
@@ -713,7 +713,7 @@ theorem Rel.allowedI_reference (cat : Catalog) :
 
 theorem CallExtra.not_reference (c : Functions.Ctor) (args : List Value) :
     ¬CallExtra Profile.reference.table c args :=
-  fun ⟨_, _, _, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb
+  fun ⟨_, ⟨_, _, _, _, _, _, _, hb, hn⟩, _⟩ => hn hb
 
 theorem Impl.within_reference {I : Impl} : I.Within Profile.reference.table ↔ I = Impl.lean := by
   constructor
