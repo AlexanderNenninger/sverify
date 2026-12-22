@@ -18,6 +18,7 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
+from sverify.incremental import AuditError, IncrementalView, ResumeRefused
 from sverify.io import DeltaSink, DeltaSource, Sink
 
 REQUIRES = [_.x.between(-1e17, 1e17), sv.max_rows(1000)]
@@ -165,6 +166,71 @@ def test_a_not_null_column_does_not_stop_the_job(tmp_path, out, monkeypatch):
         _put(tmp_path, [(1, 2.0), (3, 7.0)])
         late.refresh()
         assert [g for g, *_ in _rows(out)] == [1, 2, 3]
+
+
+def test_final_buckets_stay_after_the_skip(tmp_path, monkeypatch):
+    """The job goes on from the other one's rows, and the buckets that the
+    source then expires stay in the sink, once each."""
+    start = datetime(2026, 1, 1)
+    path = str(tmp_path / "out")
+    out = lambda: DeltaSink(path), lambda: DeltaTable(path).to_pyarrow_table()
+
+    def put(rows):
+        ts = pa.array([start + timedelta(hours=h) for h, _x in rows], pa.timestamp("us"))
+        x = pa.array([x for _h, x in rows], pa.float64())
+        feed = {"delta.enableChangeDataFeed": "true"}
+        table = pa.table({"ts": ts, "x": x})
+        write_deltalake(str(tmp_path / "t"), table, mode="append", configuration=feed)
+
+    late_by = sv.arrives_within("ts", timedelta(hours=2))
+
+    @sv.transform(requires={"t": [*REQUIRES, late_by]})
+    def hourly(t):
+        by = t.group_by(t.ts.truncate("h").name("hour"))
+        return by.aggregate(s=t.x.sum(), top=t.x.max())
+
+    def held():
+        return sorted((r["hour"].hour, r["s"]) for r in out[1]().to_pylist())
+
+    put([(0, 1.0), (0, 1e16), (0, -1e16), *((h, 1.0) for h in range(1, 6))])
+    late = _job(tmp_path, out, Backwards, hourly)
+    _race(tmp_path, out, monkeypatch, late, hourly)
+    before = held()
+    DeltaTable(str(tmp_path / "t")).delete(f"ts < '{start + timedelta(hours=2)}'")
+    late.refresh()
+    assert held() == before
+    put([(6, 1.0)])
+    late.refresh()
+    assert held() == [*before, (6, 1.0)]
+
+
+def test_rows_that_break_a_guarantee_are_not_taken(tmp_path, out, monkeypatch):
+    """The job keeps its own rows, so each refresh checks and raises again."""
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    checked = []
+
+    def refuse(self, stored):
+        checked.append(stored.location)
+        raise ResumeRefused("a stored row breaks a guarantee")
+
+    monkeypatch.setattr(IncrementalView, "_check_resumed", refuse)
+    with pytest.raises(ResumeRefused):
+        _race(tmp_path, out, monkeypatch, late)
+    held = _rows(out)
+    for tries in (2, 3):
+        with pytest.raises(ResumeRefused):
+            late.refresh()
+        assert len(checked) == tries
+        assert _own(late) != held and _rows(out) == held
+
+
+def test_an_audit_after_the_skip_names_the_other_job(tmp_path, out, monkeypatch):
+    _put(tmp_path, NEAR)
+    late = _job(tmp_path, out, Backwards)
+    _race(tmp_path, out, monkeypatch, late)
+    with pytest.raises(AuditError, match="rows that another job stored"):
+        late.refresh(audit=True)
 
 
 class Unread(Sink):

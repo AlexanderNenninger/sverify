@@ -928,7 +928,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
             if certain is not None:
                 final = spec.start(certain).isoformat()
                 record = {"column": spec.column, "final_through": final}
-        _floor_watermark(view, record)
+        view._floor_watermark(record)
         return
     if record is None:
         if not _dropped(view, sink):
@@ -1032,22 +1032,6 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         "sink and keep this one as the record, or stay on the earlier version.",
         missing.slice(0, ROWS_SHOWN),
     )
-
-
-def _floor_watermark(view: IncrementalView, record: Mapping[str, Any] | None) -> None:
-    """A resumed view's largest `ts` is the source's, and at least what the
-    record's final buckets need: deleted latest rows don't move the
-    watermark back and reopen a final bucket (ruling 468, amendment A)."""
-    spec = view.retention
-    if spec is None or record is None or record.get("final_through") is None:
-        return
-    if record.get("column") != spec.column:
-        return
-    key = (spec.table, spec.ts)
-    floor = spec.floor(record["final_through"])
-    now: Any = view.pipeline.latest.get(key)
-    if now is None or now < floor:
-        view.pipeline.latest[key] = floor
 
 
 def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
