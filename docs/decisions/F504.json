@@ -1,0 +1,13 @@
+{
+  "id": "F504",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4944: the command line's `--format json` prints one compact JSON document per line, one per target, for any number of targets; no envelope and no second format name, and the document's version does not move.",
+  "issues": [
+    4944
+  ],
+  "source": "fable-ruling-504-4944-cli-json-one-document-per-line.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. One target is then one line and also one document. The pipelines template reads the last line that is a JSON document. F264 governs the document, which does not change."
+}

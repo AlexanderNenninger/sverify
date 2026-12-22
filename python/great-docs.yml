@@ -319,7 +319,7 @@ reference:
       Engines from outside (`sverify.profiles`): a package registers a
       `ProfilePlugin` under the entry-point group `sverify.profiles`, and
       sverify finds its profile, runtime and dialect there. Outside the 1.x
-      promise; a plugin checks `PLUGIN_API`.
+      promise; a plugin states the `PLUGIN_API` it is built for.
     contents:
       - profiles.ProfilePlugin
       - profiles.Profile
@@ -331,6 +331,7 @@ reference:
       - profiles.installed
       - profiles.dialect_tables
       - profiles.PLUGIN_API
+      - profiles.PLUGIN_API_OLDEST
       - profiles.Finite
       - profiles.probed_footer_type
       - engines.parts.PartsStore

@@ -485,7 +485,7 @@ form. It also says whether the result is proved, and gives the split
 doubles where their bound is read (`float_bounds`). Otherwise it exits with
 code 5 and the reason. The schema of `__partials` is trusted.
 
-`sverify.partition.split` and `run_sharded(plan, shards, sharded=…,
+`sverify.partition.split` and `run_sharded(plan, shards,
 broadcast=…, keys=…, unique=…, reproducible=…)` run the shards on Polars in
 parallel threads. `run_sharded` checks split keys and `unique` columns on
 the data before relying on them (`check_keys`, `check_unique`). It compares

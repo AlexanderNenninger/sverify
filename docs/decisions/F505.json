@@ -1,0 +1,13 @@
+{
+  "id": "F505",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4952: `sverify.cli.budget` stays the watchdog of a command-line entry point, documented as such, and refuses a finite budget off the main thread; no deadline for embedded callers before 1.0.",
+  "issues": [
+    4952
+  ],
+  "source": "fable-ruling-505-4952-budget-is-the-executables-watchdog.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run."
+}

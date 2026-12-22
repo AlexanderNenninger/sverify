@@ -19,22 +19,9 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping, Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from typing import Any
 
 from ibis.backends.sql.datatypes import PySparkType
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 19:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-spark`)"
-    )
 
 from sverify.profiles import (
     MIN_MOD_GUARD,
@@ -378,6 +365,7 @@ PLUGIN = ProfilePlugin(
     # The variance over a frame: Spark's own `VAR_*` and `STDDEV_*` (spark-var-stddev),
     # and `string_agg` in the window's order (spark-string-agg).
     window_functions=frozenset({"variance", "std_dev", "string_agg"}),
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

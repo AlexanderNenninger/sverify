@@ -159,6 +159,12 @@ runs:
             [ "$worst" -lt 8 ] && worst=8
             continue
           fi
+          # The catalog (`dbt docs generate`, the column types of seeds and sources) is
+          # not a compile's artifact: carry the project's own into that directory.
+          if [ -f "$target/target/catalog.json" ]; then
+            mkdir -p "$artifacts"
+            cp "$target/target/catalog.json" "$artifacts/"
+          fi
           check=(--timeout "$TIMEOUT" --format sarif --target-path "$artifacts")
           [ "$SELECTORS" = "true" ] && check+=(--selectors)
           # A selector counts only where this check wrote it: one left from an
