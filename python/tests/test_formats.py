@@ -23,6 +23,7 @@ import pytest
 import sverify as sv
 from sverify.io import Contract
 from sverify.io._common import CONTRACT_FORMAT
+from sverify.nodes import SinkKept
 from sverify.substrait_export import TYPE_URL, read
 
 jsonschema = pytest.importorskip("jsonschema")
@@ -676,7 +677,9 @@ def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> N
         with pytest.raises(ValueError, match=r"holds 2 row\(s\) that the view computed") as e:
             job(held).refresh()
         assert "events no longer returns the rows" in str(e.value)
-        assert "{'id': 1}" in str(e.value) and "new sink" in str(e.value)
+        assert "new sink" in str(e.value) and "leaves a value open" not in str(e.value)
+        assert isinstance(e.value, SinkKept) and e.value.rows is not None
+        assert sorted(e.value.rows["id"].to_pylist()) == [1, 2]
         assert rows() == [(1,), (2,), (3,), (4,)]
 
 
@@ -684,8 +687,10 @@ def test_rows_a_query_no_longer_returns_stay_in_the_sink(version, tmp_path) -> N
 def test_a_count_over_rows_a_query_forgot_stays_in_the_sink(version, tmp_path) -> None:
     job, rows = _queried(version, "parity", tmp_path)
     before = rows()
-    with pytest.raises(ValueError, match=r"holds 1 row\(s\).*'odd': 1, 'n': 2"):
+    with pytest.raises(ValueError, match=r"holds 1 row\(s\)") as e:
         job([3, 4]).refresh()
+    assert isinstance(e.value, SinkKept) and e.value.rows is not None
+    assert e.value.rows.to_pylist() == [{"odd": 1, "n": 2}]
     assert rows() == before
 
 
@@ -708,10 +713,43 @@ def test_a_changed_value_over_a_query_is_refused(version, tmp_path) -> None:
     """A row a fix corrects can't be told from one whose input is gone."""
     formats = pytest.importorskip("sverify_dev.formats")
     job, rows = _queried(version, "ids", tmp_path)
-    moved = formats.sv.transform()(lambda events: events.select(id=events.id + 10))
+    moved = formats.sv.transform()(lambda events: events.select(id=events.id.clip(lower=100)))
     with pytest.raises(ValueError, match=r"holds 4 row\(s\).* or a fix since"):
         job([1, 2, 3, 4], moved).refresh()
     assert rows() == [(1,), (2,), (3,), (4,)]
+
+
+_PIPELINE = """
+import pyarrow as pa
+from sverify.io import DeltaSink, DeltaSource
+from sverify_dev import formats
+
+node = formats.{node}({source}).write(DeltaSink({stored!r}))
+"""
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["hourly", "ids"])
+def test_the_command_line_says_why_a_sink_is_kept_and_shows_no_row(version, name, tmp_path, capsys):
+    """`sverify refresh` hides the text of an error that isn't sverify's."""
+    pytest.importorskip("sverify_dev.formats")
+    from sverify.cli import main
+
+    folder = tmp_path / name
+    shutil.copytree(FORMATS / version / "restart" / name, folder)
+    source = (
+        "formats.query([3, 4])" if name == "ids" else f"DeltaSource({str(folder / 'samples')!r})"
+    )
+    file = tmp_path / "pipeline.py"
+    file.write_text(
+        _PIPELINE.format(node=name, source=source, stored=str(folder / "stored")), encoding="utf-8"
+    )
+    for form in ("text", "json"):
+        assert main(["refresh", f"{file}:node", "--format", form]) != 0
+        out = "".join(capsys.readouterr())
+        assert "new sink and keep this one as the record" in out, out
+        assert "earlier version" in out and "its message is not shown" not in out
+        assert "'id': " not in out
 
 
 def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path) -> None:

@@ -968,6 +968,47 @@ def test_a_changed_plan_without_an_expiry_computes_again(tmp_path):
     assert _sink_state(out)[0] == _sink_state(fresh)[0]
 
 
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_a_view_that_keeps_every_bucket_records_what_was_dropped_before(tmp_path, change):
+    """#5136: the contract changes and the plan doesn't, so the node resumes
+    and drops no bucket any more. Its sink still holds the one the source
+    expired: the record keeps saying so, and a changed plan is refused."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)[1]
+    assert before is not None and before.retention is not None
+    assert before.retention["expired"] == 6
+    capped = change == "max_rows"
+    late = sv.arrives_within("ts", timedelta(hours=2))
+
+    @sv.transform(
+        requires={"samples": [late, sv.max_rows(1000), *BOUNDS] if capped else BOUNDS},
+        ensures=[sv.max_rows(1000)] if capped else [],
+    )
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
+        )
+
+    src = StaticSource(rows, name="samples", version=version)
+    node = src.pipe(hourly).write(DeltaSink(out))
+    entry = node.refresh()["rollup"]
+    assert entry.started is not None and entry.started.startswith("resumed from"), entry.started
+    assert view(node).retention is None
+    src.apply(Changes(inserts=samples([("a", 301, 1)])))
+    write = node.refresh()["rollup"].write
+    assert write is not None and write.mode == "merge"
+    held, now = _sink_state(out)
+    assert now is not None and now.epoch > before.epoch
+    assert now.retention == before.retention
+    left = StaticSource(
+        pa.concat_tables([rows, samples([("a", 301, 1)])]), name="samples", version=src.version
+    )
+    with pytest.raises(ValueError, match="expired 6 of their rows"):
+        _changed_job(left, out).refresh()
+    assert _sink_state(out) == (held, now)
+
+
 def test_a_meaning_change_after_an_expiry_keeps_the_final_buckets(tmp_path, monkeypatch):
     out = str(tmp_path / "rollup")
     rows, version = _expired_sink(out)
