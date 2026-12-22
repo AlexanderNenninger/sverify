@@ -15,6 +15,17 @@ def test_approx_refuses_a_non_finite_tolerance(name, bad):
         sv.approx(ibis._.x <= 1, **{name: bad})
 
 
+def test_a_tolerance_is_named_in_approx_and_within():
+    """#4948: a bare number meant relative in `approx` and absolute in
+    `within`, so both take each tolerance by name only."""
+    with pytest.raises(TypeError):
+        sv.approx(ibis._.x <= 100, 0.01)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        sv.within(0.01)  # type: ignore[misc]
+    assert sv.approx(ibis._.x <= 100, rel=0.01).rel == 0.01
+    assert sv.within(abs=0.01).abs == 0.01
+
+
 def test_approx_refuses_a_non_finite_ulps():
     with pytest.raises(ValueError, match="finite"):
         sv.approx(ibis._.x <= 1, ulps=float("inf"))  # type: ignore[arg-type]

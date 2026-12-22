@@ -1954,7 +1954,7 @@ def _prove_once(
         # The observation the checker meets each engine's rows against, and what each
         # postcondition reads (`Realize.lean`, #1071). A tolerance goes as the exact
         # decimal of the double the run compares with.
-        "lenses": obs.checker_json(),
+        "lenses": obs._checker_json(),
         "ensures_meta": [
             {
                 "kind": "unique"
