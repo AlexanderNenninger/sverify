@@ -83,6 +83,8 @@ Finite = Literal[True, False, "aggregates"]
 """Which overflows to ±∞ a run checks: all, none, or only an aggregate's."""
 
 __all__ = [
+    "CORR_SPREAD_MAX",
+    "CORR_SPREAD_MIN",
     "DECIMAL_MOD_38",
     "Finite",
     "MERGE_A",
@@ -144,6 +146,13 @@ MERGE_A = "$merge_a"
 #: The name of the change, the second of the two weighted tables a merge plan
 #: adds up (`Runtime.merge`).
 MERGE_B = "$merge_b"
+
+#: The range a `CORR`'s spreads (`MAX - MIN` of each side, and their product) must lie in
+#: for an engine's value to be the correlation (ruling 520, #5191): their squares'
+#: sums then stay normal doubles for up to 2**32 pairs (`S_xx` in `[s_x^2 / 2, n s_x^2]`,
+#: so `S_xx * S_yy` in `[2^-962, 2^1000]`). Outside it the written query raises.
+CORR_SPREAD_MIN = 2.0**-480
+CORR_SPREAD_MAX = 2.0**468
 
 #: The dialect of a SQL string: `verify`'s, a SQL condition's and `sv.sql`'s
 #: default. A SQL string is DuckDB's SQL (#3396 Q1, ruling 405), read through

@@ -84,6 +84,7 @@ from sverify.engines.plan import (
     quantile_fraction,
     sum_digits,
 )
+from sverify.profiles import CORR_SPREAD_MAX, CORR_SPREAD_MIN
 
 try:
     import polars as pl
@@ -661,6 +662,13 @@ class Measure:
                 for side in ("x", "y")
             ]
             result = shims.corr_degenerate_null(pl.col(name), pairs, flat[0], flat[1], has_nan)
+            # A spread or the product of the two outside the range where Polars's sums of
+            # squares stay normal doubles (ruling 520, #5191): its value is then not the
+            # correlation, and the reference's is a number.
+            sx, sy = (pl.col(f"{name}_max_{z}") - pl.col(f"{name}_min_{z}") for z in "xy")
+            lo, hi = CORR_SPREAD_MIN, CORR_SPREAD_MAX
+            inside = pl.all_horizontal((z >= lo) & (z <= hi) for z in (sx, sy, sx * sy))
+            outside = (pairs >= 2) & ~flat[0] & ~flat[1] & ~inside
         else:
             aggs[name] = pl.cov(x, y, ddof=1 if self.fn == "cov_samp" else 0)
             result = shims.cov_guard(pl.col(name), pairs, self.fn == "cov_samp", has_nan)
@@ -678,6 +686,18 @@ class Measure:
                     pl.col(fin) & result.is_nan(),
                     VarianceNaN,
                     f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
+                ),
+                *(
+                    (
+                        (
+                            pl.col(fin) & outside,
+                            InfiniteAggregate,
+                            "corr of finite values whose "
+                            "spreads leave the range Polars's sums of squares hold",
+                        ),
+                    )
+                    if self.fn == "corr"
+                    else ()
                 ),
             ),
         )
