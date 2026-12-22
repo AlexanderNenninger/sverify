@@ -186,6 +186,77 @@ def test_the_helpers_take_an_observation_in_ensures():
     assert_engines_agree(node, {"t": [(1,)]})
 
 
+def test_a_sequence_contract_compares_the_order():
+    """Under `rows="sequence"` the expected rows are compared in order, and the
+    difference names the row (ruling 500, #4939)."""
+
+    @sv.transform(requires={"t": [sv.unique("id")]}, ensures=[sv.equivalent(rows="sequence")])
+    def ordered(t):
+        return t.order_by("id")
+
+    node = ordered(source([], {"id": "!int64"}, name="t"))
+    assert_contract(node, {"t": [(2,), (1,)]}, expected=[(1,), (2,)])
+    with pytest.raises(AssertionError, match=r"row 0 of column id: 1 and 2"):
+        assert_contract(node, {"t": [(1,), (2,)]}, expected=[(2,), (1,)])
+
+
+def test_a_sequence_contract_whose_order_is_open_is_refused():
+    """A plan that does not fix its rows' order is not compared as a sequence
+    by a bag: the helper refuses it, as a run's route does (#4939)."""
+
+    @sv.transform(ensures=[sv.equivalent(rows="sequence")])
+    def unordered(t):
+        return t.select(t.id)
+
+    node = unordered(source([], {"id": "!int64"}, name="t"))
+    with pytest.raises(AssertionError, match="does not fix their order"):
+        assert_contract(node, {"t": [(1,), (2,)]}, expected=[(1,), (2,)])
+
+
+def test_an_exact_doubles_contract_compares_the_last_digit():
+    """`floats="exact"` compares doubles exactly; the fallback, with no
+    observation, rounds them to 12 digits (#4939)."""
+    above = math.nextafter(0.5, 1.0)
+
+    @sv.transform(ensures=[sv.equivalent(floats="exact")])
+    def exact(t):
+        return t.select(t.x)
+
+    @sv.transform()
+    def fallback(t):
+        return t.select(t.x)
+
+    data = {"t": [(0.5,)]}
+    with pytest.raises(AssertionError, match="column x"):
+        assert_contract(exact(source([], {"x": "!float64"}, name="t")), data, expected=[(above,)])
+    assert_contract(fallback(source([], {"x": "!float64"}, name="t")), data, expected=[(above,)])
+
+
+def test_a_contract_with_the_plans_bound_compares_within_it():
+    """Under `floats="plan"` an expected double within the plan's bound of the
+    output passes and one outside fails; between two engines the bound is
+    twice it (F281, #4939)."""
+
+    @sv.transform(requires={"t": [_.x.between(0, 1)]}, ensures=[sv.equivalent(floats="plan")])
+    def tripled(t):
+        return t.select(y=t.x * 3.0)
+
+    node = tripled(source([], {"x": "!float64"}, name="t"))
+    report = tripled.report
+    assert report is not None and report.lenses.bound is not None
+    bound = report.lenses.bound
+    y = 0.1 * 3.0
+    tol = bound.abs if bound.abs is not None else bound.rel * y
+    assert tol
+    data = {"t": [(0.1,)]}
+    assert_contract(node, data, expected=[(y + tol / 2,)])
+    with pytest.raises(AssertionError, match="column y"):
+        assert_contract(node, data, expected=[(y + 4 * tol,)])
+    twice = testing._between_runs(report.lenses).bound
+    assert twice is not None and twice.rel == bound.rel
+    assert twice.abs == (None if bound.abs is None else 2 * bound.abs)
+
+
 def test_expected_rows_are_a_bag():
     node = doubled(orders_source())
     data = {"orders": [(1, "a", 1), (2, "a", 1), (3, None, 0)]}
