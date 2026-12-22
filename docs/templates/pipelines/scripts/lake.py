@@ -617,6 +617,18 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     from sverify.io import DeltaSource
 
     out = Path(args.out)
+    # A site generated before may hold files this run no longer writes (a table's
+    # data after `--data none`, a removed table's pages), and the pages workflow
+    # publishes the whole folder: start from an empty one. Only a folder that is
+    # empty or an earlier site (it holds the files this script copies first) is
+    # cleared; any other is not the catalog's to delete.
+    if out.exists() and any(out.iterdir()):
+        if not {"style.css", "query.js"} <= {p.name for p in out.iterdir()}:
+            raise SystemExit(
+                f"{out} holds files that are not a catalog: name an empty folder, "
+                "or the folder of an earlier catalog, in --out"
+            )
+        shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(CATALOG / "style.css", out / "style.css")
     shutil.copy(CATALOG / "query.js", out / "query.js")

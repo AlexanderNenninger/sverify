@@ -152,6 +152,15 @@ today. The plan names it in `version`, and the manifest in `substrait`. A
 minor release may move to a newer Substrait version, and its changelog says
 so.
 
+`sv.Report.from_substrait` reads an export whose Substrait revision is one
+sverify has written in a format it reads, 0.106.0 today, and a release that
+moves to a newer revision keeps reading the old one. The plan's `version` and
+the manifest's `substrait` must name the same revision. Another revision is
+treated as a newer format: an error that says to upgrade. The manifest's
+`format` is a whole number of 1 or more. A lens value or component that this
+version does not know is an error that names it, and a component the manifest
+leaves out keeps its default.
+
 ## Proofs
 
 A contract proved in 1.x stays proved in every later 1.x release: the same

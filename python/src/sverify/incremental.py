@@ -739,6 +739,12 @@ class Stored:
     """The record itself: what it promises of every row (`not_null`,
     `checks`, `unique`), which a resume checks a new guarantee against."""
 
+    @property
+    def retention(self) -> dict[str, Any] | None:
+        """The bucket column and the last final bucket (`Contract.retention`),
+        or None where the record does not say."""
+        return None if self.contract is None else self.contract.retention
+
     @staticmethod
     def of(location: str, location_key: str, contract: Contract, table: pa.Table) -> Stored:
         """The state `contract` records, with its rows `table`."""
@@ -1299,6 +1305,14 @@ class IncrementalView:
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
+        self.retired_rows = 0
+        """How many rows retiring dropped from the state: the sink alone holds
+        them (`Contract.retention`)."""
+        self.expired_rows: int | None = 0
+        """How many rows of its final buckets the sources expired, over the
+        sink's whole history (`Contract.retention`): a recompute can't bring
+        them back. None where it is not known: the view resumed from a record
+        that doesn't say, or a source's files went without a delete it saw."""
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
@@ -3105,13 +3119,11 @@ class Pipeline:
                 before: Any = self.latest.get((t, c.col))
                 # Deletes before the watermark are expiries where every view
                 # that retires buckets of the column holds them in final ones.
+                retiring = self._retiring(t, c.col)
                 ends = [
                     v.retention.final_before(before)
-                    for v in self._views
-                    if v.retention is not None
-                    and (v.retention.table, v.retention.ts) == (t, c.col)
-                    and v._retires()
-                    and before is not None
+                    for v in retiring
+                    if v.retention is not None and before is not None
                 ]
                 bad, expired, latest[(t, c.col)] = _retention.check_batch(
                     ch, c, before, min(ends) if ends else None
@@ -3151,8 +3163,23 @@ class Pipeline:
                 )
                 if expired:
                     wm += f", {expired} expired row(s) deleted from final buckets"
+                    for v in retiring:
+                        if v.expired_rows is not None:
+                            v.expired_rows += expired
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
         return found, latest
+
+    def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
+        """The views that drop final buckets of source `t`'s time column `col`
+        (default: any)."""
+        return [
+            v
+            for v in self._views
+            if v.retention is not None
+            and v.retention.table == t
+            and col in (None, v.retention.ts)
+            and v._retires()
+        ]
 
     def retire(self) -> list[RetentionReport]:
         """Drop the final buckets from the state of every view that retires
@@ -3181,6 +3208,7 @@ class Pipeline:
                 report.waiting = f"sink {behind[0]} writes them"
             elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
                 report.retired = v.store.retire(v, spec.column, cutoff)
+                v.retired_rows += report.retired
                 if v.groups is not None:
                     v.groups = v._trimmed(v.groups, cutoff)
                 v.retired_through = cutoff
@@ -3354,6 +3382,10 @@ class Pipeline:
                     # on the new snapshot, all of whose rows are inserts.
                     ch = weighted(new, 1)
                     whole[t] = new if native is None else native.scan
+                    # Rows of final buckets may have gone with the files,
+                    # unseen as deletes: how many the source expired is lost.
+                    for v in self._retiring(t):
+                        v.expired_rows = None
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
