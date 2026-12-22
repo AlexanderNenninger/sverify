@@ -111,6 +111,22 @@ def test_a_negative_number_of_36_digits_is_written_whole():
     assert str(WIDE) in Stated(p >= WIDE, {p.op(): "param1"}).__name__
 
 
+@pytest.mark.parametrize(
+    ("number", "text"),
+    [
+        ("158444026813430", "158444026813430"),
+        ("-158444026813430", "-158444026813430"),
+        ("1500000000", "1.5E+9"),  # read exactly, so the stored text stays
+    ],
+)
+def test_a_whole_number_ending_in_zeros_is_written_as_duckdb_reads_it(number, text):
+    """DuckDB reads `1.5844402681343E+14` as a double, 158444026813430.016."""
+    written = condition_sql(_.h >= D(number), ibis.schema({"h": "decimal(18, 3)"}))
+    assert written == f"h >= CAST({text} AS DECIMAL(18, 3))"
+    read = f"SELECT CAST({text} AS DECIMAL(18, 3))"
+    assert duckdb.connect().execute(read).fetchall() == [(D(number),)]
+
+
 def test_the_rows_shown_are_the_rows_counted():
     rows = violating_rows(_memtable([D("1.1234"), D("1.1231")]), _.h >= D("1.1234"))
     assert rows is not None and rows.to_pylist() == [{"h": D("1.1231")}]
