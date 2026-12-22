@@ -34,8 +34,7 @@ def test_an_integer_plan_is_proved_under_the_engine_s_profile(engine: str) -> No
     t = ibis.table(SCHEMA, name="t")
     r = _verify(t.select(y=t.i + t.k), engine, ensures=[_.y <= 109])
     assert r.meaning is not None and r.meaning.semantics == engine, str(r)
-    assert r.meaning.proved and not r.meaning.open, r.meaning
-    assert not r.meaning.with_checks, r.meaning
+    assert r.meaning.verdict == sv.Verdict.PROVED and not r.meaning.open, r.meaning
     assert r.semantics == "portable"
 
 
@@ -49,7 +48,22 @@ def test_a_max_without_lists_is_proved_under_the_engine_s_profile(engine: str) -
     r = _verify(t.group_by("k").aggregate(m=t.i.max()), engine, ensures=[_.m <= 100])
     assert r.meaning is not None, str(r)
     assert r.meaning.bases.get("list_null_order") == "no list", r.meaning
-    assert r.meaning.proved and not r.meaning.open, r.meaning
+    assert r.meaning.verdict != sv.Verdict.UNPROVED and not r.meaning.open, r.meaning
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_the_verdict_under_the_engine_s_profile_survives_the_json(engine: str) -> None:
+    """`meaning` is written and read back whole; a report written before it was
+    kept reads back with none (ruling 497, #4949)."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    t = ibis.table(SCHEMA, name="t")
+    r = _verify(t.select(y=t.i + t.k), engine, ensures=[_.y <= 109])
+    assert r.meaning is not None, str(r)
+    assert sv.Report.from_json(r.to_json()).meaning == r.meaning
+    doc = json.loads(r.to_json())
+    del doc["meaning"]
+    assert sv.Report.from_json(doc).meaning is None
 
 
 NONZERO = "nonzero divisor"
@@ -114,7 +128,7 @@ def test_an_assumed_sum_is_proved_with_checks_under_polars() -> None:
     assert r.verdict == sv.Verdict.PROVED_WITH_CHECKS, str(r)
     assert [i.kind for i in r.assumed] == ["SUM overflow"], r.assumed
     m = r.meaning
-    assert m is not None and m.proved and m.with_checks, m
+    assert m is not None and m.verdict == sv.Verdict.PROVED_WITH_CHECKS, m
     assert m.bases.get("overflow") == ASSUMED, m
     assert "proved with checks" in m.line(True), m.line(True)
 
@@ -155,11 +169,11 @@ def test_an_assumed_sum_over_an_as_of_join_rests_on_the_right_key(
     m = r.meaning
     assert m is not None, str(r)
     if proved:
-        assert m.proved and m.with_checks, m
+        assert m.verdict == sv.Verdict.PROVED_WITH_CHECKS, m
         assert m.bases.get("overflow") == ASSUMED, m
         assert m.open == (), m
     else:
-        assert not m.proved and not m.with_checks, m
+        assert m.verdict == sv.Verdict.UNPROVED, m
         assert m.open == ("overflow",), m
 
 
@@ -171,7 +185,7 @@ def test_an_assumed_sum_with_a_choice_is_not_proved_under_polars() -> None:
     r = _verify(_int_sum(t).limit(3), "polars", ensures=[_.k >= 0])
     assert r.assumed, str(r)
     m = r.meaning
-    assert m is not None and not m.proved and not m.with_checks, m
+    assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert "overflow" in m.open, m
 
 
@@ -183,7 +197,7 @@ def test_a_double_sum_is_not_proved_under_polars() -> None:
     r = sv.verify(t.group_by("k").aggregate(s=t.x.sum()),
                   requires={"t": [_.x.between(0.0, 1.0), _.k.between(0, 9)]},
                   ensures=[_.k >= 0], semantics="polars")  # fmt: skip
-    assert r.meaning is not None and not r.meaning.proved
+    assert r.meaning is not None and r.meaning.verdict == sv.Verdict.UNPROVED
     assert "sum_order" in r.meaning.open
     assert "under polars's own profile: not proved" in r.details()
 
@@ -245,6 +259,6 @@ def test_a_call_whose_every_value_is_open_is_not_proved_under_the_profile(
     else:
         assert r.verdict == sv.Verdict.PROVED, str(r)
     m = r.meaning
-    assert m is not None and not m.proved, m
+    assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
     assert option in m.open and option in m._any_value, m
     assert "ruling 295 W" in m.line(True), m.line(True)

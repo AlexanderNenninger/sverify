@@ -47,9 +47,16 @@ def _temporal_literals(es: list[E], issue: int | None) -> list[E]:
         return es
     es = [_temporal(e, temporal[0], issue) if e.type.is_string() and e.constant else e for e in es]
     # Next to a DATE column, a timestamp constant at midnight compares as its
-    # date (exactly); at another time, the column is cast to a timestamp.
+    # date (exactly); at another time, the column is cast to a timestamp. One
+    # with a time zone is no date: DuckDB takes the column's midnight in the
+    # session's zone, which `_Lift.common` refuses (#4351).
     if any(e.type.is_date() and not e.constant for e in es):
-        es = [_as_date(e) if e.type.is_timestamp() and e.constant else e for e in es]
+        es = [
+            _as_date(e)
+            if e.type.is_timestamp() and e.constant and (e.type.timezone is None or e.value is None)
+            else e
+            for e in es
+        ]
     return es
 
 

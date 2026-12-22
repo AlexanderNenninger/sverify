@@ -188,6 +188,10 @@ def test_newer_record_refused() -> None:
     data = json.loads(text)
     with pytest.raises(ValueError, match="upgrade sverify"):
         Contract.from_json(json.dumps({**data, "format": CONTRACT_FORMAT + 1}))
+    # A format that no version wrote (#4354, T35).
+    for fmt in (True, 0, -1, 1.5, "2"):
+        with pytest.raises(ValueError, match="not a whole number"):
+            Contract.from_json(json.dumps({**data, "format": fmt}))
     assert Contract.from_json(json.dumps({**data, "added_in_1_9": [1]})) == Contract.from_json(text)
 
 

@@ -125,6 +125,30 @@ def test_other_tables():
     assert other_tables(done, contract({"a": 4, "b": 1}, {"a": "x"})) == ["b"]
     # A contract written before table ids were recorded: only the versions.
     assert other_tables(contract({"a": 4}, {}), contract({"a": 5}, {"a": "y"})) == []
+    # Ruling 515: the same id at a lower version is the slower writer of
+    # #517, unless the table no longer holds the recorded version. Only that
+    # case asks the source.
+    asked = []
+
+    def gone(t, n):
+        asked.append((t, n))
+        return t == "a"
+
+    assert other_tables(done, contract({"a": 3, "b": 2}, {"a": "x"}), gone=gone) == ["a"]
+    assert other_tables(done, contract({"a": 5, "b": 2}, {"a": "x"}), gone=gone) == []
+    assert other_tables(done, contract({"a": 3, "b": 2}, {"a": "x"})) == []
+    assert asked == [("a", 4)]
+
+
+def test_a_delta_source_holds_every_version_it_read(lake):
+    """Ruling 515: Delta has no rollback that keeps the table's id with its
+    versions going down (a restore commits a new version), so its source
+    answers that it holds every version, also one it never had."""
+    from sverify.io._common import rolled_back
+
+    src, _sink, _node = lake
+    assert not rolled_back(DeltaSource(src), 4)
+    assert not rolled_back(DeltaSource(src), 99)
 
 
 def test_recreated_at_the_same_version(lake):

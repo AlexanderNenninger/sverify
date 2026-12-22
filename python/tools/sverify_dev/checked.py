@@ -62,13 +62,20 @@ def ambiguous(message: str, listed: list[str]) -> str | None:
     return AMBIGUOUS if len(_named(kinds, listed)) > 1 else None
 
 
+def lean_raises(plan_with_data: str) -> str:
+    """The issue the reference raises on the plan (`--raises`); empty for none."""
+    from sverify.engine import run_checker
+
+    code, out, _ = run_checker(("--raises",), plan_with_data)
+    return out.strip() if code == 0 else ""
+
+
 def checked(message: str, listed: list[str], plan_with_data: str) -> str | None:
     """`checked: <issue>` if the engine's `message` is a tagged raise of an
     issue `listed` (the `str` of each of the report's errors and assumptions,
     `kind: expression`) holds and the checker finds on `plan_with_data` (the
     written plan with the tables inlined); None otherwise."""
     from sverify._lean_eval import lean_may_raise
-    from sverify.engine import run_checker
 
     if "sverify:" not in message:
         return None
@@ -86,11 +93,7 @@ def checked(message: str, listed: list[str], plan_with_data: str) -> str | None:
     # `--assumed` does, and an overflow of some order of an aggregate's finite
     # doubles, ruling 417), or one the reference raises (`--raises`), asked
     # only where the first finds none.
-    def raises() -> str:
-        code, out, _ = run_checker(("--raises",), plan_with_data)
-        return out.strip() if code == 0 else ""
-
-    for ask in (lambda: lean_may_raise(plan_with_data), raises):
-        if (found := ask()) and found.rsplit(".", 1)[-1] in lean:
+    for ask in (lean_may_raise, lean_raises):
+        if (found := ask(plan_with_data)) and found.rsplit(".", 1)[-1] in lean:
             return f"checked: {named[0]} (Lean: {found})"
     return None

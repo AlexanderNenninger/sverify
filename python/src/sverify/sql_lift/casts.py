@@ -101,6 +101,20 @@ def _rounded_to_bigint(lf: _Lift, node: sge.Cast, a: E, t: Any, sub: Sub) -> E |
     return _generated(lf, f"CAST({_ROUNDED[type(r)]}(DOUBLE) AS BIGINT)", [sub(r.this)])
 
 
+def check_precision(to: sge.DataType) -> None:
+    """Refuse a cast to a temporal type of another precision than the
+    model's. DuckDB reads `TIMESTAMP(p)` as seconds for p = 0, milliseconds
+    for 1 to 3 and nanoseconds for 7 to 9; the model's timestamps are
+    microseconds, DuckDB's for 4 to 6 (#626, #323)."""
+    if to.is_type(*sge.DataType.TEMPORAL_TYPES) and [_sql(p) for p in to.expressions] not in (
+        [],
+        ["4"],
+        ["5"],
+        ["6"],
+    ):
+        raise SqlUnsupported(f"CAST to {_sql(to)}: a precision is not supported", construct="CAST")
+
+
 def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     try_ = isinstance(node, sge.TryCast) or bool(node.args.get("safe"))
     if node.args.get("format"):
@@ -114,15 +128,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     if t.is_decimal() and len(node.to.expressions) == 1:
         # `DECIMAL(p)` is `DECIMAL(p, 0)` in DuckDB; Ibis reads it with scale 3 (IB-12).
         t = t.copy(scale=0)
-    if node.to.is_type(*sge.DataType.TEMPORAL_TYPES) and [
-        _sql(p) for p in node.to.expressions
-    ] not in ([], ["4"], ["5"], ["6"]):
-        # DuckDB reads `TIMESTAMP(p)` as seconds for p = 0, milliseconds for
-        # 1 to 3 and nanoseconds for 7 to 9; the model's timestamps are
-        # microseconds, DuckDB's for 4 to 6 (#626, #323).
-        raise SqlUnsupported(
-            f"CAST to {_sql(node.to)}: a precision is not supported", construct="CAST"
-        )
+    check_precision(node.to)
     if node.to.this in (sge.DataType.Type.INT128, sge.DataType.Type.UINT128):
         raise SqlUnsupported(
             f"CAST to {_sql(node.to)} (HUGEINT) is not supported",

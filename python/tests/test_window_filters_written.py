@@ -1,6 +1,6 @@
 """A window measure's filter in the plans the checker writes (ruling 353): it is
-written as `null_handling: IGNORE_NULLS`, or the plan is refused, in every mode
-that writes a plan (#4441 W29), and a plan the checker wrote reads back (W30)."""
+written as `null_handling: IGNORE_NULLS` in every mode that writes a plan (#4441
+W29), and a plan the checker wrote reads back (W30)."""
 
 import json
 
@@ -56,14 +56,16 @@ def test_a_plan_written_for_duckdb_reads_back() -> None:
     assert lean_values(twice) == lean_values(once)
 
 
-def test_every_writing_mode_refuses_a_window_filter_it_cannot_write() -> None:
-    """W29: with IGNORE_NULLS over a computed argument, the filter names the
-    expression the parser hoisted into a column, so the window cannot carry
-    it. `--write-engine` refused the plan, while `--write` and `--write-sorts`
-    wrote it without IGNORE_NULLS."""
+def test_every_writing_mode_keeps_ignore_nulls_over_a_computed_argument() -> None:
+    """W29: the parser hoists `a + 1` into a column of its own; the measure's
+    IGNORE_NULLS filter named the expression still, so no window carried it."""
     plan = first_over(T.a + 1, ignore_nulls=True)
+    want = lean_values(json.dumps(plan))
     for flags in (("--write",), ("--write-sorts",)):
-        code, _, err = run_checker(flags, json.dumps(plan))
-        assert code == 1 and "cannot be written" in err, (flags, err)
-    code, _, err = write_engine(plan)
-    assert code == 1 and "cannot be written" in err
+        code, written, err = run_checker(flags, json.dumps(plan))
+        assert code == 0, (flags, err)
+        assert "IGNORE_NULLS" in written, flags
+        assert lean_values(written) == want, flags
+    code, written, err = write_engine(plan)
+    assert code == 0, err
+    assert "IGNORE_NULLS" in written

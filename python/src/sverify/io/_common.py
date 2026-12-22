@@ -625,12 +625,17 @@ class Contract:
             The contract.
 
         Raises:
-            ValueError: The record's `format` is newer than this version
-                reads. A record of an earlier format reads as this one.
+            ValueError: The record's `format` is not a whole number of 1 or
+                more (#4354, T35), or is newer than this version reads. A
+                record of an earlier format reads as this one.
         """
         data = json.loads(text)
         fmt = data.get("format", 1)
-        if not isinstance(fmt, int) or fmt > CONTRACT_FORMAT:
+        if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt < 1:
+            raise ValueError(
+                f"the sink's contract record has format {fmt!r}, not a whole number of 1 or more"
+            )
+        if fmt > CONTRACT_FORMAT:
             raise ValueError(
                 f"the sink's contract record has format {fmt!r}, and this version of "
                 f"sverify reads format {CONTRACT_FORMAT} or older: upgrade sverify"
@@ -683,6 +688,11 @@ class SinkWrite:
         deletes: Rows deleted.
         constraints: The table's CHECK constraints from the node's
             guarantees, by name (Delta; empty for Iceberg).
+        cause: Why the table's rows were replaced rather than changed or
+            skipped: another plan's or other conditions' rows, rows of
+            another table or of a version the source no longer holds, rows
+            another writer changed, or a view that reads the context. None
+            for a write that replaced nothing for such a reason.
     """
 
     mode: Literal["created", "overwrite", "merge", "append", "row_level", "update", "skipped"]
@@ -691,6 +701,7 @@ class SinkWrite:
     inserts: int = 0
     deletes: int = 0
     constraints: dict[str, str] = field(default_factory=dict)
+    cause: str | None = None
 
     def __str__(self) -> str:
         src = ", ".join(f"{t}@v{n}" for t, n in self.contract.sources.items())
@@ -701,6 +712,7 @@ class SinkWrite:
         return (
             f"{self.contract.node} from {src}: {self.mode.replace('_', ' ')}{at}, "
             f"{self.inserts} row(s) written, {self.deletes} deleted"
+            + ("" if self.cause is None else f" ({self.cause})")
         )
 
 
@@ -950,7 +962,12 @@ def last_record[C, R](
     return LastRecord(None, walked, kept)
 
 
-def other_tables(committed: Contract, contract: Contract, local: Collection[str] = ()) -> list[str]:
+def other_tables(
+    committed: Contract,
+    contract: Contract,
+    local: Collection[str] = (),
+    gone: Callable[[str, int], bool] = lambda t, n: False,
+) -> list[str]:
     """The sources of `contract` that are not the tables `committed` was
     computed from: their table id changed, or, where the ids do not tell
     (one side records none), their version went down (a table's versions
@@ -958,7 +975,9 @@ def other_tables(committed: Contract, contract: Contract, local: Collection[str]
     Then the sink's rows are not a state of these inputs, whatever the
     epochs say. With the same id on both sides, a lower version is
     the same table: this refresh is behind the record, and the sink holds a
-    later state, which is not written over. A source in `local` cannot
+    later state, which is not written over; unless `gone(t, recorded)` says
+    the table no longer holds the recorded version (rolled back, ruling
+    515): then the sink holds a state the source gave up. A source in `local` cannot
     restore and numbers its reads per process, so a lower version says
     nothing there: the writer numbers it above the record instead
     (`Sink._commit`), and never writes an epoch below it (#4322)."""
@@ -966,13 +985,21 @@ def other_tables(committed: Contract, contract: Contract, local: Collection[str]
     for t, n in contract.sources.items():
         was, now = committed.table_ids.get(t), contract.table_ids.get(t)
         if was is not None and now is not None:
-            if was != now:
+            recorded = committed.sources.get(t, n)
+            if was != now or (n < recorded and gone(t, recorded)):
                 out.append(t)
         elif t not in local and n < committed.sources.get(t, n):
             digest = contract.digests.get(t)
             if digest is None or digest != committed.digests.get(t):
                 out.append(t)
     return sorted(out)
+
+
+def rolled_back(source: object, version: int) -> bool:
+    """Whether `source`, a table source, no longer holds `version`: rolled
+    back below it under the same id (`_TableSource._gone`, ruling 515). Other
+    sources hold every version they read."""
+    return isinstance(source, _TableSource) and source._gone(version)
 
 
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
@@ -1151,6 +1178,13 @@ class _TableSource(Pipeable, ABC):
         if table_id is None or self._given is None:
             return table_id
         return f"{table_id} where {self._given}"
+
+    def _gone(self, version: int) -> bool:
+        """Whether the table no longer holds `version`, which a sink
+        recorded: rolled back below it under the same id (ruling 515). Read
+        from the table's current history; an error reading it is raised. A
+        format without rollback answers False."""
+        return False
 
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the
