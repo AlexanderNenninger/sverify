@@ -555,7 +555,7 @@ other is without a row. A new constructor breaks that proof until it has a row o
 
 /-- Why no option speaks of a constructor without a row; `none` for one with a row. -/
 def Ctor.noOptions : Ctor → Option String
-  | .un .itof | .un (.dtof _) => some "a conversion to a double, correctly rounded on every engine"
+  | .un .itof | .un (.dtof _) => some "a conversion to a double, correctly rounded as every writer writes it"
   | .un (.narrow _) => some "the value itself; where it does not fit, every engine raises"
   | .un (.narrowOrNull _) => some "the value itself, NULL where it does not fit, on every engine"
   | .un (.wrap _) | .un (.fit _ _) =>
