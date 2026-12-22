@@ -451,6 +451,61 @@ def _between_runs(lenses: observation.Lenses) -> observation.Lenses:
     return replace(lenses, bound=replace(b, abs=2 * b.abs))
 
 
+def _floating(f: pa.Field) -> bool:
+    return pa.types.is_floating(f.type)
+
+
+def _wide(t: pa.DataType) -> pa.DataType:
+    """`t` with its doubles 64 bits wide, as Python's are, so an expected
+    double keeps its value for the lens to compare."""
+    if pa.types.is_dictionary(t):
+        return _wide(t.value_type)
+    if pa.types.is_floating(t):
+        return pa.float64()
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return pa.list_(_wide(t.value_type))
+    if pa.types.is_struct(t):
+        return pa.struct([(t.field(i).name, _wide(t.field(i).type)) for i in range(t.num_fields)])
+    return t
+
+
+def _held(v: Any, back: Any) -> bool:
+    """Whether `back`, a value read back from Arrow, is the value `v`."""
+    if v is None or back is None or isinstance(v, bool) or isinstance(back, bool):
+        return v is back
+    if isinstance(v, float) and math.isnan(v):
+        return isinstance(back, float) and math.isnan(back)
+    if isinstance(v, Mapping) and isinstance(back, dict):
+        return v.keys() == back.keys() and all(_held(v[k], back[k]) for k in back)
+    if isinstance(back, list):
+        items = list(v.items() if isinstance(v, Mapping) else v)
+        return len(items) == len(back) and all(map(_held, items, back))
+    if isinstance(back, tuple):  # a map's entry
+        return len(v) == len(back) and all(map(_held, v, back))
+    return bool(v == back)
+
+
+def _typed(rows: Sequence[Mapping[str, Any]], schema: pa.Schema) -> pa.Table | str:
+    """Expected Python rows as a table to compare with an output of `schema`,
+    or the first value the output's type does not hold: Arrow would round or
+    cut it to one it does (`1.5` to `1`), and hide the difference."""
+    columns = []
+    for f in schema:
+        t, values = _wide(f.type), [r[f.name] for r in rows]
+        for i, v in enumerate(values):
+            try:
+                held = _held(v, pa.array([v], type=t)[0].as_py())
+            except (pa.ArrowException, TypeError, ValueError, OverflowError):
+                held = False
+            if not held:
+                return (
+                    f"expected row {i} of column {f.name} is {v!r}, "
+                    f"which the output's type {f.type} does not hold"
+                )
+        columns.append(pa.array(values, type=t))
+    return pa.table(columns, schema=pa.schema([(f.name, _wide(f.type)) for f in schema]))
+
+
 def _diff(got: pa.Table, expected: Rows, lenses: observation.Lenses | None = None) -> list[str]:
     """Where `got` and `expected` differ: under the contract's observation
     `lenses` where it states one (#4939), otherwise as bags with doubles to
@@ -474,10 +529,16 @@ def _diff(got: pa.Table, expected: Rows, lenses: observation.Lenses | None = Non
             what += [f"no {', '.join(map(repr, lacks))}"] if lacks else []
             return [f"  columns {names}; the expected row {r} has {' and '.join(what)}"]
     if lenses is not None:
-        found = lenses.difference(got, pa.Table.from_pylist(want, schema=got.schema))
+        table = expected if isinstance(expected, pa.Table) else _typed(want, got.schema)
+        found = table if isinstance(table, str) else lenses.difference(got, table)
         if found is None:
             return []
-        return [f"  under {lenses}: {found}", "  got:", *_listed(got.to_pylist())]
+        lines = [f"  under {lenses}: {found}"]
+        if lenses.floats == "plan" and lenses.bound is None and any(map(_floating, got.schema)):
+            lines.append(
+                "  the report has no bound on the plan's doubles, so they are compared exactly"
+            )
+        return [*lines, "  got:", *_listed(got.to_pylist())]
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
@@ -558,6 +619,11 @@ def assert_contract(
     (`sv.equivalent(...)` in `ensures`), they are compared under it, with
     doubles within the plan's bound where the observation's doubles are the
     plan's (`Report.lenses`), and in order where it observes a sequence.
+    The bound is the contract's own plan's: an error its inputs carry from
+    earlier transforms is not in it. Where the report has none, as for a
+    double `SUM` of any number of rows, doubles are compared exactly. An
+    expected value the output's type does not hold is a difference, and an
+    Arrow table is compared with its types.
     Where it states none, the fallback compares them as bags, doubles to 12
     significant digits, and lists the missing and unexpected rows.
 
@@ -650,8 +716,9 @@ def assert_engines_agree(
     the observation the contract states, where it states one: doubles the
     plan's are within twice the plan's bound of each other, since each run
     is within it of the portable value (F281), and a stated tolerance is
-    itself. Where it states none, the fallback compares them as bags,
-    doubles to 12 significant digits. The data must meet the node's
+    itself. Where the report has no such bound, doubles are compared exactly.
+    Where the contract states no observation, the fallback compares the rows
+    as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
     is also checked against the node's postconditions.
 

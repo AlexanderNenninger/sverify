@@ -7,6 +7,7 @@ The plugin's tests run pytest inside pytest (pytester), on
 
 import math
 import warnings
+from decimal import Decimal
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -256,6 +257,55 @@ def test_a_contract_with_the_plans_bound_compares_within_it():
     twice = testing._between_runs(report.lenses).bound
     assert twice is not None and twice.rel == bound.rel
     assert twice.abs == (None if bound.abs is None else 2 * bound.abs)
+
+
+@pytest.mark.parametrize(
+    ("got", "expected", "found"),
+    [
+        (pa.array([1]), [(1.5,)], "expected row 0 of column x is 1.5, which the output's type"),
+        (pa.array([1]), [("a",)], "expected row 0 of column x is 'a', which the output's type"),
+        (pa.array([1]), [(True,)], "expected row 0 of column x is True"),
+        (pa.array([1]), pa.table({"x": [1.0]}), "column x: types int64 and double"),
+        (
+            pa.array([Decimal("1.5")], pa.decimal128(10, 1)),
+            pa.table({"x": pa.array([Decimal("1.50")], pa.decimal128(10, 2))}),
+            "column x: scales 1 and 2",
+        ),
+        (pa.array([[1, 2]]), [([1, 2.5],)], "expected row 0 of column x is [1, 2.5]"),
+        (pa.array([0.5], pa.float32()), [(0.1,)], "row 0 of column x: 0.5 and 0.1"),
+    ],
+)
+def test_an_expected_value_is_never_cast_to_the_output(got, expected, found):
+    """Arrow would cast 1.5 to an integer 1 and rescale a decimal: the
+    difference is reported under the lens, and an Arrow table keeps its types."""
+    [line, *_] = testing._diff(pa.table({"x": got}), expected, sv.equivalent())
+    assert found in line
+
+
+def test_expected_rows_the_output_holds_are_equal():
+    got = pa.table(
+        {
+            "i": pa.array([1, None], pa.int32()),
+            "f": pa.array([0.5, math.nan], pa.float32()),
+            "d": pa.array([Decimal("1.50"), None], pa.decimal128(10, 2)),
+            "l": pa.array([[1.0], None], pa.list_(pa.float32())),
+            "s": [{"a": "x"}, None],
+            "m": pa.array([[("k", 1)], None], pa.map_(pa.string(), pa.int64())),
+        }
+    )
+    rows = [
+        (1, 0.5, Decimal("1.5"), (1.0,), {"a": "x"}, {"k": 1}),
+        (None, math.nan, None, None, None, None),
+    ]
+    assert testing._diff(got, rows, sv.equivalent()) == []
+
+
+def test_doubles_of_a_plan_without_a_bound_are_compared_exactly():
+    """And the failure says why, where the report has no bound to allow."""
+    got, lenses = pa.table({"x": [0.1 + 0.2]}), sv.equivalent(floats="plan")
+    assert lenses.bound is None
+    lines = testing._diff(got, [(0.3,)], lenses)
+    assert "row 0 of column x" in lines[0] and "no bound on the plan's doubles" in lines[1]
 
 
 def test_expected_rows_are_a_bag():
