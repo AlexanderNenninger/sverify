@@ -1,0 +1,781 @@
+{
+ "tables": {
+  "bank_statement": {
+   "ref": "string",
+   "value_date": "date",
+   "amount": "decimal(18, 2)"
+  },
+  "bookings": {
+   "resource": "string",
+   "start_ts": "timestamp(6)",
+   "end_ts": "timestamp(6)"
+  },
+  "c": {
+   "cid": "int64",
+   "r": "string"
+  },
+  "calendar": {
+   "day": "date"
+  },
+  "company_name": {
+   "id": "int64",
+   "name": "string",
+   "country_code": "string"
+  },
+  "counters": {
+   "device_id": "int64",
+   "ts": "timestamp(6)",
+   "packets": "int64"
+  },
+  "customer": {
+   "c_custkey": "int64",
+   "c_nation": "string",
+   "c_region": "string",
+   "c_city": "string"
+  },
+  "customer_history": {
+   "customer_id": "int64",
+   "city": "string",
+   "valid_from": "timestamp(6)",
+   "valid_to": "timestamp(6)"
+  },
+  "customer_updates": {
+   "customer_id": "int64",
+   "city": "string",
+   "plan": "string",
+   "updated_at": "timestamp(6)"
+  },
+  "date_dim": {
+   "d_date_sk": "int64",
+   "d_date": "date",
+   "d_year": "int64",
+   "d_moy": "int64",
+   "d_qoy": "int64",
+   "d_month_seq": "int64"
+  },
+  "dwdate": {
+   "d_datekey": "int64",
+   "d_year": "int64",
+   "d_yearmonthnum": "int64"
+  },
+  "events": {
+   "user_id": "int64",
+   "event_ts": "timestamp(6)",
+   "event_name": "string",
+   "page": "string",
+   "channel": "string"
+  },
+  "hits": {
+   "WatchID": "int64",
+   "UserID": "int64",
+   "CounterID": "int64",
+   "EventTime": "timestamp(6)",
+   "EventDate": "date",
+   "RegionID": "int64",
+   "AdvEngineID": "int64",
+   "SearchPhrase": "string",
+   "SearchEngineID": "int64",
+   "URL": "string",
+   "Referer": "string",
+   "Title": "string",
+   "ResolutionWidth": "int64",
+   "IsRefresh": "int64",
+   "DontCountHits": "int64",
+   "TraficSourceID": "int64",
+   "MobilePhoneModel": "string"
+  },
+  "item": {
+   "i_item_sk": "int64",
+   "i_item_id": "string",
+   "i_item_desc": "string",
+   "i_brand_id": "int64",
+   "i_brand": "string",
+   "i_class": "string",
+   "i_category": "string",
+   "i_manager_id": "int64",
+   "i_manufact_id": "int64",
+   "i_current_price": "decimal(7, 2)"
+  },
+  "journal_lines": {
+   "entry_id": "int64",
+   "account": "string",
+   "debit": "decimal(18, 2)",
+   "credit": "decimal(18, 2)"
+  },
+  "keyword": {
+   "id": "int64",
+   "keyword": "string"
+  },
+  "ledger": {
+   "ref": "string",
+   "booked_on": "date",
+   "amount": "decimal(18, 2)"
+  },
+  "lineitem": {
+   "l_orderkey": "int64",
+   "l_partkey": "int64",
+   "l_suppkey": "int64",
+   "l_linenumber": "int64",
+   "l_quantity": "decimal(15, 2)",
+   "l_extendedprice": "decimal(15, 2)",
+   "l_discount": "decimal(15, 2)",
+   "l_tax": "decimal(15, 2)",
+   "l_returnflag": "string",
+   "l_linestatus": "string",
+   "l_shipdate": "date",
+   "l_commitdate": "date",
+   "l_receiptdate": "date",
+   "l_shipinstruct": "string",
+   "l_shipmode": "string"
+  },
+  "lineorder": {
+   "lo_orderdate": "int64",
+   "lo_custkey": "int64",
+   "lo_partkey": "int64",
+   "lo_suppkey": "int64",
+   "lo_quantity": "int64",
+   "lo_extendedprice": "int64",
+   "lo_discount": "int64",
+   "lo_revenue": "int64",
+   "lo_supplycost": "int64"
+  },
+  "medium": {
+   "id1": "int64",
+   "id2": "int64",
+   "id4": "string",
+   "id5": "string",
+   "v2": "float64"
+  },
+  "movie_companies": {
+   "movie_id": "int64",
+   "company_id": "int64",
+   "company_type_id": "int64",
+   "note": "string"
+  },
+  "movie_keyword": {
+   "movie_id": "int64",
+   "keyword_id": "int64"
+  },
+  "name": {
+   "id": "int64",
+   "name": "string",
+   "gender": "string"
+  },
+  "o": {
+   "id": "int64",
+   "cid": "int64",
+   "v": "int64",
+   "g": "decimal(10,2)"
+  },
+  "order_items": {
+   "order_id": "int64",
+   "product_id": "int64",
+   "qty": "int64",
+   "price": "float64"
+  },
+  "orders": {
+   "order_id": "int64",
+   "customer_id": "int64",
+   "order_ts": "timestamp(6)",
+   "status": "string",
+   "amount": "float64"
+  },
+  "part": {
+   "p_partkey": "int64",
+   "p_name": "string",
+   "p_mfgr": "string",
+   "p_brand": "string",
+   "p_type": "string",
+   "p_size": "int64",
+   "p_container": "string"
+  },
+  "products": {
+   "product_id": "int64",
+   "name": "string",
+   "category": "string"
+  },
+  "quotes": {
+   "symbol": "string",
+   "ts": "timestamp(6)",
+   "bid": "float64",
+   "ask": "float64"
+  },
+  "readings": {
+   "device_id": "int64",
+   "ts": "timestamp(6)",
+   "temperature": "float64"
+  },
+  "sales_wide": {
+   "region": "string",
+   "q1": "int64",
+   "q2": "int64",
+   "q3": "int64",
+   "q4": "int64"
+  },
+  "small": {
+   "id1": "int64",
+   "id4": "string",
+   "v2": "float64"
+  },
+  "store_sales": {
+   "ss_sold_date_sk": "int64",
+   "ss_item_sk": "int64",
+   "ss_customer_sk": "int64",
+   "ss_cdemo_sk": "int64",
+   "ss_store_sk": "int64",
+   "ss_promo_sk": "int64",
+   "ss_quantity": "int64",
+   "ss_list_price": "decimal(7, 2)",
+   "ss_sales_price": "decimal(7, 2)",
+   "ss_coupon_amt": "decimal(7, 2)",
+   "ss_ext_sales_price": "decimal(7, 2)",
+   "ss_net_profit": "decimal(7, 2)"
+  },
+  "subscriptions": {
+   "customer_id": "int64",
+   "start_date": "date",
+   "end_date": "date",
+   "mrr": "int64"
+  },
+  "supplier": {
+   "s_suppkey": "int64",
+   "s_nation": "string",
+   "s_region": "string",
+   "s_city": "string"
+  },
+  "t": {
+   "d": "date",
+   "e": "date",
+   "ts": "timestamp(6)",
+   "n": "int64",
+   "s": "string"
+  },
+  "title": {
+   "id": "int64",
+   "title": "string",
+   "production_year": "int64",
+   "kind_id": "int64"
+  },
+  "trades": {
+   "symbol": "string",
+   "ts": "timestamp(6)",
+   "price": "float64",
+   "qty": "int64"
+  },
+  "transactions": {
+   "txn_id": "int64",
+   "account_id": "int64",
+   "card_id": "int64",
+   "ts": "timestamp(6)",
+   "amount": "decimal(18, 2)",
+   "kind": "string",
+   "merchant": "string",
+   "country": "string"
+  },
+  "users": {
+   "user_id": "int64",
+   "signup_ts": "timestamp(6)",
+   "country": "string",
+   "plan": "string"
+  },
+  "web_sales": {
+   "ws_sold_date_sk": "int64",
+   "ws_item_sk": "int64",
+   "ws_ext_sales_price": "decimal(7, 2)",
+   "ws_sales_price": "decimal(7, 2)"
+  },
+  "x": {
+   "id1": "string",
+   "id2": "string",
+   "id3": "string",
+   "id4": "int64",
+   "id5": "int64",
+   "id6": "int64",
+   "v1": "int64",
+   "v2": "int64",
+   "v3": "float64"
+  },
+  "xj": {
+   "id1": "int64",
+   "id2": "int64",
+   "id3": "int64",
+   "id4": "string",
+   "id5": "string",
+   "id6": "string",
+   "v1": "float64"
+  }
+ },
+ "queries": {
+  "case": [
+   "SELECT CASE WHEN v > 0 THEN 'a' ELSE 'b' END AS s FROM o",
+   [
+    "o"
+   ]
+  ],
+  "clickbench-q06": [
+   "SELECT MIN(\"t0\".\"EventDate\") AS \"first\", MAX(\"t0\".\"EventDate\") AS \"last\" FROM \"hits\" AS \"t0\"",
+   [
+    "hits"
+   ]
+  ],
+  "clickbench-q13": [
+   "SELECT * FROM ( SELECT \"t1\".\"SearchPhrase\", COUNT(*) AS \"c\" FROM ( SELECT * FROM \"hits\" AS \"t0\" WHERE \"t0\".\"SearchPhrase\" <> '' ) AS \"t1\" GROUP BY 1 ) AS \"t2\" ORDER BY \"t2\".\"c\" DESC LIMIT 10",
+   [
+    "hits"
+   ]
+  ],
+  "clickbench-q37": [
+   "SELECT * FROM ( SELECT \"t1\".\"URL\", COUNT(*) AS \"pageviews\" FROM ( SELECT * FROM \"hits\" AS \"t0\" WHERE \"t0\".\"CounterID\" = 62 AND \"t0\".\"EventDate\" BETWEEN CAST('2013-07-01' AS DATE) AND CAST('2013-07-31' AS DATE) AND \"t0\".\"DontCountHits\" = 0 AND \"t0\".\"IsRefresh\" = 0 AND \"t0\".\"URL\" <> '' ) AS \"t1\" GROUP BY 1 ) AS \"t2\" ORDER BY \"t2\".\"pageviews\" DESC LIMIT 10",
+   [
+    "hits"
+   ]
+  ],
+  "cte": [
+   "WITH x AS (SELECT cid, sum(v) AS s FROM o GROUP BY cid) SELECT x.s, c.r FROM x JOIN c ON x.cid = c.cid",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "dbt-accepted-values-test": [
+   "SELECT * FROM \"orders\" AS \"t0\" WHERE NOT ( \"t0\".\"status\" IN ('placed', 'shipped', 'returned', 'cancelled') )",
+   [
+    "orders"
+   ]
+  ],
+  "dbt-mrr-movements": [
+   "SELECT \"t5\".\"customer_id\", \"t5\".\"day\", \"t5\".\"mrr\", LAG(\"t5\".\"mrr\") OVER ( PARTITION BY \"t5\".\"customer_id\" ORDER BY \"t5\".\"day\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) AS \"prev_mrr\", CASE WHEN LAG(\"t5\".\"mrr\") OVER ( PARTITION BY \"t5\".\"customer_id\" ORDER BY \"t5\".\"day\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) IS NULL THEN 'new' WHEN \"t5\".\"mrr\" > LAG(\"t5\".\"mrr\") OVER ( PARTITION BY \"t5\".\"customer_id\" ORDER BY \"t5\".\"day\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) THEN 'expansion' WHEN \"t5\".\"mrr\" < LAG(\"t5\".\"mrr\") OVER ( PARTITION BY \"t5\".\"customer_id\" ORDER BY \"t5\".\"day\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) THEN 'contraction' ELSE 'flat' END AS \"change\" FROM ( SELECT \"t4\".\"customer_id\", \"t4\".\"day\", SUM(\"t4\".\"mrr\") AS \"mrr\" FROM ( SELECT \"t2\".\"day\", \"t3\".\"customer_id\", \"t3\".\"start_date\", \"t3\".\"end_date\", \"t3\".\"mrr\" FROM \"calendar\" AS \"t2\" INNER JOIN \"subscriptions\" AS \"t3\" ON \"t3\".\"start_date\" <= \"t2\".\"day\" AND \"t2\".\"day\" <= \"t3\".\"end_date\" ) AS \"t4\" GROUP BY 1, 2 ) AS \"t5\"",
+   [
+    "subscriptions",
+    "calendar"
+   ]
+  ],
+  "dbt-relationships-test": [
+   "SELECT \"t4\".\"order_id\", \"t4\".\"product_id\", \"t4\".\"qty\", \"t4\".\"price\" FROM ( SELECT * FROM \"order_items\" AS \"t0\" WHERE \"t0\".\"order_id\" IS NOT NULL ) AS \"t4\" ANTI JOIN \"orders\" AS \"t2\" ON \"t4\".\"order_id\" = \"t2\".\"order_id\"",
+   [
+    "orders",
+    "order_items"
+   ]
+  ],
+  "dbt-scd2-point-in-time": [
+   "SELECT \"t2\".\"order_id\", \"t2\".\"order_ts\", \"t3\".\"city\" FROM \"orders\" AS \"t2\" LEFT OUTER JOIN \"customer_history\" AS \"t3\" ON \"t2\".\"customer_id\" = \"t3\".\"customer_id\" AND \"t3\".\"valid_from\" <= \"t2\".\"order_ts\" AND ( ( \"t3\".\"valid_to\" IS NULL ) OR ( \"t2\".\"order_ts\" < \"t3\".\"valid_to\" ) )",
+   [
+    "orders",
+    "customer_history"
+   ]
+  ],
+  "dbt-union-sources": [
+   "SELECT * FROM ( SELECT \"t0\".\"user_id\", \"t0\".\"event_ts\" AS \"ts\", \"t0\".\"event_name\" AS \"name\", CAST(NULL AS DOUBLE) AS \"amount\", 'events' AS \"source\" FROM \"events\" AS \"t0\" ) AS \"t2\" UNION ALL SELECT * FROM ( SELECT \"t1\".\"customer_id\" AS \"user_id\", \"t1\".\"order_ts\" AS \"ts\", 'order' AS \"name\", \"t1\".\"amount\", 'orders' AS \"source\" FROM \"orders\" AS \"t1\" ) AS \"t3\"",
+   [
+    "events",
+    "orders"
+   ]
+  ],
+  "dbt-unpivot-union": [
+   "SELECT * FROM ( SELECT * FROM ( SELECT \"t0\".\"region\", 'q1' AS \"quarter\", \"t0\".\"q1\" AS \"sales\" FROM \"sales_wide\" AS \"t0\" ) AS \"t1\" UNION ALL SELECT * FROM ( SELECT \"t0\".\"region\", 'q2' AS \"quarter\", \"t0\".\"q2\" AS \"sales\" FROM \"sales_wide\" AS \"t0\" ) AS \"t2\" ) AS \"t5\" UNION ALL SELECT * FROM ( SELECT * FROM ( SELECT \"t0\".\"region\", 'q3' AS \"quarter\", \"t0\".\"q3\" AS \"sales\" FROM \"sales_wide\" AS \"t0\" ) AS \"t3\" UNION ALL SELECT * FROM ( SELECT \"t0\".\"region\", 'q4' AS \"quarter\", \"t0\".\"q4\" AS \"sales\" FROM \"sales_wide\" AS \"t0\" ) AS \"t4\" ) AS \"t6\"",
+   [
+    "sales_wide"
+   ]
+  ],
+  "decimal comparison": [
+   "SELECT id FROM o WHERE g > 1.125",
+   [
+    "o"
+   ]
+  ],
+  "fin-double-entry-check": [
+   "SELECT * FROM ( SELECT \"t0\".\"entry_id\", SUM(COALESCE(\"t0\".\"debit\", 0)) AS \"debits\", SUM(COALESCE(\"t0\".\"credit\", 0)) AS \"credits\" FROM \"journal_lines\" AS \"t0\" GROUP BY 1 ) AS \"t1\" WHERE \"t1\".\"debits\" <> \"t1\".\"credits\"",
+   [
+    "journal_lines"
+   ]
+  ],
+  "fin-impossible-travel": [
+   "SELECT \"t1\".\"card_id\", \"t1\".\"txn_id\" AS \"first_txn\", \"t2\".\"txn_id\" AS \"second_txn\", \"t1\".\"country\" AS \"from_country\", \"t2\".\"country\" AS \"to_country\" FROM \"transactions\" AS \"t1\" INNER JOIN \"transactions\" AS \"t2\" ON \"t1\".\"card_id\" = \"t2\".\"card_id\" AND \"t1\".\"country\" <> \"t2\".\"country\" AND \"t2\".\"ts\" > \"t1\".\"ts\" AND \"t2\".\"ts\" < ( \"t1\".\"ts\" + INTERVAL '1' HOUR )",
+   [
+    "transactions"
+   ]
+  ],
+  "fin-reconciliation": [
+   "SELECT COALESCE(\"t2\".\"ref\", \"t3\".\"ref\") AS \"ref\", \"t2\".\"amount\" AS \"ledger_amount\", \"t3\".\"amount\" AS \"bank_amount\", CASE WHEN \"t3\".\"ref\" IS NULL THEN 'missing in bank' WHEN \"t2\".\"ref\" IS NULL THEN 'missing in ledger' WHEN \"t2\".\"amount\" <> \"t3\".\"amount\" THEN 'amount mismatch' ELSE 'matched' END AS \"status\" FROM \"ledger\" AS \"t2\" FULL OUTER JOIN \"bank_statement\" AS \"t3\" ON \"t2\".\"ref\" = \"t3\".\"ref\"",
+   [
+    "ledger",
+    "bank_statement"
+   ]
+  ],
+  "fin-running-balance": [
+   "SELECT \"t1\".\"txn_id\", \"t1\".\"account_id\", \"t1\".\"card_id\", \"t1\".\"ts\", \"t1\".\"amount\", \"t1\".\"kind\", \"t1\".\"merchant\", \"t1\".\"country\", \"t1\".\"delta\", SUM(\"t1\".\"delta\") OVER ( PARTITION BY \"t1\".\"account_id\" ORDER BY \"t1\".\"ts\" ASC, \"t1\".\"txn_id\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"balance\" FROM ( SELECT \"t0\".\"txn_id\", \"t0\".\"account_id\", \"t0\".\"card_id\", \"t0\".\"ts\", \"t0\".\"amount\", \"t0\".\"kind\", \"t0\".\"merchant\", \"t0\".\"country\", CASE WHEN \"t0\".\"kind\" = 'deposit' THEN \"t0\".\"amount\" ELSE -( \"t0\".\"amount\" ) END AS \"delta\" FROM \"transactions\" AS \"t0\" ) AS \"t1\"",
+   [
+    "transactions"
+   ]
+  ],
+  "fin-velocity-check": [
+   "SELECT \"t3\".\"txn_id\", \"t3\".\"card_id\", \"t3\".\"ts\", COUNT(\"t3\".\"txn_id_right\") AS \"n_1h\", SUM(\"t3\".\"amount_right\") AS \"sum_1h\" FROM ( SELECT \"t1\".\"txn_id\", \"t1\".\"account_id\", \"t1\".\"card_id\", \"t1\".\"ts\", \"t1\".\"amount\", \"t1\".\"kind\", \"t1\".\"merchant\", \"t1\".\"country\", \"t2\".\"txn_id\" AS \"txn_id_right\", \"t2\".\"account_id\" AS \"account_id_right\", \"t2\".\"card_id\" AS \"card_id_right\", \"t2\".\"ts\" AS \"ts_right\", \"t2\".\"amount\" AS \"amount_right\", \"t2\".\"kind\" AS \"kind_right\", \"t2\".\"merchant\" AS \"merchant_right\", \"t2\".\"country\" AS \"country_right\" FROM \"transactions\" AS \"t1\" INNER JOIN \"transactions\" AS \"t2\" ON \"t1\".\"card_id\" = \"t2\".\"card_id\" AND \"t2\".\"ts\" <= \"t1\".\"ts\" AND \"t2\".\"ts\" > ( \"t1\".\"ts\" - INTERVAL '1' HOUR ) ) AS \"t3\" GROUP BY 1, 2, 3",
+   [
+    "transactions"
+   ]
+  ],
+  "full join using": [
+   "SELECT cid, r FROM o FULL JOIN c USING (cid)",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "group by month": [
+   "SELECT date_trunc('month', d) AS m, count(*) AS c FROM t GROUP BY 1",
+   [
+    "t"
+   ]
+  ],
+  "h2o-groupby-q6": [
+   "SELECT \"t0\".\"id4\", \"t0\".\"id5\", QUANTILE_CONT(\"t0\".\"v3\", 0.5) AS \"median_v3\", STDDEV_SAMP(\"t0\".\"v3\") AS \"sd_v3\" FROM \"x\" AS \"t0\" GROUP BY 1, 2",
+   [
+    "x"
+   ]
+  ],
+  "h2o-groupby-q8": [
+   "SELECT \"t2\".\"id6\", \"t2\".\"v3\" AS \"largest2_v3\" FROM ( SELECT \"t1\".\"id1\", \"t1\".\"id2\", \"t1\".\"id3\", \"t1\".\"id4\", \"t1\".\"id5\", \"t1\".\"id6\", \"t1\".\"v1\", \"t1\".\"v2\", \"t1\".\"v3\", ROW_NUMBER() OVER ( PARTITION BY \"t1\".\"id6\" ORDER BY \"t1\".\"v3\" DESC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"rn\" FROM ( SELECT * FROM \"x\" AS \"t0\" WHERE \"t0\".\"v3\" IS NOT NULL ) AS \"t1\" ) AS \"t2\" WHERE \"t2\".\"rn\" < 2",
+   [
+    "x"
+   ]
+  ],
+  "h2o-join-q1": [
+   "SELECT \"t2\".\"id1\", \"t2\".\"id2\", \"t2\".\"id3\", \"t2\".\"id4\", \"t2\".\"id5\", \"t2\".\"id6\", \"t2\".\"v1\", \"t3\".\"id4\" AS \"id4_right\", \"t3\".\"v2\" FROM \"xj\" AS \"t2\" INNER JOIN \"small\" AS \"t3\" ON \"t2\".\"id1\" = \"t3\".\"id1\"",
+   [
+    "xj",
+    "small"
+   ]
+  ],
+  "h2o-join-q5": [
+   "SELECT \"t2\".\"id1\", \"t2\".\"id2\", \"t2\".\"id3\", \"t2\".\"id4\", \"t2\".\"id5\", \"t2\".\"id6\", \"t2\".\"v1\", \"t3\".\"id1\" AS \"id1_right\", \"t3\".\"id2\" AS \"id2_right\", \"t3\".\"id4\" AS \"id4_right\", \"t3\".\"v2\" FROM \"xj\" AS \"t2\" INNER JOIN \"medium\" AS \"t3\" ON \"t2\".\"id5\" = \"t3\".\"id5\"",
+   [
+    "xj",
+    "medium"
+   ]
+  ],
+  "in list": [
+   "SELECT id FROM o WHERE cid IN (1, 2)",
+   [
+    "o"
+   ]
+  ],
+  "iot-condition-duration": [
+   "SELECT \"t4\".\"device_id\", \"t4\".\"period\", MIN(\"t4\".\"ts\") AS \"since\", MAX(\"t4\".\"ts\") AS \"until\", COUNT(*) AS \"readings\" FROM ( SELECT * FROM ( SELECT \"t2\".\"device_id\", \"t2\".\"ts\", \"t2\".\"temperature\", \"t2\".\"hot\", \"t2\".\"start\", SUM(\"t2\".\"start\") OVER ( PARTITION BY \"t2\".\"device_id\" ORDER BY \"t2\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"period\" FROM ( SELECT \"t1\".\"device_id\", \"t1\".\"ts\", \"t1\".\"temperature\", \"t1\".\"hot\", CASE WHEN \"t1\".\"hot\" AND NOT ( COALESCE( LAG(\"t1\".\"hot\") OVER ( PARTITION BY \"t1\".\"device_id\" ORDER BY \"t1\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ), FALSE ) ) THEN 1 ELSE 0 END AS \"start\" FROM ( SELECT \"t0\".\"device_id\", \"t0\".\"ts\", \"t0\".\"temperature\", \"t0\".\"temperature\" > 30 AS \"hot\" FROM \"readings\" AS \"t0\" ) AS \"t1\" ) AS \"t2\" ) AS \"t3\" WHERE \"t3\".\"hot\" ) AS \"t4\" GROUP BY 1, 2",
+   [
+    "readings"
+   ]
+  ],
+  "iot-counter-increase": [
+   "SELECT \"t1\".\"device_id\", SUM(\"t1\".\"delta\") AS \"increase\" FROM ( SELECT \"t0\".\"device_id\", \"t0\".\"ts\", \"t0\".\"packets\", CASE WHEN LAG(\"t0\".\"packets\") OVER ( PARTITION BY \"t0\".\"device_id\" ORDER BY \"t0\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) IS NULL THEN 0 WHEN \"t0\".\"packets\" < LAG(\"t0\".\"packets\") OVER ( PARTITION BY \"t0\".\"device_id\" ORDER BY \"t0\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) THEN \"t0\".\"packets\" ELSE \"t0\".\"packets\" - LAG(\"t0\".\"packets\") OVER ( PARTITION BY \"t0\".\"device_id\" ORDER BY \"t0\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) END AS \"delta\" FROM \"counters\" AS \"t0\" ) AS \"t1\" GROUP BY 1",
+   [
+    "counters"
+   ]
+  ],
+  "iot-latest-reading": [
+   "SELECT \"t1\".\"device_id\", \"t1\".\"ts\", \"t1\".\"temperature\" FROM ( SELECT \"t0\".\"device_id\", \"t0\".\"ts\", \"t0\".\"temperature\", ROW_NUMBER() OVER ( PARTITION BY \"t0\".\"device_id\" ORDER BY \"t0\".\"ts\" DESC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"rn\" FROM \"readings\" AS \"t0\" ) AS \"t1\" WHERE \"t1\".\"rn\" = 0",
+   [
+    "readings"
+   ]
+  ],
+  "job-2a": [
+   "SELECT MIN(\"t14\".\"title\") AS \"movie_title\" FROM ( SELECT * FROM ( SELECT \"t10\".\"cn_id\", \"t10\".\"name\", \"t10\".\"country_code\", \"t5\".\"movie_id\", \"t5\".\"company_id\", \"t5\".\"company_type_id\", \"t5\".\"note\", \"t11\".\"t_id\", \"t11\".\"title\", \"t11\".\"production_year\", \"t11\".\"kind_id\", \"t6\".\"keyword_id\", \"t12\".\"k_id\", \"t12\".\"keyword\" FROM ( SELECT \"t0\".\"id\" AS \"cn_id\", \"t0\".\"name\", \"t0\".\"country_code\" FROM \"company_name\" AS \"t0\" ) AS \"t10\" INNER JOIN \"movie_companies\" AS \"t5\" ON \"t10\".\"cn_id\" = \"t5\".\"company_id\" INNER JOIN ( SELECT \"t3\".\"id\" AS \"t_id\", \"t3\".\"title\", \"t3\".\"production_year\", \"t3\".\"kind_id\" FROM \"title\" AS \"t3\" ) AS \"t11\" ON \"t11\".\"t_id\" = \"t5\".\"movie_id\" INNER JOIN \"movie_keyword\" AS \"t6\" ON \"t6\".\"movie_id\" = \"t11\".\"t_id\" INNER JOIN ( SELECT \"t4\".\"id\" AS \"k_id\", \"t4\".\"keyword\" FROM \"keyword\" AS \"t4\" ) AS \"t12\" ON \"t12\".\"k_id\" = \"t6\".\"keyword_id\" ) AS \"t13\" WHERE \"t13\".\"country_code\" = '[de]' AND \"t13\".\"keyword\" = 'character-name-in-title' ) AS \"t14\"",
+   [
+    "title",
+    "movie_companies",
+    "company_name",
+    "keyword",
+    "movie_keyword",
+    "name"
+   ]
+  ],
+  "join on": [
+   "SELECT o.cid, v, r FROM o JOIN c ON o.cid = c.cid",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "join using": [
+   "SELECT cid, v, r FROM o JOIN c USING (cid)",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "left join using": [
+   "SELECT cid, r FROM o LEFT JOIN c USING (cid)",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "natural join": [
+   "SELECT cid, v FROM o NATURAL JOIN c",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "pa-cohort-retention": [
+   "SELECT * FROM ( SELECT \"t9\".\"cohort\", \"t9\".\"months_since\", \"t9\".\"active_users\", \"t5\".\"cohort_size\" FROM ( SELECT \"t7\".\"cohort\", \"t7\".\"months_since\", COUNT(DISTINCT \"t7\".\"user_id\") AS \"active_users\" FROM ( SELECT \"t6\".\"user_id\", \"t6\".\"signup_ts\", \"t6\".\"country\", \"t6\".\"plan\", \"t6\".\"event_ts\", \"t6\".\"event_name\", \"t6\".\"page\", \"t6\".\"channel\", DATE_TRUNC('MONTH', \"t6\".\"signup_ts\") AS \"cohort\", ( ( EXTRACT(year FROM \"t6\".\"event_ts\") * 12 ) + EXTRACT(month FROM \"t6\".\"event_ts\") ) - ( ( EXTRACT(year FROM \"t6\".\"signup_ts\") * 12 ) + EXTRACT(month FROM \"t6\".\"signup_ts\") ) AS \"months_since\" FROM ( SELECT \"t2\".\"user_id\", \"t2\".\"signup_ts\", \"t2\".\"country\", \"t2\".\"plan\", \"t3\".\"event_ts\", \"t3\".\"event_name\", \"t3\".\"page\", \"t3\".\"channel\" FROM \"users\" AS \"t2\" INNER JOIN \"events\" AS \"t3\" ON \"t2\".\"user_id\" = \"t3\".\"user_id\" ) AS \"t6\" ) AS \"t7\" GROUP BY 1, 2 ) AS \"t9\" INNER JOIN ( SELECT DATE_TRUNC('MONTH', \"t0\".\"signup_ts\") AS \"cohort\", COUNT(DISTINCT \"t0\".\"user_id\") AS \"cohort_size\" FROM \"users\" AS \"t0\" GROUP BY 1 ) AS \"t5\" ON \"t9\".\"cohort\" = \"t5\".\"cohort\" ) AS \"t10\" ORDER BY \"t10\".\"cohort\" ASC, \"t10\".\"months_since\" ASC",
+   [
+    "events",
+    "users"
+   ]
+  ],
+  "pa-first-touch": [
+   "SELECT \"t6\".\"channel\", COUNT(DISTINCT \"t6\".\"user_id\") AS \"purchasers\" FROM ( SELECT \"t5\".\"user_id\", \"t5\".\"event_ts\", \"t5\".\"event_name\", \"t5\".\"page\", \"t5\".\"channel\", \"t5\".\"rn\" FROM ( SELECT * FROM ( SELECT \"t0\".\"user_id\", \"t0\".\"event_ts\", \"t0\".\"event_name\", \"t0\".\"page\", \"t0\".\"channel\", ROW_NUMBER() OVER ( PARTITION BY \"t0\".\"user_id\" ORDER BY \"t0\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"rn\" FROM \"events\" AS \"t0\" ) AS \"t3\" WHERE \"t3\".\"rn\" = 0 ) AS \"t5\" SEMI JOIN ( SELECT * FROM \"events\" AS \"t0\" WHERE \"t0\".\"event_name\" = 'purchase' ) AS \"t2\" ON \"t5\".\"user_id\" = \"t2\".\"user_id\" ) AS \"t6\" GROUP BY 1",
+   [
+    "events"
+   ]
+  ],
+  "pa-market-basket": [
+   "SELECT * FROM ( SELECT \"t3\".\"p1\", \"t3\".\"p2\", COUNT(DISTINCT \"t3\".\"order_id\") AS \"orders\" FROM ( SELECT \"t1\".\"order_id\", \"t1\".\"product_id\" AS \"p1\", \"t2\".\"product_id\" AS \"p2\" FROM \"order_items\" AS \"t1\" INNER JOIN \"order_items\" AS \"t2\" ON \"t1\".\"order_id\" = \"t2\".\"order_id\" AND \"t1\".\"product_id\" < \"t2\".\"product_id\" ) AS \"t3\" GROUP BY 1, 2 ) AS \"t4\" ORDER BY \"t4\".\"orders\" DESC LIMIT 10",
+   [
+    "orders",
+    "order_items"
+   ]
+  ],
+  "pa-string-agg": [
+   "SELECT \"t4\".\"order_id\", LISTAGG(\"t4\".\"name\", ',') AS \"items\" FROM ( SELECT \"t2\".\"order_id\", \"t2\".\"product_id\", \"t2\".\"qty\", \"t2\".\"price\", \"t3\".\"name\", \"t3\".\"category\" FROM \"order_items\" AS \"t2\" INNER JOIN \"products\" AS \"t3\" ON \"t2\".\"product_id\" = \"t3\".\"product_id\" ) AS \"t4\" GROUP BY 1",
+   [
+    "order_items",
+    "products"
+   ]
+  ],
+  "right join using": [
+   "SELECT cid, r FROM o RIGHT JOIN c USING (cid)",
+   [
+    "o",
+    "c"
+   ]
+  ],
+  "select d + INTERVAL 1 DAY": [
+   "SELECT d + INTERVAL 1 DAY AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "select d - INTERVAL 1 MONTH": [
+   "SELECT d - INTERVAL 1 MONTH AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "select date_diff('day', d, e)": [
+   "SELECT date_diff('day', d, e) AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "select date_trunc('month', d)": [
+   "SELECT date_trunc('month', d) AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "select date_trunc('month', ts)": [
+   "SELECT date_trunc('month', ts) AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "select year(d + INTERVAL 1 DAY)": [
+   "SELECT year(d + INTERVAL 1 DAY) AS v FROM t",
+   [
+    "t"
+   ]
+  ],
+  "ssb-q1.1": [
+   "SELECT SUM(\"t5\".\"lo_extendedprice\" * \"t5\".\"lo_discount\") AS \"revenue\" FROM ( SELECT * FROM ( SELECT \"t2\".\"lo_orderdate\", \"t2\".\"lo_custkey\", \"t2\".\"lo_partkey\", \"t2\".\"lo_suppkey\", \"t2\".\"lo_quantity\", \"t2\".\"lo_extendedprice\", \"t2\".\"lo_discount\", \"t2\".\"lo_revenue\", \"t2\".\"lo_supplycost\", \"t3\".\"d_datekey\", \"t3\".\"d_year\", \"t3\".\"d_yearmonthnum\" FROM \"lineorder\" AS \"t2\" INNER JOIN \"dwdate\" AS \"t3\" ON \"t2\".\"lo_orderdate\" = \"t3\".\"d_datekey\" ) AS \"t4\" WHERE \"t4\".\"d_year\" = 1993 AND \"t4\".\"lo_discount\" BETWEEN 1 AND 3 AND \"t4\".\"lo_quantity\" < 25 ) AS \"t5\"",
+   [
+    "lineorder",
+    "dwdate"
+   ]
+  ],
+  "ssb-q3.1": [
+   "SELECT * FROM ( SELECT \"t9\".\"c_nation\", \"t9\".\"s_nation\", \"t9\".\"d_year\", SUM(\"t9\".\"lo_revenue\") AS \"revenue\" FROM ( SELECT * FROM ( SELECT \"t4\".\"lo_orderdate\", \"t4\".\"lo_custkey\", \"t4\".\"lo_partkey\", \"t4\".\"lo_suppkey\", \"t4\".\"lo_quantity\", \"t4\".\"lo_extendedprice\", \"t4\".\"lo_discount\", \"t4\".\"lo_revenue\", \"t4\".\"lo_supplycost\", \"t5\".\"c_custkey\", \"t5\".\"c_nation\", \"t5\".\"c_region\", \"t5\".\"c_city\", \"t6\".\"s_suppkey\", \"t6\".\"s_nation\", \"t6\".\"s_region\", \"t6\".\"s_city\", \"t7\".\"d_datekey\", \"t7\".\"d_year\", \"t7\".\"d_yearmonthnum\" FROM \"lineorder\" AS \"t4\" INNER JOIN \"customer\" AS \"t5\" ON \"t4\".\"lo_custkey\" = \"t5\".\"c_custkey\" INNER JOIN \"supplier\" AS \"t6\" ON \"t4\".\"lo_suppkey\" = \"t6\".\"s_suppkey\" INNER JOIN \"dwdate\" AS \"t7\" ON \"t4\".\"lo_orderdate\" = \"t7\".\"d_datekey\" ) AS \"t8\" WHERE \"t8\".\"c_region\" = 'ASIA' AND \"t8\".\"s_region\" = 'ASIA' AND \"t8\".\"d_year\" BETWEEN 1992 AND 1997 ) AS \"t9\" GROUP BY 1, 2, 3 ) AS \"t10\" ORDER BY \"t10\".\"d_year\" ASC, \"t10\".\"revenue\" DESC",
+   [
+    "lineorder",
+    "dwdate",
+    "customer",
+    "supplier"
+   ]
+  ],
+  "tpcds-q03": [
+   "SELECT * FROM ( SELECT \"t7\".\"d_year\", \"t7\".\"i_brand_id\", \"t7\".\"i_brand\", SUM(\"t7\".\"ss_ext_sales_price\") AS \"sum_agg\" FROM ( SELECT * FROM ( SELECT \"t3\".\"d_date_sk\", \"t3\".\"d_date\", \"t3\".\"d_year\", \"t3\".\"d_moy\", \"t3\".\"d_qoy\", \"t3\".\"d_month_seq\", \"t4\".\"ss_sold_date_sk\", \"t4\".\"ss_item_sk\", \"t4\".\"ss_customer_sk\", \"t4\".\"ss_cdemo_sk\", \"t4\".\"ss_store_sk\", \"t4\".\"ss_promo_sk\", \"t4\".\"ss_quantity\", \"t4\".\"ss_list_price\", \"t4\".\"ss_sales_price\", \"t4\".\"ss_coupon_amt\", \"t4\".\"ss_ext_sales_price\", \"t4\".\"ss_net_profit\", \"t5\".\"i_item_sk\", \"t5\".\"i_item_id\", \"t5\".\"i_item_desc\", \"t5\".\"i_brand_id\", \"t5\".\"i_brand\", \"t5\".\"i_class\", \"t5\".\"i_category\", \"t5\".\"i_manager_id\", \"t5\".\"i_manufact_id\", \"t5\".\"i_current_price\" FROM \"date_dim\" AS \"t3\" INNER JOIN \"store_sales\" AS \"t4\" ON \"t3\".\"d_date_sk\" = \"t4\".\"ss_sold_date_sk\" INNER JOIN \"item\" AS \"t5\" ON \"t4\".\"ss_item_sk\" = \"t5\".\"i_item_sk\" ) AS \"t6\" WHERE \"t6\".\"i_manufact_id\" = 128 AND \"t6\".\"d_moy\" = 11 ) AS \"t7\" GROUP BY 1, 2, 3 ) AS \"t8\" ORDER BY \"t8\".\"d_year\" ASC, \"t8\".\"sum_agg\" DESC, \"t8\".\"i_brand_id\" ASC LIMIT 100",
+   [
+    "date_dim",
+    "store_sales",
+    "item"
+   ]
+  ],
+  "tpcds-q51": [
+   "SELECT * FROM ( SELECT \"t18\".\"item_sk\", \"t18\".\"d_date\", \"t18\".\"web_sales\", \"t18\".\"store_sales\", MAX(\"t18\".\"web_sales\") OVER ( PARTITION BY \"t18\".\"item_sk\" ORDER BY \"t18\".\"d_date\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"web_cumulative\", MAX(\"t18\".\"store_sales\") OVER ( PARTITION BY \"t18\".\"item_sk\" ORDER BY \"t18\".\"d_date\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"store_cumulative\" FROM ( SELECT COALESCE(\"t16\".\"item_sk\", \"t17\".\"item_sk\") AS \"item_sk\", COALESCE(\"t16\".\"d_date\", \"t17\".\"d_date\") AS \"d_date\", \"t16\".\"cume\" AS \"web_sales\", \"t17\".\"cume\" AS \"store_sales\" FROM ( SELECT \"t12\".\"item_sk\", \"t12\".\"d_date\", \"t12\".\"cume\" FROM ( SELECT \"t10\".\"item_sk\", \"t10\".\"d_date\", \"t10\".\"amount\", SUM(\"t10\".\"amount\") OVER ( PARTITION BY \"t10\".\"item_sk\" ORDER BY \"t10\".\"d_date\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"cume\" FROM ( SELECT \"t8\".\"ws_item_sk\" AS \"item_sk\", \"t8\".\"d_date\", SUM(\"t8\".\"ws_sales_price\") AS \"amount\" FROM ( SELECT * FROM ( SELECT \"t3\".\"ws_sold_date_sk\", \"t3\".\"ws_item_sk\", \"t3\".\"ws_ext_sales_price\", \"t3\".\"ws_sales_price\", \"t4\".\"d_date_sk\", \"t4\".\"d_date\", \"t4\".\"d_year\", \"t4\".\"d_moy\", \"t4\".\"d_qoy\", \"t4\".\"d_month_seq\" FROM \"web_sales\" AS \"t3\" INNER JOIN \"date_dim\" AS \"t4\" ON \"t3\".\"ws_sold_date_sk\" = \"t4\".\"d_date_sk\" ) AS \"t6\" WHERE \"t6\".\"d_month_seq\" BETWEEN 1200 AND 1211 ) AS \"t8\" GROUP BY 1, 2 ) AS \"t10\" ) AS \"t12\" ) AS \"t16\" FULL OUTER JOIN ( SELECT \"t13\".\"item_sk\", \"t13\".\"d_date\", \"t13\".\"cume\" FROM ( SELECT \"t11\".\"item_sk\", \"t11\".\"d_date\", \"t11\".\"amount\", SUM(\"t11\".\"amount\") OVER ( PARTITION BY \"t11\".\"item_sk\" ORDER BY \"t11\".\"d_date\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"cume\" FROM ( SELECT \"t9\".\"ss_item_sk\" AS \"item_sk\", \"t9\".\"d_date\", SUM(\"t9\".\"ss_sales_price\") AS \"amount\" FROM ( SELECT * FROM ( SELECT \"t5\".\"ss_sold_date_sk\", \"t5\".\"ss_item_sk\", \"t5\".\"ss_customer_sk\", \"t5\".\"ss_cdemo_sk\", \"t5\".\"ss_store_sk\", \"t5\".\"ss_promo_sk\", \"t5\".\"ss_quantity\", \"t5\".\"ss_list_price\", \"t5\".\"ss_sales_price\", \"t5\".\"ss_coupon_amt\", \"t5\".\"ss_ext_sales_price\", \"t5\".\"ss_net_profit\", \"t4\".\"d_date_sk\", \"t4\".\"d_date\", \"t4\".\"d_year\", \"t4\".\"d_moy\", \"t4\".\"d_qoy\", \"t4\".\"d_month_seq\" FROM \"store_sales\" AS \"t5\" INNER JOIN \"date_dim\" AS \"t4\" ON \"t5\".\"ss_sold_date_sk\" = \"t4\".\"d_date_sk\" ) AS \"t7\" WHERE \"t7\".\"d_month_seq\" BETWEEN 1200 AND 1211 ) AS \"t9\" GROUP BY 1, 2 ) AS \"t11\" ) AS \"t13\" ) AS \"t17\" ON \"t16\".\"item_sk\" = \"t17\".\"item_sk\" AND \"t16\".\"d_date\" = \"t17\".\"d_date\" ) AS \"t18\" ) AS \"t19\" WHERE \"t19\".\"web_cumulative\" > \"t19\".\"store_cumulative\" ORDER BY \"t19\".\"item_sk\" ASC, \"t19\".\"d_date\" ASC LIMIT 100",
+   [
+    "date_dim",
+    "store_sales",
+    "web_sales"
+   ]
+  ],
+  "tpch-q06": [
+   "SELECT SUM(\"t1\".\"l_extendedprice\" * \"t1\".\"l_discount\") AS \"revenue\" FROM ( SELECT * FROM \"lineitem\" AS \"t0\" WHERE \"t0\".\"l_shipdate\" >= CAST('1994-01-01' AS DATE) AND \"t0\".\"l_shipdate\" < ( CAST('1994-01-01' AS DATE) + INTERVAL '1' YEAR ) AND \"t0\".\"l_discount\" BETWEEN 0.05 AND 0.07 AND \"t0\".\"l_quantity\" < 24 ) AS \"t1\"",
+   [
+    "lineitem"
+   ]
+  ],
+  "tpch-q19": [
+   "SELECT SUM(\"t5\".\"l_extendedprice\" * ( 1 - \"t5\".\"l_discount\" )) AS \"revenue\" FROM ( SELECT * FROM ( SELECT \"t2\".\"l_orderkey\", \"t2\".\"l_partkey\", \"t2\".\"l_suppkey\", \"t2\".\"l_linenumber\", \"t2\".\"l_quantity\", \"t2\".\"l_extendedprice\", \"t2\".\"l_discount\", \"t2\".\"l_tax\", \"t2\".\"l_returnflag\", \"t2\".\"l_linestatus\", \"t2\".\"l_shipdate\", \"t2\".\"l_commitdate\", \"t2\".\"l_receiptdate\", \"t2\".\"l_shipinstruct\", \"t2\".\"l_shipmode\", \"t3\".\"p_partkey\", \"t3\".\"p_name\", \"t3\".\"p_mfgr\", \"t3\".\"p_brand\", \"t3\".\"p_type\", \"t3\".\"p_size\", \"t3\".\"p_container\" FROM \"lineitem\" AS \"t2\" INNER JOIN \"part\" AS \"t3\" ON \"t2\".\"l_partkey\" = \"t3\".\"p_partkey\" ) AS \"t4\" WHERE \"t4\".\"l_shipmode\" IN ('AIR', 'AIR REG') AND \"t4\".\"l_shipinstruct\" = 'DELIVER IN PERSON' AND ( ( ( \"t4\".\"p_brand\" = 'Brand#12' ) AND \"t4\".\"p_container\" IN ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG') AND \"t4\".\"l_quantity\" BETWEEN 1 AND 11 AND \"t4\".\"p_size\" BETWEEN 1 AND 5 ) OR ( ( \"t4\".\"p_brand\" = 'Brand#23' ) AND \"t4\".\"p_container\" IN ('MED BAG', 'MED BOX', 'MED PKG', 'MED PACK') AND \"t4\".\"l_quantity\" BETWEEN 10 AND 20 AND \"t4\".\"p_size\" BETWEEN 1 AND 10 ) OR ( ( \"t4\".\"p_brand\" = 'Brand#34' ) AND \"t4\".\"p_container\" IN ('LG CASE', 'LG BOX', 'LG PACK', 'LG PKG') AND \"t4\".\"l_quantity\" BETWEEN 20 AND 30 AND \"t4\".\"p_size\" BETWEEN 1 AND 15 ) ) ) AS \"t5\"",
+   [
+    "lineitem",
+    "part"
+   ]
+  ],
+  "ts-asof-trades-quotes": [
+   "SELECT \"t6\".\"symbol\", \"t6\".\"ts\", \"t6\".\"price\", \"t6\".\"qty\", \"t6\".\"ts_right\", \"t6\".\"bid\", \"t6\".\"ask\" FROM ( SELECT \"t5\".\"symbol\", \"t5\".\"ts\", \"t5\".\"price\", \"t5\".\"qty\", \"t5\".\"_asof_row\", \"t5\".\"symbol_right\", \"t5\".\"ts_right\", \"t5\".\"bid\", \"t5\".\"ask\", ROW_NUMBER() OVER ( PARTITION BY \"t5\".\"_asof_row\" ORDER BY \"t5\".\"ts_right\" DESC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"_asof_rank\" FROM ( SELECT \"t4\".\"symbol\", \"t4\".\"ts\", \"t4\".\"price\", \"t4\".\"qty\", \"t4\".\"_asof_row\", \"t2\".\"symbol\" AS \"symbol_right\", \"t2\".\"ts\" AS \"ts_right\", \"t2\".\"bid\", \"t2\".\"ask\" FROM ( SELECT \"t0\".\"symbol\", \"t0\".\"ts\", \"t0\".\"price\", \"t0\".\"qty\", ROW_NUMBER() OVER ( ORDER BY \"t0\".\"symbol\" ASC, \"t0\".\"ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"_asof_row\" FROM \"trades\" AS \"t0\" ) AS \"t4\" LEFT OUTER JOIN \"quotes\" AS \"t2\" ON \"t4\".\"symbol\" = \"t2\".\"symbol\" AND \"t2\".\"ts\" <= \"t4\".\"ts\" ) AS \"t5\" ) AS \"t6\" WHERE \"t6\".\"_asof_rank\" = 0",
+   [
+    "trades",
+    "quotes"
+   ]
+  ],
+  "ts-dau-rolling-7d": [
+   "SELECT \"t5\".\"day\", COUNT(DISTINCT \"t5\".\"user_id\") FILTER(WHERE \"t5\".\"day\" = \"t5\".\"day\") AS \"dau\", COUNT(DISTINCT \"t5\".\"user_id\") AS \"wau\" FROM ( SELECT \"t2\".\"day\", \"t4\".\"user_id\", \"t4\".\"event_ts\", \"t4\".\"event_name\", \"t4\".\"page\", \"t4\".\"channel\", \"t4\".\"day\" AS \"day_right\" FROM \"calendar\" AS \"t2\" INNER JOIN ( SELECT \"t1\".\"user_id\", \"t1\".\"event_ts\", \"t1\".\"event_name\", \"t1\".\"page\", \"t1\".\"channel\", CAST(\"t1\".\"event_ts\" AS DATE) AS \"day\" FROM \"events\" AS \"t1\" ) AS \"t4\" ON \"t4\".\"day\" <= \"t2\".\"day\" AND \"t4\".\"day\" > ( \"t2\".\"day\" - INTERVAL '7' DAY ) ) AS \"t5\" GROUP BY 1",
+   [
+    "events",
+    "calendar"
+   ]
+  ],
+  "ts-pack-intervals": [
+   "WITH marked AS ( SELECT resource, start_ts, end_ts, MAX(end_ts) OVER (PARTITION BY resource ORDER BY start_ts, end_ts ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end FROM bookings ), grouped AS ( SELECT *, SUM(CASE WHEN prev_end IS NULL OR start_ts > prev_end THEN 1 ELSE 0 END) OVER (PARTITION BY resource ORDER BY start_ts, end_ts ROWS UNBOUNDED PRECEDING) AS grp FROM marked ) SELECT resource, grp, MIN(start_ts) AS busy_from, MAX(end_ts) AS busy_to FROM grouped GROUP BY resource, grp",
+   [
+    "bookings"
+   ]
+  ],
+  "ts-sessionize": [
+   "SELECT \"t1\".\"user_id\", \"t1\".\"event_ts\", \"t1\".\"event_name\", \"t1\".\"page\", \"t1\".\"channel\", \"t1\".\"new_session\", SUM(\"t1\".\"new_session\") OVER ( PARTITION BY \"t1\".\"user_id\" ORDER BY \"t1\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ) AS \"session_number\" FROM ( SELECT \"t0\".\"user_id\", \"t0\".\"event_ts\", \"t0\".\"event_name\", \"t0\".\"page\", \"t0\".\"channel\", CASE WHEN ( LAG(\"t0\".\"event_ts\") OVER ( PARTITION BY \"t0\".\"user_id\" ORDER BY \"t0\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) IS NULL ) OR ( ( \"t0\".\"event_ts\" - LAG(\"t0\".\"event_ts\") OVER ( PARTITION BY \"t0\".\"user_id\" ORDER BY \"t0\".\"event_ts\" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) ) > INTERVAL '1800' SECOND ) THEN 1 ELSE 0 END AS \"new_session\" FROM \"events\" AS \"t0\" ) AS \"t1\"",
+   [
+    "events"
+   ]
+  ],
+  "where CAST(ts AS DATE) = d": [
+   "SELECT n FROM t WHERE CAST(ts AS DATE) = d",
+   [
+    "t"
+   ]
+  ],
+  "where CAST(ts AS DATE) > e - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE CAST(ts AS DATE) > e - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where d = e + 1": [
+   "SELECT n FROM t WHERE d = e + 1",
+   [
+    "t"
+   ]
+  ],
+  "where d = e + INTERVAL 1 DAY": [
+   "SELECT n FROM t WHERE d = e + INTERVAL 1 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where d > CURRENT_DATE - 7": [
+   "SELECT n FROM t WHERE d > CURRENT_DATE - 7",
+   [
+    "t"
+   ]
+  ],
+  "where d > CURRENT_DATE - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE d > CURRENT_DATE - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where d > DATE '2026-01-08' - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE d > DATE '2026-01-08' - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where d > e - 7": [
+   "SELECT n FROM t WHERE d > e - 7",
+   [
+    "t"
+   ]
+  ],
+  "where d > e - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE d > e - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where d >= DATE '2026-01-01' AND d < DATE '2026-01-01' + INTERVAL 1 MONTH": [
+   "SELECT n FROM t WHERE d >= DATE '2026-01-01' AND d < DATE '2026-01-01' + INTERVAL 1 MONTH",
+   [
+    "t"
+   ]
+  ],
+  "where d BETWEEN e - INTERVAL 7 DAY AND e": [
+   "SELECT n FROM t WHERE d BETWEEN e - INTERVAL 7 DAY AND e",
+   [
+    "t"
+   ]
+  ],
+  "where d IN (e + INTERVAL 1 DAY)": [
+   "SELECT n FROM t WHERE d IN (e + INTERVAL 1 DAY)",
+   [
+    "t"
+   ]
+  ],
+  "where date_trunc('day', ts) = d": [
+   "SELECT n FROM t WHERE date_trunc('day', ts) = d",
+   [
+    "t"
+   ]
+  ],
+  "where date_trunc('month', d) = DATE '2026-01-01'": [
+   "SELECT n FROM t WHERE date_trunc('month', d) = DATE '2026-01-01'",
+   [
+    "t"
+   ]
+  ],
+  "where date_trunc('month', d) = d": [
+   "SELECT n FROM t WHERE date_trunc('month', d) = d",
+   [
+    "t"
+   ]
+  ],
+  "where ts > CURRENT_DATE - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE ts > CURRENT_DATE - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where ts > e - INTERVAL 7 DAY": [
+   "SELECT n FROM t WHERE ts > e - INTERVAL 7 DAY",
+   [
+    "t"
+   ]
+  ],
+  "where ts >= ts - INTERVAL 1 HOUR": [
+   "SELECT n FROM t WHERE ts >= ts - INTERVAL 1 HOUR",
+   [
+    "t"
+   ]
+  ],
+  "win-dedup-latest": [
+   "SELECT \"t2\".* EXCLUDE (\"rn\") FROM ( SELECT * FROM ( SELECT \"t0\".\"customer_id\", \"t0\".\"city\", \"t0\".\"plan\", \"t0\".\"updated_at\", ROW_NUMBER() OVER ( PARTITION BY \"t0\".\"customer_id\" ORDER BY \"t0\".\"updated_at\" DESC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING ) - 1 AS \"rn\" FROM \"customer_updates\" AS \"t0\" ) AS \"t1\" WHERE \"t1\".\"rn\" = 0 ) AS \"t2\"",
+   [
+    "customer_updates"
+   ]
+  ],
+  "win-latest-argmax": [
+   "SELECT \"t0\".\"symbol\", FIRST(\"t0\".\"price\" ORDER BY \"t0\".\"ts\" DESC) AS \"last_price\" FROM \"trades\" AS \"t0\" GROUP BY 1",
+   [
+    "trades"
+   ]
+  ]
+ }
+}

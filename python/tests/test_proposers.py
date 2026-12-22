@@ -383,3 +383,10 @@ def test_a_rewrite_proposer_cannot_edit_the_report(monkeypatch: pytest.MonkeyPat
     assert proposers.propose_rewrite(report, Edits()) is None
     assert report._contract == contract and list(report.inputs) == ["t"]
     assert rules == [{"name": "r"}]
+
+
+def test_a_keyword_column_is_named_by_subscript():
+    """`_.class` is no Python: a column named like a keyword is `_["class"]`
+    (#4354, T27)."""
+    assert proposers._names("class") == ("_['class']", '"class"')
+    assert proposers._names("amount")[0] == "_.amount"

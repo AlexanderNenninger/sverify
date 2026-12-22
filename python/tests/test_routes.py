@@ -205,10 +205,14 @@ UNPROBED = {"duckdb": "2.0.1"}
 
 
 def test_the_range_is_the_probed_minors() -> None:
-    assert routes._version_range(("2.0.0",)) == ("2.0.0", "2.1")
-    assert routes._version_range(("2.0.2", "2.0.1", "2.1.0")) == ("2.0.1", "2.2")
-    assert routes._version_range(("py-1.2.3",)) == ("1.2.3", "1.3")
-    assert routes._version_range(()) is None
+    assert routes._version_ranges(("2.0.0",)) == [("2.0.0", "2.1")]
+    # Each probed minor has its own floor, and a minor between two is in none.
+    assert routes._version_ranges(("2.0.2", "2.0.1", "2.2.3")) == [
+        ("2.0.1", "2.1"),
+        ("2.2.3", "2.3"),
+    ]
+    assert routes._version_ranges(("py-1.2.3",)) == [("1.2.3", "1.3")]
+    assert routes._version_ranges(()) == []
     probed = ("2.0.1", "2.1.0")
     assert [routes._in_range(v, probed) for v in ("2.0.0", "2.0.1", "2.0.7", "2.1.4", "2.2.0")] == [
         False,
@@ -249,8 +253,7 @@ def test_the_package_bound_is_the_profiles_range(package: str) -> None:
     engine = "duckdb" if package == "dbt" else package
     versions = routes.profiles()[engine].versions
     # One probed minor (D70 at 1.0): only then is the range one bound.
-    assert len({r[:2] for v in versions if (r := routes._release(v))}) == 1
-    floor, ceiling = routes._version_range(versions) or ("", "")
+    ((floor, ceiling),) = routes._version_ranges(versions)
     assert found == {f"<{ceiling},>={floor}"}, path
 
 

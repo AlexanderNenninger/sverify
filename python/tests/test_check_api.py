@@ -20,6 +20,7 @@ def _needed(report):
 
 
 SCHEMA = {"id": "int64", "amount": "int64", "qty": "int64"}
+ORDERS = {"orders": SCHEMA}
 
 
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.unit >= 0])
@@ -42,14 +43,14 @@ def test_contracted_transform_is_exported() -> None:
 def test_check_returns_an_unproved_report_without_raising() -> None:
     with pytest.raises(VerificationError):
         unit(ibis.table(SCHEMA, name="orders"))
-    report = unit.verify(orders=SCHEMA)
+    report = unit.verify(tables=ORDERS)
     assert report.verdict == sv.Verdict.UNPROVED
     assert _needed(report) == {"orders": ["(_.qty != 0)"]}
     assert unit.report is report
 
 
 def test_check_takes_schemas_tables_and_positions() -> None:
-    by_name = doubled.verify(orders=ibis.schema(SCHEMA))
+    by_name = doubled.verify(tables={"orders": ibis.schema(SCHEMA)})
     by_position = doubled.verify(ibis.table(SCHEMA, name="anything"))
     assert by_name.verdict == sv.Verdict.PROVED and by_position.verdict == sv.Verdict.PROVED
     assert by_position.inputs == {"orders": ibis.schema(SCHEMA)}
@@ -63,30 +64,60 @@ def test_check_reads_no_data() -> None:
 
 
 def test_check_counterexamples() -> None:
-    assert unit.verify(orders=SCHEMA, counterexamples=0).ensures[0].counterexample is None
-    assert unit.verify(orders=SCHEMA).ensures[0].counterexample is not None
+    assert unit.verify(tables=ORDERS, counterexamples=0).ensures[0].counterexample is None
+    assert unit.verify(tables=ORDERS).ensures[0].counterexample is not None
 
 
-def test_an_input_named_counterexamples_is_the_input() -> None:
-    """The keyword names the transform's input where it has one of that name
-    (#3633), and the search keeps its default."""
+def test_an_input_named_counterexamples_takes_tables() -> None:
+    """Inputs come by position or in `tables`, so an input may be named
+    `counterexamples` and the keyword stays the budget, also for a step
+    whose inputs are keyword-only (#3633, ruling 501)."""
 
     @sv.transform(ensures=[_.unit >= 0])
-    def ratio(counterexamples):
+    def ratio(*, counterexamples):
         return counterexamples.select(unit=counterexamples.amount // counterexamples.qty)
 
-    report = ratio.verify(counterexamples=SCHEMA)  # pyrefly: ignore[bad-argument-type]
+    report = ratio.verify(tables={"counterexamples": SCHEMA}, counterexamples=0)
     assert report.inputs == {"counterexamples": ibis.schema(SCHEMA)}
-    assert report.ensures[0].counterexample is not None
-    # Given by position, the input leaves the keyword to the budget.
-    assert ratio.verify(SCHEMA, counterexamples=0).ensures[0].counterexample is None
+    assert report.ensures[0].counterexample is None
+    assert ratio.verify(tables={"counterexamples": SCHEMA}).ensures[0].counterexample is not None
+
+
+def test_an_input_by_keyword_is_refused() -> None:
+    with pytest.raises(TypeError, match=r"tables=\{name: schema\}, not by keyword: orders"):
+        unit.verify(orders=SCHEMA)
+
+
+def test_verify_without_inputs_takes_the_declared_schemas() -> None:
+    """`verify()` proves the contract for `transform(schemas=)`, as
+    `sverify check` does, and names an input without one (ruling 501)."""
+
+    @sv.transform(
+        requires={"orders": [_.amount >= 0, _.amount < 1_000_000_000]},
+        ensures=[_.doubled >= 0],
+        schemas={"orders": SCHEMA},
+    )
+    def declared(orders):
+        return orders.select(orders.id, doubled=orders.amount * 2)
+
+    explicit = declared.verify(tables=ORDERS)
+    assert declared.verify().verdict == explicit.verdict == sv.Verdict.PROVED
+    assert declared.verify().inputs == explicit.inputs
+    with pytest.raises(TypeError, match="has no schema for orders: pass the inputs"):
+        unit.verify()
+
+    @sv.transform(ensures=[_.id == 1])
+    def by_default(orders=ibis.table(SCHEMA, name="orders")):  # noqa: B008
+        return orders.filter(orders.id == 1).select("id")
+
+    assert by_default.verify().verdict == sv.Verdict.PROVED
 
 
 def test_check_refuses_what_is_no_table() -> None:
     with pytest.raises(TypeError, match="orders must be an Ibis table or a schema"):
-        unit.verify(orders=3)
+        unit.verify(tables={"orders": 3})
     with pytest.raises(TypeError):
-        unit.verify(customers=SCHEMA)
+        unit.verify(tables={"customers": SCHEMA})
 
 
 def test_inputs_of_a_sql_report() -> None:
@@ -97,16 +128,16 @@ def test_inputs_of_a_sql_report() -> None:
 
 
 def test_route_without_a_run() -> None:
-    report = doubled.verify(orders=SCHEMA)
+    report = doubled.verify(tables=ORDERS)
     route = report.route("duckdb")
     assert route.cls == "exact" and not route.refused
     assert report.routes == {}  # nothing ran
-    refused = unit.verify(orders=SCHEMA).route("duckdb")
+    refused = unit.verify(tables=ORDERS).route("duckdb")
     assert refused.refused and refused.why.startswith("not verified")
 
 
 def test_messages_are_the_lines_of_the_report() -> None:
-    report = unit.verify(orders=SCHEMA, counterexamples=0)
+    report = unit.verify(tables=ORDERS, counterexamples=0)
     [c] = report.ensures
     assert c.message.startswith("NOT proved: it may be FALSE or NULL")
     assert f"ensures {c.label}: {c.message}" in report.details()
@@ -127,7 +158,7 @@ def test_notes() -> None:
     assert not report.deterministic
     assert report.notes and report.notes[0].startswith("rows may tie")
     assert all(f"note: {n}" in report.details() for n in report.notes)
-    assert doubled.verify(orders=SCHEMA).notes == []
+    assert doubled.verify(tables=ORDERS).notes == []
 
 
 def test_issue_suggested_is_the_hint_as_data() -> None:
@@ -157,8 +188,8 @@ def test_counterexamples_from_the_environment(monkeypatch) -> None:
     t = ibis.table(SCHEMA, name="orders")
     report = sv.verify(t.select(t.id), ensures=[_.id > 0])
     assert report.ensures[0].counterexample is None
-    assert unit.verify(orders=SCHEMA).ensures[0].counterexample is None
-    assert unit.verify(orders=SCHEMA, counterexamples=200).ensures[0].counterexample is not None
+    assert unit.verify(tables=ORDERS).ensures[0].counterexample is None
+    assert unit.verify(tables=ORDERS, counterexamples=200).ensures[0].counterexample is not None
     monkeypatch.setenv("SVERIFY_COUNTEREXAMPLES", "many")
     with pytest.raises(ValueError, match="must be an integer"):
         sv.verify(t.select(t.id))

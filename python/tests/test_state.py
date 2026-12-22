@@ -129,6 +129,58 @@ def test_no_state_a_spark_cluster_keeps_is_added_up_in_the_driver():
         merge(state)
 
 
+def test_rows_a_spark_cluster_would_keep_are_refused_before_the_first_state(monkeypatch):
+    """#4321, ruling 438 C4: a resumed record's rows are Arrow, so the merge
+    that makes the view's first state reads no engine's state; the state it
+    keeps is the cluster's all the same, and is refused here, not on the next
+    refresh. A merge that keeps nothing (a change) is not."""
+    from types import SimpleNamespace
+
+    from sverify.errors import UnsupportedError
+
+    store = pytest.importorskip("sverify_spark.store")
+    cluster = SimpleNamespace(sparkContext=SimpleNamespace(master="spark://h:7077"))
+    monkeypatch.setattr(
+        store.SparkStore, "default_backend", lambda self: store.SparkBackend(cluster)
+    )
+    z = weighted_table({"b": [b"x"]}, [1])
+    merge = Merger(sv.connect(), z.schema, store.SparkStore(), "view `v`")
+    merge.plan = lambda: None
+    with pytest.raises(UnsupportedError, match="view `v`.*local session"):
+        merge(z, keep=True)
+    with pytest.warns(sv.errors.SverifyWarning, match="driver's memory"):
+        assert same(merge(z), consolidated(z))
+
+
+def test_duckdb_leaves_out_keyed_rows_in_duckdb():
+    """#4321: the rows of a DuckDB state whose columns equal no key, NULLs
+    equal, stay in DuckDB (a MIN view's delete from a sealed input) and are
+    the rows the Arrow default gives."""
+    from sverify.profiles import Runtime
+    from sverify_duckdb import Resident
+
+    store = DuckDBStore()
+    z = weighted_table({"k": [1, 2, 3, None], "v": [10, None, 30, 40]}, [1, 2, 1, 1])
+    held = store.keep_table(z)
+    keys = pa.table({"k": [2, None], "v": pa.array([None, 40], pa.int64())})
+    got = store.without_keys(held, ["k", "v"], keys)
+    assert isinstance(got, Resident)
+    want = Runtime.without_keys(store, held, ["k", "v"], keys)
+    assert same(arrow_of(got), want)
+    assert sorted(arrow_of(got).column("k").to_pylist()) == [1, 3]
+
+
+def test_a_lazy_state_reads_as_arrow():
+    """#4321: a run's result the engine has not computed (`Lazy`) reads as
+    Arrow, as a retention view's snapshot fallback reads the negated state."""
+    pl = pytest.importorskip("polars")
+    pytest.importorskip("sverify_polars")
+    from sverify_polars.store import lazy_plan
+
+    z = weighted_table({"a": [1, 2]}, [1, -1])
+    assert lazy_plan(pl.from_arrow(z).lazy()).to_arrow().equals(z)
+
+
 def test_a_refused_merge_adds_up_a_lazy_state_in_arrow():
     """A run's result the engine has not computed (`Lazy`) is computed by its
     own backend before the Arrow fallback adds it up (#3684)."""

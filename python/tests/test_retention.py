@@ -11,7 +11,7 @@ import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
@@ -1049,14 +1049,39 @@ def test_an_expiry_after_a_view_stops_dropping_deletes_no_final_bucket(
     kept = _sink_state(out)
     assert len(kept[0]) == len(held) + 1
     expire(after)
-    for job in (node, src.pipe(_stopped(change)).write(DeltaSink(out))):  # and a restart
-        with pytest.raises(SinkKept, match="of final buckets of bucket") as e:
-            job.refresh(engine=engine)
-        assert "new sink" in str(e.value) and e.value.rows is not None
-        assert e.value.rows["n"].to_pylist() == [6]
+    with pytest.raises(SinkKept, match="replace 1 row.s. of final buckets of bucket") as e:
+        node.refresh(engine=engine)
+    assert "new sink" in str(e.value) and e.value.rows is not None
+    assert e.value.rows["n"].to_pylist() == [6]
+    assert _sink_state(out) == kept
+
+
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path, change):
+    """#5169, on a Delta source, which still serves the version the sink
+    recorded: each start of the job resumes and refuses the expiry. The node
+    as it was drops its final buckets, and goes on."""
+    path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    write_deltalake(path, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+
+    def expire(minute):
+        DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=minute)}'")
+
+    def start(transform):
+        return DeltaSource(path, name="samples").pipe(transform).write(DeltaSink(out))
+
+    start(rollup()).refresh()
+    expire(90)
+    start(rollup()).refresh()
+    start(_stopped(change)).refresh()
+    kept = _sink_state(out)
+    assert {r[2] for r in kept[0]} == {6}
+    expire(100)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="replace 1 row.s. of final buckets of bucket"):
+            start(_stopped(change)).refresh()
         assert _sink_state(out) == kept
-    # The node as it was drops its final buckets, and goes on.
-    _hourly_job(src, out).refresh(engine=engine)
+    start(rollup()).refresh()
     assert _sink_state(out)[0] == kept[0]
 
 

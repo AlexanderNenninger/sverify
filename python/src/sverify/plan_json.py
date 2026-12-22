@@ -28,6 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
+from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
 
 Json = dict[str, Any]
@@ -61,13 +62,14 @@ class SqlUnsupported(Unsupported):
         construct: str | None = None,
         sql: str | None = None,
     ):
-        if hint:
-            message = f"{message}; {hint}"
-        elif "#" not in message and "Ibis" not in message:
+        why = message
+        if not hint and "#" not in message and "Ibis" not in message:
             where = f" ({_ISSUES}/{issue})" if issue else ""
             tracked = f"tracked in #{issue}{where}; until then, " if issue else ""
-            message = f"{message}; {tracked}write this step in Ibis"
-        super().__init__(message, construct=construct, sql=sql, issue=issue, hint=hint)
+            hint = f"{tracked}write this step in Ibis"
+        if hint:
+            message = f"{message}; {hint}"
+        super().__init__(message, construct=construct, sql=sql, issue=issue, hint=hint, why=why)
 
 
 class ProducerUnsupported(Unsupported):
@@ -85,11 +87,12 @@ class ProducerUnsupported(Unsupported):
         construct: str | None = None,
         issue: int | None = None,
     ):
+        why = message
+        if not hint and issue is None and "#" not in message:
+            hint = "rewrite it with a supported operation or column type"
         if hint:
             message = f"{message}; {hint}"
-        elif issue is None and "#" not in message:
-            message = f"{message}; rewrite it with a supported operation or column type"
-        super().__init__(message, construct=construct, issue=issue, hint=hint)
+        super().__init__(message, construct=construct, issue=issue, hint=hint, why=why)
 
 
 # --------------------------------------------------------------------------
@@ -635,8 +638,7 @@ def make_date_json(y: Json, m: Json, d: Json) -> Json:
     days = add(sub(add(mul(yy, 365), div(yy, 4)), div(yy, 100)), div(yy, 400), doy,
                _i64(-719469))  # fmt: skip
     date = days_json(literal(dt_.date(1970, 1, 1), dt.date), days)
-    fail = call("sverify_raise", [m, literal("make_date of a date outside the calendar "
-                                              "or the years 1 to 9999", dt.string)])  # fmt: skip
+    fail = call("sverify_raise", [m, literal(MAKE_DATE_GUARD, dt.string)])
 
     length = month_length(yc, mc)
     valid = chain("and", [within(y, 1, 9999), within(m, 1, 12), call("gte", [d, _i64(1)]),
@@ -660,7 +662,7 @@ def make_timestamp_json(y: Json, m: Json, d: Json, h: Json, mi: Json, sec: Json)
                           call("lte", [secs, _i64(86_400)])])  # fmt: skip
     ts = call("add", [cast_json(make_date_json(y, m, d), dt.timestamp),
                       call("multiply", [secs, interval_json(0, 1_000_000)])])  # fmt: skip
-    fail = call("sverify_raise", [h, literal("make_timestamp of a time out of range", dt.string)])
+    fail = call("sverify_raise", [h, literal(MAKE_TIMESTAMP_GUARD, dt.string)])
     null = literal(None, dt.timestamp)
     nulls = [(call("is_null", [a]), null) for a in (h, mi, sec)]
     return if_then([*nulls, (valid, ts)], fail)

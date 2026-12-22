@@ -20,7 +20,7 @@ import threading
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any, Literal, cast
 
 import ibis
 import ibis.expr.operations as ops
@@ -817,42 +817,15 @@ def written_plan(plan_json: str) -> str:
     return check("--write")
 
 
-@overload
 def run_plan(
     con: Connection,
     plan: str,
     engine: Engine | Any = None,
     *,
-    keep: Literal[False] = False,
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table: ...
-
-
-@overload
-def run_plan(
-    con: Connection,
-    plan: str,
-    engine: Engine | Any = None,
-    *,
-    keep: bool,
-    finite: Finite = True,
-    tie_free: bool = False,
-    credentials: Mapping[str, Any] | None = None,
-) -> Any: ...
-
-
-def run_plan(
-    con: Connection,
-    plan: str,
-    engine: Engine | Any = None,
-    *,
-    keep: bool = False,
-    finite: Finite = True,
-    tie_free: bool = False,
-    credentials: Mapping[str, Any] | None = None,
-) -> Any:
+) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
@@ -877,10 +850,6 @@ def run_plan(
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.
             Default: the connection's engine.
-        keep: Leave the result in the engine, for an incremental view's
-            state: on DuckDB a `Resident` table, on Polars and Spark a lazy
-            handle that the state's merge writes, not a table to read.
-            Default: False.
         finite: On DuckDB, Polars and Spark, check that no operation on finite
             doubles gives `±∞` (`Issue.infinite`), the portable profile's
             precondition. Default: True; `Report.run` passes `"aggregates"` for
@@ -900,8 +869,7 @@ def run_plan(
             refresh always use.
 
     Returns:
-        The result as an Arrow table, with the plan's output names; with
-        `keep`, what `keep` says.
+        The result as an Arrow table, with the plan's output names.
 
     Raises:
         ValueError: `engine` is unknown, the checker rejects the plan, or
@@ -937,15 +905,15 @@ def run_plan(
             assert run(con, plan, engine).to_pylist() == [{"id": 1, "amount": 30}]
         ```
     """
-    return _run_plan(
+    out = _run_plan(
         con,
         plan,
         engine,
-        keep=keep,
         finite=finite,
         tie_free=tie_free,
         credentials=credentials,
     )
+    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.
