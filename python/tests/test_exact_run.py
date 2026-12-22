@@ -128,6 +128,7 @@ def test_one_snapshot_reads_every_table_a_check_reads(con, tmp_path) -> None:
         t.select("k", "x"),
         ensures=["k IS NOT NULL"],
         requires={"t": ["k IS NOT NULL", sv.references("k", to=("p", "k"))]},
+        tables={"p": con.table("p").schema()},
     )
     assert report.internal_plan is not None
     plan = written_plan(report.internal_plan)
