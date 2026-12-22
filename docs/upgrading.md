@@ -466,7 +466,7 @@ report = orders_by_day.check(orders=schema)
 @sv.transform(on_unproved="runtime")
 from sverify.engines import to_sql
 # 0.9
-report = orders_by_day.verify(orders=schema)
+report = orders_by_day.verify(schema)
 @sv.transform(on_unproved="check")
 from sverify.engines.plan import to_sql
 ```

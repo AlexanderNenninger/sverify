@@ -3995,8 +3995,8 @@ class ContractedTransform:
             TypeError: An input is given by keyword (pass `tables=`), the
                 inputs do not match the function's parameters, one is no
                 table or schema (a source or a node: check the transform on
-                its `schema` instead), or, with no input, the transform
-                declares no schemas.
+                its `schema` instead), or, with no input, one has neither a
+                declared schema nor a default.
         """
         if named:
             raise TypeError(
@@ -4037,14 +4037,22 @@ class ContractedTransform:
 
     def _declared_inputs(self) -> dict[str, Any]:
         """The schemas `transform(schemas=)` declares (each input's, when
-        any), for `verify()` with no input."""
-        if self.schemas is None:
+        any), for `verify()` with no input. Without them, every input must
+        have a default."""
+        if self.schemas is not None:
+            return dict(self.schemas)
+        P = inspect.Parameter
+        missing = [
+            p
+            for p, v in self.signature.parameters.items()
+            if v.default is P.empty and v.kind not in (P.VAR_POSITIONAL, P.VAR_KEYWORD)
+        ]
+        if missing:
             raise TypeError(
-                f"{self.name}.verify() proves the contract for the schemas the transform "
-                "declares, and it declares none: pass the inputs, or declare them with "
-                "transform(schemas=...)"
+                f"{self.name}.verify() has no schema for {', '.join(missing)}: pass the "
+                "inputs, or declare their schemas with transform(schemas=...)"
             )
-        return dict(self.schemas)
+        return {}
 
     def _placed(
         self, inputs: Sequence[Any], tables: Mapping[str, Any]

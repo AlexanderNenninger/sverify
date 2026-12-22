@@ -103,8 +103,14 @@ def test_verify_without_inputs_takes_the_declared_schemas() -> None:
     explicit = declared.verify(tables=ORDERS)
     assert declared.verify().verdict == explicit.verdict == sv.Verdict.PROVED
     assert declared.verify().inputs == explicit.inputs
-    with pytest.raises(TypeError, match="declares none"):
+    with pytest.raises(TypeError, match="has no schema for orders: pass the inputs"):
         unit.verify()
+
+    @sv.transform(ensures=[_.id == 1])
+    def by_default(orders=ibis.table(SCHEMA, name="orders")):  # noqa: B008
+        return orders.filter(orders.id == 1).select("id")
+
+    assert by_default.verify().verdict == sv.Verdict.PROVED
 
 
 def test_check_refuses_what_is_no_table() -> None:
