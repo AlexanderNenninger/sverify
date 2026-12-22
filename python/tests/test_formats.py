@@ -676,6 +676,27 @@ def test_buckets_dropped_before_arrives_within_was_removed_are_not_replaced(
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    "name",
+    ["hourly", "hourly_abs", "hourly_capped", "hourly_checked", "hourly_of_all", "floored"],
+)
+def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) -> None:
+    """Also the shapes that 0.11 dropped buckets of and this release doesn't
+    (#4465, #4475), without their `arrives_within`."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.conditions import ArrivesWithin
+
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()
+    was = formats.RESTART[name]
+    kept = [c for c in was.requires["samples"] if not isinstance(c, ArrivesWithin)]
+    assert len(kept) < len(was.requires["samples"])
+    with pytest.raises(SinkKept, match="had an `arrives_within`"):
+        job(formats.sv.transform(requires={"samples": kept})(was.fn)).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("name", ["by_hour", "by_day", "by_quarter", "by_hour_busy"])
 def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, tmp_path) -> None:
     """Every stored row comes back, so the upgrade replaces the sink."""
