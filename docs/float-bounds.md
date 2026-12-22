@@ -164,8 +164,10 @@ results from any co-moment within `E` of `C`:
   spread overflows. For two sides of equal spread that is below about 6e-73 or
   above about 3e70. The spreads are read from the data, never from the engine's
   value, so the query raises near the edges also where an engine would have
-  been right. Inside the range the bound above still decides how close the
-  value is; for a constant side the value is NULL
+  been right. Inside the range the value can still lose digits where the
+  values are large next to their spread (about 1e16 beside a spread of 4), and
+  the model then allows any double: the bound above decides how close the value
+  is. For a constant side the value is NULL
   ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
 ## In contracts
