@@ -1,0 +1,243 @@
+"""An audited restart compares the rows a sink stored with the view's
+recomputation on the tables the pipeline holds (#4323 K13, ruling 493).
+
+The reproduction: a `from_query` source restores by reading its table again,
+and a row that arrived at or below the cursor while the job was down is in the
+restored table but not in the sink. Before the comparison, `refresh(audit=True)`
+resumed and the sink silently lacked the row."""
+
+from datetime import timedelta
+
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+import pytest
+from deltalake import DeltaTable, write_deltalake
+from ibis import _
+
+import sverify as sv
+from sverify.errors import AuditError
+from sverify.io import DeltaSink, DeltaSource, from_query
+from test_io_custom import AtomicParquetSink, payments_source
+from test_record_runtime import positive, under_duckdb, view
+from test_retention import CDF, T0, _sink_state, rollup, samples
+
+ASSUMES = "rows only arrive with a greater ts"
+
+
+@sv.transform(requires={"payments": [_.amount >= 0]}, ensures=[_.amount > 10, _.amount.notnull()])
+def big(payments):
+    return payments.filter(payments.amount > 10)
+
+
+class Feed:
+    """A table that grows, read by a high-water mark on `ts`."""
+
+    def __init__(self, *rows):
+        self.table = pa.Table.from_pylist(list(rows))
+
+    def add(self, *rows):
+        self.table = pa.concat_tables([self.table, pa.Table.from_pylist(list(rows))])
+
+    def since(self, ts):
+        if ts is None:
+            return self.table
+        return self.table.filter(pc.call_function("greater", [self.table["ts"], ts]))
+
+
+def feed():
+    return Feed({"id": 1, "ts": 10, "amount": 30}, {"id": 2, "ts": 20, "amount": 5})
+
+
+def job(f, out):
+    return big(from_query(f.since, cursor_on="ts", name="payments")).write(DeltaSink(str(out)))
+
+
+def held(out):
+    """The sink's version and its ids."""
+    table = DeltaTable(str(out))
+    return table.version(), sorted(table.to_pyarrow_table()["id"].to_pylist())
+
+
+LATE = {"id": 3, "ts": 15, "amount": 50}  # at or below the cursor, 20
+NEXT = {"id": 4, "ts": 30, "amount": 60}
+
+
+def test_an_audited_restart_finds_a_row_below_the_cursor(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    before = held(out)
+    f.add(LATE)
+    with pytest.raises(AuditError) as e:
+        job(f, out).refresh(audit=True)
+    text = str(e.value)
+    assert "big" in text and "stored" in text and "nothing was written" in text
+    assert "source 'payments'" in text and ASSUMES in text
+    assert "outside sverify" in text and "new sink" in text
+    assert held(out) == before
+
+
+def test_an_audited_restart_with_no_late_row_resumes_and_says_it_compared(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    entry = job(f, out).refresh(audit=True)["big"]
+    assert entry.started is not None
+    assert entry.started.startswith("resumed from")
+    assert entry.started.endswith("audit: matches recomputation")
+    assert entry.write is not None and entry.write.mode == "skipped"
+
+
+def test_a_pending_batch_is_not_applied_before_the_comparison_raises(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    before = held(out)
+    f.add(LATE, NEXT)
+    with pytest.raises(AuditError) as e:
+        job(f, out).refresh(audit=True)
+    assert ASSUMES in str(e.value) and "nothing was written" in str(e.value)
+    assert held(out) == before
+
+
+def test_an_unaudited_restart_then_an_audited_refresh_names_the_source(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    f.add(LATE)
+    node = job(f, out)
+    assert node.refresh()["big"].write.mode == "skipped"  # unaudited: missed, as documented
+    before = held(out)
+    f.add(NEXT)
+    with pytest.raises(AuditError) as e:
+        node.refresh(audit=True)
+    text = str(e.value)
+    assert "source 'payments'" in text and ASSUMES in text and "nothing was written" in text
+    assert held(out) == before
+
+
+def test_an_unaudited_restart_resumes_as_before(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    f.add(LATE)
+    entry = job(f, out).refresh()["big"]
+    assert entry.started is not None and "audit:" not in entry.started
+    assert entry.write is not None and entry.write.mode == "skipped"
+
+
+def test_the_comparison_runs_once_per_process(tmp_path):
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    node = job(f, out)
+    first = node.refresh(audit=True)["big"]
+    assert first.started is not None and "audit: matches" in first.started
+    f.add(NEXT)
+    assert node.refresh(audit=True)["big"].write.mode == "merge"
+
+
+# -- retention: only the buckets the node still maintains -----------------------
+
+
+def minutes(*ms, cpu=1):
+    return [{"host": "a", "ts": T0 + timedelta(minutes=m), "cpu": cpu} for m in ms]
+
+
+def hourly(f, out):
+    return rollup()(from_query(f.since, cursor_on="ts", name="samples")).write(DeltaSink(out))
+
+
+def expired(tmp_path):
+    """An hourly rollup whose hours 0 and 1 are final and retired from its
+    state; the source has dropped the rows of hour 0 since, so its sink holds a
+    bucket the source no longer has."""
+    out = str(tmp_path / "rollup")
+    f = Feed(*minutes(*range(0, 300, 10)))
+    hourly(f, out).refresh()
+    f.table = f.table.filter(
+        pc.call_function("greater_equal", [f.table["ts"], T0 + timedelta(hours=1)])
+    )
+    return f, out
+
+
+def test_a_restart_over_expired_final_buckets_passes_the_audit(tmp_path):
+    f, out = expired(tmp_path)
+    before = _sink_state(out)
+    assert T0 in {r[1] for r in before[0]}
+    entry = hourly(f, out).refresh(audit=True)["rollup"]
+    assert entry.started is not None and entry.started.endswith("audit: matches recomputation")
+    assert _sink_state(out) == before
+
+
+def test_a_restart_over_a_changed_open_bucket_raises(tmp_path):
+    f, out = expired(tmp_path)
+    before = _sink_state(out)
+    f.add(*minutes(285, cpu=5))  # a row of the open hour 4, below the cursor
+    with pytest.raises(AuditError) as e:
+        hourly(f, out).refresh(audit=True)
+    assert "source 'samples'" in str(e.value) and ASSUMES in str(e.value)
+    assert _sink_state(out) == before
+
+
+# -- other views ----------------------------------------------------------------
+
+
+def test_a_node_that_reads_the_context_restarts_under_audit_as_before(tmp_path):
+    import ibis
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2))]})
+    def daily(samples):
+        return samples.group_by("host").aggregate(n=samples.count()).mutate(today=ibis.today())
+
+    uri, out = str(tmp_path / "samples"), str(tmp_path / "daily")
+    write_deltalake(uri, samples([("a", m, 1) for m in range(0, 60, 10)]), configuration=CDF)
+    DeltaSource(uri).pipe(daily).write(DeltaSink(out)).refresh()
+    entry = DeltaSource(uri).pipe(daily).write(DeltaSink(out)).refresh(audit=True)["daily"]
+    assert entry.started is not None and entry.started.startswith("computed: it reads the context")
+
+
+def test_a_row_removed_from_the_sink_outside_sverify_raises_without_naming_a_source(tmp_path):
+    path = tmp_path / "big.parquet"
+    big(payments_source()).write(AtomicParquetSink(path)).refresh()
+    pq.write_table(pq.read_table(path).slice(0, 0), path)  # its record is unchanged
+    with pytest.raises(AuditError) as e:
+        big(payments_source()).write(AtomicParquetSink(path)).refresh(audit=True)
+    text = str(e.value)
+    assert "big" in text and "outside sverify" in text and "nothing was written" in text
+    assert "source '" not in text and "assumption" not in text
+    assert pq.read_table(path).num_rows == 0
+
+
+def test_an_open_plan_on_another_engine_is_resumed_and_not_compared():
+    """A stored node is refused unless its plan is determined, so the skip is
+    reached by a view of a pipeline: uncontracted, with no report to say so."""
+
+    def ranked(t):
+        return t.mutate(r=t.k.rank())
+
+    stored = under_duckdb(ranked)
+    v = view("polars", ranked, resume=stored)
+    assert v.fallback is not None and not v.deterministic
+    assert v._compare_resumed() == "audit: not compared, the plan leaves a value open"
+    assert v._compare_resumed() is None
+    v.pipeline.refresh(audit=True)
+
+
+def test_a_determined_plan_on_another_engine_is_compared():
+    stored = under_duckdb(lambda t: positive(t), engine_version="0.0.1")
+    v = view("polars", lambda t: positive(t), resume=stored)
+    assert v.deterministic and v._compare_resumed() == "audit: matches recomputation"
+    v.pipeline.refresh(audit=True)
+
+
+def test_an_audit_error_in_the_resume_is_not_a_failure_to_resume(monkeypatch, tmp_path):
+    from sverify import nodes
+
+    f, out = feed(), tmp_path / "big"
+    job(f, out).refresh()
+    load = nodes._Stage._load
+
+    def load_then_refuse(node, leaves, versions, engine, resume, *args, **kwargs):
+        if resume is not None:
+            raise AuditError("refused while resuming")
+        return load(node, leaves, versions, engine, resume, *args, **kwargs)
+
+    monkeypatch.setattr(nodes._Stage, "_load", staticmethod(load_then_refuse))
+    with pytest.raises(AuditError, match="refused while resuming"):
+        job(f, out).refresh(audit=True)

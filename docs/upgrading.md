@@ -106,6 +106,8 @@ stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
 
+An engine package's plugin states the plugin interface revision it is built for: `built_for=19` in its `ProfilePlugin`, the value of `sverify.profiles.PLUGIN_API` it is built against. Sverify skips a plugin without it, with a `ProfilePluginWarning`, and loads a plugin whose `built_for` lies between `PLUGIN_API_OLDEST` and `PLUGIN_API`. `PLUGIN_API` is 19, and `PLUGIN_API_OLDEST` is 19. The package's own check at import, `PLUGIN_API != BUILT_FOR`, is no longer needed ([build an engine plugin](build-an-engine-plugin.md#registering-the-plugin), [#5001](https://github.com/AlexanderNenninger/sverify/issues/5001)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
