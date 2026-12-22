@@ -1472,6 +1472,9 @@ def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
             seen += 1
     # Of 84 chains, those without a FULL join after the last RIGHT one.
     assert seen == 3 + 10 + 36
+    # Of one decimal type too, whose COALESCE isn't read either.
+    same = lift_spark("SELECT k FROM a JOIN e USING (k)", {**schemas, "e": schemas["a"]})
+    assert str(same.schema["k"]) == "decimal(10, 2)" and "coalesce" not in json.dumps(same.plan)
 
 
 @pytest.mark.parametrize("join", ["JOIN r USING (k)", "JOIN r USING (K)", "NATURAL JOIN r"])

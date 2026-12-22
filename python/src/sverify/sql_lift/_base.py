@@ -1706,14 +1706,20 @@ class _Lift:
         scope: list[Column],
         bound: Mapping[sge.Expression, E] | None,
     ) -> E | None:
-        """The one column a USING key is read from (`USING_KEY`), where the
-        joined columns' types differ; None for any other node. Of one type,
-        the `COALESCE` of all stays: a stored node keeps its plan's form."""
+        """The one column a USING key is read from (`USING_KEY`); None for any
+        other node, and where the joined columns have one type and the dialect
+        reads their `COALESCE`: it stays, so a stored node keeps its plan's
+        form."""
         at = node.meta.get(USING_KEY)
         if at is None or len(at) != 1:
             return None
         es = [self.expr(c, scope, bound) for c in (node.this, *node.args["expressions"])]
-        return None if all(_same(e.type, es[0].type) for e in es) else es[at[0]]
+        types, values = [e.type for e in es], self.surface.values
+        if all(_same(t, types[0]) for t in types) and (
+            values is None or values(type(node).__name__, types, types[0])
+        ):
+            return None
+        return es[at[0]]
 
     def operand(
         self,
