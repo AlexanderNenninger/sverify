@@ -132,3 +132,34 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
     assert view._mismatch(stored) == "sverify changed what this plan computes (#1702)"
     stored.plan = "0" * 64
     assert view._mismatch(stored) == "the plan changed"
+
+
+@pytest.mark.backend("spark")
+def test_a_sink_written_before_the_spark_regex_fix_recomputes(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#4991: before #4491 the Spark writer passed a regex search's pattern
+    to RLIKE unchanged, where Java's `$` also matches before a final `\\n`. A
+    sink a build of that time wrote holds `'x\\n'` for `x$`; the next refresh
+    recomputes it, names the change, and gives the fixed result."""
+    from sverify.io import DeltaSink, StaticSource
+    from sverify_spark.dialect import SparkDialect
+
+    @sv.transform()
+    def ends_x(t):
+        return t.filter(t.s.re_search("x$"))
+
+    rows = pa.table({"id": [1, 2], "s": ["x", "x\n"]})
+    out = str(tmp_path / "sink")
+    src = StaticSource(rows, name="t")
+    before = tuple(c for c in incremental.MEANING_CHANGES if c != "#4491")
+    with monkeypatch.context() as m:
+        m.setattr(SparkDialect, "regex_search", lambda self, s, p: f"({s} RLIKE {self.str_lit(p)})")
+        m.setattr(incremental, "MEANING_CHANGES", before)
+        old = ends_x(src).write(DeltaSink(out))
+        old.refresh(engine="spark")
+        assert sorted(r["id"] for r in old.to_arrow().to_pylist()) == [1, 2]
+    again = ends_x(StaticSource(rows, name="t", version=src.version)).write(DeltaSink(out))
+    (entry,) = again.refresh(engine="spark").nodes
+    assert "#4491" in str(entry), str(entry)
+    assert [r["id"] for r in again.to_arrow().to_pylist()] == [1]

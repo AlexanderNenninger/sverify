@@ -564,6 +564,12 @@ def _pasteable(r: Relation, own: set[str] | None) -> bool:
     return r.version is None and (own is None or r.unique_id.split(".")[1] in own)
 
 
+def _one_line(text: str) -> str:
+    """`text` on one line: a newline in a YAML comment would end it, and what
+    follows would be read as YAML (#4530, Q73)."""
+    return " ".join(text.split())
+
+
 def _comment(s: Suggestion) -> list[str]:
     """A suggestion that cannot be pasted, as a comment: the relation with its version
     or package, the column, the test and why, and where it would go."""
@@ -576,9 +582,9 @@ def _comment(s: Suggestion) -> list[str]:
     )
     on = f"column {s.column}" if s.column else "the relation"
     return [
-        f"# Not written as YAML: {r.ref} (package {package}), {on}, {s.test}",
+        f"# Not written as YAML: {r.ref} (package {package}), {_one_line(on)}, {_one_line(s.test)}",
         f"#   it would go {where}.",
-        *[f"#   {why}" for why in s.why],
+        *[f"#   {_one_line(why)}" for why in s.why],
     ]
 
 
@@ -650,7 +656,7 @@ def _relation_lines(g: dict[str, Any], pad: str) -> list[str]:
 def _test_lines(tests: list[Suggestion], pad: str) -> list[str]:
     out = []
     for s in tests:
-        out += [f"{pad}# {why}" for why in s.why]
+        out += [f"{pad}# {_one_line(why)}" for why in s.why]
         out.append(f"{pad}- {s.test}")
     return out
 
