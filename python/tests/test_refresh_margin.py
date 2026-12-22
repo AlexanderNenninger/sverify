@@ -8,6 +8,7 @@ engine gives 0.0 or -0.25 and drops the group from `HAVING SUM(x) > 0.5`.
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -25,6 +26,7 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake
 
 from sverify.io import DeltaSink, DeltaSource
+from sverify.routes import RouteError
 
 SCHEMA = pa.schema(
     [
@@ -360,6 +362,39 @@ def test_a_stored_inner_sum_may_be_added_up_and_filtered(tmp_path):
     stored = stored.write(DeltaSink(str(tmp_path / "inner")))
     outer(stored).write(DeltaSink(str(tmp_path / "out"))).refresh()
     assert _groups(tmp_path) == [1, 2]
+
+
+@pytest.mark.parametrize("proved", [True, False])
+def test_a_rank_by_a_rounded_sum_is_not_stored(tmp_path, proved):
+    """Under an engine's own semantics, and unproved, a node is exempt from
+    the rule for several transforms, not from the sink's: a rerun may rank
+    otherwise (ruling 521, P5)."""
+    unproved: dict[str, Any] = {} if proved else {"ensures": [_.k > 5], "on_unproved": "warn"}
+
+    @sv.transform(requires=REQUIRES, semantics="duckdb", **unproved)
+    def ranks(t):
+        sums = t.group_by("g").aggregate(s=t.x.sum())
+        return sums.select("g", k=ibis.row_number().over(order_by=[sums.s, sums.g]))
+
+    _put(str(tmp_path / "t"), FAR + NEAR)
+    node = ranks(DeltaSource(str(tmp_path / "t"), name="t"))
+    with pytest.raises(RouteError, match="a rerun must give the same result"):
+        node.write(DeltaSink(str(tmp_path / "out"))).refresh()
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.filterwarnings("ignore::sverify.errors.SverifyWarning")
+def test_an_unproved_node_is_checked_and_stored(tmp_path):
+    """Its refresh makes the margin check, so a sink takes it (ruling 521, H5)."""
+    unproved: dict[str, Any] = {"ensures": [_.g > 5], "on_unproved": "warn"}
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [_limit], **unproved)
+    node.refresh()
+    assert _groups(tmp_path) == [2]
+    _put(str(tmp_path / "t"), NEAR)
+    with pytest.raises(PreconditionError, match="within its bound of the threshold"):
+        node.refresh()
+    assert _groups(tmp_path) == [2]
 
 
 def test_steps_without_a_double_are_not_refused(tmp_path):

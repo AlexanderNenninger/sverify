@@ -2007,7 +2007,7 @@ def _route(
     e = routes.engine_name(engine)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
     if (unverified or warns) and not routes.verified(report):
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
         warnings.warn(
@@ -2024,7 +2024,7 @@ def _route(
         if not unverified:
             raise
         # A proved plan on a version outside the range (D70), as `Report.run`.
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine, str(err))
         warnings.warn(
             f"refreshing {name} on {e} unverified: {chosen.why}",
@@ -2116,7 +2116,7 @@ def _stage_route(
                     e,
                     ask,
                     f"{stage}{where}: ",
-                    checks_margins=routes.verified(chain[0].report),
+                    checks_margins=True,  # the refresh does: `_check_margins`
                 )
             tested = got == "tested" or tested
         own = replace(
