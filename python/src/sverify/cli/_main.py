@@ -739,7 +739,8 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             raise
         code, kind = _classify(e)
         if isinstance(e, RouteError):
-            # Not proved, or proved with no route to the engine (refused).
+            # Not proved (here or in a node fused into it, ruling 492 A8), or
+            # proved with no route to the engine (refused).
             unproved = isinstance(e, UnverifiedRunError) or any(
                 c.status == "not_proved" for c in d.select(target)
             )

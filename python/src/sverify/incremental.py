@@ -1213,7 +1213,7 @@ class IncrementalView:
         preconditions (a proved report's `deterministic`), so Spark runs its
         windows without a row-order tiebreak; set by a stored node."""
         self.query = query
-        contract = None if isinstance(query, str) else view_contract(query)
+        contract = None if isinstance(query, str) else view_contract(query, self.engine)
         self.semantics: str = contract.semantics if contract else "portable"
         """The profile the view's plan was verified under; the plan's digest
         includes it unless it is `"portable"`."""

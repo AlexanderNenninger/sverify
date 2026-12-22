@@ -81,6 +81,21 @@ Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
 there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
 
+A refresh checks the contract of every node it computes, including a node that is not
+written and runs inside a later node's plan. A pipeline such as
+`orders.pipe(paid).pipe(later).write(sink)`, where `paid`'s contract is not proved, used
+to refresh without a refusal. It now raises `UnverifiedRunError`, as it did when `paid`
+was written, and `sverify refresh` exits `not_proved`. To run it anyway, as before, pass
+`refresh(unverified=True)` or mark the transform `@sv.transform(..., on_unproved="warn")`.
+A stored node's refresh also needs every node fused into it to give the same values on a
+rerun, exactly: a double `SUM` fused into a consumer may be refused on an engine whose sums
+vary between runs, and the refusal names it. Write that node to a sink of its own,
+`orders.pipe(total).write(DeltaSink(...)).pipe(scaled).write(sink)`, whose table fixes its
+values.
+A precondition on a node's result that does not follow from what that node proves raises
+`UnverifiedRunError` at the refresh, not `ValueError`: catch `VerificationError`
+([#4878](https://github.com/AlexanderNenninger/sverify/issues/4878)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and
