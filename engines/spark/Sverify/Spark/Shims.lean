@@ -100,8 +100,9 @@ significant digits, past them rounded to 34 by some `r`
 (spark-decimal-negate, SP-1). `abs` negates a negative value the same way. -/
 def negate (r : Int → Int) (u : Int) : Int := if u.natAbs < 10 ^ 34 then -u else r (-u)
 
-/-- Spark's `0 - x` with `0` a `DECIMAL(1, 0)`: exact where its type keeps
-the scale, up to 37 digits, or 38 at scale 6 or less (spark-decimal-negate). -/
+/-- Spark's `0 - x` with `0` of `x`'s type `DECIMAL(p, s)`: a
+`DECIMAL(p + 1, s)`, exact where Spark keeps that scale, up to 37 digits, or
+38 at scale 6 or less (spark-decimal-negate). -/
 def subZero (u : Int) : Int := 0 - u
 
 /-- `decimal_negate_sub`, the writer's negation of a `DECIMAL(p, s)`: `-x`

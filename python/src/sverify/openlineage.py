@@ -68,13 +68,12 @@ from sverify._meta import VERSION
 from sverify._unsupported import SverifyWarning
 from sverify.io._common import public_uri
 from sverify.io._secrets import Secret, refuse_cleartext
-from sverify.profiles import SQL_DIALECT
 
 if TYPE_CHECKING:
     import ibis
 
     from sverify.nodes import Node, StageRefresh
-    from sverify.report import Condition, Report, Semantics
+    from sverify.report import Condition, Report
 
 __all__ = [
     "Assertion",
@@ -349,7 +348,7 @@ def contract_facet(
     from sverify.conditions import MaxRows, Unique
     from sverify.incremental import plan_digest
     from sverify.io._common import condition_sql
-    from sverify.report import proved_not_null
+    from sverify.report import Report, proved_not_null
 
     report = node.report
     if report is None:
@@ -357,7 +356,7 @@ def contract_facet(
     schema = node.schema
     ensures = []
     for c in report.ensures:
-        status = "proved" if c.proved else "checked" if c.checked else "not_proved"
+        status = "proved" if Report._holds(c) else "checked" if c.checked else "not_proved"
         e: dict[str, Any] = {"label": c.label, "status": status}
         cond = c.condition
         if isinstance(cond, Unique):
@@ -860,6 +859,15 @@ class Upstream:
     _report: Report | None = field(default=None, repr=False)
     _why: str | None = field(default=None, repr=False)
 
+    def _named_types(self) -> Any:
+        """The `schema` facet for a query over the dataset
+        (`sverify.profiles.dialect_tables`): the type names as written, or
+        `schema` where a warehouse holds the dataset, whose names they are."""
+        if self.namespace.partition("://")[0].lower() in _WAREHOUSES:
+            return self.schema
+        types = {f["name"]: f.get("type") for f in self.fields}
+        return {c: t if isinstance(t, str) else _ibis_type(t) for c, t in types.items()}
+
     @property
     def schema(self) -> ibis.Schema:
         """The `schema` facet as an Ibis schema. A warehouse's dataset, by its
@@ -1132,10 +1140,11 @@ class Query:
     inputs: list[Upstream]
     output: Upstream | None
 
-    def _for_verify(self, semantics: Semantics | None) -> tuple[Any, dict[str, ibis.Schema]]:
-        """What `sverify.verify` proves of the query: the query as that
-        function takes it, and its input tables, the `schema` facets by
-        dataset name.
+    def _for_verify(self) -> tuple[str, str, dict[str, ibis.Table]]:
+        """What `sverify.verify` proves of the query: its SQL, its dialect
+        and its input tables, the `schema` facets by dataset name, each type
+        read as the dialect names it, or as `Upstream.schema` reads it where
+        the dialect has no such name.
 
         Raises:
             UnsupportedError: No installed package lifts the query's dialect
@@ -1143,7 +1152,7 @@ class Query:
                 name no dialect, or an input has no `schema` facet.
         """
         from sverify._unsupported import UnsupportedError
-        from sverify.profiles import sql_front_ends
+        from sverify.profiles import _dialect_tables, sql_front_ends
 
         known = sorted(sql_front_ends())
         if self.dialect not in known:
@@ -1160,18 +1169,9 @@ class Query:
                     "(dbt-ol writes it where `dbt docs generate` made catalog.json)",
                     construct="schema facet",
                 )
-            schemas[up.name] = up.schema
-        if self.dialect == SQL_DIALECT:
-            return self.select, schemas
-        import ibis
-
-        from sverify.sql_model import sql
-
-        tables = {n: ibis.table(sc, name=n) for n, sc in schemas.items()}
-        target = sql(
-            self.select, dialect=self.dialect, semantics=semantics or "portable", tables=tables
-        )
-        return target, schemas
+            schemas[up.name] = up._named_types()
+        tables = _dialect_tables(self.dialect, schemas, lambda _, t: _ibis_type(t))
+        return self.select, self.dialect, tables
 
 
 def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:

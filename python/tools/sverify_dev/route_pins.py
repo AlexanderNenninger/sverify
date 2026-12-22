@@ -110,7 +110,7 @@ def route_kinds(why: str) -> list[str]:
 
     why = FACTS.sub("", why)
     kinds = set(re.findall(r"may fail: ([a-z_ ]+):", why))
-    if re.search(r"\bneeds \(", why):
+    if re.search(r"\bneeds (?:\(|_[.\[])", why):
         kinds.add("needs a precondition")
     if "is not proved" in why:
         kinds.add("an ensures not proved")

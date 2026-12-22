@@ -1751,7 +1751,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             hint="re-run sv.verify",
         )
     for cond, checked in zip(posts, report.ensures, strict=True):
-        entry = condition_cls(text=checked.label, proved=checked.proved)
+        entry = condition_cls(text=checked.label, proved=report._holds(checked))
         if isinstance(cond, TableCondition):
             entry.kind = type(cond).__name__
             entry.entry.struct_value.update(_table_condition_json(cond))
@@ -2254,7 +2254,7 @@ def assumable(
     out: list[Any] = [
         _table_condition(e["entry"])
         for e, c in zip(imp.ensures, report.ensures, strict=True)
-        if e.get("kind") != "row" and c.proved
+        if e.get("kind") != "row" and report._holds(c)
     ]
     transform = _lean_plan(imp.plan)
     root = transform["relations"][0]["root"]

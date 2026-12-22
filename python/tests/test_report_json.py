@@ -48,7 +48,7 @@ def test_proved() -> None:
         orders.select("id", d=_.total * 2), requires=BOUNDED, ensures=[_.d >= 0, sv.unique("id")]
     )
     doc = _round_trip(report)
-    assert doc["format"] == report_json.FORMAT == 6
+    assert doc["format"] == report_json.FORMAT == 7
     assert doc["proved"] and doc["verdict"] == "proved"
     assert [
         (c["properties"]["label"], c["ruleId"], c["level"], c["kind"]) for c in doc["ensures"]
@@ -87,10 +87,10 @@ def test_needs_and_issues() -> None:
     report = sv.verify(orders.select(r=_.total // _.qty), on_inferred="error")
     doc = _round_trip(report)
     assert {(n["column"], n["op"], n["code"]) for n in doc["needs"]} >= {
-        ("qty", "<>", "_.qty != 0")
+        ("qty", "<>", "_.qty.isnull() | (_.qty != 0)")
     }
     by_code = {n["code"]: n for n in doc["needs"]}
-    issue = by_code["_.qty != 0"]["issue"]
+    issue = by_code["_.qty.isnull() | (_.qty != 0)"]["issue"]
     assert (issue["ruleId"], issue["level"]) == ("division_by_zero", "error")
     back = Report.from_json(json.dumps(doc))
     assert [n.code for n in back.needs] == [n.code for n in report.needs]

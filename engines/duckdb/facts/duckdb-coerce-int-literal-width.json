@@ -3,7 +3,7 @@
   "engine": "duckdb",
   "engine_version": "2.0.0",
   "title": "An integer literal next to a narrower integer operand takes that operand's type where it fits, and the sum raises at that width",
-  "verdict": "`tinyint_col + 100` is a TINYINT and raises past 127; `tinyint_col + 200` is an INTEGER; the lift types both INTEGER and never raises at 8 bits",
+  "verdict": "`tinyint_col + 100` is a TINYINT and raises past 127; `tinyint_col + 200` is an INTEGER; parentheses, a minus sign and a one-argument `coalesce` keep the literal, a function's result is none",
   "area": "integers",
   "options": [
     "implicit_casts"
@@ -23,10 +23,12 @@
   "settings": {},
   "description": [
     "DuckDB's binder types an integer literal node as `INTEGER_LITERAL`, which casts to any integer type the value fits at a low cost and otherwise follows the preferred type's rules. So an integer literal next to an integer operand takes that operand's type when it fits, on either side: with `i8 = i16 = i32 = i64 = 100`, `i8 + 100`, `100 - i8`, `i8 * 2`, `i8 % 100`, `i8 // 3` and `i8 + 100 + 100` are TINYINT, `i16 + 10000` is SMALLINT, `i64 + 100` BIGINT. A literal that does not fit keeps its own type and the operand widens: `i8 + 200` and `i16 + 40000` are INTEGER, `i8 + 3000000000` BIGINT (never the narrowest type that fits). The sign belongs to the literal (`i8 + (-100)`, `i8 - -128` are TINYINT). Only a literal node counts: `i8 + (50 + 50)` is an INTEGER and returns 200, `i8 + CAST(100 AS INTEGER)` is an INTEGER, and `100 + 100 + i8` is an INTEGER (left to right). A TINYINT of 100 plus 100 raises `Overflow in addition of INT8`, and so does `100 - (-i8)`. The rule holds in COALESCE, CASE, GREATEST and NULLIF (`COALESCE(i8, 100)` TINYINT, `COALESCE(i8, 200)` INTEGER). Next to a DECIMAL the literal has its own type (`d + 1` with `d DECIMAL(10,2)` is `DECIMAL(13,2)`, `i8 + 1.5` is `DECIMAL(5,1)`). `i8 = 200` and `i8 IN (1, 200)` are false.",
+    "Which forms stay a literal, next to a TINYINT (2.0.1): `100`, `(100)`, `-(-100)`, `-(100)`, `coalesce(100)`, `coalesce((-100))` and `coalesce(coalesce(100))` give a TINYINT. `+100`, `-coalesce(100)`, `round(100)`, `abs(100)`, `trunc(100)`, `greatest(100)`, `coalesce(100, 1)`, `ifnull(100, 1)`, `nullif(100, 1)`, `if(true, 100, 1)`, `CASE WHEN true THEN 100 END`, `(SELECT 100)`, `100::INTEGER` and `50 + 50` give an INTEGER.",
     "The docs do not state it: a docs gap."
   ],
   "reference": [
-    "The lift types an integer literal INTEGER or BIGINT (`sql_lift/core.py` `_number`) and `_Lift.common` takes the widest integer, so `i8 + 100` plans as `CAST(i8 AS INTEGER) + 100` (int32, 1 cast) and `i8 * 2`, `i16 + 10000`, `i16 * 2` plan as int32. The model then raises at 32 bits where DuckDB raises at 8 or 16: a proved plan can raise on DuckDB. INTEGER and BIGINT columns match. The Ibis producer was not checked. Open until the lift follows the rule on an allowlist of probed contexts (and refuses an unprobed context next to TINYINT or SMALLINT)."
+    "The lift follows the rule (`E.literal` in `sql_lift/toolkit.py`, `_Lift._integer_common`): the literal takes the operand's type where it fits, and a literal next to a TINYINT or SMALLINT in a context not probed is refused.",
+    "Two forms still part: SQLGlot drops the sign of `+100`, so the lift reads a literal, and `-2147483648` is a BIGINT in DuckDB and an INTEGER in the lift."
   ],
   "status": "open",
   "evidence": "probe",
@@ -91,9 +93,32 @@
           "note": "`ExpressionBinder::GetExpressionReturnType`: only a `BOUND_CONSTANT` of an integral type is an `INTEGER_LITERAL`, so a folded `50 + 50` is not"
         }
       ]
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "session claude/sql-lift-refusals-4351 (store lane)",
+      "evidence": [
+        {
+          "sql": "SELECT typeof(coalesce(100) + x), typeof(round(100) + x), typeof(-(-100) + x), typeof(+100 + x), typeof(coalesce(100, 1) + x) FROM (SELECT 1::TINYINT AS x)",
+          "observed": "('TINYINT', 'INTEGER', 'TINYINT', 'INTEGER', 'INTEGER')"
+        },
+        {
+          "sql": "SELECT coalesce(100) + x FROM (SELECT 100::TINYINT AS x)",
+          "observed": "Out of Range Error: Overflow in addition of INT8 (100 + 100)!"
+        },
+        {
+          "sql": "SELECT typeof(-2147483648), typeof(-(-2147483648))",
+          "observed": "('BIGINT', 'BIGINT')"
+        }
+      ],
+      "notes": [
+        "DuckDB 2.0.1 (Python), macOS arm64."
+      ]
     }
   ],
   "issues": [
-    1484
+    1484,
+    4351
   ]
 }

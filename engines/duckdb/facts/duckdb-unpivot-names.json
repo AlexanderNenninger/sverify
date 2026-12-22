@@ -1,0 +1,41 @@
+{
+  "id": "duckdb-unpivot-names",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "UNPIVOT reads and labels columns by the source's declared names",
+  "verdict": "a column list on the source renames its columns before UNPIVOT; a row's label is the declared name in its declared case",
+  "area": "relations",
+  "layer": "frontend",
+  "constructs": [
+    "UNPIVOT"
+  ],
+  "description": [
+    "The column list of the source (`t AS s(b, a)`) renames its first columns, and UNPIVOT, its kept columns and its labels read the new names. A CTE's column list and a subquery alias's do the same. The label is the name as declared, not as the IN list spells it."
+  ],
+  "reference": "The lift keeps the column list on the source and takes the labels from `_declared_names` (`sql_lift/relations.py`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "session claude/sql-lift-refusals-4351 (store lane)",
+      "evidence": [
+        {
+          "sql": "SELECT * FROM (SELECT 1 a, 2 b, 3 c) AS s(b, a) UNPIVOT (v FOR k IN (a, c))",
+          "observed": "columns b, k, v: (1, 'a', 2), (1, 'c', 3)"
+        },
+        {
+          "sql": "WITH r(Foo, Bar) AS (SELECT 1 a, 2 b) SELECT * FROM r UNPIVOT (v FOR k IN (foo, bar))",
+          "observed": "('Foo', 1), ('Bar', 2)"
+        }
+      ],
+      "notes": [
+        "DuckDB 2.0.1 (Python), macOS arm64."
+      ]
+    }
+  ],
+  "issues": [
+    4351
+  ]
+}

@@ -48,6 +48,14 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+`report.unproved` lists every postcondition that does not hold for the verdict, a
+proved one that rests on what the lenses ignore among them (its `reason` is
+`"lenses"`). The OpenLineage and ODCS exports, `CompositionError` and the report's
+JSON follow the verdict too. The JSON is format 7: such a postcondition is `fail`,
+where format 6 wrote it `pass`. Read `kind == "pass"` as "holds", and `ruleId ==
+"lenses"` for the cause; `Postcondition.proved` keeps the checker's own fact
+([#4936](https://github.com/AlexanderNenninger/sverify/issues/4936)).
+
 `sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join in
 one sorted pass
 ([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824),
@@ -64,6 +72,13 @@ the bound; state it in `requires`, as in
 keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
 there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
 
 The first refresh after the upgrade computes every node stored in a sink once, and
 writes its table in full: a sink's record now names the conditions that set rows

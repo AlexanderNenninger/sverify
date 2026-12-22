@@ -41,15 +41,10 @@ class Plan:
 
 def condition_code(n: Needed, dialect: str) -> str:
     """`n` as the code a `requires=` list takes: the Python of an Ibis
-    condition, NULL passing where its SQL lets it, or the SQL as a string
+    condition (`Needed.code`, which lets NULL pass where its SQL does), or the SQL as a string
     for a SQL transform."""
     if dialect != "ibis" or n.column is None or n.op is None:
         return repr(n.sql)
-    nulls = '"' + n.column.replace('"', '""') + '" IS NULL OR '
-    if n.sql.startswith(nulls) and n.op != "IS NOT NULL":
-        from sverify.proposers import _names  # deferred: it loads Ibis
-
-        return f"{_names(n.column)[0]}.isnull() | ({n.code})"
     return n.code
 
 

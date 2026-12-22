@@ -86,6 +86,7 @@ from sverify.conditions import (
     label,
     resolve,
 )
+from sverify.ibis_substrait.numbers import exact_decimals
 
 Semantics = str
 """The profile a check is under: sverify's portable semantics (the
@@ -2140,8 +2141,7 @@ class Report:
             engine: `"duckdb"`, `"polars"`, `"spark"`, or a
                 Spark session. Default: the connection's engine.
             route: `"auto"` (the default) chooses a route; `"native"`,
-                `"translated"`, `"transfer"` or `"recheck"` takes that one or
-                refuses.
+                `"translated"` or `"transfer"` takes that one or refuses.
             unverified: Run a plan that is not proved, or an engine version
                 outside its profile's range (D70), without a route. Default
                 False: such a run is refused.
@@ -2916,7 +2916,10 @@ class Report:
             verb = "" if stated == _context.ON_CLOCK else "state "
             return f"{both}{where}: {verb}{stated}"
         it = "it" if len(labs) == 1 else "them"
-        cond = labs[0] if len(labs) == 1 else " & ".join(labs)
+        # `a | b` binds looser than `&`, so a NULL-passing label is grouped.
+        cond = (
+            labs[0] if len(labs) == 1 else " & ".join(f"({x})" if " | " in x else x for x in labs)
+        )
         return (
             f"{both} on {table}{where}: declare {it} in requires (each run then checks "
             f"{it} on the data), or rewrite so no row needs {it} (`{table}.filter({cond})` "
@@ -2944,8 +2947,10 @@ class Report:
 
     @property
     def unproved(self) -> list[Postcondition]:
-        """The postconditions in `ensures` that were not proved."""
-        return [c for c in self.ensures if not c.proved]
+        """The postconditions in `ensures` that do not hold for the verdict:
+        not proved, or proved resting on what the lenses ignore (its `reason`
+        is `"lenses"`) (#4936)."""
+        return [c for c in self.ensures if not self._holds(c)]
 
     @property
     def notes(self) -> list[str]:
@@ -2994,8 +2999,8 @@ class Report:
             engine: The engine's name (`"duckdb"`, `"polars"`, …) or a Spark
                 session. Default: the default engine (`sv.connect()`'s).
             route: `"auto"` (the default) tries the routes in turn; a route
-                by name (`"native"`, `"translated"`, `"transfer"`,
-                `"recheck"`) is taken or refused.
+                by name (`"native"`, `"translated"`, `"transfer"`) is taken
+                or refused.
             reproducible: What a rerun must reproduce, as `run` takes it.
 
         Returns:
@@ -3051,7 +3056,8 @@ class Report:
             return f"{k} {one if k == 1 else many or one + 's'}"
 
         out = []
-        if unproved := self.unproved:
+        # The checker's own fact: the text counts the two causes apart.
+        if unproved := [c for c in self.ensures if not c.proved]:
             out.append(f"{len(unproved)} of {n(len(self.ensures), 'postcondition')} not proved")
         if ignored := [c for c in self.ensures if c.proved and c.ignores]:
             out.append(
@@ -3166,7 +3172,7 @@ class Report:
         """
         from sverify._user_text import plain
 
-        guarantees = [plain(c.label) for c in self.ensures if c.proved and not c.ignores]
+        guarantees = [plain(c.label) for c in self.ensures if self._holds(c)]
         if self.rows is not None:
             guarantees.append(f"at most {self.rows:,} rows")
         checks: list[str] = []
@@ -3206,8 +3212,7 @@ class Report:
                 + _context.where(t, f"sv.references({col!r}, to=({s!r}, {p!r}))")
                 for t, col, s, p in self._fk_candidates()
             ]
-            why = c.why if not c.proved else _observation.why(c.ignores)
-            out.append((f"{plain(c.label)}: {why}", more))
+            out.append((f"{plain(c.label)}: {c.why}", more))
         out += [(n, []) for n in self._needs_lines()]
         out += [
             (f"may fail: {i.message}", [f"hint: {i.hint}"] if i.hint else []) for i in self.errors
@@ -3273,8 +3278,10 @@ class Report:
 
     def _repr_markdown_(self) -> str:
         def status(c: Postcondition) -> str:
-            if c.proved:
+            if self._holds(c):
                 return "✅ proved"
+            if c.proved:
+                return f"⚠️ {c.message}"
             if c.checked:
                 return f"☑️ {c.why}; {DATA_CHECK}"
             if c.counterexample is None:
@@ -3393,6 +3400,7 @@ def error_text(report: Report) -> str:
     lines = [f"{', '.join(report._counts())} (e.report has the details)"]
     lines += [f"  needs: {n}" for n in report._needs_lines()]
     for c in report.ensures:
+        # The checker's own fact: `_counts` names the conditions the lenses undo.
         if not c.proved:
             line = f"  not proved: {c.label}: {c.why}"
             if c.counterexample is not None:
@@ -3660,11 +3668,13 @@ class Needed:
     """The whole condition as DuckDB's SQL, NULL passing where the column
     is nullable: `"qty" IS NULL OR "qty" < 9000000000000000000`."""
     label: str
-    """The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`."""
+    """The condition as `str(report)` lists it: `(_.qty < 9 * 10**18)`, or
+    `_.qty.isnull() | (_.qty < 9 * 10**18)` where `sql` lets NULL pass."""
     code: str
     """The condition as the Python a user writes in `requires`, for an
     editor's quick fix: `_.qty < 9 * 10**18`, `_.qty != 0`,
-    `_.qty.notnull()`. `sql` is the form for a SQL contract."""
+    `_.qty.notnull()`, each as `_.qty.isnull() | (...)` where `qty` may be NULL
+    and `sql` lets it pass. `sql` is the form for a SQL contract."""
     issue: Issue | None
     """The runtime error it rules out, and where; None where it rules out
     none (a suggestion for a postcondition) or is the `Issue`'s own."""
@@ -3862,7 +3872,8 @@ def violations(
         # `raw_sql` returns the connection itself: fetch every row, so that it
         # is free for the next query, and leave it open.
         return int(backend.raw_sql(query).fetchall()[0][0])
-    count: Any = table.filter(~resolve(cond, table).fill_null(ibis.literal(False))).count()
+    holds = exact_decimals(resolve(cond, table))
+    count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
     return _count(count)
 
 
@@ -4306,7 +4317,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             names = [d[0] for d in cur.description]
             rows = [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
             return pyarrow.Table.from_pylist(rows, schema=table.schema().to_pyarrow())
-        bad = table.filter(~resolve(cond, table).fill_null(ibis.literal(False)))
+        bad = table.filter(~exact_decimals(resolve(cond, table)).fill_null(ibis.literal(False)))
         return bad.limit(limit).to_pyarrow()
     except Exception:
         return None

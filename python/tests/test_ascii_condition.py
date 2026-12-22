@@ -63,11 +63,11 @@ def test_the_guard_and_the_precondition_are_one_predicate(fact):
     broken = rows(f"NOT ({cond})")
     assert rows(f"NOT {_guard(fact)}") == broken
     assert broken == BROKEN[fact]
-    # The Ibis form the report shows is the same predicate (NULL is not a value).
+    # The Ibis form the report shows is the same predicate, NULL passing as in SQL.
     t = ibis.memtable({"s": SAMPLE}, schema={"s": "string"})
     shown = eval(cond.text, {"_": ibis._, "ibis": ibis})  # noqa: S307 - the label is Ibis code
     kept = set(t.filter(shown.resolve(t))["s"].to_pyarrow().to_pylist())
-    assert kept == {x for x in SAMPLE if x is not None} - broken
+    assert kept == set(SAMPLE) - broken
 
 
 @pytest.mark.parametrize(
