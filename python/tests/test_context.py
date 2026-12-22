@@ -5,6 +5,7 @@ it recomputes every refresh."""
 
 import datetime as dt
 import json
+from pathlib import Path
 from typing import Any
 
 import ibis
@@ -345,8 +346,16 @@ def test_the_native_types_are_the_ones_the_sql_lift_reads() -> None:
 
 
 def test_the_report_json_keeps_the_context() -> None:
+    """The report writes the context it reads as the schema describes it, and
+    reads it back."""
+    jsonschema = pytest.importorskip("jsonschema")
+
     report = _verify("select id, now() as loaded_at from orders", [])
-    back = report_json.from_json(report_json.to_json(report))
+    written = report_json.to_json(report)
+    schema = Path(sv.__file__).resolve().parent / "schemas" / "report.schema.json"
+    jsonschema.validate(written, json.loads(schema.read_text(encoding="utf-8")))
+    assert written["context"]["columns"]
+    back = report_json.from_json(written)
     assert back._context == report._context
 
 

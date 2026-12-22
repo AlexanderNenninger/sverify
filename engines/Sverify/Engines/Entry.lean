@@ -67,9 +67,9 @@ structure EngineEntry where
   No default: `engine_entry%` writes `false`, so an entry that states nothing has no bound
   on an elementary function (ruling 409). -/
   sameLibm : Bool
-  /-- Does a run under the engine's own profile take the re-check route?
-  (`EngineProfile.recheckRoute`) No default: `engine_entry%` writes `false`. -/
-  recheckRoute : Bool
+  /-- Is the engine's exact run (a plan on `Request.exactRoute`, as written) covered by a theorem?
+  (`EngineProfile.exactRuns`) No default: `engine_entry%` writes `false`. -/
+  exactRuns : Bool
   /-- The engine's elementary functions that are not the reference's, S + R in ulps
   (`EngineProfile.elemUlps`). No default, as for `sameLibm`. -/
   elemUlps : List (String × Rat)
@@ -120,7 +120,7 @@ def EngineEntry.rows (e : EngineEntry) : EngineProfile :=
   letI := Boxes.Ambient.none
   { table := e.engine.table, obs := withReruns e.engine.obs, shims := e.shims,
     executes := e.executes, alsoProbed := e.alsoProbed, missing := e.missing,
-    sameLibm := e.sameLibm, recheckRoute := e.recheckRoute, elemUlps := e.elemUlps,
+    sameLibm := e.sameLibm, exactRuns := e.exactRuns, elemUlps := e.elemUlps,
     reruns := e.reruns }
 
 def EngineEntry.name (e : EngineEntry) : String := e.rows.name
@@ -131,7 +131,7 @@ functions' bounds and what reruns give. An engine's rows are
 written once, and its entry takes them from there. -/
 def EngineEntry.withRows (e : EngineEntry) (r : EngineProfile) : EngineEntry :=
   { e with shims := r.shims, executes := r.executes, alsoProbed := r.alsoProbed,
-           missing := r.missing, sameLibm := r.sameLibm, recheckRoute := r.recheckRoute,
+           missing := r.missing, sameLibm := r.sameLibm, exactRuns := r.exactRuns,
            elemUlps := r.elemUlps, reruns := r.reruns }
 
 end Substrait

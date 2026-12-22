@@ -1000,9 +1000,11 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
-    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
-    read back from one written before 1.0."""
+    #3705): the `sverify` version that verified the plan (#4961),
+    `generated_proofs`, its binary's `sha256` and its `source`, and the host
+    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it, so writing it again keeps the version that verified it. Empty in a
+    report read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
@@ -1106,7 +1108,7 @@ class Report:
 
         Raises:
             ValueError: The document's `format` is newer than this version
-                reads.
+                reads, or older than format 2 (sverify 0.6 and 0.7 wrote format 1).
         """
         return _hooks.report_json().from_json(data)
 
@@ -2289,6 +2291,12 @@ class Report:
             # The proof is about this schema, so it is checked whatever
             # `check_requires` says.
             refuse_schema(json.loads(internal), con, target)
+        if chosen is not None:
+            # Where a theorem covers this run end to end, the route names it
+            # (ruling 478 amendment H): the plan that runs is decided above.
+            exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
+            if exact is not chosen:
+                chosen = self.routes[chosen.engine] = exact
         plugin = profiles.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
             chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)

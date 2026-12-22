@@ -63,7 +63,7 @@ For a dbt project, the findings join the SARIF with their paths from the reposit
 
 The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
 
-The `version` input is separate. Left empty, the action installs the latest sverify from PyPI, whichever tag the workflow names; set it to the tag's version to freeze both. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
+The `version` input names the sverify and sverify-dbt to install. Its default at a release tag is that release, so a workflow pinned to `v<version>` runs one fixed pair, and the action's scripts read the formats that release wrote. `version: latest` installs the newest release instead, and a version number installs that one. On a branch such as `main`, which names no release, the default is the latest release. The release script writes the default into `action.yml` on the release branch. A tag cannot change once it is released: `@v0.11.0` and earlier install the latest unless `version:` is set, so set it to freeze their pair. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
 
 `source` installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves `version` and `extras` unused.
 
@@ -71,7 +71,7 @@ The `version` input is separate. Left empty, the action installs the latest sver
 
 The job needs `contents: read` to check out the repository and `security-events: write` to upload. A pull request from a fork has a read-only token and cannot upload: set `upload: "false"` for it. Run the action under `pull_request`, never `pull_request_target`: it imports the target files, which on a fork are untrusted code.
 
-A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
+The action compiles into a directory of its own and copies the project's `target/catalog.json` there, so run `dbt docs generate` before the action if seeds or sources take their column types from it. A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
 
 ## Where next
 

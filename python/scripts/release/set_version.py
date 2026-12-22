@@ -8,7 +8,8 @@ One release is one version, in several strings: the `version` of `python/`,
 them together (`sverify==` in `dbt/` and the engines, `sverify-<engine>[run]==`
 in `python/` for the engines it has an extra of). A release's version (no
 `.dev` or local part) also moves the check action's tag, `@v<version>`, in
-each file of `ACTION` (#3707). The release bump and the step that reopens
+each file of `ACTION` (#3707), and writes the release as the default of the
+action's `version` input, which main keeps empty (#4960). The release bump and the step that reopens
 main (a `.dev0` of the next minor, so a build from main is never taken for a
 release) both run this, and the reopening leaves the action at the release;
 `uv.lock` and the READMEs' links follow as the release skill says. The Wheels
@@ -52,6 +53,10 @@ ACTION = (
     "docs/how-to-command-line.md",
     "docs/templates/pipelines/.github/workflows/check.yml",
 )
+#: The action's own file, whose `version` input defaults to the release at a
+#: release tag and to empty (the latest release) on main (#4960).
+ACTION_YML = "distribution/github-action/action.yml"
+_ACTION_DEFAULT = re.compile(r'(?m)(^  version:\n(?:    .*\n)*?    default: )"([^"]*)"')
 #: The files that pin sverify to the version's minor release: the outside
 #: engine's template, which copies take as their start.
 MINOR = ("docs/templates/engine/toysql/pyproject.toml",)
@@ -117,6 +122,18 @@ def action_tags(root: Path = ROOT) -> dict[str, set[str]]:
     }
 
 
+def action_default(version: str, root: Path = ROOT) -> str:
+    """The action's `version` default for `version`: the release itself, and
+    empty for a development version."""
+    return version if _RELEASE.fullmatch(version) else ""
+
+
+def action_defaults(root: Path = ROOT) -> dict[str, set[str]]:
+    """The default of the action's `version` input."""
+    text = (root / ACTION_YML).read_text(encoding="utf-8")
+    return {ACTION_YML: {m[2] for m in _ACTION_DEFAULT.finditer(text)} or {"no default"}}
+
+
 def check(version: str | None = None, root: Path = ROOT) -> list[str]:
     """The files whose version or pins are not `version` (default: `python/`'s),
     and for a release the files that name the action at another tag."""
@@ -129,6 +146,8 @@ def check(version: str | None = None, root: Path = ROOT) -> list[str]:
     expected = dict.fromkeys(found, version)
     found |= minor_pins(root)
     expected |= dict.fromkeys(MINOR, minor_range(version))
+    found |= action_defaults(root)
+    expected[ACTION_YML] = action_default(version)
     return [
         f"{name}: {', '.join(sorted(seen - {expected[name]}))} where {expected[name]} was expected"
         for name, seen in found.items()
@@ -160,6 +179,11 @@ def set_version(version: str, root: Path = ROOT) -> None:
             if not n:
                 raise ValueError(f"{name}: no action tag")
             new[path] = text
+    yml = root / ACTION_YML
+    text, n = _ACTION_DEFAULT.subn(rf'\g<1>"{action_default(version)}"', yml.read_text("utf-8"))
+    if n != 1:
+        raise ValueError(f"{ACTION_YML}: no version default")
+    new[yml] = text
     for path, text in new.items():
         path.write_text(text, encoding="utf-8")
 

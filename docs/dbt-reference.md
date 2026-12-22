@@ -17,7 +17,7 @@ A test is proved only from the verdict on its adapter's engine ([F375](ledger.md
 
 On Spark, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a `where` or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. dbt still runs any other.
 
-Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [engines from outside](how-to-engine-from-outside.md)).
+Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. A profile plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](build-an-engine-plugin.md)).
 
 ## How a project becomes contracts
 
@@ -69,6 +69,7 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - A model with a materialization other than table, view, incremental or ephemeral is checked as its SELECT. The materialization may change the table before dbt tests it, so its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - In a project where any node has a pre-hook or post-hook, no proved test is skippable. dbt runs a node's hooks right before and after it, after the tests of its inputs, and a hook may write to any relation, such as a table another model reads ([#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)). The report lists each hook with its node, and the tests as proved of their SELECT. An `on-run-start` or `on-run-end` hook doesn't count: dbt runs it once, before the first node or after the last.
+- Where a project or package overrides the `table` or `incremental` materialization, sverify-dbt doesn't rely on what the default one guarantees: a contract's `not_null` constraint is no guarantee, and a model whose contract lists the columns in another order than its SELECT is refused.
 - Sverify-dbt reads hooks only. It doesn't read a statement a model's Jinja runs (`run_query`), a Python model or materialization that writes to another relation, or another job that loads a source while the build runs. A row loaded after the source's tests reaches the models untested.
 - A test proved of a SELECT only is a precondition downstream only where it blocks `dbt build` (severity error, no threshold).
 - An ephemeral model is inlined, so its readers are read through it. It prints a note, and sverify-dbt leaves the tests on it to dbt, which runs them.
