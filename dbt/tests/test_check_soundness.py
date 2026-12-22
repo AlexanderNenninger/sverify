@@ -256,20 +256,25 @@ models:
 
 
 @pytest.mark.parametrize(
-    ("having", "status", "skippable"),
+    "tail",
     [
-        ("", "proved", True),
-        ("having sum(x) > 0.5", "not_proved", False),
+        "group by g having sum(x) > 0.5",
+        "group by g having sum(x) * 2 > 1.0",
+        "group by g having sum(x) > avg(x)",
+        "group by g having avg(x) > 0.5",
+        "group by g order by s, g limit 5",
+        "group by g having s between 0.5 and 7.0",
     ],
 )
-def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
-    make_project, having, status, skippable
+def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
+    make_project, tail
 ) -> None:
-    """With the values bounded and the rows capped, a proof over
-    `having sum(x) > 0.5` holds only where no group's sum lies
-    within its rounding bound of the threshold. `Report.run` checks that on the
-    data. dbt runs the model itself, so nothing does: the test is not proved,
-    says why, and `dbt build` keeps running it."""
+    """A filter, an order or a limit on a double sum keeps the same rows on an
+    engine only where no sum lies within its rounding bound of a threshold,
+    which `Report.run` checks on the data and dbt does not. sverify-dbt
+    verifies under its engine's own semantics, which leaves the sum's order
+    open, so the test is not proved and `dbt build` runs it, whatever the
+    values' bounds and the row cap (#5215)."""
     root = make_project(
         {
             "models/_sources.yml": _DOUBLES,
@@ -286,12 +291,11 @@ def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
             "models/m.sql": (
                 "select g, sum(x) as s from "
                 "(select g, x from {{ source('raw', 'readings') }} limit 100) "
-                f"group by g {having}\n"
+                f"{tail}\n"
             ),
         }
     )
     res = sverify_dbt.check(root, counterexamples=0)
     [t] = res["m"].tests
-    assert (t.status, t.skippable) == (status, skippable)
-    assert bool(res.proved_tests) is skippable and bool(res.skippable) is skippable
-    assert (t.why is not None and "dbt runs the model itself" in t.why) is not skippable
+    assert (t.status, t.skippable) == ("not_proved", False)
+    assert not res.proved_tests and not res.skippable
