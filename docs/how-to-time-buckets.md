@@ -102,11 +102,18 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   keeps its rows. Computed from the source as it is now, the view would
   replace buckets whose rows the source may have expired. Bring back the
   recorded version, or write the node to a new sink and keep the old one as
-  the record. A sink written by sverify 0.11 or earlier doesn't name its
-  final buckets, so for a node that drops buckets such a restart is refused
-  too. A sink that holds buckets whose rows the source expired is never
-  computed again, also after a change of plan or of sverify: the build
+  the record. A sink that holds buckets whose rows the source expired is
+  never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
+- The record of a sink that sverify 0.11 or earlier wrote names no final
+  bucket and no count of expired rows. A node that drops buckets resumes on
+  such a sink when nothing in its plan has changed since, and takes the final
+  buckets that the stored rows show as the arrival boundary. Whether their
+  source rows still exist stays unknown for the life of that sink, so the
+  node is never computed again on it: after a change of its plan, or of a
+  function it uses, the build raises the `ValueError`. To change such a node,
+  write it to a new sink and keep the old one as the record. The build is
+  refused the same way where the job can't resume on such a sink.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
   record lacks against the stored rows. A stored row that breaks one, such as
