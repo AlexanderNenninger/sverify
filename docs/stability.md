@@ -262,11 +262,14 @@ ruling 428): the entry-point group `sverify.proposers`, `Proposer`,
 `--confirm`, and the record of proposals on a report:
 `Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
 
-A plugin checks `PLUGIN_API`, and an engine package pins the sverify version
-it was built for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and
-their parts, gets one minor release of notice: a member that is to go or to
-change incompatibly is deprecated in one minor release, and the next one
-changes it and bumps `PLUGIN_API`. The release that deprecates it supports
+A plugin states the `PLUGIN_API` it was built for (`ProfilePlugin.built_for`),
+and sverify loads it where that lies between `PLUGIN_API_OLDEST` and
+`PLUGIN_API`; an engine package also pins the sverify version it was built
+for. What `PLUGIN_API` versions, `ProfilePlugin`, `Runtime` and their parts,
+gets one minor release of notice: a member that is to go or to change
+incompatibly is deprecated in one minor release, and the next one changes it,
+bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
+relied on it. The release that deprecates it supports
 both forms. A new optional member needs neither notice nor a bump; a new
 member every plugin must provide is an incompatible change. The toolkits
 beside it (`sverify.engines.plan`, `sverify.engines.parts`, `sverify.sql_lift`,

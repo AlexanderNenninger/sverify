@@ -133,31 +133,29 @@ The plugin is a `ProfilePlugin`, in `src/sverify_toysql/__init__.py`. Its interf
 from sverify.profiles import PLUGIN_API
 
 print(PLUGIN_API)
-# 18
+# 19
 ```
 
-Write `src/sverify_toysql/__init__.py`. It checks the revision before it imports anything else from sverify, so that a mismatch fails at import with a message naming it:
+Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, `built_for`:
 
 ```python
 # src/sverify_toysql/__init__.py
-from sverify.profiles import PLUGIN_API
+from sverify.profiles import ProfilePlugin, SQLFrontEnd
+
+from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 18
-
-if PLUGIN_API != BUILT_FOR:
-    raise ImportError("sverify-toysql needs the sverify it was built for")
-
-from sverify.profiles import ProfilePlugin, SQLFrontEnd  # noqa: E402
-
-from sverify_toysql.dialect import lift_toysql  # noqa: E402
+BUILT_FOR = 19
 
 PLUGIN = ProfilePlugin(
     "toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
+    built_for=BUILT_FOR,
 )
 ```
+
+Sverify loads the plugin where `built_for` lies between `PLUGIN_API_OLDEST` and `PLUGIN_API`. Outside that range, or without `built_for`, it skips the plugin with a `ProfilePluginWarning` that names the plugin, its revision and the range sverify takes.
 
 `SQLFrontEnd`'s first argument is the dialect's SQLGlot name, which users pass as `dialect=`. `assumes` names the engine version the reading depends on. The interface changes with a minor release's notice ([stability](stability.md#the-python-api)).
 
@@ -259,13 +257,14 @@ An engine of your own subclasses `sverify.profiles.Runtime` and implements its s
 
 ```python
 # src/sverify_toysql/__init__.py
-from sverify_toysql.runtime import VERSION, ToysqlRuntime  # noqa: E402
+from sverify_toysql.runtime import VERSION, ToysqlRuntime
 
 PLUGIN = ProfilePlugin(
     "toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
     runtime=ToysqlRuntime,
+    built_for=BUILT_FOR,
 )
 ```
 
@@ -324,10 +323,10 @@ Toy SQL's profile is DuckDB's under another name, with the checker you built. In
 
 ```python
 # src/sverify_toysql/__init__.py
-from dataclasses import replace  # noqa: E402
-from pathlib import Path  # noqa: E402
+from dataclasses import replace
+from pathlib import Path
 
-from sverify_duckdb import PLUGIN as DUCKDB  # noqa: E402
+from sverify_duckdb import PLUGIN as DUCKDB
 
 #: The checker over the built-in engines and `toysql`, beside this module:
 #: the Outside engine workflow copies it here.
@@ -338,6 +337,7 @@ PLUGIN = ProfilePlugin(
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
     runtime=ToysqlRuntime,
+    built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
         checker=CHECKER,
@@ -427,7 +427,8 @@ tests/test_toysql.py .....s.sss                                          [100%]
 ## Fixing common errors
 
 - `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.profiles` and that `SQLFrontEnd`'s first argument is the name you pass.
-- A `ProfilePluginWarning` that the entry point did not load: the plugin raised on import, often in the `PLUGIN_API` check. Install sverify and your package from the same release.
+- A `ProfilePluginWarning` that the plugin is built for another plugin interface: its `built_for` lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
+- A `ProfilePluginWarning` that the entry point did not load: the plugin raised on import. The warning names the error.
 - A `ProfilePluginWarning` that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.
