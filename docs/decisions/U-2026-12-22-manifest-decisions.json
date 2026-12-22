@@ -1,0 +1,18 @@
+{
+  "id": "U-2026-12-22-manifest-decisions",
+  "date": "2026-12-22",
+  "decided_by": "user",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4928's open questions on the manifest. Two installed manifests that name one engine are an error, never a replacement. A function the hole-and-range form cannot express (`substr` today) takes an escape hatch: the manifest marks it as written by the plugin's Python writer, and such a function is not checked from the manifest alone. An installed plugin's `proved` rows are accepted by default, and a report names each engine's manifest by package and hash; a policy that accepts proved rows only from named publishers is after 1.0, as is marking which constructs of a lifted query came from generated rows. The Lean build seals the manifest it prints, a hash over its contents with the build's identity (toolchain, sverify model, the plugin's source commit, whether generated proofs were checked), and the checker refuses at load a manifest whose seal does not match, naming the field or the hash.",
+  "issues": [
+    4928,
+    5009,
+    5018
+  ],
+  "amends": [
+    "F494"
+  ],
+  "source": "The maintainer's answers of 2026-12-22, relayed by the coordinator to the theory advisor's plugin design session in three messages.",
+  "note": "Recorded as relayed: the theory advisor did not see the maintainer's own messages for these. The seal guards against accidents (a hand edit that turns `tested` into `proved`, a half-merged file); it is no signature, and signing comes after 1.0 with #5025. The design note for #5009 says what `docs/trusted-base.md` states the seal covers and does not cover. The escape hatch is `LoweringExport.Rendering` (ruling 314 R3)."
+}

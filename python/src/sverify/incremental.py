@@ -1355,6 +1355,14 @@ class IncrementalView:
         self.resumed: str | None = None
         """How the view got its first state from `resume`, or why it could
         not and was computed instead."""
+        self._uncompared: str | None = None
+        """Where the view's state was resumed from, until an audit compares it
+        with its recomputation (`_compare_resumed`); None for a state computed
+        here, or compared already."""
+        self._open_engine = False
+        """The resumed state came from another engine and the plan leaves a
+        value open: a recomputation here may differ within that openness, so
+        no audit compares it."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
         self.store: profiles.Runtime = store_for(self.engine)
@@ -1382,6 +1390,8 @@ class IncrementalView:
             schema = self._result_on(empty).schema
             result = resume.table.select(schema.names).cast(schema)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
+            self._uncompared = resume.location
+            self._open_engine = note is not None and not self.deterministic
         else:
             result, first = self._first_run()
         if resume is not None and reason is not None:
@@ -1655,6 +1665,56 @@ class IncrementalView:
                 "guarantee out of `ensures`, or write the node to a new sink; nothing "
                 "was written"
             )
+
+    def _differs(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> bool:
+        """Whether `state` differs from the view's recomputation on `new_tables`,
+        over the buckets the view maintains (`_kept`): a sink keeps the final
+        buckets the state drops, whose rows the source may have expired."""
+        want = self._kept(self._finished_on(new_tables).cast(self.schema))
+        return bool(
+            arrow_of(self._merge(weighted(want, 1), self.store.negated(self._kept(state)))).num_rows
+        )
+
+    def _compare_resumed(self) -> str | None:
+        """Raise `AuditError` unless the state resumed from a sink is the
+        view's recomputation on the tables the pipeline holds (ruling 493,
+        K13). A cursor source restores its table by reading it again, which
+        equals the table as of the cursor only under the source's
+        assumption, so only the stored rows still carry what the earlier
+        process read. Once per resume; the line the stage's start shows, or
+        None where the state was compared already."""
+        at = self._uncompared
+        if at is None:
+            return None
+        if self._open_engine:
+            self._uncompared = None
+            return "audit: not compared, the plan leaves a value open"
+        if self._differs(self.state, {}):
+            raise AuditError(self._unmatched(at))
+        self._uncompared = None
+        return "audit: matches recomputation"
+
+    def _unmatched(self, at: str) -> str:
+        """Why the rows stored at `at` differ from the recomputation, by cause:
+        each source the view reads that restores by reading its table again,
+        a sink changed outside sverify, then sverify."""
+        causes = []
+        for t in self.tables:
+            src = self.pipeline.sources[t]
+            if hasattr(src, "reread") and getattr(src, "_durable", lambda: False)():
+                assumes = getattr(src, "assumes", None)
+                broke = f", which breaks its assumption: {assumes}" if assumes else ""
+                causes.append(
+                    f"source {t!r} restores by reading its table again, and its table "
+                    f"changed below the cursor{broke}"
+                )
+        causes += [f"the table at {at} was changed outside sverify", f"sverify is wrong: {_REPORT}"]
+        return (
+            f"{self.name}: the rows stored at {at} differ from the view recomputed on the "
+            f"tables as they are now; nothing was written. Either {'; or '.join(causes)}. "
+            "To read the sources again, start the node on a new sink and keep this one "
+            "as the record."
+        )
 
     def _check(self, table: ir.Table, conds: Sequence[Condition], what: str) -> list[Discharged]:
         """Check runtime-checked postconditions on `table` (rows of the view),
@@ -3346,12 +3406,17 @@ class Pipeline:
 
         With `audit`, the batch is compared with the new snapshots and every
         view with its recomputation on the new tables, before anything is
-        committed (`AuditError`): a mismatch changes nothing.
+        committed (`AuditError`): a mismatch changes nothing. A view that
+        resumed from a sink is compared first, before its first batch, with
+        its recomputation on the tables as they are (`Stored`).
 
         With `retire` (the default), the views that retire time buckets drop
         the final ones afterwards (`retire`); a node passes False and retires
         once its sink has written."""
         self.seal()
+        if audit:
+            for v in self._views:
+                v._compare_resumed()
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
         """The tables whose change is consolidated already."""
@@ -3709,9 +3774,7 @@ class Pipeline:
         """Compare every view's new state with its recomputation on the new
         tables, before the commit."""
         for v in self._views:
-            want = v._kept(v._finished_on(pending.new_tables).cast(v.schema))
-            state = v._kept(pending.states.get(v.name, v.state))
-            if arrow_of(v._merge(weighted(want, 1), v.store.negated(state))).num_rows:
+            if v._differs(pending.states.get(v.name, v.state), pending.new_tables):
                 raise AuditError(
                     f"view {v.name} differs from its recomputation; nothing was applied. "
                     f"A view's delta rules are proved, so the change feed or sverify is wrong: "

@@ -1,0 +1,13 @@
+{
+  "id": "F511",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4930: a route's class leaves out a row the checker's absorbers show the plan cannot reach, for a row with a shim only where the engine's writer does not write that shim for the plan; `Route.shims` keeps meaning the shims the translation writes.",
+  "issues": [
+    4930
+  ],
+  "source": "fable-ruling-511-4930-class-leaves-out-rows-the-plan-cannot-reach.md",
+  "note": "Asked by the composition lane; it is F478's follow-up for the plans whose class was a label for a shim that is never written. All five absorbers. Where a writer writes its shim whatever the checker finds, the row stays in the class and the evidence, since the run goes through the shim's expression. The absorbers' theorem is named among the route's theorems. Amendment A: where no row remains after a basis, the evidence is proved by that theorem; a plan that reads no option at all stays tested. A row whose class is a refusal is not dropped. By the lane's census seven Polars plans move from shim to exact and nothing else moves."
+}

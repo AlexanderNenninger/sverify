@@ -624,7 +624,7 @@ RewriteGate = Literal[
 #: Why a run took the plan as written where the checker gave a rewrite
 #: (`Rewrites.runs`). `tests/test_run_plan.py` checks these are the codes `run`
 #: and `to_sql` write.
-RewriteRunReason = Literal["route", "unchecked", "optimize", "writer"]
+RewriteRunReason = Literal["route", "unchecked", "near", "optimize", "writer"]
 
 
 @dataclass(frozen=True)
@@ -653,8 +653,11 @@ class Rewrites:
     """Per engine, or `"to_sql"`, why its last run took the plan as written
     where the checker gave a rewrite: `"route"` (a route that does not rest on
     this report), `"unchecked"` (the run did not check the preconditions on its
-    data), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer
-    refused the rewrite). An engine not in `runs` took the rewrite."""
+    data), `"near"` (the verdict rests on doubles within a bound, and the
+    rewrite or the plan leaves the reference at an option of this engine's
+    table that not only doubles read), `"optimize"` (`run(optimize=False)`) or
+    `"writer"` (the engine's writer refused the rewrite). An engine not in
+    `runs` took the rewrite."""
     proposals: tuple[Proposal, ...] = field(default=(), repr=False)
     """The rewrites proposed by `sverify.proposers.propose_rewrite`, in call
     order, each with the checker's `verdict`. A record only: a run's plan does
@@ -809,6 +812,11 @@ class Report:
     where the checker wrote none (an older one)."""
     _run_exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """`_exact_lowering` for `_run_plan`."""
+    _run_engines: dict[str, bool] | None = field(default=None, repr=False)
+    """Per engine of the checker's entries, whether it runs `_run_plan` past the
+    `near` gate, asked at its own table (`Request.nearAt`, ruling 494 R3); an
+    engine the checker has no entry for runs the plan as written. None where
+    `_run_plan` is, or where the checker gave no answer, as an older one does."""
 
     _input_checks: list[dict] | None = field(default=None, repr=False)
     """The checker's plans of the row preconditions (D4, #4641): for each
@@ -831,6 +839,7 @@ class Report:
     where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route
     that does not rest on this report), `"unchecked"` (the run did not check
     the preconditions on its data, or `to_sql` without `optimize=True`),
+    `"near"` (the engine's table keeps the plan as written: `_run_engines`),
     `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer
     refused the rewrite). A run's own gate, apart from
     the checker's (ruling 150, C2)."""
@@ -1000,9 +1009,11 @@ class Report:
     transfer check from each other profile. None from a checker without it."""
     _checker: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     """The checker that made this report (`sverify._checker.checker_record`,
-    #3705): `generated_proofs`, its binary's `sha256` and its `source`, and
-    the host it ran on, its `platform` and `libm` (#3794). Empty in a report
-    read back from one written before 1.0."""
+    #3705): the `sverify` version that verified the plan (#4961),
+    `generated_proofs`, its binary's `sha256` and its `source`, and the host
+    it ran on, its `platform` and `libm` (#3794). A report read back keeps
+    it, so writing it again keeps the version that verified it. Empty in a
+    report read back from one written before 1.0."""
 
     @property
     def _generated_proofs(self) -> bool | None:
@@ -1106,7 +1117,7 @@ class Report:
 
         Raises:
             ValueError: The document's `format` is newer than this version
-                reads.
+                reads, or older than format 2 (sverify 0.6 and 0.7 wrote format 1).
         """
         return _hooks.report_json().from_json(data)
 
@@ -1276,7 +1287,7 @@ class Report:
         # report (T5: `verified_holds_refining`, `verified_holds_runs_refining`
         # in `Statements.lean`, #4641), and a native or re-checked route
         # checked the plan as written (N3).
-        plan = self._plan_to_run(kind, checked=optimize, engine="to_sql")
+        plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
         sql = self._write(plan, d, finite, stated=True)
@@ -1574,12 +1585,16 @@ class Report:
             return None
         return shared
 
-    def _plan_to_run(self, kind: str | None, *, checked: bool, engine: str) -> str:
+    def _plan_to_run(
+        self, kind: str | None, *, checked: bool, engine: str, runs_on: str | None = None
+    ) -> str:
         """The plan `engine` runs on the route `kind`, as JSON text: the
         checker's plan to run (`_run_plan`) where the route rests on this
-        report (`routes.runs_rewrite`) and the run checked the preconditions on
+        report (`routes.runs_rewrite`), the run checked the preconditions on
         its data (`checked`), since every rewrite rests on them (ruling 150,
-        C1); the plan as written otherwise, with the reason in
+        C1), and the checker's `near` gate passed at the table of the engine
+        the plan runs on (`runs_on`, `engine` by default; `_run_engines`,
+        ruling 494 R3); the plan as written otherwise, with the reason in
         `_run_gates[engine]`. The one place a run reads the plan (#1787)."""
         from sverify import routes
 
@@ -1592,6 +1607,9 @@ class Report:
             return written
         if not checked:
             self._run_gates[engine] = "unchecked"
+            return written
+        if self._run_engines is not None and not self._run_engines.get(runs_on or engine, False):
+            self._run_gates[engine] = "near"
             return written
         self._run_gates.pop(engine, None)
         return json.dumps(self._run_plan)
