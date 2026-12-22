@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import re
+import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
@@ -7428,9 +7429,10 @@ def to_sql(
         finite,
         rows,
     )
-    if (sql := _WRITTEN.get(key)) is not None:
-        _WRITTEN.move_to_end(key)
-        return sql
+    with _WRITTEN_LOCK:
+        if (sql := _WRITTEN.get(key)) is not None:
+            _WRITTEN.move_to_end(key)
+            return sql
     sql = _write(
         json.loads(text) if isinstance(plan, str) else plan,
         dialect,
@@ -7440,9 +7442,10 @@ def to_sql(
         finite,
         rows,
     )
-    _WRITTEN[key] = sql
-    if len(_WRITTEN) > WRITTEN_LIMIT:
-        _WRITTEN.popitem(last=False)
+    with _WRITTEN_LOCK:
+        _WRITTEN[key] = sql
+        if len(_WRITTEN) > WRITTEN_LIMIT:
+            _WRITTEN.popitem(last=False)
     return sql
 
 
@@ -7455,6 +7458,10 @@ def to_sql(
 #: (`sverify.sql.lowering`), so a key on the checker's build would make no
 #: SQL fresher.
 _WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
+
+#: Guards `_WRITTEN`: a sharded run writes from several threads
+#: (`run_sharded`). The writing itself runs outside it.
+_WRITTEN_LOCK = threading.Lock()
 
 #: The most SQL texts `_WRITTEN` holds.
 WRITTEN_LIMIT = 256
