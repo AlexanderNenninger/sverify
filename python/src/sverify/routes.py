@@ -1575,8 +1575,13 @@ def choose(
 
     try:
         _support.check(plan, e)
-        if isinstance(plan, dict) and (p := profiles.find(e)) is not None and p.dialect:
-            p.dialect().refuse_plan(plan)
+        if report.internal_plan and (p := profiles.find(e)) is not None:
+            # The engine's refusal of the plan it would write or run, asked
+            # where every run asks it, so the run that follows asks nothing
+            # more (`sverify.engine.writer_plan`, #4359).
+            from sverify.engine import writer_plan
+
+            writer_plan(report.internal_plan, p)
     except ValueError as err:
         return refuse(str(err))
 

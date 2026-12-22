@@ -17,7 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import threading
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal, overload
@@ -719,14 +719,15 @@ def engine_plan(plan_json: str, engine: str) -> str:
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
-    name, or None for an engine without SQL) takes, the one boundary every
+    name, an engine's `ProfilePlugin`, or None for no engine) takes, the one boundary every
     path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
     `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
     `Report.to_sql`, the data checks through `run_plan`. It is the checker's
     engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
-    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606).
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606); for
+    a plugin without a `Dialect`, its runtime's (`Runtime.refuse_plan`, #4359).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
@@ -736,6 +737,12 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
+    from sverify.profiles import ProfilePlugin
+
+    runtime = None
+    if isinstance(dialect, ProfilePlugin):
+        runtime = (dialect.engine, dialect.runtime) if dialect.dialect is None else None
+        dialect = dialect.dialect() if dialect.dialect is not None else None
     if isinstance(dialect, str):
         from sverify.sql import dialect_of
 
@@ -745,32 +752,35 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     else:
         out = plan_json if stated else stated_plan(plan_json)
     if dialect is not None:
-        _refuse(dialect, out)
+        _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+    elif runtime is not None and (refuse := getattr(runtime[1], "refuse_plan", None)):
+        _ask(refuse, runtime[0], out, refuse)
     return out
 
 
-#: Each dialect's answer for a plan it was asked about, keyed by its
+#: Each engine's answer for a plan it was asked about, keyed by its
 #: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
-#: same plan again asks no parse. The reason, or None where it is written.
+#: plan the route checked, or of the same plan again, writes nothing more to
+#: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
 
 
-def _refuse(dialect: Any, plan_json: str) -> None:
-    """`dialect`'s refusal of the plan it is to write, as the writer's."""
-    from sverify.sql.core._base import Dialect, WriterUnsupported
+def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> None:
+    """The engine's refusal (`refuse`, a `Dialect.refuse_plan` or a
+    `Runtime.refuse_plan`) of the plan it is to write or run, as the
+    writer's: the one place sverify asks it, from the route choice and from
+    every path that writes or runs (#4359)."""
+    from sverify.sql.core._base import WriterUnsupported
 
-    refuse = type(dialect).refuse_plan
-    if refuse is Dialect.refuse_plan:
-        return  # refuses nothing: no parse
-    key = (refuse, dialect.name, plan_json)
+    key = (key_fn, name, plan_json)
     if key not in _REFUSALS:
         if len(_REFUSALS) >= 256:
             _REFUSALS.clear()
         try:
-            dialect.refuse_plan(json.loads(plan_json))
+            refuse(json.loads(plan_json))
             _REFUSALS[key] = None
         except ValueError as e:
-            _REFUSALS[key] = str(e) or f"{dialect.name} refuses the plan"
+            _REFUSALS[key] = str(e) or f"{name} refuses the plan"
     if (reason := _REFUSALS[key]) is not None:
         raise WriterUnsupported(
             reason, hint="verify the plan for another engine, or rewrite the step it refuses"
@@ -1025,7 +1035,7 @@ def _run_plan(
             f"unknown engine {engine!r}; expected one of {ENGINES}"
         )
     _refuse_unbound_context(con, plan_json)
-    written = writer_plan(plan_json, plugin.dialect() if plugin.dialect is not None else None)
+    written = writer_plan(plan_json, plugin)
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
@@ -1102,9 +1112,7 @@ def run_guard_free(
             f"no theorem covers {engine}'s writer without its guards"
             + (f" ({theorem} is not its writer's)" if theorem and covers else "")
         )
-    plan_json = writer_plan(
-        plan_json, plugin.dialect() if plugin is not None and plugin.dialect is not None else None
-    )
+    plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runtime)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)

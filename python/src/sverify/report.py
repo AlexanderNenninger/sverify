@@ -52,6 +52,7 @@ from sverify.engine import (
     read_tables,
     run_guard_free,
     run_plan,
+    writer_plan,
     written_plan,
 )
 from sverify.observation import Lenses
@@ -1708,7 +1709,7 @@ class Report:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
                 try:
-                    d.refuse_plan(json.loads(self.internal_plan))
+                    writer_plan(self.internal_plan, d)
                 except ValueError as e:
                     reason = str(e) or f"{d.name} refuses the plan"
             chosen = routes.Route(

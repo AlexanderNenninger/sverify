@@ -29,7 +29,7 @@ PROTOCOL = 7
 #: change to what an existing member means, bumps it.
 #: 19: `Runtime.run_version`, without which a run on an engine whose version
 #: only a connection tells skipped D70's check (#4992).
-PLUGIN_API = 19
+PLUGIN_API = 20
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

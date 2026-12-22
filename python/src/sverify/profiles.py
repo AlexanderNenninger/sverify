@@ -348,6 +348,10 @@ class Runtime[S](ABC):
       `session` (None: the session the next run uses); empty where it cannot
       tell yet. None: they are read where the engine runs.
     - `restore(setting)`: how the user puts a setting back.
+    - `refuse_plan(plan)`: for an engine without a `Dialect`, raise
+      `ValueError` for a plan (Substrait JSON, parsed) its runner cannot run,
+      without running it, as `Dialect.refuse_plan` does for a SQL writer
+      (#4359). A plan the runner cannot read is not refused here.
     - `refuse_declared_types(backend, table_op)` refuses an Ibis base table
       of the engine's backend by the types the engine declares for its
       columns, which Ibis may type as another kind (DuckDB's ENUM is `string`
@@ -401,6 +405,7 @@ class Runtime[S](ABC):
     version: ClassVar[Callable[[], str | None] | None] = None
     read_settings: ClassVar[Callable[[Sequence[str], Any], Mapping[str, Any]] | None] = None
     restore: ClassVar[Callable[[Setting], str] | None] = None
+    refuse_plan: ClassVar[Callable[[dict], None] | None] = None
     refuse_declared_types: ClassVar[Callable[[Any, Any], None] | None] = None
 
     keep = False

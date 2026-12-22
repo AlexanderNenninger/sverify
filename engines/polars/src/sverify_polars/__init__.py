@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from sverify import profiles as _profiles
 
-if getattr(_profiles, "PLUGIN_API", None) != 19:
+if getattr(_profiles, "PLUGIN_API", None) != 20:
     raise ImportError(
         f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
         f"needs a sverify of its own build, found sverify {_version('sverify')}: "
@@ -72,6 +72,32 @@ def _run(
     if keep:
         return _kept(plan_json, tables, finite=finite, rows=rows)
     return _run_tables(plan_json, tables, finite=finite, rows=rows)
+
+
+def _refuse_plan(plan: dict) -> None:
+    """A plan Polars's translator refuses, translated and not run, over empty
+    tables of the types the plan declares (`Runtime.refuse_plan`, #4359). A
+    table with a column of no declared type (a struct, an opaque column) gives
+    no answer, nor does a plan the translator cannot read, nor a process
+    without Polars, whose route says so itself."""
+    if not PolarsRuntime.local:
+        return
+    import pyarrow as pa
+
+    from sverify._run_schema import declared_columns
+    from sverify._unsupported import Unsupported
+    from sverify_polars import engine
+
+    tables: dict[str, pa.Table] = {}
+    for name, schemas in declared_columns(plan).items():
+        cols = schemas[0]
+        if any(c.kind is None for c in cols):
+            return
+        tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
+    try:
+        engine._translate(plan, tables)
+    except Unsupported as e:
+        raise ValueError(str(e)) from e
 
 
 def _checks(checks: frozenset[str], finite: Finite) -> frozenset[str]:
@@ -199,6 +225,7 @@ class PolarsRuntime(PolarsStore):
     local = find_spec("polars") is not None
     modules = ("polars", "numpy")
     read_settings = staticmethod(_read_settings)
+    refuse_plan = staticmethod(_refuse_plan)
     run_tables = staticmethod(_run_tables)
     fallbacks = staticmethod(_fallbacks)
 

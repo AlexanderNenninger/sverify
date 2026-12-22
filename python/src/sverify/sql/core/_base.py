@@ -291,9 +291,24 @@ class Dialect:
     def refuse_plan(self, plan: dict) -> None:
         """Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
         for its engine, which the route check reports before anything runs
-        (`sverify.routes`). A plan the writer cannot read is not refused here.
-        None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string
-        (ruling 405)."""
+        (`sverify.routes`, ruling 456 W1): a route that is not refused claims
+        the plan can be written. The default writes it, as the most permissive
+        report would (no ties on a window's keys), and turns the writer's
+        `Unsupported` into the refusal (#4359); what depends on the report is
+        `to_sql`'s. A plan the writer cannot read is not refused here."""
+        try:
+            parse_plan(plan)
+        except Unsupported:
+            return
+        try:
+            # A plain run's SQL first, which `to_sql` keeps, so the run that
+            # follows the route writes nothing again.
+            to_sql(plan, self)
+        except Unsupported:
+            try:
+                to_sql(plan, self, deterministic=True)
+            except Unsupported as e:
+                raise ValueError(str(e)) from e
 
     # Identifiers and types
 
@@ -7395,10 +7410,42 @@ def to_sql(
         from sverify.sql import dialect_of
 
         dialect = dialect_of(dialect)
-    if isinstance(plan, str):
-        plan = json.loads(plan)
     if rows is None:
         rows = dialect.rows
+    text = plan if isinstance(plan, str) else json.dumps(plan)
+    key = (dialect, text, deterministic, guards, json.dumps(unchecked), finite, rows)
+    if (sql := _WRITTEN.get(key)) is None:
+        sql = _write(
+            json.loads(text) if isinstance(plan, str) else plan,
+            dialect,
+            deterministic,
+            guards,
+            unchecked,
+            finite,
+            rows,
+        )
+        if len(_WRITTEN) >= 4096:
+            _WRITTEN.clear()
+        _WRITTEN[key] = sql
+    return sql
+
+
+#: The SQL `to_sql` wrote, by dialect, plan text and options: a route's dry
+#: run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: incremental view's delta plans once for every batch (#4359).
+_WRITTEN: dict[tuple[Any, ...], str] = {}
+
+
+def _write(
+    plan: dict,
+    dialect: Dialect,
+    deterministic: bool,
+    guards: bool,
+    unchecked: dict | None,
+    finite: Finite,
+    rows: Literal["sequence", "multiset"],
+) -> str:
+    """`to_sql`'s writing, unmemoized."""
     if not guards:
         dialect = replace(dialect, guards=False)
     if finite is not True:
