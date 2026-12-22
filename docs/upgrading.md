@@ -20,6 +20,10 @@ Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becom
 `sv.sql(query, tables={"orders": orders})`. Keys such as `name` and `dialect` are then
 ordinary table names. A step inside `pipe` still takes its inputs from the pipeline.
 
+Pass a transform's inputs to `verify` by position or in a mapping, as `sv.sql` takes its
+tables: `paid.verify(orders=schema)` becomes `paid.verify(tables={"orders": schema})` or
+`paid.verify(schema)`. With `transform(schemas=)` declared, `paid.verify()` takes those.
+
 A route and a report's meaning name the profile their proof is under `semantics`, as
 `Report.semantics` and the report's JSON already do: `route.profile` becomes
 `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
@@ -485,7 +489,7 @@ report = orders_by_day.check(orders=schema)
 @sv.transform(on_unproved="runtime")
 from sverify.engines import to_sql
 # 0.9
-report = orders_by_day.verify(orders=schema)
+report = orders_by_day.verify(schema)
 @sv.transform(on_unproved="check")
 from sverify.engines.plan import to_sql
 ```
