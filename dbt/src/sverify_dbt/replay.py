@@ -20,8 +20,9 @@ and records every test of the project:
 
 beside `dbt`, the test's status in dbt's own run (`pass`, `fail`, `error`,
 `skipped`, `warn`). A test sverify-dbt proves that fails, warns or errors in dbt's run is
-`unsound`: a soundness bug, fixed first. An enforced contract's constraints
-are recorded too (`kind: constraint`), beside dbt's build of the model. A record
+`unsound`: a soundness bug, fixed first. So is a proof beside a test dbt did not
+run (`skipped`, or no result): the ledger holds no evidence for it. An enforced
+contract's constraints are recorded too (`kind: constraint`), beside dbt's build of the model. A record
 whose dbt status is `error` carries dbt's message as `dbt_error`. A failed build ends in
 `error` whether or not it broke a contract, so a proved constraint on one is `unsound`
 until the message is read (ruling 486).
@@ -407,6 +408,12 @@ def _said(message: str) -> str:
     return normalize(": ".join(lines[:2]), 240)
 
 
+#: What dbt's run says of a test or a model it ran and found no fault with. A proof
+#: beside any other status (`fail`, `warn`, `error`, or `skipped` and "not run", which
+#: give no evidence that dbt checked it) is `unsound` (#4360, V18).
+_HELD = ("pass", "success")
+
+
 def _records(
     proj: Any, result: Any, statuses: dict[str, str], errors: dict[str, str] | None = None
 ) -> dict[str, Any]:
@@ -444,7 +451,7 @@ def _records(
         rec["dbt"] = statuses.get(uid, "not run")
         if rec["dbt"] == "error":
             rec["dbt_error"] = errors.get(uid, "")
-        if rec["outcome"] == "proved" and rec["dbt"] in ("fail", "warn", "error"):
+        if rec["outcome"] == "proved" and rec["dbt"] not in _HELD:
             rec["unsound"] = True
         out[uid.split(".", 2)[-1]] = rec
     # An enforced contract's constraints, beside dbt's own build of the model,
@@ -463,7 +470,7 @@ def _records(
             rec["dbt"] = statuses.get(m.unique_id, "not run")
             if rec["dbt"] == "error":
                 rec["dbt_error"] = errors.get(m.unique_id, "")
-            if rec["outcome"] == "proved" and rec["dbt"] in ("error", "fail"):
+            if rec["outcome"] == "proved" and rec["dbt"] not in _HELD:
                 # dbt's build of a model enforces its contract, and a failed
                 # build ends in `error` however it failed: a broken contract or
                 # not, the status does not tell. The replay stops, and the
@@ -534,8 +541,14 @@ def ledger(source: Source, run: dict[str, Any]) -> dict[str, Any]:
 
 
 def _unsound(key: str, record: dict[str, Any]) -> str:
-    """The line for an unsound entry: dbt's message when its run ended in `error`."""
-    said = f" (dbt said: {record['dbt_error']})" if record.get("dbt_error") else ""
+    """The line for an unsound entry: dbt's message when its run ended in `error`, or
+    the status of a test it did not run."""
+    if record.get("dbt_error"):
+        said = f" (dbt said: {record['dbt_error']})"
+    elif record["dbt"] in ("fail", "warn", "error"):
+        said = ""
+    else:
+        said = f" (dbt status: {record['dbt']}, so no evidence it ran)"
     return f"{key}: {record['test']}{said}"
 
 
