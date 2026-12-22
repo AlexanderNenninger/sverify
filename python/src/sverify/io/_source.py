@@ -20,7 +20,7 @@ import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -236,6 +236,12 @@ class Source(Pipeable, ABC):
     """
 
     name: str = "table"
+    _forgets: ClassVar[bool] = True
+    """Whether rows can leave the source without a delete, so that a stored
+    node may hold rows no recompute gives back (#5137). A source's snapshots
+    and reported deletes say what left; a source that only appends doesn't.
+    True unless a kind says otherwise."""
+
     assumes: str | None = None
     credentials: tuple[Secret | Storage, ...] = ()
     """The secrets the source reads with, by name (#778)."""
@@ -670,9 +676,30 @@ class _Query(Source):
         return table.filter(pc.call_function("less_equal", [column, cursor["value"]]))
 
     def restore(self, cursor: Any) -> Any:
-        if not isinstance(cursor, dict) or cursor.get("on") != self.cursor_on:
+        if not isinstance(cursor, dict):
+            return self._restore_unnamed(cursor)
+        return self.reread(cursor) if cursor.get("on") == self.cursor_on else None
+
+    def _restore_unnamed(self, value: Any) -> Any:
+        """The table up to a cursor of 0.11 or earlier, a value without its
+        column's name, taken as `cursor_on`'s. A node of that release is
+        computed again, and its stored rows are compared with this table's
+        (`_refuse_forgotten`), which another column's value doesn't pass."""
+        try:
+            return self.reread({"on": self.cursor_on, "value": value})
+        except pa.ArrowException:  # a value of another type
             return None
-        return self.reread(cursor)
+
+    def _restored(self, version: int, cursor: Any) -> _State | None:
+        st = super()._restored(version, cursor)
+        if st is not None and not isinstance(st.cursor, dict):
+            # Go on from the rows it gave, not from the value: were it another
+            # column's, no later row might ever pass it.
+            value = None
+            if self.cursor_on in st.table.column_names:
+                value = pc.call_function("max", [st.table.column(self.cursor_on)]).as_py()
+            st.cursor = {"on": self.cursor_on, "value": st.cursor if value is None else value}
+        return st
 
 
 def from_query(
@@ -744,6 +771,8 @@ def from_query(
 
 
 class _Frame(Source):
+    _forgets = False  # each read is the whole table
+
     def __init__(self, fn: Callable[[], Any], name: str, schema: pa.Schema | None):
         super().__init__(name, schema=schema)
         self.fn = fn

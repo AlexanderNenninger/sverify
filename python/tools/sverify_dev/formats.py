@@ -31,7 +31,8 @@ It writes, under the directory it is given:
   version has `on_violation`;
 - `restart/`: Delta source tables and the Delta sinks of the nodes in
   `RESTART`, for a later release to refresh: rollups that dropped final time
-  buckets whose rows the source then deleted, and nodes without buckets;
+  buckets whose rows the source then deleted, and nodes without buckets; and
+  those in `QUERIED`, whose query forgot rows they hold;
 - `VERSION`: the version that wrote them.
 
 The release skill (`.claude/skills/release-sverify/SKILL.md`) runs it for
@@ -48,9 +49,11 @@ import tempfile
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import ibis
 import pyarrow as pa
+import pyarrow.compute as pc
 from ibis import _
 
 import sverify as sv
@@ -301,6 +304,44 @@ RESTART = {
 }
 
 
+def query(ids: list[int]) -> Any:
+    """A `from_query` source whose table now holds `ids`."""
+    from sverify.io import from_query
+
+    table = pa.table({"id": pa.array(ids, pa.int64())})
+
+    def since(value: int | None) -> pa.Table:
+        return table if value is None else table.filter(pc.field("id") > value)
+
+    return from_query(since, cursor_on="id", name="events")
+
+
+@sv.transform()
+def ids(events):
+    return events.select("id")
+
+
+@sv.transform()
+def parity(events):
+    return events.group_by(odd=events.id % 2).aggregate(n=events.count())
+
+
+#: The nodes over `query`: rows of their own, and an aggregate.
+QUERIED = {"ids": ids, "parity": parity}
+
+
+def _write_queried(out: Path) -> None:
+    """Each node of `QUERIED` on a Delta table: a refresh over ids 1 to 3,
+    then a restart whose query has forgotten 1 and 2 and returns 3 and 4."""
+    from sverify.io import DeltaSink
+
+    for name, node in QUERIED.items():
+        stored = out / "restart" / name / "stored"
+        stored.parent.mkdir(parents=True)
+        for held in ([1, 2, 3], [3, 4]):
+            node(query(held)).write(DeltaSink(str(stored))).refresh()
+
+
 def _write_restart(out: Path) -> None:
     """Each node of `RESTART` on a Delta table: a first refresh, one after a
     sample that makes the first hours final, and one after the source deletes
@@ -333,6 +374,7 @@ def write(out: Path) -> None:
     _write_report(out)
     _write_quarantine(out)
     _write_restart(out)
+    _write_queried(out)
 
 
 if __name__ == "__main__":

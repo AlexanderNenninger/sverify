@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import ibis
 import pyarrow as pa
@@ -846,18 +846,13 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     """`Contract.retention` for `view`: its bucket column and the start of the
     last bucket final at the watermark, where it drops final buckets."""
     spec = view.retention
-    late = view.lateness_on
-    if late is not None and not view._retires() and any(s.keeps_retired for s in view._sinks):
-        # It keeps every bucket. An earlier release may have dropped some.
-        since = view.unchecked_since
-        none = {"column": late, "final_through": None}
-        return (
-            {**none, "expired": 0}
-            if since is None
-            else {**none, "expired": None, "unchecked_since": since}
-        )
     if spec is None or not view._retires():
-        return None
+        late = view.lateness_on
+        if late is None or not any(s.keeps_retired for s in view._sinks):
+            return None
+        # It keeps every bucket. An earlier release may have dropped some, so
+        # the record says that this one didn't (#5136).
+        return {"column": late, "final_through": None, "expired": 0}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff.
@@ -868,10 +863,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
-    if view.unchecked_since is not None:
-        out["unchecked_since"] = view.unchecked_since
-    return out
+    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:
@@ -1059,6 +1051,8 @@ class _TableSource(Pipeable, ABC):
 
     _hi_slack = timedelta(0)
     """How far a value may lie above a file's upper bound (`stats_facts`)."""
+
+    _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         self.name, self.where = name, where

@@ -125,6 +125,8 @@ class FlightSource(Source):
         ```
     """
 
+    _forgets = False  # what the server drops comes back as deletes
+
     def __init__(
         self,
         location: str,
