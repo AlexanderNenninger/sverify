@@ -238,25 +238,24 @@ def test_a_contract_with_the_plans_bound_compares_within_it():
     output passes and one outside fails; between two engines the bound is
     twice it (F281, #4939)."""
 
-    @sv.transform(requires={"t": [_.x.between(0, 1)]}, ensures=[sv.equivalent(floats="plan")])
-    def tripled(t):
-        return t.select(y=t.x * 3.0)
+    @sv.transform(
+        requires={"t": [_.x.between(-1000, 1000), sv.max_rows(1000)]},
+        ensures=[sv.equivalent(floats="plan", zeros="canon", elements="multiset")],
+    )
+    def means(t):  # a sum's additions round, so the plan has a bound
+        return t.group_by("k").aggregate(m=t.x.mean())
 
-    node = tripled(source([], {"x": "!float64"}, name="t"))
-    report = tripled.report
+    node = means(source([], {"k": "int64", "x": "float64"}, name="t"))
+    report = means.report
     assert report is not None and report.lenses.bound is not None
     bound = report.lenses.bound
-    y = 0.1 * 3.0
-    # A value within any one of the bounds is equal: the widest decides.
-    tol = max(bound.abs or 0, (bound.rel or 0) * y, (bound.ulps or 0) * math.ulp(y))
-    assert tol
-    data = {"t": [(0.1,)]}
-    assert_contract(node, data, expected=[(y + tol / 2,)])
-    with pytest.raises(AssertionError, match="column y"):
-        assert_contract(node, data, expected=[(y + 4 * tol,)])
+    assert bound.abs and bound.rel is None and bound.ulps is None
+    data = {"t": [(1, 0.25), (1, 0.75)]}  # exactly 0.5 on every engine
+    assert_contract(node, data, expected=[(1, 0.5 + bound.abs / 2)])
+    with pytest.raises(AssertionError, match="column m"):
+        assert_contract(node, data, expected=[(1, 0.5 + 4 * bound.abs)])
     twice = testing._between_runs(report.lenses).bound
-    assert twice is not None and twice.rel == bound.rel
-    assert twice.abs == (None if bound.abs is None else 2 * bound.abs)
+    assert twice == type(bound)(abs=2 * bound.abs)
 
 
 @pytest.mark.parametrize(
