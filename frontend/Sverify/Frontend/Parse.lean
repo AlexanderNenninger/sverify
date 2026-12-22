@@ -1369,6 +1369,8 @@ def checkOptions (name : String) (float : Bool) (opts : List Json) : J (List Jso
   ("preference", Json.arr #["NAN"])]]).toBool == false
 #guard (checkOptions "divide" true [Json.mkObj [("name", "on_domain_error"),
   ("preference", Json.arr #["ERROR"])]]).toBool
+#guard [("nan_creation", "NAN"), ("float_overflow", "INFINITY")].all fun (o, b) =>
+  !(checkOptions "divide" true [Json.mkObj [("name", o), ("preference", Json.arr #[b])]]).toBool
 #guard (checkOptions "add" true [Json.mkObj [("name", "rounding"),
   ("preference", Json.arr #["TIE_AWAY_FROM_ZERO"])]]).toBool == false
 #guard (checkOptions "like:str_str" false [Json.mkObj [("name", "case_sensitivity"),

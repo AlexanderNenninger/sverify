@@ -50,6 +50,21 @@ def ctorReads (c : Ctor) : List Read :=
 #guard (ctorReads (.bin .fdivIeee)).map (fun p => (p.1, p.2.1)) ==
   (ctorReads (.bin .fdiv)).map fun p => (p.1, p.2.1)
 #guard (ctorReads (.bin .fdivIeee)).contains ("fp.div", "on_division_by_zero", ["IEEE"])
+-- No other function asks for a behaviour, and unasked the reference answers `/`'s rows as it
+-- answers the options elsewhere: with the raise (ruling 517 G).
+#guard ((Functions.all ++ Functions.casts).filterMap (·.ctor)).all fun c =>
+  (ctorReads c).all (·.2.2.isEmpty)
+#guard ["on_domain_error", "nan_creation", "float_overflow"].all fun o =>
+  Profile.reference.table.allows "fp.div" o [] == ["ERROR"] &&
+    Profile.reference.table.allows "fp.arith" o [] == ["ERROR"]
+-- What IEEE division asks for is what its evaluator gives: NaN for `∞ / ∞`, `±∞` where the
+-- quotient overflows, and `±∞` or NaN by a zero.
+#guard letI := Boxes.Ambient.none
+  let q (a b : Float) := BinFn.apply .fdivIeee (.float (FloatCode.ofFloat a)) (.float (FloatCode.ofFloat b))
+  let inf : Float := 1.0 / 0.0
+  q inf inf == .float FloatCode.nan && q 1e300 1e-300 == .float FloatCode.posInf &&
+    q (-1e300) 1e-300 == .float FloatCode.negInf && q 1.0 0.0 == .float FloatCode.posInf &&
+    q (-1.0) 0.0 == .float FloatCode.negInf && q 0.0 0.0 == .float FloatCode.nan
 -- No operation of doubles is without options.
 #guard [BinFn.fadd, .fsub, .fmul, .fdiv, .fdivIeee, .fmod, .fpow, .fatan2].all fun f =>
   !(ctorReads (.bin f)).isEmpty

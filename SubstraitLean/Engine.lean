@@ -81,8 +81,10 @@ theorem builtinEntries_honoursNulls :
       (extraAtB e.engine.table (.bin .fdivIeee)),
     (ctorReads (.bin .fdivIeee)).filter e.engine.table.refuses |>.map (·.2.1))) ==
   [("duckdb", [], []), ("polars", ["rounding"], []), ("spark", [], ["on_division_by_zero"])]
--- DuckDB's table is within the reference's at every read of an IEEE division, so
--- `semantics="duckdb"` keeps its proofs over one.
+-- DuckDB's table is within the reference's at every read of an IEEE division, and gives it no
+-- other value at any (`CallExtra`), so `semantics="duckdb"` keeps its proofs over one.
+#guard letI := Boxes.Ambient.none
+  (ctorReads (.bin .fdivIeee)).all fun p => !extraAtB (Profile.duckdb.table {}) (.bin .fdivIeee) p.2.1
 #guard letI := Boxes.Ambient.none
   let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
   transferB r Profile.reference.table (Profile.duckdb.table {})
