@@ -18,11 +18,19 @@ import pytest
 
 import sverify as sv
 from _arrow_store import ArrowStore
+from _repo import ROOT, needs_repo
 from sverify import _checker, _engine_settings, _engines, profiles, routes
 from sverify.cli import _sql
 from sverify.cli._common import UsageError
 from sverify.errors import PluginConflictError
-from sverify.profiles import Profile, ProfilePlugin, Setting, SQLFrontEnd
+from sverify.profiles import (
+    PLUGIN_API,
+    PLUGIN_API_OLDEST,
+    Profile,
+    ProfilePlugin,
+    Setting,
+    SQLFrontEnd,
+)
 from sverify.routes import EngineSettingsError, EngineVersionError
 
 
@@ -43,6 +51,7 @@ DUMMY = ProfilePlugin(
         translation="the dummy writer, proved (DummyEngine.dummy_sound)",
         settings=(Setting("dummy_mode", ("strict",), "refuse", affects="every value"),),
     ),
+    built_for=PLUGIN_API,
 )
 
 
@@ -106,8 +115,10 @@ def _toy_lift(query, schemas, semantics):
     return lift(query, schemas, "portable" if semantics == "toy" else semantics)
 
 
-TOY = ProfilePlugin(engine="toy", profile=Profile(), sql=SQLFrontEnd("toy", _toy_lift))
-NO_PROFILE = ProfilePlugin(engine="bare", sql=SQLFrontEnd("bare", _toy_lift))
+TOY = ProfilePlugin(
+    engine="toy", profile=Profile(), sql=SQLFrontEnd("toy", _toy_lift), built_for=PLUGIN_API
+)
+NO_PROFILE = ProfilePlugin(engine="bare", sql=SQLFrontEnd("bare", _toy_lift), built_for=PLUGIN_API)
 
 
 @pytest.fixture
@@ -165,7 +176,9 @@ def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     monkeypatch.setattr(
         profiles,
         "plugins",
-        lambda: {"dummy": ProfilePlugin("dummy", profile=Profile(checker=mine))},
+        lambda: {
+            "dummy": ProfilePlugin("dummy", profile=Profile(checker=mine), built_for=PLUGIN_API)
+        },
     )
     assert _checker._checker_file() == mine
     monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "env-checker"))
@@ -175,8 +188,10 @@ def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
         profiles,
         "plugins",
         lambda: {
-            "a": ProfilePlugin("a", profile=Profile(checker=mine)),
-            "b": ProfilePlugin("b", profile=Profile(checker=tmp_path / "other")),
+            "a": ProfilePlugin("a", profile=Profile(checker=mine), built_for=PLUGIN_API),
+            "b": ProfilePlugin(
+                "b", profile=Profile(checker=tmp_path / "other"), built_for=PLUGIN_API
+            ),
         },
     )
     with pytest.raises(ValueError, match="a, b each name a checker"):
@@ -188,7 +203,9 @@ def test_an_installed_record_replaces_the_built_in_one_whole(
 ) -> None:
     """One engine has one record (#3396): a package's record for an engine
     sverify has a record of its own for (`substrait`) replaces that one whole."""
-    own = ProfilePlugin("substrait", profile=Profile(checker=tmp_path / "substrait-check-own"))
+    own = ProfilePlugin(
+        "substrait", profile=Profile(checker=tmp_path / "substrait-check-own"), built_for=PLUGIN_API
+    )
     install_plugins(("substrait", own), first=True)
     assert profiles.plugins()["substrait"] is own
 
@@ -203,8 +220,8 @@ def test_an_engine_two_records_claim_is_refused_by_name(
     not load."""
     with pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'twin'"):
         install_plugins(
-            ("twin", ProfilePlugin("twin", title="One")),
-            ("twin", ProfilePlugin("twin", title="Two")),
+            ("twin", ProfilePlugin("twin", title="One", built_for=PLUGIN_API)),
+            ("twin", ProfilePlugin("twin", title="Two", built_for=PLUGIN_API)),
             ("gone", ImportError("no module named gone_engine")),
             first=True,
         )
@@ -235,8 +252,8 @@ def test_a_dialect_two_engines_read_is_refused(install_plugins: Callable[..., No
 
     with pytest.warns(profiles.ProfilePluginWarning, match="'one' and 'two' both read"):
         install_plugins(
-            ("one", ProfilePlugin("one", sql=front("twinql"))),
-            ("two", ProfilePlugin("two", sql=front("twinql"))),
+            ("one", ProfilePlugin("one", sql=front("twinql"), built_for=PLUGIN_API)),
+            ("two", ProfilePlugin("two", sql=front("twinql"), built_for=PLUGIN_API)),
         )
     assert "twinql" not in profiles.sql_front_ends()
     with pytest.raises(PluginConflictError, match="'one' and 'two' both read.*'twinql'"):
@@ -282,21 +299,24 @@ def test_a_runtime_that_only_runs_plans_keeps_no_state() -> None:
     assert _keeps_state(DummyRuntime)
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
-def test_an_engine_beside_a_sverify_of_another_build_says_which_to_align(engine):
-    """A build from main carries the release's version, so only the plugin
-    interface revision tells it from PyPI's sverify (#1585)."""
-    import importlib
-    import subprocess
-    import sys
+@pytest.mark.parametrize(
+    "package", ["sverify_duckdb", "sverify_polars", "sverify_spark", "sverify_fabric"]
+)
+def test_an_engine_package_is_built_for_this_plugin_api(package):
+    """A build from main carries the release's version, so only the revision
+    an engine's record states tells it from PyPI's sverify (#1585, #5001).
+    The engine packages move with every bump."""
+    mod = pytest.importorskip(package)
+    assert mod.PLUGIN.built_for == PLUGIN_API
 
-    pytest.importorskip(f"sverify_{engine}")
-    code = f"from sverify import profiles; del profiles.PLUGIN_API\nimport sverify_{engine}\n"
-    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert p.returncode != 0
-    assert "ImportError" in p.stderr and "from the same release" in p.stderr
-    assert "TypeError" not in p.stderr
-    importlib.import_module(f"sverify_{engine}")  # the real pair still imports
+
+@needs_repo
+def test_the_oldest_plugin_api_has_its_upgrading_note():
+    """Raising `PLUGIN_API_OLDEST` drops the plugins built for the revisions
+    below it, which F423 allows one minor release after their deprecation: the
+    release says so in `docs/upgrading.md` (#5001)."""
+    upgrading = (ROOT / "docs/upgrading.md").read_text()
+    assert f"`PLUGIN_API_OLDEST` is {PLUGIN_API_OLDEST}" in upgrading
 
 
 #: PLUGIN_API and ProfilePlugin's fields; change both together.
@@ -315,6 +335,7 @@ PINNED = (
         "refuses",
         "guards",
         "fired_check",
+        "built_for",
     ),
 )
 
@@ -469,7 +490,14 @@ def test_the_lift_is_not_called_for_another_engine_s_semantics(
         calls.append(semantics)
         return _toy_lift(query, schemas, semantics)
 
-    install_plugins(("lax", ProfilePlugin("lax", profile=Profile(), sql=SQLFrontEnd("lax", lift))))
+    install_plugins(
+        (
+            "lax",
+            ProfilePlugin(
+                "lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
+            ),
+        )
+    )
     with pytest.raises(ValueError, match="read under semantics 'lax' or 'portable', not 'duckdb'"):
         profiles.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
     t = ibis.table({"a": "int64"}, name="t")
@@ -503,7 +531,7 @@ class ToyRuntime(ArrowStore):
     credentials = {"token": "toyrun-token"}
 
 
-TOY_RUNNER = ProfilePlugin(engine="toyrun", runtime=ToyRuntime)
+TOY_RUNNER = ProfilePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
 
 
 @pytest.fixture
@@ -520,7 +548,7 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
     class Local(ToyRuntime):
         local = True
 
-    toy = ProfilePlugin(engine="toyrun", runtime=Local)
+    toy = ProfilePlugin(engine="toyrun", runtime=Local, built_for=PLUGIN_API)
     assert "toyrun" not in sverify.engines.ENGINES
     with profiles.installed(toy):
         assert profiles.plugins()["toyrun"] is toy
@@ -534,7 +562,7 @@ def test_a_record_registered_in_code_is_an_engine_until_the_block_ends() -> None
 
 def test_two_records_in_code_for_one_engine_conflict() -> None:
     """Two records of one engine conflict as two packages' do: neither is used."""
-    twin = ProfilePlugin(engine="toyrun", runtime=ToyRuntime)
+    twin = ProfilePlugin(engine="toyrun", runtime=ToyRuntime, built_for=PLUGIN_API)
     with (
         pytest.warns(profiles.ProfilePluginWarning, match="both register the engine 'toyrun'"),
         profiles.installed(TOY_RUNNER, twin),
@@ -629,7 +657,9 @@ def test_no_plugin_takes_the_portable_semantics_name(
 
     # A record registered in code is checked as it registers (`installed`).
     with pytest.warns(profiles.ProfilePluginWarning, match=f"{name!r} is the portable"):
-        install_plugins((name, ProfilePlugin(name, profile=Profile(refuse=refuse))))
+        install_plugins(
+            (name, ProfilePlugin(name, profile=Profile(refuse=refuse), built_for=PLUGIN_API))
+        )
     found = profiles.plugins()
     assert name not in found and profiles.find(name) is None
     assert sv.verify(ibis.table({"a": "int64"}, name="t")).verdict == sv.Verdict.PROVED
@@ -657,7 +687,7 @@ def test_a_plugin_that_names_itself_portable_is_skipped(
 ) -> None:
     """#4277: the record's own name is checked too, not only its entry
     point's."""
-    install_plugins(("acme", ProfilePlugin("portable")))
+    install_plugins(("acme", ProfilePlugin("portable", built_for=PLUGIN_API)))
     with pytest.warns(profiles.ProfilePluginWarning, match="'portable' is the portable"):
         found = profiles.plugins()
     assert "portable" not in found and "acme" not in found
@@ -675,7 +705,7 @@ def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
             self.name, self.value = name, "pkg:PLUGIN"
 
         def load(self) -> ProfilePlugin:
-            return ProfilePlugin("acme")
+            return ProfilePlugin("acme", built_for=PLUGIN_API)
 
     eps = [*entry_points(group=profiles.GROUP), Named("portable"), Named("acme")]
     monkeypatch.setattr(profiles, "entry_points", lambda group: eps)
@@ -722,6 +752,7 @@ ACME = ProfilePlugin(
     runtime=_AcmeRuntime,
     sql=SQLFrontEnd("acme", _lift_acme),
     guards=("make_date",),
+    built_for=PLUGIN_API,
 )
 
 
@@ -774,7 +805,9 @@ def test_an_alias_does_not_make_an_engines_sql_ambiguous(acme: None) -> None:
     assert relations._backend_sql([SimpleNamespace(name="duckdb")]) == ("portable", "duckdb")
     assert relations._backend_sql([SimpleNamespace(name="acme")]) == ("portable", "acme")
     with pytest.raises(ProducerUnsupported, match="pyarrow.*acme.*twin"):
-        twin = ProfilePlugin("twin", runtime=_AcmeRuntime, sql=SQLFrontEnd("twin", _lift_acme))
+        twin = ProfilePlugin(
+            "twin", runtime=_AcmeRuntime, sql=SQLFrontEnd("twin", _lift_acme), built_for=PLUGIN_API
+        )
         with pytest.MonkeyPatch.context() as m:
             from sverify import _engines
 
@@ -905,10 +938,22 @@ class _LocalWithoutRun(ArrowStore):
 @pytest.mark.parametrize(
     ("record", "reason"),
     [
-        (ProfilePlugin("MyDB"), "an engine's name is lower case"),
-        (ProfilePlugin("norun", runtime=_LocalWithoutRun), "`local` and has no `run`"),
+        (ProfilePlugin("MyDB", built_for=PLUGIN_API), "an engine's name is lower case"),
+        (
+            ProfilePlugin("norun", runtime=_LocalWithoutRun, built_for=PLUGIN_API),
+            "`local` and has no `run`",
+        ),
+        (ProfilePlugin("unstated"), "states no built_for; this sverify takes plugin interface"),
+        (
+            ProfilePlugin("newer", built_for=PLUGIN_API + 1),
+            f"built for plugin interface {PLUGIN_API + 1}, newer than this sverify",
+        ),
+        (
+            ProfilePlugin("older", built_for=PLUGIN_API_OLDEST - 1),
+            f"built for plugin interface {PLUGIN_API_OLDEST - 1}, older than this sverify takes",
+        ),
     ],
-    ids=["mixed case", "local without run"],
+    ids=["mixed case", "local without run", "no built_for", "newer", "older"],
 )
 def test_a_record_sverify_cannot_use_is_skipped(
     install_plugins: Callable[..., None], record: ProfilePlugin, reason: str
@@ -930,7 +975,7 @@ def test_a_session_two_engines_recognise_is_refused(
     class Session:
         acme = True
 
-    twin = ProfilePlugin("twin", runtime=_AcmeRuntime)
+    twin = ProfilePlugin("twin", runtime=_AcmeRuntime, built_for=PLUGIN_API)
     install_plugins(("acme", ACME), ("twin", twin))
     with pytest.raises(PluginConflictError, match="'acme', 'twin' each recognise this Session"):
         profiles.find(Session())
@@ -984,7 +1029,7 @@ def test_a_misspelt_name_is_refused_at_first_use(
     by name where the engine is first used, not silently never matched
     (#5002); loading the record checks nothing, so importing sverify starts
     no checker."""
-    install_plugins(("typo", ProfilePlugin("typo", **fields)))
+    install_plugins(("typo", ProfilePlugin("typo", built_for=PLUGIN_API, **fields)))
     assert "typo" in profiles.plugins()
     with pytest.raises(PluginConflictError, match=f"the record of the engine 'typo' {message}"):
         profiles.find("typo")
@@ -999,7 +1044,7 @@ def test_an_entry_point_named_for_another_engine_is_skipped(
     name warns and is skipped, so no engine registers under a name nothing
     looks up."""
     with pytest.warns(profiles.ProfilePluginWarning, match="'typos'.*registers the engine 'typo'"):
-        install_plugins(("typos", ProfilePlugin("typo")))
+        install_plugins(("typos", ProfilePlugin("typo", built_for=PLUGIN_API)))
         assert "typo" not in profiles.plugins()
     assert "typos" not in profiles.plugins()
 

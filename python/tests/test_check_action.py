@@ -114,6 +114,8 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path,
     for project in ("bad", "good"):
         (tmp_path / project).mkdir()
         (tmp_path / project / "dbt_project.yml").touch()
+    (tmp_path / "good" / "target").mkdir()
+    (tmp_path / "good" / "target" / "catalog.json").write_text('{"nodes": {}}')
     env = {
         **os.environ,
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -143,6 +145,8 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path,
     assert "--full-refresh" in compile_good
     target = compile_good.split("--target-path ")[1].split()[0]
     assert f"--target-path {target}" in check_good
+    # The catalog `dbt docs generate` wrote comes along: seeds take their types from it.
+    assert (__import__("pathlib").Path(target) / "catalog.json").read_text() == '{"nodes": {}}'
 
 
 @needs_repo
