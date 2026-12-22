@@ -266,7 +266,8 @@ def test_a_raise_of_a_kind_the_data_breaks_is_not_a_finding(monkeypatch, sql, ou
     monkeypatch.setattr(fuzz, "EXCUSED", [])
     rows = [(2**63 - 1, 1, d, None, None, None) for d in (1.7e308, 1.7e308, -1.7e308)]
     assert check(Query(sql, out), {"t": rows, "u": []}, ("rows", "engines")) == []
-    assert {e for e, _ in fuzz.EXCUSED} == set(fuzz.ENGINES)
+    # Polars may raise the doubles' overflow first, which `checked` excuses itself.
+    assert ("duckdb", sql) in fuzz.EXCUSED
 
 
 def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
