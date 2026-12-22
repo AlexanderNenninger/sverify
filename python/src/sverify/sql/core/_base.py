@@ -5929,6 +5929,15 @@ class _Writer:
                     nan_free=clean,
                     result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
                 )
+                if m.fn == "corr" and d.finite:
+                    # Where the reference has a number, an engine's NULL is the
+                    # statistic of finite values underflowing (#5117), which the clamp
+                    # would turn into `-1` (`GREATEST` skips NULL): raise, as for NaN.
+                    value = d.case_when(
+                        f"(NOT {none} AND {clean} AND {d.is_null(engine)})",
+                        d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
+                        value,
+                    )
                 if not d.guards:
                     return value
 
