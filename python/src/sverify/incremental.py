@@ -61,7 +61,8 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, overload
+from itertools import chain
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, cast, overload
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -806,6 +807,8 @@ class StaticSource(Pipeable):
     after `replace` the refresh diffs against the version the pipeline holds.
     `Pipeline._in_place` reads it; the report names it."""
 
+    _forgets: ClassVar[bool] = False  # the caller's whole table
+
     def __init__(
         self,
         table: pa.Table,
@@ -1313,6 +1316,9 @@ class IncrementalView:
         self.retired_rows = 0
         """How many rows retiring dropped from the state: the sink alone holds
         them (`Contract.retention`)."""
+        self.past_retention: dict[str, Any] | None = None
+        """`Contract.retention` of the record the view resumed from: the final
+        buckets its sink holds, which this view may keep without dropping any."""
         self.expired_rows: int | None = 0
         """How many rows of its final buckets the sources expired, over the
         sink's whole history (`Contract.retention`): a recompute can't bring
@@ -1498,6 +1504,16 @@ class IncrementalView:
         """The view is recomputed and diffed on every batch."""
         return self.fallback is not None and self.touched is None
 
+    @property
+    def lateness_on(self) -> str | None:
+        """The time column of a source's `arrives_within`, None without one.
+        What the user declared decides whether an earlier release may have
+        dropped this view's final buckets, not whether this one would
+        (ruling 518, amendment C): a sink may then hold their only copy."""
+        bases = {b for t in self.tables for b in self.pipeline.lineage(t)}
+        conds = (self.pipeline.requires.get(b, []) for b in bases)
+        return _retention.declared(chain(*self.requires.values(), *conds))
+
     def _mismatch(self, stored: Stored) -> str | None:
         """Why `stored` is not this view's state at the versions the pipeline
         holds its inputs at, or None if it is."""
@@ -1514,7 +1530,13 @@ class IncrementalView:
                 if stored.plan == plan_digest(self.plan, MEANING_CHANGES[:k], self.semantics):
                     changed = ", ".join(MEANING_CHANGES[k:])
                     return f"sverify changed what this plan computes ({changed})"
-            return "the plan changed"
+            now = profiles.runtime(self.engine)["sverify"]
+            if stored.sverify is None or stored.sverify == now:
+                return "the plan changed"
+            return (
+                "the plan changed: the query, or how sverify reads it since "
+                f"{stored.sverify}, which the upgrading page lists"
+            )
         lineage: dict[str, int] = {}
         for t in self.tables:
             lineage.update(self.pipeline.lineage(t))
@@ -1640,6 +1662,19 @@ class IncrementalView:
         return bool(
             arrow_of(self._merge(weighted(want, 1), self.store.negated(self._kept(state)))).num_rows
         )
+
+    def _missing(self, stored: pa.Table) -> pa.Table | None:
+        """The rows of `stored`, each with its copies, that the view's state
+        lacks: all of them where they don't fit its types. None where the two
+        don't have the same columns, which only a change of the query does."""
+        if set(stored.column_names) != set(self.schema.names):
+            return None
+        try:
+            rows = stored.select(self.schema.names).cast(self.schema)
+        except pa.ArrowException:
+            return stored
+        rest = self._merge(weighted(rows, 1), self.store.negated(self.state))
+        return expanded(positive(arrow_of(rest)))
 
     def _compare_resumed(self) -> str | None:
         """Raise `AuditError` unless the state resumed from a sink is the
