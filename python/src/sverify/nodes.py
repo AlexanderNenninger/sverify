@@ -1864,18 +1864,27 @@ def _stage_route(
 
     stage = _display(n)
     asks = _asks(n, reproducible)
-    first, needed = asks[0] if asks else ("", None)
-    with _on_sink(first):
-        own = _route(chain[0], stage + first, engine, route, needed, unverified)
     tested = False
-    for where, more in asks[1:]:
-        with _on_sink(where):
-            got = routes.refuse_unreproducible(
-                chain[0].report, routes.engine_name(engine), more, f"{stage}{where}: "
-            )
-        tested = got == "tested" or tested
+    if not any(where for where, _ in asks):
+        needed = asks[0][1] if asks else None
+        own = _route(chain[0], stage, engine, route, needed, unverified)
+    else:
+        # Each requirement under its own name, then the route with neither:
+        # a refusal for another reason (not proved, the engine's version)
+        # names no requirement (ruling 499).
+        e = routes.engine_name(engine)
+        for where, ask in asks:
+            with _on_sink(where):
+                got = routes.refuse_unreproducible(chain[0].report, e, ask, f"{stage}{where}: ")
+            tested = got == "tested" or tested
+        own = replace(
+            _route(chain[0], stage, engine, route, None, unverified),
+            reproducible=asks[0][1],  # the sink's, or the finer one
+            rerun_evidence="tested" if tested else "proved",
+        )
     # A fused report is reproduced exactly, its rows as the stage asks: the
-    # stage's proof reads it as one fixed table (ruling 492 B3).
+    # stage's proof reads it as one fixed table (ruling 492 B3). The row
+    # orders are a chain, so the finer of the requirements' meets both.
     exact = None
     for _, ask in asks:
         rows = Lenses(rows=ask.rows)
@@ -1907,8 +1916,8 @@ def _asks(n: Node, reproducible: Lenses | None) -> list[tuple[str, Lenses]]:
     """What a rerun of `n`'s stage must reproduce, each with who asks it
     (ruling 499): a stored node meets its sink's `reproducible` and the
     refresh's, both; another node the refresh's. Where one refines the
-    other the finer one alone is checked; the asker is named where the
-    refresh states one beside a sink's."""
+    other the finer one alone is checked. Who asks is named (non-empty)
+    only where the refresh states a value beside a sink's."""
     sink = getattr(n.sink, "reproducible", PLAN_BOUND) if isinstance(n, _Stored) else None
     if sink is None or reproducible is None:
         ask = sink if reproducible is None else reproducible

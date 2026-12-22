@@ -404,3 +404,25 @@ def test_a_double_sums_open_zero_leaves_the_keys_and_inputs_fixed(sql) -> None:
     t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
     report = sv.verify(sql, tables={"t": t}, requires={"t": ["x >= 0", "x <= 100"]})
     assert report._exact
+
+
+def test_a_refusal_for_another_reason_names_no_requirement(tmp_path) -> None:
+    """With a sink's `reproducible` and a refresh's, neither finer, a plan
+    that is not proved is refused as such, under the stage's own name, with
+    no requirement named and no hint to state it on the sink (ruling 499)."""
+    from sverify._hooks import collecting
+    from sverify.errors import UnverifiedRunError
+
+    @sv.transform(ensures=[_.amount > 20])
+    def paid(orders):
+        return orders.filter(orders.amount > 10)
+
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 15), (2, "bob", 30)])
+    with collecting():
+        node = orders.pipe(paid)
+    node = node.write(
+        DeltaSink(str(tmp_path / "paid"), reproducible=sv.equivalent(floats=sv.within(rel=1e-9)))
+    )
+    with pytest.raises(UnverifiedRunError, match=r"^refused on duckdb: paid: not verified") as e:
+        node.refresh(reproducible=sv.equivalent(floats="plan", zeros="canon"))
+    assert "asks" not in str(e.value) and "on the sink" not in str(e.value)
