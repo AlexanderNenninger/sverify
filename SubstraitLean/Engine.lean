@@ -73,10 +73,17 @@ theorem builtinEntries_honoursNulls :
 
 -- IEEE division against each engine's table (ruling 517, #5114). DuckDB gives the zero divisor's
 -- value the plan asks for and rounds as the reference, so its own division is the model's
--- there; Polars may divide through a reciprocal, and Spark raises on a zero divisor.
+-- there. Polars may give another value, through a reciprocal. Spark gives no other value: it
+-- raises on a zero divisor, so its table supports no `IEEE` there and refuses the read.
 #guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name,
-    ["on_division_by_zero", "rounding"].filter (extraAtB e.engine.table (.bin .fdivIeee)))) ==
-  [("duckdb", []), ("polars", ["rounding"]), ("spark", ["on_division_by_zero"])]
+    ["on_division_by_zero", "rounding"].filter (extraAtB e.engine.table (.bin .fdivIeee)),
+    (ctorReads (.bin .fdivIeee)).filter e.engine.table.refuses |>.map (·.2.1))) ==
+  [("duckdb", [], []), ("polars", ["rounding"], []), ("spark", [], ["on_division_by_zero"])]
+-- So a plan proved under DuckDB's table that divides doubles transfers to neither.
+#guard letI := Boxes.Ambient.none
+  let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
+  (builtinEntries.filter fun e => transferB r (Profile.duckdb.table {}) e.engine.table).map
+    (·.engine.name) == ["duckdb"]
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs

@@ -146,12 +146,13 @@ example := @Rel.duckdb_marks_written
 
 def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("option", toJson d.option)]
 
-/-- The options where `E` allows a behaviour `P` does not, among `reads`: a
-proof under `P` carries over to `E` where there are none (`transferB`). -/
+/-- The options where `E` allows a behaviour `P` does not, or supports none the plan asks for
+(`ProfileTable.refuses`; `"to"` is then what `E` gives unasked), among `reads`: a proof under
+`P` carries over to `E` where there are none (`transferB`). -/
 def transferFailures (P E : EngineProfile) (reads : List Read) : List Json :=
-  reads.eraseDups.filter (!E.table.leAtB P.table ·) |>.map fun (g, o, ps) =>
+  reads.eraseDups.filter (fun p => E.table.refuses p || !E.table.leAtB P.table p) |>.map fun (g, o, ps) =>
     Json.mkObj [("group", toJson g), ("option", toJson o), ("preferences", toJson ps),
-      ("from", toJson (P.table.allows g o ps)), ("to", toJson (E.table.allows g o ps)),
+      ("from", toJson (P.table.allows g o ps)), ("to", toJson (E.table.allows g o (if E.table.refuses (g, o, ps) then [] else ps))),
       ("facts", toJson (E.obs.factsAt (some g) o))]
 
 /-- The profiles besides the reference that a plan may be verified under. -/

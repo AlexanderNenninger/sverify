@@ -661,15 +661,26 @@ def ProfileTable.unmodelled (t : ProfileTable) : List (String × String) :=
     !relInterpreted.contains (g, o) && !t.leAtB Profile.reference.table (g, o, [])) ++
   if t.windowSumsOpen then [("win.agg", "window_sum_algo")] else []
 
-/-- The transfer check for `r`, from the profile `t` to `u`. -/
-def transferB (r : Rel) (t u : ProfileTable) : Bool := r.reads.all (u.leAtB t ·)
+/-- Does `t` support none of the behaviours a read asks for? It then allows nothing there
+(`Choice.pick`: the plan is refused), and nothing is within every table. -/
+def ProfileTable.refuses (t : ProfileTable) (p : Read) : Bool :=
+  !p.2.2.isEmpty && (t.allows p.1 p.2.1 p.2.2).isEmpty
+
+/-- The transfer check for `r`, from the profile `t` to `u`: at each option `r` reads, `u`
+supports what `r` asks for (`ProfileTable.refuses`) and allows no more than `t`. -/
+def transferB (r : Rel) (t u : ProfileTable) : Bool :=
+  r.reads.all fun p => !u.refuses p && u.leAtB t p
+
+omit [Boxes.Ambient] in
+theorem leAt_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true) :
+    ∀ p ∈ r.reads, u.LeAt t p := fun p hp =>
+  ProfileTable.leAt_of_leAtB (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h p hp)).2
 
 /-- **What `transferB` says**: whatever holds of every result `t` allows for
 `r` holds of every result `u` allows. -/
 theorem Rel.transfer_of_transferB {r : Rel} {t u : ProfileTable} (h : transferB r t u = true)
     {cat : Catalog} {out : Relation} (ho : r.AllowedP u cat out) : r.AllowedP t cat out :=
-  Rel.AllowedP_transfer (fun p hp => ProfileTable.leAt_of_leAtB
-    (List.all_eq_true.mp h p hp)) ho
+  Rel.AllowedP_transfer (leAt_of_transferB h) ho
 
 /-! ## Functions an engine lacks -/
 

@@ -562,7 +562,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := plan.root.reads.eraseDups.filter fun p => !S.leAtB P p
+  let failures := plan.root.reads.eraseDups.filter fun p => S.refuses p || !S.leAtB P p
   -- A sort on a list reads nothing, yet compares by Substrait's order of lists (#3004).
   let failures := if listSortOpen S plan && !failures.contains listOrder then
     failures ++ [listOrder] else failures
