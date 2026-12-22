@@ -30,6 +30,7 @@ SCHEMA = ibis.schema({"k": "string", "i": "int64", "x": "float64"})
 DEFAULTS = {
     "DATE_INPUT_FORMAT": "AUTO",
     "TIMESTAMP_INPUT_FORMAT": "AUTO",
+    "TIME_INPUT_FORMAT": "AUTO",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
 }
@@ -95,7 +96,6 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
-        "Dialect.canon",
         "null_order",
         "sort on the keys",
     }
