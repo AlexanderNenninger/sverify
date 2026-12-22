@@ -306,3 +306,12 @@ def test_a_float_column_cast_to_an_integer_is_refused():
             lift("SELECT CAST(x AS INTEGER) AS i FROM t", schema, semantics)
     # The hint's spelling lifts.
     lift("SELECT CAST(round(CAST(x AS DOUBLE)) AS BIGINT) AS i FROM t", schema, "portable")
+
+
+@pytest.mark.parametrize("value", ["1e400", "1e100000000", "-1e400", "1e30"])
+def test_a_constant_past_the_decimals_digits_is_cast_in_the_plan(value):
+    """#4351: a constant too large for the decimal is not folded; the plan
+    casts it, which raises as DuckDB's cast does. It ended in a Python
+    `InvalidOperation`."""
+    got = lift(f"SELECT CAST({value} AS DECIMAL(10, 2)) AS v FROM orders", SCHEMAS)
+    assert '"cast"' in json.dumps(got.plan)

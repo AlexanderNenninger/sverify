@@ -7,7 +7,7 @@
   "title": "DuckDB: `agg(x) EXPORT_STATE` parses as the column alias `EXPORT_STATE`",
   "summary": "DuckDB's `agg(x) EXPORT_STATE` modifier parses as the column alias `EXPORT_STATE` of the aggregate's value.",
   "repro": "`sqlglot.parse_one(\"SELECT sum(i) EXPORT_STATE FROM t\", read=\"duckdb\")` gives `Alias(this=Sum(i), alias=EXPORT_STATE)`; DuckDB returns the aggregate's state (a struct), not its value.",
-  "handling": "The lift refuses an unquoted alias named EXPORT_STATE (`sql_lift.parse._check_export_state`).",
+  "handling": "The lift refuses an unquoted alias named EXPORT_STATE that follows a closing parenthesis without AS (`sql_lift.parse._check_export_state`).",
   "found_by": "sqllogictest replay through the lift (#810), `aggregate/aggregate_state_export/ordered_aggregate_export_state.test`",
   "issues": [
     810
