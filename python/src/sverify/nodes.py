@@ -51,8 +51,8 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport
-from sverify._unsupported import CheckFired, SverifyError
+from sverify._retention import RetentionReport, SinkKept
+from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
     ROWS_SHOWN,
@@ -871,16 +871,6 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
         ):
             return True
     return False
-
-
-class SinkKept(SverifyError, ValueError):
-    """A refresh would replace a sink that may hold the only copy of its rows,
-    and writes nothing (#5136, #5137). Its message holds no row of the data,
-    so that `sverify refresh` shows it; `rows` has some of them."""
-
-    def __init__(self, message: str, rows: pa.Table | None = None):
-        super().__init__(message)
-        self.rows = rows
 
 
 def _dropped(view: IncrementalView, sink: Sink) -> bool:
