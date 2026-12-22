@@ -3046,8 +3046,9 @@ def literalFits (ty : Json) (v : Value) : Bool :=
     | .str, _ => false
     | .bool, .bool _ => true
     | .bool, _ => false
-    -- A decimal cell within its column's precision, at the column's scale (#4441 W37).
-    | .dec p s, .dec s' u => decide (s < s') || decide ((u * 10 ^ (s - s')).natAbs < 10 ^ p)
+    -- A decimal cell has at most the `p - s` integer digits of its column, whatever its
+    -- own scale `s'`: `|u| / 10^s' < 10^(p - s)` (#4441 W37).
+    | .dec p s, .dec s' u => decide (u.natAbs * 10 ^ s < 10 ^ (p + s'))
     | _, _ => true
 
 /-- The precision of a timestamp type or literal: `precisionTimestamp`'s and

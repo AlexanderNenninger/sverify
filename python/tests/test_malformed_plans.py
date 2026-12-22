@@ -74,14 +74,16 @@ def test_a_measure_sorted_by_a_missing_column_is_refused() -> None:
     assert "column 7 of the sort keys is out of range" in refusal(p)
 
 
-def test_a_virtual_table_decimal_past_its_precision_is_refused() -> None:
+@pytest.mark.parametrize(("unscaled", "scale"), [(12345, 0), (123456, 1)], ids=["12345", "12345.6"])
+def test_a_virtual_table_decimal_past_its_precision_is_refused(unscaled: int, scale: int) -> None:
     """W37: 12345 in a DECIMAL(3, 0) cell was kept as it was, where the same
-    literal in a projection overflows."""
+    literal in a projection overflows; so is 12345.6, at a scale of its own."""
     td = ibis.table({"d": "decimal(3,0)"}, name="t")
     p = plan(td.select(td.d), [(Decimal(123),)])
     lean_values(json.dumps(p))
     (cell,) = [n["literal"] for n in nodes(p, "literal") if "decimal" in n["literal"]]
-    cell["decimal"]["value"] = base64.b64encode((12345).to_bytes(16, "little")).decode()
+    cell["decimal"]["value"] = base64.b64encode(unscaled.to_bytes(16, "little")).decode()
+    cell["decimal"]["scale"] = scale
     assert "VALUES column 0 cannot hold" in refusal(p)
 
 
