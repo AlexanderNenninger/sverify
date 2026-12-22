@@ -53,10 +53,9 @@ from sverify._quarantine import Held, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call
-from sverify.conditions import ArrivesWithin, Discharged, TableCondition, label
+from sverify.conditions import ArrivesWithin, AuditError, Discharged, TableCondition, label
 from sverify.contracts import _lookup, _register, audited
 from sverify.engine import ENGINES, connect, plain_schema, written_plan
-from sverify.errors import AuditError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import (
     BatchRefresh,
