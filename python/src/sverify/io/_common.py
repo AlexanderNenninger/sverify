@@ -24,13 +24,13 @@ import sqlglot as sg
 
 from sverify import profiles
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
-from sverify._decimals import exact_decimals
 from sverify._pipe import Pipeable
 from sverify._state import arrow_of
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
+from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.profiles import SQL_DIALECT
@@ -443,9 +443,8 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    expr = exact_decimals(resolve(cond, t), stored=True)
-    sql = ibis.to_sql(t.select(c=expr), dialect=SQL_DIALECT)
-    select = sg.parse_one(sql, read=SQL_DIALECT)
+    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
+    select = exact_text(sg.parse_one(sql, read=SQL_DIALECT))
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)

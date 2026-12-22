@@ -11,4 +11,7 @@ it ([#5146](https://github.com/AlexanderNenninger/sverify/issues/5146)):
   aside, and the other rows are stored.
 - Two conditions on a parameter that differ past the third decimal had one label.
 
-A plan sverify writes and runs was not affected.
+On an Ibis table, a condition is refused where Ibis takes the number at no exact type: with
+`fill_null`, `ifelse`, `greatest`, `%`, `+` or `-` and a number of more decimal places than the
+column, or where 38 digits can't hold both. The message says what to write. A plan sverify
+writes and runs was not affected.

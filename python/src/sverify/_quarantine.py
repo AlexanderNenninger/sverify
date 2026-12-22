@@ -186,10 +186,10 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     `rows` of the rows on which it is not TRUE (FALSE or NULL), as an int64
     array, in `conds`' order. Runs on `con` (a `sverify.connect()` connection),
     as the checks do."""
-    from sverify._decimals import exact_decimals
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
     from sverify.engine import put_table
+    from sverify.ibis_substrait.numbers import exact_decimals
 
     n = rows.num_rows
     if not n or not conds:

@@ -7,13 +7,13 @@
   "status_note": "Seen on Ibis 12.0.0, the latest release sverify allows, with DuckDB 2.0.1. Not yet searched upstream.",
   "summary": "A Python `Decimal` literal has the type `decimal` without a precision, and the SQL backends write it at the dialect's default: `t.h >= Decimal('1.1234')` is `CAST(1.1234 AS DECIMAL(18, 3))` on DuckDB and Trino, `DECIMAL(10, 0)` on MySQL and `DECIMAL(38, 9)` on Snowflake, which round the number, so the comparison is another one. A literal with its type (`ibis.literal(v, type='decimal(5,4)')`) is written exactly, but a comparison with a column of fewer decimal places then raises `IbisTypeError`.",
   "repro": "```python\nimport ibis, pyarrow as pa\nfrom decimal import Decimal as D\nt = ibis.memtable(pa.table({'h': pa.array([D('1.1231')], pa.decimal128(12, 4))}))\nt.filter(t.h >= D('1.1234')).count().execute()   # 1; 1.1231 is less\nprint(ibis.to_sql(t.filter(t.h >= D('1.1234'))))  # ... >= CAST(1.1234 AS DECIMAL(18, 3))\n```",
-  "handling": "`_decimals.exact_decimals` gives each number of a condition that Ibis writes or runs a type that holds it, and widens the column a finer number is compared with. Plans sverify writes read the value itself.",
+  "handling": "`ibis_substrait.numbers` gives each number of a condition that Ibis runs or writes a type that holds it, and widens the value a finer number is compared with, by the plan's exact type. Plans sverify writes read the value itself.",
   "found_by": "the check of the paths beside #5144 (#5146)",
   "issues": [
     5146
   ],
   "files": [
-    "python/src/sverify/_decimals.py",
+    "python/src/sverify/ibis_substrait/numbers.py",
     "python/tests/test_exact_decimals.py"
   ],
   "checked": [

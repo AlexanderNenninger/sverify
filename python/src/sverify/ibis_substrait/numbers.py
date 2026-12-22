@@ -1,0 +1,122 @@
+"""A Python `Decimal` where Ibis writes or runs a condition (#5146, IB-25).
+
+Ibis gives a bare `Decimal` no precision and writes it at its backend's default
+type: `Decimal("1.1234")` is `CAST(1.1234 AS DECIMAL(18, 3))` on DuckDB, which
+is 1.123, and a `DECIMAL(10, 0)` on MySQL. `exact_decimals` types each number of
+an expression Ibis runs, and `exact_text` each number of the DuckDB SQL it
+wrote. A plan sverify writes needs neither: the producer reads the value.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any
+
+import ibis.expr.datatypes as dt
+import ibis.expr.operations as ops
+import sqlglot.expressions as sge
+from ibis.common.exceptions import IbisError
+
+from sverify._decimals import MAX_DIGITS
+from sverify._unsupported import UnsupportedError
+from sverify.ibis_substrait._base import exact
+
+
+def _type(value: Decimal) -> dt.Decimal | None:
+    """The narrowest type that holds `value`, or None past 38 digits."""
+    _, digits, exponent = value.as_tuple()
+    assert isinstance(exponent, int)  # finite
+    places = max(-exponent, 0)
+    width = max(len(digits) + max(exponent, 0), places, 1)
+    return dt.Decimal(width, places) if width <= MAX_DIGITS else None
+
+
+def _refused(why: str, hint: str) -> UnsupportedError:
+    return UnsupportedError(f"{why}; {hint}", hint=hint)
+
+
+def _widened(x: Any, places: int) -> Any:
+    """`x`, a decimal, cast to a type with at least `places` decimal places
+    that holds each of its values. Ibis's own type may have fewer than the value:
+    it types a product with its column's places (IB-6)."""
+    if not isinstance(x, ops.Value) or not x.dtype.is_decimal():
+        return x
+    if x.dtype.scale is None or x.dtype.scale >= places:
+        return x
+    t = exact(x)
+    if not t.is_decimal() or t.precision is None or t.scale is None:
+        raise _refused(
+            f"Ibis compares a {t} with a number of {places} decimal places at a type of its own",
+            "cast the value to a decimal type first",
+        )
+    scale = max(t.scale, places)
+    width = t.precision - t.scale + scale
+    if width > MAX_DIGITS:
+        raise _refused(
+            f"a DECIMAL({t.precision}, {t.scale}) and a number with {places} decimal places have "
+            f"no common type of {MAX_DIGITS} digits for Ibis to compare them at",
+            f"write the number with at most {t.scale} decimal places",
+        )
+    return ops.Cast(x, to=dt.Decimal(width, scale))
+
+
+def _typed(node: Any, new: dict[str, Any] | None) -> Any:
+    if isinstance(node, ops.Literal) and isinstance(node.value, Decimal):
+        if node.dtype.precision is not None or not node.value.is_finite():
+            return node
+        if (t := _type(node.value)) is None:
+            raise _refused(
+                f"{node.value} has more than {MAX_DIGITS} digits", "write a number that has fewer"
+            )
+        value = Decimal(f"{node.value:f}")
+        if "E" in str(value):
+            # Ibis would write `1.5E-7`, which DuckDB reads as a double.
+            return ops.Cast(ops.Literal(f"{value:f}", dtype=dt.string), to=t)
+        return ops.Literal(value, dtype=t)
+    if new is None:
+        return node
+    if isinstance(node, (ops.Comparison, ops.Between)):
+        decimals = [v.dtype.scale or 0 for v in new.values() if v.dtype.is_decimal()]
+        new = {k: _widened(v, max(decimals, default=0)) for k, v in new.items()}
+    try:
+        return node.__recreate__(new)
+    except (IbisError, TypeError) as err:
+        raise _refused(
+            f"Ibis writes a number of this condition rounded: {err}",
+            "give the number a type with ibis.literal(value, type=...) or cast the column",
+        ) from None
+
+
+def exact_decimals(expr: Any) -> Any:
+    """`expr`, a condition, with each `Decimal` at a type that holds it. A
+    comparison with a number finer than its other side widens that side, which
+    is exact.
+
+    Raises:
+        UnsupportedError: Ibis takes the number at no exact type: beside a
+            column of fewer decimal places in arithmetic, or past 38 digits.
+    """
+    return expr.op().replace(_typed).to_expr()
+
+
+def exact_text(tree: sge.Expr) -> sge.Expr:
+    """DuckDB's SQL of a condition, as Ibis wrote it, with each number at a
+    type that holds it. One that DuckDB's default DECIMAL(18, 3) holds keeps its
+    text, which sinks have stored."""
+    for cast in list(tree.find_all(sge.Cast)):
+        number, to = cast.this, cast.to
+        negative = isinstance(number, sge.Neg)
+        if negative:
+            number = number.this
+        if not isinstance(number, sge.Literal) or number.is_string or not to.is_type("decimal"):
+            continue
+        given = [int(e.name) for e in to.expressions]
+        value = Decimal(number.name)
+        held = (Fraction(value) * 1000).denominator == 1 and abs(value) < 10**15
+        if given == [18, 3] and not held and (t := _type(value)) is not None:
+            # In fixed point: DuckDB reads `2.5E+17` as a double.
+            written = sge.Literal.number(f"{value:f}")
+            cast.set("this", sge.Neg(this=written) if negative else written)
+            cast.set("to", sge.DataType.build(f"DECIMAL({t.precision}, {t.scale})", "duckdb"))
+    return tree

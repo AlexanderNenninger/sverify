@@ -14,9 +14,9 @@ from ibis import _
 import sverify as sv
 from sverify import odcs
 from sverify._context import Stated
-from sverify._decimals import exact_decimals
 from sverify._quarantine import row_failures
 from sverify.errors import PreconditionError, UnsupportedError
+from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.io import StaticSource
 from sverify.io._common import condition_sql
 from sverify.openlineage import contract_facet
@@ -56,6 +56,14 @@ def table(request):
         ([D("1.1234"), D("1.1231")], _.h + D("0.0001") >= D("1.1235"), 1),
         ([D("-1.1234"), D("-1.1238")], _.h >= D("-1.1234"), 1),
         ([D("1.1234"), D("1.1235")], _.h >= D("1.1234000001"), 1),  # ten decimals
+        # Ibis types a product with its column's places: 1.1234² is 1.26202756.
+        ([D("1.1234")], _.h * _.h >= D("1.262028"), 1),
+        ([D("1.1234")], _.h * _.h >= D("1.262027"), 0),
+        ([D("1.1234")], _.h * _.h <= D("1.262027"), 1),
+        ([D("3.0000"), D("4.0000")], _.h * _.h >= D("1E+1"), 1),
+        # No decimal beside the comparison, and a number below it.
+        ([D("4.0000"), D("3.0000")], (_.h * D("1.5")).cast("int64") > 5, 1),
+        ([D("4.0000"), D("0.5000")], (_.h > D("1")) == (_.h > 1), 0),
     ],
 )
 def test_a_check_on_an_ibis_table_reads_the_bound_as_written(table, values, cond, broken):
@@ -76,6 +84,12 @@ def test_a_check_on_an_ibis_table_reads_the_bound_as_written(table, values, cond
 )
 def test_a_bound_on_a_column_of_another_type(table, type_, values, bound):
     assert violations(table(values, type_), _.h >= bound) == 1
+
+
+def test_a_small_number_with_many_digits_keeps_them_all():
+    """Ibis writes it with an exponent, which DuckDB reads as a double."""
+    small, type_ = D("1.2345678901234567891E-7"), pa.decimal128(38, 26)
+    assert violations(_memtable([small, small - D("1E-26")], type_), _.h >= small) == 1
 
 
 def test_the_rows_shown_are_the_rows_counted():
@@ -122,18 +136,35 @@ def test_the_exports_state_the_bound_that_was_proved():
     assert facet is not None and exact in [e.get("sql") for e in facet["ensures"]]
 
 
-def test_a_number_ibis_takes_at_no_exact_type_is_refused():
-    with pytest.raises(UnsupportedError, match="rounded") as e:
-        violations(_memtable([D("1.1234")]), _.h + D("0.00001") >= 1)
-    assert e.value.hint and "ibis.literal" in e.value.hint
-    assert str(e.value).endswith(e.value.hint)
+@pytest.mark.parametrize(
+    ("type_", "cond"),
+    [
+        (PRICE, _.h + D("0.00001") >= 1),
+        (PRICE, _.h.fill_null(D("0.00001")) >= 1),
+        # 36 digits before the point and four after it are past 38.
+        (pa.decimal128(38, 2), _.h >= D("1.1234")),
+        (PRICE, _.h >= D("1e-40")),
+    ],
+)
+def test_a_number_ibis_takes_at_no_exact_type_is_refused(type_, cond):
+    """Never rounded, and never an engine's own error at the run."""
+    with pytest.raises(UnsupportedError) as e:
+        violations(_memtable([D("1.10")], type_), cond)
+    assert e.value.hint and str(e.value).endswith(e.value.hint)
 
 
 @pytest.mark.parametrize(
     ("cond", "sql"),
     [
         (_.h <= D("1.1234"), "h <= CAST(1.1234 AS DECIMAL(5, 4))"),
-        (_.h <= D("1.12345"), "CAST(h AS DECIMAL(13, 5)) <= CAST(1.12345 AS DECIMAL(6, 5))"),
+        (_.h <= D("1.12345"), "h <= CAST(1.12345 AS DECIMAL(6, 5))"),
+        (_.h >= D("-1.1234"), "h >= CAST(-1.1234 AS DECIMAL(5, 4))"),
+        (_.h * _.h <= D("1.262028"), "(h * h) <= CAST(1.262028 AS DECIMAL(7, 6))"),
+        # Ibis writes it as 1.234567890123456789E+18, a double to DuckDB.
+        (
+            _.h * _.h <= D("1234567890123456789"),
+            "(h * h) <= CAST(1234567890123456789 AS DECIMAL(19, 0))",
+        ),
         # What DuckDB's default type holds keeps the text sinks have stored.
         (_.h <= D("1.1"), "h <= CAST(1.1 AS DECIMAL(18, 3))"),
         (_.h <= 100, "h <= 100"),

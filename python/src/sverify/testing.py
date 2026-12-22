@@ -53,7 +53,6 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _engines, counterexample, observation
-from sverify._decimals import exact_decimals
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
@@ -66,6 +65,7 @@ from sverify.engine import (
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
+from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.incremental import StaticSource, arrow_rows
 from sverify.nodes import Node, _Derived
 from sverify.report import Condition, condition_query
