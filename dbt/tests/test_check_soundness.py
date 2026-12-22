@@ -274,6 +274,15 @@ def test_a_threshold_on_a_double_sum_leaves_the_tests_to_dbt(
         {
             "models/_sources.yml": _DOUBLES,
             "models/_models.yml": _GROUPS,
+            # A `dbt_utils` that compiles: only the manifest's test reads.
+            "packages.yml": "packages:\n  - local: dbt_packages/dbt_utils\n",
+            "dbt_packages/dbt_utils/dbt_project.yml": (
+                "name: dbt_utils\nversion: '1.3.0'\nconfig-version: 2\n"
+            ),
+            "dbt_packages/dbt_utils/macros/t.sql": (
+                "{% test accepted_range(model, column_name, min_value=none, max_value=none) %}\n"
+                "select 1 where false\n{% endtest %}\n"
+            ),
             "models/m.sql": (
                 "select g, sum(x) as s from "
                 "(select g, x from {{ source('raw', 'readings') }} limit 100) "
