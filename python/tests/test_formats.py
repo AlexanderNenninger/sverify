@@ -376,7 +376,7 @@ def test_report_reads(version: str, case: str) -> None:
         now["facts"] = {
             c: {"text": f["text"], "nullable": f["nullable"]} for c, f in now["facts"].items()
         }
-    doc = _portable(_as_format_6(_as_format_5(_as_format_4(doc))))
+    doc = _portable(_as_format_7(_as_format_6(_as_format_5(_as_format_4(doc)))))
     assert set(doc) <= set(now), f"keys of {version}/{case} dropped: {set(doc) - set(now)}"
     skip = {"sverify", "format", "verdict", "summary"}
     assert {k: v for k, v in now.items() if k in doc and k not in skip} == {
@@ -457,6 +457,23 @@ def _as_format_6(doc: dict) -> dict:
             "runs": {},
         }
     return out
+
+
+def _as_format_7(doc: dict) -> dict:
+    """A report of format 6 or before, mapped to format 6 already, as format 7
+    writes it: a postcondition proved that the lenses undo is `fail`, level
+    `error` (`warning` where the data is checked), where it was `pass`, level
+    `note` (#4936)."""
+    if doc["format"] >= 7:
+        return doc
+
+    def holds(e: dict) -> dict:
+        if e.get("ruleId") != "lenses" or e.get("kind") != "pass":
+            return e
+        checked = (e.get("properties") or {}).get("checked")
+        return {**e, "kind": "fail", "level": "warning" if checked else "error"}
+
+    return {**doc, "ensures": [holds(e) for e in doc.get("ensures", [])]}
 
 
 def test_a_format_5_report_reads_its_rewrites_as_ids() -> None:

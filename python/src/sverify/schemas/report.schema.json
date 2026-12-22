@@ -20,13 +20,14 @@
   ],
   "properties": {
     "format": {
-      "description": "The version of this format. Format 3 gave verdict the Verdict's value and added summary; format 4 named equivalence lenses and made facts and a postcondition's needs objects; format 5 named a route's kind, reason, facts, version and proved_facts taken, why, engine_facts, probed_version and theorem_facts; format 6 made rewrites an object (rules by id, gate, runs) and dropped run_gate; formats 2 to 5 are still read.",
+      "description": "The version of this format. Format 3 gave verdict the Verdict's value and added summary; format 4 named equivalence lenses and made facts and a postcondition's needs objects; format 5 named a route's kind, reason, facts, version and proved_facts taken, why, engine_facts, probed_version and theorem_facts; format 6 made rewrites an object (rules by id, gate, runs) and dropped run_gate; format 7 writes a postcondition pass only where it holds for the verdict, and one proved that the lenses undo fail with rule lenses, where format 6 wrote it pass; formats 2 to 6 are still read.",
       "enum": [
         2,
         3,
         4,
         5,
-        6
+        6,
+        7
       ]
     },
     "sverify": {
@@ -1066,7 +1067,7 @@
           "type": "string"
         },
         "level": {
-          "description": "SARIF's level: error where the proof fails, warning where the data is checked instead or the operation need not raise, note where it holds with a caveat or is assumed, none where it holds.",
+          "description": "SARIF's level: error where the proof fails, warning where the data is checked instead or the operation need not raise, note where it holds with a caveat or is assumed, none where it holds. A postcondition proved that the lenses undo is error, or warning where the data is checked (format 7; format 6 wrote note).",
           "enum": [
             "error",
             "warning",
@@ -1075,7 +1076,7 @@
           ]
         },
         "kind": {
-          "description": "SARIF's kind.",
+          "description": "SARIF's kind: a postcondition is pass where it holds for the verdict and fail where it does not, rule lenses marking one proved that the lenses undo (format 7; format 6 wrote that one pass).",
           "enum": [
             "pass",
             "fail",

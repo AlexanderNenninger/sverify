@@ -1382,9 +1382,12 @@ class Postcondition:
 
     @property
     def why(self) -> str:
-        """Why it is not proved, in words: what the checker found the condition may
-        be on a row that meets the preconditions, and, where it may be NULL,
-        how to rule that out."""
+        """Why it does not hold, in words: what the checker found the condition
+        may be on a row that meets the preconditions, and, where it may be NULL,
+        how to rule that out; for one proved that rests on what the lenses
+        ignore, what that is (#4936)."""
+        if self.proved and self.ignores:
+            return _observation.why(self.ignores)
         if self._raises:
             return (
                 f"evaluating it may raise on a row the preconditions allow: "

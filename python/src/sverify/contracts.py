@@ -3126,7 +3126,7 @@ def _prove_from(
                 break
             # `report.ensures` is in the order of `conds`, one each.
             if len(report.ensures) == len(conds):
-                proved = tuple(c.proved for c in report.ensures)
+                proved = tuple(report._holds(c) for c in report.ensures)
             break
         if not memo:
             return proved

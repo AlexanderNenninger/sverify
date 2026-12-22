@@ -122,7 +122,9 @@ def _rule_id(label: str) -> str:
 
 
 def _status(c: Any) -> str:
-    return "proved" if c.proved else "checked" if c.checked else "declared"
+    from sverify.report import Report
+
+    return "proved" if Report._holds(c) else "checked" if c.checked else "declared"
 
 
 def _quote(col: str) -> str:
