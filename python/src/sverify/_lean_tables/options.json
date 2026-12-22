@@ -1742,6 +1742,7 @@
     "facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
+     "duckdb-covar-zero-sign",
      "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
@@ -1761,6 +1762,7 @@
     "rerun_facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
+     "duckdb-covar-zero-sign",
      "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
@@ -2962,7 +2964,7 @@
     ],
     "group": "fp.mod",
     "issue": 2544,
-    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause.",
+    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause. A zero remainder is `0.0` on Polars whatever the dividend's sign; the reported meaning is the portable semantics' zero, `-0.0` for a negative dividend or `-0.0`.",
     "option": "division_type",
     "q": {},
     "rerun": {},
@@ -3425,6 +3427,7 @@
     "facts": [
      "polars-var-std-streaming",
      "polars-cov",
+     "polars-cov-zero-sign",
      "polars-corr-2",
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
@@ -3446,6 +3449,7 @@
     "rerun_facts": [
      "polars-var-std-streaming",
      "polars-cov",
+     "polars-cov-zero-sign",
      "polars-corr-2",
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
@@ -6284,6 +6288,7 @@
     "facts": [
      "spark-var-stddev",
      "spark-covar",
+     "spark-covar-zero-sign",
      "spark-corr"
     ],
     "group": null,
@@ -6302,6 +6307,7 @@
     "rerun_facts": [
      "spark-var-stddev",
      "spark-covar",
+     "spark-covar-zero-sign",
      "spark-corr"
     ],
     "rerun_issue": 3638,
@@ -9941,6 +9947,7 @@
       "facts": [
        "duckdb-var-stddev",
        "duckdb-covar",
+       "duckdb-covar-zero-sign",
        "duckdb-corr",
        "duckdb-stat-arg-types"
       ],
@@ -10645,6 +10652,7 @@
       "facts": [
        "polars-var-std-streaming",
        "polars-cov",
+       "polars-cov-zero-sign",
        "polars-corr-2",
        "polars-var-bound",
        "polars-corr-degenerate-ungrouped"
@@ -13815,6 +13823,7 @@
       "facts": [
        "spark-var-stddev",
        "spark-covar",
+       "spark-covar-zero-sign",
        "spark-corr"
       ],
       "proved": "FloatBounds.StdModel.core_var_chan"
