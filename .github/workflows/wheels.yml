@@ -483,7 +483,8 @@ jobs:
           PROVED: ${{ steps.check.outputs.proved-tests }}
         run: |
           # docs/dbt-measurements.md, "jaffle_shop with source assumptions", without the range.
-          test "$CODE" = 0 && test "$SELECTORS" = jaffle_shop/selectors.yml
+          test "$CODE" = 0
+          test "$SELECTORS" = jaffle_shop/selectors.yml
           test "$PROVED" = 16 || { echo "::error::$PROVED tests proved, measured 16"; exit 1; }
           python - <<'PY'
           import json

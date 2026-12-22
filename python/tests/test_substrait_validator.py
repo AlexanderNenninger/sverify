@@ -121,6 +121,14 @@ def test_a_plan_that_validated_and_does_not_now_fails_the_gate(now) -> None:
     assert fails == [f"a: validated, now {now}"] and notes == []
 
 
+def test_a_plan_that_no_longer_builds_fails_the_gate_in_every_mode() -> None:
+    """It is recorded once, as skipped, under its bare key, where it was recorded per
+    mode (#4360, V15)."""
+    stored = _stored(**{"a [apply]": "agree", "a [annotate]": "agree"})
+    fails, _ = gate.problems(_stored(a="skipped"), stored)
+    assert fails == ["a [annotate]: validated, now skipped", "a [apply]: validated, now skipped"]
+
+
 def test_a_plan_gone_from_the_catalogue_only_drifts() -> None:
     fails, notes = gate.problems(_stored(), _stored(a="agree"))
     assert fails == [] and notes == ["a: agree -> None"]

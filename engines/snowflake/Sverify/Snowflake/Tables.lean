@@ -100,15 +100,16 @@ def Profile.snowflake.obs : ObsTable := [
   -- Decimal `%`: no fact of its own yet.
   (some "dec.mod", "on_division_by_zero", (ObsRow.native ["sf-ev-021"]).tracking 3854),
   -- Outside its domain an elementary function raises, or gives the NaN `snowflakeUn`
-  -- states, which the guard templates raise on; integer `/` and `POWER` are refused.
+  -- states; integer `/`, integer `POWER` and the logarithms are refused.
   (none, "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved "Rel.snowflake_sound"),
   (some "int.div", "on_domain_error", (ObsRow.native ["sf-ev-020"]).proved
     "Lowering.snowflake_refuses"),
   (some "int.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
     "Lowering.snowflake_refuses"),
-  -- `POWER` and `LOG(b, x)` outside the facts' probes.
+  -- Double `POWER` outside the facts' probes.
   (some "fp.pow", "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
-  (some "fp.log", "on_domain_error", (ObsRow.native ["sf-ev-025"]).tracking 3854),
+  (some "fp.log", "on_domain_error", (ObsRow.native ["sf-ev-025"]).proved
+    "Lowering.snowflake_refuses"),
   -- Of the groups left, double `%` is refused.
   (none, "division_type", (ObsRow.native ["sf-ev-021"]).proved "Lowering.snowflake_refuses"),
   (some "dec.mod", "division_type", (ObsRow.native ["sf-ev-021"]).tracking 3854),
@@ -118,8 +119,8 @@ def Profile.snowflake.obs : ObsTable := [
   (some "int.mod", "division_type", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
   (none, "min_mod_neg_one", (ObsRow.native ["sf-ev-021"]).proved "Rel.snowflake_sound"),
   (none, "rounding", (ObsRow.native ["sf-ev-012", "sf-ev-017"]).tracking 3854),
-  -- Not proved: the lowering keeps `froundEven` native, which the writer does not write
-  -- for Snowflake (doubles have no `HALF_TO_EVEN`).
+  -- Not proved: `ROUND(x)` and `ROUND(x, 0)` stay native and need a proof of their own.
+  -- `froundEven` is refused (`Lowering.snowflake_refuses`): doubles have no `HALF_TO_EVEN`.
   (some "fp.round", "rounding", (ObsRow.native ["sf-ev-036"]).tracking 3854),
   (none, "nan_creation", (ObsRow.native ["sf-ev-012", "sf-ev-030"]).tracking 3854),
   -- `Shim.makes_infinite` covers the binary operations alone; the aggregates have rows of
@@ -218,7 +219,7 @@ in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruli
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
     reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
-    executes := "batch", recheckRoute := false,
+    executes := "batch", exactRuns := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],

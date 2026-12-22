@@ -30,7 +30,7 @@ namespace Substrait
 /-- DuckDB's tables under its default settings, as the reports read them. -/
 def duckdbRows : EngineProfile :=
   { table := Profile.duckdb.table {}, obs := withReruns Profile.duckdb.obs, reruns := Profile.duckdb.reruns,
-    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], recheckRoute := false,
+    shims := Profile.duckdb.shimCosts, alsoProbed := ["2.0.1"], exactRuns := false,
     -- DuckDB calls the platform's `libm`, the reference's (`duckdb-ulp-libm`).
     sameLibm := true,
     -- `log(b, x)` is two libm calls and a division: the reference's own formula is 2.5 ulp
@@ -41,10 +41,11 @@ def duckdbRows : EngineProfile :=
 def polarsRows : EngineProfile :=
   { table := Profile.polars.table, obs := withReruns Profile.polars.obs, reruns := Profile.polars.reruns,
     shims := Profile.polars.shimCosts, executes := "streaming",
-    -- False until the route reads the checker's `Request.exactRoute` (#3811 step 3, ruling 478
-    -- G5); a plan on that route then runs natively under its own profile
-    -- (`ContractCheck.verified_polars_runs_exact`).
-    recheckRoute := false,
+    -- An exact run on Polars is covered end to end by `ContractCheck.verified_polars_runs_exact`
+    -- (`ContractCheck.keys_polars_runs_exact` for reported keys), where the checker's
+    -- `Request.exactRoute` holds: the translated route's line names them (#3811, ruling 478
+    -- amendment H).
+    exactRuns := true,
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).
@@ -64,7 +65,7 @@ def polarsRows : EngineProfile :=
 /-- Spark's tables, as the reports read them. -/
 def sparkRows : EngineProfile :=
   { table := Profile.spark.table, obs := withReruns Profile.spark.obs, reruns := Profile.spark.reruns,
-    shims := Profile.spark.shimCosts, executes := "batch", recheckRoute := false,
+    shims := Profile.spark.shimCosts, executes := "batch", exactRuns := false,
     -- Java's functions, not the reference's `libm` (`spark-ulp-libm`, ruling 132):
     -- S + R for `fp64`, `sin`, `cos` and `tan` guarded to `|x| ≤ 2²⁰` (`Epsilon.trigArgMax`).
     sameLibm := false,
@@ -135,7 +136,7 @@ def tablesJson (es : List EngineProfile) : Json :=
         ("substrait", Json.mkObj [("engine", Json.null), ("yaml", toJson Profile.substrait.table.version)])] ++
       es.map fun e => (e.name, Json.mkObj [
         ("engine", toJson e.name), ("versions", toJson (e.table.version :: e.alsoProbed)),
-        ("executes", toJson e.executes), ("recheck_route", toJson e.recheckRoute),
+        ("executes", toJson e.executes), ("exact_runs", toJson e.exactRuns),
         ("unmodelled", toJson (e.table.unmodelled.map fun (g, o) => [g, o])),
         ("missing", Json.arr <| (e.missing.map fun (f, ids) =>
           Json.mkObj [("function", toJson f), ("facts", toJson ids)]).toArray)])))

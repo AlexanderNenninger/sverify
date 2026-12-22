@@ -53,7 +53,7 @@ def _out_of_memory(e: BaseException) -> bool:
 
 def _render(result: CheckResult, fmt: str, code: int = 0) -> str:
     if fmt == "json":
-        return json.dumps(result.to_dict(code), indent=2)
+        return json.dumps(result.to_dict(code))
     if fmt == "github":
         return formats.github(result)
     if fmt == "sarif":
@@ -221,7 +221,7 @@ def _fail(
             "file": args.project,
             "error": err,
         }
-        print(json.dumps(doc, indent=2))
+        print(json.dumps(doc))
     return code
 
 

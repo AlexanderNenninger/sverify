@@ -61,6 +61,46 @@ fits, and the job checks it at run time, on the data before the run
 same holds for an operation on finite doubles that may overflow to `±∞`,
 which the portable semantics raises on.
 
+### Summing a wide decimal in a pipeline
+
+If a pipeline sums a decimal column of 28 digits or more, such as a
+warehouse `NUMERIC` read as `DECIMAL(38, 9)`, each refresh checks that sum
+on every input row. Cast the column to the precision its values need,
+keeping its scale, 27 digits or fewer, before the `SUM`, and bound it in
+`requires`. Each refresh then checks the sum on the new rows only:
+
+```python
+from decimal import Decimal
+
+payments = StaticSource(
+    pa.table({"customer": ["ada", "ada"],
+              "amount": pa.array([Decimal("1.50"), Decimal("2.25")], pa.decimal128(38, 9))}),
+    name="payments",
+)
+
+@sv.transform(requires={"payments": [_.amount.notnull(), _.amount.between(-10**15, 10**15)]})
+def paid(payments):
+    return payments.group_by("customer").aggregate(
+        total=payments.amount.cast("decimal(25, 9)").sum()
+    )
+
+node = paid(payments)
+node.refresh()
+payments.apply(Changes(inserts=[("bob", Decimal("4.00"))]))
+print("every input row checked" in str(node.refresh()))
+# False
+```
+
+The bound keeps each value inside `DECIMAL(25, 9)`, 16 digits before the
+point and the column's 9 after it, so the cast changes no value; without
+the bound the cast may overflow, and `@sv.transform` refuses the plan. A view keeps each
+group's sum in its state ([View state](how-it-works.md#view-state)), at
+`p + 10` digits for a decimal of precision `p`, and at most 38. Below 38
+digits the state has room to check the sum on a batch
+([#4756](https://github.com/AlexanderNenninger/sverify/issues/4756)); at 38
+it has none, and the refresh summary says `every input row checked`
+([#4745](https://github.com/AlexanderNenninger/sverify/issues/4745)).
+
 ## Guards
 
 Sverify counts a guard where the engine respects it: in a `CASE` branch or
