@@ -617,7 +617,11 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     from sverify.io import DeltaSource
 
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
+    # The catalog owns its folder: a site generated before may hold files this
+    # run no longer writes (a table's data after `--data none`, a removed table's
+    # pages), and the pages workflow publishes the whole folder.
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
     shutil.copy(CATALOG / "style.css", out / "style.css")
     shutil.copy(CATALOG / "query.js", out / "query.js")
     cfg = config().get("table", {})

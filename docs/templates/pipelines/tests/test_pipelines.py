@@ -192,6 +192,22 @@ def test_refresh_then_catalog(env, tmp_path):
     assert not Path(env["SVERIFY_LAKE"]).exists()
 
 
+def test_a_catalog_regenerated_without_data_leaves_no_old_file(env, tmp_path):
+    """Switching `SVERIFY_CATALOG_DATA` to `none` must not leave the data files, or
+    the pages of a removed table, of an earlier site where the pages workflow
+    publishes them (#4316)."""
+    done = lake("refresh", "--out", str(tmp_path / "refresh.json"), env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    site = tmp_path / "site"
+    args = ("catalog", "--out", str(site), "--refresh", str(tmp_path / "refresh.json"))
+    assert lake(*args, "--stage", "production", "--data", "snapshot", env=env).returncode == 0
+    assert (site / "data" / "gdp.parquet").exists()
+    (site / "removed_table.html").write_text("old page")
+    assert lake(*args, "--stage", "production", "--data", "none", env=env).returncode == 0
+    assert not (site / "data").exists() and not (site / "removed_table.html").exists()
+    assert (site / "gdp.html").exists()
+
+
 def test_data_that_breaks_the_contract_fails_the_refresh(env, tmp_path):
     """A duplicated key in the source fails the precondition the proof
     rests on: the refresh exits 1 and writes the alert."""
