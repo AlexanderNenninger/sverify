@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -347,7 +347,7 @@ main section.level2 {
 <section id="sverify_duckdb" class="level1">
 <h1><code>sverify_duckdb</code></h1>
 <p>sverify’s DuckDB engine (#1189): its SQL dialect (<code>sverify_duckdb.dialect</code>, <code>DUCKDB</code>), its runner on the process’s database (<code>sverify_duckdb.engine</code>), the lowering, whose entries are proved against a model of DuckDB’s functions, and the table store (<code>DuckDBStore</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>. DuckDB is sverify’s default engine.</p>
-<p>DuckDB’s settings (duckdb-exec-settings): sverify runs each plan on a cursor of its own on the process’s database (<code>sverify_duckdb.engine</code>), so a session’s <code>SET</code> on another cursor leaves it alone; <code>SET GLOBAL</code> reaches it, and that is what the check sees. Not checked, since no choice depends on them: display settings, threads (the order of a double <code>SUM</code>, <code>sum_order</code>, which every route allows within the plan’s bound), and <code>TimeZone</code> and <code>Calendar</code>, which the written SQL never reads: an instant (a UTC-zoned timestamp, #1725) is only compared, ordered, grouped and aggregated, which are zone-free (duckdb-time-zones), and its conversions and calendar functions are refused. <code>dialect_compatibility_mode</code> and <code>regex_match_operator_semantics</code> wait on a check of DuckDB’s source.</p>
+<p>DuckDB’s settings (duckdb-exec-settings): sverify runs each plan on a cursor of its own on the process’s database (<code>sverify_duckdb.engine</code>), so a session’s <code>SET</code> on another cursor leaves it alone; <code>SET GLOBAL</code> reaches it, and that is what the check sees. Not checked, since no choice depends on them: display settings, threads (the order of a double <code>SUM</code>, <code>sum_order</code>, which every route allows within the plan’s bound), and <code>TimeZone</code> and <code>Calendar</code>, which the written SQL never reads: an instant (a UTC-zoned timestamp, #1725) is only compared, ordered, grouped and aggregated, which are zone-free (duckdb-time-zones), and its conversions, and in SQL its calendar functions, are refused (the Ibis producer writes a calendar function over the UTC wall clock, D69). <code>dialect_compatibility_mode</code> and <code>regex_match_operator_semantics</code> wait on a check of DuckDB’s source.</p>
 <section id="PLUGIN" class="level2">
 <h2 class="anchored" data-anchor-id="PLUGIN"><code>PLUGIN</code></h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>PLUGIN</span></code></pre></div>

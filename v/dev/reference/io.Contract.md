@@ -26,6 +26,7 @@ io.Contract(
     sverify=None,
     semantics=None,
     package=None,
+    writes=None,
     format=CONTRACT_FORMAT
 )
 ```

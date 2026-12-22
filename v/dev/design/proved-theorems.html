@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -320,14 +320,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -421,13 +415,14 @@ main section.level2 {
 <li>Take a key of each branch of a <code>UNION ALL</code> with a column whose values the branches cannot share (a constant tag, a <code>GROUPING</code> level). It is a key of the union (<code>AVal.disjoint_ne</code>).</li>
 </ul></li>
 <li><p><code>window_tiebreak</code>, <code>Rel.window_deterministic</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Keys.lean"><code>Keys.lean</code></a>): when a window’s partition and sort columns contain a key of its input, every arrangement of the input sorted by the window’s keys gives the same rows as <code>Rel.eval</code>. So the proofs describe what an engine computes, however it breaks ties.</p></li>
-<li><p><code>orderFact_sound</code>, <code>winFacts_sound</code>, <code>WinFn.abs_sound</code>: what is known about <code>LAG</code>/<code>LEAD</code>/<code>ROW_NUMBER</code> columns holds. Strict order uses an oracle that says which windows have a key (<code>WindowKeys</code>). <code>Rel.keyedWindows_soundAll</code> proves the oracle computed from <code>Rel.keys</code> right, and <code>contract_sound</code> asks for that oracle.</p></li>
+<li><p><code>orderFact_sound</code>, <code>winFacts_sound</code>, <code>WinFn.abs_sound</code>: what is known about <code>LAG</code>/<code>LEAD</code>/<code>ROW_NUMBER</code> columns holds; a rank is at most the rows of the window’s input (#4676). Strict order uses an oracle that says which windows have a key (<code>WindowKeys</code>). <code>Rel.keyedWindows_soundAll</code> proves the oracle computed from <code>Rel.keys</code> right, and <code>contract_sound</code> asks for that oracle.</p></li>
 <li><p><code>IoT.window_complete</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Completeness.lean"><code>Completeness.lean</code></a>): the converse of the contracts. If both sensors have valid readings at <code>t</code> and <code>t + 60</code>, the window at <code>t</code> is in the output, so no window is lost. The proof is built from one membership lemma per operator.</p></li>
 </ul>
 <p>Sverify models doubles as exact integer codes, each double a multiple of 2⁻¹⁰⁷⁴, <code>-0.0</code> and the negative NaN included. Timestamps are microseconds. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Float.lean"><code>Float.lean</code></a> and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/FloatFormat.lean"><code>FloatFormat.lean</code></a> hold the model. <code>+ − × ÷</code> compute on the codes: the exact result, rounded once (<a href="../semantics/portable-semantics.html#floating-point">exact, rounded once</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/FloatArith.lean"><code>FloatArith.lean</code></a>). The conversions between codes and native floats are trusted code. <code>pow</code>, <code>log</code> and the other libm functions use them.</p>
 <ul>
 <li><code>Rel.aeval_sound</code>: every row a well-formed plan produces is described by <code>Rel.aeval</code>.</li>
 <li><code>Rel.colExprs_eval</code>: a precondition plan (<code>orders.select(cond, ...)</code>) computes its conditions row by row. So “all its columns are TRUE” is the precondition.</li>
+<li><code>Rel.colExprs_pass_iff</code>, <code>Request.tableCheck_pass_iff</code>, <code>checked_requires_rows</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/InputChecks.lean"><code>InputChecks.lean</code></a>): a result the reference allows for such a plan has every value TRUE exactly when its table meets its conditions. The checker gives one such plan per table, with all of the table’s preconditions as columns, as <code>input_checks</code>, so runs of them that pass give every table’s preconditions (#4641, T8).</li>
 <li><code>contract_sound</code>: suppose every input row matches its schema and satisfies its preconditions. If every column of the postcondition plan is certainly TRUE, then every output row satisfies every postcondition.</li>
 </ul>
 <p>Two parts are trusted: the schema description taken from <code>baseSchema</code> types and nullability, and the JSON plumbing.</p>
@@ -436,9 +431,10 @@ main section.level2 {
 <h1>Composition</h1>
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Compose.lean"><code>Compose.lean</code></a> builds on <code>contract_sound</code>, <code>Rel.keys_sound</code> and <code>Rel.delta_correct</code>, with no induction over plans:</p>
 <ul>
-<li><code>Triple.compose</code>: Hoare triples over queries compose. <code>{P} g {Q}</code> and <code>{Q} f {S}</code> give <code>{P} f ∘ g {S}</code>, where <code>f ∘ g</code> reads <code>g</code>’s output as one of its tables. <code>Triple.of_contract</code>, <code>Triple.of_keys</code> and <code>Triple.of_aeval</code> turn what the checker proves into triples. <code>Triple.compose_spec</code> is the rule as <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> applies it.</li>
+<li><code>Triple.compose</code>: Hoare triples over queries compose. <code>{P} g {Q}</code> and <code>{Q} f {S}</code> give <code>{P} f ∘ g {S}</code>, where <code>f ∘ g</code> reads <code>g</code>’s output as one of its tables. <code>Triple.of_contract</code>, <code>Triple.of_keys</code> and <code>Triple.of_aeval</code> turn what the checker proves into triples. Triples speak of one evaluation (<code>Query.out</code>) of each step. <code>verified_after_allowed</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/Compose.lean"><code>SubstraitLean/Compose.lean</code></a> states the rule over every result the reference allows: where the link <code>linkB</code> holds, a postcondition verified for the consumer holds after the producer.</li>
 <li><code>RowsSat.update</code>, <code>KeyOn.update</code>, <code>Spec.update</code>: a table’s contract survives a batch if two things hold. The inserted rows satisfy the row conditions, and their keys clash with neither each other nor the kept rows. <code>Triple.maintained</code>: a contracted view’s guarantees then hold in the new state.</li>
 <li><code>Rel.chain_sound</code>: say a view reads another view’s materialized result and gets that view’s delta-plan output as its change table. Then its own delta plan is correct (DBSP’s chain rule). <code>Rel.stack_sound</code> holds for any upstream change. <code>ZSet.diff_correct</code> shows a recomputed view’s <code>new − old</code> is one.</li>
+<li><code>RowsSat.project_iff</code>: a condition holds on rows pruned to the columns it reads, its fields moved to their new places, exactly when it holds on the full rows. <code>Post.holdsOn_project_iff</code> says the same of a postcondition (#4641).</li>
 </ul>
 </section>
 <section id="runtime-errors" class="level1">

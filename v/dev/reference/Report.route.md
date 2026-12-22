@@ -36,11 +36,11 @@ What a rerun must reproduce, as [run](Report.run.md#sverify.Report.run) takes it
 
 
 `Route`  
-The [Route](types.Route.md#sverify.types.Route): its [kind](types.Issue.md#sverify.types.Issue.kind), [cls](types.Route.md#sverify.types.Route.cls) (`"exact"`, `"observed"`, `"shim"`
+The [Route](types.Route.md#sverify.types.Route): its [taken](types.Route.md#sverify.types.Route.taken) (the route, None for a refusal), [cls](types.Route.md#sverify.types.Route.cls)
 
-or `"refused"`), `observation` and [reason](types.Postcondition.md#sverify.types.Postcondition.reason). A plan that is not
+(`"exact"`, `"observed"`, `"shim"` or `"refused"`), [lenses](types.Route.md#sverify.types.Route.lenses) and
 
-proved is refused, with [reason](types.Postcondition.md#sverify.types.Postcondition.reason) saying so.
+[why](types.Route.md#sverify.types.Route.why). A plan that is not proved is refused, with [why](types.Route.md#sverify.types.Route.why) saying so.
 
 
 ## Raises

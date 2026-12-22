@@ -24,4 +24,4 @@ Import it from `sverify.errors`. It is a [VerificationError](errors.Verification
 The [Report](Report.md#sverify.Report) that is not proved.
 
 `route`  
-The refused [Route](types.Route.md#sverify.types.Route), whose [reason](types.Postcondition.md#sverify.types.Postcondition.reason) says what was not proved.
+The refused [Route](types.Route.md#sverify.types.Route), whose [why](types.Route.md#sverify.types.Route.why) says what was not proved.

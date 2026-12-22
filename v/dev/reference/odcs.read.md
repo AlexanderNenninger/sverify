@@ -41,4 +41,4 @@ An [ODCSContract](odcs.ODCSContract.md#sverify.odcs.ODCSContract).
 
 
 `ValueError`  
-The document is no ODCS 3.x contract, or with `strict`, some rule is unread.
+The document is no ODCS 3.x contract; it names a schema object, or an object's property, twice; a `required`, [unique](unique.md#sverify.unique) or `primaryKey` is not true or false; or, with `strict`, some rule is unread.

@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -357,7 +357,7 @@ main section.level2 {
 </section>
 <section id="what-sverify-proves-on-spark" class="level1">
 <h1>What sverify proves on Spark</h1>
-<p>Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For any plan with its guards kept, Spark returns those rows or raises where the portable semantics may raise. The SQL writer is tested against the portable semantics and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
+<p>Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles (<a href="../design/proved-theorems.html">what is proved</a>). The SQL writer is tested against the portable semantics and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 </section>
 <section id="the-profile-in-plain-words" class="level1">
 <h1>The profile in plain words</h1>
@@ -375,7 +375,7 @@ main section.level2 {
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>Spark gives the portable profile’s value natively for 31 options. For the rest, the translation applies 12 shims, each proved to give the portable profile’s value:</p>
+<p>Spark gives the portable profile’s value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -467,7 +467,7 @@ main section.level2 {
 <h1>Known engine differences</h1>
 <ul>
 <li>A <code>BIGINT</code> <code>SUM</code> raises as soon as a partial sum leaves 64 bits, which depends on row order (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-sum-int.json">sum-int</a>).</li>
-<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(0.145 AS DECIMAL(10,2))</code> is 0.15 where the portable semantics gives 0.14 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
+<li>Spark’s cast of a double to a decimal rounds the double’s shortest text, so <code>CAST(1.005D AS DECIMAL(10,2))</code> is 1.01 where the portable semantics gives 1.00 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-double-to-decimal.json">double-to-decimal</a>, <a href="../design/engine-profiles.html#spark-as-a-profile">Engine profiles</a>).</li>
 <li>Past 38 digits Spark cuts a decimal’s scale to no less than 6 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-decimal-arith.json">decimal-arith</a>).</li>
 <li><code>TIME</code> casts and arithmetic need <code>spark.sql.timeType.enabled</code>, which <code>SPARK_CONF</code> sets and Spark 4.3 leaves off (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-time-type.json">time-type</a>).</li>
 <li>The parser refuses a statement nested about 80 levels deep (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-exec-parser-depth.json">exec-parser-depth</a>); sverify then raises <a href="../reference/sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a> naming the fact.</li>
@@ -476,7 +476,7 @@ main section.level2 {
 </section>
 <section id="settings" class="level1">
 <h1>Settings</h1>
-<p>A run reads the session’s <code>spark.conf</code>. These settings refuse every run when they differ from <code>SPARK_CONF</code> (<code>sverify_spark.dialect</code>): <code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code> (<code>TIMESTAMP_NTZ</code>), <code>spark.sql.session.timeZone</code> (UTC), <code>spark.sql.caseSensitive</code> and <code>spark.sql.parser.escapedStringLiterals</code>. These refuse only the plans whose options they change: <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code> and <code>spark.sql.legacy.percentileDiscCalculation</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/__init__.py"><code>SETTINGS</code></a>). Sverify’s local session starts with <code>SPARK_CONF</code>; a session you pass in is checked as it is.</p>
+<p>A run reads the session’s <code>spark.conf</code>. These settings refuse every run when they differ from <code>SPARK_CONF</code> (<code>sverify_spark.dialect</code>): <code>spark.sql.ansi.enabled</code>, <code>spark.sql.timestampType</code> (<code>TIMESTAMP_NTZ</code>), <code>spark.sql.session.timeZone</code> (UTC), <code>spark.sql.caseSensitive</code>, <code>spark.sql.parser.escapedStringLiterals</code> and <code>spark.sql.variable.substitute</code> (false). These refuse only the plans whose options they change: <code>spark.sql.legacy.statisticalAggregate</code>, <code>spark.sql.decimalOperations.allowPrecisionLoss</code> and <code>spark.sql.legacy.percentileDiscCalculation</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/__init__.py"><code>SETTINGS</code></a>). Sverify’s local session starts with <code>SPARK_CONF</code>; a session you pass in is checked as it is.</p>
 </section>
 <section id="reading-tables-in-object-stores" class="level1">
 <h1>Reading tables in object stores</h1>
@@ -495,9 +495,9 @@ main section.level2 {
 <section id="limits" class="level1">
 <h1>Limits</h1>
 <ul>
-<li>Spark refuses <code>rows="sequence"</code>, since its tables have no row order.</li>
-<li>Spark refuses a double <code>POWER</code> and a double <code>atan2</code>: <code>power(±1, ±∞)</code> is NaN there and <code>atan2</code> reads -0.0 as 0.0 (<code>pow_one_inf</code>, <code>round_zero_sign</code>).</li>
-<li>A decimal sum or product whose type would pass 38 digits at a scale above 6 is refused, as is division of a decimal by an integer (an <code>AVG</code> of decimals) and a double-to-decimal cast to more than 18 digits.</li>
+<li>Spark refuses <code>rows="sequence"</code> when the plan does not fix the row order, since its tables have no row order. A result sorted on a key of its input runs, with <code>rows="multiset"</code>.</li>
+<li>Spark refuses a double <code>POWER</code> and a double <code>atan2</code>: <code>POWER</code>’s rounding is not the model’s <code>pow</code> and <code>power(±1, ±∞)</code> is NaN there, and <code>atan2</code> reads -0.0 as 0.0 (<code>pow_one_inf</code>, <code>round_zero_sign</code>).</li>
+<li>A decimal sum or product whose type would pass 38 digits at a scale above 6 is refused, as is division of a decimal by an integer (an <code>AVG</code> of decimals) whose result passes 12 decimal places, 32 integer digits, or 37 digits at a scale above 6, and a double-to-decimal cast to more than 18 digits.</li>
 <li>String columns must use the default <code>UTF8_BINARY</code> collation.</li>
 <li>The soundness theorem covers plans without guards.</li>
 <li>The SQL writer and the session are tested and trusted.</li>

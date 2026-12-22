@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -386,7 +386,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#reading-a-table-as-a-change-source" id="toc-reading-a-table-as-a-change-source" class="nav-link" data-scroll-target="#reading-a-table-as-a-change-source">Reading a table as a change source</a></li>
   <li><a href="#proving-preconditions-from-table-metadata" id="toc-proving-preconditions-from-table-metadata" class="nav-link" data-scroll-target="#proving-preconditions-from-table-metadata">Proving preconditions from table metadata</a></li>
-  <li><a href="#pruning-delta-files-with-a-proof" id="toc-pruning-delta-files-with-a-proof" class="nav-link" data-scroll-target="#pruning-delta-files-with-a-proof">Pruning Delta files with a proof</a></li>
+  <li><a href="#pruning-files-with-a-proof" id="toc-pruning-files-with-a-proof" class="nav-link" data-scroll-target="#pruning-files-with-a-proof">Pruning files with a proof</a></li>
   <li><a href="#writing-a-sink-that-carries-the-contract" id="toc-writing-a-sink-that-carries-the-contract" class="nav-link" data-scroll-target="#writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</a></li>
   </ul></li>
   <li><a href="#handling-schema-changes" id="toc-handling-schema-changes" class="nav-link" data-scroll-target="#handling-schema-changes">Handling schema changes</a></li>
@@ -488,7 +488,7 @@ main section.level2 {
 <span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
 <span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{<span class="st">"transactions"</span>: [sv.unique(<span class="st">"txn_id"</span>), _.amount_cents <span class="op">&gt;=</span> <span class="dv">0</span>,</span>
 <span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>                               _.ts <span class="op">&lt;</span> dt.datetime(<span class="dv">2100</span>, <span class="dv">1</span>, <span class="dv">1</span>)]},</span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[sv.unique(<span class="st">"first_txn"</span>, <span class="st">"duplicate_txn"</span>), _.first_txn <span class="op">&lt;</span> _.duplicate_txn,</span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    ensures<span class="op">=</span>[sv.unique(<span class="st">"first_txn"</span>, <span class="st">"duplicate_txn"</span>), _.first_txn <span class="op">!=</span> _.duplicate_txn,</span>
 <span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>             _.merchant.notnull(), _.amount_cents <span class="op">&gt;=</span> <span class="dv">0</span>],</span>
 <span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> duplicate_payments(transactions):</span>
@@ -496,53 +496,54 @@ main section.level2 {
 <span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> a.join(</span>
 <span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>        b,</span>
 <span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>        (a.card_id <span class="op">==</span> b.card_id) <span class="op">&amp;</span> (a.merchant <span class="op">==</span> b.merchant)</span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (a.amount_cents <span class="op">==</span> b.amount_cents) <span class="op">&amp;</span> (a.txn_id <span class="op">&lt;</span> b.txn_id)</span>
-<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (b.ts <span class="op">&gt;=</span> a.ts) <span class="op">&amp;</span> (b.ts <span class="op">&lt;=</span> a.ts <span class="op">+</span> ibis.interval(minutes<span class="op">=</span><span class="dv">5</span>)),</span>
-<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    ).select(first_txn<span class="op">=</span>a.txn_id, duplicate_txn<span class="op">=</span>b.txn_id, merchant<span class="op">=</span>a.merchant,</span>
-<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>             amount_cents<span class="op">=</span>a.amount_cents)</span>
-<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>transactions <span class="op">=</span> DeltaSource(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"transactions"</span>))</span>
-<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>dups <span class="op">=</span> transactions.pipe(duplicate_payments)  <span class="co"># proves the contract</span></span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>sink <span class="op">=</span> DeltaSink(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"duplicate_payments"</span>))</span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>stored <span class="op">=</span> dups.write(sink)  <span class="co"># NOT NULL and CHECK constraints from `ensures`, the contract in the commit</span></span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> stored.refresh()   <span class="co"># checks the preconditions, computes, writes</span></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> first[<span class="st">"duplicate_payments"</span>].preconditions:</span>
-<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(p)</span>
-<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: unique(txn_id) (checked on data)</span></span>
-<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.amount_cents &gt;= 0) (Delta constraint, trusted)</span></span>
-<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.ts &lt; datetime(2100, 1, 1)) (file stats @v1, trusted)</span></span>
-<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="co"># A late duplicate of transaction 3 arrives, and transaction 2 is reversed.</span></span>
-<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> DeltaTable(lake <span class="op">/</span> <span class="st">"transactions"</span>)</span>
-<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>write_deltalake(t, txns((<span class="dv">4</span>, <span class="dv">11</span>, <span class="st">"books"</span>, <span class="dv">2599</span>, at(<span class="dv">13</span>))), mode<span class="op">=</span><span class="st">"append"</span>)</span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>t.delete(<span class="st">"txn_id = 2"</span>)</span>
-<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(stored.refresh())  <span class="co"># the Change Data Feed v1→v3, the proved delta plans, one MERGE commit</span></span>
-<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="co"># duplicate_payments:</span></span>
-<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co">#   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3</span></span>
-<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
-<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted</span></span>
-<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> stored.to_arrow().to_pylist() <span class="op">==</span> [</span>
-<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"first_txn"</span>: <span class="dv">3</span>, <span class="st">"duplicate_txn"</span>: <span class="dv">4</span>, <span class="st">"merchant"</span>: <span class="st">"books"</span>, <span class="st">"amount_cents"</span>: <span class="dv">2599</span>}]</span>
-<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> engine <span class="kw">in</span> ENGINES:  <span class="co"># the same rows on DuckDB and Polars</span></span>
-<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a>    again <span class="op">=</span> duplicate_payments(transactions)</span>
-<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    again.refresh(engine<span class="op">=</span>engine)</span>
-<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> again.to_arrow().to_pylist() <span class="op">==</span> stored.to_arrow().to_pylist()</span></code></pre></div>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (a.amount_cents <span class="op">==</span> b.amount_cents) <span class="op">&amp;</span> (a.txn_id <span class="op">!=</span> b.txn_id)</span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (b.ts <span class="op">&gt;=</span> a.ts) <span class="op">&amp;</span> ((b.ts <span class="op">&gt;</span> a.ts) <span class="op">|</span> (a.txn_id <span class="op">&lt;</span> b.txn_id))</span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;</span> (b.ts <span class="op">&lt;=</span> a.ts <span class="op">+</span> ibis.interval(minutes<span class="op">=</span><span class="dv">5</span>)),</span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>    ).select(first_txn<span class="op">=</span>a.txn_id, duplicate_txn<span class="op">=</span>b.txn_id, merchant<span class="op">=</span>a.merchant,</span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>             amount_cents<span class="op">=</span>a.amount_cents)</span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>transactions <span class="op">=</span> DeltaSource(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"transactions"</span>))</span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>dups <span class="op">=</span> transactions.pipe(duplicate_payments)  <span class="co"># proves the contract</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>sink <span class="op">=</span> DeltaSink(<span class="bu">str</span>(lake <span class="op">/</span> <span class="st">"duplicate_payments"</span>))</span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>stored <span class="op">=</span> dups.write(sink)  <span class="co"># NOT NULL and CHECK constraints from `ensures`, the contract in the commit</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> stored.refresh()   <span class="co"># checks the preconditions, computes, writes</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> first[<span class="st">"duplicate_payments"</span>].preconditions:</span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(p)</span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: unique(txn_id) (checked on data)</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.amount_cents &gt;= 0) (Delta constraint, trusted)</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="co"># transactions: (_.ts &lt; datetime(2100, 1, 1)) (file stats @v1, trusted)</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="co"># A late duplicate of transaction 3 arrives, and transaction 2 is reversed.</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> DeltaTable(lake <span class="op">/</span> <span class="st">"transactions"</span>)</span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>write_deltalake(t, txns((<span class="dv">4</span>, <span class="dv">11</span>, <span class="st">"books"</span>, <span class="dv">2599</span>, at(<span class="dv">13</span>))), mode<span class="op">=</span><span class="st">"append"</span>)</span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>t.delete(<span class="st">"txn_id = 2"</span>)</span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(stored.refresh())  <span class="co"># the Change Data Feed v1→v3, the proved delta plans, one MERGE commit</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co"># duplicate_payments:</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co">#   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="co">#   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted</span></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> stored.to_arrow().to_pylist() <span class="op">==</span> [</span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>    {<span class="st">"first_txn"</span>: <span class="dv">3</span>, <span class="st">"duplicate_txn"</span>: <span class="dv">4</span>, <span class="st">"merchant"</span>: <span class="st">"books"</span>, <span class="st">"amount_cents"</span>: <span class="dv">2599</span>}]</span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> engine <span class="kw">in</span> ENGINES:  <span class="co"># the same rows on DuckDB and Polars</span></span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    again <span class="op">=</span> duplicate_payments(transactions)</span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    again.refresh(engine<span class="op">=</span>engine)</span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> again.to_arrow().to_pylist() <span class="op">==</span> stored.to_arrow().to_pylist()</span></code></pre></div>
 </section>
 <section id="using-delta-lake-and-iceberg-tables" class="level1">
 <h1>Using Delta Lake and Iceberg tables</h1>
-<p><code>sverify.io</code> reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning (Delta only), and a sink that carries the contract.</p>
+<p><code>sverify.io</code> reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning, and a sink that carries the contract.</p>
 <section id="reading-a-table-as-a-change-source" class="level2">
 <h2 class="anchored" data-anchor-id="reading-a-table-as-a-change-source">Reading a table as a change source</h2>
 <p>A transform reads <code>DeltaSource(uri)</code> or <code>IcebergSource(catalog, identifier)</code> directly. The first <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh()</a> loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A refresh brings each node up to date upstream first, and each stored node commits its sink before the next node runs. A node whose refresh fails commits nothing, so a retry never applies a batch twice, and a failure in a later node leaves the earlier nodes’ commits in place (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/nodes.py"><code>Node.refresh</code></a>).</p>
-<p>Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and each node with a recompute, each before its own commit (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
+<p>Where the history is gone, the report says so. For Iceberg (row-level deletes, overwrites) sverify diffs the data files that changed. For Delta (CDF off, files vacuumed) it reads the whole snapshot at the new version, diffs it against the stored state, and recomputes the nodes that read the table, so that refresh costs a full read and a full recompute. <code>refresh(audit=True)</code> also compares the batch with the new snapshot and each node with a recompute, each before its own commit (<a href="../reference/errors.AuditError.html#sverify.errors.AuditError" class="gdls-link gdls-code">AuditError</a>).</p>
 <p>Where it can, the pipeline holds a Delta or Iceberg table, local or on S3, as the Parquet files of its version, with the rows that deletion vectors or position delete files remove, and each engine reads the files itself:</p>
 <ul>
 <li>DuckDB with <code>read_parquet</code>;</li>
 <li>Polars with <code>scan_parquet</code> on the streaming engine;</li>
 <li>Spark with its Parquet reader.</li>
 </ul>
-<p>Otherwise sverify reads the snapshot into Arrow in the Python process, so size that process for the table. That happens for a Delta table with a reader feature the engines don’t read, deletion vectors on S3, or column mapping over nested columns; for an Iceberg table with partition fields, a name mapping or a non-Parquet file; and for an engine that doesn’t reach the files’ store, such as a Spark session that doesn’t share the driver’s filesystem (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/incremental.py">incremental.py, <code>_native</code></a>).</p>
+<p>Otherwise sverify reads the snapshot into Arrow in the Python process, so size that process for the table. That happens for a Delta table with a reader feature the engines don’t read, deletion vectors on S3, or column mapping over nested columns; for an Iceberg table with partition fields, a name mapping or a non-Parquet file; and for a Spark session that shares the driver’s filesystem, where the table has a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> or the session lacks a Parquet setting the read needs (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/incremental.py">incremental.py, <code>_native</code></a>). A Spark Connect or cluster session that doesn’t share the driver’s filesystem has no such fallback: it reads a table without a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> itself, and refuses a table with a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a>, or with many deleted positions, since the driver’s files are out of its reach.</p>
 <p>A Delta table’s partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.</p>
 <p>A Delta table on S3 is read with its <a href="../reference/io.Storage.html#sverify.io.Storage" class="gdls-link gdls-code">Storage</a>. An Iceberg table on S3 is read with the S3 options of the table’s FileIO, as the catalog configures them, credentials a REST catalog vends included. sverify reads them each time it reads the table and writes them nowhere. A FileIO that signs each request through the catalog (<code>s3.signer</code>), or sets a role, a profile, anonymous access or virtual-host addressing, keeps the table on the route through Arrow (<a href="https://github.com/AlexanderNenninger/sverify/issues/3760">#3760</a>).</p>
 <p>DuckDB reads S3 tables through its <code>httpfs</code> extension, with a temporary secret made from those options, kept out of SQL text and logs and dropped with the read. With no explicit key, DuckDB’s <code>aws</code> extension is needed. Without that extension the table reads through Arrow (sverify installs nothing). A table the scan cannot describe also reads through Arrow:</p>
@@ -559,9 +560,9 @@ main section.level2 {
 <p><a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> conditions are proved from schema nullability, Delta CHECK constraints and per-file statistics. The statistics are min/max of integers, doubles (only where the files count no NaN), dates and timestamps, and NULL counts. So a nullable column still proves <code>amount &gt;= 0 OR amount IS NULL</code>. A batch only uses the statistics of the files it added.</p>
 <p>Strings, decimals and zoned timestamps get no bounds. Keys are always checked on the data, since neither format enforces them. A CHECK constraint the checker can’t read, such as a regular expression, proves nothing and leaves the others in use. A precondition then checked on the data names it, as in <code>checked on data; unread: card_last4 ~ '^[0-9]{4}$' (Delta constraint)</code>.</p>
 </section>
-<section id="pruning-delta-files-with-a-proof" class="level2">
-<h2 class="anchored" data-anchor-id="pruning-delta-files-with-a-proof">Pruning Delta files with a proof</h2>
-<p><code>DeltaSource(uri, where="amount * 2 &gt; 100")</code> reads only the rows on which the condition is TRUE. It skips a file only if the checker proves from the file’s statistics that the condition is TRUE on none of its rows. That covers conditions the readers’ own statistics pushdown doesn’t, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.</p>
+<section id="pruning-files-with-a-proof" class="level2">
+<h2 class="anchored" data-anchor-id="pruning-files-with-a-proof">Pruning files with a proof</h2>
+<p><code>DeltaSource(uri, where="amount * 2 &gt; 100")</code> and <code>IcebergSource(catalog, identifier, where=...)</code> read only the rows on which the condition is TRUE. They skip a file only if the checker proves from the file’s statistics that the condition is TRUE on none of its rows. That covers conditions the readers’ own statistics pushdown doesn’t, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.</p>
 </section>
 <section id="writing-a-sink-that-carries-the-contract" class="level2">
 <h2 class="anchored" data-anchor-id="writing-a-sink-that-carries-the-contract">Writing a sink that carries the contract</h2>
@@ -575,7 +576,7 @@ main section.level2 {
 </section>
 <section id="handling-schema-changes" class="level1">
 <h1>Handling schema changes</h1>
-<p>A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> then raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> and changes nothing.</p>
+<p>A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: <a href="../reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> then raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> and changes nothing. A source with a declared <code>schema=</code> is stricter: any difference from it, an added column included, raises <a href="../reference/errors.SchemaError.html#sverify.errors.SchemaError" class="gdls-link gdls-code">SchemaError</a> on every refresh, and a column declared NOT NULL that the table allows to be NULL raises too.</p>
 </section>
 <section id="using-tables-outside-a-table-format" class="level1">
 <h1>Using tables outside a table format</h1>

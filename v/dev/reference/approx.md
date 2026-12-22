@@ -52,4 +52,4 @@ A condition for `ensures` (or [requires](ContractedTransform.md#sverify.Contract
 `cond` is a SQL snippet.
 
 `ValueError`  
-A tolerance is negative.
+A tolerance is negative or not finite.

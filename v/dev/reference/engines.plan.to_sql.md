@@ -28,7 +28,7 @@ A Substrait JSON plan, as a string or parsed (`json.loads`), such as a node's [i
 The engine to write SQL for, by name (`"duckdb"`, `"snowflake"`, `"spark"`), or its [Dialect](sql.Dialect.md#sverify.sql.Dialect).
 
 `deterministic: bool = ``False`  
-Promise that windows have no ties on their PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
+Promise that no two rows tie on any sort's keys or any window's PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
 
 `finite: bool = ``True`  
 Write the check that finite doubles do not overflow to `±∞`, the portable profile's precondition (#575). Default: True; False for a plan verified with `semantics="duckdb"`.

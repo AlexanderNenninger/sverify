@@ -47,7 +47,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -208,7 +208,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1187,6 +1187,12 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1545,8 +1551,20 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1888,7 +1906,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/arrives_within.html#sverify.arrives_within" class="doc-function doc-label doc-label-function">arrives_within()</a></dt>
 <dd>
-<p>A bound on lateness: every row a batch inserts or deletes has <code>col</code> at</p>
+<p>A bound on lateness: every row a batch inserts has <code>col</code> at most this</p>
 </dd>
 <dt><a href="../reference/approx.html#sverify.approx" class="doc-function doc-label doc-label-function">approx()</a></dt>
 <dd>
@@ -1904,7 +1922,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/label.html#sverify.label" class="doc-function doc-label doc-label-function">label()</a></dt>
 <dd>
-<p>The text <code>cond</code> is reported under, also its key in</p>
+<p>The text <code>cond</code> is named by, also its key in <code>ConditionError.errors</code>.</p>
 </dd>
 <dt><a href="../reference/within.html#sverify.within" class="doc-function doc-label doc-label-function">within()</a></dt>
 <dd>
@@ -2494,6 +2512,10 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>Rename the named tables a plan (parsed, <code>json.loads</code>) reads, in place:</p>
 </dd>
+<dt><a href="../reference/engines.plan.widen_tables.html#sverify.engines.plan.widen_tables" class="doc-function doc-label doc-label-function">engines.plan.widen_tables()</a></dt>
+<dd>
+<p><code>tables</code> with each Arrow table read at the width the plan declares: a</p>
+</dd>
 <dt><a href="../reference/engines.plan.engine_plan.html#sverify.engines.plan.engine_plan" class="doc-function doc-label doc-label-function">engines.plan.engine_plan()</a></dt>
 <dd>
 <p>The plan <code>engine</code>’s runner runs: <code>plan_json</code> with the aggregate shims</p>
@@ -2568,7 +2590,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/cli.discover.html#sverify.cli.discover" class="doc-function doc-label doc-label-function">cli.discover()</a></dt>
 <dd>
-<p>Import the Python file at <code>path</code> without running its pipelines, and</p>
+<p>Import the Python file at <code>path</code> and prove every contracted</p>
 </dd>
 <dt><a href="../reference/cli.summary.html#sverify.cli.summary" class="doc-function doc-label doc-label-function">cli.summary()</a></dt>
 <dd>
@@ -2696,11 +2718,11 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/profiles.Setting.html#sverify.profiles.Setting" class="doc-class doc-label doc-label-dataclass">profiles.Setting</a></dt>
 <dd>
-<p>A setting a profile assumes. <code>affects</code> and <code>options</code> are keyword-only,</p>
+<p>An engine setting a profile assumes (<code>Profile.settings</code>). Before a</p>
 </dd>
 <dt><a href="../reference/profiles.SQLFrontEnd.html#sverify.profiles.SQLFrontEnd" class="doc-class doc-label doc-label-dataclass">profiles.SQLFrontEnd</a></dt>
 <dd>
-<p>The SQL an engine’s package reads (#1362): the dialect’s SQLGlot name and</p>
+<p>The SQL an engine’s package reads: the dialect’s SQLGlot name and</p>
 </dd>
 <dt><a href="../reference/profiles.Lifted.html#sverify.profiles.Lifted" class="doc-class doc-label doc-label-dataclass">profiles.Lifted</a></dt>
 <dd>
@@ -2740,15 +2762,23 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/engines.parts.Part.html#sverify.engines.parts.Part" class="doc-class doc-label doc-label-class">engines.parts.Part</a></dt>
 <dd>
-<p>A directory of Parquet files, deleted with its last holder.</p>
+<p>A directory of Parquet files, deleted with its last holder in the</p>
 </dd>
 <dt><a href="../reference/engines.parts.Lazy.html#sverify.engines.parts.Lazy" class="doc-class doc-label doc-label-class">engines.parts.Lazy</a></dt>
 <dd>
 <p>A weighted table the engine has not computed yet (a run’s result,</p>
 </dd>
+<dt><a href="../reference/engines.parts.part_glob.html#sverify.engines.parts.part_glob" class="doc-function doc-label doc-label-function">engines.parts.part_glob()</a></dt>
+<dd>
+<p>The pattern of a part’s files in its directory <code>path</code>, a glob that</p>
+</dd>
 <dt><a href="../reference/profiles.WEIGHT.html#sverify.profiles.WEIGHT" class="doc-attribute doc-label doc-label-constant">profiles.WEIGHT</a></dt>
 <dd>
 
+</dd>
+<dt><a href="../reference/profiles.fresh.html#sverify.profiles.fresh" class="doc-function doc-label doc-label-function">profiles.fresh()</a></dt>
+<dd>
+<p><code>base</code>, or <code>base</code> with a number added: a name for a temporary column that</p>
 </dd>
 <dt><a href="../reference/profiles.MERGE_A.html#sverify.profiles.MERGE_A" class="doc-attribute doc-label doc-label-constant">profiles.MERGE_A</a></dt>
 <dd>

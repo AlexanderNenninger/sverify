@@ -59,7 +59,7 @@ Each of sverify's guarantees rests on Lean theorems, given here under their Lean
 
 - `window_tiebreak`, `Rel.window_deterministic` ([`Keys.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Keys.lean)): when a window's partition and sort columns contain a key of its input, every arrangement of the input sorted by the window's keys gives the same rows as `Rel.eval`. So the proofs describe what an engine computes, however it breaks ties.
 
-- `orderFact_sound`, `winFacts_sound`, `WinFn.abs_sound`: what is known about `LAG`/`LEAD`/`ROW_NUMBER` columns holds. Strict order uses an oracle that says which windows have a key (`WindowKeys`). `Rel.keyedWindows_soundAll` proves the oracle computed from `Rel.keys` right, and `contract_sound` asks for that oracle.
+- `orderFact_sound`, `winFacts_sound`, `WinFn.abs_sound`: what is known about `LAG`/`LEAD`/`ROW_NUMBER` columns holds; a rank is at most the rows of the window's input (#4676). Strict order uses an oracle that says which windows have a key (`WindowKeys`). `Rel.keyedWindows_soundAll` proves the oracle computed from `Rel.keys` right, and `contract_sound` asks for that oracle.
 
 - `IoT.window_complete` ([`Completeness.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Completeness.lean)): the converse of the contracts. If both sensors have valid readings at `t` and `t + 60`, the window at `t` is in the output, so no window is lost. The proof is built from one membership lemma per operator.
 
@@ -67,6 +67,7 @@ Sverify models doubles as exact integer codes, each double a multiple of 2⁻¹�
 
 - `Rel.aeval_sound`: every row a well-formed plan produces is described by `Rel.aeval`.
 - `Rel.colExprs_eval`: a precondition plan (`orders.select(cond, ...)`) computes its conditions row by row. So "all its columns are TRUE" is the precondition.
+- `Rel.colExprs_pass_iff`, `Request.tableCheck_pass_iff`, `checked_requires_rows` ([`InputChecks.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/InputChecks.lean)): a result the reference allows for such a plan has every value TRUE exactly when its table meets its conditions. The checker gives one such plan per table, with all of the table's preconditions as columns, as `input_checks`, so runs of them that pass give every table's preconditions (#4641, T8).
 - `contract_sound`: suppose every input row matches its schema and satisfies its preconditions. If every column of the postcondition plan is certainly TRUE, then every output row satisfies every postcondition.
 
 Two parts are trusted: the schema description taken from `baseSchema` types and nullability, and the JSON plumbing.
@@ -76,9 +77,10 @@ Two parts are trusted: the schema description taken from `baseSchema` types and 
 
 [`Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Compose.lean) builds on `contract_sound`, `Rel.keys_sound` and `Rel.delta_correct`, with no induction over plans:
 
-- `Triple.compose`: Hoare triples over queries compose. `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`, where `f ∘ g` reads `g`'s output as one of its tables. `Triple.of_contract`, `Triple.of_keys` and `Triple.of_aeval` turn what the checker proves into triples. `Triple.compose_spec` is the rule as [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) applies it.
+- `Triple.compose`: Hoare triples over queries compose. `{P} g {Q}` and `{Q} f {S}` give `{P} f ∘ g {S}`, where `f ∘ g` reads `g`'s output as one of its tables. `Triple.of_contract`, `Triple.of_keys` and `Triple.of_aeval` turn what the checker proves into triples. Triples speak of one evaluation (`Query.out`) of each step. `verified_after_allowed` in [`SubstraitLean/Compose.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/Compose.lean) states the rule over every result the reference allows: where the link `linkB` holds, a postcondition verified for the consumer holds after the producer.
 - `RowsSat.update`, `KeyOn.update`, `Spec.update`: a table's contract survives a batch if two things hold. The inserted rows satisfy the row conditions, and their keys clash with neither each other nor the kept rows. `Triple.maintained`: a contracted view's guarantees then hold in the new state.
 - `Rel.chain_sound`: say a view reads another view's materialized result and gets that view's delta-plan output as its change table. Then its own delta plan is correct (DBSP's chain rule). `Rel.stack_sound` holds for any upstream change. `ZSet.diff_correct` shows a recomputed view's `new − old` is one.
+- `RowsSat.project_iff`: a condition holds on rows pruned to the columns it reads, its fields moved to their new places, exactly when it holds on the full rows. `Post.holdsOn_project_iff` says the same of a postcondition (#4641).
 
 
 # Runtime errors

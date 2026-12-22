@@ -34,7 +34,7 @@ Unlike [transform](transform.md#sverify.transform), [verify](verify.md#sverify.v
 ## Parameters
 
 
-`transform`  
+`query: Transform | Query`  
 The transformation, as an Ibis table expression, a SQL query, or a [sverify.openlineage.Query](openlineage.Query.md#sverify.openlineage.Query) read from the events of a dbt or Airflow job (its [schema](Node.schema.md#sverify.Node.schema) facets are the tables, and its dialect picks the lift).
 
 `requires: Mapping[Any, Sequence[Condition]] | Sequence[Condition] | None = None`  
@@ -43,7 +43,7 @@ Preconditions, as a mapping from input table name to its conditions (Ibis expres
 `ensures: Sequence[Condition] = ()`  
 Postconditions on the output to prove, including [unique](unique.md#sverify.unique) keys. Default: none, which still reports the facts and possible runtime errors.
 
-`tables: Mapping[str, ibis.Schema | ir.Table] | None = None`  
+`tables: Mapping[str, Any] | None = None`  
 Input schemas by table name, as Ibis schemas, anything `ibis.schema` accepts, Ibis tables, or mappings of column names to type names (`{"id": "BIGINT", "name": "VARCHAR NOT NULL"}`), read as DuckDB's for a SQL query, so `"INT8"` is BIGINT and `"FLOAT"` is REAL (`input_schema`). Needed for SQL transforms; an Ibis expression's own tables are found from it.
 
 `counterexamples: int | None = None`  

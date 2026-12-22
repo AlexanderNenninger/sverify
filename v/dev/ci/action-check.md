@@ -64,7 +64,7 @@ A `.sql` file is not a target yet: `sverify check` needs `--schema FILE` for one
 
 | Input | Required | Default | Description |
 |----|----|----|----|
-| `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files, a .sql file or a dbt project's directory). A target may name a node, as pipelines/orders.py:paid. |
+| `targets` | yes |  | Files to check, one per line or separated by spaces (pipeline .py files or a dbt project's directory; a .sql file needs `--schema`, which this action has no input for). A target may name a node, as pipelines/orders.py:paid. |
 | [version](../reference/types.Reading.md#sverify.types.Reading.version) |  | empty | The sverify version to install from PyPI, 0.10.0 or later (default, the latest). |
 | [source](../reference/io.Sink.md#sverify.io.Sink.source) |  | empty | What pip installs in place of sverify (version and extras are then unused): arguments such as ./wheel.whl, or -e ./engines/duckdb -e ./python for a checkout. For testing a build. |
 | `extras` |  | empty | Extras of the package, such as delta,iceberg. |

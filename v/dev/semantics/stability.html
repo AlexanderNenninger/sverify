@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -386,7 +386,7 @@ main section.level2 {
 <ul>
 <li>3 for the sink’s contract record, which 1.0 renamed twice;</li>
 <li>3 for the Substrait metadata, which 1.0 renamed twice;</li>
-<li>5 for the report’s JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route’s keys;</li>
+<li>6 for the report’s JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, renamed a route’s keys and gave the rewrites their object;</li>
 <li>2 for the command line’s JSON and the refresh report, in which 1.0 renamed a write’s counts;</li>
 <li>3 for the OpenLineage facet, which 1.0 renamed twice;</li>
 <li>1 for the quarantine record, which has had one shape since it was added.</li>
@@ -404,11 +404,11 @@ main section.level2 {
 <p>The report’s format 6 writes <a href="../reference/Report.rewrites.html#sverify.Report.rewrites" class="gdls-link gdls-code">rewrites</a> as <code>report.rewrites</code> gives it, an object of the rules by id, the gate and each run’s reason; format 5 wrote the checker’s rule sentences, with the gate in a top-level <code>run_gate</code>, and a reader maps them.</p>
 <p>The OpenLineage facet <code>sverify_contract</code> follows the same names: its format 2 says <a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a> where format 1 said <code>equivalence</code>, and its format 3 says a route’s <a href="../reference/types.Route.html#sverify.types.Route.taken" class="gdls-link gdls-code">taken</a> where format 2 said <a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>.</p>
 <p>The report’s JSON of format 1 was in no release, and <a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> refuses it. Format 3 replaced the key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> with <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The key <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a> holds <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a>, <code>proved_with_checks</code> or <a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>. In format 2 the key held the report’s first line, which <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary</a> holds now. The JSON key <a href="../reference/types.Meaning.html#sverify.types.Meaning.proved" class="gdls-link gdls-code">proved</a> stays until 2.0, derived from <a href="../reference/Report.verdict.html#sverify.Report.verdict" class="gdls-link gdls-code">verdict</a>. The Python attribute <code>Report.proved</code> is gone (<a href="../semantics/upgrading.html#reportverdict-replaces-reportproved">Upgrading</a>).</p>
-<p><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads format 2 as well. In format 2, a report’s postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so <code>sverify check --format sarif</code> only wraps them in a run. Each result has these fields:</p>
+<p><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads format 2 as well. In format 2, a report’s postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result. <code>sverify check --format sarif</code> builds its own results from the command’s findings (its codes include <a href="../reference/Report.needs.html#sverify.Report.needs" class="gdls-link gdls-code">needs</a>, <code>transfer</code> and <code>timeout</code>), not from these. Each result has these fields:</p>
 <ul>
 <li><code>ruleId</code>, the code in snake_case (<code>may_be_false</code>, <code>division_by_zero</code>);</li>
-<li><code>level</code>, SARIF’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a>, <code>warning</code>, <code>note</code> or <code>none</code>;</li>
-<li><a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <code>pass</code> or <code>fail</code>;</li>
+<li><code>level</code>, SARIF’s <a href="../reference/types.Issue.html#sverify.types.Issue.error" class="gdls-link gdls-code">error</a>, <code>warning</code>, <code>note</code> or <code>none</code> (an assumption is a <code>note</code>);</li>
+<li><a href="../reference/types.Issue.html#sverify.types.Issue.kind" class="gdls-link gdls-code">kind</a>, <code>pass</code> or <code>fail</code>, and <code>informational</code> for an assumption;</li>
 <li><code>message.text</code>;</li>
 <li>sverify’s own fields under <code>properties</code>.</li>
 </ul>
@@ -416,7 +416,7 @@ main section.level2 {
 <ul>
 <li>a sink resumes from the Delta table and reads its contract;</li>
 <li><code>sv.Report.from_substrait</code> reads each export and proves its contract again;</li>
-<li><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads each report back to the same document.</li>
+<li><a href="../reference/Report.from_json.html#sverify.Report.from_json" class="gdls-link gdls-code">Report.from_json</a> reads each report back; a report of an older format is read as the newest one and writes that format.</li>
 </ul>
 <p>The release on PyPI wrote the fixtures of 0.4.0.</p>
 <section id="the-substrait-contract-message" class="level2">
@@ -580,8 +580,8 @@ main section.level2 {
 <p>Sverify’s inputs rest on the same evidence whichever engine runs the plan:</p>
 <ul>
 <li>Ibis expressions: the producer that turns them into a plan is trusted and tested; Ibis’s own backend tests replay through it (<a href="https://github.com/AlexanderNenninger/sverify/issues/860">#860</a>).</li>
-<li>DuckDB’s SQL: each function the lift reads is proved to mean what DuckDB computes (<code>liftReference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md">the proof map</a>). SQLGlot’s parse and the lift’s walk are tested by DuckDB’s sqllogictests.</li>
-<li>Spark’s SQL: each function the lift reads is proved the same way (<code>liftSparkReference_refines_spark</code>), and Spark’s golden files test the rest (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>).</li>
+<li>DuckDB’s SQL: each function of the generated lift table is proved to mean what DuckDB computes (<code>liftReference_refines_duckdb</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md">the proof map</a>); rules written by hand in Python, such as the casts and nested values, are tested only. SQLGlot’s parse and the lift’s walk are tested by DuckDB’s sqllogictests.</li>
+<li>Spark’s SQL: each function of its generated lift table is proved the same way (<code>liftSparkReference_refines_spark</code>), and Spark’s golden files test the rest (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>).</li>
 <li>Snowflake’s SQL and T-SQL as input are outside the 1.x promise.</li>
 <li>Substrait: <a href="../reference/Report.from_substrait.html#sverify.Report.from_substrait" class="gdls-link gdls-code">Report.from_substrait</a> reads the plans <a href="../reference/Node.to_substrait.html#sverify.Node.to_substrait" class="gdls-link gdls-code">to_substrait</a> exports and proves them again with the checker. A plan from another producer is out of scope.</li>
 </ul>
@@ -713,7 +713,7 @@ main section.level2 {
 <tr class="even">
 <td>Spark’s SQL through the lift</td>
 <td>Spark’s own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark (<a href="https://github.com/AlexanderNenninger/sverify/issues/2615">#2615</a>). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md#sparks-tests">the summary</a>).</td>
-<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job and <code>test (spark 1/2)</code> of CI, <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark/replay"><code>engines/spark/replay/</code></a></td>
+<td>the <a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a> job and <code>test (spark 3/3)</code> of CI, <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark/replay"><code>engines/spark/replay/</code></a></td>
 </tr>
 <tr class="odd">
 <td>Snowflake’s SQL through the lift</td>

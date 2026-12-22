@@ -49,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -319,14 +319,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -386,7 +380,7 @@ main section.level2 {
 </style>
 <p>In sverify you write a data transformation as usual, in <a href="https://ibis-project.org">Ibis</a> or SQL. You state what it assumes about its inputs (<a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>) and what it guarantees about its output (<code>ensures</code>). A checker written in <a href="https://lean-lang.org">Lean</a> proves the guarantees for every possible input, or says why it can’t (<a href="../design/proved-theorems.html">what is proved</a>).</p>
 <ul>
-<li><p>Contracts are proved before the job runs. <code>not_null</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, ranges and relations between columns hold on every input that meets the preconditions. Division by zero, overflow and bad casts are ruled out; the <a href="../design/proved-theorems.html#runtime-errors">runtime-error theorems</a> list what is ruled out. Sverify checks the preconditions you state, and those it infers, on each batch before the run, or proves them from Delta and Iceberg metadata. It refuses a batch that breaks one before anything runs.</p></li>
+<li><p>Contracts are proved before the job runs. <code>not_null</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, ranges and relations between columns hold on every input that meets the preconditions. Division by zero, overflow and bad casts are ruled out; the <a href="../design/proved-theorems.html#runtime-errors">runtime-error theorems</a> list what is ruled out, except the issues the plan assumes (an integer <code>SUM</code> that may leave 64 bits, an operation on finite doubles that may overflow): the verdict is then <code>proved_with_checks</code>, and each run checks <code>Report.assumed</code> on the data (<a href="../design/report.html">verdicts</a>). Sverify checks the preconditions you state, and those it infers, on each batch before the run, or proves them from Delta and Iceberg metadata. It refuses a batch that breaks one before anything runs.</p></li>
 <li><p>A route takes the proof to the engine. With <code>route="auto"</code>, sverify runs the plan on DuckDB, Polars or Spark by one of four routes:</p>
 <ul>
 <li><code>native</code>: the plan was proved under the engine’s own profile.</li>
@@ -402,7 +396,7 @@ main section.level2 {
 <section id="portable-semantics-and-engines" class="level1">
 <h1>Portable semantics and engines</h1>
 <p>By default sverify checks a plan against the portable semantics, written in Lean. <a href="../semantics/portable-semantics.html#principles">The portable semantics</a> gives its four principles and its choices.</p>
-<p>The portable semantics raises where engines disagree on an answer (<a href="../design/rejections.html">the raise set</a>), so a proved plan runs alike on each engine. Among those cases are an operation on finite doubles that overflows to <code>±∞</code>, <code>power(-inf, 0.5)</code>, a <code>MEDIAN</code> between <code>-inf</code> and <code>+inf</code>, and a constant subexpression that raises. <code>AND</code> and <code>OR</code> evaluate both operands, as DuckDB and Polars do. A plan proved under the portable semantics creates no NaN and no <code>±∞</code> its inputs did not hold.</p>
+<p>The portable semantics raises where engines disagree on an answer (<a href="../design/rejections.html">the raise set</a>), so a proved plan runs alike on each engine. Among those cases are an operation on finite doubles that overflows to <code>±∞</code>, <code>power(-inf, 0.5)</code>, a <code>MEDIAN</code> between <code>-inf</code> and <code>+inf</code>, and a constant subexpression that raises. The SQL and Ibis frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE (<code>OR</code>: not TRUE), and <code>semantics="duckdb"</code> evaluates both operands (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). A plan proved under the portable semantics creates no NaN and no <code>±∞</code> its inputs did not hold.</p>
 <p><code>semantics="duckdb"</code>, <code>"polars"</code> and <code>"spark"</code> check a plan under what that engine does. <code>semantics="substrait"</code> checks it under Substrait’s extension YAMLs, open wherever they say nothing (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-substrait-profile">the Substrait profile</a>).</p>
 <p>Sverify runs plans on DuckDB, Polars and Spark, and writes DuckDB, Spark and Snowflake SQL. <a href="../semantics/stability.html#engines">Engines</a> says which are in the 1.x promise, with their profiles and translations.</p>
 <p>Polars refuses a few things DuckDB runs, among them <code>md5</code>, <code>sha256</code> and the black boxes. Its plugin’s <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.refuses" class="gdls-link gdls-code">refuses</a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/__init__.py"><code>sverify_polars</code></a>) gives each refusal’s reason. A function another engine’s plugin lists under <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.functions" class="gdls-link gdls-code">functions</a> runs only on the engines that list it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_support.py"><code>_support.py</code></a>). Each refusal’s message names its reason or links the <a href="https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage">open coverage issues</a>.</p>

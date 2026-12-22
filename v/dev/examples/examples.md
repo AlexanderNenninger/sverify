@@ -107,7 +107,7 @@ print(report.run(con).to_pylist())
 
 A verified plan is proved (`report.verdict`). It is also determined up to what its profile observes (`report.deterministic`). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it ([Terminology](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology)). `report.run` checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.
 
-The SQL is DuckDB's dialect, read with sverify's portable semantics. To read it as DuckDB computes it, pass `semantics="duckdb"`. Where the two differ on a value, the lift (sverify's SQL reader) either refuses the construct or lists it in `report.dialect_differences` ([the list](../semantics/portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A refusal names a spelling with one meaning. For example, `CAST(x AS BIGINT)` of a double rounds on DuckDB and truncates in the portable semantics, so write `CAST(round(x) AS BIGINT)`. In the query above, `//` is integer division, and `/` would give a double.
+The SQL is DuckDB's dialect, read with sverify's portable semantics. To read it as DuckDB computes it, pass `semantics="duckdb"`. Where the two differ on a value, the lift (sverify's SQL reader) either refuses the construct or lists it in `report.dialect_differences` ([the list](../semantics/portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A refusal names the spellings the lift reads. For example, DuckDB rounds `CAST(x AS INTEGER)` of a double half to even. The lift refuses it and names `CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`. In the query above, `//` is integer division, and `/` would give a double.
 
 
 # 3. The preconditions a plan needs, declared and checked before the run
@@ -146,7 +146,7 @@ except PreconditionError as e:
 
 The other fix is a rewrite under which no row needs the precondition. Put `t.filter(t.qty != 0)` before the division, or use a `CASE`. With `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred preconditions and checks them on the data, as it does declared ones.
 
-An `AND` or `OR` evaluates both operands, as DuckDB and Polars do ([`AND` and `OR` raise eagerly](../semantics/portable-semantics.md#null)). So `(qty != 0) & (total // qty > 1)` still needs the precondition. A guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`, is proved without it.
+A guard before the operation in the same `AND` or `OR` counts too: sverify's frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so `(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`. `semantics="duckdb"` evaluates both operands, and the guard no longer counts ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)).
 
 
 # 4. The same plan on Polars, by a route

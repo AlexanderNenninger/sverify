@@ -28,7 +28,7 @@ profiles.Profile(
 
 
 `checker: str | Path | None = None`  
-A `substrait-check` built over the built-in profiles and this one; None: sverify's own, which holds the profiles of sverify's engines.
+A `substrait-check` built over the built-in profiles and this one; None: sverify's own, which holds the profiles of sverify's engines. A profile from outside names the checker its Lean package builds. `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles that name different checkers raise [PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError) until `$SVERIFY_CHECKER` names one built over both.
 
 `versions: tuple[str, …] = ()`  
 The engine versions its facts were probed at. Empty for a profile the checker carries the versions of (sverify's own).

@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -320,14 +320,8 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -403,7 +397,7 @@ main section.level2 {
 <tr class="odd">
 <td><code>division by zero</code></td>
 <td>an integer or double <code>/</code>, <code>//</code> or <code>%</code> by zero</td>
-<td>a precondition that the divisor is not zero (<code>_.n != 0</code>), a filter below the division, or a <code>CASE</code> that guards it</td>
+<td>a precondition that the divisor is not zero (<code>_.n != 0</code>), a filter below the division, or a <code>CASE</code> that guards it; an integer <code>//</code> also raises overflow at <code>MIN // -1</code>, below</td>
 </tr>
 <tr class="even">
 <td><code>overflow</code></td>
@@ -437,7 +431,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>cast out of range</code></td>
-<td>a cast of a double to an integer that is NaN, <code>±∞</code> or out of range</td>
+<td>a cast of a double to an integer that is NaN, <code>±∞</code> or out of range, or of an integer to a narrower one (<code>i8</code>…<code>i32</code>) that does not fit</td>
 <td>bounds on the value cast</td>
 </tr>
 <tr class="odd">
@@ -447,8 +441,8 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>non-ASCII text</code></td>
-<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>reverse</code>, <code>ascii</code>, <code>levenshtein</code>, or a regular expression class (<code>\d</code>, <code>\w</code>, <code>\s</code>, <code>\b</code>) on text that is not ASCII, where each engine maps the text its own way</td>
-<td>a precondition that the column is ASCII, which sverify infers and checks on the data</td>
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>reverse</code>, <code>ascii</code>, <code>levenshtein</code>, or a regular expression class (<code>\d</code>, <code>\w</code>, <code>\s</code>, <code>\b</code>) on text that is not ASCII (a class also on text with a vertical tab), where each engine maps the text its own way</td>
+<td>a precondition that the column is ASCII, with no vertical tab for a class, which sverify infers and checks on the data</td>
 </tr>
 <tr class="odd">
 <td><code>text the engines' case mapping treats differently</code></td>
@@ -474,7 +468,7 @@ main section.level2 {
 <li><code>"off"</code>: nothing is inferred or assumed; each case is an error that makes the report unproved.</li>
 </ul>
 <p>A <code>SUM</code> that may leave its type, and a double operation that may overflow to <code>±∞</code>, don’t block a proof: the report lists them in <code>report.assumed</code>, and the run checks them on the data.</p>
-<p>A guard counts only where it holds on every engine: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below the division, or the operand before it in the same <code>AND</code> or <code>OR</code>, so <code>(n != 0) &amp; (x // n &gt; 1)</code> needs no precondition (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). A guard in an earlier filter doesn’t count, since an optimizer may merge the two filters.</p>
+<p>A guard counts only where it holds on every engine: a <code>CASE</code> branch, <code>NULLIF</code>, a filter below the division, or the operand before it in the same <code>AND</code> or <code>OR</code>, so <code>(n != 0) &amp; (x // n &gt; 1)</code> needs no precondition for the zero divisor (a bound on <code>x</code> rules out the overflow at <code>MIN // -1</code>; <a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). A guard in an earlier filter doesn’t count, since an optimizer may merge the two filters.</p>
 <p>A left join’s condition doesn’t guard an expression above the join. An engine may evaluate a filter above the join on pairs that the condition rejects, so <code>LEFT JOIN b ON a.k = b.k AND b.d != 0</code> under <code>WHERE 10 // b.d &gt; 1</code> lists the division. Guard the expression itself (<code>CASE WHEN b.d != 0 THEN 10 // b.d END &gt; 1</code>), or state <code>b.d != 0</code> as a precondition on <code>b</code>.</p>
 </section>
 <section id="under-an-engines-profile" class="level1">

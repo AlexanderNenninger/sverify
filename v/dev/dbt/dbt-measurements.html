@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -546,7 +546,7 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 <li><code>relationships</code> from <code>raw_orders.user_id</code> to <code>raw_customers.id</code> and from <code>raw_payments.order_id</code> to <code>raw_orders.id</code>.</li>
 <li><code>not_null</code> on <code>stg_orders.customer_id</code>, the test sverify-dbt suggests for <code>orders</code>.</li>
 <li><code>relationships</code> from <code>stg_orders.order_id</code> to <code>stg_payments.order_id</code>: every order has a payment. <code>orders</code> left-joins the per-order payment sums, so it has no NULL in them (<a href="https://github.com/AlexanderNenninger/sverify/issues/2512">#2512</a>).</li>
-<li><code>not_null</code> and <code>dbt_utils.accepted_range</code> (0 to 1,000,000) on <code>stg_payments.amount</code>, and the range (0 to 100,000,000) on <code>raw_payments.amount</code> that proves it. The ranges are a stopgap. DuckDB’s sum of doubles is written as a guarded sum with the group’s maximum. The proof of a value in that sum needs the terms known to be finite. A later change closes this gap by assuming the data holds only doubles’ codes. The overlay’s <code>packages</code> adds <code>dbt_utils</code> 1.3.0.</li>
+<li><code>not_null</code> and <code>dbt_utils.accepted_range</code> (0 to 1,000,000) on <code>stg_payments.amount</code>, and the range (0 to 100,000,000) on <code>raw_payments.amount</code> that proves it. The ranges are a stopgap for the sum of doubles. DuckDB writes it as a guarded sum with the group’s maximum, and under DuckDB’s profile the proof of a value in that sum still needs the terms known to be finite (<a href="https://github.com/AlexanderNenninger/sverify/issues/4589">#4589</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/2534">#2534</a>). The overlay’s <code>packages</code> adds <code>dbt_utils</code> 1.3.0.</li>
 </ul>
 <p>A model’s preconditions are the tests its direct inputs declare. A fact about a seed therefore reaches <code>orders</code> through a test on <code>stg_orders</code>. Sverify-dbt’s suggestions say which tests to declare.</p>
 <p>dbt still runs these 18 tests, and all of them pass, so each assumption holds on the data.</p>
@@ -569,38 +569,38 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 <tr class="even">
 <td>Proved</td>
 <td>5</td>
-<td>22</td>
+<td>17</td>
 <td>16</td>
 </tr>
 <tr class="odd">
 <td>The project’s own 20 tests, proved</td>
 <td>5 (25%)</td>
-<td>19 (95%)</td>
+<td>14 (70%)</td>
 <td>14 (70%)</td>
 </tr>
 <tr class="even">
 <td>All declared tests, proved</td>
 <td>5 of 20 (25%)</td>
-<td>22 of 38 (58%)</td>
+<td>17 of 38 (45%)</td>
 <td>16 of 36 (44%)</td>
 </tr>
 <tr class="odd">
 <td>Test queries skipped</td>
 <td>5 of 20</td>
-<td>22 of 38</td>
+<td>17 of 38</td>
 <td>16 of 36</td>
 </tr>
 <tr class="even">
 <td>Test time skipped on DuckDB</td>
 <td>0.29 of 1.45 s</td>
-<td>0.40 of 0.77 s</td>
+<td>1.40 of 3.56 s</td>
 <td>0.96 of 2.33 s, with 16 proved</td>
 </tr>
 </tbody>
 </table>
 <p>The 8 staging tests (<a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> and <code>not_null</code> on each key, <code>accepted_values</code> on <a href="../reference/Node.status.html#sverify.Node.status" class="gdls-link gdls-code">status</a> and <code>payment_method</code>) turn proved: each is a rename of the seed column that carries the same test. So does <code>orders.not_null(customer_id)</code>, through the test on <code>stg_orders</code>. The 13 tests on seeds are dbt’s to run, and <code>sverify_proved</code> never skips them.</p>
-<p>The <code>orders</code> amounts (<code>not_null(amount)</code> and the four <code>*_amount</code> columns) turn proved through the left join. With the relationship declared, every row of <code>stg_orders</code> has a match in the per-order payment sums. The proof then reads the join as an inner join (<code>contract_sound_all_fk</code>), and the sums are as non-NULL as their terms. Without the <code>relationships</code> test these amounts stay open, and the report proposes that test (<code>sv.references</code>).</p>
-<p>The five amount tests need the relationship and the ranges together. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml"><code>jaffle_shop_no_range.yml</code></a> is the overlay without the two <code>accepted_range</code> tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, <code>6c974e67</code>), it leaves the five amounts open. From 2026-12-10 it also left <code>stg_payments.not_null(amount)</code> open: the model divides by 100, and under DuckDB’s profile the proof did not cover its <code>on_division_by_zero</code> setting (15 of the 36 proved, measured on 2026-12-13 at <code>b6157e2c5</code>). A divisor that is a nonzero constant now leaves that option unreached (<a href="https://github.com/AlexanderNenninger/sverify/issues/4130">#4130</a>), so 16 of the 36 declared tests are proved, and 14 of the project’s own 20. The gate reads these relationship-only numbers, and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md">launch demo</a> runs this overlay.</p>
+<p>The five <code>orders</code> amount tests (<code>not_null(amount)</code> and the four <code>*_amount</code> columns) stay open. The proof reads the left join as an inner join (<code>contract_sound_all_fk</code>) once the relationship is declared, and the sums are as non-NULL as their terms. Under <code>semantics="duckdb"</code> a test that holds in the portable semantics but that DuckDB’s profile leaves open is not proved (<a href="https://github.com/AlexanderNenninger/sverify/pull/3086">#3086</a>, rulings 375 and 376). The report names the reason: DuckDB sets <code>nan_creation</code> and <code>float_overflow</code> differently, which the proof does not cover yet, and may compute other values at <code>sum_order</code>. These five were proved before #3086, which took the overlay from 22 to 6 proved. The nonzero-divisor change (<a href="https://github.com/AlexanderNenninger/sverify/issues/4130">#4130</a>) restored 11 other tests, so the overlay proves 17 of 38, measured on 2026-12-19 at <code>9f63be3a6</code>. Two issues track the five: <a href="https://github.com/AlexanderNenninger/sverify/issues/4589">#4589</a> proves a DuckDB double sum when the overlay bounds every term finite, and <a href="https://github.com/AlexanderNenninger/sverify/issues/2534">#2534</a> derives that a double sum of non-NULL terms is non-NULL, without the ranges.</p>
+<p>The overlay’s ranges stay for the five amounts (<a href="https://github.com/AlexanderNenninger/sverify/issues/4589">#4589</a>): since #4130 they prove only their own range test on <code>stg_payments.amount</code>, because the relationship-only overlay proves <code>stg_payments.not_null(amount)</code> too. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml"><code>jaffle_shop_no_range.yml</code></a> is the overlay without the two <code>accepted_range</code> tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, <code>6c974e67</code>), it left the five amounts open. From 2026-12-10 it also left <code>stg_payments.not_null(amount)</code> open: the model divides by 100, and under DuckDB’s profile the proof did not cover its <code>on_division_by_zero</code> setting (15 of the 36 proved, measured on 2026-12-13 at <code>b6157e2c5</code>). A divisor that is a nonzero constant now leaves that option unreached (#4130), so 16 of the 36 declared tests are proved, and 14 of the project’s own 20. The gate reads these relationship-only numbers, and the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/jaffle_shop_ci/README.md">launch demo</a> runs this overlay.</p>
 <p>The 2 tests that stay open are not checked: <code>orders.relationships(customer_id)</code> and <code>stg_orders.relationships(order_id)</code>. Sverify-dbt proves no foreign key of a model’s result, and dbt runs them.</p>
 </section>
 <section id="cal-itp-transpiled-to-duckdb" class="level2">

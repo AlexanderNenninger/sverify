@@ -30,7 +30,9 @@ Report(
     _run_unchecked=None,
     _exact_lowering=None,
     _run_exact_lowering=None,
+    _input_checks=None,
     _assumed_check=None,
+    _standalone=False,
     _run_gates=dict(),
     _proposals=list(),
     _inferred=dict(),
@@ -157,8 +159,14 @@ Per engine whose generated table has a one-sided entry, whether the plan as writ
 `_run_exact_lowering: dict[str, bool] | None = None`  
 `_exact_lowering` for `_run_plan`.
 
+`_input_checks: list[dict] | None = None`  
+The checker's plans of the row preconditions (D4, \#4641): for each table with one, `{"table", "plan", "indices"}`, the plan's columns each checking the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plan at its index (`table_check`).
+
 `_assumed_check: tuple[dict, list[tuple[str, str]]] | None = None`  
 The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of [assumed](types.Issue.md#sverify.types.Issue.assumed) occurs on the data, on the plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`), and the issue each column checks, by the checker's kind and expression. None without assumed issues.
+
+`_standalone: bool = ``False`  
+Whether the checker found the check's plan free of choices, so it runs as a statement of its own on any runner (`assumed_check.standalone`: the plan is well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.
 
 `_run_gates: dict[str, RewriteRunReason] = dict()`  
 Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).

@@ -33,7 +33,7 @@ A spec gap is a choice the proof uses that Substrait cannot state ([upstream led
 | ST-3, ST-4, ST-6 | a shim, by [shims](../reference/types.Route.md#sverify.types.Route.shims) |
 | ST-7 | none needed: the writer states every sort key's direction |
 | ST-8 | none needed where no decimal `+`, `-`, `*` or cast reduces its scale and no cast takes a double to a decimal; otherwise by [shims](../reference/types.Route.md#sverify.types.Route.shims), with no shim |
-| ST-10 | refused in every mode: [upper](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.upper) and [lower](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.lower) of non-ASCII text |
+| ST-10 | refused in every mode: [upper](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.upper) and [lower](../reference/types.ColumnFacts.md#sverify.types.ColumnFacts.lower), also on text proved to be ASCII |
 
 [shims](../reference/types.Route.md#sverify.types.Route.shims) takes three values, applied to every gap alike:
 
@@ -47,7 +47,7 @@ A spec gap is a choice the proof uses that Substrait cannot state ([upstream led
 
   A `MIN`, `MAX` or quantile of doubles has no shim, so the export refuses it. A cast of a double to a decimal has no shim either. Substrait leaves open both which value it rounds and how (ST-8, [\#2523](https://github.com/AlexanderNenninger/sverify/issues/2523)). For that cast, `"annotate"` ships the assumption that the consumer rounds the double product `x · 10^s` half away from zero. A gap the plan meets where no shim applies refuses the export.
 
-- `"annotate"` keeps the plan as written and records each choice in the manifest as an assumption the consumer must honour (`assumptions`, class [assumed](../reference/types.Issue.md#sverify.types.Issue.assumed)).
+- `"annotate"` leaves the other gaps as written and records each choice in the manifest as an assumption the consumer must honour (`assumptions`, class [assumed](../reference/types.Issue.md#sverify.types.Issue.assumed)). It still wraps each double operation that can give `-0.0` or a NaN as `x + 0.0`, then NaN for any NaN (ST-4), and records that in [shims](../reference/types.Route.md#sverify.types.Route.shims).
 
 - `"refuse"` refuses the export at any such gap.
 
@@ -68,7 +68,7 @@ Sverify validates the plans it exports with Substrait's own validator, [`substra
 
 `node.to_substrait()` and `transform.to_substrait()` export the report of a node and of a transform's last call. A node's plan is its last transform's plan. In it, a contracted node upstream is a table named after that node's transform, and the contract's [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) on that table are what the upstream node guarantees. To cover a pipeline, export each node.
 
-The contract travels in the plan's `advanced_extensions.optimization` as an `io.sverify.substrait.v1.Contract` message ([`substrait_contract.proto`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/substrait_contract.proto)). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms and as a Substrait plan of one boolean column. It also holds a manifest ([`substrait-manifest.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/substrait-manifest.schema.json)). Within 1.x the message and the manifest only gain fields, and `sv.Report.from_substrait` reads every earlier 1.x export ([the Substrait contract message](../semantics/stability.md#the-substrait-contract-message)). The manifest has these keys:
+The contract travels in the plan's `advanced_extensions.optimization` as an `io.sverify.substrait.v1.Contract` message ([`substrait_contract.proto`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/substrait_contract.proto)). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms. A row condition also comes as a Substrait plan of one boolean column. A text column's fact and a table condition come as the fields of their entry, with no plan, as numbers of a double: an integer bound over 2\*\*53, such as `sv.max_rows(2**53 + 3)`, raises [ExportError](../reference/errors.ExportError.md#sverify.errors.ExportError) instead of changing. The message also holds a manifest ([`substrait-manifest.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/substrait-manifest.schema.json)). Within 1.x the message and the manifest only gain fields, and `sv.Report.from_substrait` reads every earlier 1.x export ([the Substrait contract message](../semantics/stability.md#the-substrait-contract-message)). The manifest has these keys:
 
 | Key | What it holds |
 |----|----|
@@ -79,7 +79,10 @@ The contract travels in the plan's `advanced_extensions.optimization` as an `io.
 | [evidence](../reference/types.Route.md#sverify.types.Route.evidence) | [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), or `tested` where IEEE 754's default rounding stands in for an option |
 | [lenses](../reference/types.Route.md#sverify.types.Route.lenses), `lenses_components` | what the postconditions tell apart (`Report.lenses`, `sv.equivalent`) |
 | `pinned` | each pinned option, its values and the calls that state it |
+| `shims_mode` | the [shims](../reference/types.Route.md#sverify.types.Route.shims) value of the export |
 | [shims](../reference/types.Route.md#sverify.types.Route.shims), `assumptions`, `unexercised`, `up_to` | each gap and how the export handled it |
+| `checker_contract` | the facts of the checker's request, which [Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) replays |
+| `asof_max_pairs` | always null, kept for readers of earlier exports |
 | [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic), [rows](../reference/io.Fact.md#sverify.io.Fact.rows), `params`, [output](../reference/types.Counterexample.md#sverify.types.Counterexample.output) | as in the report |
 
 `report.substrait_contract()` returns the same contract as JSON, for a sidecar file. `sv.Report.from_substrait(exported)` reads a plan back, in either format, and proves its contract again with the checker. The report it returns has the same postconditions and verdict. [Step 10 of Getting started](examples.md#10-a-proved-plan-for-any-substrait-consumer) exports a plan and shows the three modes.

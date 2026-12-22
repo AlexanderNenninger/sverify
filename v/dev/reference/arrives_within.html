@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -126,7 +126,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <link rel="stylesheet" href="../brand.css">
   <link rel="alternate" type="text/markdown" href="arrives_within.md">
-  <meta name="description" content="A bound on lateness: every row a batch inserts or deletes has col at">
+  <meta name="description" content="A bound on lateness: every row a batch inserts has col at most this">
   <script type="application/ld+json">
 [
   {
@@ -156,13 +156,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </script>
   <meta property="og:type" content="website">
   <meta property="og:title" content="arrives_within() – sverify (dev)">
-  <meta property="og:description" content="A bound on lateness: every row a batch inserts or deletes has col at">
+  <meta property="og:description" content="A bound on lateness: every row a batch inserts has col at most this">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/reference/arrives_within.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="arrives_within() – sverify (dev)">
-  <meta name="twitter:description" content="A bound on lateness: every row a batch inserts or deletes has col at">
+  <meta name="twitter:description" content="A bound on lateness: every row a batch inserts has col at most this">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1234,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1592,8 +1598,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1869,11 +1887,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <div class="doc-subject">
-<p>A bound on lateness: every row a batch inserts or deletes has <code>col</code> at</p>
+<p>A bound on lateness: every row a batch inserts has <code>col</code> at most this</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/conditions.py#L572-L601" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/conditions.py#L639-L671" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">arrives_within</span>(
@@ -1882,8 +1900,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 )</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>most this far behind the largest <code>col</code> seen before the batch.</p>
-<p>Only for <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> on a source. The first refresh checks that <code>col</code> has no NULLs, and every later batch is checked against the watermark, the largest <code>col</code> seen minus the lateness: a row before it, or a NULL, breaks the precondition and the batch is rejected (<a href="errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>), so nothing is applied. An incremental node that aggregates by a time bucket of <code>col</code> (<code>ts.truncate("h")</code>, <code>ts.bucket(...)</code>) then drops the buckets that end at or before the watermark from its state, since no admissible batch changes them (<code>Retention.final_unchanged</code> in <code>analysis/Sverify/Analysis/Retention.lean</code>), and keeps at most <code>⌈lateness / width⌉ + 1</code> buckets (<code>Retention.open_buckets_le</code>).</p>
+<p>far behind the largest <code>col</code> seen before the batch.</p>
+<p>Only for <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> on a source. The first refresh checks that <code>col</code> has no NULLs, and every later batch is checked against the watermark, the largest <code>col</code> seen minus the lateness. An inserted row before it, or a NULL, breaks the precondition and the batch is rejected (<a href="errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>), so nothing is applied. A deleted row before it is an expiry, the source’s own retention, where it lies in a final bucket of every view that drops buckets of <code>col</code>; one in a bucket still open rejects the batch. An incremental node that aggregates by a time bucket of <code>col</code> (<code>ts.truncate("h")</code>, <code>ts.bucket(...)</code>) then drops the buckets that end at or before the watermark from its state, since no admissible batch changes them (<code>Retention.final_unchanged</code> in <code>analysis/Sverify/Analysis/Retention.lean</code>), and keeps at most <code>⌈lateness / width⌉ + 1</code> buckets (<code>Retention.open_buckets_le</code>).</p>
 </div>
 <section id="parameters" class="level2 doc-parameters">
 <h2 class="doc-parameters">Parameters</h2>

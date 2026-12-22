@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -475,7 +475,7 @@ main section.level2 {
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>per_line <span class="op">=</span> sv.verify(kept.select(kept.<span class="bu">id</span>, per<span class="op">=</span>kept.total <span class="op">//</span> kept.n), requires<span class="op">=</span>{<span class="st">"lines"</span>: [_.total <span class="op">&gt;=</span> <span class="dv">0</span>]})</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(per_line.run(gcon).to_pylist())</span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'per': 25}, {'id': 3, 'per': 15}]</span></span></code></pre></div>
-<p>In <code>(n != 0) &amp; (total // n &gt; 1)</code>, the guard protects the division after it: sverify’s SQL and Ibis frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE, and <code>p OR q</code> so that <code>q</code> runs only where <code>p</code> is not TRUE, for the top three levels of a nest (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). <code>semantics="duckdb"</code> keeps DuckDB’s reading, which evaluates both operands. A guard in one column of a <code>SELECT</code> doesn’t protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
+<p>In <code>(n != 0) &amp; (total // n &gt; 1)</code>, the guard protects the division after it: sverify’s SQL and Ibis frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE, and <code>p OR q</code> so that <code>q</code> runs only where <code>p</code> is not TRUE, for the top three levels of a nest and, deeper, in a filter condition with no subquery (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>). <code>semantics="duckdb"</code> keeps DuckDB’s reading, which evaluates both operands. A guard in one column of a <code>SELECT</code> doesn’t protect a division in another. The report then needs the precondition <code>n != 0</code>, and says where the error sits:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>mixed <span class="op">=</span> sv.verify(lines.select(lines.<span class="bu">id</span>, ok<span class="op">=</span>lines.n <span class="op">!=</span> <span class="dv">0</span>, per<span class="op">=</span>lines.total <span class="op">//</span> lines.n))</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(mixed)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Not proved:</span></span>

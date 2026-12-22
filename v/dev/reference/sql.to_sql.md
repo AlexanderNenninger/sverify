@@ -22,7 +22,7 @@ sql.to_sql(
 
 The result has the plan's output names (`RelRoot.names`, else `c0`, …), and is ordered as Lean orders it when the plan has a FETCH or a window. Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) for plans outside the Lean model. [sverify.engines.plan.to_sql](engines.plan.to_sql.md#sverify.engines.plan.to_sql) is its public form, which always writes every check (ruling 322).
 
-`deterministic=True` promises that no two rows tie on any window's PARTITION BY and ORDER BY columns (what a contract report's [deterministic](types.Route.md#sverify.types.Route.deterministic) says). Then windows need no ordinal tiebreak, so engines without a stable scan order can run them; FETCH still needs one.
+`deterministic=True` promises that no two rows tie on any sort's keys or any window's PARTITION BY and ORDER BY columns (what a contract report's [deterministic](types.Route.md#sverify.types.Route.deterministic) says). Then sorts and windows need no ordinal tiebreak, so engines without a stable scan order can run them; a FETCH below no sort still needs one.
 
 [rows](io.Fact.md#sverify.io.Fact.rows) says what the SQL promises about the order of rows. `"multiset"` leaves it open where `Rel.Allowed` does (the observation's [rows](io.Fact.md#sverify.io.Fact.rows) of anything but `"sequence"`): ties in a sort and the rows a LIMIT keeps among them are the engine's choice, and the result is ordered only where the plan's last sort orders it. `"sequence"` writes Lean's order, ties by the input's row order, which needs a scan order the engine may not have. The default is the dialect's ([Dialect.rows](sql.Dialect.md#sverify.sql.Dialect.rows)): `"multiset"` for Spark and Snowflake, `"sequence"` for DuckDB and any other.
 
@@ -41,7 +41,7 @@ A Substrait JSON plan, as a string or parsed (`json.loads`), such as a node's [i
 The engine to write SQL for, by name (`"duckdb"`, `"snowflake"`, `"spark"`), or its [Dialect](sql.Dialect.md#sverify.sql.Dialect).
 
 `deterministic: bool = ``False`  
-Promise that windows have no ties on their PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
+Promise that no two rows tie on any sort's keys or any window's PARTITION BY and ORDER BY columns (`Report.deterministic`). Default: False.
 
 `guards: bool = ``True`  
 Write the run-time checks. Default: True.

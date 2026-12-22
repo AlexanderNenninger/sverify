@@ -30,15 +30,15 @@
       "description": "Write common data engineering patterns with sverify and the contract that makes each worth proving: deduplicate or keep the latest row per key, sessionize events (gaps and islands), double-entry bookkeeping and ledger reconciliation (full outer join), funnels, cohorts and retention, floating point aggregates across engines, SCD type 1, 2 and 4 over a change feed, running balance and FIFO profit and loss, time-weighted averages and counter resets, gap filling (last observation carried forward). Use when a user names one of these patterns or asks how to write it so the guarantees are proved.",
       "files": [
         "SKILL.md",
-        "references/scd.md",
-        "references/gap-filling.md",
-        "references/float-aggregates.md",
-        "references/running-balance.md",
-        "references/counters.md",
+        "references/dedup.md",
         "references/funnel.md",
         "references/sessionize.md",
-        "references/reconcile.md",
-        "references/dedup.md"
+        "references/gap-filling.md",
+        "references/counters.md",
+        "references/scd.md",
+        "references/float-aggregates.md",
+        "references/running-balance.md",
+        "references/reconcile.md"
       ]
     }
   ]

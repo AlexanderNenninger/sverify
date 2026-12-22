@@ -122,6 +122,8 @@ An incremental view works in three steps:
 2.  `substrait-check --delta` compiles the plan into its delta plan and applies the weight-column encoding. It checks that the plan is incremental and well formed, then prints one Substrait plan.
 3.  For each change batch, [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) registers the change tables `t$delta`: the rows plus `__weight` = ±1. It runs the delta plan as one query on the connection's engine (DuckDB by default). It then sums the weights per row and merges the result into the view. A k-way join's delta plan is one `UNION ALL` of its 2^k − 1 terms.
 
+sverify reserves `$` in table names for the tables a refresh makes: `t$delta`, the state of a view and the others. A source or view whose name holds a `$` is refused where it is registered (#4647).
+
 `python/tests/test_incremental.py` is a differential test with `hypothesis`. After random batches of inserts and deletes, the maintained view must equal the query recomputed from scratch. The test runs every pipeline in `sverify_dev/examples.py`: filters and projections, inner joins, self-joins, `UNION ALL`, cross products, and a filter-join-compute chain. It also runs one plain-SQL query, so the SQL entry point stays covered.
 
 

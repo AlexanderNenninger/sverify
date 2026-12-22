@@ -49,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -491,6 +491,7 @@ main section.level2 {
 </ul>
 <p><code>str(report)</code> names each place (<code>classIn_eq_nil</code>), and <code>Report.ties</code> gives the keys that would close the ties. A report’s <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> says whether the plan’s sort keys and window orders are total on the input’s keys. An observation that reads the members of a class asks for the exact level, where every result is <code>Rel.eval</code>’s up to row order (<code>Rel.detPlan</code>, <code>check_deterministic_sound</code>).</p>
 <p>Some orders need no key. <code>RANK</code>, <code>DENSE_RANK</code>, <code>PERCENT_RANK</code> and <code>CUME_DIST</code> over the window’s own order give tied rows the same value in every arrangement (<code>window_tieFree</code>). An order-free aggregate (<code>MIN</code>, <code>MAX</code>, <code>SUM</code>, <code>AVG</code>, the variances) needs none over the whole partition, or over a <code>RANGE</code> frame, SQL’s default frame under an <code>ORDER BY</code>. A <code>RANGE</code> frame picks rows by their sort keys’ values, so tied rows share it. An inner join’s or a filter’s condition may equate a pair of columns, and a key on one column of the pair is a key on the other (<code>KeyOn.eqVariants</code>). So a key breaks ties through a join from either side.</p>
+<p>A CTE the query reads twice, and each grouping set of a <code>ROLLUP</code>, <code>CUBE</code> or <code>GROUPING SETS</code>, are separate reads of their input, and each read may order its ties on its own. Where that input leaves ties open, such as a <code>LIMIT</code> over tied rows, <code>Report.deterministic</code> is false, also for a result that relates the two reads, such as a self-join of the CTE. A sort key that makes the input’s order total, such as the key column added to its <code>ORDER BY</code>, closes the choice (<code>test_reads_of_an_input_with_ties_choose_separately</code> in <code>python/tests/test_sql_lift_relations.py</code>).</p>
 <p>Under the default <code>rows="multiset"</code>, ties in a sort, window or <code>LIMIT</code> are left to the engine, whose pick the portable semantics allows. Under <code>rows="sequence"</code> the writers refuse a window over ties (<a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a> on DuckDB and Spark, <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> on Snowflake, whose tables have no row order), and on Snowflake a report whose <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> is True lifts the refusal (<a href="../reference/Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a>).</p>
 <p>The checker proves a plan’s determinism, and no profile states it. A rerun gives the same rows where the run asks for it, with <code>run(reproducible=sv.equivalent())</code> or a sink’s <code>reproducible=</code>. Engines read tables in an order of their own, so the plan’s order must then be total, by a tie-break key or a uniqueness precondition. A plan without one is refused for that requirement.</p>
 </section>
@@ -922,7 +923,7 @@ main section.level2 {
 </ul>
 <section id="sum-overflow" class="level2">
 <h2 class="anchored" data-anchor-id="sum-overflow">SUM overflow</h2>
-<p>A <code>SUM</code> overflow is an assumption, checked at run time. A group’s integer sum may leave 64 bits, and a decimal sum its precision (<code>DECIMAL(min(38, p + 10), s)</code>). The portable semantics raises there, and so does DuckDB past 38 digits.</p>
+<p>A <code>SUM</code> overflow is an assumption, checked at run time. A group’s integer sum may leave 64 bits, and a decimal sum its precision (<code>DECIMAL(min(38, p + 10), s)</code>). The portable semantics raises there, and so does DuckDB past 38 digits. A window’s decimal <code>SUM</code> is checked at 64 bits of its unscaled value, a limit of sverify (<a href="https://github.com/AlexanderNenninger/sverify/issues/4441">#4441</a>).</p>
 <p>The overflow is ruled out where the plan bounds a group’s rows and the argument’s range bounds each value (<code>Measure.sumFits</code>). A <code>VALUES</code> list, a <code>FETCH</code> count and an aggregate without groups bound the rows (<code>Rel.maxRows</code>). A group has fewer than 2⁶³ rows by the size hypothesis (<code>Rel.sumRows</code>). So an integer <code>SUM</code> of values in <code>[-1, 1]</code>, such as <code>SUM(CASE WHEN … THEN 1 ELSE 0 END)</code>, always fits.</p>
 <p>Elsewhere <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> assumes each sum fits, as it assumes inferred bounds, and lists the assumption in <code>Report.assumed</code>. The written SQL checks it on the data while the job runs, and raises if a sum does not fit. The proof holds under that assumption (<code>Rel.noIssue_of_sumsFit</code>). With <code>on_inferred="off"</code>, the overflow is an error that makes the report unproved.</p>
 <p>A row cap on the inputs (<code>sv.max_rows(n)</code>) or a bound on the rows per grouping key (<code>sv.rows_per(cols, at_most=n)</code>) discharges the assumption statically. With values in <code>[-m, m]</code> and at most <code>n</code> rows in a group, <code>n · m &lt; 2⁶³</code> proves the sum fits (<code>Rel.issuesCapped_sound</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Rows.lean">Rows.lean</a>).</p>
@@ -1162,7 +1163,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>Errors under <code>AND</code>, <code>OR</code></td>
-<td>The core is eager (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d19-and-and-or-raise-eagerly">D19</a>), and the SQL and Ibis frontends lift <code>p AND q</code> so an operation in <code>q</code> runs only where <code>p</code> is not FALSE (<code>OR</code>: not TRUE), <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand">D50</a>. <code>x &lt;&gt; 0 AND 10 // x &gt; 1</code> is proved, for the top three levels of a nest (interim, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand">D50</a>), and so is a range guard before a cast, <code>x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) &gt; 1</code> (D50-e). <code>semantics="duckdb"</code> keeps the eager reading.</td>
+<td>The core is eager (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d19-and-and-or-raise-eagerly">D19</a>), and the SQL and Ibis frontends lift <code>p AND q</code> so an operation in <code>q</code> runs only where <code>p</code> is not FALSE (<code>OR</code>: not TRUE), <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand">D50</a>. <code>x &lt;&gt; 0 AND 10 // x &gt; 1</code> is proved, for the top three levels of a nest and, deeper, in a filter condition with no subquery (interim, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d50-the-frontends-lift-and-and-or-so-a-guard-protects-the-next-operand">D50</a>), and so is a range guard before a cast, <code>x BETWEEN 0 AND 100 AND CAST(x AS TINYINT) &gt; 1</code> (D50-e). <code>semantics="duckdb"</code> keeps the eager reading.</td>
 <td>✓ (<code>Expr.andLift</code>, <code>Expr.andG_false</code>, <code>Expr.refineNF_sound</code>)</td>
 </tr>
 <tr class="even">
@@ -1177,7 +1178,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>Equality for grouping</td>
-<td><code>GROUP BY</code>, <code>DISTINCT</code>, <code>UNION</code>, <code>EXCEPT</code>, <code>INTERSECT</code>, a window’s <code>PARTITION BY</code>, <code>IS NOT DISTINCT FROM</code> and list equality treat NULLs as equal (<code>[1, NULL] = [1, NULL]</code> is TRUE). In a predicate (<code>WHERE</code>, a join’s <code>ON</code>, <code>IN</code>, a <code>CASE</code> condition) a NULL never matches. A key (<code>sv.unique</code>) uses the first: two rows with NULL in a key column collide, which is stricter than SQL’s <code>UNIQUE</code>.</td>
+<td><code>GROUP BY</code>, <code>DISTINCT</code>, <code>UNION</code>, <code>EXCEPT</code>, <code>INTERSECT</code>, a window’s <code>PARTITION BY</code>, <code>IS NOT DISTINCT FROM</code> and list equality treat NULLs as equal (<code>[1, NULL] = [1, NULL]</code> is TRUE). In a predicate (<code>WHERE</code>, a join’s <code>ON</code>, <code>IN</code>, a <code>CASE</code> condition) a NULL never matches, except through <code>IS NOT DISTINCT FROM</code>. A key (<code>sv.unique</code>) uses the first: two rows with NULL in a key column collide, which is stricter than SQL’s <code>UNIQUE</code>.</td>
 <td>✓</td>
 </tr>
 </tbody>
@@ -1232,7 +1233,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td><code>regexp_matches</code>, <code>regexp_full_match</code></td>
-<td>Whether a constant pattern matches somewhere in the string, or all of it (the pattern in <code>^(?:…)$</code>); NULL for a NULL string. Both are <code>array_length(regexp_match(s, p)) &gt; 0</code>. Options, and patterns outside <code>Text.simpleRegex</code>, are refused, and so is the operator <code>~</code>: SQLGlot reads it as a full match, DuckDB as a match anywhere (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/SG-10.json">SG-10</a>).</td>
+<td>Whether a constant pattern matches somewhere in the string, or all of it (the pattern in <code>^(?:…)$</code>); NULL for a NULL string. Both are <code>array_length(regexp_match(s, p)) &gt; 0</code>. DuckDB’s operators <code>~</code> and <code>!~</code> are <code>regexp_matches</code> and its negation. Options, and patterns outside <code>Text.simpleRegex</code>, are refused.</td>
 <td>✓</td>
 </tr>
 <tr class="odd">
@@ -1281,7 +1282,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><code>timestampTz</code> (an instant)</td>
-<td>A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant">D53</a>). Compared, ordered, grouped, joined on and aggregated (<code>MIN</code>, <code>MAX</code>, <code>COUNT</code>) as an instant, and written back as one; calendar functions, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused (<a href="https://github.com/AlexanderNenninger/sverify/issues/1725">#1725</a>). The conversion with a naive timestamp at UTC keeps the microseconds (<code>UnFn.atUtc</code>), and a literal with an offset is an instant. DuckDB and Polars.</td>
+<td>A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant">D53</a>). Compared, ordered, grouped, joined on and aggregated (<code>MIN</code>, <code>MAX</code>, <code>COUNT</code>) as an instant, and written back as one; a calendar function in SQL, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused. The Ibis producer reads a calendar function of an instant (<code>year</code>, <code>date</code>, <code>truncate</code>, <code>strftime</code>, …) over its UTC wall clock (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock">D69</a>; <a href="https://github.com/AlexanderNenninger/sverify/issues/1725">#1725</a>). The conversion with a naive timestamp at UTC keeps the microseconds (<code>UnFn.atUtc</code>), and a literal with an offset is an instant. DuckDB and Polars.</td>
 <td>✓</td>
 </tr>
 <tr class="even">
@@ -1291,17 +1292,17 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>Timestamp delta</td>
-<td><code>a.delta(b, unit)</code> is the number of unit boundaries crossed from <code>b</code> to <code>a</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed">D58</a>): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB.</td>
-<td>✓ on DuckDB</td>
+<td><code>a.delta(b, unit)</code> is the number of unit boundaries crossed from <code>b</code> to <code>a</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed">D58</a>): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB, Polars and Spark.</td>
+<td>✓</td>
 </tr>
 <tr class="even">
 <td>Intervals</td>
-<td>Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month.</td>
+<td>Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month, or takes the month’s last day where it is shorter (2024-01-31 plus one month is 2024-02-29).</td>
 <td>✓</td>
 </tr>
 <tr class="odd">
 <td>An integer’s count of an interval</td>
-<td><code>n.as_interval(unit)</code> and <code>n.cast("interval(unit)")</code> of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are <code>n</code> times the unit’s microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL (<a href="https://github.com/AlexanderNenninger/sverify/issues/1926">#1926</a>). A count of months or years, and other uses of the interval, are refused.</td>
+<td><code>n.as_interval(unit)</code> and <code>n.cast("interval(unit)")</code> of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are <code>n</code> times the unit’s microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL (<a href="https://github.com/AlexanderNenninger/sverify/issues/1926">#1926</a>). A column’s count of months or years, added to a date or a timestamp, is added as months (<a href="https://github.com/AlexanderNenninger/sverify/issues/1925">#1925</a>); a cast of an integer to a month or year interval, and other uses of the interval, are refused.</td>
 <td>✓</td>
 </tr>
 <tr class="even">
@@ -1425,7 +1426,7 @@ main section.level2 {
 </tr>
 <tr class="even">
 <td>Double or decimal to integer</td>
-<td>Truncates toward zero. Monotone, so a double’s bounds bound the integer: a computed double within its error bound <code>[x − ε, x + ε]</code> (<a href="../design/float-bounds.html#in-contracts">float bounds in contracts</a>) casts to <code>[trunc(x − ε), trunc(x + ε)]</code>. DuckDB’s own cast rounds a double half to even and a decimal half away from zero (<code>CAST(2.5::DOUBLE AS INTEGER)</code> is 2, <code>CAST(2.5 AS INTEGER)</code> is 3, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">duckdb-R9</a>), so the SQL lift refuses <code>CAST(x AS BIGINT)</code> of a double or decimal under the portable semantics and names <code>CAST(round(x) AS BIGINT)</code>, <code>floor</code> and <code>ceil</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect">D54</a>); the SQL writers truncate a double first, <code>CAST(trunc(x) AS BIGINT)</code>.</td>
+<td>Truncates toward zero. Monotone, so a double’s bounds bound the integer: a computed double within its error bound <code>[x − ε, x + ε]</code> (<a href="../design/float-bounds.html#in-contracts">float bounds in contracts</a>) casts to <code>[trunc(x − ε), trunc(x + ε)]</code>. DuckDB’s own cast rounds a double half to even and a decimal half away from zero (<code>CAST(2.5::DOUBLE AS INTEGER)</code> is 2, <code>CAST(2.5 AS INTEGER)</code> is 3, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R9.json">duckdb-R9</a>), so the SQL lift reads <code>CAST(x AS BIGINT)</code> of a double or decimal as DuckDB’s value, not the truncation (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d54-the-lift-refines-the-dialect">D54</a>), and refuses a narrower integer target, naming <code>CAST(round(x) AS …)</code>, <code>floor</code> and <code>ceil</code> (<code>round</code> rounds half away from zero, so it differs from DuckDB’s cast at <code>2.5</code>); the SQL writers truncate a double first, <code>CAST(trunc(x) AS BIGINT)</code>.</td>
 <td>✓</td>
 </tr>
 <tr class="odd">
@@ -1471,7 +1472,7 @@ main section.level2 {
 <tr class="odd">
 <td><code>date</code> ↔︎ <code>timestamp</code></td>
 <td>A date is days since 1970-01-01, a timestamp microseconds. <code>date</code> to <code>timestamp</code> is midnight (<code>UnFn.dateTime</code>), an error outside the portable profile’s dates; <code>timestamp</code> to <code>date</code> rounds down, before 1970 too. A date compared with a timestamp is cast to one, as DuckDB does.</td>
-<td>✓; other engines refuse the cast of a DATE column</td>
+<td>✓ on DuckDB, Polars and Spark</td>
 </tr>
 <tr class="even">
 <td><code>timestamp</code> to <code>BIGINT</code></td>
@@ -1891,16 +1892,16 @@ main section.level2 {
 <ul>
 <li>Queries: <code>SELECT</code> (also FROM-first, <code>* EXCLUDE</code>, <code>* REPLACE</code>), <code>WHERE</code>, <code>DISTINCT</code>, <code>ORDER BY</code> with <code>NULLS FIRST</code>/<code>LAST</code>, constant <code>LIMIT</code> and <code>OFFSET</code>, non-recursive <code>WITH</code>, and <code>UNION</code>, <code>INTERSECT</code> and <code>EXCEPT</code>, with or without <code>ALL</code>.</li>
 <li>Sources: the input tables, subqueries, <code>VALUES</code>, <a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.range" class="gdls-link gdls-code">range</a> and <code>generate_series</code> with constant bounds, <code>UNNEST</code> of one list (in <code>FROM</code> or the select list) and <code>UNPIVOT</code> of one value column.</li>
-<li>Joins: inner, left, right, full, cross, semi, anti and <code>ASOF</code>, with <code>ON</code>, <code>USING</code> or <code>NATURAL</code>.</li>
+<li>Joins: inner, left, right, full, cross, semi and anti, with <code>ON</code>, <code>USING</code> or <code>NATURAL</code>; <code>ASOF</code> and <code>ASOF LEFT</code>, with an <code>ON</code> of equalities and exactly one of <code>&gt;=</code>, <code>&gt;</code>, <code>&lt;=</code> or <code>&lt;</code> that compares a left and a right expression (no <code>USING</code>).</li>
 <li>Subqueries: uncorrelated scalar, <code>IN</code> and <code>EXISTS</code>; correlated <code>[NOT] EXISTS</code> and <code>[NOT] IN</code> as conjuncts of <code>WHERE</code>; correlated scalar subqueries of an aggregate per key.</li>
 <li>Grouping: <code>GROUP BY</code> of expressions or positions, <code>GROUP BY ALL</code>, <code>ROLLUP</code>, <code>CUBE</code>, <code>GROUPING SETS</code>, <code>GROUPING()</code> and <code>HAVING</code>.</li>
 <li>Aggregates: <code>count</code> (also <code>count(*)</code>), <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>bool_and</code>, <code>bool_or</code>, <code>variance</code>, <code>var_samp</code>, <code>var_pop</code>, <code>stddev</code>, <code>stddev_samp</code>, <code>stddev_pop</code>, <code>covar_samp</code>, <code>covar_pop</code>, <code>corr</code>, <code>median</code>, <code>quantile_cont</code>, <code>quantile_disc</code> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.quantile" class="gdls-link gdls-code">quantile</a> with a constant fraction, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> with an <code>ORDER BY</code>, <code>arg_min</code>, <code>arg_max</code> (<code>min_by</code>, <code>max_by</code>), <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> (<code>group_concat</code>), <code>list</code> (<code>array_agg</code>), <code>first</code>, <code>last</code>, <code>any_value</code> and <code>arbitrary</code>; <code>DISTINCT</code> of one value and <code>FILTER (WHERE …)</code>.</li>
 <li>Windows: <code>PARTITION BY</code>, <code>ORDER BY</code>, <code>ROWS</code> and <code>RANGE</code> frames (an integer offset, or an <code>INTERVAL</code> of days or less over a date or timestamp), <code>WINDOW w AS (…)</code> and <code>QUALIFY</code>. The functions are <code>row_number</code>, <code>rank</code>, <code>dense_rank</code>, <code>percent_rank</code>, <code>cume_dist</code>, <code>ntile(k)</code>, <code>lag</code> and <code>lead</code> with a constant offset, <code>first_value</code>, <code>last_value</code> (also <code>IGNORE NULLS</code>), <code>nth_value</code>, and <code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code> and the variance family over a frame.</li>
 <li>Logic and numbers: comparisons, <code>AND</code>, <code>OR</code>, <code>NOT</code>, <code>IS [NOT] NULL</code>, <code>IS [NOT] DISTINCT FROM</code>, <code>BETWEEN</code>, <code>IN</code> lists, <code>CASE</code>, <code>IF</code>, <code>COALESCE</code>, <code>NULLIF</code>, <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>//</code>, <code>%</code>, <code>power</code> (<code>**</code>), <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a>, <code>round</code>, <code>floor</code>, <code>ceil</code>, <code>sign</code>, <code>isnan</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>, <code>sqrt</code>, <code>exp</code>, <code>ln</code>, <code>log</code>, <code>log10</code>, <code>log2</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>radians</code> and <code>degrees</code>.</li>
 <li>Strings: <code>length</code> (<code>char_length</code>), <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.trim" class="gdls-link gdls-code">trim</a>, <code>ltrim</code>, <code>rtrim</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code> (<code>instr</code>, <code>position</code>), <code>contains</code>, <code>starts_with</code> (<code>prefix</code>), <code>ends_with</code> (<code>suffix</code>), <code>LIKE</code>, <code>ILIKE</code>, <code>||</code>, <code>concat</code>, <code>concat_ws</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>left</code>, <code>right</code>, <code>lpad</code>, <code>rpad</code>, <code>split_part</code>, <code>ascii</code>, <code>levenshtein</code>, <code>md5</code>, <code>sha256</code>, <code>regexp_matches</code>, <code>regexp_full_match</code>, <code>regexp_extract</code> and <code>regexp_replace</code>.</li>
-<li>Dates and timestamps: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a>, <code>EXTRACT</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, <code>year</code> to <code>second</code>, <code>dayofweek</code>, <code>dayofyear</code>, <code>isodow</code>, <code>isoyear</code>, <code>weekday</code>, <code>dayname</code>, <code>monthname</code>, <code>last_day</code>, <code>make_date</code>, a constant <code>INTERVAL</code> added or subtracted, <code>DATE - DATE</code>, <code>datediff</code>, <a href="../reference/io.Contract.html#sverify.io.Contract.epoch" class="gdls-link gdls-code">epoch</a>, <code>epoch_ms</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.epoch_us" class="gdls-link gdls-code">epoch_us</a>, <code>strftime</code>, <code>time_bucket</code>, <code>AT TIME ZONE</code>, <code>CURRENT_DATE</code> and <code>CURRENT_TIMESTAMP</code>. A plan that reads the clock is proved for a clock from 1900-01-01 to before 3000-01-01, which the report lists under <code>sverify_context</code> and each run checks, so <code>CURRENT_DATE - INTERVAL 7 DAY</code> needs no condition (<a href="https://github.com/AlexanderNenninger/sverify/issues/4109">#4109</a>).</li>
+<li>Dates and timestamps: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_trunc" class="gdls-link gdls-code">date_trunc</a>, <code>EXTRACT</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.date_part" class="gdls-link gdls-code">date_part</a>, <code>year</code> to <code>second</code>, <code>dayofweek</code>, <code>dayofyear</code>, <code>isodow</code>, <code>isoyear</code>, <code>weekday</code>, <code>dayname</code>, <code>monthname</code>, <code>last_day</code>, <code>make_date</code>, a constant <code>INTERVAL</code> added or subtracted, <code>DATE - DATE</code>, <code>datediff</code>, <a href="../reference/io.Contract.html#sverify.io.Contract.epoch" class="gdls-link gdls-code">epoch</a>, <code>epoch_ms</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.epoch_us" class="gdls-link gdls-code">epoch_us</a>, <code>strftime</code>, <code>time_bucket</code>, <code>AT TIME ZONE 'UTC'</code>, <code>CURRENT_DATE</code> and <code>CURRENT_TIMESTAMP</code>. A plan that reads the clock is proved for a clock from 1900-01-01 to before 3000-01-01, which the report lists under <code>sverify_context</code> and each run checks, so <code>CURRENT_DATE - INTERVAL 7 DAY</code> needs no condition (<a href="https://github.com/AlexanderNenninger/sverify/issues/4109">#4109</a>).</li>
 <li>Lists: <code>[a, b]</code> (<code>array_value</code>), <code>l[i]</code> (<code>list_extract</code>), <code>len</code>, <code>list_contains</code>, <code>list_concat</code>, <code>list_append</code>, <code>list_prepend</code>, <code>flatten</code>, <code>list_position</code>, <code>list_first</code> and <code>list_last</code>.</li>
-<li>Casts and black boxes: <code>CAST</code> and <code>TRY_CAST</code> as <a href="#casts">Casts</a> lists, and the functions of <a href="#black-boxes">Black boxes</a>.</li>
+<li>Casts and black boxes: <code>CAST</code> as <a href="#casts">Casts</a> lists and <code>TRY_CAST</code> of a string only (any other <code>TRY_CAST</code> is refused), and the functions of <a href="#black-boxes">Black boxes</a>.</li>
 </ul>
 <p>Some refusals name what to write instead:</p>
 <table class="caption-top table">
@@ -1945,7 +1946,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>A double cast to an integer narrower than <code>BIGINT</code></td>
-<td><code>CAST(x AS BIGINT)</code>, or <code>CAST(round(x) AS …)</code></td>
+<td><code>CAST(x AS BIGINT)</code>, or <code>CAST(round(x) AS …)</code>, <code>floor</code> or <code>ceil</code> (<code>round</code> is half away from zero, DuckDB’s cast half to even)</td>
 </tr>
 <tr class="even">
 <td><code>CAST(DECIMAL(p, p) AS VARCHAR)</code></td>
@@ -1960,7 +1961,7 @@ main section.level2 {
 <td><code>x AT TIME ZONE 'UTC'</code></td>
 </tr>
 <tr class="odd">
-<td><code>CAST</code> inside an aggregate with <code>FILTER</code></td>
+<td><code>CAST</code> of a non-constant string to a non-string type inside an aggregate with <code>FILTER</code></td>
 <td><code>TRY_CAST</code></td>
 </tr>
 <tr class="even">
@@ -1986,7 +1987,8 @@ main section.level2 {
 <ul>
 <li><code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, joins, <code>ORDER BY</code>, <code>LIMIT</code>, <code>DISTINCT</code>, CTEs and the set operations;</li>
 <li>logic, <code>IN</code> lists, arithmetic, <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a>, <code>CAST</code>, the elementary functions, <code>power</code>, <code>sign</code> and <code>||</code>;</li>
-<li><code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code> and <code>max</code>.</li>
+<li><code>count</code>, <code>sum</code>, <code>avg</code>, <code>min</code> and <code>max</code>;</li>
+<li>windows: <code>PARTITION BY</code>, <code>ORDER BY</code>, <code>ROWS</code> frames with integer bounds, <code>RANGE</code> frames bounded by <code>UNBOUNDED</code> or <code>CURRENT ROW</code>, and <code>WINDOW w AS (…)</code>. The functions are <code>percent_rank</code>, <code>cume_dist</code>, <code>lag</code>, <code>lead</code>, <code>first_value</code>, <code>last_value</code> (also <code>IGNORE NULLS</code>), <code>nth_value</code>, and <code>count</code>, <code>min</code>, <code>max</code>, and <code>sum</code> and <code>avg</code> of doubles over a frame (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-values.json">spark-window-values</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-rank.json">spark-rank</a>). <code>row_number</code>, <code>rank</code>, <code>dense_rank</code> and <code>ntile</code> are INT in Spark, which raises past 2^31 - 1 rows in a partition, so sverify reads them under a cast to <code>INT</code>. The cast is proved when the window’s input table has at most 2^31 - 1 rows: declare it with <code>sv.max_rows</code>, since sverify doesn’t infer it. The bound is on the table’s rows, not on each partition’s (<a href="https://github.com/AlexanderNenninger/sverify/issues/4676">#4676</a>). A window query Spark rejects is refused, saying so (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-window-analysis.json">spark-window-analysis</a>).</li>
 </ul>
 <p>The Spark frontend refuses the rest, naming <a href="https://github.com/AlexanderNenninger/sverify/issues/3499">#3499</a>.</p>
 </section>
@@ -2083,84 +2085,138 @@ main section.level2 {
 <td>same</td>
 </tr>
 <tr class="even">
+<td><code>a + 1</code>, <code>a - 1</code>, <code>a * 2</code> with <code>a</code> an <code>int8</code>, <code>int16</code> or <code>int32</code></td>
+<td>the exact value at the wider type Ibis infers: <code>127 + 1</code> is <code>128</code></td>
+<td>error past the operands’ width (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-18.json">IB-18</a>); cast an operand to the result type to get the value</td>
+<td>wraps: <code>-128</code></td>
+</tr>
+<tr class="odd">
+<td><code>ts.epoch_seconds()</code> inside an expression</td>
+<td>whole seconds, truncated toward zero: <code>00:00:00.5</code> is <code>0</code></td>
+<td>keeps the fraction (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-19.json">IB-19</a>); truncate first, <code>ts.truncate("s").epoch_seconds()</code></td>
+<td>same</td>
+</tr>
+<tr class="even">
+<td><code>d.mean()</code> of a <code>decimal(10, 2)</code></td>
+<td>the mean at four more places, <code>decimal(14, 6)</code>: <code>0.333333</code></td>
+<td>a double inside an expression, <code>0.33</code> at the result (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-20.json">IB-20</a>); cast the mean to <code>decimal(14, 6)</code></td>
+<td>a double inside an expression, <code>0.33</code> at the result</td>
+</tr>
+<tr class="odd">
+<td><code>x.round(2)</code> of a double</td>
+<td>the double product rounded half away from zero: <code>2.675</code> is <code>2.68</code></td>
+<td>the exact product decides: <code>2.67</code>; <code>semantics="duckdb"</code> refuses these digits</td>
+<td>half to even: <code>2.68</code>, and <code>0.125</code> is <code>0.12</code></td>
+</tr>
+<tr class="even">
+<td><code>d * f</code>, a decimal and a double</td>
+<td>the double: <code>0.75 * 0.5</code> is <code>0.375</code>, typed <code>float64</code></td>
+<td>the double rounded to the decimal Ibis declares: <code>0.38</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-21.json">IB-21</a>)</td>
+<td>same as DuckDB</td>
+</tr>
+<tr class="odd">
+<td><code>v.corr(w)</code> with the default <code>how="sample"</code></td>
+<td>the correlation</td>
+<td>error: only <code>how="pop"</code> is implemented</td>
+<td>the correlation</td>
+</tr>
+<tr class="even">
+<td><code>n.cast("interval('s')")</code> with <code>n</code> past 32 bits</td>
+<td>the interval</td>
+<td>error: the count is cast to a 32-bit integer (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-22.json">IB-22</a>)</td>
+<td>the interval</td>
+</tr>
+<tr class="odd">
+<td><code>e.as_timestamp("us")</code></td>
+<td>the instant</td>
+<td>error: the unit is refused (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-23.json">IB-23</a>)</td>
+<td>the instant</td>
+</tr>
+<tr class="even">
+<td><code>rows_window(preceding=3, following=-1)</code></td>
+<td>the offset on the other side: <code>3 PRECEDING</code> to <code>1 PRECEDING</code></td>
+<td>error: a negative <code>FOLLOWING</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-4.json">IB-4</a>); write <code>preceding=(3, 1)</code></td>
+<td>error: no translation of a window function</td>
+</tr>
+<tr class="odd">
 <td><code>x &lt;&lt; 1</code> with <code>x = -3</code></td>
 <td><code>-6</code>: the bits shifted out are dropped</td>
 <td>error: a left shift of a negative number</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.corr(w)</code> of one pair, or a side with no spread</td>
 <td>NULL</td>
 <td>NaN</td>
 <td>NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.sign()</code> with <code>v = NaN</code></td>
 <td>NaN</td>
 <td><code>0</code></td>
 <td>NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x.argmin(y)</code>, <code>x.argmax(y)</code></td>
 <td>skips a row with a NULL on either side: <code>7</code> from rows <code>(NULL, 1.0)</code> and <code>(7, 2.0)</code></td>
 <td>keeps the NULL <code>x</code>, and gives a value where every <code>y</code> is NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json">IB-3</a>)</td>
 <td>keeps the NULL <code>x</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>s.find(t, start)</code></td>
 <td><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning</td>
 <td>same for such a start</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v == 0.0</code> with <code>v = -0.0</code></td>
 <td>true: one zero</td>
 <td>true</td>
 <td>true</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x == ibis.null()</code></td>
 <td><code>x IS NULL</code> (TRUE for NULL rows)</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ibis.row_number()</code></td>
 <td>0-based</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>order_by(...)</code></td>
 <td>NULLs last in both directions</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>window with <code>order_by</code>, no frame</td>
 <td>the whole partition</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>64-bit overflow of <code>+ - *</code></td>
 <td>an error at the declared width</td>
 <td>error</td>
 <td>wraps</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.max()</code> of doubles</td>
 <td>NaN, the greatest double</td>
 <td>NaN</td>
 <td>skips NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>ts.day_of_week.index()</code></td>
 <td>Monday = 0</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>s.upper()</code>, <code>s.lower()</code>, <code>re_search</code></td>
 <td>the case mapping DuckDB, Polars and Spark agree on (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>) and <code>regex</code> classes; SQL engines raise on the scalars they map differently, and a class on non-ASCII text</td>
 <td>utf8proc, RE2</td>
@@ -2172,7 +2228,7 @@ main section.level2 {
 <section id="any-rows-value" class="level3">
 <h3 class="anchored" data-anchor-id="any-rows-value">Any row’s value</h3>
 <p><code>first()</code> and <code>last()</code> without <code>order_by</code> take any row’s value. So does <code>distinct(on=…)</code>, which Ibis writes as <code>FIRST</code> (or <code>LAST</code>) of each other column. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> proves what holds for every row an engine may take. It reports the result as not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a> unless the grouping (<code>on</code>) columns form a key (<a href="#tie-order-and-determinism">tie order</a>).</p>
-<p>Each column is chosen on its own. <code>FIRST</code> skips NULLs column by column, so <code>distinct(on="name")</code> may keep <code>a</code> from one row and <code>b</code> from another. A fact about every input row, such as <code>a &lt;= b</code>, need not hold of the result. <code>keep=None</code> keeps the groups of one row, but the report still calls the result not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>. The plan runs on DuckDB only.</p>
+<p>Each column is chosen on its own. <code>FIRST</code> skips NULLs column by column, so <code>distinct(on="name")</code> may keep <code>a</code> from one row and <code>b</code> from another. A fact about every input row, such as <code>a &lt;= b</code>, need not hold of the result. <code>keep=None</code> keeps the groups of one row, but the report still calls the result not <a href="../reference/types.Route.html#sverify.types.Route.deterministic" class="gdls-link gdls-code">deterministic</a>. DuckDB, Polars and Spark run the plan (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/coverage.md">coverage</a>).</p>
 </section>
 <section id="parameters" class="level3">
 <h3 class="anchored" data-anchor-id="parameters">Parameters</h3>
@@ -2214,7 +2270,7 @@ main section.level2 {
 </ul>
 <p>The rewrites are trusted code, checked against DuckDB by <code>python/tests/test_rewrites.py</code> and <code>python/tests/test_relations.py</code>.</p></li>
 <li><p>Overflow is an error at the declared width. <code>Rel.eval</code> computes exact integers, and <a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean">Safety.lean</a> reports every operation whose result may not fit its declared width (64 bits, or narrower integers; <a href="#integers">Integers</a>). Where division, <code>POWER</code> or a cast fails, the value in the model is <code>NULL</code>.</p></li>
-<li><p>Strings are Unicode scalar values. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code>, <code>LIKE</code>, <code>btrim</code>, <code>||</code>, <code>character_length</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>reverse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <code>ascii</code> and <code>levenshtein</code> are computed exactly, by Rust’s string functions. <code>python/tests/test_text.py</code> checks them against DuckDB where DuckDB computes them so, and against Polars and DuckDB running Lean’s plans everywhere. A <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a> of more than 2³¹ - 1 bytes is an error.</p>
+<li><p>Strings are Unicode scalar values. <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a>, <code>strpos</code>, <code>LIKE</code>, <code>btrim</code>, <code>||</code>, <code>character_length</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a>, <code>reverse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a>, <code>ascii</code> and <code>levenshtein</code> are computed exactly by Lean’s <code>Text</code> functions (<code>Text.lean</code>), which take their meaning from Rust’s string functions. <code>python/tests/test_text.py</code> checks them against DuckDB where DuckDB computes them so, and against Polars and DuckDB running Lean’s plans everywhere. A <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.repeat" class="gdls-link gdls-code">repeat</a> of more than 2³¹ - 1 bytes is an error.</p>
 <p><code>ILIKE</code>, regular expressions, <code>md5</code> and <code>sha256</code> are black boxes (<code>opaque</code>), as <a href="#strings">Strings</a> states. Lean’s evaluator evaluates regular expressions with RE2’s leftmost-first matching (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Regex.lean">Regex.lean</a>) where RE2 and Rust agree, checked against DuckDB by <code>python/tests/test_regex.py</code>.</p>
 <p>A pattern is an error (for <code>regexp_match</code>) or refused (for <code>regexp_extract</code> and <code>regexp_replace</code>) unless <code>Text.simpleRegex</code> accepts it. <code>Text.simpleRegex</code> is a conservative subset of Rust’s and RE2’s syntax, tested to compile in both.</p></li>
 <li><p>Elementary functions follow Substrait, with errors outside their domains. <code>sqrt</code>, <code>exp</code>, <code>ln</code>, <code>log10</code>, <code>log2</code>, <code>logb</code>, the trigonometric functions and <code>atan2</code> are computed with C’s libm (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Numeric.lean">Numeric.lean</a>). Contracts treat each result as “some double”. Outside a function’s domain the result is an error, Substrait’s <code>on_domain_error</code> = ERROR when a plan omits the option. These inputs are outside the domain:</p>

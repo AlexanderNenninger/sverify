@@ -62,7 +62,7 @@ The profile stands beside the others; it refines neither DuckDB's nor the portab
 
 # Shims
 
-Polars gives the portable profile's value natively for 21 options. For the rest, the translation applies 16 shims, each proved to give the portable profile's value:
+Polars gives the portable profile's value natively for 21 options. For the rest, the translation applies 16 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|

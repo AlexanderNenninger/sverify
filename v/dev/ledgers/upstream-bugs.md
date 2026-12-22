@@ -1873,11 +1873,11 @@ Reproduction:
 
 How sverify handles it:
 
-- sverify's Ibis producer reads a negative constant offset as the same number of rows on the other side (`following=-1` is `1 PRECEDING`, `windows._bound`), so the catalogue's `fin-volume-spike` verifies and runs; its `native` status (Ibis's own DuckDB SQL) stays an error.
+- sverify's Ibis producer reads a negative constant offset as the same number of rows on the other side (`following=-1` is `1 PRECEDING`, `windows._bound`), so the catalogue's `fin-volume-spike` verifies and runs; its `native` status (Ibis's own DuckDB SQL) stays an error. D74 lists it as row 20 (ruling 467, amendment A); `preceding=(k, j)` runs on both sides.
 
 Status: Reproduces on 12.0.0 with DuckDB 2.0.0 (DuckDB raises once the table has rows); `visit_WindowFunction` on Ibis main (6d40f963) still writes the signed offset. No upstream issue: [\#8694](https://github.com/ibis-project/ibis/issues/8694) (closed 2024) made Ibis keep the sign of a range bound, which is what writes `-1 following`.
 
-See: upstream <https://github.com/ibis-project/ibis/issues/8694>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/windows.py), [`python/tests/test_windows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_windows.py).
+See: upstream <https://github.com/ibis-project/ibis/issues/8694>; files [`python/src/sverify/ibis_substrait/windows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/windows.py), [`python/tests/test_windows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_windows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md).
 
 Found by catalogue probe of fin-volume-spike.
 
@@ -2303,6 +2303,218 @@ See: issues [\#1787](https://github.com/AlexanderNenninger/sverify/issues/1787),
 Found by \#3205 and \#3513: the fast suite under the compiled build fails every Ibis query with an interval.
 
 - Checked 2026-12-12 against ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0: ../sverify-upstream-reports/repros/IB-17.py; ibis/backends/sql/compilers/duckdb.py on main passes the same string unit. No match in ibis-project/ibis or tobymao/sqlglot issues for sqlglotc, sqlglot\[c\] or the error text.
+
+
+## IB-18: Ibis infers a wider result type for integer arithmetic than its operands (`int8 + 1` is `int16`, \`int32 + …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+Ibis infers a wider result type for integer arithmetic than its operands (`int8 + 1` is `int16`, `int32 + 1` is `int64`), but its DuckDB SQL writes the plain operator, and DuckDB gives an integer literal the operand's type where it fits (duckdb-coerce-int-literal-width). The sum is computed at the operand's width and raises past it, a value Ibis's own result type holds.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'a': pa.array([127], pa.int8())}))
+  (t.a + 1).type()  # int16
+  ibis.duckdb.connect().execute(t.select(x=t.a + 1))
+  # OutOfRangeException: Overflow in addition of INT8 (127 + 1)!
+  ```
+
+How sverify handles it:
+
+- The frontend computes at the type Ibis infers, 64 bits in the model and the written plan (F114), and gives the exact value; D74 lists it as an exception (ruling 465). A cast of an operand to the result type in the Ibis expression makes Ibis on DuckDB agree. The Ibis fuzz skips the class by its cause.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: facts [duckdb-coerce-int-literal-width](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-coerce-int-literal-width); issues [\#4342](https://github.com/AlexanderNenninger/sverify/issues/4342); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md), [`python/tests/test_ibis_vs_duckdb.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_vs_duckdb.py).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above, at int8, int16 and int32, with `+`, `-` and `*` (test_row_11)
+
+
+## IB-19: Ibis declares `ts.epoch_seconds()` as `int32`, and `execute` converts a result to it, truncating toward zero
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+Ibis declares `ts.epoch_seconds()` as `int32`, and `execute` converts a result to it, truncating toward zero. Its DuckDB SQL, `EPOCH(CAST(ts AS TIMESTAMP))`, is a double, so inside an expression the fraction of the second stays: a filter on `epoch_seconds() == 0` drops a timestamp half a second past the epoch.
+
+Reproduction:
+
+- ``` python
+  import datetime as dt, ibis
+  t = ibis.memtable({'ts': [dt.datetime(1970, 1, 1, 0, 0, 0, 500000)]})
+  ibis.duckdb.connect().execute(t.select(x=t.ts.epoch_seconds()))  # 0
+  ibis.duckdb.connect().execute(t.filter(t.ts.epoch_seconds() == 0))  # no rows
+  ```
+
+How sverify handles it:
+
+- The frontend reads `epoch_seconds` as the integer Ibis declares, truncated toward zero, inside an expression as at the result; D74 lists the difference inside an expression (ruling 466). Truncating the timestamp to seconds first makes both agree.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: issues [\#4347](https://github.com/AlexanderNenninger/sverify/issues/4347); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above (test_row_12)
+
+
+## IB-20: Ibis declares `d.mean()` of a `decimal(10, 2)` as `decimal(10, 2)`
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+Ibis declares `d.mean()` of a `decimal(10, 2)` as `decimal(10, 2)`. Its DuckDB SQL is `AVG(d)`, a double: inside an expression the comparison is of the double (`AVG(d) > 0.333333` is true for 0, 0, 1), and at the result `execute` rounds it to the declared scale (`0.33`).
+
+Reproduction:
+
+- ``` python
+  import decimal, ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'d': pa.array([decimal.Decimal(v) for v in '001'], pa.decimal128(10, 2))}))
+  t.d.mean().type()  # Decimal(precision=10, scale=2)
+  ibis.duckdb.connect().execute(t.aggregate(x=t.d.mean() > 0.333333))  # True
+  ibis.duckdb.connect().execute(t.aggregate(m=t.d.mean()))  # 0.33
+  ```
+
+How sverify handles it:
+
+- The frontend reads a decimal `mean` as a decimal, the exact mean at four more places (`0.333333`), inside an expression as at the result; D74 lists it as an exception (ruling 466). Casting the mean to that type, `decimal(14, 6)` here, makes both agree; a cast to the declared `decimal(10, 2)` does not, since Ibis drops it.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: issues [\#4348](https://github.com/AlexanderNenninger/sverify/issues/4348); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above (test_row_13)
+
+
+## IB-21: Ibis types `d * f`, of a `decimal(10, 2)` `d` and a `float64` `f`, as `decimal(10, 2)`, the operands' …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+Ibis types `d * f`, of a `decimal(10, 2)` `d` and a `float64` `f`, as `decimal(10, 2)`, the operands' highest-precedence type. Its DuckDB SQL, `d * f`, is a DOUBLE, and `execute` rounds that double to the declared decimal at the result: `0.75 * 0.5` returns `0.38`. Inside an expression the double stays, so a filter and the result read different values.
+
+Reproduction:
+
+- ``` python
+  import decimal, ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'d': pa.array([decimal.Decimal('0.75')], pa.decimal128(10, 2)), 'f': [0.5]}))
+  print((t.d * t.f).type())  # decimal(10, 2)
+  ibis.duckdb.connect().execute(t.select(x=t.d * t.f))  # 0.38
+  ibis.duckdb.connect().execute(t.filter(t.d * t.f > 0.376))  # no rows
+  ```
+
+How sverify handles it:
+
+- The frontend returns the double its plan computes, as Ibis's DuckDB SQL does, and `Report.output` states it as `float64`; D74 lists the difference at the result (ruling 467).
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above (test_row_16)
+
+
+## IB-22: `n.cast("interval('s')")` of an `int64` column compiles to `TO_SECONDS(CAST(n AS INTEGER))`, so a count …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+`n.cast("interval('s')")` of an `int64` column compiles to `TO_SECONDS(CAST(n AS INTEGER))`, so a count past 32 bits raises DuckDB's conversion error, though the interval itself fits.
+
+Reproduction:
+
+- ``` python
+  import datetime as dt, ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'n': pa.array([3_000_000_000], pa.int64()), 'ts': pa.array([dt.datetime(2000, 1, 1)], pa.timestamp('us'))}))
+  ibis.duckdb.connect().execute(t.select(x=t.ts + t.n.cast("interval('s')")))  # ConversionException: out of range for INT32
+  ```
+
+How sverify handles it:
+
+- The frontend reads the cast as the count of seconds at 64 bits and adds it; D74 lists the input where Ibis on DuckDB raises (ruling 467).
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above (test_row_18)
+
+
+## IB-23: `e.as_timestamp("us")` of an integer of microseconds raises `'us' unit is not supported!` at compile time …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Ibis 12.0.0 bug
+
+
+`e.as_timestamp("us")` of an integer of microseconds raises `'us' unit is not supported!` at compile time on the DuckDB backend, which has `make_timestamp(us)`; the Polars backend gives the instant.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'e': pa.array([1_700_000_000_123_456], pa.int64())}))
+  ibis.duckdb.connect().execute(t.select(x=t.e.as_timestamp('us')))  # UnsupportedOperationError
+  ```
+
+How sverify handles it:
+
+- The frontend gives the instant, in the reference's own unit (D61); D74 lists it (ruling 467).
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. Ibis main and its issues not checked yet: the maintainer does that before filing.
+
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md), [`docs/portable-semantics.md`](../semantics/portable-semantics.md).
+
+Found by Codex's review of the Ibis producer (2026-12).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above (test_row_19)
+
+
+## IB-24: `x.last(include_null=False).over(w)` and `x.first(include_null=False).over(w)` give NULL where the frame's …
+
+
+<span class="lg-dot lg-dot-closed">duplicate</span> Ibis 12.0.0 bug
+
+
+`x.last(include_null=False).over(w)` and `x.first(include_null=False).over(w)` give NULL where the frame's last (first) value is NULL, as with `include_null=True`. The SQL rewrite `first_to_firstvalue` (`ibis/backends/sql/rewrites.py`) turns the window's `First` or `Last` into `FirstValue(arg)` or `LastValue(arg)` and drops `include_null`, so the SQL has no `IGNORE NULLS`. Outside a window, the DuckDB compiler (`visit_First`, `visit_Last`) filters the NULLs out.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'i': [1, 2, 3], 'x': pa.array([10, None, None], pa.int64())}))
+  expr = t.select(t.i, v=t.x.last(include_null=False).over(ibis.cumulative_window(order_by=t.i)))
+  ibis.duckdb.connect().execute(expr.order_by('i'))['v'].tolist()  # [10.0, nan, nan]; expected [10, 10, 10]
+  ibis.to_sql(expr, dialect='duckdb')  # LAST_VALUE("t0"."x") OVER (...), no IGNORE NULLS
+  ```
+
+How sverify handles it:
+
+- The frontend reads a window's `first` and `last` as Ibis's SQL computes them, keeping NULLs, whatever `include_null` says (D74: Ibis on DuckDB is the anchor, and the two agree). Outside a window it skips NULLs, as Ibis does.
+
+Status: Covered by [ibis-project/ibis#11726](https://github.com/ibis-project/ibis/issues/11726) (open, no fix yet), which reports it on BigQuery. The cause is in the shared rewrite, so DuckDB and every SQL backend have it; that is worth a comment there. Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1, and Ibis main (faa3de85) has the same rewrite.
+
+See: issues [\#4352](https://github.com/AlexanderNenninger/sverify/issues/4352); upstream <https://github.com/ibis-project/ibis/issues/11726>; files [`python/tests/test_ibis_d74_rows.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_d74_rows.py), [`docs/decisions.md`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md).
+
+Found by The SQL-lift lane, comparing a lifted `LAST_VALUE` with Ibis on DuckDB (2026-12-19).
+
+- Checked 2026-12-19 against ibis-framework 12.0.0, ibis main faa3de85, duckdb 2.0.1: the repro above (test_ibis_d74_rows.py::test_first_and_last_over_a_window_keep_nulls); ibis/backends/sql/rewrites.py on main drops include_null in first_to_firstvalue. Issues searched for include_null, first_value and IGNORE NULLS.
 
 
 # Polars
@@ -3374,16 +3586,17 @@ Reproduction:
 
 How sverify handles it:
 
-- The SQL lift refuses `~` and `!~` between two operands, from the tokens, before parsing (`_check_regex_operators`); `regexp_matches` and `regexp_full_match` written as functions lift (#808).
+- None since SQLGlot 30.30.0, which reads `~` and `!~` as `regexp_matches`: the SQL lift lifts both, as it lifts `regexp_matches` and `regexp_full_match` written as functions (#808). The lift refused the operators from the tokens until \#4351.
 
 Status: fixed upstream in 30.30.0 by PR [\#8840](https://github.com/tobymao/sqlglot/pull/8840) ("parse ~ as a partial regex match from DuckDB 2.0"): `'abc' ~ 'b'` reads as `REGEXP_MATCHES` on 30.30.0.
 
-See: issues [\#808](https://github.com/AlexanderNenninger/sverify/issues/808); upstream <https://github.com/tobymao/sqlglot/pull/8840>; files [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py), [`python/tests/test_sql_lift_strings.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_strings.py).
+See: issues [\#808](https://github.com/AlexanderNenninger/sverify/issues/808); upstream <https://github.com/tobymao/sqlglot/pull/8840>; files [`python/tests/test_sql_lift_strings.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_strings.py).
 
 Found by the replay of DuckDB's sqllogictests (`function/string/regex_operators.test` L11, `test_similar_to.test` L87) through `sverify_dev.slt`, on \#894.
 
 - Checked 2026-11-06 against sqlglot 30.22.0, duckdb 2.0.0
 - Checked 2026-11-07 against sqlglot 30.30.0, sqlglot main b99f5d58b1: triage: repro run on 30.30.0; tobymao/sqlglot searched
+- Checked 2026-12-19 against sqlglot 30.35.0, duckdb 2.0.0: the guard removed (#4351): `'abc' ~ 'b'` lifts and agrees with DuckDB
 
 
 ## SG-11: SQLGlot parses a chain of set operations left to right at one level of precedence: \`a UNION ALL b …

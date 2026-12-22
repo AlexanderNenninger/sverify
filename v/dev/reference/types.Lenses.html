@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1234,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1592,8 +1598,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1886,7 +1904,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L148-L385" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L164-L487" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Lenses</span>(</span>
@@ -1918,7 +1936,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">zeros</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Exactness</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"exact"</span></span></code></dt>
 <dd>
-<p><code>"canon"</code>: <code>-0.0</code> equals <code>0.0</code>, and every NaN equals every other. <code>"exact"</code>: the bits, which a plan meets only where it fixes the member of each zero and NaN (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member">fixing a member</a>).</p>
+<p><code>"canon"</code>: <code>-0.0</code> equals <code>0.0</code>, and every NaN equals every other. <code>"exact"</code>: <code>-0.0</code> differs from <code>0.0</code>, and <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> still takes every NaN as equal to every other. A plan meets it only where it fixes the member of each zero and NaN (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member">fixing a member</a>).</p>
 </dd>
 <dt><code><span class="doc-parameter-name">timestamps</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Precision</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"ns"</span></span></code></dt>
 <dd>
@@ -1926,7 +1944,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">strings</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Strings</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"exact"</span></span></code></dt>
 <dd>
-<p><code>"nfc"</code>: strings equal after Unicode normalisation (NFC); <code>"casefold"</code>: also after case folding (<code>string_key</code>); <code>"ascii"</code>: also with every code point above U+007F dropped, so <code>søren</code> equals <code>sren</code> and two strings in a non-Latin script equal each other. The keys follow the running Python’s <code>unicodedata.unidata_version</code>.</p>
+<p><code>"nfc"</code>: strings equal after Unicode normalisation (NFC); <code>"casefold"</code>: also after case folding (<code>string_key</code>); <code>"ascii"</code>: also after compatibility folding (<code>ﬁ</code> equals <code>fi</code>, <code>ｆ</code> equals <code>f</code>) and with every code point above U+007F dropped, so <code>søren</code> equals <code>sren</code> and two strings in a non-Latin script equal each other. The keys follow the running Python’s <code>unicodedata.unidata_version</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">decimals</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Decimals</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">"exact"</span></span></code></dt>
 <dd>
@@ -1942,7 +1960,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">bound</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Within | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-With <code>floats="plan"</code>, the plan’s bound as a tolerance, where the report knows it (<code>Report.lenses</code>): printed beside <code>floats=plan</code>, and used by <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a>. Equality of observations ignores it. Without it, <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> compares doubles under <code>"plan"</code> exactly, one zero and one NaN (<a href="types.Lenses.html#sverify.types.Lenses.reads_members" class="gdls-link gdls-code">reads_members</a>, D48).
+With <code>floats="plan"</code>, the plan’s bound as a tolerance, where the report knows it (<code>Report.lenses</code>): printed beside <code>floats=plan</code>, and used by <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a>. It is the plan’s bound, not part of the level: equality of observations ignores it, and a lens with a bound and one without are one level. Without it, <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> compares doubles under <code>"plan"</code> exactly, one zero and one NaN (<a href="types.Lenses.html#sverify.types.Lenses.reads_members" class="gdls-link gdls-code">reads_members</a>, D48), which is stricter than the level.
 </dd>
 </dl>
 </div>
@@ -2002,7 +2020,7 @@ Whether this observation reads the members of a class of doubles
 <p><code><span class="doc-parameter-name">reads_members</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span></code></p>
 </div>
 <div class="doc-text">
-<p>(D31, D48): exact doubles and exact zeros, so <code>-0.0</code> differs from <code>0.0</code>. <code>floats="plan"</code> and a tolerance read one zero and one NaN, as <code>zeros="canon"</code> does. Every NaN equals every other under each observation. <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> and the rerun’s class picks read this predicate; the refinement order (<a href="types.Lenses.html#sverify.types.Lenses.coarser_than" class="gdls-link gdls-code">coarser_than</a>), which D18’s check and the engines’ rerun rows use, still compares <a href="types.Lenses.html#sverify.types.Lenses.zeros" class="gdls-link gdls-code">zeros</a> as a component of its own, which is stricter than <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> under <code>floats="plan"</code> or a tolerance (D48).</p>
+<p>(D31, D48): exact doubles and exact zeros, so <code>-0.0</code> differs from <code>0.0</code>. <code>floats="plan"</code> and a tolerance read one zero and one NaN, as <code>zeros="canon"</code> does. <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> takes every NaN as equal to every other under each observation, <code>zeros="exact"</code> too. <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> and the rerun’s class picks read this predicate; the refinement order (<a href="types.Lenses.html#sverify.types.Lenses.coarser_than" class="gdls-link gdls-code">coarser_than</a>), which D18’s check and the engines’ rerun rows use, still compares <a href="types.Lenses.html#sverify.types.Lenses.zeros" class="gdls-link gdls-code">zeros</a> as a component of its own, which is stricter than <a href="types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> under <code>floats="plan"</code> or a tolerance (D48).</p>
 </div>
 </section>
 </section>
@@ -2057,7 +2075,7 @@ Where two results differ up to this observation, in words; None
 <a href="#equal" class="doc-function doc-label doc-label-method">equal()</a>
 </td>
 <td>
-Whether two results are equal up to this observation.
+Whether two results are equal up to this observation. Under
 </td>
 </tr>
 <tr>
@@ -2086,7 +2104,7 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L269-L287" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L293-L314" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>canonical(table)</span></code></pre></div>
@@ -2103,7 +2121,7 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L247-L260" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L271-L284" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>checker_json()</span></code></pre></div>
@@ -2120,7 +2138,7 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L211-L232" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L234-L255" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>coarser_than(other)</span></code></pre></div>
@@ -2137,7 +2155,7 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L314-L335" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L361-L394" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb5"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>difference(a, b)</span></code></pre></div>
@@ -2150,14 +2168,17 @@ The components this observation ignores: where it is coarser
 <section id="equal" class="level3">
 <h4 class="anchored" data-anchor-id="equal"><span class="doc-object-name doc-function doc-label doc-label-method">equal()</span></h4>
 <div class="doc-subject">
-<p>Whether two results are equal up to this observation.</p>
+<p>Whether two results are equal up to this observation. Under</p>
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L310-L312" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L355-L359" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb6"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>equal(a, b)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p><code>floats="plan"</code> without a <a href="types.Lenses.html#sverify.types.Lenses.bound" class="gdls-link gdls-code">bound</a>, doubles compare exactly, which is stricter than the level.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2168,7 +2189,7 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L262-L265" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L286-L289" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>ignored()</span></code></pre></div>
@@ -2185,13 +2206,13 @@ The components this observation ignores: where it is coarser
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/observation.py#L206-L209" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/observation.py#L226-L232" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>refines(other)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>equality up to <code>self</code> implies equality up to <code>other</code>.</p>
+<p>equality up to <code>self</code> implies equality up to <code>other</code>. Under <code>floats="plan"</code> it compares levels of one plan and <a href="types.Lenses.html#sverify.types.Lenses.bound" class="gdls-link gdls-code">bound</a> plays no part, so its law holds for lenses of one plan. Compare two plans’ bounds with <code>a.bound.refines(b.bound)</code>.</p>
 </div>
 
 

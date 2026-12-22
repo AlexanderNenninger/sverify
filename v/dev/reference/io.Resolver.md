@@ -95,7 +95,7 @@ The scheme that reads bare names not in `names`.
 | [fields()](#fields) | The fields of a secret now (see [Secret.fields](io.Secret.md#sverify.io.Secret.fields)). |
 | [from_config()](#from_config) | The resolver a configuration file describes. |
 | [reference()](#reference) | The reference a secret or name stands for. |
-| [scope()](#scope) | The prefixes a named credential may read and write, as configured |
+| [scope()](#scope) | The prefixes a named credential may read and write, as configured: |
 | [value()](#value) | The value of a secret now (see [Secret.value](io.Secret.md#sverify.io.Secret.value)). |
 
 ------------------------------------------------------------------------
@@ -175,7 +175,7 @@ reference(secret)
 #### scope()
 
 
-The prefixes a named credential may read and write, as configured
+The prefixes a named credential may read and write, as configured:
 
 
 Usage
@@ -185,7 +185,7 @@ scope(secret)
 ```
 
 
-(empty when unknown).
+None where the configuration says nothing, empty where it allows nothing, as `Storage(reads=, writes=)` take them.
 
 
 ------------------------------------------------------------------------

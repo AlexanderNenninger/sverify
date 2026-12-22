@@ -315,6 +315,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [list_lt()](#list_lt) | `Value.listLt3`: `a < b` of two lists, lexicographically; a proper |
 | [lowered()](#lowered) | [fn](sql.Dialect.md#sverify.sql.Dialect.fn) of `args` as the engine's generated, proved lowering writes it |
 | [mode()](#mode) | `AggFn.mode` (#53): the most frequent value of the column `v`, of the |
+| [nan_count()](#nan_count) | The number of NaN values of `v` (in the frame `over`, for a window). |
 | [nan_through()](#nan_through) | `body`, or NaN where a value of `v` is NaN, as in `varOf`: the |
 | [narrow_or_null()](#narrow_or_null) | `TRY_CAST(x AS INT)` to `bits` bits (`UnFn.narrowOrNull`, \#58): `x`, |
 | [no_row_order()](#no_row_order) | The refusal of [row_ordinal](sql.Dialect.md#sverify.sql.Dialect.row_ordinal) for an engine whose tables have no row |
@@ -328,7 +329,8 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [pick()](#pick) | `AggFn.pick` (#55): the first or last value of the column `v` in the |
 | [quantile()](#quantile) | `AggFn.quantile` (#53) of the column `v` for the decimal literal `q`: |
 | [raise_()](#raise_) | An expression of type [kind](types.Issue.md#sverify.types.Issue.kind) that fails at run time with [message](types.Issue.md#sverify.types.Issue.message) |
-| [range_time_key()](#range_time_key) | The ORDER BY key of a RANGE frame with offsets over the timestamp |
+| [raise_always()](#raise_always) | [raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep` |
+| [range_key()](#range_key) | The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind), |
 | [refuse_plan()](#refuse_plan) | Raise `ValueError` for a plan (Substrait JSON) this writer cannot write |
 | [refused()](#refused) | The refusal of a function this dialect does not run. [to_sql](sql.to_sql.md#sverify.sql.to_sql) |
 | [regex_extract()](#regex_extract) | `UnFn.regexExtract` (#50): group [group](group.md#sverify.group) of the first match of the |
@@ -1850,6 +1852,25 @@ values that tie the first in the order `order`; NULL without values.
 ------------------------------------------------------------------------
 
 
+#### nan_count()
+
+
+The number of NaN values of `v` (in the frame `over`, for a window).
+
+
+Usage
+
+``` python
+nan_count(v, over="")
+```
+
+
+[nan_through](sql.Dialect.md#sverify.sql.Dialect.nan_through) and a statistic's `agg_finite` check write the same text, so an engine computes the aggregate once.
+
+
+------------------------------------------------------------------------
+
+
 #### nan_through()
 
 
@@ -2085,20 +2106,39 @@ when evaluated (and is NULL when `dep` is NULL). Only evaluated in a `CASE` bran
 ------------------------------------------------------------------------
 
 
-#### range_time_key()
+#### raise_always()
 
 
-The ORDER BY key of a RANGE frame with offsets over the timestamp
+[raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep`
 
 
 Usage
 
 ``` python
-range_time_key(x)
+raise_always(message, dep, kind, issue)
 ```
 
 
-`x`, as microseconds, for a dialect that takes such an offset as a number; None orders by `x` with `interval_lit` offsets.
+included: Lean's `UnFn.raise` (`Lowering.ref_raise`), which the lowered templates and the plan's `raise` render (#4511). Its dependency is never NULL and still reads `dep`, so the engine cannot fold it.
+
+
+------------------------------------------------------------------------
+
+
+#### range_key()
+
+
+The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind),
+
+
+Usage
+
+``` python
+range_key(x, kind)
+```
+
+
+for a dialect whose own bound arithmetic differs from the plan's: an integer, rewritten to `int` order, or a timestamp's microseconds, which takes the `int` offset. None orders by `x` itself.
 
 
 ------------------------------------------------------------------------
@@ -2771,11 +2811,11 @@ window_pick(fn, v, w, ignore_nulls)
 Usage
 
 ``` python
-window_string_agg(v, sep, order, w)
+window_string_agg(v, sep, order, w, in_order=True)
 ```
 
 
-strings ordered by `order` (the window's sort keys), joined by `sep`; NULL without values. New on DuckDB only (#271).
+strings ordered by `order` (the node's order of its rows), joined by `sep`; NULL without values. `in_order`: `w`'s own ORDER BY is `order`, which a dialect that cannot order the inputs itself needs. New on DuckDB only (#271).
 
 
 ------------------------------------------------------------------------

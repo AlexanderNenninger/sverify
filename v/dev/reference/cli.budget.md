@@ -16,7 +16,7 @@ cli.budget(
 ```
 
 
-The time budget is `timeout`, else `SVERIFY_TIMEOUT`, else `default_timeout`; 0 turns it off. Past it the block stops, and a process that does not stop in time is ended after `on_hard_stop` runs. The memory limit is not part of it: set `SVERIFY_MEMORY_LIMIT` (DuckDB's `memory_limit`, such as `"2GB"`) before the block's first DuckDB open.
+The time budget is `timeout`, else `SVERIFY_TIMEOUT`, else `default_timeout`; 0 turns it off. Past it the block stops, and a process that does not stop in time is ended after `on_hard_stop` runs. Off the main thread the block runs with no time budget, and no error says so: the budget needs a signal, which only the main thread receives. The memory limit is not part of it: set `SVERIFY_MEMORY_LIMIT` (DuckDB's `memory_limit`, such as `"2GB"`) before the block's first DuckDB open.
 
 
 ## Parameters

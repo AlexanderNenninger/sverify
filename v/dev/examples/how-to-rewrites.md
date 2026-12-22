@@ -157,6 +157,7 @@ print(native.routes["duckdb"].taken, native.rewrites)
 | `"near"` | the verdict rests on doubles within a bound |
 | `"closed"` | the rewrite decomposes an aggregate the plan keeps whole |
 | `"reads"`, `"functions"` | the rewrite reads an option or calls a function the plan does not |
+| `"written"` | the rewrite would not read back as itself from the JSON an engine runs |
 
 Where [gate](../reference/types.Rewrites.md#sverify.types.Rewrites.gate) is None, [runs](../reference/types.Rewrites.md#sverify.types.Rewrites.runs) holds each engine's own reason, from its last run, and `"to_sql"` for the SQL:
 

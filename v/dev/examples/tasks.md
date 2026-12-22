@@ -101,8 +101,7 @@ Each how-to guide covers one task. [The map of the docs](https://github.com/Alex
 | [Delta Lake and Iceberg](how-to-table-formats.md) | A complete job in outline, and Delta and Iceberg sources and sinks |
 | [Writing your own sources and sinks](how-to-custom-io.md) | Read and write any table with a source or sink of your own |
 | [A dbt project](../dbt/how-to-dbt.md) | Check a dbt project's tests and contracts, and skip the proved tests in `dbt build` |
-| [Add an engine from outside](../design/how-to-engine-from-outside.md) | Register a profile, runner or dialect from your own package |
-| [Add a SQL dialect from outside](../design/how-to-sql-dialect-plugin.md) | Read another dialect's SQL into a plan from your own package |
+| [Build an engine plugin](../design/build-an-engine-plugin.md) | Give sverify an engine from your own package: a SQL dialect, a runtime and a profile |
 | [Credentials](how-to-credentials.md) | Name the secrets a node uses |
 | [OpenLineage](how-to-openlineage.md) | Emit lineage events with the contract |
 | [Time buckets: bounded state](how-to-time-buckets.md) | Keep the state of a late-arriving stream bounded |

@@ -33,7 +33,7 @@ orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now 
 
 # Checking without running
 
-`check` checks a transform on input schemas without running it. A tool that reads a contract's proof, such as an editor, a CI step or dbt, uses `check`. It returns the report without raising and reads no data, so [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) is not checked on a bound table:
+[verify](../reference/verify.md#sverify.verify) checks a transform on input schemas without running it. A tool that reads a contract's proof, such as an editor, a CI step or dbt, uses [verify](../reference/verify.md#sverify.verify). It returns the report without raising and reads no data, so [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) is not checked on a bound table:
 
 ``` python
 @sv.transform(requires={"orders": [_.amount >= 0]}, ensures=[_.unit >= 0])
@@ -100,7 +100,7 @@ Several targets are checked in turn, each with its own time budget, and the comm
 
 With `--format json` each target's document is one line (JSON Lines), and with `--format sarif` the targets share one run. `--fix`, `--diff` and `--against-sink` take one target.
 
-A `.sql` file holds one query, and a second statement is a usage error (exit 2). A comment may follow the final semicolon. The query must read at least one input table. `--schema FILE` gives the types of the tables it reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL.
+A `.sql` file holds one query, and a second statement is a usage error (exit 2). A comment may follow the final semicolon. The query must read at least one input table. `--schema FILE` gives the types of the tables it reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL. Among several targets, `--schema`, `--dialect` and `--semantics` apply to the `.sql` ones, and a batch without a `.sql` target rejects them.
 
 The verdict is the one [verify](../reference/verify.md#sverify.verify) gives with no contract: what the query computes and what it can raise, with the preconditions it needs. A table the schema file does not describe is a usage error. A construct the lift does not read is exit 3, by name. `--dialect` and `--semantics` take `sverify.sql`'s values and defaults (`sverify.sql` documents them). `--fix`, `--diff` and `--against-sink` read Python files only.
 
@@ -163,7 +163,7 @@ steps:
 
 If the pull request comes from a fork, set `upload: "false"`: a fork's pull request has no token to upload with. The action imports the targets, which runs their top-level code, as `check` does ([The command line](#the-command-line)). For a fork, run it under `pull_request` and never under `pull_request_target`.
 
-The codes are snake case (`may_be_false`), as the report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) and issue [kind](../reference/types.Issue.md#sverify.types.Issue.kind) write them; `explain` reads kebab case too. The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
+The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too. The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
 
 | Code | Meaning |
 |----|----|
@@ -179,7 +179,7 @@ The codes are snake case (`may_be_false`), as the report's [reason](../reference
 
 With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) after the summary, and its JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md#bad-rows-quarantine-and-hold)). `--examples` adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.
 
-`--timeout` bounds proof, planning and checking. Its default is 30 s, or `SVERIFY_TIMEOUT`, and 0 turns it off.
+`--timeout` bounds proof, planning and checking. Its default is 30 s, or `SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default timeout: `sverify check` hands it to sverify-dbt, which sets a limit only when you pass `--timeout`.
 
 A refresh moving data has no time limit. `--memory-limit` (or `SVERIFY_MEMORY_LIMIT`, such as `2GB`) bounds it. On DuckDB the limit is DuckDB's `memory_limit`, past which DuckDB spills to a temporary directory (`SVERIFY_TEMP_DIRECTORY`). On Spark it is the driver memory. Sverify sets no default of its own. When the limit is unset, each engine keeps its own: DuckDB 80 % of the machine's memory ([DuckDB's configuration](https://duckdb.org/docs/stable/configuration/overview)) and Spark's driver 1 GB ([Spark's configuration](https://spark.apache.org/docs/latest/configuration.html)).
 
@@ -187,7 +187,7 @@ The limit does not reach Polars, which has no memory cap to set ([issue \#783](h
 
 Past any of these budgets the call raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError), whose `.stage`, `.limit` and `.setting` say which budget. The node that ran out commits nothing, and the nodes refreshed before it keep their commits. The command stops with the budget's exit code (5) and reports what was proved before it ([test_memory_limits.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_memory_limits.py)).
 
-`sverify.cli.discover(path)` does what `check` does from Python.
+`sverify.cli.discover(path)` does what `check` does for one Python file, from Python. It raises `UsageError` for a SQL file or a dbt project, and it has no multi-target form, `--require-proved` or output format.
 
 
 # In pre-commit

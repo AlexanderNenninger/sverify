@@ -11,4 +11,4 @@ errors.ConcurrentWriteError()
 ```
 
 
-read what the sink holds (`Sink.committed`) and its own commit: two processes refreshing the same sink. This refresh's write was not committed, and the sink keeps the other writer's state; the next refresh replaces it with this process's state, or skips if the sink already holds it.
+read what the sink holds ([Sink.contract()](io.Sink.md#sverify.io.Sink.contract)) and its own commit: two processes refreshing the same sink. This refresh's write was not committed, and the sink keeps the other writer's state; the next refresh replaces it with this process's state, or skips if the sink already holds it.

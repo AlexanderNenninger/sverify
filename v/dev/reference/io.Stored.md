@@ -20,7 +20,8 @@ io.Stored(
     sverify=None,
     semantics=None,
     package=None,
-    conditions=None
+    conditions=None,
+    contract=None
 )
 ```
 
@@ -69,6 +70,9 @@ The engine's package as `name==version`, for an engine from another package than
 
 `conditions: dict[str, dict[str, str]] | None = None`  
 The conditions that set rows aside, by source table ([Contract.conditions](io.Contract.md#sverify.io.Contract.conditions)), or None where the record does not say.
+
+`contract: Contract | None = None`  
+The record itself: what it promises of every row (`not_null`, [checks](io.Contract.md#sverify.io.Contract.checks), [unique](unique.md#sverify.unique)), which a resume checks a new guarantee against.
 
 
 ## Methods

@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -356,7 +356,7 @@ main section.level2 {
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> docs generate</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check .</span></code></pre></div>
-<p>If <code>target/catalog.json</code> is missing, sverify-dbt takes types from each column’s <code>data_type</code> in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model compiled without <code>--full-refresh</code> (<a href="../dbt/dbt-reference.html#materializations">materializations</a>).</p>
+<p>If <code>target/catalog.json</code> is missing, sverify-dbt takes types from each column’s <code>data_type</code> in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model whose compiled SQL reads its own table, <code>{ this }</code>, as a compile after the model has run renders it without <code>--full-refresh</code>. An incremental model that does not read <code>{ this }</code> is checked as its full refresh, with a note (<a href="../dbt/dbt-reference.html#materializations">materializations</a>). Compile with <code>--full-refresh</code> whenever the project has run.</p>
 <p>The sample project <a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/examples/shop/README.md"><code>examples/shop</code></a> covers each outcome. Its check prints, for five of its models:</p>
 <pre class="text"><code>stg_orders (models/staging/stg_orders.sql)
   proved before the model runs (dbt build may skip them):
@@ -499,8 +499,8 @@ subscription_arr (models/marts/subscription_arr.sql)
 <p><code>--fail-on</code> sets what exits 1:</p>
 <ul>
 <li><a href="../reference/io.Sink.html#sverify.io.Sink.contract" class="gdls-link gdls-code">contract</a>: a contract that does not match, an enforced constraint not proved, or a refused model whose enforced contract sverify could not check;</li>
-<li><a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>: all of that, and any test not proved;</li>
-<li><a href="../reference/types.Route.html#sverify.types.Route.refused" class="gdls-link gdls-code">refused</a>: all of that, and exit 3 for a refused model;</li>
+<li><a href="../reference/Report.unproved.html#sverify.Report.unproved" class="gdls-link gdls-code">unproved</a>: all of that, any test not proved, any test not checked on a model that is not refused, and any project-level test that was never checked;</li>
+<li><a href="../reference/types.Route.html#sverify.types.Route.refused" class="gdls-link gdls-code">refused</a>: all of that, and exit 3 for a refused model, when nothing exits 1 first;</li>
 <li><code>never</code>: always 0.</li>
 </ul>
 </section>

@@ -70,7 +70,7 @@ DeltaTable(lake / "transactions").alter.add_constraint({"non_negative": "amount_
 @sv.transform(
     requires={"transactions": [sv.unique("txn_id"), _.amount_cents >= 0,
                                _.ts < dt.datetime(2100, 1, 1)]},
-    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn < _.duplicate_txn,
+    ensures=[sv.unique("first_txn", "duplicate_txn"), _.first_txn != _.duplicate_txn,
              _.merchant.notnull(), _.amount_cents >= 0],
 )
 def duplicate_payments(transactions):
@@ -78,8 +78,9 @@ def duplicate_payments(transactions):
     return a.join(
         b,
         (a.card_id == b.card_id) & (a.merchant == b.merchant)
-        & (a.amount_cents == b.amount_cents) & (a.txn_id < b.txn_id)
-        & (b.ts >= a.ts) & (b.ts <= a.ts + ibis.interval(minutes=5)),
+        & (a.amount_cents == b.amount_cents) & (a.txn_id != b.txn_id)
+        & (b.ts >= a.ts) & ((b.ts > a.ts) | (a.txn_id < b.txn_id))
+        & (b.ts <= a.ts + ibis.interval(minutes=5)),
     ).select(first_txn=a.txn_id, duplicate_txn=b.txn_id, merchant=a.merchant,
              amount_cents=a.amount_cents)
 
@@ -115,14 +116,14 @@ for engine in ENGINES:  # the same rows on DuckDB and Polars
 
 # Using Delta Lake and Iceberg tables
 
-`sverify.io` reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning (Delta only), and a sink that carries the contract.
+`sverify.io` reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg) tables. A table format plays four roles: a change source, a source of preconditions, proved file pruning, and a sink that carries the contract.
 
 
 ## Reading a table as a change source
 
 A transform reads `DeltaSource(uri)` or `IcebergSource(catalog, identifier)` directly. The first [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) loads a snapshot and records its version. Each later refresh reads the changes from that version to the latest, applies them, and records the new version. For Delta the changes come from the Change Data Feed, and for Iceberg from the files that appends added. A refresh brings each node up to date upstream first, and each stored node commits its sink before the next node runs. A node whose refresh fails commits nothing, so a retry never applies a batch twice, and a failure in a later node leaves the earlier nodes' commits in place ([`Node.refresh`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/nodes.py)).
 
-Where the history is gone (CDF off, files vacuumed, row-level deletes in Iceberg), sverify diffs the data files that changed, and the report says so. `refresh(audit=True)` also compares the batch with the new snapshot and each node with a recompute, each before its own commit ([AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError)).
+Where the history is gone, the report says so. For Iceberg (row-level deletes, overwrites) sverify diffs the data files that changed. For Delta (CDF off, files vacuumed) it reads the whole snapshot at the new version, diffs it against the stored state, and recomputes the nodes that read the table, so that refresh costs a full read and a full recompute. `refresh(audit=True)` also compares the batch with the new snapshot and each node with a recompute, each before its own commit ([AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError)).
 
 Where it can, the pipeline holds a Delta or Iceberg table, local or on S3, as the Parquet files of its version, with the rows that deletion vectors or position delete files remove, and each engine reads the files itself:
 
@@ -130,7 +131,7 @@ Where it can, the pipeline holds a Delta or Iceberg table, local or on S3, as th
 - Polars with `scan_parquet` on the streaming engine;
 - Spark with its Parquet reader.
 
-Otherwise sverify reads the snapshot into Arrow in the Python process, so size that process for the table. That happens for a Delta table with a reader feature the engines don't read, deletion vectors on S3, or column mapping over nested columns; for an Iceberg table with partition fields, a name mapping or a non-Parquet file; and for an engine that doesn't reach the files' store, such as a Spark session that doesn't share the driver's filesystem ([incremental.py, `_native`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/incremental.py)).
+Otherwise sverify reads the snapshot into Arrow in the Python process, so size that process for the table. That happens for a Delta table with a reader feature the engines don't read, deletion vectors on S3, or column mapping over nested columns; for an Iceberg table with partition fields, a name mapping or a non-Parquet file; and for a Spark session that shares the driver's filesystem, where the table has a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) or the session lacks a Parquet setting the read needs ([incremental.py, `_native`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/incremental.py)). A Spark Connect or cluster session that doesn't share the driver's filesystem has no such fallback: it reads a table without a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) itself, and refuses a table with a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where), or with many deleted positions, since the driver's files are out of its reach.
 
 A Delta table's partition values come from its log. Its column mapping by name or by id is followed, so a renamed column is found. Iceberg files are read by field id, and equality deletes apply to the files written before them.
 
@@ -154,9 +155,9 @@ Spark reads S3 files with its own settings and credentials, never the [Storage](
 Strings, decimals and zoned timestamps get no bounds. Keys are always checked on the data, since neither format enforces them. A CHECK constraint the checker can't read, such as a regular expression, proves nothing and leaves the others in use. A precondition then checked on the data names it, as in `checked on data; unread: card_last4 ~ '^[0-9]{4}$' (Delta constraint)`.
 
 
-## Pruning Delta files with a proof
+## Pruning files with a proof
 
-`DeltaSource(uri, where="amount * 2 > 100")` reads only the rows on which the condition is TRUE. It skips a file only if the checker proves from the file's statistics that the condition is TRUE on none of its rows. That covers conditions the readers' own statistics pushdown doesn't, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.
+`DeltaSource(uri, where="amount * 2 > 100")` and `IcebergSource(catalog, identifier, where=...)` read only the rows on which the condition is TRUE. They skip a file only if the checker proves from the file's statistics that the condition is TRUE on none of its rows. That covers conditions the readers' own statistics pushdown doesn't, such as arithmetic on a column. Changes are filtered the same way, and the condition becomes a fact about every row for the contracts.
 
 
 ## Writing a sink that carries the contract
@@ -176,7 +177,7 @@ A streaming sink adds a snapshot and small files on every refresh. `DeltaSink(ur
 
 # Handling schema changes
 
-A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: [refresh](../reference/Node.refresh.md#sverify.Node.refresh) then raises [SchemaError](../reference/errors.SchemaError.md#sverify.errors.SchemaError) and changes nothing.
+A batch whose data fits the old schema is read in that schema, and the report names the change. The data fits when the change adds columns or widens types whose values still fit. Otherwise the nodes reading the source are planned again and recomputed. A node with a contract is the exception, since its proof was for the old schema: [refresh](../reference/Node.refresh.md#sverify.Node.refresh) then raises [SchemaError](../reference/errors.SchemaError.md#sverify.errors.SchemaError) and changes nothing. A source with a declared `schema=` is stricter: any difference from it, an added column included, raises [SchemaError](../reference/errors.SchemaError.md#sverify.errors.SchemaError) on every refresh, and a column declared NOT NULL that the table allows to be NULL raises too.
 
 
 # Using tables outside a table format

@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -364,6 +364,7 @@ main section.level2 {
 <div class="sourceCode" id="cb1"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"rewrites"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"DISTINCT on a key"</span><span class="ot">]</span><span class="fu">,</span> <span class="dt">"run_gate"</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">}</span></span></code></pre></div>
 <p>becomes</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span><span class="dt">"rewrites"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"rules"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"distinct_key"</span><span class="ot">]</span><span class="fu">,</span> <span class="dt">"gate"</span><span class="fu">:</span> <span class="kw">null</span><span class="fu">,</span> <span class="dt">"runs"</span><span class="fu">:</span> <span class="fu">{}}}</span></span></code></pre></div>
+<p>A SQL engine’s <code>VAR</code>, <code>STDDEV</code>, <code>COVAR</code> or <code>CORR</code> raises “overflow to infinity” where its value is NaN though no input is, as a double <code>SUM</code> does and as Polars’s variance has since 0.9 (#1486). The portable semantics gives no NaN there, and an engine’s algorithm can overflow or underflow on the way (<a href="https://github.com/AlexanderNenninger/sverify/issues/4863">#4863</a>).</p>
 </section>
 <section id="from-09-to-010" class="level1">
 <h1>From 0.9 to 0.10</h1>

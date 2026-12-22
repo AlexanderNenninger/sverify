@@ -21,11 +21,11 @@
 - [max_rows](https://alexandernenninger.github.io/sverify/reference/max_rows.html): A cap on an input's row count: at most `n` rows
 - [rows_per](https://alexandernenninger.github.io/sverify/reference/rows_per.html): A bound on the rows per key: at most `at_most` rows agree on `cols`,
 - [non_overlapping](https://alexandernenninger.github.io/sverify/reference/non_overlapping.html): The validity ranges `[lo, hi)` of a table do not overlap per combination
-- [arrives_within](https://alexandernenninger.github.io/sverify/reference/arrives_within.html): A bound on lateness: every row a batch inserts or deletes has `col` at
+- [arrives_within](https://alexandernenninger.github.io/sverify/reference/arrives_within.html): A bound on lateness: every row a batch inserts has `col` at most this
 - [approx](https://alexandernenninger.github.io/sverify/reference/approx.html): A postcondition that holds up to rounding: every comparison of a column
 - [threshold](https://alexandernenninger.github.io/sverify/reference/threshold.html): A check that lets some rows fail (Great Expectations' `mostly`, Soda's
 - [DATASET_KINDS](https://alexandernenninger.github.io/sverify/reference/DATASET_KINDS.html): dict() -> new empty dictionary
-- [label](https://alexandernenninger.github.io/sverify/reference/label.html): The text `cond` is reported under, also its key in
+- [label](https://alexandernenninger.github.io/sverify/reference/label.html): The text `cond` is named by, also its key in `ConditionError.errors`
 - [within](https://alexandernenninger.github.io/sverify/reference/within.html): A tolerance for `equivalent(floats=...)`: two doubles are equal when
 - [equivalent](https://alexandernenninger.github.io/sverify/reference/equivalent.html): A postcondition naming what the result's consumer observes
 - [types.Unique](https://alexandernenninger.github.io/sverify/reference/types.Unique.html)
@@ -200,6 +200,7 @@
 - [engines.plan.delta_plans](https://alexandernenninger.github.io/sverify/reference/engines.plan.delta_plans.html)
 - [engines.plan.read_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.read_tables.html)
 - [engines.plan.rename_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.rename_tables.html)
+- [engines.plan.widen_tables](https://alexandernenninger.github.io/sverify/reference/engines.plan.widen_tables.html)
 - [engines.plan.engine_plan](https://alexandernenninger.github.io/sverify/reference/engines.plan.engine_plan.html)
 - [engines.plan.function_names](https://alexandernenninger.github.io/sverify/reference/engines.plan.function_names.html)
 - [engines.plan.quantile_fraction](https://alexandernenninger.github.io/sverify/reference/engines.plan.quantile_fraction.html)
@@ -278,7 +279,9 @@
 - [engines.parts.PartsState](https://alexandernenninger.github.io/sverify/reference/engines.parts.PartsState.html)
 - [engines.parts.Part](https://alexandernenninger.github.io/sverify/reference/engines.parts.Part.html)
 - [engines.parts.Lazy](https://alexandernenninger.github.io/sverify/reference/engines.parts.Lazy.html)
+- [engines.parts.part_glob](https://alexandernenninger.github.io/sverify/reference/engines.parts.part_glob.html)
 - [profiles.WEIGHT](https://alexandernenninger.github.io/sverify/reference/profiles.WEIGHT.html)
+- [profiles.fresh](https://alexandernenninger.github.io/sverify/reference/profiles.fresh.html)
 - [profiles.MERGE_A](https://alexandernenninger.github.io/sverify/reference/profiles.MERGE_A.html)
 - [profiles.MERGE_B](https://alexandernenninger.github.io/sverify/reference/profiles.MERGE_B.html)
 - [profiles.MIN_MOD_GUARD](https://alexandernenninger.github.io/sverify/reference/profiles.MIN_MOD_GUARD.html)

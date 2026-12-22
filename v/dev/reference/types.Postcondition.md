@@ -29,9 +29,13 @@ types.Postcondition(
     detail=None,
     _profile_open=(),
     _profile_why=None,
+    _raises=(),
     ties=False
 )
 ```
+
+
+Frozen: a transform's cached report serves every call (#4502 Z2).
 
 
 ## Parameter Attributes
@@ -89,7 +93,7 @@ The condition as it was given in `ensures` (a SQL string, an Ibis expression, `u
 Proved only with the preconditions sverify inferred: the stated ones alone do not prove it ([verify](verify.md#sverify.verify) sets [needs](Report.needs.md#sverify.Report.needs) from it, \#701).
 
 `_open_measure: str | None = None`  
-Proved on the orders of the rows, where the plan has an open measure and the condition is not [allowed](types.Postcondition.md#sverify.types.Postcondition.allowed) (ruling 377): why, one clause per measure, as "`quantile_cont(x)` may give another double between the two neighbours, and the proof covers one". The verdict covers every result the portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved.
+Proved on the orders of the rows, where the plan has an open measure and the condition is not [allowed](types.Postcondition.md#sverify.types.Postcondition.allowed) (ruling 377): why, one clause per measure, as "`quantile_cont(x)` may give another double between the two neighbours, and the proof covers one". The verdict covers every result the portable semantics allows (`verdict_proved_sound`), and this proof covers the orders only, so it is not proved.
 
 `detail: str | None = None`  
 Why it is not proved, in the user's terms, where the report found more than the checker's value says (`_key_reasons`, `_null_reasons`, \#688): [why](types.Route.md#sverify.types.Route.why) reads it first.
@@ -99,6 +103,9 @@ Proved under the portable semantics, and not under the engine's own profile the 
 
 `_profile_why: str | None = None`  
 With `_profile_open`, why in words: the options the profile pins to a value other than the portable profile's, which the proof does not cover yet, and those it leaves open (#3175).
+
+`_raises: tuple[str, …] = ()`  
+Unproved because evaluating the condition itself may raise on a row the preconditions allow, as "overflow in `(x + 1)`" (#4469): a proved postcondition is TRUE and raises on no row.
 
 `ties: bool = ``False`  
 Unproved only because rows may tie: the checker proves it where every window orders its rows totally (`Report.ties` names where they may not). The counterexample search is skipped for it (#691).
@@ -162,6 +169,7 @@ is proved and independent of the observation ([portable](types.Postcondition.md#
 - `"always_false"`: it is FALSE on every row.
 - `"may_be_false"`: it may be FALSE on some rows (and maybe NULL).
 - `"may_be_null"`: it may be NULL on some rows, and is never FALSE.
+- `"may_raise"`: evaluating it may raise on a row the preconditions allow (an overflow, a division by zero), so it is no value there.
 - `"not_proved_kind"`: a condition sverify checks on data only ([references](references.md#sverify.references), [rows_per](rows_per.md#sverify.rows_per), [arrives_within](arrives_within.md#sverify.arrives_within)).
 - `"profile_open"`: it holds under the portable semantics, and the engine's own profile the verdict is under (`semantics="duckdb"`) sets an option the plan reads to another value than the portable profile's, or allows other values there, and the proof does not cover that yet.
 - `"unknown"`: Lean knows nothing that decides it.

@@ -1,7 +1,7 @@
 ## cli.discover()
 
 
-Import the Python file at `path` without running its pipelines, and
+Import the Python file at `path` and prove every contracted
 
 
 Usage
@@ -11,7 +11,7 @@ cli.discover(path)
 ```
 
 
-prove every contracted transform it applies, as `sverify check` does.
+transform it applies, as `sverify check` does.
 
 A transform applied to sources or nodes is proved on their schemas; one that is not proved, or whose precondition does not follow from the transform feeding it, is recorded instead of raising. A [refresh()](Node.refresh.md#sverify.Node.refresh) that runs at import raises (put it under `if __name__ == "__main__":`).
 
@@ -41,3 +41,6 @@ anything ([error](types.Issue.md#sverify.types.Issue.error)).
 
 `FileNotFoundError`  
 There is no file at `path`.
+
+`UsageError`  
+`path` is not a `.py` file; [discover](cli.discover.md#sverify.cli.discover) reads no SQL file or dbt project.

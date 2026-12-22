@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="173 facts: what the engine does, with provenance">
+<meta name="description" content="174 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -95,13 +95,13 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="173 facts: what the engine does, with provenance">
+  <meta property="og:description" content="174 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="173 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="174 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    173 facts: what the engine does, with provenance
+    174 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="173 facts: 110 settled, 37 handled by sverify, 26 open"><span class="lg-g-settled" style="width: 63.58%"></span><span class="lg-g-handled" style="width: 21.39%"></span><span class="lg-g-open" style="width: 15.03%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>110</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>37</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>26</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="174 facts: 111 settled, 37 handled by sverify, 26 open"><span class="lg-g-settled" style="width: 63.79%"></span><span class="lg-g-handled" style="width: 21.26%"></span><span class="lg-g-open" style="width: 14.94%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>111</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>37</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>26</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">34</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">29</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">34</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">29</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1059,12 +1059,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-pop-one-value">duckdb-var-pop-one-value</a></th><td>VAR_POP and STDDEV_POP of one value are 0, even for NaN or ±inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-stddev">duckdb-var-stddev</a></th><td>VAR_* and STDDEV_* of doubles: Welford, Chan merge</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 29 facts in aggregates</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 4 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ntile">duckdb-ntile</a></th><td>NTILE: the SQL standard's buckets, the larger first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-range-offset-widens">duckdb-range-offset-widens</a></th><td>A RANGE frame's integer offset past the key's type widens the bound to the offset's type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-arg-order">duckdb-window-arg-order</a></th><td>Ranking functions with an ORDER BY of their own rank within the frame</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-frame">duckdb-window-frame</a></th><td>Default frame: RANGE up to the current row's peers with an order, the whole partition without; NULLs last in ranks</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-sum-order">duckdb-window-sum-order</a></th><td>Windowed SUM/AVG of doubles: a segment tree of fanout 16, or per-thread partials</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 4 facts in windows</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 5 facts in windows</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F2">duckdb-F2</a></th><td>NULLs in ORDER BY</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-asof-join">duckdb-asof-join</a></th><td>ASOF [LEFT] JOIN ...</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1813,7 +1814,7 @@ The lift types an integer literal INTEGER or BIGINT (<code>sql_lift/core.py</cod
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/upstream-bugs.md#IB-18">IB-18</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a>
 </dd>
 </dl>
 </div>
@@ -3286,7 +3287,8 @@ Provenance
 <p>A cast of a double outside <code>FLOAT</code>’s range to <code>FLOAT</code> raises a conversion error, the one overflow that raises.</p>
 <p><code>FLOAT</code> arithmetic overflows the same way, in single precision: <code>3e38::FLOAT + 3e38::FLOAT</code>, <code>* 10</code> and <code>/ 1e-3</code> are <code>inf</code>, <code>-3e38 - 3e38</code> is <code>-inf</code>, and the result stays <code>FLOAT</code>. <code>sum</code> and <code>avg</code> of <code>FLOAT</code> accumulate and return a <code>DOUBLE</code> (duckdb-float-sum-order), so <code>sum</code> of <code>3e38</code> and <code>3e38</code> is the finite 6.0000000109955115e+38; grouped, <code>sum</code> and <code>avg</code> of <code>1e308</code> and <code>1e308</code> are <code>inf</code>.</p>
 <p>The docs are silent on the DOUBLE-to-FLOAT conversion error: a docs gap. No upstream test pins it; it may change between versions.</p>
-<p>A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is <code>+inf</code> (<code>var_pop</code>, <code>var_samp</code>, <code>stddev_pop</code>, <code>covar_pop</code>, <code>covar_samp</code> of [1e200, -1e200], ungrouped and grouped), where the reference raises (<code>AggFn.infAgg</code>, #1601). <code>corr</code> of the same values is NaN, <code>inf / inf</code>: its exact value, 1, is finite, so <code>float_overflow</code> does not apply to it, and outside <code>Stat.fits</code> (values above 2³⁹⁸) <code>StatProps</code> allows any double.</p>
+<p>A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is <code>+inf</code> on [1e200, -1e200] (<code>var_pop</code>, <code>var_samp</code>, <code>stddev_pop</code>, <code>covar_pop</code>, <code>covar_samp</code>, ungrouped and grouped), where the reference raises (<code>AggFn.infAgg</code>, #1601). <code>corr</code> of the same values is NaN, <code>inf / inf</code>: its exact value, 1, is finite, so <code>float_overflow</code> does not apply to it, and outside <code>Stat.fits</code> (values above 2³⁹⁸) <code>StatProps</code> allows any double.</p>
+<p>Near the maximum the variance is not <code>+inf</code>: of 1.7e308, 1.7e308 and -1.7e308, <code>var_samp</code> and <code>var_pop</code> are <code>-inf</code>, and <code>stddev_samp</code> and <code>stddev_pop</code> are NaN, grouped and over a window. A written query raises on both, reading the variance before its clamp (#4863).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -3359,6 +3361,13 @@ Provenance
 <li>2026-11-23, probe, by lean-c session (#1601), duckdb 2.0.1 Python package (the fact’s 2.0.0 is the profile’s probed version), macOS arm64: Probed for the agg.var and agg.stat float_overflow rows (#1601).
 <ul>
 <li><code>SELECT var_pop(x), var_samp(x), stddev_pop(x), covar_pop(x, x), covar_samp(x, x), corr(x, x) FROM (VALUES (1e200::DOUBLE), (-1e200::DOUBLE)) t(x)</code> gives <code>(inf, inf, inf, inf, inf, nan)</code></li>
+</ul></li>
+<li>2026-12-21, probe, by session duckdb-names (#4863), duckdb 2.0.1 Python package, macOS arm64
+<ul>
+<li><code>SELECT var_samp(x), var_pop(x), stddev_samp(x), stddev_pop(x), corr(x, y) FROM (VALUES (1.7e308::DOUBLE, 1.7e308::DOUBLE), (1.7e308::DOUBLE, 1.6e308::DOUBLE), (-1.7e308::DOUBLE, 1.0::DOUBLE)) t(x, y)</code> gives <code>(-inf, -inf, nan, nan, nan)</code></li>
+<li><code>SELECT g, var_pop(x), stddev_pop(x) FROM (VALUES (1, 1.7e308::DOUBLE), (1, 1.7e308::DOUBLE), (1, -1.7e308::DOUBLE)) t(g, x) GROUP BY g</code> gives <code>(1, -inf, nan)</code></li>
+<li><code>SELECT var_samp(x) OVER w, var_pop(x) OVER w, stddev_samp(x) OVER w, stddev_pop(x) OVER w FROM (VALUES (1, 1.7e308::DOUBLE), (2, 1.7e308::DOUBLE), (3, -1.7e308::DOUBLE)) t(i, x) WINDOW w AS (ORDER BY i) ORDER BY i</code> gives <code>(NULL, 0.0, NULL, 0.0), (0.0, 0.0, 0.0, 0.0), (-inf, -inf, nan, nan)</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/tests/test_duckdb_stat_nan.py"><code>engines/duckdb/tests/test_duckdb_stat_nan.py</code></a> test_an_overflowing_statistic_raises: the written queries raise</li>
 </ul></li>
 </ul>
 </details>
@@ -9445,6 +9454,44 @@ Provenance
 <li>probe <code>ntile-args</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
 <li>probe <code>ntile-zero</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/replay/probes.json"><code>engines/duckdb/replay/probes.json</code></a></li>
 <li><a href="https://github.com/duckdb/duckdb/blob/d54cbbe3df17e8e5ce68312f483b4155836112aa/test/sql/window/test_ntile.test" class="uri">https://github.com/duckdb/duckdb/blob/d54cbbe3df17e8e5ce68312f483b4155836112aa/test/sql/window/test_ntile.test</a></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-range-offset-widens" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-range-offset-widens">duckdb-range-offset-widens: A RANGE frame’s integer offset past the key’s type widens the bound to the offset’s type</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">windows</span></p>
+</div>
+<p>Verdict: The bound is computed in the key’s type when the offset fits it, else in the literal’s type (INTEGER, BIGINT, HUGEINT)</p>
+<p>A RANGE frame’s bounds over an integer key are <code>k - n</code> (PRECEDING, ascending) and <code>k + n</code> (FOLLOWING, ascending), the other way under DESC. When the offset <code>n</code> fits the key’s type, DuckDB computes them in the key’s type and raises <code>Out of Range Error: Overflow</code> on the rows whose bound leaves it: <code>-128 - 127</code> over a TINYINT key raises.</p>
+<p>When <code>n</code> does not fit the key’s type, DuckDB computes the bound in the type it gives the literal: INTEGER below 2^31, BIGINT below 2^63, HUGEINT above. So <code>128 PRECEDING</code> over a TINYINT key never overflows, and <code>9223372036854775807 PRECEDING</code> over a TINYINT key overflows the BIGINT arithmetic for keys below -1.</p>
+<p>A NULL key never raises, and an empty input neither.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The SQL lift reads DuckDB’s SQL as DuckDB’s value (D54): the overflow guard of a RANGE frame (<code>_bound_guard</code>) computes the edge in the widened type where the surface says so (<code>Surface.range_offset_widens</code>).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>OVER</code>, <code>RANGE</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-19, probe, by #4351 L47 session, duckdb 2.0.1, Python, macOS arm64: A differential run of 672 cases (4 key types, 7 offsets, both sides, both directions, 7 inputs including empty and NULL) agrees with Lean’s evaluation of the lifted plan, values and raises.
+<ul>
+<li><code>SELECT count(*) OVER (ORDER BY k[ DESC] RANGE BETWEEN n PRECEDING AND CURRENT ROW | CURRENT ROW AND n FOLLOWING) FROM (VALUES (CAST(x AS T))) v(k), for T in TINYINT, SMALLINT, INTEGER, BIGINT; n in 1, max(T), max(T)+1, 2^31, 2^63-1, 2^63; x in min(T), max(T), 0, NULL</code> gives <code>n = 1 or max(T): min(T) raises for ASC PRECEDING and DESC FOLLOWING, max(T) for ASC FOLLOWING and DESC PRECEDING; n = max(T)+1 and 2^31 (below BIGINT): no row raises; n = 2^63-1 (BIGINT): the min(T) or max(T) row raises; n = 2^63 (HUGEINT): no row raises; NULL never raises</code></li>
+<li>test <code>python/tests/test_sql_lift_windows.py::test_a_range_offset_past_the_key_type_widens_as_in_duckdb</code></li>
 </ul></li>
 </ul>
 </details>

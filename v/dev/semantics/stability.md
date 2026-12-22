@@ -48,7 +48,7 @@ Within 1.x each format follows these rules:
 - Each format keeps the version the table gives throughout 1.x. A reader refuses a format newer than it knows, with an error that says to upgrade sverify. The versions, and how 1.0 reached them:
   - 3 for the sink's contract record, which 1.0 renamed twice;
   - 3 for the Substrait metadata, which 1.0 renamed twice;
-  - 5 for the report's JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, and then renamed a route's keys;
+  - 6 for the report's JSON, which 1.0 renamed, gave a verdict, gave its lenses and facts their 1.0 shape, renamed a route's keys and gave the rewrites their object;
   - 2 for the command line's JSON and the refresh report, in which 1.0 renamed a write's counts;
   - 3 for the OpenLineage facet, which 1.0 renamed twice;
   - 1 for the quarantine record, which has had one shape since it was added.
@@ -68,11 +68,11 @@ The OpenLineage facet `sverify_contract` follows the same names: its format 2 sa
 
 The report's JSON of format 1 was in no release, and [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) refuses it. Format 3 replaced the key [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) with [verdict](../reference/Report.verdict.md#sverify.Report.verdict). The key [verdict](../reference/Report.verdict.md#sverify.Report.verdict) holds [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved), `proved_with_checks` or [unproved](../reference/Report.unproved.md#sverify.Report.unproved). In format 2 the key held the report's first line, which [summary](../reference/cli.summary.md#sverify.cli.summary) holds now. The JSON key [proved](../reference/types.Meaning.md#sverify.types.Meaning.proved) stays until 2.0, derived from [verdict](../reference/Report.verdict.md#sverify.Report.verdict). The Python attribute `Report.proved` is gone ([Upgrading](upgrading.md#reportverdict-replaces-reportproved)).
 
-[Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads format 2 as well. In format 2, a report's postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result, so `sverify check --format sarif` only wraps them in a run. Each result has these fields:
+[Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads format 2 as well. In format 2, a report's postconditions, issues and assumptions take the shape of a SARIF 2.1.0 result. `sverify check --format sarif` builds its own results from the command's findings (its codes include [needs](../reference/Report.needs.md#sverify.Report.needs), `transfer` and `timeout`), not from these. Each result has these fields:
 
 - `ruleId`, the code in snake_case (`may_be_false`, `division_by_zero`);
-- `level`, SARIF's [error](../reference/types.Issue.md#sverify.types.Issue.error), `warning`, `note` or `none`;
-- [kind](../reference/types.Issue.md#sverify.types.Issue.kind), `pass` or `fail`;
+- `level`, SARIF's [error](../reference/types.Issue.md#sverify.types.Issue.error), `warning`, `note` or `none` (an assumption is a `note`);
+- [kind](../reference/types.Issue.md#sverify.types.Issue.kind), `pass` or `fail`, and `informational` for an assumption;
 - `message.text`;
 - sverify's own fields under `properties`.
 
@@ -80,7 +80,7 @@ Each release writes fixtures of the formats it writes into [`python/tests/format
 
 - a sink resumes from the Delta table and reads its contract;
 - `sv.Report.from_substrait` reads each export and proves its contract again;
-- [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads each report back to the same document.
+- [Report.from_json](../reference/Report.from_json.md#sverify.Report.from_json) reads each report back; a report of an older format is read as the newest one and writes that format.
 
 The release on PyPI wrote the fixtures of 0.4.0.
 
@@ -227,8 +227,8 @@ DuckDB, Polars and Spark are the engines of 1.0. Snowflake runs the SQL sverify 
 Sverify's inputs rest on the same evidence whichever engine runs the plan:
 
 - Ibis expressions: the producer that turns them into a plan is trusted and tested; Ibis's own backend tests replay through it ([\#860](https://github.com/AlexanderNenninger/sverify/issues/860)).
-- DuckDB's SQL: each function the lift reads is proved to mean what DuckDB computes (`liftReference_refines_duckdb`, [the proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)). SQLGlot's parse and the lift's walk are tested by DuckDB's sqllogictests.
-- Spark's SQL: each function the lift reads is proved the same way (`liftSparkReference_refines_spark`), and Spark's golden files test the rest ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)).
+- DuckDB's SQL: each function of the generated lift table is proved to mean what DuckDB computes (`liftReference_refines_duckdb`, [the proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md)); rules written by hand in Python, such as the casts and nested values, are tested only. SQLGlot's parse and the lift's walk are tested by DuckDB's sqllogictests.
+- Spark's SQL: each function of its generated lift table is proved the same way (`liftSparkReference_refines_spark`), and Spark's golden files test the rest ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)).
 - Snowflake's SQL and T-SQL as input are outside the 1.x promise.
 - Substrait: [Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) reads the plans [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) exports and proves them again with the checker. A plan from another producer is out of scope.
 
@@ -264,7 +264,7 @@ Each surface the 1.x promise covers has a check written by someone other than sv
 | The Python API | The API has no outside test of its names: `tests/test_public_api.py` holds them, and sverify's own tests are the oracle. The programs written against it do have one. Ibis's own backend tests replay through the Ibis frontend ([\#860](https://github.com/AlexanderNenninger/sverify/issues/860)), and dbt's test projects through sverify-dbt ([\#859](https://github.com/AlexanderNenninger/sverify/issues/859)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) and `dbt` jobs of CI |
 | DuckDB's SQL through the lift | DuckDB's sqllogictests replay through the lift, and DuckDB runs each plan sverify writes for them ([the summary](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md)). | the `duckdb-replay` jobs of CI |
 | Polars's translation | Polars's own unit tests replay through the translation, a ledger per module ([the summary](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/README.md#polarss-own-tests)). | the `polars-replay` job of CI |
-| Spark's SQL through the lift | Spark's own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far ([the summary](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md#sparks-tests)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) job and `test (spark 1/2)` of CI, [`engines/spark/replay/`](https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark/replay) |
+| Spark's SQL through the lift | Spark's own SQL tests replay through the lift: each query of their golden files at the pinned Spark release is lifted, its model result compared with the golden output, and, for each agreement, the plan sverify lowers is run on Spark ([\#2615](https://github.com/AlexanderNenninger/sverify/issues/2615)). A ledger per file records each outcome, and each refusal names the issue it waits on; the lift reads a small share of the queries so far ([the summary](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md#sparks-tests)). | the [evidence](../reference/types.Route.md#sverify.types.Route.evidence) job and `test (spark 3/3)` of CI, [`engines/spark/replay/`](https://github.com/AlexanderNenninger/sverify/tree/main/engines/spark/replay) |
 | Snowflake's SQL through the lift | None in 1.0: its replay comes after 1.0, out of tree ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). |  |
 | The engines' behaviour | Each profile rests on engine facts with their evidence: DuckDB's, Polars's and Spark's own tests, fuzzing against the engines and the Snowflake recordings. | [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/main/engines) |
 

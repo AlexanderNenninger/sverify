@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1234,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1592,8 +1598,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1878,7 +1896,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/conditions.py#L1099-L1310" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/conditions.py#L1219-L1446" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">types</span><span class="op">.</span><span class="sig-name">Postcondition</span>(</span>
@@ -1903,8 +1921,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="va">detail</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="va">_profile_open</span><span class="op">=</span>(),</span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="va">_profile_why</span><span class="op">=</span><span class="cn-none">None</span>,</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="cn-bool">False</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="va">_raises</span><span class="op">=</span>(),</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="va">ties</span><span class="op">=</span><span class="cn-bool">False</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+</div>
+<div class="doc-text">
+<p>Frozen: a transform’s cached report serves every call (#4502 Z2).</p>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
 <h2 class="doc-parameter-attributes">Parameter Attributes</h2>
@@ -1980,7 +2002,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_open_measure</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Proved on the orders of the rows, where the plan has an open measure and the condition is not <a href="types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">allowed</a> (ruling 377): why, one clause per measure, as “<code>quantile_cont(x)</code> may give another double between the two neighbours, and the proof covers one”. The verdict covers every result the portable semantics allows (<code>verdict_proved_sound</code> needs <code>closed</code>), so it is not proved.</p>
+<p>Proved on the orders of the rows, where the plan has an open measure and the condition is not <a href="types.Postcondition.html#sverify.types.Postcondition.allowed" class="gdls-link gdls-code">allowed</a> (ruling 377): why, one clause per measure, as “<code>quantile_cont(x)</code> may give another double between the two neighbours, and the proof covers one”. The verdict covers every result the portable semantics allows (<code>verdict_proved_sound</code>), and this proof covers the orders only, so it is not proved.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">detail</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -1993,6 +2015,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dt><code><span class="doc-parameter-name">_profile_why</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
 <p>With <code>_profile_open</code>, why in words: the options the profile pins to a value other than the portable profile’s, which the proof does not cover yet, and those it leaves open (#3175).</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_raises</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">tuple[str, …]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">()</span></code></dt>
+<dd>
+<p>Unproved because evaluating the condition itself may raise on a row the preconditions allow, as “overflow in <code>(x + 1)</code>” (#4469): a proved postcondition is TRUE and raises on no row.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">ties</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
@@ -2092,6 +2118,7 @@ Why it is not proved, in words: what the checker found the condition may
 <li><code>"always_false"</code>: it is FALSE on every row.</li>
 <li><code>"may_be_false"</code>: it may be FALSE on some rows (and maybe NULL).</li>
 <li><code>"may_be_null"</code>: it may be NULL on some rows, and is never FALSE.</li>
+<li><code>"may_raise"</code>: evaluating it may raise on a row the preconditions allow (an overflow, a division by zero), so it is no value there.</li>
 <li><code>"not_proved_kind"</code>: a condition sverify checks on data only (<a href="references.html#sverify.references" class="gdls-link gdls-code">references</a>, <a href="rows_per.html#sverify.rows_per" class="gdls-link gdls-code">rows_per</a>, <a href="arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>).</li>
 <li><code>"profile_open"</code>: it holds under the portable semantics, and the engine’s own profile the verdict is under (<code>semantics="duckdb"</code>) sets an option the plan reads to another value than the portable profile’s, or allows other values there, and the proof does not cover that yet.</li>
 <li><code>"unknown"</code>: Lean knows nothing that decides it.</li>

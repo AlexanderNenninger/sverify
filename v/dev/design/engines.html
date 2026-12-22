@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -355,14 +355,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../design/how-to-engine-from-outside.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add an engine from outside</span></a>
-  </div>
-</li>
-        <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../design/how-to-sql-dialect-plugin.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Add a SQL dialect</span></a>
+  <a href="../design/build-an-engine-plugin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Build an engine plugin</span></a>
   </div>
 </li>
     </ul>
@@ -427,7 +421,7 @@ main section.level2 {
 <h1>Choosing an engine</h1>
 <p><a href="../semantics/stability.html#engines">Stability in 1.x</a> lists the engines, with each engine’s profile, proof and extra.</p>
 <ul>
-<li><code>node.refresh(engine=...)</code>, <code>report.run(con, engine)</code> and <code>sv.connect(engine=...)</code> pick the engine that runs a plan. A route says how the proof reaches that engine (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
+<li><code>node.refresh(engine=...)</code> and <code>report.run(con, engine)</code> pick the engine that runs a plan, and <code>sv.connect(engine=...)</code> opens a connection to an engine that runs in your process, DuckDB or Polars. Spark runs through a Spark session you pass in place of the engine’s name. A route says how the proof reaches that engine (<a href="../design/verifying.html">Verifying: the two paths</a>).</li>
 <li><code>node.to_sql(dialect)</code>, <code>report.to_sql(dialect)</code> and <code>sverify.engines.plan.to_sql(plan, dialect)</code> write the checked plan as SQL in the dialect you name. The dialect comes from an installed engine. Sverify refuses what a dialect cannot write (<a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>).</li>
 <li><code>semantics=</code> on <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> picks the profile the proof is under. That is the portable semantics by default, or an engine’s own (<a href="../design/core-and-profiles.html">The core and the profiles</a>).</li>
 </ul>
@@ -447,7 +441,7 @@ main section.level2 {
 <li><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> itself brings <code>sverify-duckdb</code> without DuckDB, so it writes DuckDB’s SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.</li>
 <li><code>sverify[duckdb]</code> adds DuckDB, which runs plans and is also sverify’s table store. <code>sverify[polars]</code> and <code>sverify[spark]</code> install the engine’s package with its runtime.</li>
 <li><code>pip install sverify-spark</code> without the extra verifies under Spark’s profile and writes Spark SQL without PySpark.</li>
-<li>Sverify finds every installed engine through its plugin (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a>). The plugin is registered in the entry-point group <code>sverify.profiles</code>. A package of your own adds an engine (<a href="../design/how-to-engine-from-outside.html">Add an engine from outside</a>) or a SQL dialect to read (<a href="../design/how-to-sql-dialect-plugin.html">Add a SQL dialect from outside</a>).</li>
+<li>Sverify finds every installed engine through its plugin (<a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">sverify.profiles.ProfilePlugin</a>). The plugin is registered in the entry-point group <code>sverify.profiles</code>. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile (<a href="../design/build-an-engine-plugin.html">Build an engine plugin</a>).</li>
 <li><a href="../examples/how-to-install.html#extras">Install</a> lists the other extras by group.</li>
 </ul>
 </section>

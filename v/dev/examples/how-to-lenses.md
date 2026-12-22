@@ -54,7 +54,7 @@ print(sv.equivalent(rows="multiset").equal(a, b))
 # True
 ```
 
-`rows="ties permuted"` sits between the two. It keeps the order except among rows that tie in the plan's sort, which an engine may return in any order from one run to the next.
+`rows="ties permuted"` sits between the two. It keeps the order except among rows that tie in the plan's sort, which an engine may return in any order from one run to the next. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) compares two tables as given, and today it tolerates no other order of tied rows under this level: it compares them as a sequence.
 
 
 ## Zeros and NaN

@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1234,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1592,8 +1598,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1888,7 +1906,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/contracts.py#L3315-L3801" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/contracts.py#L3596-L4214" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">ContractedTransform</span>(</span>
@@ -2019,7 +2037,7 @@ The wrapped function’s signature.
 <p>What an inferred precondition does (<code>transform(on_inferred=)</code>).</p>
 </div>
 <div class="doc-signature doc-attribute">
-<p><code><span class="doc-parameter-name">on_inferred</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">_checked_on_inferred(on_inferred)</span></code></p>
+<p><code><span class="doc-parameter-name">on_inferred</span><span class="doc-parameter-default-sep op">=</span><span class="doc-parameter-default">on_inferred</span></code></p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">
@@ -2029,7 +2047,7 @@ The wrapped function’s signature.
 <p>What a refresh does with a batch of a source that breaks this</p>
 </div>
 <div class="doc-signature doc-attribute">
-<p><code><span class="doc-parameter-name">on_violation</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Policy | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">check_policy(on_violation)</span></code></p>
+<p><code><span class="doc-parameter-name">on_violation</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Policy | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">on_violation</span></code></p>
 </div>
 <div class="doc-text">
 <p>transform’s preconditions; None: the source’s setting.</p>
@@ -2143,7 +2161,7 @@ Prove the contract for the input schemas, and return the report
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/contracts.py#L3558-L3600" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/contracts.py#L3908-L3950" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">__call__</span>(<span class="op">*</span>args, <span class="op">**</span>kwargs)</span></code></pre></div>
@@ -2219,7 +2237,7 @@ The node would read two tables of the same name.
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/contracts.py#L3380-L3412" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/contracts.py#L3663-L3695" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>to_substrait(<span class="bu">format</span><span class="op">=</span><span class="st">"json"</span>, <span class="op">*</span>, shims<span class="op">=</span><span class="st">"apply"</span>)</span></code></pre></div>
@@ -2273,7 +2291,7 @@ The transform has not been called yet, its report is not proved, or the plan has
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/contracts.py#L3602-L3662" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/contracts.py#L3952-L4022" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>verify(<span class="op">*</span>args, counterexamples<span class="op">=</span><span class="va">None</span>, <span class="op">**</span>kwargs)</span></code></pre></div>
@@ -2290,7 +2308,7 @@ The transform has not been called yet, its report is not proved, or the plan has
 <dd>
 <p>The inputs, positionally: Ibis tables, <code>ibis.Schema</code>s, or mappings from column name to type (<code>{"id": "int64"}</code>).</p>
 </dd>
-<dt><code><span class="doc-parameter-name">counterexamples</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
+<dt><code><span class="doc-parameter-name">counterexamples</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | ir.Table | ibis.Schema | Mapping[str, Any] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
 <p>Inputs tried per unproved postcondition for one that breaks it (<code>sverify.counterexample</code>); 0 skips the search. Default: <code>default_counterexamples()</code>, as a call uses. A transform with an input of that name takes it as the input, and searches with the default, unless the input is given by position.</p>
 </dd>

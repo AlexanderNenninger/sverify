@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -506,7 +506,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>A plan that splits milliseconds into seconds and a remainder with <code>t.ms // 1000</code> and <code>t.ms % 1000</code> gets the identity only for non-negative <code>ms</code>. State <code>_.ms &gt;= 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, or write the plan in SQL, where both operators truncate. When one plan uses Ibis <code>//</code> and <code>%</code> on the same operands under the portable semantics or DuckDB’s semantics, its report carries a hint that names the pair. <a href="https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py"><code>t7b_div_mod.py</code></a> reproduces the table.</p>
+<p>A plan that splits milliseconds into seconds and a remainder with <code>t.ms // 1000</code> and <code>t.ms % 1000</code> gets the identity for every non-negative <code>ms</code> and fails it for a negative <code>ms</code> that is not a multiple of 1000. State <code>_.ms &gt;= 0</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>, or write the plan in SQL, where both operators truncate. When one plan uses Ibis <code>//</code> and <code>%</code> on the same operands under the portable semantics or DuckDB’s semantics, its report carries a hint that names the pair. <a href="https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py"><code>t7b_div_mod.py</code></a> reproduces the table.</p>
 </section>
 <section id="routes-classes-and-profiles" class="level1">
 <h1>Routes, classes and profiles</h1>
@@ -599,7 +599,7 @@ main section.level2 {
 <li>other values are exact.</li>
 </ul>
 <p><code>report.lenses</code> prints the lenses with their bound, here <code>equivalent(elements='multiset', floats=plan, ≤ 2.2e-04, zeros='canon')</code>. <code>sv.equivalent(...)</code> states each component, and a component you leave out is exact. <code>floats=sv.within(abs=..., rel=..., ulps=...)</code> states a tolerance, and <code>floats="exact"</code> asks for the same bits. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> checks either against the plan’s bound on each engine. Where no engine meets it, the plan is not proved. The report’s <code>lenses:</code> line then gives the plan’s bound, the reason per engine and a tolerance that would do (<a href="../examples/examples.html#5-doubles-within-the-plans-bound">step 5 of Getting started</a>).</p>
-<p><code>zeros="exact"</code> reads <code>-0.0</code> apart from <code>0.0</code> and each NaN by its bits. A plan meets it only where it <a href="#fixing-a-zeros-or-a-nans-member">fixes the member</a>. <code>sv.equivalent</code> also takes:</p>
+<p><code>zeros="exact"</code> reads <code>-0.0</code> apart from <code>0.0</code>. <a href="../reference/types.Lenses.html#sverify.types.Lenses.equal" class="gdls-link gdls-code">equal</a> still takes every NaN as equal to every other. A plan meets it only where it <a href="#fixing-a-zeros-or-a-nans-member">fixes the member</a>. <code>sv.equivalent</code> also takes:</p>
 <ul>
 <li><code>elements="multiset"</code>;</li>
 <li><code>zeros="canon"</code>;</li>

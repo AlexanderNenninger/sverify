@@ -1,7 +1,7 @@
 ## engines.parts.Part
 
 
-A directory of Parquet files, deleted with its last holder.
+A directory of Parquet files, deleted with its last holder in the
 
 
 Usage
@@ -13,6 +13,9 @@ engines.parts.Part(
     backend,
 )
 ```
+
+
+process that made this object.
 
 
 ## Attributes

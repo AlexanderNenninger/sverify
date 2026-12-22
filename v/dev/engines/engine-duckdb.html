@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -375,7 +375,7 @@ main section.level2 {
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>DuckDB gives the portable profile’s value natively for 32 options. For the rest, the translation applies 12 shims, each proved to give the portable profile’s value:</p>
+<p>DuckDB gives the portable profile’s value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -483,7 +483,7 @@ main section.level2 {
 <h1>Limits</h1>
 <ul>
 <li>The soundness theorem covers plans proved never to raise. Where a plan keeps a guard, the run raises where the portable semantics does, and the guard is checked on the data.</li>
-<li>A plan’s timestamp conversions and calendar functions on UTC-zoned instants are refused, since the written SQL never reads <code>TimeZone</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-time-zones.json">time-zones</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py">the plugin’s settings note</a>).</li>
+<li>A plan’s timestamp conversions on UTC-zoned instants are refused, and so are calendar functions of one in SQL, interval arithmetic and differences of instants, since the written SQL never reads <code>TimeZone</code>. The Ibis producer writes a calendar function of an instant over its UTC wall clock, a cast to a naive timestamp (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock">D69</a>) (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-time-zones.json">time-zones</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/__init__.py">the plugin’s settings note</a>).</li>
 <li>Sums of doubles are within the plan’s float bound of the portable profile’s correctly rounded sum and can differ from it in the last bits (<a href="../design/float-bounds.html">float bounds</a>).</li>
 <li>The writer and the code that runs it are tested and trusted.</li>
 </ul>

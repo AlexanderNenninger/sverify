@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -255,7 +255,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -1234,6 +1234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.widen_tables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.widen_tables</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.engine_plan.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.engine_plan</span></a>
   </div>
@@ -1592,8 +1598,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.part_glob.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.part_glob</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/profiles.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">profiles.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/profiles.fresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">profiles.fresh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1871,7 +1889,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/nightly/src/sverify/profiles.py#L586-L634" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/profiles.py#L638-L707" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">profiles</span><span class="op">.</span><span class="sig-name">ProfilePlugin</span>(</span>
@@ -1890,7 +1908,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(<code>sverify.profiles</code>). This is the plugin interface; sverify’s own engines use it as a package from outside does.</p>
+<p>(<code>sverify.profiles</code>). This is the plugin interface; sverify’s own engines use it as a package from outside does. A package registers its plugin under the entry-point group <code>sverify.profiles</code>, and <code>docs/build-an-engine-plugin.md</code> builds one. Only <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a> is required.</p>
+<p>An engine has one plugin. An installed package’s plugin replaces a built-in plugin of the same engine whole, so it names every part, its dialect too. Where two installed packages register one engine, or its plugin does not load, sverify warns (<a href="errors.ProfilePluginWarning.html#sverify.errors.ProfilePluginWarning" class="gdls-link gdls-code">ProfilePluginWarning</a>) when it reads its plugins, and any use of the engine’s name raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a>. The portable semantics and the other engines keep working.</p>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
 <h2 class="doc-parameter-attributes">Parameter Attributes</h2>
@@ -1898,7 +1917,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dl>
 <dt><code><span class="doc-parameter-name">engine</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span></code></dt>
 <dd>
-<p>The engine’s name, the profile’s in the checker’s tables.</p>
+<p>The engine’s name, the profile’s in the checker’s tables, in lower case.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">title</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">""</span></span></code></dt>
 <dd>
@@ -1910,11 +1929,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">profile</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Profile | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The checker’s profile of the engine. None: the engine only runs plans or writes SQL.</p>
+<p>The checker’s profile of the engine, which needs a Lean package (<a href="profiles.Profile.html#sverify.profiles.Profile.checker" class="gdls-link gdls-code">Profile.checker</a>). With it, <code>verify(semantics=engine)</code> checks under the profile and <code>sverify.routes.choose</code> routes plans to the engine with their class. None: the engine only runs plans, reads or writes SQL. Its plans are verified under the portable semantics, and a route to it takes the portable profile’s translation with no class claimed. That route is refused where a postcondition holds a double the plan computes, or the plan’s rows depend on one, since nothing bounds the engine’s doubles.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">dialect</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[], Any] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The <a href="sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">sverify.sql.Dialect</a> that <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> writes for it, made on first use.</p>
+<p>Makes the <a href="engines.Dialect.html#sverify.engines.Dialect" class="gdls-link gdls-code">sverify.engines.Dialect</a> that <a href="Node.to_sql.html#sverify.Node.to_sql" class="gdls-link gdls-code">Node.to_sql</a> and <a href="Report.to_sql.html#sverify.Report.to_sql" class="gdls-link gdls-code">Report.to_sql</a> write for the engine, on first use. The dialect also says whether the engine keeps a result’s row order (<a href="sql.Dialect.html#sverify.sql.Dialect.rows" class="gdls-link gdls-code">Dialect.rows</a>), which context functions it writes natively (<a href="sql.Dialect.html#sverify.sql.Dialect.context_native" class="gdls-link gdls-code">Dialect.context_native</a>), and which plans its writer refuses (<a href="sql.Dialect.html#sverify.sql.Dialect.refuse_plan" class="gdls-link gdls-code">Dialect.refuse_plan</a>), where a route to the engine is refused too. None: <a href="sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> refuses the engine’s name.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">sql</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">SQLFrontEnd | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

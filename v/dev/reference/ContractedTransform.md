@@ -70,7 +70,7 @@ run's (`transform(check_engine=)`).
 What an inferred precondition does (`transform(on_inferred=)`).
 
 
-`on_inferred=_checked_on_inferred(on_inferred)`
+`on_inferred=on_inferred`
 
 
 ------------------------------------------------------------------------
@@ -82,7 +82,7 @@ What an inferred precondition does (`transform(on_inferred=)`).
 What a refresh does with a batch of a source that breaks this
 
 
-`on_violation: Policy | None = check_policy(on_violation)`
+`on_violation: Policy | None = on_violation`
 
 
 transform's preconditions; None: the source's setting.
@@ -297,7 +297,7 @@ without raising and without reading data.
 `*args: Any`  
 The inputs, positionally: Ibis tables, `ibis.Schema`s, or mappings from column name to type (`{"id": "int64"}`).
 
-`counterexamples: int | None = None`  
+`counterexamples: int | ir.Table | ibis.Schema | Mapping[str, Any] | None = None`  
 Inputs tried per unproved postcondition for one that breaks it (`sverify.counterexample`); 0 skips the search. Default: `default_counterexamples()`, as a call uses. A transform with an input of that name takes it as the input, and searches with the default, unless the input is given by position.
 
 `**kwargs: Any`  

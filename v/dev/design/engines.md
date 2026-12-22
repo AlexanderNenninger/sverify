@@ -22,7 +22,7 @@ Sverify runs a proved plan on DuckDB, Polars and Spark, and writes it as DuckDB,
 
 [Stability in 1.x](../semantics/stability.md#engines) lists the engines, with each engine's profile, proof and extra.
 
-- `node.refresh(engine=...)`, `report.run(con, engine)` and `sv.connect(engine=...)` pick the engine that runs a plan. A route says how the proof reaches that engine ([Verifying: the two paths](verifying.md)).
+- `node.refresh(engine=...)` and `report.run(con, engine)` pick the engine that runs a plan, and `sv.connect(engine=...)` opens a connection to an engine that runs in your process, DuckDB or Polars. Spark runs through a Spark session you pass in place of the engine's name. A route says how the proof reaches that engine ([Verifying: the two paths](verifying.md)).
 - `node.to_sql(dialect)`, `report.to_sql(dialect)` and `sverify.engines.plan.to_sql(plan, dialect)` write the checked plan as SQL in the dialect you name. The dialect comes from an installed engine. Sverify refuses what a dialect cannot write ([UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError)).
 - `semantics=` on [verify](../reference/verify.md#sverify.verify) picks the profile the proof is under. That is the portable semantics by default, or an engine's own ([The core and the profiles](core-and-profiles.md)).
 
@@ -45,7 +45,7 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 - [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) itself brings `sverify-duckdb` without DuckDB, so it writes DuckDB's SQL. It also brings Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.
 - `sverify[duckdb]` adds DuckDB, which runs plans and is also sverify's table store. `sverify[polars]` and `sverify[spark]` install the engine's package with its runtime.
 - `pip install sverify-spark` without the extra verifies under Spark's profile and writes Spark SQL without PySpark.
-- Sverify finds every installed engine through its plugin ([sverify.profiles.ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)). The plugin is registered in the entry-point group `sverify.profiles`. A package of your own adds an engine ([Add an engine from outside](how-to-engine-from-outside.md)) or a SQL dialect to read ([Add a SQL dialect from outside](how-to-sql-dialect-plugin.md)).
+- Sverify finds every installed engine through its plugin ([sverify.profiles.ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin)). The plugin is registered in the entry-point group `sverify.profiles`. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile ([Build an engine plugin](build-an-engine-plugin.md)).
 - [Install](../examples/how-to-install.md#extras) lists the other extras by group.
 
 

@@ -89,6 +89,9 @@ The engine's version is outside its profile's range (D70), and `unverified` is F
 `sverify.errors.PreconditionError`  
 With [check_inputs](Report.check_inputs.md#sverify.Report.check_inputs), a precondition does not hold on the data: nothing ran.
 
+`sverify.errors.PostconditionError`  
+The result breaks a postcondition `on_unproved="check"` left to the output: the result is not returned.
+
 `TypeError`  
 A key of `params` is not an `ibis.param`, or its value is not of the parameter's type.
 

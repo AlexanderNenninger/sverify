@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -513,7 +513,7 @@ main section.level2 {
 <span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}]</span></span></code></pre></div>
 <p><code>report.run</code> refuses a report that did not prove with a <a href="../reference/errors.RouteError.html#sverify.errors.RouteError" class="gdls-link gdls-code">RouteError</a>. Such a report has <code>report.verdict == sv.Verdict.PROVED</code> False. To run it anyway, call <code>report.run(con, unverified=True)</code>.</p>
 <p>A verified plan is proved (<code>report.verdict</code>). It is also determined up to what its profile observes (<code>report.deterministic</code>). Determined means every result the portable semantics allows is the same answer up to that observation, so every sound engine gives it (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#terminology">Terminology</a>). <code>report.run</code> checks the verdict alone. A proved plan that is not determined still runs, and its rows may differ between engines where the portable semantics leaves them open.</p>
-<p>The SQL is DuckDB’s dialect, read with sverify’s portable semantics. To read it as DuckDB computes it, pass <code>semantics="duckdb"</code>. Where the two differ on a value, the lift (sverify’s SQL reader) either refuses the construct or lists it in <code>report.dialect_differences</code> (<a href="../semantics/portable-semantics.html#duckdb-sql-under-the-portable-semantics">the list</a>). A refusal names a spelling with one meaning. For example, <code>CAST(x AS BIGINT)</code> of a double rounds on DuckDB and truncates in the portable semantics, so write <code>CAST(round(x) AS BIGINT)</code>. In the query above, <code>//</code> is integer division, and <code>/</code> would give a double.</p>
+<p>The SQL is DuckDB’s dialect, read with sverify’s portable semantics. To read it as DuckDB computes it, pass <code>semantics="duckdb"</code>. Where the two differ on a value, the lift (sverify’s SQL reader) either refuses the construct or lists it in <code>report.dialect_differences</code> (<a href="../semantics/portable-semantics.html#duckdb-sql-under-the-portable-semantics">the list</a>). A refusal names the spellings the lift reads. For example, DuckDB rounds <code>CAST(x AS INTEGER)</code> of a double half to even. The lift refuses it and names <code>CAST(round(x) AS INTEGER)</code> (halves away from zero), <code>floor</code> and <code>ceil</code>. In the query above, <code>//</code> is integer division, and <code>/</code> would give a double.</p>
 </section>
 <section id="3-the-preconditions-a-plan-needs-declared-and-checked-before-the-run" class="level1">
 <h1>3. The preconditions a plan needs, declared and checked before the run</h1>
@@ -542,7 +542,7 @@ main section.level2 {
 <span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 row(s) of orders violate (_.qty != 0): refused before the run</span></span></code></pre></div>
 <p>The other fix is a rewrite under which no row needs the precondition. Put <code>t.filter(t.qty != 0)</code> before the division, or use a <code>CASE</code>. With <code>on_inferred="warn"</code> or <code>"ignore"</code>, sverify assumes the inferred preconditions and checks them on the data, as it does declared ones.</p>
-<p>An <code>AND</code> or <code>OR</code> evaluates both operands, as DuckDB and Polars do (<a href="../semantics/portable-semantics.html#null"><code>AND</code> and <code>OR</code> raise eagerly</a>). So <code>(qty != 0) &amp; (total // qty &gt; 1)</code> still needs the precondition. A guard on the division itself, <code>ibis.cases((_.qty != 0, _.total // _.qty)) &gt; 1</code>, is proved without it.</p>
+<p>A guard before the operation in the same <code>AND</code> or <code>OR</code> counts too: sverify’s frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE, so <code>(qty != 0) &amp; (total // qty &gt; 1)</code> is proved without the precondition, as is a guard on the division itself, <code>ibis.cases((_.qty != 0, _.total // _.qty)) &gt; 1</code>. <code>semantics="duckdb"</code> evaluates both operands, and the guard no longer counts (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>).</p>
 </section>
 <section id="4-the-same-plan-on-polars-by-a-route" class="level1">
 <h1>4. The same plan on Polars, by a route</h1>

@@ -20,7 +20,7 @@ io.from_query(
 
 returns the rows whose `cursor_on` column is greater than `since` (all rows when `since` is None), and the next read starts from the greatest value it returned.
 
-This assumes rows only arrive with a greater `cursor_on` than any read before; a late or corrected row is missed. The refresh report says so, and `refresh(audit=True)` catches it: it reads `fn(None)` up to the cursor and compares.
+This assumes rows only arrive with a greater `cursor_on` than any read before; a late or corrected row is missed. The refresh report says so, and `refresh(audit=True)` catches it: it reads `fn(None)` up to the cursor and compares. A row with a NULL `cursor_on` is refused: no later read would return it. A sink records the cursor with its column, so a job restarted with another `cursor_on` reads the whole table.
 
 
 ## Parameters

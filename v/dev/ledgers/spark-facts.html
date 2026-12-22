@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="129 facts: what the engine does, with provenance">
+<meta name="description" content="133 facts: what the engine does, with provenance">
 
 <title>Spark facts – sverify (dev)</title>
 <style>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-aec29a0959bc413fe359110d515c4398.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -95,13 +95,13 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spark facts – sverify (dev)">
-  <meta property="og:description" content="129 facts: what the engine does, with provenance">
+  <meta property="og:description" content="133 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/spark-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Spark facts – sverify (dev)">
-  <meta name="twitter:description" content="129 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="133 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="2" data-forks="1"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="1"></div>
     </span>
   </li>  
 </ul>
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    129 facts: what the engine does, with provenance
+    133 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html" aria-current="page">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="129 facts: 90 settled, 21 handled by sverify, 18 open"><span class="lg-g-settled" style="width: 69.77%"></span><span class="lg-g-handled" style="width: 16.28%"></span><span class="lg-g-open" style="width: 13.95%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>90</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>21</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>18</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="133 facts: 93 settled, 22 handled by sverify, 18 open"><span class="lg-g-settled" style="width: 69.92%"></span><span class="lg-g-handled" style="width: 16.54%"></span><span class="lg-g-open" style="width: 13.53%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>93</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>22</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>18</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">19</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">19</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-floor-remainder">spark-floor-remainder</a></th><td>(x % k + k) % k is the floor remainder of BIGINTs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -963,16 +963,17 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-timestamp-session-zone">spark-timestamp-session-zone</a></th><td>TIMESTAMP (LTZ) + INTERVAL follows the session time zone</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-week-parts">spark-week-parts</a></th><td>ISO weeks; dayofweek from Sunday; date_trunc('week') to Monday; floors before 1970</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 10 facts in temporal</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-casts"><h2 id="overview-casts" class="anchored">casts <span class="lg-sub">· 8 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-casts"><h2 id="overview-casts" class="anchored">casts <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-bigint-to-double">spark-bigint-to-double</a></th><td>CAST(BIGINT AS DOUBLE) rounds to nearest, ties to even</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-cast-decimal">spark-cast-decimal</a></th><td>CAST to a decimal of a decimal or an integer, at the same or a wider scale: the value, or out of range</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-cast-double-to-int">spark-cast-double-to-int</a></th><td>Casts to integers truncate; out of range raises (ANSI) or saturates and wraps</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-cast-int-narrow">spark-cast-int-narrow</a></th><td>A narrowing cast that does not fit raises under ANSI</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-cast-string">spark-cast-string</a></th><td>Casts from and to strings: trimmed, lenient parsing; Java's double text</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-decimal-to-double">spark-decimal-to-double</a></th><td>A decimal to a double, natively or through its text, is correctly rounded</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-decimal-trunc-wide">spark-decimal-trunc-wide</a></th><td>A decimal truncated toward zero at 38 digits, and its cast to BIGINT, which raises past 64 bits</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-double-to-decimal">spark-double-to-decimal</a></th><td>Double to decimal: the native cast rounds the shortest decimal text, the writer's is the reference's</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-struct-cast-by-position">spark-struct-cast-by-position</a></th><td>A cast between struct types pairs the fields by position and ignores the names; a different field count is an analysis error</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in casts</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in casts</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-nulls"><h2 id="overview-nulls" class="anchored">nulls <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-concat">spark-concat</a></th><td>concat and || are NULL with a NULL argument; concat_ws skips NULLs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-is-null">spark-is-null</a></th><td>IS NULL is true exactly for NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1009,11 +1010,14 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-var-pop-one-nan">spark-var-pop-one-nan</a></th><td>var_pop and stddev_pop of one NaN are NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-var-stddev">spark-var-stddev</a></th><td>VAR_* and STDDEV_*: Welford/West, Chan merge</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 19 facts in aggregates</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 3 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 6 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#spark-range-offset-cast">spark-range-offset-cast</a></th><td>A RANGE frame's integer offset is cast to the key's type: past it, every input raises CAST_OVERFLOW</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-rank">spark-rank</a></th><td>Ranking windows: SQL's rank, ntile spreads the remainder to the first buckets</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-rank-row-counter">spark-rank-row-counter</a></th><td>percent_rank and cume_dist raise past 2^31 - 1 rows in a partition</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-source">source</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-window-agg">spark-window-agg</a></th><td>Windowed SUM/AVG of doubles: each frame anew, a running sum, or a segment tree</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-window-analysis">spark-window-analysis</a></th><td>Window queries Spark rejects when it analyses them</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-window-values">spark-window-values</a></th><td>Window frames: RANGE … CURRENT ROW with an order, the whole partition without</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 3 facts in windows</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 6 facts in windows</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 6 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-join">spark-asof-join</a></th><td>[LEFT] ASOF JOIN ...</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-union-window">spark-asof-union-window</a></th><td>A union of both sides and one window gives the rows of sverify.asof_join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -3523,7 +3527,7 @@ Provenance
 <p>Verdict: Java’s syntax; <code>\\d</code>, <code>\\w</code> ASCII; no match extracts <code>''</code>; bad patterns raise</p>
 <p>Patterns are <code>java.util.regex.Pattern</code>s: backreferences and lookaround work; <code>\d</code> and <code>\w</code> are ASCII (<code>'٣' RLIKE '^\d$'</code> and <code>'é' RLIKE '^\w$'</code> are false); <code>.</code> does not match <code>\n</code>. <code>regexp_extract</code> returns <code>''</code> when the pattern does not match, or its group did not take part; a group index past the pattern’s raises <code>INVALID_PARAMETER_VALUE.REGEX_GROUP_INDEX</code>. <code>regexp_replace</code> takes <code>$1</code> for a group (<code>\1</code> is a literal 1). <code>regexp_count('aaa', 'aa')</code> counts non-overlapping matches (1).</p>
 <p>A pattern that does not compile raises in both modes: <code>INVALID_PARAMETER_VALUE.PATTERN</code> on the folded path, and a bare <code>java.util.regex.PatternSyntaxException</code> with no error class on the codegen path (SP-4). A NULL pattern gives NULL.</p>
-<p>Inside RE2’s syntax Java differs in five places, all on the reference’s ASCII patterns: <code>.</code> also stops at <code>\r</code> (and <code>\u0085</code>, <code>\u2028</code>, <code>\u2029</code>); <code>$</code> also matches before a final <code>\n</code>; <code>\s</code> adds <code>\x0B</code>; a repeated group that can match <code>''</code> takes one more, empty, iteration, so <code>regexp_extract('aaa', '(a*)*', 1)</code> is <code>''</code> where RE2 gives <code>'aaa'</code>; and <code>regexp_replace</code> does not skip an empty match right after a match, so <code>regexp_replace('abc', 'b*', '-')</code> is <code>-a--c-</code> where RE2 gives <code>-a-c-</code>. <code>SparkDialect</code> writes <code>.</code> as <code>[^\n]</code>, <code>$</code> as <code>\z</code> and <code>\s</code> as <code>[\t\n\f\r ]</code>, refuses the last two shapes, and writes a first-match replace (Spark replaces every match) as one anchored match of prefix, pattern and rest.</p>
+<p>Inside RE2’s syntax Java differs in five places, all on the reference’s ASCII patterns: <code>.</code> also stops at <code>\r</code> (and <code>\u0085</code>, <code>\u2028</code>, <code>\u2029</code>); <code>$</code> also matches before a final <code>\n</code>; <code>\s</code> adds <code>\x0B</code>; a repeated group that can match <code>''</code> takes one more, empty, iteration, so <code>regexp_extract('aaa', '(a*)*', 1)</code> is <code>''</code> where RE2 gives <code>'aaa'</code>; and <code>regexp_replace</code> does not skip an empty match right after a match, so <code>regexp_replace('abc', 'b*', '-')</code> is <code>-a--c-</code> where RE2 gives <code>-a-c-</code>. <code>SparkDialect</code> writes, in a search (<code>RLIKE</code>, #4491), an extract and a replace, <code>.</code> as <code>[^\n]</code>, <code>$</code> as <code>\z</code> and <code>\s</code> as <code>[\t\n\f\r ]</code>, refuses the last two shapes, and writes a first-match replace (Spark replaces every match) as one anchored match of prefix, pattern and rest.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -4831,6 +4835,48 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="spark-decimal-trunc-wide" class="level2">
+<h2 class="anchored" data-anchor-id="spark-decimal-trunc-wide">spark-decimal-trunc-wide: A decimal truncated toward zero at 38 digits, and its cast to <code>BIGINT</code>, which raises past 64 bits</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">casts</span></p>
+</div>
+<p>Verdict: native: <code>floor</code> and <code>ceil</code> of a decimal are exact; a cast past 64 bits raises Spark’s own <code>CAST_OVERFLOW</code> (ANSI), before a guard around it reads the range; the writer truncates at <code>DECIMAL(38,0)</code> and tests the range first</p>
+<p><code>floor(x)</code> and <code>ceil(x)</code> of a <code>DECIMAL(p, s)</code> give the exact whole number, of type <code>DECIMAL(p, 0)</code> at scale 0 and <code>DECIMAL(min(38, p - s + 1), 0)</code> otherwise, at every precision and scale probed (scales 0 to 38, precisions from the scale to 38; zero, the smallest step, values on either side of a whole number, the largest value and NULL, each sign).</p>
+<p><code>CAST(CASE WHEN floor(x) &lt; 0 THEN ceil(x) ELSE floor(x) END AS DECIMAL(38,0))</code> is the truncation toward zero of each of those values. Testing the sign on <code>x</code> itself is not: <code>x &lt; 0</code> compares at the common type of <code>x</code> and 0’s <code>DECIMAL(10,0)</code>, which past 38 digits rounds <code>x</code> (spark-decimal-compare-scale), so <code>-1E-38</code> and <code>-2E-38</code> of <code>DECIMAL(38,38)</code> are not below 0 there, and that form gives -1. <code>floor(x)</code> has scale 0, so its comparison with 0 is exact.</p>
+<p><code>CAST(x AS BIGINT)</code> of a <code>DECIMAL(38,0)</code> gives the value from -2^63 to 2^63 - 1. One past either bound raises <code>[CAST_OVERFLOW] … cannot be cast to "BIGINT" due to an overflow</code> (SQLSTATE 22003) under ANSI and wraps around without it. A plan that writes <code>CASE WHEN v NOT BETWEEN lo AND hi THEN &lt;raise&gt; ELSE v END</code> over <code>CAST(x AS BIGINT)</code> raises Spark’s error, not the plan’s. The folded and the codegen path agree.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>UnFn.narrow 64 (UnFn.dtrunc x)</code>: the truncated value where it fits 64 bits, else the run-time check (<code>badCast</code>). Spark gives the value natively; past 64 bits its own error ends the run where the reference’s check fires, which <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin.fired_check" class="gdls-link gdls-code">fired_check</a> does not recognise. The writer gives <code>dtrunc</code> as the 38-digit truncation above (<code>SparkDialect.decimal_to_wide</code>), tests the range on it, and then casts, which cannot fail (ruling 284’s X2, ruling 485).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>floor</code>, <code>ceil</code>, <code>CAST AS BIGINT</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": [true, false]}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4665">#4665</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-20, probe, by engines/spark/probes/decimal_trunc_wide.py (session store-codex-fixes, #4665, ruling 485): pyspark 4.3.0, Java 21.0.13.1, Linux (homelab), <code>local[2]</code>, session time zone UTC.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/decimal_trunc_wide.py"><code>engines/spark/probes/decimal_trunc_wide.py</code></a> 442 rows over 35 (p, s), the sweep of m · 10^-k between -1 and 1 at nine scales near 38, the steps where <code>x &lt; 0</code> is off, and the casts at and past the 64-bit bounds; with ANSI on and off, on the folded and the codegen path: 0 mismatched.</li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_decimal_wide.py"><code>engines/spark/tests/test_spark_decimal_wide.py</code></a> The writer’s cast of a decimal to BIGINT at every scale against Python’s truncation, and past 64 bits a fired check.</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-double-to-decimal" class="level2">
 <h2 class="anchored" data-anchor-id="spark-double-to-decimal">spark-double-to-decimal: Double to decimal: the native cast rounds the shortest decimal text, the writer’s is the reference’s</h2>
 <div class="lg-meta">
@@ -5975,7 +6021,8 @@ Provenance
 <p><code>COVAR_*</code> and <code>CORR</code> follow <code>variance</code>: a NaN or ±inf input makes them NaN, under ANSI too.</p>
 <p><code>var_samp</code>, <code>var_pop</code>, <code>stddev_*</code>, <code>covar_*</code> and <code>corr</code> of values holding <code>+inf</code> or <code>-inf</code> in <code>x</code> are NaN, with <code>spark.sql.ansi.enabled</code> true and false: the NaN is <code>nan_creation</code>’s (the reference raises, D37). An infinity only in <code>y</code> leaves <code>var_samp(x)</code> finite and makes <code>covar_*</code> and <code>corr</code> NaN; a single <code>inf</code> alone gives a null sample moment and <code>corr</code>. Grouped, only the group holding the infinity is NaN.</p>
 <p><code>quantile_cont</code> and <code>median</code> over values holding both <code>-inf</code> and <code>+inf</code> give NaN at a fraction between the two infinite neighbours: the NaN is <code>nan_creation</code>’s (the reference raises, D37).</p>
-<p>A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is <code>+inf</code> (<code>var_pop</code>, <code>var_samp</code>, <code>stddev_pop</code>, <code>covar_pop</code>, <code>covar_samp</code> of [1e200, -1e200], ungrouped and grouped), where the reference raises (<code>AggFn.infAgg</code>, #1601). <code>corr</code> of the same values is NaN, <code>inf / inf</code>: its exact value, 1, is finite, so <code>float_overflow</code> does not apply to it, and outside <code>Stat.fits</code> (values above 2³⁹⁸) <code>StatProps</code> allows any double.</p>
+<p>A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is <code>+inf</code> on [1e200, -1e200] (<code>var_pop</code>, <code>var_samp</code>, <code>stddev_pop</code>, <code>covar_pop</code>, <code>covar_samp</code>, ungrouped and grouped), where the reference raises (<code>AggFn.infAgg</code>, #1601). <code>corr</code> of the same values is NaN, <code>inf / inf</code>: its exact value, 1, is finite, so <code>float_overflow</code> does not apply to it, and outside <code>Stat.fits</code> (values above 2³⁹⁸) <code>StatProps</code> allows any double.</p>
+<p>Near the maximum the variance is not <code>+inf</code>: of finite doubles such as 1.7e308, 1.7e308 and -1.7e308, <code>var_*</code> and <code>stddev_*</code> are NaN, under ANSI true and false, and <code>corr</code> is NaN there and on 1e154, -1e154, 1e154 (where the variances are <code>+inf</code>). A written query raises on the NaN (#4863).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -6027,7 +6074,7 @@ Provenance
 <li>2026-11-05, fuzz, by sverify_dev.spark_fuzz on homelab (Spark evidence session): <code>python -m sverify_dev.spark_fuzz --rows 300 --seed 738</code>: random rows leaning on the fact’s edges, each construct run with spark.sql.ansi.enabled on and off, on the folded and the codegen path, and compared with a model of this fact (value, result type, error class). 820 of 820 results as the fact says.</li>
 </ul>
 <p>nonfinite[0]: 300 rows, <code>sum(x)</code>, <code>avg(x)</code>, <code>max(x)</code>, <code>min(x)</code>, <code>var_samp(x)</code>, 820 of 820 results as the fact says.</p>
-<p>Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json"><code>engines/spark/probes/fuzz.json</code></a> nonfinite[0] - 2026-11-07, probe, by sverify_dev.probe_statistics (statistics evidence session for #918 Part B and D30), pyspark 4.3.0 local[2], Java 21, macOS arm64, <code>spark.sql.ansi.enabled</code> true and false (same results): x = 1, NaN, 2; 1, inf, 2; 1, -inf, 2; inf, inf. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_statistics.py"><code>python/tools/sverify_dev/probe_statistics.py</code></a> - <code>SELECT var_samp(x) AS var_samp, var_pop(x) AS var_pop, stddev_samp(x) AS stddev_samp, stddev_pop(x) AS stddev_pop, covar_samp(x, y) AS covar_samp, covar_pop(x, y) AS covar_pop, corr(x, y) AS corr FROM (VALUES (CAST(1.0 AS DOUBLE), CAST(1.0 AS DOUBLE)), (CAST('NaN' AS DOUBLE), CAST(2.0 AS DOUBLE)), (CAST(2.0 AS DOUBLE), CAST(3.0 AS DOUBLE))) AS t(x, y)</code> gives <code>var_*, stddev_*, covar_*, corr: NaN</code> - <code>SELECT var_samp(x) AS var_samp, var_pop(x) AS var_pop, stddev_samp(x) AS stddev_samp, stddev_pop(x) AS stddev_pop, covar_samp(x, y) AS covar_samp, covar_pop(x, y) AS covar_pop, corr(x, y) AS corr FROM (VALUES (CAST('Infinity' AS DOUBLE), CAST(1.0 AS DOUBLE)), (CAST('Infinity' AS DOUBLE), CAST(2.0 AS DOUBLE))) AS t(x, y)</code> gives <code>var_*, stddev_*, covar_*, corr: NaN</code> - 2026-11-15, manual-repro, by session optimistic-hopper-2d1785 (#1446 follow-up), homelab-run, probe script sp2.py: One local session. - Spark 4.3.0 local[2], <code>spark.sql.ansi.enabled</code> true and false: FROM VALUES (x, y) with x = [inf, 1, 2] (or [-inf, 1, 2], [inf, -inf, 1], [inf, inf]), y = [1, 2, 4]: <code>var_samp</code>, <code>var_pop</code>, <code>stddev_samp</code>, <code>stddev_pop</code>, <code>covar_samp</code>, <code>covar_pop</code> and <code>corr</code> are all NaN, grouped too (a second group of [3, 4] with y = [5, 7] gives var_samp 0.5, corr 1.0); x = [1, 2, 3], y = [inf, 2, 5]: var_samp(x) 1.0, the covariances and corr NaN; x = [inf], y = [1]: var_samp, stddev_samp, covar_samp and corr null, the population moments NaN - 2026-11-15, manual-repro, by session optimistic-hopper-2d1785 (±∞ aggregate cleanup, PR 2), probe scripts pq.py, pq2.py (Polars), spq3.py (Spark on homelab-run) - Spark 4.3.0 local[2], ANSI on: <code>percentile_cont(p) WITHIN GROUP (ORDER BY x)</code> of [-inf, +inf] at p = 0.25, 0.5, 0.75 is NaN (-inf at 0.0, +inf at 1.0); of [-inf, 1] NaN at 0.25, 0.5, 0.75 and 1 at 1.0; of [-inf, 1, +inf]: NaN at 0.25, 1 at 0.5, +inf at 0.75; of [-inf, 0, +inf, 5]: NaN, 2.5, +inf; of [1, +inf]: +inf. The same <code>lo + (hi − lo)·w</code> as Polars (Spark 4.0.1 gives -inf, not NaN, at [-inf, 1], so the interpolation changed between 4.0 and 4.3). - 2026-11-23, probe, by lean-c session (#1601), pyspark 4.3.0 local session, Java 21, macOS arm64: Probed for the agg.var and agg.stat float_overflow rows (#1601). - <code>SELECT var_pop(x), var_samp(x), stddev_pop(x), covar_pop(x, x), covar_samp(x, x), corr(x, x) FROM VALUES (CAST(1e200 AS DOUBLE)), (CAST(-1e200 AS DOUBLE)) AS t(x), and GROUP BY a constant key</code> gives <code>(inf, inf, inf, inf, inf, NaN); grouped: (1, inf, inf, NaN)</code></p>
+<p>Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json"><code>engines/spark/probes/fuzz.json</code></a> nonfinite[0] - 2026-11-07, probe, by sverify_dev.probe_statistics (statistics evidence session for #918 Part B and D30), pyspark 4.3.0 local[2], Java 21, macOS arm64, <code>spark.sql.ansi.enabled</code> true and false (same results): x = 1, NaN, 2; 1, inf, 2; 1, -inf, 2; inf, inf. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_statistics.py"><code>python/tools/sverify_dev/probe_statistics.py</code></a> - <code>SELECT var_samp(x) AS var_samp, var_pop(x) AS var_pop, stddev_samp(x) AS stddev_samp, stddev_pop(x) AS stddev_pop, covar_samp(x, y) AS covar_samp, covar_pop(x, y) AS covar_pop, corr(x, y) AS corr FROM (VALUES (CAST(1.0 AS DOUBLE), CAST(1.0 AS DOUBLE)), (CAST('NaN' AS DOUBLE), CAST(2.0 AS DOUBLE)), (CAST(2.0 AS DOUBLE), CAST(3.0 AS DOUBLE))) AS t(x, y)</code> gives <code>var_*, stddev_*, covar_*, corr: NaN</code> - <code>SELECT var_samp(x) AS var_samp, var_pop(x) AS var_pop, stddev_samp(x) AS stddev_samp, stddev_pop(x) AS stddev_pop, covar_samp(x, y) AS covar_samp, covar_pop(x, y) AS covar_pop, corr(x, y) AS corr FROM (VALUES (CAST('Infinity' AS DOUBLE), CAST(1.0 AS DOUBLE)), (CAST('Infinity' AS DOUBLE), CAST(2.0 AS DOUBLE))) AS t(x, y)</code> gives <code>var_*, stddev_*, covar_*, corr: NaN</code> - 2026-11-15, manual-repro, by session optimistic-hopper-2d1785 (#1446 follow-up), homelab-run, probe script sp2.py: One local session. - Spark 4.3.0 local[2], <code>spark.sql.ansi.enabled</code> true and false: FROM VALUES (x, y) with x = [inf, 1, 2] (or [-inf, 1, 2], [inf, -inf, 1], [inf, inf]), y = [1, 2, 4]: <code>var_samp</code>, <code>var_pop</code>, <code>stddev_samp</code>, <code>stddev_pop</code>, <code>covar_samp</code>, <code>covar_pop</code> and <code>corr</code> are all NaN, grouped too (a second group of [3, 4] with y = [5, 7] gives var_samp 0.5, corr 1.0); x = [1, 2, 3], y = [inf, 2, 5]: var_samp(x) 1.0, the covariances and corr NaN; x = [inf], y = [1]: var_samp, stddev_samp, covar_samp and corr null, the population moments NaN - 2026-11-15, manual-repro, by session optimistic-hopper-2d1785 (±∞ aggregate cleanup, PR 2), probe scripts pq.py, pq2.py (Polars), spq3.py (Spark on homelab-run) - Spark 4.3.0 local[2], ANSI on: <code>percentile_cont(p) WITHIN GROUP (ORDER BY x)</code> of [-inf, +inf] at p = 0.25, 0.5, 0.75 is NaN (-inf at 0.0, +inf at 1.0); of [-inf, 1] NaN at 0.25, 0.5, 0.75 and 1 at 1.0; of [-inf, 1, +inf]: NaN at 0.25, 1 at 0.5, +inf at 0.75; of [-inf, 0, +inf, 5]: NaN, 2.5, +inf; of [1, +inf]: +inf. The same <code>lo + (hi − lo)·w</code> as Polars (Spark 4.0.1 gives -inf, not NaN, at [-inf, 1], so the interpolation changed between 4.0 and 4.3). - 2026-11-23, probe, by lean-c session (#1601), pyspark 4.3.0 local session, Java 21, macOS arm64: Probed for the agg.var and agg.stat float_overflow rows (#1601). - <code>SELECT var_pop(x), var_samp(x), stddev_pop(x), covar_pop(x, x), covar_samp(x, x), corr(x, x) FROM VALUES (CAST(1e200 AS DOUBLE)), (CAST(-1e200 AS DOUBLE)) AS t(x), and GROUP BY a constant key</code> gives <code>(inf, inf, inf, inf, inf, NaN); grouped: (1, inf, inf, NaN)</code> - 2026-12-21, probe, by session duckdb-names (#4863), pyspark 4.3.0 local[2], macOS arm64, <code>spark.sql.ansi.enabled</code> true and false (same results) - <code>SELECT var_samp(x), var_pop(x), stddev_samp(x), stddev_pop(x), corr(x, y) FROM VALUES (CAST(1.7e308 AS DOUBLE), CAST(1.7e308 AS DOUBLE)), (CAST(1.7e308 AS DOUBLE), CAST(1.6e308 AS DOUBLE)), (CAST(-1.7e308 AS DOUBLE), CAST(1.0 AS DOUBLE)) AS t(x, y)</code> gives <code>(NaN, NaN, NaN, NaN, NaN)</code> - <code>SELECT var_pop(x), var_samp(x), stddev_pop(x), corr(x, y) FROM VALUES (CAST(1e154 AS DOUBLE), CAST(1e154 AS DOUBLE)), (CAST(-1e154 AS DOUBLE), CAST(1e154 AS DOUBLE)), (CAST(1e154 AS DOUBLE), CAST(-1e154 AS DOUBLE)) AS t(x, y)</code> gives <code>(inf, inf, inf, NaN)</code> - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_stat_nan.py"><code>engines/spark/tests/test_spark_stat_nan.py</code></a> test_an_overflowing_variance_raises: the written query raises</p>
 </details>
 </section>
 <section id="spark-quantile" class="level2">
@@ -6596,6 +6643,47 @@ Provenance
 </section>
 <section id="windows" class="level1">
 <h1>windows</h1>
+<section id="spark-range-offset-cast" class="level2">
+<h2 class="anchored" data-anchor-id="spark-range-offset-cast">spark-range-offset-cast: A RANGE frame’s integer offset is cast to the key’s type: past it, every input raises CAST_OVERFLOW</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">windows</span></p>
+</div>
+<p>Verdict: The signed offset is cast to the key’s type; one it cannot hold raises on every input, an empty one too</p>
+<p>Spark casts a RANGE frame’s offset, signed (<code>-n</code> for PRECEDING, <code>n</code> for FOLLOWING), to the ORDER BY key’s integer type. An offset that type cannot hold raises <code>CAST_OVERFLOW</code> on every input, NULL keys and an empty input included: <code>CURRENT ROW AND 128 FOLLOWING</code> over a TINYINT key.</p>
+<p>Within the type, the bound is computed in the key’s type and raises <code>ARITHMETIC_OVERFLOW</code> (<code>BINARY_ARITHMETIC_OVERFLOW</code> for TINYINT and SMALLINT) on the rows whose bound leaves it, as DuckDB does for an offset that fits.</p>
+<p><code>n = max(T) + 1 PRECEDING</code> casts (as <code>min(T)</code>): ascending, the <code>min(T)</code> row raises; descending, Spark negates the bound and every non-NULL row raises.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The SQL lift refuses an offset past the key type’s maximum where the surface does not widen it (<code>Surface.range_offset_widens</code> false), and guards the edge rows otherwise.
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>OVER</code>, <code>RANGE</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": "true"}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-19, probe, by #4351 L47 session, pyspark 4.3.0 local[1] under sverify_spark.dialect.SPARK_CONF, macOS arm64
+<ul>
+<li><code>SELECT count(*) OVER (ORDER BY k[ DESC] RANGE BETWEEN n PRECEDING AND CURRENT ROW | CURRENT ROW AND n FOLLOWING) FROM (SELECT CAST(x AS T) AS k FROM VALUES (x) AS v(x)), for T in TINYINT, SMALLINT, INT, BIGINT; n in 1, max(T), max(T)+1, 2^31, 2^63-1; x in min(T), max(T), 0, NULL, and no rows</code> gives <code>n = 1 or max(T): the edge row raises ARITHMETIC_OVERFLOW; FOLLOWING max(T)+1 and any n past min(T)'s magnitude: CAST_OVERFLOW on every input; PRECEDING max(T)+1: ASC the min(T) row raises, DESC every non-NULL row</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-rank" class="level2">
 <h2 class="anchored" data-anchor-id="spark-rank">spark-rank: Ranking windows: SQL’s <code>rank</code>, <code>ntile</code> spreads the remainder to the first buckets</h2>
 <div class="lg-meta">
@@ -6604,6 +6692,9 @@ Provenance
 <p>Verdict: SQL ranks, NULLs ranked first ascending; <code>ntile</code> front-loads; ties in arrival order</p>
 <p><code>rank</code>, <code>dense_rank</code>, <code>percent_rank</code> and <code>cume_dist</code> follow SQL: NULL keys are ranked, first in ascending order (two NULLs share rank 1). <code>row_number</code> numbers ties in the order the rows arrive, which after a shuffle varies (spark-window-values).</p>
 <p><code>ntile(n)</code> gives the first <code>rows mod n</code> buckets one row more: 7 rows into 3 buckets are 3, 2, 2; <code>ntile(10)</code> over 7 rows numbers them 1 to 7. <code>ntile(0)</code> is rejected when the query is analysed.</p>
+<p><code>row_number</code>, <code>rank</code>, <code>dense_rank</code> and <code>ntile</code> return INT, <code>percent_rank</code> and <code>cume_dist</code> DOUBLE (the probe’s output schema). Each of the six needs an ORDER BY in its window (WINDOW_FUNCTION_FRAME_NOT_ORDERED) and takes no explicit frame (_LEGACY_ERROR_TEMP_1036: the frame must match the function’s own); both are rejected when the query is analysed (spark-window-analysis).</p>
+<p>Past 2^31 - 1 rows in one partition the INT counters overflow: <code>row_number</code>, <code>rank</code> and <code>dense_rank</code> keep them in INT buffers and add 1 with Catalyst’s <code>Add</code>, whose evaluation context follows the session, so under ANSI the addition is <code>MathUtils.addExact</code> and raises ARITHMETIC_OVERFLOW (read in the source; no probe sorts that many rows in one partition).</p>
+<p>What overflows past 2^31 - 1 rows, per function (the source at v4.3.0): for <code>row_number</code> the value returned, its own INT counter; for <code>dense_rank</code> the value returned, which counts peer groups and so overflows only past 2^31 - 1 of them; for <code>rank</code>, <code>ntile</code>, <code>percent_rank</code> and <code>cume_dist</code> an INT row counter kept beside the value, so Spark raises on a partition of more than 2^31 - 1 rows though the value is small (a <code>rank</code> over all-tied rows is 1). <code>ntile</code>, <code>percent_rank</code> and <code>cume_dist</code> also read the partition’s size as an INT (spark-rank-row-counter).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -6653,6 +6744,64 @@ Provenance
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/postgreSQL/window_part1.sql.out#L182-L196" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/postgreSQL/window_part1.sql.out#L182-L196</a> <code>ntile(3)</code> over 10 rows gives buckets of 4, 3, 3</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/postgreSQL/window_part3.sql.out#L460-L482" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/postgreSQL/window_part3.sql.out#L460-L482</a> <code>ntile(0)</code> raises <code>DATATYPE_MISMATCH.VALUE_OUT_OF_RANGE</code> at analysis</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L519-L568" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L519-L568</a> the NULL key ranks first ascending (rank 1, cume_dist 0.25), two tied 1s share rank 2 and get row_number 2 and 3</li>
+</ul></li>
+<li>2026-12-20, probe, by Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on): Past 2^31 - 1 rows in one partition is read in the source (the next entry), not probed (ruling 481 L2).
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/window_s1.py"><code>engines/spark/probes/window_s1.py</code></a> F1 and F6: python engines/spark/probes/window_s1.py</li>
+<li><code>SELECT row_number() rn, rank() r, dense_rank() dr, percent_rank() pr, cume_dist() cd, ntile(2) nt … OVER (PARTITION BY g ORDER BY o)</code> gives <code>schema rn:int, r:int, dr:int, pr:double, cd:double, nt:int</code></li>
+<li><code>SELECT max(rn) FROM (SELECT row_number() OVER (ORDER BY CAST(id % 100 AS TINYINT)) rn FROM range(300))</code> gives <code>schema max(rn):int; 300: the number's type does not follow the key's</code></li>
+<li><code>SELECT g, rank() OVER (PARTITION BY g) FROM t</code> gives <code>raises WINDOW_FUNCTION_FRAME_NOT_ORDERED (the same for the other five)</code></li>
+<li><code>SELECT g, o, rank() OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t</code> gives <code>raises _LEGACY_ERROR_TEMP_1036 (the same for the other five)</code></li>
+</ul></li>
+<li>2026-12-20, source-reading, by Claude session for #4637 (ruling 481 L2): Read at tag v4.3.0 (commit 98bc0212). The window function’s update expressions are built when the query is analysed, under the session’s <code>spark.sql.ansi.enabled</code>, which sverify’s SPARK_CONF sets.
+<ul>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641</a> <code>RowNumberLike</code>: <code>rowNumber</code> is an IntegerType buffer, updated by <code>rowNumber + one</code></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995</a> <code>RankLike</code>: <code>rank</code> and <code>rowNumber</code> are IntegerType buffers; <code>increaseRowNumber = rowNumber + one</code></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/dsl/package.scala#L77" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/dsl/package.scala#L77</a> the DSL’s <code>+</code> builds <code>Add(expr, other)</code></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L420-L423" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L420-L423</a> <code>Add</code>’s evaluation context defaults to <code>NumericEvalContext.fromSQLConf(SQLConf.get)</code>: ANSI’s failOnError</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L470-L471" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/arithmetic.scala#L470-L471</a> IntegerType with failOnError: <code>MathUtils.addExact</code>, which raises on overflow</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719</a> <code>CumeDist</code> extends <code>RowNumberLike</code>: <code>rowNumber</code> / <code>n</code>, both INT, the value a DOUBLE</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L871" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L871</a> <code>NTile</code> extends <code>RowNumberLike</code> and <code>SizeBasedWindowFunction</code>: <code>rowNumber + one</code> beside its <code>bucket</code></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1073-L1083" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1073-L1083</a> <code>DenseRank</code> keeps only <code>rank</code>, updated to <code>rank + one</code> at a new peer group</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123</a> <code>PercentRank</code> extends <code>RankLike</code>: <code>rank</code> and the <code>rowNumber</code> counter, and <code>n</code>, the value a DOUBLE</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="spark-rank-row-counter" class="level2">
+<h2 class="anchored" data-anchor-id="spark-rank-row-counter">spark-rank-row-counter: percent_rank and cume_dist raise past 2^31 - 1 rows in a partition</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-source">source</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">windows</span></p>
+</div>
+<p>Verdict: Spark raises ARITHMETIC_OVERFLOW on a partition of more than 2^31 - 1 rows, where the value of percent_rank or cume_dist is a DOUBLE in [0, 1]</p>
+<p><code>percent_rank</code> and <code>cume_dist</code> keep an INT row counter beside their DOUBLE value and read the partition’s size as an INT (spark-rank). Past 2^31 - 1 rows in a partition the counter’s addition raises ARITHMETIC_OVERFLOW under ANSI, though the value is in [0, 1].</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Spark’s SQL lift reads them as the shared functions, which have a value there; the reading is not made to raise. A run on Spark raises by itself, so no wrong result follows, and a guard would put a row count on every such window (ruling 481 amendment D, P3).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>percent_rank</code>, <code>cume_dist</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": [true]}</code>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-20, source-reading, by Claude session for #4637 (ruling 481 amendment D): Read at tag v4.3.0 (commit 98bc0212). Not probed: a partition of 2^31 rows does not fit homelab’s caps.
+<ul>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L635-L641</a> <code>RowNumberLike</code>: an INT <code>rowNumber</code> updated by <code>rowNumber + one</code>, ANSI’s <code>addExact</code> (spark-rank)</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L712-L719</a> <code>CumeDist</code>: <code>rowNumber.cast(DoubleType) / n.cast(DoubleType)</code></li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L978-L995</a> <code>RankLike</code>: INT <code>rank</code> and <code>rowNumber</code>; <code>rowNumber + one</code> on every row</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/windowExpressions.scala#L1117-L1123</a> <code>PercentRank</code> extends <code>RankLike</code></li>
 </ul></li>
 </ul>
 </details>
@@ -6717,6 +6866,58 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="spark-window-analysis" class="level2">
+<h2 class="anchored" data-anchor-id="spark-window-analysis">spark-window-analysis: Window queries Spark rejects when it analyses them</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">windows</span></p>
+</div>
+<p>Verdict: Rejected at analysis: an unordered or framed ranking, lag or lead; a ROWS frame whose bounds are reversed by direction; a RANGE offset over two keys or a string; an aggregate in ORDER BY beside a window</p>
+<p>The six ranking functions, <code>lag</code> and <code>lead</code> need an ORDER BY in their window (WINDOW_FUNCTION_FRAME_NOT_ORDERED). The ranking functions take no explicit frame (_LEGACY_ERROR_TEMP_1036), nor do <code>lag</code> and <code>lead</code> (_LEGACY_ERROR_TEMP_1035).</p>
+<p><code>ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING</code> is rejected (DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON); <code>ROWS BETWEEN CURRENT ROW AND 1 PRECEDING</code> and a negative literal bound are not, and hold no row (spark-window-values). A RANGE frame with an offset over two order keys raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER, and over a STRING key DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE; RANGE with UNBOUNDED or CURRENT ROW bounds takes several keys.</p>
+<p>In a GROUP BY query whose SELECT has a window function, an aggregate call in ORDER BY is rejected, whether or not the SELECT holds it and inside an expression too (<code>ORDER BY sum(x)</code>, <code>ORDER BY sum(x) + 1</code>, <code>ORDER BY count(*)</code>): UNRESOLVED_COLUMN.WITH_SUGGESTION or UNSUPPORTED_EXPR_FOR_OPERATOR. ORDER BY the aggregate’s alias or a grouping key is taken, and without a window function <code>ORDER BY sum(x)</code> is too.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Where Spark rejects a query the shared window rule reads, Spark’s SQL lift refuses it, saying Spark rejects the query (ruling 481 L4).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>row_number</code>, <code>rank</code>, <code>dense_rank</code>, <code>percent_rank</code>, <code>cume_dist</code>, <code>ntile</code>, <code>lag</code>, <code>lead</code>, <code>nth_value</code>, <code>ROWS</code>, <code>RANGE</code>, <code>ORDER BY</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"spark.sql.ansi.enabled": [true]}</code>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-20, probe, by Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/window_s1.py"><code>engines/spark/probes/window_s1.py</code></a> F1 and F1b: python engines/spark/probes/window_s1.py</li>
+<li><code>SELECT g, lead(x) OVER (PARTITION BY g) FROM t</code> gives <code>raises WINDOW_FUNCTION_FRAME_NOT_ORDERED (lag, and each ranking function, the same)</code></li>
+<li><code>SELECT g, o, lag(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t</code> gives <code>raises _LEGACY_ERROR_TEMP_1035 (lead the same)</code></li>
+<li><code>sum(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING)</code> gives <code>raises DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON</code></li>
+<li><code>sum(x) OVER (PARTITION BY g ORDER BY o, x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)</code> gives <code>raises DATATYPE_MISMATCH.RANGE_FRAME_MULTI_ORDER</code></li>
+<li><code>count(*) OVER (ORDER BY s RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)</code> gives <code>raises DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_UNACCEPTED_TYPE</code></li>
+<li><code>count(*) OVER (PARTITION BY g ORDER BY o, x RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)</code> gives <code>1, 2, 3, 1</code></li>
+<li><code>SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY sum(x)</code> gives <code>raises UNRESOLVED_COLUMN.WITH_SUGGESTION (and with ORDER BY sum(x) + 1)</code></li>
+<li><code>SELECT g, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY count(*)</code> gives <code>raises UNSUPPORTED_EXPR_FOR_OPERATOR</code></li>
+<li><code>SELECT g, sum(x) AS s, rank() OVER (ORDER BY g) AS r FROM t GROUP BY g ORDER BY s</code> gives <code>(1, 40, 1), (2, 40, 2); ORDER BY g the same</code></li>
+<li><code>SELECT g, sum(x) AS s FROM t GROUP BY g ORDER BY sum(x)</code> gives <code>(1, 40), (2, 40)</code></li>
+</ul></li>
+<li>2026-12-20, replay, by S0b census for #4637 (sverify_dev.spark_replay, local gate change)
+<ul>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L603" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L603</a> <code>lead(t) OVER ()</code> raises WINDOW_FUNCTION_FRAME_NOT_ORDERED</li>
+<li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window-with-aggregates.sql.out#L178</a> GROUP BY with a window and ORDER BY SUM(col1), AVG(col2): UNSUPPORTED_EXPR_FOR_OPERATOR (also lines 238, 299 and 358; UNRESOLVED_COLUMN at 89 and 269)</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-window-values" class="level2">
 <h2 class="anchored" data-anchor-id="spark-window-values">spark-window-values: Window frames: <code>RANGE … CURRENT ROW</code> with an order, the whole partition without</h2>
 <div class="lg-meta">
@@ -6725,6 +6926,9 @@ Provenance
 <p>Verdict: <code>default_window_frame</code>: SQL’s; <code>lag</code>, <code>lead</code>, <code>nth_value</code> as SQL; ties in arrival order</p>
 <p>Without a frame, a window with <code>ORDER BY</code> uses <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>, so peers are included (<code>sum</code> over keys 1, 2, 2, 3 gives 10, 60, 60, 100, and <code>last_value</code> is the last peer); without <code>ORDER BY</code> the frame is the whole partition. <code>lag</code>, <code>lead</code> take a default; <code>nth_value(x, 2)</code> is NULL until the frame has two rows and takes <code>IGNORE NULLS</code>. A <code>RANGE</code> frame over doubles treats NaN as a peer of NaN only.</p>
 <p>Ties in the window order get the order the rows arrive in: <code>row_number() OVER (ORDER BY g)</code> after a 3-way shuffle numbered ids 2, 10, 4, 8, 6, 0 for <code>g = 0</code>.</p>
+<p>A ROWS frame with literal bounds that holds no row gives NULL for <code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code>, <code>first_value</code>, <code>last_value</code> and <code>nth_value</code>, and 0 for <code>count</code>; <code>ROWS BETWEEN CURRENT ROW AND 1 PRECEDING</code> and <code>ROWS BETWEEN -1 PRECEDING AND CURRENT ROW</code> are such empty frames, while <code>ROWS BETWEEN 1 FOLLOWING AND 1 PRECEDING</code> is rejected at analysis (spark-window-analysis). Result types: <code>count</code> BIGINT, <code>sum</code> of an INT BIGINT, <code>avg</code> DOUBLE, <code>min</code>, <code>max</code>, <code>lag</code> and the value functions the argument’s.</p>
+<p><code>lag(x, n, default)</code> and <code>lead</code> cast the default to the column’s type: 1.5 for an INT column gives 1, a BIGINT 9000000000 raises CAST_OVERFLOW and ‘z’ raises CAST_INVALID_INPUT when the default is used. Offset 0 gives the row’s own value, a negative offset reads the other direction (<code>lag(x, -1)</code> is <code>lead(x, 1)</code>), and an offset past the partition gives the default. <code>lag … IGNORE NULLS</code> skips NULLs. <code>nth_value(x, 0)</code> is rejected at analysis (DATATYPE_MISMATCH.VALUE_OUT_OF_RANGE); past the frame it is NULL.</p>
+<p><code>first_value(x, true)</code> and <code>last_value(x, true)</code> are the IGNORE NULLS forms; <code>first(x)</code> and <code>last(x)</code> over an ordered window give <code>first_value</code> and <code>last_value</code>. A named window is read as <code>OVER w</code> and <code>OVER (w)</code>, and may be defined from another (<code>WINDOW w AS (…), v AS w</code>); <code>OVER (w ORDER BY …)</code> and <code>OVER (w ROWS …)</code> are parse errors (PARSE_SYNTAX_ERROR), and <code>OVER w</code> without its WINDOW clause raises MISSING_WINDOW_SPECIFICATION.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -6741,7 +6945,7 @@ Provenance
 </dd>
 <dt>Constructs</dt>
 <dd>
-<code>sum OVER</code>, <code>count OVER</code>, <code>first_value</code>, <code>last_value</code>, <code>lag</code>, <code>lead</code>, <code>nth_value</code>
+<code>IGNORE NULLS</code>, <code>ROWS</code>, <code>WINDOW</code>, <code>avg OVER</code>, <code>count OVER</code>, <code>first</code>, <code>first_value</code>, <code>lag</code>, <code>last</code>, <code>last_value</code>, <code>lead</code>, <code>max OVER</code>, <code>min OVER</code>, <code>nth_value</code>, <code>sum OVER</code>
 </dd>
 <dt>Settings</dt>
 <dd>
@@ -6770,6 +6974,25 @@ Provenance
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L781-L811" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L781-L811</a> <code>nth_value(employee_name, 2)</code> is NULL on the first row, then the second-highest</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L1186-L1212" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L1186-L1212</a> <code>nth_value(v, n) IGNORE NULLS</code> over a <code>RANGE</code> frame skips NULLs: NULL until n non-NULL values</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L519-L568" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/window.sql.out#L519-L568</a> two tied rows (cate a, val 1) both get count 2 and sum 2 under the default frame</li>
+</ul></li>
+<li>2026-12-20, probe, by Claude session for #4637 (homelab, pyspark 4.3.0, Python 3.12, Linux x86_64, local[2], ANSI on)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/window_s1.py"><code>engines/spark/probes/window_s1.py</code></a> F2, F4, F5 and F7: python engines/spark/probes/window_s1.py; t holds (g, o, x, d) = (1, 1, 10, 1.5), (1, 2, NULL, 2.5), (1, 3, 30, NULL), (2, 1, 40, 4.5)</li>
+<li><code>sum(x), avg(x), min(x), max(x), first_value(x), last_value(x), nth_value(x, 1), sum(d), avg(d) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING)</code> gives <code>NULL on every row</code></li>
+<li><code>count(x), count(*) OVER (… ROWS BETWEEN 3 FOLLOWING AND 5 FOLLOWING)</code> gives <code>0 on every row</code></li>
+<li><code>sum(x) OVER (PARTITION BY g ORDER BY o ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)</code> gives <code>10, 40, 30, 40</code></li>
+<li><code>sum(x) OVER (… ROWS BETWEEN CURRENT ROW AND 1 PRECEDING), and BETWEEN -1 PRECEDING AND CURRENT ROW</code> gives <code>NULL on every row</code></li>
+<li><code>lag(x, 1, 1.5D) OVER (PARTITION BY g ORDER BY o)</code> gives <code>schema int; 1, 10, NULL, 1</code></li>
+<li><code>lag(x, 1, 9000000000) OVER (…)</code> gives <code>raises CAST_OVERFLOW</code></li>
+<li><code>lag(x, 0), lead(x, 0) OVER (…)</code> gives <code>10 10, NULL NULL, 30 30, 40 40</code></li>
+<li><code>lag(x, -1), lead(x, -1) OVER (…)</code> gives <code>NULL NULL, 30 10, NULL NULL, NULL NULL</code></li>
+<li><code>lag(x) IGNORE NULLS OVER (…)</code> gives <code>NULL, 10, 10, NULL</code></li>
+<li><code>first_value(x) IGNORE NULLS, last_value(x) IGNORE NULLS OVER (PARTITION BY g ORDER BY o), nth_value(x, 2) IGNORE NULLS OVER (… whole partition)</code> gives <code>10 10 30, 10 10 30, 10 30 30, 40 40 NULL</code></li>
+<li><code>first_value(x, true), last_value(x, true), first_value(x, false) OVER (…)</code> gives <code>10 10 10, 10 10 10, 10 30 10, 40 40 40</code></li>
+<li><code>first(x), last(x), first_value(x), last_value(x) OVER (PARTITION BY g ORDER BY o)</code> gives <code>10 10 10 10, 10 NULL 10 NULL, 10 30 10 30, 40 40 40 40</code></li>
+<li><code>nth_value(x, 9) OVER (… whole partition)</code> gives <code>NULL on every row</code></li>
+<li><code>sum(x) OVER (w ORDER BY o) … WINDOW w AS (PARTITION BY g); sum(x) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) … WINDOW w AS (…)</code> gives <code>raises PARSE_SYNTAX_ERROR</code></li>
+<li><code>sum(x) OVER v … WINDOW w AS (PARTITION BY g ORDER BY o), v AS w</code> gives <code>10, 10, 40, 40</code></li>
 </ul></li>
 </ul>
 </details>
@@ -7640,7 +7863,8 @@ Provenance
 </div>
 <p>Verdict: <code>ansi.enabled</code>, <code>timestampType</code>, <code>session.timeZone</code>, <code>legacy.statisticalAggregate</code>, <code>decimalOperations.allowPrecisionLoss</code>, <code>timeType.enabled</code>, the JVM locale</p>
 <p><code>spark.sql.ansi.enabled</code> (true by default since 4.0) switches overflow, division by zero, casts, indexes and string coercion between raising and NULL or wrapping, and changes type coercion (<code>FLOAT + INT</code>, <code>'1' + 1</code>); it also sets <code>size(NULL)</code> (<code>spark.sql.legacy.sizeOfNull</code>) and the text of decimals cast to strings. <code>spark.sql.timestampType</code> decides what <code>TIMESTAMP</code> means, <code>spark.sql.session.timeZone</code> how <code>TIMESTAMP_LTZ</code> reads and prints. <code>spark.sql.legacy.statisticalAggregate</code> turns the NULLs of degenerate <code>var_samp</code>, <code>covar_samp</code>, <code>corr</code> into NaN. <code>spark.sql.decimalOperations.allowPrecisionLoss</code> decides the result scale past 38 digits. <code>spark.sql.timeType.enabled</code> enables <code>TIME</code>. <code>spark.sql.shuffle.partitions</code> and the cluster’s parallelism change the order of double sums, <code>first</code>, <code>collect_list</code> and ties (spark-exec-parallel). Outside Spark’s configuration, the JVM’s default locale changes <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a> and <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> (spark-case).</p>
-<p>sverify’s Spark session sets ANSI on, UTC, <code>TIMESTAMP_NTZ</code>, case-sensitive names and unescaped string literals (<code>sverify_spark.dialect.SPARK_CONF</code>); the probes ran with those, and each fact records the settings it was checked under.</p>
+<p>sverify’s Spark session sets ANSI on, UTC, <code>TIMESTAMP_NTZ</code>, case-sensitive names, unescaped string literals and no variable substitution (<code>sverify_spark.dialect.SPARK_CONF</code>); the probes ran with those, and each fact records the settings it was checked under.</p>
+<p><code>spark.sql.variable.substitute</code> (true by default) replaces <code>${name}</code> in the SQL text with the setting <a href="../reference/io.Secret.html#sverify.io.Secret.name" class="gdls-link gdls-code">name</a> before parsing, inside string literals too: <code>SELECT '${spark.sql.session.timeZone}'</code> gives <code>UTC</code>. sverify’s session turns it off.</p>
 <p><code>spark.sql.timeType.enabled</code> changes the outcome of no probe but the one that reads <code>TIME</code> (F287 T1). Of the 291 probes that do not set it themselves, run on homelab with it off and on alternately, six runs in one job (off, on, off, on, off, on), each gives the same outcome per probe whatever the setting: it raises with the same error class and SQLSTATE, or gives the same rows up to open ties. <code>time-type</code> changes as the setting means: <code>UNSUPPORTED_TIME_TYPE</code> off, <code>DATETIME_OVERFLOW</code> for <code>TIME'12:00:00' + INTERVAL 13 HOUR</code> on. Five probes vary from run to run under either setting: the ANSI casts <code>cast-double-to-int</code>, <code>cast-int-narrow</code>, <code>cast-string-to-int</code> and <code>cast-string-to-double</code> in which row their error names, and <code>sort-ties</code> in the order of its ties.</p>
 <p><code>spark.sql.parquet.fieldId.read.enabled</code> changes only Parquet reads whose schema names field ids (spark-parquet-field-ids); sverify’s session turns it on (#3684). Of the 299 probes, run on homelab with it off, on, off, on in one job, each gives the same outcome per probe whatever the setting: the same error classes and SQLSTATEs, or the same rows up to open ties. The five that vary, vary from run to run under either setting, as in F287 T1a: <code>cast-double-to-int</code>, <code>cast-int-narrow</code>, <code>cast-string-to-int</code> and <code>cast-string-to-double</code> in which rows their errors name, and <code>sort-ties</code> in the order of its ties.</p>
 <div class="lg-fields">
@@ -7701,7 +7925,7 @@ Provenance
 </ul>
 <p>It exercises spark.sql.ansi.enabled on and off throughout; size(NULL) under each; spark.sql.legacy.statisticalAggregate on and off for var_samp.</p>
 <p>list_index[0]: 300 rows, <code>element_at(a, i)</code>, <code>a[i]</code>, <code>get(a, i)</code>, <code>try_element_at(a, i)</code>, <code>size(a)</code>, <code>array_size(a)</code>, 6326 of 6326 results as the fact says (raised: INVALID_ARRAY_INDEX 30, INVALID_ARRAY_INDEX_IN_ELEMENT_AT 28, INVALID_INDEX_OF_ZERO 92); aggregates[1]: 300 rows, <code>var_samp(x)</code>, <code>var_pop(x)</code>, <code>stddev_samp(x)</code>, 1440 of 1440 results as the fact says; int_divide[3]: 300 rows, <code>a div b</code>, <code>a / b</code>, 2394 of 2394 results as the fact says (raised: ARITHMETIC_OVERFLOW 2, DIVIDE_BY_ZERO 58); Spark differs from Rel.eval on 0 of 283; fp32[0]: 300 rows, <code>a + b</code>, <code>a * b</code>, <code>a / b</code>, <code>a + i</code>, <code>sqrt(a)</code>, 5970 of 5970 results as the fact says (raised: DIVIDE_BY_ZERO 30); raise_set[0]: 300 rows, <code>n + s</code>, <code>element_at(a, i)</code>, 1812 of 1812 results as the fact says (raised: CAST_INVALID_INPUT 30, INVALID_ARRAY_INDEX_IN_ELEMENT_AT 21, INVALID_INDEX_OF_ZERO 39).</p>
-<p>Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json"><code>engines/spark/probes/fuzz.json</code></a> list_index[0], aggregates[1], int_divide[3], fp32[0], raise_set[0] - 2026-11-28, probe, by F287 T1 (session types-casts-caff57): sverify_dev.probe_spark.probe() on homelab, Spark 4.3.0, Java 21.0.13.1, Linux x86_64; main at f94d82abd (T1) and eafe3f6e8 (T1a): The recorded probes.json ran on Java 21.0.12.1; these runs on Java 21.0.13.1. No outcome differs between them. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> T1: 291 probes with the setting off and on against the recorded run (Java 21.0.12.1); the four that differed were the TIME probe and three run-to-run variations - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> T1a: off, on, off, on, off, on in one job; outcome per ANSI mode and path (error class and SQLSTATE, or rows) tracks the setting only for time-type - 2026-12-12, probe, by #3684 session (ruling 413 A5): sverify_dev.probe_spark.probe() four times in one job on homelab (homelab-run 1212-142801-18ac99), Spark 4.3.0, Java 21.0.13.1, Linux x86_64: The script is F287 T1a’s with the setting swapped; its output is in the coordinator’s notes (3684-a5-suite.json). - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> 299 probes with spark.sql.parquet.fieldId.read.enabled off, on, off, on; outcome per probe (error class and SQLSTATE, or rows) never tracks the setting; five vary run to run</p>
+<p>Spark 4.3.0, Java 21.0.12.1, Linux amd64, local[2], session time zone UTC. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/fuzz.json"><code>engines/spark/probes/fuzz.json</code></a> list_index[0], aggregates[1], int_divide[3], fp32[0], raise_set[0] - 2026-11-28, probe, by F287 T1 (session types-casts-caff57): sverify_dev.probe_spark.probe() on homelab, Spark 4.3.0, Java 21.0.13.1, Linux x86_64; main at f94d82abd (T1) and eafe3f6e8 (T1a): The recorded probes.json ran on Java 21.0.12.1; these runs on Java 21.0.13.1. No outcome differs between them. - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> T1: 291 probes with the setting off and on against the recorded run (Java 21.0.12.1); the four that differed were the TIME probe and three run-to-run variations - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> T1a: off, on, off, on, off, on in one job; outcome per ANSI mode and path (error class and SQLSTATE, or rows) tracks the setting only for time-type - 2026-12-12, probe, by #3684 session (ruling 413 A5): sverify_dev.probe_spark.probe() four times in one job on homelab (homelab-run 1212-142801-18ac99), Spark 4.3.0, Java 21.0.13.1, Linux x86_64: The script is F287 T1a’s with the setting swapped; its output is in the coordinator’s notes (3684-a5-suite.json). - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/probes.json"><code>engines/spark/probes/probes.json</code></a> 299 probes with spark.sql.parquet.fieldId.read.enabled off, on, off, on; outcome per probe (error class and SQLSTATE, or rows) never tracks the setting; five vary run to run - 2026-12-19, probe, by #4492 Y17 session, pyspark 4.3.0 local[1], macOS arm64 - <code>SELECT '${spark.sql.session.timeZone}' AS v</code> gives <code>with spark.sql.variable.substitute at its default (true): v = 'UTC'</code></p>
 </details>
 </section>
 <section id="spark-exec-size-limits" class="level2">

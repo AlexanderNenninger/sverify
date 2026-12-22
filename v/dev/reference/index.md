@@ -41,7 +41,7 @@ A bound on the rows per key: at most `at_most` rows agree on `cols`,
 The validity ranges `[lo, hi)` of a table do not overlap per combination
 
 [arrives_within()](arrives_within.md#sverify.arrives_within)  
-A bound on lateness: every row a batch inserts or deletes has `col` at
+A bound on lateness: every row a batch inserts has `col` at most this
 
 [approx()](approx.md#sverify.approx)  
 A postcondition that holds up to rounding: every comparison of a column
@@ -53,7 +53,7 @@ A check that lets some rows fail (Great Expectations' `mostly`, Soda's
 The kinds of dataset-level check sverify refuses, by reason code. Every
 
 [label()](label.md#sverify.label)  
-The text `cond` is reported under, also its key in
+The text `cond` is named by, also its key in `ConditionError.errors`.
 
 [within()](within.md#sverify.within)  
 A tolerance for `equivalent(floats=...)`: two doubles are equal when
@@ -502,6 +502,9 @@ Named tables a Substrait plan reads, each once, in the plan's order.
 [engines.plan.rename_tables()](engines.plan.rename_tables.md#sverify.engines.plan.rename_tables)  
 Rename the named tables a plan (parsed, `json.loads`) reads, in place:
 
+[engines.plan.widen_tables()](engines.plan.widen_tables.md#sverify.engines.plan.widen_tables)  
+`tables` with each Arrow table read at the width the plan declares: a
+
 [engines.plan.engine_plan()](engines.plan.engine_plan.md#sverify.engines.plan.engine_plan)  
 The plan `engine`'s runner runs: `plan_json` with the aggregate shims
 
@@ -559,7 +562,7 @@ The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `
 Run the `sverify` command with `argv` (default: `sys.argv[1:]`) and
 
 [cli.discover()](cli.discover.md#sverify.cli.discover)  
-Import the Python file at `path` without running its pipelines, and
+Import the Python file at `path` and prove every contracted
 
 [cli.summary()](cli.summary.md#sverify.cli.summary)  
 The plain-language contract of a report, as `check` prints it: its
@@ -658,10 +661,10 @@ How the checker's profile of an engine is reached (Lean's
 Runs plans on an engine and keeps an incremental pipeline's state there
 
 [profiles.Setting](profiles.Setting.md#sverify.profiles.Setting)  
-A setting a profile assumes. `affects` and `options` are keyword-only,
+An engine setting a profile assumes (`Profile.settings`). Before a
 
 [profiles.SQLFrontEnd](profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)  
-The SQL an engine's package reads (#1362): the dialect's SQLGlot name and
+The SQL an engine's package reads: the dialect's SQLGlot name and
 
 [profiles.Lifted](profiles.Lifted.md#sverify.profiles.Lifted)  
 A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
@@ -690,12 +693,18 @@ What an engine supplies. A frame is the engine's lazy table; the
 A weighted table held as parts of Parquet files.
 
 [engines.parts.Part](engines.parts.Part.md#sverify.engines.parts.Part)  
-A directory of Parquet files, deleted with its last holder.
+A directory of Parquet files, deleted with its last holder in the
 
 [engines.parts.Lazy](engines.parts.Lazy.md#sverify.engines.parts.Lazy)  
 A weighted table the engine has not computed yet (a run's result,
 
+[engines.parts.part_glob()](engines.parts.part_glob.md#sverify.engines.parts.part_glob)  
+The pattern of a part's files in its directory `path`, a glob that
+
 [profiles.WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT)  
+
+[profiles.fresh()](profiles.fresh.md#sverify.profiles.fresh)  
+`base`, or `base` with a number added: a name for a temporary column that
 
 [profiles.MERGE_A](profiles.MERGE_A.md#sverify.profiles.MERGE_A)  
 
