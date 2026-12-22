@@ -6,5 +6,10 @@ the one `sv.sql(sql, dialect="spark", tables=...)` gives over those tables. The 
 DuckDB's, and a SQL condition in `requires` or `ensures` is DuckDB's SQL beside any query.
 
 `verify` of an OpenLineage `Query` reads its inputs' types by the query's dialect too: a
-DuckDB query's `TIMESTAMP` column has no zone, where it was read as Spark's instant
+DuckDB query's `TIMESTAMP` column has no zone, where it was read as Spark's instant.
+
+In a schema for Spark, a bare `DECIMAL` is `DECIMAL(10, 0)`, as Spark reads it, where
+`sverify check --dialect spark` and sverify-dbt read `DECIMAL(38, 18)`. `TIMESTAMP` stays
+the type with a local time zone, and a refusal over it says that `TIMESTAMP_NTZ` is the one
+without. sverify writes Spark's timestamp types as `TIMESTAMP_NTZ` and `TIMESTAMP_LTZ`
 ([#4943](https://github.com/AlexanderNenninger/sverify/issues/4943)).

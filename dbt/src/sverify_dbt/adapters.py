@@ -70,7 +70,7 @@ class Engine:
         self.semantics = plugin.engine
         self.types = plugin.sql.types
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         """Make `name` an input table of these column types; None when
         done, else why it cannot be, after `failure`."""
         raise NotImplementedError
@@ -87,6 +87,11 @@ class Engine:
             sverify.errors.UnsupportedError: sverify cannot read it.
         """
         raise NotImplementedError
+
+    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
+        """The column types of the table a model's `sql` builds, for the models
+        that read it (`create`): `types`, the ones `plan` gave, in its order."""
+        return types
 
     def columns(self, name: str) -> dict[str, str]:
         """The column types of the input table `name`."""
@@ -126,7 +131,7 @@ class DuckDBEngine(Engine):
         self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         cols = ", ".join(f"{_q(c)} {t}" for c, t in types.items())
         try:
             self.con.execute(f"CREATE TABLE {_q(name)} ({cols})")
@@ -210,7 +215,7 @@ class LiftedEngine(Engine):
         self.lifted: dict[str, Any] = {}
         """Each model's SQL, lifted, by its text."""
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
             return f"{failure}: another input is already named {name}"
         try:
@@ -224,6 +229,11 @@ class LiftedEngine(Engine):
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
+
+    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
+        """The lift's own types, not their names read back."""
+        lifted = self.lifted[sql].schema()
+        return {c: lifted[c].copy(nullable=True) for c in types}
 
     def columns(self, name: str) -> dict[str, str]:
         return {c: self.types.to_string(t) for c, t in self.tables[name].schema().items()}

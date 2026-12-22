@@ -497,7 +497,7 @@ sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.p
 
 ### Type names are read by `sverify.profiles.dialect_tables` (#4943)
 
-An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again.
+An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again. A model's readers take the lift's own column types, not their names read back: Ibis writes `TIMESTAMP` for a Spark timestamp without a zone, which reads back as an instant.
 
 ### A refusal's hint is a field (#3580)
 

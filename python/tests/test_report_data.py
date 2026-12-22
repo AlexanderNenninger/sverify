@@ -3,6 +3,8 @@ one `UnsupportedError` for every refusal, each postcondition's condition and
 reason, the needed preconditions as `Needed`, and DuckDB type names in
 `verify(tables=...)`."""
 
+import re
+
 import ibis
 import pytest
 
@@ -10,6 +12,7 @@ import sverify as sv
 import sverify.engines
 import sverify.errors
 from sverify.contracts import input_schema
+from sverify.errors import UnsupportedError
 from sverify.report import Needed
 
 
@@ -148,14 +151,51 @@ def test_every_reader_of_a_dialects_type_names_reads_them_alike(tmp_path, dialec
     _spark(dialect)
     want, schema = ibis.dtype(STAMPS[dialect]), {"ts": "TIMESTAMP"}
     assert dialect_tables(dialect, {"t": schema})["t"].schema()["ts"] == want
-    report = sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
-    assert report.output["ts"] == want
+    if dialect == "spark":  # its lift reads no timestamp column yet (#3499), and names the type
+        with pytest.raises(UnsupportedError, match=re.escape(f"t.ts is a {want}")):
+            sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
+    else:
+        report = sv.verify("select ts from t", dialect=dialect, tables={"t": schema})
+        assert report.output["ts"] == want
     path = tmp_path / "s.json"
     path.write_text('{"t": {"ts": "TIMESTAMP"}}')
     assert read_schemas(path, dialect)["t"]["ts"] == want
     up = ol.Upstream("s3://lake", "t", [{"name": "ts", "type": "TIMESTAMP"}])
     query = ol.Query("j", "r", "select ts from t", "select ts from t", dialect, [up], None)
     assert query._for_verify()[2]["t"].schema()["ts"] == want
+
+
+def test_a_dialects_timestamp_and_decimal_names() -> None:
+    """Spark prints `timestamp` for the type with a local time zone alone
+    (`spark-type-names`), so the bare name is an instant in every schema, and
+    a name sverify writes reads back as the same type (ruling 502, amendment B)."""
+    from sverify.profiles import dialect_tables, sql_front_end
+
+    def read(dialect: str, *names: str) -> list[str]:
+        schema = dialect_tables(dialect, {"t": {n: n for n in names}})["t"].schema()
+        return [str(t) for t in schema.values()]
+
+    names = ("TIMESTAMP", "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "TIMESTAMPTZ", "DECIMAL")
+    assert read("duckdb", *names) == [
+        "timestamp(6)",
+        "timestamp(6)",
+        "timestamp('UTC')",
+        "timestamp('UTC', 6)",
+        "decimal(18, 3)",
+    ]
+    _spark("spark")
+    spark = ("TIMESTAMP", "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "ARRAY<TIMESTAMP_NTZ>", "DECIMAL")
+    assert read("spark", *spark) == [
+        "timestamp('UTC')",
+        "timestamp",
+        "timestamp('UTC')",
+        "array<timestamp>",
+        "decimal(10, 0)",
+    ]
+    types = sql_front_end("spark")[1].types
+    for t in map(ibis.dtype, ("timestamp", "timestamp('UTC')", "array<timestamp>")):
+        written = types.to_string(t)
+        assert "TIMESTAMP_" in written and types.from_string(written) == t
 
 
 def test_a_name_the_dialect_lacks_is_refused_or_the_callers_to_read() -> None:
