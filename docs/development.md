@@ -230,13 +230,13 @@ A sink records a digest of its node's plan and of `MEANING_CHANGES`
 compute another result, a decision or the fix of a wrong lowering, adds an
 entry there, and every stored node is computed again at its next refresh.
 
-`MEANING_FUNCTIONS` limits an entry to the plans that call one of its
-functions; a sink of any other plan resumes. Name every plan function whose
-result the change can move, also one that the model or a writer computes
-through the changed one, with one line of reason. Leave the entry out where
-that line can't be written: it then applies to every plan, which is safe. A
-condition that sets rows aside and a source's `where` are not in the plan, so
-under either one every entry applies.
+A node that drops final time buckets is the exception: only its sink may hold
+them, so it can't be computed again. `MEANING_TESTS` says of an entry whether
+it can have moved such a node's rows, read off the plan. The test may err only
+towards yes. Count every function whose result the change can move, also one
+that the model or a writer computes through the changed one, and say why in
+one line. Leave the test out where that line can't be written: the entry then
+moves every plan, which is safe.
 
 ## Adding a function, a fact or an engine
 

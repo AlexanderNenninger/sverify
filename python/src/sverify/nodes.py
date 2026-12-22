@@ -866,6 +866,13 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
+def _dropped(view: IncrementalView, sink: Sink) -> bool:
+    """Whether `view` dropped its final buckets into `sink` under 0.11, whose
+    records don't say: it drops them now, or a fix since then made it keep
+    them (`IncrementalView.kept_column`)."""
+    return sink.keeps_retired and (view.retention is not None or view.kept_column is not None)
+
+
 def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
     """Refuse to compute `view` again over a sink that may hold final buckets
     (ruling 464): they may be the only copy of their history, as the source
@@ -874,10 +881,10 @@ def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: s
     field says nothing, so where the view drops final buckets it is refused
     too."""
     record = stored.retention
-    if record is not None and record.get("final_through") is None:
+    if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
-    if record is None and (view.retention is None or not sink.keeps_retired):
-        return  # the record predates the field, and the view keeps every bucket
+    if record is None and not _dropped(view, sink):
+        return  # the record predates the field, and the view kept every bucket
     if record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:
@@ -914,7 +921,7 @@ def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         _floor_watermark(view, record)
         return
     if record is None:
-        if view.retention is None or not sink.keeps_retired:
+        if not _dropped(view, sink):
             return
         holds = (
             "has a record that predates the field naming its final buckets, so the sources "

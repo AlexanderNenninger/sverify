@@ -30,14 +30,7 @@ from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
-from sverify.incremental import (
-    IncrementalView,
-    Snapshot,
-    SourceBatch,
-    can_move,
-    plan_digest,
-    unseen_changes,
-)
+from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.profiles import SQL_DIALECT
 from sverify.report import Condition
@@ -810,9 +803,8 @@ def drift(committed: Contract, node: Any) -> Drift:
         "checks": [t for t in checks.values() if t not in committed.checks.values()],
         "unique": [u for u in unique if u not in committed.unique],
     }
-    unseen = unseen_changes(committed.plan, node.internal_plan, vc.semantics)
-    moved = unseen is None or any(can_move(c, node.internal_plan) for c in unseen)
-    return Drift(weakened, added, moved, (committed.semantics, vc.semantics), why)
+    plan = plan_digest(node.internal_plan, semantics=vc.semantics)
+    return Drift(weakened, added, plan != committed.plan, (committed.semantics, vc.semantics), why)
 
 
 def view_contract_record(view: IncrementalView) -> Contract:
@@ -854,6 +846,9 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     """`Contract.retention` for `view`: its bucket column and the start of the
     last bucket final at the watermark, where it drops final buckets."""
     spec = view.retention
+    if view.kept_column is not None and any(s.keeps_retired for s in view._sinks):
+        # It keeps every bucket: none was dropped into the sink.
+        return {"column": view.kept_column, "final_through": None, "expired": 0}
     if spec is None or not view._retires():
         return None
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
@@ -866,7 +861,10 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     ):
         cutoff = None
     last = None if cutoff is None else spec.start(cutoff).isoformat()
-    return {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    if view.unchecked_since is not None:
+        out["unchecked_since"] = view.unchecked_since
+    return out
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:

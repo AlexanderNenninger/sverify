@@ -240,23 +240,25 @@ def hourly_abs(samples):
     )
 
 
+@sv.transform(requires={"samples": [*_SAMPLES, sv.max_rows(1000)]}, ensures=[sv.max_rows(1000)])
+def hourly_capped(samples):
+    return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        n=samples.count()
+    )
+
+
 @sv.transform(requires={"samples": [_.cpu >= 0, _.cpu < 1000]})
 def totals(samples):
     return samples.group_by("host").aggregate(n=samples.count(), cpu=samples.cpu.sum())
 
 
-@sv.transform()
-def far(samples):
-    return samples.select("host", "ts", far=samples.cpu.cast("float64").abs())
-
-
-@sv.transform()
-def named(samples):
-    return samples.filter(samples.host.re_search("a$")).select("host", "ts")
-
-
 #: The nodes of `restart/`, each over a source table of its own.
-RESTART = {"hourly": hourly, "hourly_abs": hourly_abs, "totals": totals, "far": far, "named": named}
+RESTART = {
+    "hourly": hourly,
+    "hourly_abs": hourly_abs,
+    "hourly_capped": hourly_capped,
+    "totals": totals,
+}
 
 
 def _write_restart(out: Path) -> None:

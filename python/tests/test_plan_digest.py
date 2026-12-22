@@ -10,6 +10,7 @@ import pytest
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import incremental
+from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import can_move, plan_digest, unseen_changes
 
 
@@ -134,78 +135,74 @@ def test_a_change_of_meaning_changes_the_digest_and_is_named_on_refresh(
     assert view._mismatch(stored) == "the plan changed"
 
 
-def test_a_change_of_meaning_applies_to_every_plan_unless_its_functions_say() -> None:
-    """Ruling 518: an entry with functions moves only a plan that calls one;
-    one without applies to all."""
-    t = ibis.table({"x": "float64", "s": "string"}, name="t")
+def test_a_change_of_meaning_moves_every_plan_unless_its_test_says() -> None:
+    """Ruling 518: an entry with a test moves only a plan the test finds it
+    in; one without moves every plan."""
+    t = ibis.table({"x": "float64", "y": "float64", "s": "string", "l": "array<int64>"}, name="t")
     plans = {
-        "plain": t.select("x"),
-        "abs": t.select(y=t.x.abs()),
-        "search": t.filter(t.s.re_search("x$")).select("s"),
+        "plain": (t.select("x"), []),
+        "abs": (t.select(v=t.x.abs()), ["D57"]),
+        "search": (t.filter(t.s.re_search("x$")).select("s"), ["#4491"]),
+        "list cast": (t.select(v=t.l.cast("array<int8>")), ["#4382"]),
+        "scalar cast": (t.select(v=t.x.cast("string")), []),
+        "log": (t.select(v=t.x.log(t.y)), ["#4441"]),
+        "variance": (t.aggregate(v=t.x.var()), ["#4863"]),
+        "stddev": (t.group_by("s").aggregate(v=t.x.std()), ["#4863"]),
+        "correlation": (t.aggregate(v=t.x.corr(t.y, how="pop")), ["#4863"]),
+        "mean": (t.aggregate(v=t.x.mean()), []),
     }
-    moved = {}
-    for name, expr in plans.items():
-        plan = sv.verify(expr).internal_plan
-        assert plan is not None
-        moved[name] = [c for c in incremental.MEANING_CHANGES if can_move(c, plan)]
-        old = plan_digest(plan, incremental.MEANING_CHANGES[:4])
+    through_0_11 = incremental.MEANING_CHANGES[:4]
+    for name, (expr, moved) in plans.items():
+        plan = incremental.written_plan(to_substrait_json(expr))
+        got = [c for c in incremental.MEANING_CHANGES if can_move(c, plan)]
+        assert got == [*through_0_11, *moved], name
+        old = plan_digest(plan, through_0_11)
         assert unseen_changes(old, plan, "portable") == incremental.MEANING_CHANGES[4:]
         assert unseen_changes(old, plan, "duckdb") is None
         assert unseen_changes("0" * 64, plan, "portable") is None
-    every = ["D71", "D74", "#3072", "#3920"]
-    assert moved == {"plain": every, "abs": [*every, "D57"], "search": [*every, "#4491"]}
-    assert incremental.MEANING_FUNCTIONS.keys() <= set(incremental.MEANING_CHANGES)
+    assert incremental.MEANING_TESTS.keys() <= set(incremental.MEANING_CHANGES)
 
 
-@pytest.mark.parametrize("outside", ["where", "quarantine"])
-def test_rows_decided_outside_the_plan_count_every_change(outside, tmp_path) -> None:
+@pytest.mark.parametrize("outside", ["where", "quarantine", "arrival", None])
+def test_rows_decided_outside_the_plan_are_not_resumed_unchecked(outside, tmp_path) -> None:
     """A source's `where` and a condition that sets rows aside are not in the
-    node's plan and may call any function, so every unseen change applies."""
+    node's plan and may call any function. A quarantined `arrives_within`
+    sets none aside: a late batch holds the node."""
+    from datetime import datetime, timedelta
+
     from deltalake import write_deltalake
 
     from sverify.io import DeltaSource
 
-    path = str(tmp_path / "t")
-    write_deltalake(path, pa.table({"k": [1, 2], "s": ["x", "y"]}))
-    aside = outside == "quarantine"
-    source = DeltaSource(path) if aside else DeltaSource(path, where="s <> 'z'")
+    path, start = str(tmp_path / "t"), datetime(2026, 1, 1)
+    ts = pa.array([start, start + timedelta(hours=1)], pa.timestamp("us"))
+    write_deltalake(path, pa.table({"s": ["x", "y"], "ts": ts}))
+    source = DeltaSource(path, where="s <> 'z'") if outside == "where" else DeltaSource(path)
+    late = sv.arrives_within("ts", "PT2H")
+    requires = [late, "s <> 'z'"] if outside == "quarantine" else [late]
 
     @sv.transform(
-        requires={"t": ["s <> 'z'"]} if aside else {},
-        on_violation="quarantine" if aside else None,
+        requires={"t": requires},
+        on_violation="quarantine" if outside in ("quarantine", "arrival") else None,
     )
-    def kept(t):
-        return t.select("k")
+    def hourly(t):
+        return t.group_by(t.ts.truncate("h").name("hour")).aggregate(n=t.count())
 
-    node = kept(source)
+    node = hourly(source)
     node.refresh()
     view = node._stage.view
-    old = plan_digest(view.plan, incremental.MEANING_CHANGES[:4])
-    assert view._changes_since(old) == ["D57", "#4491"]
-    assert view._changes_since(plan_digest(view.plan)) == []
-
-
-def test_a_quarantined_arrival_check_decides_no_row(tmp_path) -> None:
-    """`arrives_within` under the quarantine policy holds a late batch and
-    sets no row aside, so it doesn't make every change apply."""
-    from datetime import datetime
-
-    from deltalake import write_deltalake
-
-    from sverify.io import DeltaSource
-
-    path = str(tmp_path / "t")
-    write_deltalake(path, pa.table({"ts": pa.array([datetime(2026, 1, 1)], pa.timestamp("us"))}))
-
-    @sv.transform(requires={"t": [sv.arrives_within("ts", "PT2H")]}, on_violation="quarantine")
-    def kept(t):
-        return t.select("ts")
-
-    node = kept(DeltaSource(path))
-    node.refresh()
-    view = node._stage.view
-    assert view.set_aside()[0]  # recorded, as before
-    assert view._changes_since(plan_digest(view.plan, incremental.MEANING_CHANGES[:4])) == []
+    old = incremental.Stored(
+        "x@v0",
+        "x",
+        plan_digest(view.plan, incremental.MEANING_CHANGES[:4]),
+        {},
+        {},
+        pa.table({}),
+    )
+    assert view._resumes_unchecked(old, True) == (outside in ("arrival", None))
+    assert not view._resumes_unchecked(old, False)  # the sink keeps no final bucket
+    old.plan = plan_digest(view.plan)
+    assert not view._resumes_unchecked(old, True)  # nothing unseen
 
 
 @pytest.mark.backend("spark")

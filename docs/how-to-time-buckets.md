@@ -107,13 +107,15 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   raises `ValueError` and says what to do.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops buckets resumes on
-  such a sink when nothing in its plan has changed since, and takes the final
-  buckets that the stored rows show as the arrival boundary. Whether their
-  source rows still exist stays unknown for the life of that sink, so the
-  node is never computed again on it: after a change of its plan, or of a
-  function it uses, the build raises the `ValueError`. To change such a node,
-  write it to a new sink and keep the old one as the record. The build is
-  refused the same way where the job can't resume on such a sink.
+  such a sink and keeps the final buckets as that release computed them. They
+  can't be computed again, and they aren't checked against the fixes since:
+  each refresh warns of it, and the report and the sink's record say it, for
+  the life of the sink. The [upgrading page](upgrading.md) lists the fixes.
+  The build raises the `ValueError` instead where a fix is known to touch the
+  node's plan, where a `where` on the source or a quarantining condition
+  decides its rows, and where the node keeps every bucket now but dropped
+  them under 0.11. A change of the node's plan is refused too, now and later.
+  The way out is a new sink, with the old one kept as the record.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
   record lacks against the stored rows. A stored row that breaks one, such as

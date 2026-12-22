@@ -28,6 +28,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -156,6 +157,16 @@ class Retention:
         return (
             f"{self.column}: {show_duration(self.width)} buckets{origin} of {self.table}.{self.ts}"
         )
+
+
+#: `_bucket`'s refusal since #4475: 0.11 took such a bucket, and dropped it.
+FLOORED = "the cast before the bucket floors the time past a bucket's edge"
+
+
+def _is_bucket(value: ops.Value) -> bool:
+    """Whether 0.11 took `value` for a time bucket."""
+    found = _bucket(value)
+    return not isinstance(found, str) or found == FLOORED
 
 
 def _own_tree(n: Node) -> bool:
@@ -287,8 +298,38 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     # The bucket is of the floored time: it is the row's own only where every
     # bucket edge is a whole step, which flooring never crosses.
     if width % step or origin % step:
-        return "the cast before the bucket floors the time past a bucket's edge"
+        return FLOORED
     return f, width, origin, naive
+
+
+class Kept(str):
+    """Why a view keeps every bucket, for one that dropped its final buckets
+    under 0.11, with its bucket `column`: a sink of that release may hold the
+    only copy of them."""
+
+    column: str
+
+    def __new__(cls, why: str, column: str) -> Kept:
+        out = super().__new__(cls, why)
+        out.column = column
+        return out
+
+
+def unchecked(since: str) -> str:
+    """What the warning, the refresh report and the docs say of a sink's final
+    buckets that an earlier release computed (ruling 518, amendment B)."""
+    return (
+        f"the final buckets sverify {since} stored are kept as it computed them. They can't be "
+        "computed again, as the source may no longer have their rows, and aren't checked "
+        "against the fixes since, which the upgrading page lists"
+    )
+
+
+#: The warning is repeated at every refresh, where Python shows one once per
+#: place; a filter of the user's own comes first.
+warnings.filterwarnings(
+    "always", message=r".*the final buckets sverify .* stored are kept", append=True
+)
 
 
 def plan(
@@ -313,11 +354,14 @@ def plan(
     if not _row_local(list(agg.groups.values()), agg.parent):
         return "a grouping key reads other rows"
     if not _group_local(list(agg.metrics.values()), agg.parent):
-        return OTHER_GROUPS
+        buckets = [names[n] for n, v in agg.groups.items() if n in names and _is_bucket(v)]
+        return Kept(OTHER_GROUPS, buckets[0]) if buckets else OTHER_GROUPS
     reasons = []
     for name, v in agg.groups.items():
         b = _bucket(v)
         if isinstance(b, str):
+            if b == FLOORED and name in names:
+                return Kept(f"{name}: {b}", names[name])
             if b != "not a time bucket":
                 reasons.append(f"{name}: {b}")
             continue
@@ -500,6 +544,9 @@ class RetentionReport:
     """Why final buckets were kept this time (a sink has not written them)."""
     off: str | None = None
     """Why the node keeps every bucket, if it does."""
+    unchecked_since: str | None = None
+    """The release that computed the final buckets the sink keeps, where the
+    node resumed on them and they weren't checked against later fixes."""
 
     def __str__(self) -> str:
         if self.off is not None:
@@ -512,4 +559,6 @@ class RetentionReport:
         )
         if self.waiting:
             line += f"; final buckets kept until {self.waiting}"
+        if self.unchecked_since is not None:
+            line += f"; {unchecked(self.unchecked_since)}"
         return line

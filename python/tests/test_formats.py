@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import warnings
 from pathlib import Path
 
 import pyarrow as pa
@@ -582,13 +583,17 @@ def _entry(node):
     return entry
 
 
+def _unchecked(caught) -> list[str]:
+    return [str(w.message) for w in caught if "as it computed them" in str(w.message)]
+
+
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_restart_resumes_final_buckets_of_an_earlier_release(version, tmp_path) -> None:
-    """The source deleted the first two hours, so the sink holds their only
-    copy, and a record without `retention` doesn't say so. No change of
-    meaning since touches the plan: the node resumes, and its next commit
-    records the digest and the last final bucket, the expired rows unknown.
-    The rows of the final buckets stay."""
+def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, tmp_path):
+    """Ruling 518, amendment B. The source deleted the first two hours, so the
+    sink holds their only copy, and the record of a release without
+    `retention` doesn't say so. No change of meaning touches the plan: the
+    node resumes on the rows as they are. It says so in a warning at each
+    refresh, in the report, and in the record, which keeps it."""
     formats = pytest.importorskip("sverify_dev.formats")
     from deltalake import write_deltalake
 
@@ -596,17 +601,30 @@ def test_a_restart_resumes_final_buckets_of_an_earlier_release(version, tmp_path
     before, record = stored()
     assert len(before) == 6 and record.retention is None
     node = job()
-    entry = _entry(node)
-    assert entry.started.startswith("resumed from"), entry.started
-    assert stored() == (before, record)
-    write_deltalake(str(folder / "samples"), formats.samples([310]), mode="append")
-    entry = _entry(node)
-    assert entry.write.mode == "merge", entry.write
+    for minute in (None, 310, 311):
+        if minute is not None:
+            write_deltalake(str(folder / "samples"), formats.samples([minute]), mode="append")
+        with warnings.catch_warnings(record=True) as caught:
+            report = node.refresh()
+        assert len(_unchecked(caught)) == 1, (minute, caught)
+        (entry,) = report.nodes
+        (retention,) = report.retention
+        assert retention.unchecked_since == version and "upgrading page" in str(retention)
+        if minute is None:
+            assert entry.started.startswith("resumed from"), entry.started
+            assert stored() == (before, record)
+        else:
+            assert entry.write.mode == "merge", entry.write
     rows, now = stored()
     assert len(rows) == 6 and rows[:5] == before[:5]
-    assert now.plan != record.plan
-    assert now.retention["expired"] is None and now.retention["final_through"] is not None
-    # The count stays unknown, so another plan is refused over those buckets.
+    assert now.plan != record.plan and now.retention["final_through"] is not None
+    assert now.retention["expired"] is None and now.retention["unchecked_since"] == version
+    # A new process: the record keeps saying it.
+    again = job()
+    with warnings.catch_warnings(record=True) as caught:
+        again.refresh()
+    assert len(_unchecked(caught)) == 1
+    # The count of expired rows stays unknown, so another plan is refused.
     changed = formats.sv.transform(requires={"samples": formats._SAMPLES})(
         lambda samples: samples.group_by(
             ["host", samples.ts.truncate("h").name("bucket")]
@@ -640,33 +658,52 @@ def test_a_resumed_record_floors_the_watermark_by_its_rows(version, tmp_path) ->
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_a_change_of_meaning_the_plan_calls_refuses_final_buckets(version, tmp_path) -> None:
-    _, job, stored = _restart(version, "hourly_abs", tmp_path)
+@pytest.mark.parametrize(
+    "name",
+    [
+        "hourly_abs",  # a change of meaning touches its plan (D57)
+        # It keeps every bucket since #4305, and dropped them under 0.11: its
+        # sink holds buckets the source lost, which a recompute would replace.
+        "hourly_capped",
+    ],
+)
+def test_final_buckets_that_may_be_wrong_or_lost_are_refused(version, name, tmp_path) -> None:
+    _, job, stored = _restart(version, name, tmp_path)
     before = stored()
+    assert len(before[0]) == 6
     with pytest.raises(ValueError, match="predates the field naming its final buckets") as e:
         job().refresh()
-    assert "sverify changed what this plan computes (D57)" in str(e.value)
+    assert "sverify changed what this plan computes (D57, " in str(e.value)
     assert "stay on the earlier version" in str(e.value)
     assert stored() == before
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-@pytest.mark.parametrize(
-    ("name", "started"),
-    [
-        ("totals", "resumed from"),
-        ("far", "computed: sverify changed what this plan computes (D57)"),
-        # Read off the plan, whatever engine the record names: a determined
-        # view resumes across engines, so its rows may be Spark's.
-        ("named", "computed: sverify changed what this plan computes (#4491)"),
-    ],
-)
-def test_a_restart_computes_again_only_what_changed(version, name, started, tmp_path) -> None:
-    _, job, stored = _restart(version, name, tmp_path)
+def test_a_node_without_final_buckets_is_computed_again_once(version, tmp_path) -> None:
+    _, job, stored = _restart(version, "totals", tmp_path)
     before = stored()[0]
-    entry = _entry(job())
-    assert entry.started.startswith(started), entry.started
+    started = _entry(job()).started
+    assert started.startswith("computed: sverify changed what this plan computes"), started
     assert stored()[0] == before
+    assert _entry(job()).started.startswith("resumed from")
+
+
+def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:
+    """A sink this release starts for `hourly_capped` says that no bucket was
+    dropped, so a change of its plan computes it again, unlike 0.11's."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, DeltaSource
+
+    source, out = str(tmp_path / "samples"), str(tmp_path / "stored")
+    from deltalake import write_deltalake
+
+    write_deltalake(source, formats.samples(range(0, 300, 30)))
+    formats.hourly_capped(DeltaSource(source)).write(DeltaSink(out)).refresh()
+    record = DeltaSource(out).contract()
+    assert record is not None
+    assert record.retention == {"column": "bucket", "final_through": None, "expired": 0}
+    changed = formats.totals(DeltaSource(source)).write(DeltaSink(out))
+    assert _entry(changed).started.startswith("computed: the plan changed")
 
 
 # -- the quarantine table and the refresh report (#184) ----------------------------
