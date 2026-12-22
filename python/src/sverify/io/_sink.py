@@ -449,7 +449,7 @@ class Sink:
         self._written, self._pending, self._synced = None, None, None
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
-            self._synced = _state_key(stored)
+            self._synced = _state_key(view._as_now(stored, self.keeps_retired))
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -513,6 +513,7 @@ class Sink:
         contract = view_contract_record(view)
         done = self.contract()
         if done is not None:
+            done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
         pending, self._pending = self._pending, None
         if (
@@ -591,6 +592,8 @@ class Sink:
             # next write replaces it (or skips, if it is this state).
             self._pending, self._written = None, None
             now = self.contract()
+            if now is not None:
+                now = view._as_now(now, self.keeps_retired)
             if (
                 now is None
                 or _state_key(now) != _state_key(contract)
