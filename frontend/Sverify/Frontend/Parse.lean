@@ -2433,8 +2433,23 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
 
 def parseColumn (fns : List (Nat × String)) (cols : List Kind) (what : String) (j : Json) : J Nat := do
   match ← parseExpr fns cols [] j with
-  | .field i => pure i
+  | .field i =>
+    -- A measure's sort is not in `Rel.WF`, so its column is checked here (#4441 W34).
+    if i < cols.length then pure i
+    else throw s!"column {i} of the {what} is out of range: the input has {cols.length} columns"
   | _ => throw s!"window {what} must be columns"
+
+/-- A filter's or join's condition, and each operand of its `AND`, `OR` and
+`NOT`, is a boolean (#4441 W40): no row passes an integer or a string, which an
+engine reads its own way (`WHERE 1`). An operand of unknown kind (a NULL, a
+black box) passes. -/
+def checkCondition (what : String) (cols : List Kind) : Expr → J Unit
+  | .bin .and a b | .bin .or a b => do
+    checkCondition what cols a; checkCondition what cols b
+  | .un .not a => checkCondition what cols a
+  | c => match c.kind cols with
+    | .bool | .other => pure ()
+    | _ => throw s!"a {what} condition must be a boolean"
 
 /-- A sort field. A `SortRel`'s (`rel`) may also leave its direction
 unspecified, read as ascending with the NULL placement open, or be clustered
@@ -2769,6 +2784,7 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
   -- `LAG(c [, offset [, default]])`; a double column's default is a code.
   let shifted (args : List Json) : J (Nat × Nat × Value) := do
     let some c := args.head? | throw s!"{name} needs a column"
+    if 3 < args.length then throw s!"{name} takes at most three arguments"
     let c ← parseColumn fns cols "function arguments" c
     let offset ← match args[1]? with
       | none => pure 1
@@ -2783,11 +2799,30 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
           | .lit v => pure v
           | _ => throw s!"{name} defaults must be constants"
         | none => throw s!"{name} defaults must be constants"
+    -- The default is a value of the column's kind (#4441 W45).
+    let fits := match cols.getD c .other, litKind dflt with
+      | _, .other | .other, _ => true
+      | .dec _ s, .dec _ s' => s == s'
+      | k, k' => k == k'
+    if !fits then throw s!"{name}'s default is not a value of its column's type"
     return (c, offset, dflt)
   let positive (j : Json) : J Nat := do
     match ← constOf? fns j with
     | some (.int k) => if 0 < k then pure k.toNat else throw s!"{name} needs a positive constant"
     | _ => throw s!"{name} needs a positive constant"
+  -- `null_handling: IGNORE_NULLS` skips NULLs; `ACCEPT_NULLS` or none keeps them.
+  let wopts ← arrD w "options"
+  let isNH (o : Json) : Bool := field? o "name" == some (.str "null_handling")
+  let skip ← match wopts.filter isNH with
+    | [] => pure false
+    | [o] => match (← arrD o "preference").head? with
+      | some (.str "IGNORE_NULLS") => pure true
+      | some (.str "ACCEPT_NULLS") | none => pure false
+      | some p => throw s!"{baseName name}: null_handling {p.compress} is not supported"
+    | _ => throw s!"{baseName name}: null_handling is given twice"
+  -- A value function's model keeps NULLs (#4441 W31).
+  if skip && ["lag", "lead", "first_value", "last_value", "nth_value"].contains (baseName name) then
+    throw s!"{baseName name} with IGNORE NULLS is not supported"
   let noArgs (f : WinFn) : J WinFn :=
     if args.isEmpty then pure f else throw s!"{baseName name} takes no arguments"
   -- The function, and for a decimal `AVG` the `COUNT` that goes with its `SUM`.
@@ -2818,16 +2853,7 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
       then
         throw s!"unsupported window function: {n}"
       -- `null_handling: IGNORE_NULLS` is the `nulls` shim's filter, `NOT arg IS NULL`, the
-      -- one filter a window measure carries (ruling 353); `ACCEPT_NULLS` or none is no filter.
-      let wopts ← arrD w "options"
-      let isNH (o : Json) : Bool := field? o "name" == some (.str "null_handling")
-      let skip ← match wopts.filter isNH with
-        | [] => pure false
-        | [o] => match (← arrD o "preference").head? with
-          | some (.str "IGNORE_NULLS") => pure true
-          | some (.str "ACCEPT_NULLS") | none => pure false
-          | some p => throw s!"{n}: null_handling {p.compress} is not supported"
-        | _ => throw s!"{n}: null_handling is given twice"
+      -- one filter a window measure carries (ruling 353).
       -- The window's own sort keys order the frame, not the aggregate.
       let (m, decAvg) ← parseMeasure fns cols bits (Json.mkObj [("measure", Json.mkObj [
         ("functionReference", (field? w "functionReference").getD .null),
@@ -3002,9 +3028,9 @@ def parseMask (mask : Json) : J (List Nat) := do
     natD item "field"
 
 /-- Does the value of a `VALUES` cell fit its column's type (#1491)? `NULL`
-fits every type. An integer type takes an integer inside its width, and a
-double, string or boolean type a value of that kind. The other types are not
-compared here. -/
+fits every type. An integer type takes an integer inside its width, a decimal
+type a decimal of at most its precision, and a double, string or boolean type a
+value of that kind. The other types are not compared here. -/
 def literalFits (ty : Json) (v : Value) : Bool :=
   match v with
   | .null => true
@@ -3020,6 +3046,9 @@ def literalFits (ty : Json) (v : Value) : Bool :=
     | .str, _ => false
     | .bool, .bool _ => true
     | .bool, _ => false
+    -- A decimal cell has at most the `p - s` integer digits of its column, whatever its
+    -- own scale `s'`: `|u| / 10^s' < 10^(p - s)` (#4441 W37).
+    | .dec p s, .dec s' u => decide (u.natAbs * 10 ^ s < 10 ^ (p + s'))
     | _, _ => true
 
 /-- The precision of a timestamp type or literal: `precisionTimestamp`'s and
@@ -3453,8 +3482,13 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let bits := inp.bits (← get)
       -- Beyond the cap, the chains are bound below the filter (D50-d).
       let cond ← field r "condition"
+      let checked (f : Rel) : P Rel := do
+        match f with
+        | .filter s c | .emit (.filter s c) _ => checkCondition "filter" (s.kinds (← get)) c
+        | _ => pure ()
+        pure f
       if bindsCondition fns cond then
-        pure (Rel.guardedFilter inp cols.length (← toLExpr fns cols bits cond))
+        checked (Rel.guardedFilter inp cols.length (← toLExpr fns cols bits cond))
       else do
         -- `x IN (subquery)` conjuncts become semi joins; the rest stays a filter,
         -- with other subqueries lifted into columns that an emit drops after.
@@ -3473,6 +3507,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         let filtered := match conds with
           | [] => lifted
           | e :: es => .filter lifted (es.foldl (.bin .and) e)
+        let filtered ← checked filtered
         if (rest.flatMap (nodesIn "subquery")).isEmpty then pure filtered
         else pure (.emit filtered (List.range cols.length))
     | "project" =>
@@ -3513,6 +3548,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let bits := left.bits (← get) ++ right.bits (← get)
       let on ← (field? r "expression").elim (pure (Expr.lit (.bool true)))
         fun e => do return (← parseExpr fns cols bits e)
+      checkCondition "join" cols on
       -- The condition with the sides swapped: a's columns `i < n` move to
       -- `m + i`, b's columns `n + j` to `j`.
       let swapped := on.mapFields fun i => if i < n then m + i else i - n

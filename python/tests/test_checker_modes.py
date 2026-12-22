@@ -42,3 +42,11 @@ def test_an_overflow_below_a_window_is_assumed():
     below = lean_assumed(plan(y, rows))
     assert below is not None
     assert lean_assumed(plan(y.mutate(rn=ibis.row_number().over(order_by=y.y)), rows)) == below
+
+
+@pytest.mark.parametrize("zero", [0.0, -0.0], ids=["+0", "-0"])
+def test_a_negative_zero_does_not_hide_an_aggregate_overflow(zero):
+    """W10: a `-0.0` among the values read as not finite, so `--assumed`
+    missed the overflow of `1.7e308 + 1.7e308`, which it reported beside `+0.0`."""
+    rows = [(1, 1.7e308), (1, 1.7e308), (1, zero)]
+    assert lean_assumed(plan(T.aggregate(s=T.x.sum()), rows)) is not None
