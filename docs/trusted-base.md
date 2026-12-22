@@ -831,6 +831,15 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
+     The claim is not true of Polars at an IEEE division, the `/` that
+     `semantics="duckdb"` writes. The model gives such a call IEEE's quotient on
+     every engine, and Polars may divide through the divisor's reciprocal, which
+     can be off in the last bits. No route rests on the claim there. The transfer
+     check refuses the plan (`Rel.ieeeReads` in `transferFailures`), the exact
+     route leaves it out (`Engine.exactRouteB`), and under the portable semantics
+     its class on Polars counts the rounding (`Epsilon.dependsReads`). The model's
+     own fix is [#5114](https://github.com/AlexanderNenninger/sverify/issues/5114).
+
      On branch (i) the claim is `Engine.RunsWritten`. The result is one the
      table allows for the plan the checker writes, lowered, with the
      engine's own functions. The checker decides a plan's branch per engine

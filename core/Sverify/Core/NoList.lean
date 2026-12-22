@@ -546,7 +546,7 @@ theorem WinFn.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra t
         have h2' := ha.2
         rw [hb, hc] at h2'
         exact absurd h2' (by decide)
-    · exact WinFn.Allowed.mayList hf hr h
+    · exact WinFn.Allowed.mayList hf hr (h.resolve_right (h2 _ _ _))
   | _ => exact WinFn.Allowed.mayList hf hr h
 
 omit [Boxes.Ambient] in

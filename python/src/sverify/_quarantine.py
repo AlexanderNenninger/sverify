@@ -189,6 +189,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
     from sverify.engine import put_table
+    from sverify.ibis_substrait.numbers import exact_decimals
 
     n = rows.num_rows
     if not n or not conds:
@@ -209,7 +210,7 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
                 query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
                 hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
             else:
-                pred: Any = resolve_cond(c, table)
+                pred: Any = exact_decimals(resolve_cond(c, table))
                 bad = table.filter(~pred.fill_null(False)).select(idx)
                 hit = bad.to_pyarrow().column(0).combine_chunks()
             out.append((label(c), hit.cast(pa.int64())))

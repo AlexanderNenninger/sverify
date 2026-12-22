@@ -119,6 +119,106 @@ def test_a_table_named_like_another_s_change_is_refused():
         node.refresh()
 
 
+def test_a_column_named_as_the_weight_is_refused():
+    """#4319: a change carries each row's weight in a column `__weight`; a
+    source column of that name is refused where the source is registered."""
+    import pyarrow as pa
+
+    from sverify.io import from_frame
+
+    @sv.transform()
+    def kept(a):
+        return a.select("id")
+
+    table = pa.table({"id": [1, 2], "__weight": [10, 20]})
+    with pytest.raises(
+        ValueError, match="a table has a column named .__weight., which sverify reserves"
+    ):
+        kept(from_frame(lambda: table, name="a")).refresh()
+
+
+def test_a_view_that_reads_no_column_is_maintained():
+    """#4319: a view of constants reads no column of its source; the source's
+    state keeps every column, where an empty set of columns gave DuckDB a
+    `SELECT , -"__weight"`."""
+    import pyarrow as pa
+
+    from sverify.io import StaticSource
+
+    @sv.transform()
+    def ones(a):
+        return a.select(one=ibis.literal(1))
+
+    src = StaticSource(pa.table({"id": [1, 2]}), name="a")
+    node = ones(src)
+    node.refresh()
+    src.apply(Changes(inserts=[(3,)], deletes=[(1,)]))
+    node.refresh()
+    assert sorted(node.to_arrow().column("one").to_pylist()) == [1, 1]
+
+
+def test_a_failed_commit_gets_the_change_log_back():
+    """#4319: `_commit` keeps a view's change log by reference to restore it
+    on a failure; `_record` makes a new list, so the kept one has no entry of
+    the change that failed."""
+    from types import SimpleNamespace
+
+    sink = SimpleNamespace(_pending=None, _written=0)
+    view = SimpleNamespace(serial=1, _sinks=[sink], _log=[(1, "first")])
+    kept = view._log
+    IncrementalView._record(view, "second")  # pyrefly: ignore[bad-argument-type]
+    assert view._log == [(1, "first"), (2, "second")]
+    assert kept == [(1, "first")]
+
+
+def test_a_double_narrowed_back_to_a_float_must_fit():
+    """#4319: a float column widened to double is cast back to the pipeline's
+    float; Arrow's safe cast rounds without a word, so a value that does not
+    come back the same is refused (NULL and NaN fit)."""
+    import pyarrow as pa
+
+    from sverify.incremental import _conform
+
+    schema = pa.schema([pa.field("x", pa.float32())])
+    fits = pa.table({"x": pa.array([0.5, None, float("nan"), 2.0], pa.float64())})
+    assert _conform(fits, schema).column("x").type == pa.float32()
+    for value in (0.1, 1e300, 16777217.0):
+        with pytest.raises(ValueError, match="a value of column x does not fit float"):
+            _conform(pa.table({"x": pa.array([value], pa.float64())}), schema)
+
+
+def test_a_snapshot_with_its_columns_reordered_diffs_by_name():
+    """#4319: a source that reorders its columns has the same schema by name;
+    the snapshot diff matches them by name, where Arrow's cast needs one
+    order."""
+    import pyarrow as pa
+
+    from sverify.incremental import snapshot_diff
+
+    old = pa.table({"a": [1, 2], "b": ["x", "y"]})
+    new = pa.table({"b": ["x", "z"], "a": [1, 3]})
+    got = sorted(snapshot_diff(old, new).to_pylist(), key=lambda r: r["a"])
+    assert got == [{"a": 2, "b": "y", "__weight": -1}, {"a": 3, "b": "z", "__weight": 1}]
+
+
+def test_a_bucket_range_past_the_calendar_reads_every_row():
+    """#4319: the touched buckets' range ends a bucket past the last one; past
+    the calendar's last day there is no range to write, and the recompute
+    reads every row."""
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    import pyarrow as pa
+
+    from sverify.incremental import _bucket_range
+
+    r = SimpleNamespace(key="b", width=timedelta(days=1))
+    near = pa.table({"b": pa.array([datetime(2024, 1, 1)], pa.timestamp("us"))})
+    end = pa.table({"b": pa.array([datetime(9999, 12, 31, 12)], pa.timestamp("us"))})
+    assert _bucket_range(r, near) == (r, datetime(2024, 1, 1), datetime(2024, 1, 2))
+    assert _bucket_range(r, end) is None
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_deleting_a_missing_row_fails_and_rolls_back(engine):
     con = connect_with([(1, "ada", 30)], [])
@@ -183,6 +283,20 @@ def test_preconditions_on_unproved_views_are_refused():
     plain = pipe.view("plain", con.table("orders").filter(ibis._.amount > 0))
     with pytest.raises(ValueError, match="must be proved"):
         pipe.view("p", paid(plain.table))
+
+
+@pytest.mark.backend("polars")
+def test_a_duckdb_view_after_a_polars_view_updates_in_place():
+    """#4321: a DuckDB view's state is updated in place, by its own store,
+    where the pipeline's first view keeps its state on Polars, whose store
+    changes nothing in place."""
+    pytest.importorskip("sverify_polars")
+    con = connect_with([(1, "ada", 15)])
+    pipe = Pipeline(con)
+    first = pipe.view("p", doubled(paid(con.table("orders"))), engine="polars")
+    second = pipe.view("d", doubled(paid(con.table("orders"))), engine="duckdb")
+    pipe.apply({"orders": Changes(inserts=[(2, "bob", 20)], deletes=[(1, "ada", 15)])})
+    assert second.rows() == second.recompute() == first.rows()
 
 
 def test_views_change_only_through_their_inputs():

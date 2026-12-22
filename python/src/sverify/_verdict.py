@@ -130,7 +130,7 @@ def verdict(
         _checker=checker_record(),
         _contract=dict(request),
         _transfer=(out.get("transfer") or {}).get("failures") if semantics == "substrait" else None,
-        meaning=Meaning._from_json(out.get("meaning")),
+        meaning=Meaning._from_checker(out.get("meaning")),
         _profile=out.get("profile"),
         engine_version=probed_version(semantics),
         **context,

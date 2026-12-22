@@ -146,12 +146,15 @@ def test_the_plan_bound_level() -> None:
 def test_an_inferred_precondition_says_where_it_came_from(con) -> None:
     t = con.table("t")
     report = sv.verify(t.select(t.k, per=t.total // t.qty), on_inferred="ignore")
-    assert "requires t: (_.qty != 0) (inferred from total // qty)" in report.details()
+    assert (
+        "requires t: _.qty.isnull() | (_.qty != 0) (inferred from total // qty)" in report.details()
+    )
     with pytest.raises(
         PreconditionError,
-        match=r"1 row\(s\) of t violate \(_.qty != 0\): refused before the run\. The "
+        match=r"1 row\(s\) of t violate _.qty.isnull\(\) \| \(_.qty != 0\): "
+        r"refused before the run\. The "
         r"precondition was inferred from `total // qty` \(division by zero otherwise\): "
-        r"drop those rows before the transform, `t.filter\(\(_.qty != 0\)\)`",
+        r"drop those rows before the transform, `t.filter\(_.qty.isnull\(\) \| \(_.qty != 0\)\)`",
     ):
         report.run(con)
 

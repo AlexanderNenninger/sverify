@@ -313,7 +313,7 @@ def test_a_timestamp_bound_in_the_last_year_keeps_its_microseconds():
     lo = (last - _EPOCH) // timedelta(microseconds=1)
     (c,) = _bound_conditions("ts", ibis.dtype("timestamp"), lo, None)
     assert "9999-12-31 23:59:59.500000" in str(c)
-    assert label(c) == "(_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"
+    assert label(c) == "_.ts.isnull() | (_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"
 
 
 class _Installed:
@@ -383,3 +383,10 @@ def test_a_rewrite_proposer_cannot_edit_the_report(monkeypatch: pytest.MonkeyPat
     assert proposers.propose_rewrite(report, Edits()) is None
     assert report._contract == contract and list(report.inputs) == ["t"]
     assert rules == [{"name": "r"}]
+
+
+def test_a_keyword_column_is_named_by_subscript():
+    """`_.class` is no Python: a column named like a keyword is `_["class"]`
+    (#4354, T27)."""
+    assert proposers._names("class") == ("_['class']", '"class"')
+    assert proposers._names("amount")[0] == "_.amount"

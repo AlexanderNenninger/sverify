@@ -9,19 +9,40 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
+An engine plugin's record is checked more closely ([#5002](https://github.com/AlexanderNenninger/sverify/issues/5002)):
+
+- An entry point whose name is not its record's engine is skipped, with a `ProfilePluginWarning`, rather than refused, so look for that warning if an engine goes missing. Name the entry point after the engine.
+- A function, window function, refusal, guard, SQL dialect or setting option the record names that sverify does not know blocks the engine: its first use, and every use after, raises `PluginConflictError` naming the field and the name. Correct the spelling. A dialect other than the engine's own name must be one SQLGlot knows.
+
 `--format json` prints one compact document per line, for any number of targets, where one target printed an indented document. A reader that parses the whole output of one target keeps working. A reader that looks for a `{` alone on a line does not: read the last line that is a JSON object. A project made from the `pipelines` template changes `sverify()` in `scripts/lake.py` the same way.
 
 Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes
 `sv.sql(query, tables={"orders": orders})`. Keys such as `name` and `dialect` are then
 ordinary table names. A step inside `pipe` still takes its inputs from the pipeline.
 
+Pass a transform's inputs to `verify` by position or in a mapping, as `sv.sql` takes its
+tables: `paid.verify(orders=schema)` becomes `paid.verify(tables={"orders": schema})` or
+`paid.verify(schema)`. With `transform(schemas=)` declared, `paid.verify()` takes those.
+
 A route and a report's meaning name the profile their proof is under `semantics`, as
 `Report.semantics` and the report's JSON already do: `route.profile` becomes
 `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
 
+`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
+as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
+read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
+([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
+
 `sv.transform` infers its semantics as `sv.verify` does: a body whose SQL is all
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
+
+Name each tolerance in `sv.approx` and `sv.within`: `sv.approx(_.avg <= 100, 0.01)`
+becomes `sv.approx(_.avg <= 100, rel=0.01)`, and `sv.within(0.01)` becomes
+`sv.within(abs=0.01)`. A bare number meant relative in one and absolute in the other
+([#4948](https://github.com/AlexanderNenninger/sverify/issues/4948)).
+`Lenses.checker_json` is private: the report's JSON (`Report.to_json`) is the form to
+store ([#4955](https://github.com/AlexanderNenninger/sverify/issues/4955)).
 
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
@@ -43,6 +64,13 @@ the bound; state it in `requires`, as in
 keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
 there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
 
 The first refresh after the upgrade computes every node stored in a sink once, and
 writes its table in full: a sink's record now names the conditions that set rows
@@ -76,6 +104,8 @@ becomes
 ```json
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
+
+`sverify.engines.run` takes no `keep=`. It returned the engine's own state handle (a resident DuckDB table, a lazy Polars or Spark frame), and it always returns an Arrow table now: `run(con, plan, engine, keep=True)` becomes `run(con, plan, engine)`. An incremental view holds its state through its store, not through `run`.
 
 A SQL engine's `VAR`, `STDDEV`, `COVAR` or `CORR` raises "overflow to
 infinity" where its value is NaN though no input is, as a double `SUM` does and as
@@ -135,7 +165,7 @@ with warnings.catch_warnings():
     report = sv.verify(query, semantics="polars")
 # 0.10
 report = sv.verify(query, semantics="polars")
-report.meaning.proved   # the postconditions hold under Polars's own profile
+report.meaning.verdict  # the verdict under Polars's own profile
 report.meaning.open     # the options that leave them unproved there
 ```
 
@@ -466,7 +496,7 @@ report = orders_by_day.check(orders=schema)
 @sv.transform(on_unproved="runtime")
 from sverify.engines import to_sql
 # 0.9
-report = orders_by_day.verify(orders=schema)
+report = orders_by_day.verify(schema)
 @sv.transform(on_unproved="check")
 from sverify.engines.plan import to_sql
 ```

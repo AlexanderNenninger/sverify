@@ -474,8 +474,8 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
 unreached. The basis then reads `unreached: issue (assumed, checked on the
-data)`. `Meaning.with_checks` says the verdict under the profile is
-PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`,
+data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
+(`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's
@@ -486,11 +486,16 @@ An option with no basis leaves the postconditions unproved under the
 profile, and `Report.meaning.open` names it. An option whose scope is every
 call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
-`Report.meaning` (`sverify.types.Meaning`) has three fields:
+`Report.meaning` (`sverify.types.Meaning`) has four fields:
 
-- `proved`, the verdict;
+- `semantics`, the engine whose profile it is;
+- `verdict`, a `Verdict` as `Report.verdict` is: proved, proved with checks or
+  unproved;
 - `bases`, the basis of each option where the engine's table allows more;
 - `open`, the options with no basis.
+
+The report's JSON keeps it as `meaning`, so a report read back routes as the
+live one ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
 
 The report's details show it in one line beside the portable verdict. For a
 double `SUM` the line reads `under polars's own profile: not proved:

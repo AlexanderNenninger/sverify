@@ -164,7 +164,7 @@ print(undeclared.verdict)
 # unproved
 print(undeclared)
 # Not proved:
-#   (_.total >= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
+#   _.total.isnull() | (_.total >= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
 # ...
 ```
 
@@ -443,8 +443,8 @@ print(parity.semantics)
 # portable
 print(parity.verdict)
 # proved
-print(parity.meaning.proved, parity.meaning.open)
-# False ('division_type',)
+print(parity.meaning.verdict, parity.meaning.open)
+# unproved ('division_type',)
 print(parity.run(con, "polars", route="auto").column("odd").to_pylist())
 # [1, 0, 1, 0]
 print(parity.routes["polars"].taken)

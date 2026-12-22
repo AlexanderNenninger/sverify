@@ -113,7 +113,7 @@ open every point where engines or Substrait differ
 An engine computes its own semantics, so running a proved plan raises a
 question: does the proof hold for what the engine computes? A route
 answers it. `report.run(con, engine, route="auto")` and
-`node.refresh(engine=..., route="auto")` pick one of four routes, and run
+`node.refresh(engine=..., route="auto")` pick one of three routes, and run
 the plan only if one applies:
 
 | Route | When |
@@ -121,7 +121,8 @@ the plan only if one applies:
 | `native` | the plan was proved under the engine's own profile (`semantics="duckdb"` on DuckDB; under `"polars"` and `"spark"` the verdict on the profile is `Report.meaning`, and runs take the portable route) |
 | `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was `reference`; that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
-| `recheck` | the checker would prove the plan again under the engine's profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py)). A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning` |
+
+A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 
 `report.routes[engine]` records the route with its class. The class says
 what you can rely on. A route prints its class first, then

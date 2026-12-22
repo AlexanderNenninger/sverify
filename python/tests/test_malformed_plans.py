@@ -1,9 +1,11 @@
 """Hand-edited Substrait plans the parser accepted and then misread (#4441): a
 measure sorted by a column the input lacks (W34), a virtual-table decimal past
 its precision (W37), a filter whose condition is not a boolean (W40), a LAG
-whose default is not of its column's type or with a surplus argument (W45), and
-a value function with IGNORE NULLS, which the model ignored (W31). Each is now
-refused, and the well-formed plan it was edited from still runs."""
+whose default is not of its column's type or with a surplus argument (W45),
+a value function with IGNORE NULLS, which the model ignored (W31), a constant
+`arrow_cast` (W36) and a black box over a constant of another type (W39). Each is
+now refused, and the well-formed plan it was edited from still runs. An `IN` over
+decimals of two scales, which matched nothing, compares them (W15)."""
 
 import base64
 import json
@@ -135,3 +137,58 @@ def test_a_value_function_ignoring_nulls_is_refused(expr: ibis.Value) -> None:
 
     p = edited(T.select(x=expr), "windowFunction", ignore_nulls)
     assert "with IGNORE NULLS is not supported" in refusal(p)
+
+
+def decimal(unscaled: int, precision: int, scale: int) -> dict:
+    value = base64.b64encode(unscaled.to_bytes(16, "little", signed=True)).decode()
+    return {"literal": {"decimal": {"value": value, "precision": precision, "scale": scale}}}
+
+
+def in_option(option: dict) -> dict:
+    """`d IN (option)` over the DECIMAL(5, 2) values 1.50 and 1.60."""
+    td = ibis.table({"d": "decimal(5,2)"}, name="t")
+    p = plan(td.select(x=td.d.isin([Decimal("1.50")])), [(Decimal("1.50"),), (Decimal("1.60"),)])
+    (node,) = nodes(p, "singularOrList")
+    node["singularOrList"]["options"] = [option]
+    return p
+
+
+@pytest.mark.parametrize(
+    "option", [decimal(150, 5, 2), decimal(15, 2, 1), decimal(1500, 4, 3)], ids=["2", "1", "3"]
+)
+def test_in_compares_decimals_of_two_scales(option: dict) -> None:
+    """W15: `d IN (1.5)` with 1.5 at another scale than `d` was NULL."""
+    assert lean_values(json.dumps(in_option(option))) == [(True,), (False,)]
+
+
+def test_in_of_a_decimal_and_a_double_is_refused() -> None:
+    """W15: as `d = 1.5e0` is."""
+    assert "a non-number is not supported" in refusal(in_option({"literal": {"fp64": 1.5}}))
+
+
+def call_of(name: str, *args: dict) -> dict:
+    """`name(args)` in place of the plan's one call, `a + 1`."""
+    p = plan(T.select(x=T.a + 1))
+    (ext,) = p["extensions"]
+    ext["extensionFunction"]["name"] = name
+    (node,) = nodes(p, "scalarFunction")
+    node["scalarFunction"]["arguments"] = [{"value": {"literal": a}} for a in args]
+    return p
+
+
+def test_a_constant_arrow_cast_is_refused() -> None:
+    """W36: `arrow_cast(1000, 'Int8')` gave 1000, which no Int8 holds."""
+    p = call_of("arrow_cast", {"i64": "1000"}, {"string": "Int8"})
+    assert "unsupported function arrow_cast" in refusal(p)
+
+
+def test_a_black_box_checks_a_constant_list() -> None:
+    """W39: `list_sum([1.5, 2.5])`, a function of integers here, was NULL, though
+    the same list in a column was refused. Every element counts, not the first."""
+    one, two, half = {"i64": "1"}, {"i64": "2"}, {"fp64": 2.5}
+    null = {"null": {"i64": {"nullability": "NULLABILITY_NULLABLE"}}}
+    got = lean_values(json.dumps(call_of("list_sum", {"list": {"values": [null, one, two]}})))
+    assert got == [(3,)] * len(ROWS)
+    for values in ([half, half], [null, half], [one, half]):
+        p = call_of("list_sum", {"list": {"values": values}})
+        assert "list_sum of a value of kind" in refusal(p)

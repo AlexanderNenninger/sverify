@@ -5,12 +5,15 @@ the route changes."""
 
 from __future__ import annotations
 
+import json
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
 from sverify import routes
+from sverify._checker import run_checker
 from sverify._scan import Scan
 from sverify.engine import written_plan
 from sverify.errors import SverifyWarning
@@ -46,6 +49,30 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
     assert f"exact run: covered end to end by {POST}" in str(r)
     assert "runs the plan the checker writes, lowered (Engine.RunsWritten" in str(r)
     assert "one trusted claim" not in str(r)
+
+
+def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
+    """Polars divides by a constant through its reciprocal, which the model's IEEE
+    division doesn't hold, so no theorem may cover such a run (#5114, ruling 517
+    H). The same plan without the division is on the route."""
+
+    def polars(expr: str) -> tuple[bool, str]:
+        lifted = sv.verify(
+            f"SELECT {expr} AS q FROM t",
+            tables={"t": {"x": "DOUBLE NOT NULL"}},
+            requires={"t": ["x between 1 and 100"]},
+            ensures=["q IS NOT NULL"],
+            semantics="duckdb",
+        )
+        assert lifted._contract is not None
+        request = {k: v for k, v in lifted._contract.items() if k != "profile"}
+        code, out, err = run_checker(("--contract",), json.dumps({**request, "exact_route": True}))
+        assert code in (0, 4), err
+        answer = json.loads(out)
+        return answer["exact_route"]["polars"]["route"], answer["engines"]["polars"]["class"]
+
+    assert polars("x / 3.0::DOUBLE") == (False, "observed")
+    assert polars("x")[0]
 
 
 def test_the_route_is_otherwise_unchanged(con, monkeypatch) -> None:

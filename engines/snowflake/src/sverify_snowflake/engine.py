@@ -17,11 +17,12 @@ sees them, and none outlives the session. Each run loads them again.
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import json
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -35,6 +36,7 @@ SESSION: Mapping[str, str] = {
     "DEFAULT_NULL_ORDERING": "'LAST'",
     "DATE_INPUT_FORMAT": "'AUTO'",
     "TIMESTAMP_INPUT_FORMAT": "'AUTO'",
+    "TIME_INPUT_FORMAT": "'AUTO'",
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "FALSE",
     "WEEK_START": "0",
     "WEEK_OF_YEAR_POLICY": "0",
@@ -46,9 +48,10 @@ SESSION: Mapping[str, str] = {
 _JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\bundefined\b')
 
 
-def _json_loads(text: str) -> Any:
+def _json_loads(text: str, **kwargs: Any) -> Any:
     """`json.loads` of Snowflake's text, whose `undefined` values are NULL."""
-    return json.loads(_JSON_TOKEN.sub(lambda m: "null" if m[0] == "undefined" else m[0], text))
+    text = _JSON_TOKEN.sub(lambda m: "null" if m[0] == "undefined" else m[0], text)
+    return json.loads(text, **kwargs)
 
 
 @functools.cache
@@ -136,9 +139,10 @@ def literal(v: Any, t: pa.DataType) -> str:
         return d.str_lit(v)
     if pa.types.is_timestamp(t):
         _no_nanoseconds(t)
-        return f"CAST('{v:%Y-%m-%d %H:%M:%S.%f}' AS TIMESTAMP_NTZ(6))"
+        # `isoformat` pads the year on every platform; glibc's `%Y` writes year 1 as `1`.
+        return f"CAST('{v.isoformat(sep=' ', timespec='microseconds')}' AS TIMESTAMP_NTZ(6))"
     if pa.types.is_date(t):
-        return f"CAST('{v:%Y-%m-%d}' AS DATE)"
+        return f"CAST('{v.isoformat()}' AS DATE)"
     if pa.types.is_time(t):
         return f"CAST('{v.isoformat()}' AS TIME(9))"
     if pa.types.is_list(t) or pa.types.is_large_list(t):
@@ -149,21 +153,74 @@ def literal(v: Any, t: pa.DataType) -> str:
 
 def load(cur: Any, name: str, table: pa.Table, batch: int = 500) -> None:
     """Table `name` as a temporary table of the session, replacing one of
-    that name."""
-    cols = ", ".join(f'"{f.name}" {sql_type(f.type)}' for f in table.schema)
-    cur.execute(f'CREATE OR REPLACE TEMPORARY TABLE "{name}" ({cols})')
+    that name. The names are quoted as the written SQL quotes them."""
+    from sverify_snowflake.dialect import SNOWFLAKE as d
+
+    cols = ", ".join(f"{d.quote(f.name)} {sql_type(f.type)}" for f in table.schema)
+    cur.execute(f"CREATE OR REPLACE TEMPORARY TABLE {d.quote(name)} ({cols})")
     rows = table.to_pylist()
     for i in range(0, len(rows), batch):
         selects = " UNION ALL ".join(
             "SELECT " + ", ".join(literal(r[f.name], f.type) for f in table.schema)
             for r in rows[i : i + batch]
         )
-        cur.execute(f'INSERT INTO "{name}" {selects}')
+        cur.execute(f"INSERT INTO {d.quote(name)} {selects}")
 
 
-def _arrow(cur: Any) -> pa.Table:
-    """The result as Arrow: integers as 64 bits, timestamps in microseconds,
-    as the other engines give them."""
+#: The Arrow type of a column of each scalar kind the writer names (`sverify.sql.Kind`).
+_ARROW_TYPES: Mapping[Any, pa.DataType] = {
+    "int": pa.int64(),
+    "float": pa.float64(),
+    "str": pa.string(),
+    "bool": pa.bool_(),
+    "date": pa.date32(),
+    "time": pa.timestamp("us"),
+    "tod": pa.time64("us"),
+}
+
+
+def _arrow_type(kind: Any) -> pa.DataType | None:
+    """The Arrow type of a column the plan gives `kind`; None where the plan does not
+    say it, for a column or for the elements of a list."""
+    from sverify.sql.core import Dec, Lst
+
+    if isinstance(kind, Dec):
+        return pa.decimal128(kind.p, kind.s)
+    if isinstance(kind, Lst):
+        elem = _arrow_type(kind.elem)
+        return None if elem is None else pa.list_(elem)
+    return _ARROW_TYPES.get(kind)
+
+
+def _element(v: Any, t: pa.DataType) -> Any:
+    """A number the connector gives, or a value of an ARRAY's JSON with its numbers
+    read as `Decimal`, as Arrow type `t` takes it. JSON has no dates: Snowflake writes
+    them as text."""
+    if v is None:
+        return None
+    if pa.types.is_list(t):
+        return [_element(x, t.value_type) for x in v]
+    if pa.types.is_integer(t):
+        return int(v) if v == int(v) else v  # Arrow refuses a fraction
+    if pa.types.is_decimal(t):
+        return Decimal(v)
+    if pa.types.is_floating(t):
+        return float(v)
+    if isinstance(v, str) and pa.types.is_timestamp(t):
+        return dt.datetime.fromisoformat(v)
+    if isinstance(v, str) and pa.types.is_date(t):
+        return dt.date.fromisoformat(v)
+    if isinstance(v, str) and pa.types.is_time(t):
+        return dt.time.fromisoformat(v)
+    return v
+
+
+def _arrow(cur: Any, kinds: Sequence[Any] = ()) -> pa.Table:
+    """The result as Arrow, each column of the type its kind in the plan names
+    (`kinds`): an integer as 64 bits, a decimal at its own precision and scale, a list
+    of its element type also where no row says it. Snowflake's own description tells
+    a `NUMBER(38,0)` integer from a decimal by neither, so it types only a column
+    whose kind the plan does not say."""
     from snowflake.connector.constants import FIELD_ID_TO_NAME
 
     rows = cur.fetchall()
@@ -171,6 +228,16 @@ def _arrow(cur: Any) -> pa.Table:
     for i, c in enumerate(cur.description or []):
         kind = FIELD_ID_TO_NAME.get(c.type_code, "")
         values = [r[i] for r in rows]
+        known = _arrow_type(kinds[i]) if i < len(kinds) else None
+        if known is not None:
+            if pa.types.is_list(known):
+                values = [
+                    None if v is None else _json_loads(v, parse_float=Decimal) for v in values
+                ]
+            values = [_element(v, known) for v in values]
+            fields.append(pa.field(c.name, known))
+            cols.append(pa.array(values, known))
+            continue
         if kind == "FIXED" and (c.scale or 0) == 0:
             t: pa.DataType = pa.int64()
             values = [None if v is None else int(v) for v in values]
@@ -213,13 +280,19 @@ def run(
 ) -> pa.Table:
     """Run a Substrait JSON plan on Snowflake over `tables`, loaded as
     temporary tables of the plan's names. `conn` is a `snowflake.connector`
-    connection; default `connection()`."""
-    from sverify.sql.core import to_sql
+    connection; default `connection()`. A qualified name (`a.b`) is one identifier
+    here: the plan's tables are this session's, not a schema's."""
+    from sverify.engines.plan import rename_tables
+    from sverify.sql.core import kinds, parse_plan, to_sql
     from sverify_snowflake.dialect import SNOWFLAKE
 
-    sql = to_sql(plan, SNOWFLAKE, deterministic=deterministic, finite=finite)
+    # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
+    parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
+    rename_tables(parsed, {})
+    sql = to_sql(parsed, SNOWFLAKE, deterministic=deterministic, finite=finite)
+    outputs = kinds(parse_plan(parsed, SNOWFLAKE).root)
     cur = (conn or connection()).cursor()
     for name, table in tables.items():
         load(cur, name, table)
     cur.execute(sql)
-    return _arrow(cur)
+    return _arrow(cur, outputs)

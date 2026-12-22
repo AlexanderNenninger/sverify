@@ -3,7 +3,7 @@
   "engine": "duckdb",
   "engine_version": "2.0.0",
   "title": "Settings that change results",
-  "verdict": "eleven documented settings change values or order; five are checked",
+  "verdict": "eleven documented settings change values or order; ten settings are checked, nine refusing a plan that relies on them and one warning",
   "area": "execution",
   "options": [
     "settings"

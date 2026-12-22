@@ -729,7 +729,7 @@ def test_a_truncation_hint_names_the_bounds_that_clear_it(expr, col, low, high):
     [issue] = report.errors
     assert issue.kind == "overflow" and issue.hint is not None
     hint = issue.hint
-    assert f"`(_.{col} " in hint and "the requires of 'samples'" in hint
+    assert f"`_.{col}.isnull() | (_.{col} " in hint and "the requires of 'samples'" in hint
     assert OVERFLOW_HINT not in str(report)  # the hint covers the overflow
     bounded = sv.verify(expr, requires={"samples": [_[col] >= low, _[col] < high]})
     assert not bounded.issues

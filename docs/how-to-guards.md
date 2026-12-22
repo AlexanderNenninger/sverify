@@ -33,11 +33,11 @@ except VerificationError as e:
     print(e)
 # 1 possible runtime error (e.report has the details)
 #   may fail: division by zero: amount // (amount - 30)
-#     hint: state `(_.amount != 30)` in the requires of 'orders'
+#     hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'
 ```
 
 Without `on_inferred="off"`, the report names the precondition the plan needs,
-`(_.amount != 30)`. Declare it in `requires`, and `share` is proved
+`_.amount.isnull() | (_.amount != 30)`. Declare it in `requires`, and `share` is proved
 ([Inferred bounds](how-to-bounds.md#inferred-bounds)).
 
 Runtime errors are what an engine fails on:
@@ -132,7 +132,7 @@ needs the precondition `n != 0`, and says where the error sits:
 mixed = sv.verify(lines.select(lines.id, ok=lines.n != 0, per=lines.total // lines.n))
 print(mixed)
 # Not proved:
-#   (_.total >= -9 * 10**18) and (_.n != 0) on lines, inferred from `total // n` ...
+#   _.total.isnull() | (_.total >= -9 * 10**18) and _.n.isnull() | (_.n != 0) on lines, inferred from `total // n` ...
 ```
 
 If you declare `n != 0` in `requires`, sverify checks it on each batch

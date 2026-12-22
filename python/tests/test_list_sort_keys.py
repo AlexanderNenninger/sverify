@@ -132,7 +132,8 @@ def test_the_engines_semantics_does_not_prove_it(engine: str) -> None:
     """`semantics=engine` runs nothing, so the checker refuses the plan itself."""
     pytest.importorskip(f"sverify_{engine}")
     listed = sv.verify(QUERIES["limit"], semantics=engine, counterexamples=0).meaning
-    assert listed is not None and not listed.proved and "list_null_order" in listed.open
+    assert listed is not None and listed.verdict == sv.Verdict.UNPROVED
+    assert "list_null_order" in listed.open
     scalar = sv.verify(T.order_by(T.x).limit(1), semantics=engine, counterexamples=0).meaning
     assert scalar is not None and "list_null_order" not in scalar.open
 

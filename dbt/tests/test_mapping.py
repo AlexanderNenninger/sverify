@@ -628,16 +628,21 @@ def test_contract_order_follows_the_declared_columns() -> None:
 
 
 def test_only_types_that_do_not_compare_make_a_type_error_a_rejection() -> None:
-    """`check_types`' TypeError is a refusal; any other TypeError is a bug that a
-    refusal would hide."""
+    """`check_types`' `ConditionTypeError` is a refusal, by its type, not its words
+    (#4945); any other TypeError is a bug that a refusal would hide."""
+    import ibis
     import pytest
+    import sverify as sv
+    from sverify.errors import ConditionTypeError
 
-    from sverify_dbt.check import _only_rejected
+    from sverify_dbt.check import _REJECTED
 
-    _only_rejected(TypeError("FOREIGN KEY on t: t.a is int and u.b is date, which do not compare"))
-    _only_rejected(ValueError("a value sverify rejects"))
-    with pytest.raises(TypeError, match="unsupported operand"):
-        _only_rejected(TypeError("unsupported operand type(s) for +: 'int' and 'str'"))
+    fk = sv.references("a", to=("u", "b"))
+    schemas = {"t": ibis.schema({"a": "int64"}), "u": ibis.schema({"b": "date"})}
+    with pytest.raises(ConditionTypeError, match="do not compare") as e:
+        fk.check_types("t", schemas)
+    assert isinstance(e.value, TypeError) and isinstance(e.value, _REJECTED)
+    assert not isinstance(TypeError("unsupported operand type(s)"), _REJECTED)
 
 
 def test_a_snapshots_yaml_columns_are_not_its_table() -> None:

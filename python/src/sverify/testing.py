@@ -44,7 +44,7 @@ import json
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, overload
 
 import ibis
@@ -65,6 +65,7 @@ from sverify.engine import (
     run_plan,
 )
 from sverify.ibis_substrait import to_substrait_json
+from sverify.ibis_substrait.numbers import exact_decimals
 from sverify.incremental import StaticSource, arrow_rows
 from sverify.nodes import Node, _Derived
 from sverify.report import Condition, condition_query
@@ -252,6 +253,20 @@ class _Target:
     proofs: list[tuple[str, Provenance]]
     """The contracted transforms it is built from, by the name a failure
     gives each."""
+    lenses: observation.Lenses | None = None
+    """The observation its contract states (`sv.equivalent` in `ensures`),
+    with the plan's bound where its doubles are the plan's (`Report.lenses`);
+    None where the contract states none (#4939)."""
+    sequence_determined: bool = False
+    """The plan fixes the order of its rows (`Report._sequence_determined`)."""
+
+
+def _stated(prov: Provenance | None) -> tuple[observation.Lenses | None, bool]:
+    """The observation a contracted transform states, with the plan's bound,
+    and whether its plan fixes the order of its rows."""
+    if prov is None or observation.split(prov.transform.ensures)[0] is None:
+        return None, False
+    return prov.report.lenses, prov.report._sequence_determined
 
 
 def _target(subject: Any) -> _Target:
@@ -277,6 +292,7 @@ def _target(subject: Any) -> _Target:
                 for op in dict.fromkeys(subject.op().find(ops.Relation))
                 if (p := _lookup(op)) is not None
             ],
+            *_stated(prov),
         )
     node = _node(subject)
     provs: list[tuple[str, Provenance]] = []
@@ -301,6 +317,7 @@ def _target(subject: Any) -> _Target:
         node.internal_plan,
         _conditions(query.transform.ensures) if isinstance(query, _Derived) else [],
         provs,
+        *_stated(_lookup(query._expr.op()) if isinstance(query, _Derived) else None),
     )
 
 
@@ -355,7 +372,7 @@ def _violations(
     rows = con._arrow[name].to_pylist()
     t = con.table(name)
     flags = {
-        f"__sverify_{i}": ~resolve(c, t).fill_null(ibis.literal(False))
+        f"__sverify_{i}": ~exact_decimals(resolve(c, t)).fill_null(ibis.literal(False))
         for i, c in enumerate(conds)
         if not isinstance(c, TableCondition | str)
     }
@@ -425,9 +442,76 @@ def _output(con: Connection, target: _Target, engine: str) -> tuple[pa.Table, li
     return out, problems
 
 
-def _diff(got: pa.Table, expected: Rows) -> list[str]:
-    """The rows that differ between `got` and `expected`, as bags, or the
-    columns when an expected table has other ones."""
+def _between_runs(lenses: observation.Lenses) -> observation.Lenses:
+    """`lenses` between two engines' results: where the doubles are the
+    plan's, each run is within the plan's bound of the reference, so two are
+    within twice its absolute part (F281); a stated tolerance stays itself."""
+    b = lenses.bound
+    if lenses.floats != "plan" or b is None or b.abs is None:
+        return lenses
+    return replace(lenses, bound=replace(b, abs=2 * b.abs))
+
+
+def _floating(f: pa.Field) -> bool:
+    return pa.types.is_floating(f.type)
+
+
+def _wide(t: pa.DataType) -> pa.DataType:
+    """`t` with its doubles 64 bits wide, as Python's are, so an expected
+    double keeps its value for the lens to compare."""
+    if pa.types.is_dictionary(t):
+        return _wide(t.value_type)
+    if pa.types.is_floating(t):
+        return pa.float64()
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return pa.list_(_wide(t.value_type))
+    if pa.types.is_struct(t):
+        return pa.struct([(t.field(i).name, _wide(t.field(i).type)) for i in range(t.num_fields)])
+    return t
+
+
+def _held(v: Any, back: Any) -> bool:
+    """Whether `back`, a value read back from Arrow, is the value `v`."""
+    if v is None or back is None or isinstance(v, bool) or isinstance(back, bool):
+        return v is back
+    if isinstance(v, float) and math.isnan(v):
+        return isinstance(back, float) and math.isnan(back)
+    if isinstance(v, Mapping) and isinstance(back, dict):
+        return v.keys() == back.keys() and all(_held(v[k], back[k]) for k in back)
+    if isinstance(back, list):
+        items = list(v.items() if isinstance(v, Mapping) else v)
+        return len(items) == len(back) and all(map(_held, items, back))
+    if isinstance(back, tuple):  # a map's entry
+        return len(v) == len(back) and all(map(_held, v, back))
+    return bool(v == back)
+
+
+def _typed(rows: Sequence[Mapping[str, Any]], schema: pa.Schema) -> pa.Table | str:
+    """Expected Python rows as a table to compare with an output of `schema`,
+    or the first value the output's type does not hold: Arrow would round or
+    cut it to one it does (`1.5` to `1`), and hide the difference."""
+    columns = []
+    for f in schema:
+        t, values = _wide(f.type), [r[f.name] for r in rows]
+        for i, v in enumerate(values):
+            try:
+                held = _held(v, pa.array([v], type=t)[0].as_py())
+            except (pa.ArrowException, TypeError, ValueError, OverflowError):
+                held = False
+            if not held:
+                return (
+                    f"expected row {i} of column {f.name} is {v!r}, "
+                    f"which the output's type {f.type} does not hold"
+                )
+        columns.append(pa.array(values, type=t))
+    return pa.table(columns, schema=pa.schema([(f.name, _wide(f.type)) for f in schema]))
+
+
+def _diff(got: pa.Table, expected: Rows, lenses: observation.Lenses | None = None) -> list[str]:
+    """Where `got` and `expected` differ: under the contract's observation
+    `lenses` where it states one (#4939), otherwise as bags with doubles to
+    12 significant digits; or the columns, when the expected rows have other
+    ones."""
     names = got.column_names
     if isinstance(expected, pa.Table) and expected.column_names != names:
         return [f"  columns {names}, expected {expected.column_names}"]
@@ -445,6 +529,17 @@ def _diff(got: pa.Table, expected: Rows) -> list[str]:
             what = [f"extra {', '.join(map(repr, extra))}"] if extra else []
             what += [f"no {', '.join(map(repr, lacks))}"] if lacks else []
             return [f"  columns {names}; the expected row {r} has {' and '.join(what)}"]
+    if lenses is not None:
+        table = expected if isinstance(expected, pa.Table) else _typed(want, got.schema)
+        found = table if isinstance(table, str) else lenses.difference(got, table)
+        if found is None:
+            return []
+        lines = [f"  under {lenses}: {found}"]
+        if lenses.floats == "plan" and lenses.bound is None and any(map(_floating, got.schema)):
+            lines.append(
+                "  the report has no bound on the plan's doubles, so they are compared exactly"
+            )
+        return [*lines, "  got:", *_listed(got.to_pylist())]
     have = got.to_pylist()
 
     def key(r: Mapping[str, Any]) -> object:
@@ -470,6 +565,19 @@ def _diff(got: pa.Table, expected: Rows) -> list[str]:
     if unexpected:
         lines += [f"  unexpected ({len(unexpected)} row(s) not expected):", *_listed(unexpected)]
     return lines
+
+
+def _ordered(target: _Target) -> None:
+    """Refuse a contract that observes the rows as a sequence where the plan
+    does not fix their order, as `Report.run`'s route does: its rows are
+    never compared as a bag (#4939)."""
+    lenses = target.lenses
+    if lenses is not None and lenses.rows == "sequence" and not target.sequence_determined:
+        raise AssertionError(
+            f"the contract of {target.name} observes the rows as a sequence, and the "
+            "plan does not fix their order: sort the result with order_by on a key, "
+            'or state sv.equivalent(rows="multiset")'
+        )
 
 
 @overload
@@ -508,8 +616,17 @@ def assert_contract(
     preconditions (a violation is a mistake in the test data, and is
     reported with the offending rows), and the output must meet the
     postconditions on `engine`. With `expected`, the output must also be
-    those rows, compared as bags (doubles to 12 significant digits), with
-    the missing and unexpected rows listed when it is not.
+    those rows. Where the contract states an observation
+    (`sv.equivalent(...)` in `ensures`), they are compared under it, with
+    doubles within the plan's bound where the observation's doubles are the
+    plan's (`Report.lenses`), and in order where it observes a sequence.
+    The bound is the contract's own plan's: an error its inputs carry from
+    earlier transforms is not in it. Where the report has none, as for a
+    double `SUM` of any number of rows, doubles are compared exactly. An
+    expected value the output's type does not hold is a difference, and an
+    Arrow table is compared with its types.
+    Where it states none, the fallback compares them as bags, doubles to 12
+    significant digits, and lists the missing and unexpected rows.
 
     Args:
         node: A node: a source or node piped into contracted transforms
@@ -531,7 +648,8 @@ def assert_contract(
     Raises:
         AssertionError: The contract is not proved, the data violates a
             precondition, or the output violates a postcondition or differs
-            from `expected`.
+            from `expected`; or the contract observes the rows as a sequence
+            and the plan does not fix their order.
         ValueError: `data` misses a table the node reads, or has one it
             does not read.
         TypeError: `node` is neither a node nor an Ibis table a contracted
@@ -576,13 +694,14 @@ def assert_contract(
             raise TypeError("assert_contract(expected=...) needs data=")
         return None
     engine = engine or _engines.default()
+    _ordered(target)
     out, problems = _output(_connection(target, data), target, engine)
     if problems:
         raise AssertionError(
             f"the output of {target.name} on {engine} violates its proved postconditions "
             "(please report this as a sverify bug):\n" + "\n".join(problems)
         )
-    if expected is not None and (diff := _diff(out, expected)):
+    if expected is not None and (diff := _diff(out, expected, target.lenses)):
         raise AssertionError(
             f"{target.name} on {engine} does not give the expected rows:\n" + "\n".join(diff)
         )
@@ -594,8 +713,13 @@ def assert_engines_agree(
 ) -> pa.Table:
     """Assert that every engine gives the same rows for a node on `data`.
 
-    The outputs must have the same columns, and their rows are compared as
-    bags (doubles to 12 significant digits). The data must meet the node's
+    The outputs must have the same columns. Their rows are compared under
+    the observation the contract states, where it states one: doubles the
+    plan's are within twice the plan's bound of each other, since each run
+    is within it of the portable value (F281), and a stated tolerance is
+    itself. Where the report has no such bound, doubles are compared exactly.
+    Where the contract states no observation, the fallback compares the rows
+    as bags, doubles to 12 significant digits. The data must meet the node's
     preconditions: outside them the engines may rightly disagree. Each output
     is also checked against the node's postconditions.
 
@@ -611,8 +735,10 @@ def assert_engines_agree(
 
     Raises:
         AssertionError: The data violates a precondition, an engine fails or
-            violates a postcondition, or two engines give different rows
-            (the message lists the rows that differ from the first engine's).
+            violates a postcondition, two engines give different rows (the
+            message says where they differ from the first engine's), or the
+            contract observes the rows as a sequence and the plan does not
+            fix their order.
         ValueError: Fewer than two engines, a repeated engine, or `data`
             does not match the tables the node reads.
 
@@ -630,6 +756,7 @@ def assert_engines_agree(
     engines = list(engines if engines is not None else installed_engines())
     if len(set(engines)) < 2 or len(set(engines)) < len(engines):
         raise ValueError(f"comparing engines needs at least two distinct ones, got {engines}")
+    _ordered(target)
     con = _connection(target, data)
     outputs: dict[str, pa.Table] = {}
     problems = []
@@ -644,7 +771,8 @@ def assert_engines_agree(
     if outputs:
         first, *others = outputs
         for engine in others:
-            if diff := _diff(outputs[engine], outputs[first]):
+            between = None if target.lenses is None else _between_runs(target.lenses)
+            if diff := _diff(outputs[engine], outputs[first], between):
                 problems += [f"  {engine} differs from {first}:", *diff]
     if problems:
         raise AssertionError(

@@ -100,6 +100,49 @@ def test_transfer_check(con) -> None:
     assert routes.choose(duck, "polars", "transfer").taken == "transfer"
 
 
+def test_a_division_of_doubles_is_checked_at_its_options() -> None:
+    """A plan lifted with `semantics="duckdb"` divides doubles by IEEE's `/`,
+    which reads the options of `/` (#4441 W4): Polars may divide by a literal
+    through its reciprocal, an ulp off a postcondition proved on DuckDB, and
+    Spark raises on a zero divisor. The check reads the option and not the
+    data, so Spark is refused where `y >= 1` too. DuckDB's own verdict stands,
+    since it gives what the plan asks for there."""
+    tables = {"t": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}}
+    bounds = ["x >= 2.1", "x <= 2.1", "y >= 0", "y <= 100"]
+    third = sv.verify(
+        "SELECT x / 3.0::DOUBLE AS q FROM t",
+        tables=tables,
+        requires={"t": bounds},
+        ensures=["q >= 0.7000000000000001"],
+        semantics="duckdb",
+    )
+    assert third.verdict == sv.Verdict.PROVED
+    assert routes.choose(third, "duckdb").taken == "native"
+    polars = routes.choose(third, "polars", "transfer")
+    assert polars.refused, polars
+    assert ("fp.div", "rounding") in {(f["group"], f["option"]) for f in polars.failures}
+    # Enough rows for Polars's reciprocal: it returned 0.7.
+    con = sv.connect()
+    con.put("t", pa.table({"x": [2.1] * 6000, "y": [1.0] * 6000}))
+    assert third.run(con, "duckdb").column("q").unique().to_pylist() == [0.7000000000000001]
+    with pytest.raises(routes.RouteError, match=r"fp\.div's rounding"):
+        third.run(con, "polars")
+
+    ratio = sv.verify(
+        "SELECT x / y AS q FROM t",
+        tables=tables,
+        requires={"t": ["x >= 1", "x <= 100", "y >= 1", "y <= 100"]},
+        ensures=["q IS NOT NULL"],
+        semantics="duckdb",
+    )
+    assert ratio.verdict == sv.Verdict.PROVED
+    assert routes.choose(ratio, "duckdb").taken == "native"
+    spark = routes.choose(ratio, "spark", "transfer")
+    assert spark.refused, spark
+    [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
+    assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
+
+
 def test_transfer_without_a_verdict_is_refused_with_the_reason(con) -> None:
     duck = sv.verify(
         "SELECT k, i % 3 AS m FROM t", tables={"t": con.table("t")}, semantics="duckdb"
@@ -205,10 +248,14 @@ UNPROBED = {"duckdb": "2.0.1"}
 
 
 def test_the_range_is_the_probed_minors() -> None:
-    assert routes._version_range(("2.0.0",)) == ("2.0.0", "2.1")
-    assert routes._version_range(("2.0.2", "2.0.1", "2.1.0")) == ("2.0.1", "2.2")
-    assert routes._version_range(("py-1.2.3",)) == ("1.2.3", "1.3")
-    assert routes._version_range(()) is None
+    assert routes._version_ranges(("2.0.0",)) == [("2.0.0", "2.1")]
+    # Each probed minor has its own floor, and a minor between two is in none.
+    assert routes._version_ranges(("2.0.2", "2.0.1", "2.2.3")) == [
+        ("2.0.1", "2.1"),
+        ("2.2.3", "2.3"),
+    ]
+    assert routes._version_ranges(("py-1.2.3",)) == [("1.2.3", "1.3")]
+    assert routes._version_ranges(()) == []
     probed = ("2.0.1", "2.1.0")
     assert [routes._in_range(v, probed) for v in ("2.0.0", "2.0.1", "2.0.7", "2.1.4", "2.2.0")] == [
         False,
@@ -249,8 +296,7 @@ def test_the_package_bound_is_the_profiles_range(package: str) -> None:
     engine = "duckdb" if package == "dbt" else package
     versions = routes.profiles()[engine].versions
     # One probed minor (D70 at 1.0): only then is the range one bound.
-    assert len({r[:2] for v in versions if (r := routes._release(v))}) == 1
-    floor, ceiling = routes._version_range(versions) or ("", "")
+    ((floor, ceiling),) = routes._version_ranges(versions)
     assert found == {f"<{ceiling},>={floor}"}, path
 
 
