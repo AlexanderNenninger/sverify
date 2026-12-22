@@ -71,7 +71,7 @@ The `version` input names the sverify and sverify-dbt to install. Its default at
 
 The job needs `contents: read` to check out the repository and `security-events: write` to upload. A pull request from a fork has a read-only token and cannot upload: set `upload: "false"` for it. Run the action under `pull_request`, never `pull_request_target`: it imports the target files, which on a fork are untrusted code.
 
-A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
+The action compiles into a directory of its own and copies the project's `target/catalog.json` there, so run `dbt docs generate` before the action if seeds or sources take their column types from it. A dbt project's `dbt compile` connects to the warehouse with the project's profile, so a warehouse adapter needs its credentials in the job's environment.
 
 ## Where next
 
