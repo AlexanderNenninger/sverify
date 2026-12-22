@@ -65,7 +65,7 @@ except VerificationError as e:
 # 1 of 1 postcondition not proved, 1 precondition needed (e.report has the details)
 #   ...
 #   not proved: (_.total > 5): it may be FALSE on some rows ...
-#     would hold with `(_.amount >= 5)` in the requires of 'orders'
+#     would hold with `_.amount.isnull() | (_.amount >= 5)` in the requires of 'orders'
 ```
 
 The `would hold with` line is a suggested precondition
