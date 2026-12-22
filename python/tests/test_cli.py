@@ -421,6 +421,37 @@ def test_the_time_budget_comes_from_the_environment(tmp_path, capsys, monkeypatc
     assert code == 0 and doc["budget"]["timeout"] == 0
 
 
+def _strict(text: str) -> list[dict]:
+    """The JSON documents of `text`, refusing `Infinity` and `NaN`, which JSON lacks."""
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is no JSON")
+
+    try:  # one target prints one indented document, several print a line each
+        return [json.loads(text, parse_constant=refuse)]
+    except json.JSONDecodeError:
+        return [json.loads(line, parse_constant=refuse) for line in text.splitlines()]
+
+
+@pytest.mark.parametrize("source", ["flag", "environment"])
+def test_an_unbounded_time_budget_is_zero_in_the_json(tmp_path, capsys, monkeypatch, source):
+    """`--timeout inf` leaves the call unbounded, as `0` does: both write `0`,
+    for one target and for several (#4958)."""
+    flags = []
+    if source == "flag":
+        flags = ["--timeout", "inf"]
+    else:
+        monkeypatch.setenv("SVERIFY_TIMEOUT", "inf")
+    path = write(tmp_path, PROVED)
+    other = tmp_path / "other.py"
+    other.write_text(path.read_text())
+    for targets in ([path], [path, other]):
+        code, out = run(capsys, "check", *map(str, targets), *flags, "--format", "json")
+        docs = _strict(out)
+        assert code == 0 and len(docs) == len(targets)
+        assert {d["budget"]["timeout"] for d in docs} == {0}
+
+
 def test_refresh_runs_a_node(tmp_path, capsys):
     sink = tmp_path / "lake" / "paid"
     body = PROVED + f"\nstored = p.write(DeltaSink({str(sink)!r}))\n"
