@@ -1300,8 +1300,11 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv : List AVal) (inAr
       then (f.mayIssue aa ab AVal.top nz none ++ Expr.mayInfBin f b aa ab).map (·, .bin f a b)
       else []
   | .ifThen c t e =>
-    engineIssues recip exact eenv inArg c ++ engineIssues recip exact (c.refine eenv) inArg t ++
-      engineIssues recip exact (c.refineNeg eenv) inArg e
+    -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
+    let own := (c.calls recip).isEmpty
+    engineIssues recip exact eenv inArg c ++
+      engineIssues recip exact (if own then c.refine eenv else eenv) inArg t ++
+      engineIssues recip exact (if own then c.refineNeg eenv else eenv) inArg e
   | .hof _ l b =>
     engineIssues recip exact eenv inArg l ++
       engineIssues recip (fun _ => false) (AVal.top :: eenv) inArg b
@@ -1342,7 +1345,6 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
     let exact (y : Expr) : Bool :=
       cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
     let eenv := engineEnv es engine cat A F T i
-    let fs := i.facts cat F T
     xs.all fun x =>
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
@@ -1350,7 +1352,11 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
       -- An issue the engine's argument adds to those the report lists (#5204).
       match engineIssues (divRecip es engine) exact eenv false x with
       | [] => true
-      | new => let listed := x.mayIssues env fs; new.all listed.contains
+      | new =>
+        -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
+        -- an issue it rules out isn't listed.
+        let listed := x.mayIssues (i.aeval cat A F T true) (i.facts cat F T)
+        new.all listed.contains
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
