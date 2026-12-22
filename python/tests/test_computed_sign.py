@@ -31,6 +31,11 @@ KEPT = {
     "-s": (lambda t: -t.s, "v <= 0"),
     "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
     "s / 3": (lambda t: t.s / 3.0, "v >= 0"),
+    "case n > 0": (lambda t: ibis.cases((t.n > 0, t.s / t.n)), "v IS NULL OR v >= 0"),
+    "coalesce(case n > 0, 0)": (
+        lambda t: ibis.coalesce(ibis.cases((t.n > 0, t.s / t.n)), 0.0),
+        "v >= 0",
+    ),
     "s + a": (lambda t: t.s + t.a, "v >= 0"),
     "abs(0.1 - a)": (lambda t: (0.1 - t.a).abs(), "v >= 0"),
     "coalesce(s, 0)": (lambda t: ibis.coalesce(t.s, 0.0), "v >= 0"),

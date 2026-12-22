@@ -95,8 +95,9 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   let cols (signOf : Nat → AVal → Bound) := (names.zip env).zipIdx.map fun ((n, a), i) =>
     match (eps.getObjVal? n).toOption.bind (·.getObjVal? "abs" |>.toOption) with
     | none => a
-    -- The reference's own value.
-    | some (.num ⟨0, _⟩) => a
+    -- No error, proved or as the engine's facts have it: the reference's bound and its sign.
+    -- Not `a` itself, since the `0` need not be proved (a black box).
+    | some (.num ⟨0, _⟩) => engineVal (some 0) a.sign a
     | some (.num f) => if f.mantissa < 0 then engineVal none Bound.top a
       else engineVal (some (scaledOf f)) (signOf i a) a
     -- No bound on the distance (`"abs": null`): the sign alone.

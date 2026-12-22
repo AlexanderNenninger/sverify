@@ -996,6 +996,13 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
+-- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
+-- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
+private def perCount (f : Expr → Expr := id) : Expr :=
+  .ifThen (.bin .lt (.lit (.int 0)) (.field 4)) (f (.bin .fdiv (.field 1) (.un .itof (.field 4)))) (.lit .null)
+#guard least0 (perCount) && least0 (perCount (.un (.approx 17)))
+#guard least0 (.ifThen (.un .isNull (perCount)) (flt 0) (perCount))
+#guard least0 (.bin .fmul (perCount) (flt 100)) && unsigned (.bin .fsub (perCount) (flt 1))
 -- A call that isn't listed.
 #guard unsigned (.un (.fmath .sqrt) (.field 1)) && unsigned (.un (.froundTo 2) (.field 1))
 end

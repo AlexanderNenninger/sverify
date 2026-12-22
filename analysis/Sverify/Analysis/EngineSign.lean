@@ -14,13 +14,16 @@ at most `0.1`.
 `Expr.absD_sound` is the lemma of every listed step: negation, `+`, `-`, `*` and `/`,
 `GREATEST` and `LEAST`, and `CASE`, which writes `ABS`, `COALESCE` and `NULLIF`. The engine
 computes these as the reference does from the same operands. It may compute the other calls
-otherwise (`Expr.opaqueCall`). Each of those becomes a column of its own (`Expr.cut`), with
-what is known of the engine's value (`callVal`):
+otherwise (`Expr.opaqueCall`), and `CallVal` says what is known of its value:
 
 * a quotient on an engine that may multiply by the reciprocal: either way of dividing;
 * a source mark (D52): the sign of the plan's value (`mark_sign`), since the source's is
   within a relative band of it;
 * any other call: nothing.
+
+`Expr.treeAbs` follows the expression, so the call in `CASE WHEN n > 0 THEN s / n END` is read
+where `n > 0`. `Expr.cut` gives each outermost call a column of its own, which relates two uses
+of one call. `Expr.engineAbs` takes both.
 -/
 
 namespace Substrait
@@ -231,55 +234,51 @@ def Expr.opaqueCall (recip : Bool) : Expr → Bool
   | .bin f _ _ => !f.listed || (recip && (f == .fdiv || f == .fdivIeee))
   | .hof _ _ _ => true
 
-/-- The opaque calls of `e`, each after those among its operands. A lambda's body is not
-entered: it reads another row. -/
+/-- The outermost opaque calls of `e`. -/
 def Expr.opaqueCalls (recip : Bool) : Expr → List Expr
   | .lit _ | .field _ => []
-  | e@(.un _ a) => a.opaqueCalls recip ++ if e.opaqueCall recip then [e] else []
+  | e@(.un _ a) => if e.opaqueCall recip then [e] else a.opaqueCalls recip
   | e@(.bin _ a b) =>
-    a.opaqueCalls recip ++ b.opaqueCalls recip ++ if e.opaqueCall recip then [e] else []
+    if e.opaqueCall recip then [e] else a.opaqueCalls recip ++ b.opaqueCalls recip
   | .ifThen c t e => c.opaqueCalls recip ++ t.opaqueCalls recip ++ e.opaqueCalls recip
   | e@(.hof _ _ _) => [e]
 
-/-- `e` reading the value of each call of `bs` from a column of its own, from column `n` on. -/
-def Expr.cut (n : Nat) (bs : List Expr) (e : Expr) : Expr :=
-  match bs.idxOf? e with
-  | some i => .field (n + i)
-  | none => match e with
-    | .un f a => .un f (a.cut n bs)
-    | .bin f a b => .bin f (a.cut n bs) (b.cut n bs)
-    | .ifThen c t e => .ifThen (c.cut n bs) (t.cut n bs) (e.cut n bs)
-    | e => e
+/-- The outermost calls of `e` that an engine may compute otherwise, each once. -/
+def Expr.calls (recip : Bool) (e : Expr) : List Expr := (e.opaqueCalls recip).eraseDups
+
+/-- The value of `e` on the row `x`, where each opaque call has the value `w` gives it: the
+engine's, with `w` its own values. -/
+def Expr.evalW (recip : Bool) (w : Expr → Value) (x : Row) : Expr → Value
+  | .lit v => v
+  | .field i => x.getD i .null
+  | e@(.un f a) => if e.opaqueCall recip then w e else f.apply (a.evalW recip w x)
+  | e@(.bin f a b) =>
+    if e.opaqueCall recip then w e else f.apply (a.evalW recip w x) (b.evalW recip w x)
+  | .ifThen c t e =>
+    if (c.evalW recip w x).isTrue then t.evalW recip w x else e.evalW recip w x
+  | e@(.hof _ _ _) => w e
 
 /-- `1.0`. -/
 def Expr.oneF : Value := .float FloatCode.one
 
-/-- What an engine may give for the opaque call `e`, from the row `x` that holds its columns
-and the values of the calls `bs` before it. -/
-def CallVal (n : Nat) (bs : List Expr) (x : Row) (e : Expr) (v : Value) : Prop :=
+/-- Is `f` a division of doubles? -/
+def BinFn.isFdiv : BinFn → Bool
+  | .fdiv | .fdivIeee => true
+  | _ => false
+
+/-- What is known of an engine's value `w e` of an opaque call `e`: a source mark is within its
+band (D52), a quotient is computed one way or the other, any other call may give anything. -/
+def CallVal (recip : Bool) (w : Expr → Value) (x : Row) (e : Expr) : Prop :=
   match e with
   | .un (.approx k) a =>
-    ((a.cut n bs).eval x = .null ∧ v = .null) ∨ ∃ p q, (a.cut n bs).eval x = .float p ∧
-      v = .float q ∧ Dbl q ∧
+    (a.evalW recip w x = .null ∧ w e = .null) ∨ ∃ p q, a.evalW recip w x = .float p ∧
+      w e = .float q ∧ Dbl q ∧
       2 ^ 53 * (scaled (canon q) - scaled (canon p)).natAbs ≤ k * (scaled (canon p)).natAbs
   | .bin f a b =>
-    let y := (a.cut n bs).eval x
-    let z := (b.cut n bs).eval x
-    f == .fdiv || f == .fdivIeee → v = f.apply y z ∨ v = BinFn.fmul.apply y (f.apply Expr.oneF z)
+    let y := a.evalW recip w x
+    let z := b.evalW recip w x
+    f.isFdiv = true → w e = f.apply y z ∨ w e = BinFn.fmul.apply y (f.apply Expr.oneF z)
   | _ => True
-
-/-- The description of `CallVal`'s values. -/
-def callVal (n : Nat) (bs : List Expr) (env : List AVal) : Expr → AVal
-  | .un (.approx k) a =>
-    let d := (a.cut n bs).absD env []
-    if k < 2 ^ 53 then { null := d.null, int := some d.sign, nk := some .float } else AVal.top
-  | .bin f a b =>
-    if f == .fdiv || f == .fdivIeee then
-      let y := (a.cut n bs).absD env []
-      let z := (b.cut n bs).absD env []
-      (f.abs y z).join (BinFn.fmul.abs y (f.abs (AVal.ofValue Expr.oneF) z))
-    else AVal.top
-  | _ => AVal.top
 
 omit [Boxes.Ambient] in
 /-- **A double within a relative band narrower than 1 keeps the sign.** -/
@@ -314,76 +313,313 @@ theorem Expr.absD_mem {env : List AVal} {x : Row} (h : EnvMem env x) (e : Expr) 
     (e.absD env []).Mem (e.eval x) :=
   Expr.absD_sound h (by simp [FactsHold]) (ks := []) (by simp [KsHold]) e
 
-/-- **`callVal` describes every value an engine may give for an opaque call.** -/
-theorem callVal_mem {n : Nat} {bs : List Expr} {env : List AVal} {x : Row} {e : Expr} {v : Value}
-    (h : EnvMem env x) (hv : CallVal n bs x e v) : (callVal n bs env e).Mem v := by
-  unfold callVal
+/-- What an engine's value of `e` may be, from a description `env` of its own columns, along
+`e`'s structure: a branch of a `CASE` is read where its condition holds, if the engine computes
+the condition as the reference does. -/
+def Expr.treeAbs (recip : Bool) (env : List AVal) (e : Expr) : AVal :=
+  if (e.opaqueCalls recip).isEmpty then e.absD env [] else
+  match e with
+  | .un (.approx k) a =>
+    let d := a.treeAbs recip env
+    if k < 2 ^ 53 then { null := d.null, int := some d.sign, nk := some .float } else AVal.top
+  | .un f a => if f.listed then f.abs (a.treeAbs recip env) else AVal.top
+  | .bin f a b =>
+    let y := a.treeAbs recip env
+    let z := b.treeAbs recip env
+    if f.isFdiv then
+      if recip then (f.abs y z).join (BinFn.fmul.abs y (f.abs (AVal.ofValue Expr.oneF) z))
+      else f.abs y z
+    else if f.listed then f.abs y z else AVal.top
+  | .ifThen c t e =>
+    if (c.opaqueCalls recip).isEmpty then
+      (t.treeAbs recip (c.refine env)).join (e.treeAbs recip (c.refineNeg env))
+    else (t.treeAbs recip env).join (e.treeAbs recip env)
+  | _ => AVal.top
+
+theorem Expr.evalW_of_noCalls {recip : Bool} {w : Expr → Value} {x : Row} :
+    ∀ {e : Expr}, e.opaqueCalls recip = [] → e.evalW recip w x = e.eval x
+  | .lit _, _ | .field _, _ => rfl
+  | .un f a, h => by
+    simp only [Expr.opaqueCalls] at h
+    split at h
+    · cases h
+    · next hn => simp only [Expr.evalW, hn, Bool.false_eq_true, ite_false, Expr.eval, Expr.evalW_of_noCalls h]
+  | .bin f a b, h => by
+    simp only [Expr.opaqueCalls] at h
+    split at h
+    · cases h
+    · next hn =>
+      obtain ⟨h1, h2⟩ := List.append_eq_nil_iff.mp h
+      simp only [Expr.evalW, hn, Bool.false_eq_true, ite_false, Expr.eval,
+        Expr.evalW_of_noCalls h1, Expr.evalW_of_noCalls h2]
+  | .ifThen c t e, h => by
+    simp only [Expr.opaqueCalls, List.append_eq_nil_iff] at h
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    simp only [Expr.evalW, Expr.eval, Expr.evalW_of_noCalls h1, Expr.evalW_of_noCalls h2,
+      Expr.evalW_of_noCalls h3]
+  | .hof _ _ _, h => by simp [Expr.opaqueCalls] at h
+
+omit [Boxes.Ambient] in
+theorem Expr.opaqueCall_of_mem {recip : Bool} {b : Expr} :
+    ∀ {e : Expr}, b ∈ e.opaqueCalls recip → b.opaqueCall recip = true
+  | .lit _, h | .field _, h => by simp [Expr.opaqueCalls] at h
+  | .un _ a, h => by
+    simp only [Expr.opaqueCalls] at h
+    split at h
+    · next ho => rw [List.mem_singleton.mp h]; exact ho
+    · exact Expr.opaqueCall_of_mem h
+  | .bin _ a b, h => by
+    simp only [Expr.opaqueCalls] at h
+    split at h
+    · next ho => rw [List.mem_singleton.mp h]; exact ho
+    · rcases List.mem_append.mp h with h | h <;> exact Expr.opaqueCall_of_mem h
+  | .ifThen _ _ _, h => by
+    simp only [Expr.opaqueCalls, List.mem_append] at h
+    rcases h with (h | h) | h <;> exact Expr.opaqueCall_of_mem h
+  | .hof _ _ _, h => by
+    simp only [Expr.opaqueCalls, List.mem_singleton] at h; rw [h]; rfl
+
+/-- **`treeAbs` describes the engine's value of `e`** on a row `x` of its own values. -/
+theorem Expr.treeAbs_mem {recip : Bool} {w : Expr → Value} {x : Row}
+    (hw : ∀ e : Expr, e.opaqueCall recip = true → CallVal recip w x e) :
+    ∀ (e : Expr) {env : List AVal}, EnvMem env x → (e.treeAbs recip env).Mem (e.evalW recip w x) := by
+  intro e
+  induction e with
+  | lit v => intro env h; simpa [Expr.treeAbs, Expr.opaqueCalls, Expr.evalW, Expr.eval] using
+      Expr.absD_mem h (.lit v)
+  | field i => intro env h; simpa [Expr.treeAbs, Expr.opaqueCalls, Expr.evalW, Expr.eval] using
+      Expr.absD_mem h (.field i)
+  | hof f l b _ _ =>
+    intro env _
+    simp only [Expr.treeAbs, Expr.opaqueCalls, List.isEmpty_cons, Bool.false_eq_true, ite_false]
+    exact AVal.mem_top _
+  | un f a iha =>
+    intro env h
+    unfold Expr.treeAbs
+    split
+    · next hc => rw [Expr.evalW_of_noCalls (List.isEmpty_iff.mp hc)]; exact Expr.absD_mem h _
+    · have ha := iha h
+      split
+      · rename_i k a' heq
+        cases heq
+        simp only
+        split
+        · next hk =>
+          have ho : (Expr.un (.approx k) a).opaqueCall recip = true := rfl
+          simp only [Expr.evalW, ho, ite_true]
+          rcases hw _ ho with ⟨hr, hv⟩ | ⟨p, q, hr, hv, hd, hn⟩
+          · rw [hr] at ha; rw [hv]; exact ha
+          · rw [hr] at ha; rw [hv]
+            obtain ⟨b, hb, hm, _⟩ := ha
+            obtain ⟨h1, h2⟩ := mark_sign hk hd hn
+            refine ⟨_, rfl, ?_, rfl⟩
+            simp only [AVal.sign, hb, Option.elim]
+            exact Bound.signPart_of_sign hm h1 h2
+        · exact AVal.mem_top _
+      · rename_i heq
+        cases heq
+        split
+        · next hl =>
+          simp only [Expr.evalW, Expr.opaqueCall, hl, Bool.not_true, Bool.false_eq_true, ite_false]
+          exact UnFn.abs_sound _ ha
+        · exact AVal.mem_top _
+      all_goals first | exact AVal.mem_top _ | (rename_i heq; cases heq)
+  | bin f a b iha ihb =>
+    intro env h
+    unfold Expr.treeAbs
+    split
+    · next hc => rw [Expr.evalW_of_noCalls (List.isEmpty_iff.mp hc)]; exact Expr.absD_mem h _
+    · have ha := iha h
+      have hb := ihb h
+      simp only
+      split
+      · next hf =>
+        have hl : f.listed = true := by cases f <;> first | rfl | cases hf
+        have hq : (f == .fdiv || f == .fdivIeee) = true := by cases f <;> first | rfl | cases hf
+        split
+        · next hr =>
+          have ho : (Expr.bin f a b).opaqueCall recip = true := by
+            simp only [Expr.opaqueCall, hr, hq, Bool.and_self, Bool.or_true]
+          simp only [Expr.evalW, ho, ite_true]
+          rcases hw _ ho hf with hv | hv <;> rw [hv]
+          · exact AVal.mem_join_left (BinFn.abs_sound f ha hb)
+          · exact AVal.mem_join_right
+              (BinFn.abs_sound _ ha (BinFn.abs_sound f (AVal.mem_ofValue _) hb))
+        · next hr =>
+          have ho : (Expr.bin f a b).opaqueCall recip = false := by
+            simp only [Bool.not_eq_true] at hr
+            simp only [Expr.opaqueCall, hr, hl, Bool.not_true, Bool.false_and, Bool.or_self]
+          simp only [Expr.evalW, ho, Bool.false_eq_true, ite_false]
+          exact BinFn.abs_sound f ha hb
+      · next hf =>
+        have hq : (f == .fdiv || f == .fdivIeee) = false := by
+          cases f <;> first | rfl | exact absurd rfl hf
+        split
+        · next hl =>
+          have ho : (Expr.bin f a b).opaqueCall recip = false := by
+            simp only [Expr.opaqueCall, hq, hl, Bool.not_true, Bool.and_false, Bool.or_self]
+          simp only [Expr.evalW, ho, Bool.false_eq_true, ite_false]
+          exact BinFn.abs_sound f ha hb
+        · exact AVal.mem_top _
+  | ifThen c t e ihc iht ihe =>
+    intro env h
+    unfold Expr.treeAbs
+    split
+    · next hc => rw [Expr.evalW_of_noCalls (List.isEmpty_iff.mp hc)]; exact Expr.absD_mem h _
+    · simp only
+      split
+      · next hc =>
+        have hc := Expr.evalW_of_noCalls (w := w) (x := x) (List.isEmpty_iff.mp hc)
+        simp only [Expr.evalW, hc]
+        split
+        · next ht => exact AVal.mem_join_left (iht (Expr.refine_sound env c h ht))
+        · next ht =>
+          exact AVal.mem_join_right (ihe (Expr.refineNeg_sound env c h (by simpa using ht)))
+      · simp only [Expr.evalW]
+        split
+        · exact AVal.mem_join_left (iht h)
+        · exact AVal.mem_join_right (ihe h)
+
+/-- `e` reading the value of each call of `bs` from a column of its own, from column `n` on. -/
+def Expr.cut (n : Nat) (bs : List Expr) (e : Expr) : Expr :=
+  match bs.idxOf? e with
+  | some i => .field (n + i)
+  | none => match e with
+    | .field i => if i < n then .field i else .lit .null
+    | .un f a => .un f (a.cut n bs)
+    | .bin f a b => .bin f (a.cut n bs) (b.cut n bs)
+    | .ifThen c t e => .ifThen (c.cut n bs) (t.cut n bs) (e.cut n bs)
+    | e => e
+
+/-- **The cut expression, on the row with the calls' values, has `e`'s value.** -/
+theorem Expr.eval_cut {recip : Bool} {w : Expr → Value} {x : Row} {bs : List Expr}
+    (ho : ∀ b ∈ bs, b.opaqueCall recip = true) :
+    ∀ {e : Expr}, (∀ b ∈ e.opaqueCalls recip, b ∈ bs) →
+      (e.cut x.length bs).eval (x ++ bs.map w) = e.evalW recip w x := by
+  have hin : ∀ {e : Expr} {i : Nat}, bs.idxOf? e = some i →
+      (Expr.field (x.length + i)).eval (x ++ bs.map w) = e.evalW recip w x := by
+    intro e i hi
+    obtain ⟨hlt, he⟩ := List.idxOf?_eq_some_iff.mp hi |>.imp fun h he => he.1
+    have hmem : e ∈ bs := by
+      have := List.getElem_mem hlt; rwa [he] at this
+    have hop := ho e hmem
+    have hw : e.evalW recip w x = w e := by
+      cases e <;> simp_all [Expr.evalW, Expr.opaqueCall]
+    rw [hw]
+    simp only [Expr.eval, List.getD_eq_getElem?_getD]
+    rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+    simp [hlt, he]
+  have hnot : ∀ {e : Expr}, bs.idxOf? e = none → (∀ b ∈ e.opaqueCalls recip, b ∈ bs) →
+      e.opaqueCall recip = false := by
+    intro e hn hs
+    cases hb : e.opaqueCall recip with
+    | false => rfl
+    | true =>
+      have : e ∈ e.opaqueCalls recip := by
+        cases e <;> simp_all [Expr.opaqueCalls, Expr.opaqueCall]
+      exact absurd (hs e this) (List.idxOf?_eq_none_iff.mp hn)
+  intro e
+  induction e with
+  | lit v => intro hs; unfold Expr.cut; split
+             · next h => exact hin h
+             · rfl
+  | field i =>
+    intro hs; unfold Expr.cut; split
+    · next h => exact hin h
+    · show Expr.eval _ (if i < x.length then .field i else .lit .null) = x.getD i .null
+      split
+      · next hlt => simp [Expr.eval, List.getElem?_append_left hlt]
+      · next hlt => simp [Expr.eval, Nat.not_lt.mp hlt]
+  | hof f l b _ _ =>
+    intro hs; unfold Expr.cut; split
+    · next h => exact hin h
+    · next h => exact absurd (hnot h hs) (by simp [Expr.opaqueCall])
+  | un f a iha =>
+    intro hs; unfold Expr.cut; split
+    · next h => exact hin h
+    · next h =>
+      have hn := hnot h hs
+      simp only [Expr.opaqueCalls, hn, Bool.false_eq_true, ite_false] at hs
+      simp only [Expr.eval, Expr.evalW, hn, Bool.false_eq_true, ite_false, iha hs]
+  | bin f a b iha ihb =>
+    intro hs; unfold Expr.cut; split
+    · next h => exact hin h
+    · next h =>
+      have hn := hnot h hs
+      simp only [Expr.opaqueCalls, hn, Bool.false_eq_true, ite_false, List.mem_append] at hs
+      simp only [Expr.eval, Expr.evalW, hn, Bool.false_eq_true, ite_false,
+        iha fun b hb => hs b (.inl hb), ihb fun b hb => hs b (.inr hb)]
+  | ifThen c t e ihc iht ihe =>
+    intro hs; unfold Expr.cut; split
+    · next h => exact hin h
+    · simp only [Expr.opaqueCalls, List.mem_append] at hs
+      simp only [Expr.eval, Expr.evalW, ihc fun b hb => hs b (.inl (.inl hb)),
+        iht fun b hb => hs b (.inl (.inr hb)), ihe fun b hb => hs b (.inr hb)]
+
+/-- `a`, its numbers in `b`'s interval as well. -/
+def AVal.meetInt (a b : AVal) : AVal :=
+  match a.int, b.int with
+  | some x, some y => { a with int := some (x.meet y) }
+  | _, _ => a
+
+omit [Boxes.Ambient] in
+theorem AVal.mem_meetInt {a b : AVal} {v : Value} (ha : a.Mem v) (hb : b.Mem v) :
+    (a.meetInt b).Mem v := by
+  unfold AVal.meetInt
   split
-  · rename_i k a
-    simp only
-    split
-    · next hk =>
-      have hm := Expr.absD_mem h (a.cut n bs)
-      rcases hv with ⟨hr, rfl⟩ | ⟨p, q, hr, rfl, hd, hn⟩
-      · rw [hr] at hm; exact hm
-      · rw [hr] at hm
-        obtain ⟨b, hb, hm, _⟩ := hm
-        obtain ⟨h1, h2⟩ := mark_sign hk hd hn
-        refine ⟨_, rfl, ?_, rfl⟩
-        simp only [AVal.sign, hb, Option.elim]
-        exact Bound.signPart_of_sign hm h1 h2
-    · exact AVal.mem_top _
-  · rename_i f a b
-    split
-    · next hf =>
-      have hy := Expr.absD_mem h (a.cut n bs)
-      have hz := Expr.absD_mem h (b.cut n bs)
-      rcases hv hf with rfl | rfl
-      · exact AVal.mem_join_left (BinFn.abs_sound f hy hz)
-      · exact AVal.mem_join_right
-          (BinFn.abs_sound _ hy (BinFn.abs_sound f (AVal.mem_ofValue _) hz))
-    · exact AVal.mem_top _
-  · exact AVal.mem_top _
+  · rename_i x y hx hy
+    cases v
+    case int | float | date | ts | tod | dec =>
+      obtain ⟨p, hp, hm, hk⟩ := ha
+      obtain ⟨q, hq, hn, _⟩ := hb
+      rw [hx] at hp; rw [hy] at hq; cases hp; cases hq
+      exact ⟨_, rfl, Bound.mem_meet hm hn, hk⟩
+    all_goals exact ha
+  · exact ha
 
-/-- A row `x` and the engine's values for the calls `es`, each computed from the ones before
-it (`done`): the row `y`. -/
-inductive CallRow (n : Nat) : List Expr → List Expr → Row → Row → Prop
-  | nil {done x} : CallRow n done [] x x
-  | cons {done e es x v y} : CallVal n done x e v → CallRow n (done ++ [e]) es (x ++ [v]) y →
-      CallRow n done (e :: es) x y
-
-/-- `env` with a description of each call of `es`. -/
-def callEnv (n : Nat) : List Expr → List Expr → List AVal → List AVal
-  | _, [], env => env
-  | done, e :: es, env => callEnv n (done ++ [e]) es (env ++ [callVal n done env e])
-
-theorem callEnv_mem {n : Nat} {done es : List Expr} {x y : Row} (hr : CallRow n done es x y) :
-    ∀ {env : List AVal}, EnvMem env x → env.length = x.length → EnvMem (callEnv n done es env) y := by
-  induction hr with
-  | nil => intro env h _; exact h
-  | cons hv _ ih =>
-    intro env h hl
-    refine ih (EnvMem.append h (fun i => ?_) hl) (by simp [hl])
-    cases i with
-    | zero => exact callVal_mem h hv
-    | succ i => simp [AVal.mem_top]
-
-/-- The calls of `e` that an engine may compute otherwise, each once. -/
-def Expr.calls (recip : Bool) (e : Expr) : List Expr := (e.opaqueCalls recip).eraseDups
-
-/-- What an engine's value of `e` may be, from a description `env` of its own columns. A lower
+/-- What an engine's value of `e` may be, from a description `env` of its own columns: along
+`e`'s structure (`treeAbs`), and by `Expr.absD` with a column for each outermost opaque call,
+which relates two uses of one call, as `ABS` has them. A lower
 end of `0` says that the value is at least `0` in the order of `canon`, where every NaN is above
 `+∞`: it doesn't say that the value is a number. An upper end below NaN's code does. -/
 def Expr.engineAbs (recip : Bool) (env : List AVal) (e : Expr) : AVal :=
   let bs := e.calls recip
-  (e.cut env.length bs).absD (callEnv env.length [] bs env) []
+  if bs.isEmpty then e.absD env [] else
+    (e.treeAbs recip env).meetInt
+      ((e.cut env.length bs).absD (env ++ bs.map (·.treeAbs recip env)) [])
 
-/-- **`engineAbs` describes the engine's value of `e`**: on a row `x` of its own values, with
-its own value of each opaque call (`y`). -/
-theorem Expr.engineAbs_mem {recip : Bool} {env : List AVal} {x y : Row} {e : Expr}
-    (h : EnvMem env x) (hl : env.length = x.length)
-    (hr : CallRow env.length [] (e.calls recip) x y) :
-    (e.engineAbs recip env).Mem ((e.cut env.length (e.calls recip)).eval y) :=
-  Expr.absD_mem (callEnv_mem hr h hl) _
+/-- **`engineAbs` describes the engine's value of `e`** on a row `x` of its own values, with its
+own value `w` of each opaque call. -/
+theorem Expr.engineAbs_mem {recip : Bool} {env : List AVal} {w : Expr → Value} {x : Row}
+    (hw : ∀ e : Expr, e.opaqueCall recip = true → CallVal recip w x e) (h : EnvMem env x)
+    (hl : env.length = x.length) (e : Expr) :
+    (e.engineAbs recip env).Mem (e.evalW recip w x) := by
+  have hs : ∀ b, b ∈ e.calls recip ↔ b ∈ e.opaqueCalls recip := fun b => by
+    simp [Expr.calls]
+  unfold Expr.engineAbs
+  simp only
+  split
+  · next hc =>
+    have : e.opaqueCalls recip = [] := by
+      rw [List.eq_nil_iff_forall_not_mem]
+      intro b hb
+      have := (hs b).mpr hb
+      rw [List.isEmpty_iff.mp hc] at this
+      cases this
+    rw [Expr.evalW_of_noCalls this]
+    exact Expr.absD_mem h _
+  · refine AVal.mem_meetInt (Expr.treeAbs_mem hw e h) ?_
+    have hop : ∀ b ∈ e.calls recip, b.opaqueCall recip = true := fun b hb =>
+      Expr.opaqueCall_of_mem ((hs b).mp hb)
+    rw [← Expr.eval_cut hop fun b hb => (hs b).mpr hb, hl]
+    refine Expr.absD_mem (EnvMem.append h (fun j => ?_) hl) _
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases hj : (e.calls recip)[j]? with
+    | none => simp [AVal.mem_top]
+    | some b =>
+      have ho := hop b (List.mem_of_getElem? hj)
+      have := Expr.treeAbs_mem hw b h
+      have hv : b.evalW recip w x = w b := by cases b <;> simp_all [Expr.evalW, Expr.opaqueCall]
+      simpa [hv] using this
 
 end Substrait
