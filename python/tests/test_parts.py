@@ -499,6 +499,21 @@ def test_a_delete_stays_a_part_and_the_table_is_the_sum(store, sequence):
         _change(store, merge, state, weighted([(*AWKWARD[1][1], -4)]))
 
 
+def test_rows_read_from_removed_parts_are_not_attached(store):
+    """#4321: DuckDB attaches a state's rows only where it can read them; the
+    rows of parts with a negative weight, computed from the parts, can be
+    read only where the parts can."""
+    import shutil
+
+    from sverify._parts import Expanded
+
+    state = store.kept(weighted([(1, "a", 1.0, 1)]))
+    rows = Expanded(state, state.schema)
+    assert rows.readable()
+    shutil.rmtree(state.parts[0].path)
+    assert not rows.readable()
+
+
 def test_a_negative_part_without_its_mark_is_added_up(store):
     """Ruling 459, T3: the mark answers `has_negative` only. A negative part
     the store did not check is added up to answer, and the table read from

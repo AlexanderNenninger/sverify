@@ -208,11 +208,8 @@
   "control-decimal-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.isum's overflow (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "exact",
@@ -1142,7 +1139,10 @@
       }
     },
     "pattern": "observation",
-    "proved": false
+    "proved": false,
+    "unproved": [
+      "(_.total.isnull() | (_.total >= 0))"
+    ]
   },
   "sum-within-rel": {
     "engines": {

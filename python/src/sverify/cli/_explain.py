@@ -129,7 +129,7 @@ CODES: dict[str, str] = {
         "The file defines a contracted transform but never applies it, so it has no input "
         'schemas to be proved on. Declare them in the decorator, `@sv.transform(schemas={"orders": '
         "{...}})`, which `sverify check` proves, pipe a source into it (`orders.pipe(paid)`), or "
-        "test it with `paid.verify(orders={...})`."
+        'test it with `paid.verify(tables={"orders": {...}})`.'
     ),
     "unsupported": (
         "sverify refuses a construct of the file: a function, type or operator outside "
@@ -232,6 +232,10 @@ CODES: dict[str, str] = {
     "condition_unreadable": (
         "A condition of `requires` or `ensures` cannot be read (`ConditionError`): an "
         "unknown column, SQL the lift does not read, or a type error. The message names it."
+    ),
+    "condition_types": (
+        "A condition compares columns whose types do not compare (`ConditionTypeError`), "
+        "such as a `references` from an integer column to a date. Cast one column first."
     ),
     "sql_refused": "A SQL producer refused the query (`SQLError`). The message names why.",
     "export_refused": (

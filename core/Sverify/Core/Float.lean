@@ -636,8 +636,6 @@ def avgTolScaled (n Bs : Nat) : Nat :=
   ceilDiv ((n + 2) * ((tolK + 1) * Bs + tolK ^ 2)) (tolK * (2 * tolK - (n + 2))) +
     ceilDiv Bs tolK
 
-def isNan (c : Int) : Bool := c == nan
-
 -- IEEE on the full code set (D31): `-0.0` keeps its code; a NaN of either
 -- sign (as x86 computes `0/0`) is the NaN, an operation's NaN sign being open.
 #guard ofFloat (Float.ofBits 0x8000000000000000) == fp64.negZero && ofFloat 0.0 == 0

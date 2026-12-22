@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pytest
 
 import sverify_dbt
@@ -232,3 +233,35 @@ def test_a_spark_expression_is_read_as_spark_sql() -> None:
 def test_a_spark_expression_outside_the_shared_subset_is_not_checked() -> None:
     got = _expression("a / b > 1")
     assert not got.conditions and "a / b" in (got.reason or "")
+
+
+def test_the_adapters_type_names_are_its_dialects() -> None:
+    """Spark's `TIMESTAMP` is an instant and DuckDB's has no zone: the adapter
+    reads the name as every other reader of the dialect does (ruling 502,
+    #4943), and says which name the dialect lacks."""
+    from sverify_dbt import adapters
+
+    spark = adapters.engine("spark")
+    assert isinstance(spark, adapters.LiftedEngine)
+    assert spark.create("t", {"ts": "TIMESTAMP"}, "no table") is None
+    assert spark.tables["t"].schema() == ibis.schema({"ts": "timestamp('UTC')"})
+    why = spark.create("u", {"x": "float64"}, "no table")
+    assert why == "no table: column 'x' has type 'float64', which spark does not name"
+    assert spark.type_name("int") == "INT" and spark.type_name("float64") == "FLOAT64"
+    assert spark.type_name("timestamp") == "TIMESTAMP_LTZ"
+    assert spark.type_name("timestamp_ntz") == "TIMESTAMP_NTZ"
+    assert spark.type_name("decimal") == "DECIMAL(10, 0)"
+
+
+def test_a_models_table_keeps_the_lifts_types() -> None:
+    """A model's readers take its lifted column types: the name of a timestamp
+    without a zone read back as an instant (ruling 502, amendment B)."""
+    from sverify_dbt import adapters
+
+    spark = adapters.engine("spark")
+    assert isinstance(spark, adapters.LiftedEngine)
+    spark.lifted["q"] = ibis.table({"b": "!timestamp", "a": "timestamp('UTC')"}, name="q")
+    names = {"a": "TIMESTAMP_LTZ", "b": "TIMESTAMP_NTZ"}
+    assert spark.create("m", spark.built("q", names), "no table") is None
+    want = ibis.schema({"a": "timestamp('UTC')", "b": "timestamp"})
+    assert spark.tables["m"].schema() == want

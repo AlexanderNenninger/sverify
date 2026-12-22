@@ -151,7 +151,7 @@ def test_preconditions_on_float32_are_read():
     which the SQL lift reads."""
     report = sv.verify(T.select(x=T.f.sqrt()))
     assert report.issues == [], report.issues
-    assert report.requires == {"t": ["(_.f >= 0.0)"]}
+    assert report.requires == {"t": ["_.f.isnull() | (_.f >= 0.0)"]}
 
 
 TABLES = {"t": {"f": "float32", "i": "int64"}}

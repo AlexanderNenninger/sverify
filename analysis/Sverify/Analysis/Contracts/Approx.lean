@@ -546,6 +546,7 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
         · exact Measure.absA_sound_approx ht hallf m false (by simp) none (by simp) h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
+        replace h := h.resolve_right (ht.noMeasureExtra _ _ _)
         refine Measure.absA_of_abs hs ?_
         have hm := Measure.abs_sound hallf m false (by simp) none (by simp)
         by_cases hc : m.fn.classPick = true

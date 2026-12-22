@@ -35,15 +35,13 @@ import importlib.util
 import inspect
 import sys
 from collections.abc import Mapping
-from typing import Any, cast, overload
+from typing import Any, overload
 
 import ibis.expr.types as ir
 import sqlglot as sg
 
-from sverify._unsupported import PluginConflictError
-from sverify.contracts import ContractedTransform
+from sverify.contracts import ContractedTransform, _sql_over, _sql_semantics
 from sverify.engine import checker_failed, plan_json_over, run_checker
-from sverify.ibis_substrait import SQLModel, sql_model_schema
 from sverify.ibis_substrait import Unsupported as ProducerRefused
 from sverify.profiles import SQL_DIALECT
 from sverify.report import Semantics
@@ -147,7 +145,7 @@ def sql(
     from sverify.nodes import Node, is_source
     from sverify.sql import Unsupported
 
-    semantics = _semantics(dialect, semantics)
+    semantics = _sql_semantics(dialect, semantics)
     if tables is None:
         return SQLStep(query, name, dialect, semantics)
     if name is not None:
@@ -164,55 +162,15 @@ def sql(
             )
         if not isinstance(t, ir.Table):
             raise TypeError(f"sverify.sql: {table_name} is not a table: {t!r}")
-    names = tuple(tables)
-    schemas = {n: t.schema() for n, t in tables.items()}
     try:
-        schema = sql_model_schema(query, schemas, semantics, dialect)
+        expr = _sql_over(query, tables, dialect, semantics)
     except ProducerRefused as e:
         # `sverify.sql`'s refusal, with every field of the lift's.
         raise Unsupported(
-            str(e), construct=e.construct, sql=e.sql, issue=e.issue, hint=e.hint
+            str(e), construct=e.construct, sql=e.sql, issue=e.issue, hint=e.hint, why=e.why
         ) from e
-    inputs: Any = tuple(t.op() for t in tables.values())
-    expr = SQLModel(query, inputs, names, schema, dialect, semantics).to_expr()
     _check(expr, semantics)
     return expr
-
-
-def _semantics(dialect: str, semantics: str) -> Semantics:
-    """`semantics`, checked, with `dialect`."""
-    from sverify import profiles
-
-    try:
-        plugin, _ = profiles.sql_front_end(dialect)
-    except PluginConflictError:
-        raise  # its own type and code, which callers catch (#4271)
-    except ValueError as e:
-        raise ValueError(f"sverify.sql: {e}") from None
-    from sverify.contracts import semantics_names
-
-    # The dialect's own engine's semantics, where the checker has its profile
-    # (`ProfilePlugin.profile`; DuckDB's through its lift), and the portable one.
-    known = sorted(s for s in semantics_names() if s in profiles.dialect_semantics(plugin))
-    if semantics not in known:
-        # An engine's semantics whose extra is missing names the extra (ruling 405).
-        if (missing := profiles.not_installed(semantics)) is not None:
-            raise missing
-        extra = ""
-        if semantics == "reference":
-            from sverify.report_json import RENAMED
-
-            extra = f" ({RENAMED})"
-        elif semantics == plugin.engine:
-            extra = (
-                f"; {plugin.engine}'s package brings no checker profile for it, "
-                "so a plan cannot be verified under it"
-            )
-        raise ValueError(
-            f"sverify.sql: semantics must be {' or '.join(map(repr, known))}, "
-            f"not {semantics!r}{extra}"
-        )
-    return cast(Semantics, semantics)
 
 
 def query_tables(query: str, dialect: str = SQL_DIALECT) -> list[str]:
@@ -271,7 +229,7 @@ class SQLStep(ContractedTransform):
     ):
         self.query, self.as_ = query, as_
         self.dialect = dialect
-        checked = _semantics(dialect, semantics)
+        checked = _sql_semantics(dialect, semantics)
         self.tables = query_tables(query, dialect)
         if not self.tables:
             raise NoInputTable("sverify.sql: the query reads no table, so a step has no input")

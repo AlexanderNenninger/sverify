@@ -55,3 +55,24 @@ def test_an_infinite_side_raises(spark):
     plan = written_plan(plan_json(con, T.group_by("k").aggregate(c=T.x.cov(T.y))))
     with pytest.raises(Exception, match="domain error"):
         run_plan(con, plan, spark, tie_free=False)
+
+
+@pytest.mark.parametrize(
+    "pairs",
+    [
+        [(1e-200, 1e-200), (-1e-200, -1e-200)],
+        [(1e-200, 3e-200), (2e-200, 1e-200), (-1e-200, 5e-200)],
+        [(5e-324, 1.0), (1e-320, 2.0)],
+    ],
+    ids=["same", "three", "subnormal"],
+)
+def test_a_correlation_that_underflows_raises(spark, pairs):
+    # Spark's `CORR` is NULL where the squared deviations underflow, and the clamp
+    # turned that NULL into `-1` (#5117); the reference has a number there.
+    t = ibis.table({"x": "float64", "y": "float64"}, name="u")
+    rows = pa.table({"x": [p[0] for p in pairs], "y": [p[1] for p in pairs]})
+    con = connect()
+    put_table(con, "u", rows)
+    plan = written_plan(plan_json(con, t.aggregate(r=t.x.corr(t.y, how="pop"))))
+    with pytest.raises(Exception, match="overflow to infinity"):
+        run_plan(con, plan, spark, tie_free=False)

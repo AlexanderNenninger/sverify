@@ -128,14 +128,15 @@ print(report.verdict)
 ```
 
 Polars takes the plan through its generated lowering, whose template for the
-division truncates, and the route names the theorem and the lowering's:
+division truncates. The route names the theorem, the lowering's, and
+`Rel.allowed_of_basisOn`, which covers the options this plan can't reach:
 
 ```python
 route = routes.choose(report, "polars")
 print(route.taken, route.cls)
 # translated shim
 print(route.theorems)
-# ('Rel.polars_sound', 'Lowering.polars_exact')
+# ('Rel.polars_sound', 'Lowering.polars_exact', 'Rel.allowed_of_basisOn')
 con = sv.connect()
 con.put("lines", pa.table({"id": [1, 2], "n": [4, -4], "total": [100, 250]}))
 print(report.run(con, "polars", route="auto").to_pylist())

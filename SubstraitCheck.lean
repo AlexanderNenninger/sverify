@@ -29,8 +29,9 @@ verdict changes (a check that proved too much, #4990), so that a stale build
 fails with a clear message instead of a `KeyError`, a plan its writers misread
 (#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
 proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
-per engine (#5007, ruling 494 R3). 10: `assumed_check.covered` (#3811, ruling
-512; 9 is #4930's). -/
+per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a fused
+stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
+ruling 512). -/
 def protocol : Nat := 10
 
 open Lean Elab in
@@ -564,7 +565,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := plan.root.reads.eraseDups.filter fun p => !S.leAtB P p
+  let failures := (plan.root.reads ++ plan.root.ieeeReads).eraseDups.filter fun p => !P.carriesB S p
   -- A sort on a list reads nothing, yet compares by Substrait's order of lists (#3004).
   let failures := if listSortOpen S plan && !failures.contains listOrder then
     failures ++ [listOrder] else failures
@@ -588,15 +589,6 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .nonNull => Lean.Json.arr #["non_null"]
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
-
-/-- The calls of a plan's window measures, which `Rel.ctors` and
-`Rel.aggFns` leave out. -/
-def _root_.Substrait.Rel.windowCtors : Rel → List Functions.Ctor
-  | .read _ | .values _ _ => []
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .aggregate r _ _ => r.windowCtors
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
-  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
 
 /-- The black boxes a plan calls, by name, once each. -/
 def _root_.Substrait.Rel.blackBoxNames (r : Rel) : List String :=

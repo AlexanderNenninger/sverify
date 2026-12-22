@@ -46,10 +46,10 @@ from typing import Any
 
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
-from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import _decimals
 from sverify.engines.plan import avg_digits, mod_digits, sum_digits
+from sverify.plan_json import Unsupported
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.profiles import DECIMAL_MOD_38
 from sverify.sql_lift import (
@@ -73,6 +73,7 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify_spark import SparkType
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -1145,14 +1146,6 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
-class _SparkType(PySparkType):
-    """Ibis's Spark types, with Spark's bare `DECIMAL`, a `DECIMAL(10, 0)`
-    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333)."""
-
-    default_decimal_precision = 10
-    default_decimal_scale = 0
-
-
 @functools.cache
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
@@ -1162,7 +1155,7 @@ def spark_sql() -> Surface:
         "Spark",
         spark_profile(),
         null_ordering="nulls_are_small",
-        types=_SparkType,
+        types=SparkType,
         catalog="spark_catalog",
         db="default",
         generated={"spark": "spark", "portable": "spark-reference"},
@@ -1195,8 +1188,21 @@ def spark_sql() -> Surface:
     )
 
 
+#: What a refusal of a zoned timestamp adds in Spark's SQL (`spark-type-names`).
+ZONED = (
+    "on Spark the type name TIMESTAMP is the one with a local time zone, and "
+    "TIMESTAMP_NTZ the one without a zone"
+)
+
+
 def lift_spark(query: str, schemas: Mapping[str, Any], semantics: str = "spark") -> Lifted:
     """Spark's SQL `query` lifted to a plan over the Ibis schemas `schemas`
     (by table name), under the profile `semantics` names (`"spark"` or
     `"portable"`)."""
-    return lift(query, schemas, semantics, surface=spark_sql())
+    try:
+        return lift(query, schemas, semantics, surface=spark_sql())
+    except Unsupported as e:
+        if e.issue == 1725:  # a timestamp with a time zone
+            e.args = (f"{e}; {ZONED}",)
+            e.hint = f"{e.hint}; {ZONED}" if e.hint else ZONED
+        raise

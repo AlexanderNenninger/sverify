@@ -249,8 +249,9 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
         exact .inr ⟨hf, ProfileTable.LeAt.mem (hle _ hp fun h => (hos.1 _ h).2.2.2.1 rfl)
           (by simp [aggInterpreted]) hb⟩
     · rename_i ho
-      simp only [ho]
-      exact h
+      simp only [ho, Bool.false_eq_true, ↓reduceIte]
+      exact .inl (h.resolve_right
+        (MeasureExtra.false_of_target hos fun p hp => hle p (List.mem_append_left _ hp)))
   | _ => simp only [WinFn.AllowedP] at h ⊢; exact h
 
 theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)

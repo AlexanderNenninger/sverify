@@ -261,6 +261,26 @@ def _fired_check(error: BaseException) -> str | None:
     return fired_check(error)
 
 
+class SparkType(PySparkType):
+    """Ibis's Spark types, read and written as Spark names them
+    (`spark-type-names`). A bare `DECIMAL` is a `DECIMAL(10, 0)`
+    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333).
+    `TIMESTAMP` is read as the type with a local time zone, as Spark prints
+    it, and never written: Ibis writes it for a timestamp without a zone too."""
+
+    default_decimal_precision = 10
+    default_decimal_scale = 0
+
+    @classmethod
+    def _from_ibis_Timestamp(cls, dtype: Any) -> Any:
+        import sqlglot.expressions as sge
+
+        t = super()._from_ibis_Timestamp(dtype)
+        names = sge.DataType.Type
+        t.set("this", names.TIMESTAMPNTZ if dtype.timezone is None else names.TIMESTAMPLTZ)
+        return t
+
+
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
     """Spark's SQL lifted to a plan (`sverify_spark.sql`, no JVM), under the
     profile `semantics` names (`"spark"` or `"portable"`)."""
@@ -303,7 +323,7 @@ PLUGIN = ProfilePlugin(
         settings=SETTINGS,
     ),
     dialect=_dialect,
-    sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=PySparkType),
+    sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),
     runtime=SparkRuntime,
     refuses={
         "sverify_raise": (

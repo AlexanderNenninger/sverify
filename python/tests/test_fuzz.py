@@ -249,6 +249,62 @@ def test_a_checked_double_sum_overflow_is_not_a_finding():
     assert check(q, {"t": [row, row], "u": []}, ("rows", "engines")) == []
 
 
+@pytest.mark.parametrize(
+    ("sql", "out"),
+    [
+        # The report assumes that each of two sums fits, and one does not.
+        ("SELECT AVG(i) AS c0, SUM(j) AS c1 FROM t AS q", {"c0": fuzz.DOUBLE, "c1": fuzz.INT}),
+        # `--may-raise` names the doubles' overflow first, `--assumed` the sum's.
+        (
+            "SELECT SUM(d) AS c0, AVG(i) AS c1 FROM t AS q HAVING SUM(d) IS NOT NULL",
+            {"c0": fuzz.DOUBLE, "c1": fuzz.DOUBLE},
+        ),
+    ],
+)
+def test_a_raise_of_a_kind_the_data_breaks_is_not_a_finding(monkeypatch, sql, out):
+    # Ruling 236, amendment B: counted for the nightly's summary.
+    monkeypatch.setattr(fuzz, "EXCUSED", [])
+    rows = [(2**63 - 1, 1, d, None, None, None) for d in (1.7e308, 1.7e308, -1.7e308)]
+    assert check(Query(sql, out), {"t": rows, "u": []}, ("rows", "engines")) == []
+    # Polars may raise the doubles' overflow first, which `checked` excuses itself.
+    assert ("duckdb", sql) in fuzz.EXCUSED
+
+
+def test_a_raise_the_data_or_the_report_does_not_explain_stays_a_finding():
+    s = fuzz.Session({"t": [(1, 1, None, None, None, None)], "u": []})
+    sql = "SELECT AVG(i) AS c0, SUM(j) AS c1 FROM t AS q"
+    fits = s.written_with_data(s.plan(sql))
+    listed = fuzz.listed_issues(sql)
+    # The sums fit; and the report lists no issue of a cast's kind.
+    assert not fuzz.breaks_its_kind("sverify: integer overflow in SUM: 1", listed, fits)
+    assert not fuzz.breaks_its_kind("sverify: CAST to 32 bits", listed, fits)
+
+
+def test_infinity_is_a_value_under_duckdbs_semantics():
+    # The plans run with the checks `Report.run` writes under the fuzz's
+    # semantics: DuckDB's gives `±∞` for `d + d`, and the report assumes nothing.
+    q = Query("SELECT DISTINCT (d + d) AS c0 FROM t AS q ORDER BY c0", {"c0": fuzz.DOUBLE}, True)
+    rows = [(1, None, d, None, None, None) for d in (1.7e308, -1.7e308, 1.5, None)]
+    assert check(q, {"t": rows, "u": []}, ("rows", "engines")) == []
+
+
+def test_a_finding_that_does_not_come_again_is_kept_and_the_search_goes_on(monkeypatch):
+    # An engine's transient error: Hypothesis raises `FlakyFailure` where a second run
+    # of the case passes, which ended a nightly batch with all it had found.
+    seen = []
+
+    def once(case, engines=()):
+        seen.append(case)
+        q, tables = case[0], case[1]
+        found = Finding("rows:spark", q.sql, dict(tables), "spark raises")
+        return [found] if len(seen) == 1 else []
+
+    monkeypatch.setattr(fuzz, "_findings", once)
+    (f,) = fuzz.search(1.0, contracts=False)
+    assert f.oracle == "flaky:rows:spark" and f.detail == "spark raises"
+    assert f.case is seen[0] and len(seen) > 200
+
+
 def test_a_tlp_predicate_that_raises_is_not_a_finding():
     # The partition `WHERE (k // k) = 1` raises on k = 0 where the whole query
     # doesn't: no partition to compare, and no harness error (the first

@@ -31,7 +31,7 @@
   },
   "description": [
     "`-x` of a decimal with more than 34 significant digits rounds it to 34 digits, half to even, in both modes and on both paths: `-12345678901234567890123456789012345678` (a `DECIMAL(38,0)`) gives -12345678901234567890123456789012350000, and `-88926501604876820962013312199159205000` gives 88926501604876820962013312199159200000 (a tie, to the even digit). `abs(x)` returns a positive `x` unchanged and negates a negative one, so it rounds only those. At 10³⁸ - 1 the rounding reaches 10³⁸, which does not fit, so `-x` raises `NUMERIC_VALUE_OUT_OF_RANGE` even with ANSI off.",
-    "`0 - x` is exact where its type keeps the scale: an `INT` 0 is `DECIMAL(10,0)`, so `0 - x` of a `DECIMAL(38,s)` needs 39 digits and, with `spark.sql.decimalOperations.allowPrecisionLoss` on (the default), keeps the scale up to `s = 6` and drops one digit past it, rounding half up: `0 - x` of a `DECIMAL(38,10)` is a `DECIMAL(38,9)` (spark-decimal-arith).",
+    "`0 - x` is exact where its type keeps the scale: an `INT` 0 is `DECIMAL(10,0)`, so `0 - x` of a `DECIMAL(38,s)` needs 39 digits and, with `spark.sql.decimalOperations.allowPrecisionLoss` on (the default), keeps the scale up to `s = 6` and drops one digit past it, rounding half up: `0 - x` of a `DECIMAL(38,10)` is a `DECIMAL(38,9)` (spark-decimal-arith). The zero's integer digits count: `0 - x` of a `DECIMAL(37,37)` needs 39 digits even with a `DECIMAL(1,0)` zero, and loses a decimal place, where a `DECIMAL(37,37)` zero gives a `DECIMAL(38,37)`, exactly.",
     "`Decimal.unary_-` negates the Scala `BigDecimal`, whose default `MathContext` is `DECIMAL128` (34 digits, `HALF_EVEN`); `Decimal.abs` calls it for a negative value only. Upstream bug SP-1.",
     "Spark's SQL query tests at tag v4.3.0 hold no case that settles this: no case negates a decimal of more than 34 digits."
   ],
@@ -115,6 +115,20 @@
       ],
       "notes": [
         "sverify_spark.dialect writes -x as 0 - x past 34 digits where its type keeps the scale (up to 37 digits, or 38 at scale 6 or less) and refuses DECIMAL(38, s) with s > 6; Spark.decimal_negate_sub (engines/spark/Sverify/Spark/Shims.lean). Spark 4.3.0, Java 21.0.13, macOS arm64, local[2]."
+      ]
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4359 (U5), engines/spark/tests/test_spark_decimal.py",
+      "evidence": [
+        {
+          "test": "engines/spark/tests/test_spark_decimal.py::test_negation_past_34_digits_is_exact",
+          "note": "DECIMAL(37,37), (37,36) and (35,35) added; with a DECIMAL(1,0) zero, -x of 5E-37 in a DECIMAL(37,37) came back as -1.0E-36"
+        }
+      ],
+      "notes": [
+        "Spark 4.3.0, macOS arm64: -x and abs(x) through sverify's writer, over 17 types from DECIMAL(35,1) to DECIMAL(38,6) and 20 values each. With the zero of x's type all 680 results are exact."
       ]
     }
   ]

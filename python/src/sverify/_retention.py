@@ -28,7 +28,7 @@ Ibis expression; the pipeline then
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -291,6 +291,12 @@ def _bucket(v: ops.Value) -> tuple[ops.Field, timedelta, timedelta, bool] | str:
     return f, width, origin, naive
 
 
+def declared(requires: Iterable[Condition]) -> str | None:
+    """The time column of the first `arrives_within` among `requires`: what a
+    user states to have final buckets dropped."""
+    return next((c.col for c in requires if isinstance(c, ArrivesWithin)), None)
+
+
 def plan(
     query: ir.Table | str, requires: Mapping[str, Sequence[Condition]]
 ) -> Retention | str | None:
@@ -392,7 +398,7 @@ def history_unproved(
         )
     except Exception:  # noqa: BLE001 - unproved: the view keeps every bucket
         return wide[0]
-    proved = [e.proved for e in report.ensures]
+    proved = [report._holds(e) for e in report.ensures]
     if len(proved) != len(wide):
         return wide[0]
     return next((g for g, ok in zip(wide, proved, strict=True) if not ok), None)

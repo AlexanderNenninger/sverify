@@ -108,21 +108,27 @@ class Merger:
                 return self.store.merge(plan, self.schema, a, b, keep=keep)
             except Unsupported as e:
                 self.refused = f"{type(e).__name__}: {e}"
-        self._refuse_off_driver(a, b)
+        self._refuse_off_driver(a, b, keep=keep)
         self._warn()
         merged = self.store.consolidated(_arrow(a).cast(self.schema), _arrow(b).cast(self.schema))
         if keep:
             return self.store.kept(merged)
         return merged
 
-    def _refuse_off_driver(self, *states: State) -> None:
+    def _refuse_off_driver(self, *states: State, keep: bool) -> None:
         """Refuse, before any row is read, to add up states that their engine
-        keeps off the driver (ruling 438, C4)."""
-        from sverify._parts import Lazy, PartsState
+        keeps off the driver (ruling 438, C4). With `keep`, states that are
+        Arrow tables (a resumed record's rows) make a state the engine keeps
+        too, which every later refresh would refuse: refused here, on the
+        first (#4321)."""
+        from sverify._parts import Lazy, PartsState, PartsStore
         from sverify.sql.core import Unsupported
 
-        for z in states:
-            if isinstance(z, PartsState | Lazy) and (why := z.backend.kept_off_driver()):
+        backends = [z.backend for z in states if isinstance(z, PartsState | Lazy)]
+        if keep and not backends and isinstance(self.store, PartsStore):
+            backends = [self.store.default_backend()]
+        for backend in backends:
+            if why := backend.kept_off_driver():
                 raise Unsupported(
                     f"{self.name}: no plan adds its state up ({self._why}), and {why}, "
                     "or drop the column from the maintained view and join it back by "

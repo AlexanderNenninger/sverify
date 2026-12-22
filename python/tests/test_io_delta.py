@@ -955,6 +955,29 @@ def test_deletion_vectors(tmp_path, monkeypatch):
     assert rows(node) == [(1, 5), (3, 1)]
 
 
+def test_a_deletion_vector_goes_to_its_own_file_only():
+    """Files are matched by their whole path: the vector of `a/x.parquet`
+    deletes nothing from the root's `x.parquet` (#4354, T2)."""
+    from types import SimpleNamespace
+    from typing import Any
+
+    from sverify.io.delta import _deleted
+
+    dvs = {"filepath": ["file:///data/t/a/x.parquet"], "selection_vector": [[True, False]]}
+    dt: Any = SimpleNamespace(
+        table_uri="file:///data/t/",
+        protocol=lambda: SimpleNamespace(reader_features=["deletionVectors"]),
+        deletion_vectors=lambda: pa.table(dvs),
+    )
+    got = _deleted(dt, {"x.parquet": "/l/x.parquet", "a/x.parquet": "/l/a/x.parquet"})
+    assert got is not None and got.to_pylist() == [{"file": "/l/a/x.parquet", "pos": 1}]
+    # A vector whose path spells the root another way is refused, not skipped:
+    # its deleted rows would come back.
+    dvs["filepath"] = ["file:///private/data/t/a/x.parquet"]
+    with pytest.raises(ValueError, match="outside the table's root"):
+        _deleted(dt, {"a/x.parquet": "/l/a/x.parquet"})
+
+
 # -- Pruning files with a proved criterion -------------------------------------
 
 
@@ -1011,6 +1034,9 @@ def test_a_restart_with_another_where_reads_its_own_rows(tmp_path):
     node = job("amount > 10")
     report = node.refresh()
     assert report.writes[0].mode != "skipped"
+    assert report.writes[0].cause == (
+        "the table holds rows computed from another table of a source's name"
+    )
     assert rows(node) == delta_rows(out) == [(2, 50)]
 
 
@@ -1022,7 +1048,8 @@ def test_a_sink_of_a_view_reading_the_context_is_written_each_run(tmp_path):
     node = src.pipe(lambda o: o.select(o.id).mutate(ts=ibis.now())).write(DeltaSink(out))
     node.refresh()
     first = node.to_arrow().column("ts").to_pylist()
-    node.refresh()
+    w = node.refresh().writes[0]
+    assert w.cause == "the view reads the context, which it recomputes on every run"
     assert node.to_arrow().column("ts").to_pylist() != first
     stored = DeltaTable(out).to_pyarrow_table().column("ts").to_pylist()
     assert stored == node.to_arrow().column("ts").to_pylist()

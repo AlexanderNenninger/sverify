@@ -14,8 +14,9 @@ reference skips it, DuckDB and Polars keep it). Kinds do not stack, so
 helper's values, so one lemma covers both scopes: the helper holds no NULL, and
 where it is read it has a value.
 
-Over a window's frame `array_agg` is not order-free, so every table allows it
-the reference's value there (`WinFn.AllowedP`), and the guard keeps that value.
+Over a window's frame `array_agg` is not order-free, so every table allows the
+helper, which keeps no NULL, the reference's value there (`WinFn.AllowedP`), and
+the guard keeps that value.
 -/
 
 namespace Substrait
@@ -102,9 +103,9 @@ theorem Measure.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {rows 
     rw [emptyGuard_eval hI hn, hr]
     exact Measure.collect_allowedP hI (AggFn.collect_of_collectOpen hm) hb hc
 
-/-- Over a window's frame: `array_agg` is not order-free, so the value is the
-reference's under every table, and the guard keeps it, NULL for a frame of no
-values. -/
+/-- Over a window's frame: `array_agg` is not order-free, so without its NULLs
+(`MeasureExtra.false_skipNulls`) the value is the reference's under every table, and
+the guard keeps it, NULL for a frame of no values. -/
 theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : List SortKey}
     {fr : Frame} {pb : List Row} {x : Row} {pa : List Row} {vs : List Value}
     {row : Row} {c : Nat} (hI : I.Within t) (hm : m.fn.collectOpen t = true)
@@ -131,6 +132,8 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
     have hof' : m.skipNulls.orderFree = false := hof
     simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed,
       show m.skipNulls.fn = m.fn from rfl, hc, AggFn.classPick] at hb ⊢
+    replace hb := hb.resolve_right (MeasureExtra.false_skipNulls hl)
+    refine .inl ?_
     have he : m.skipNulls.eval (fr.rows sort pb x pa) = m.eval (fr.rows sort pb x pa) := by
       unfold Measure.eval
       simp only [show m.skipNulls.fn = m.fn from rfl, show m.skipNulls.sort = m.sort from rfl,
