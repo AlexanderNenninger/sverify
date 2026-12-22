@@ -61,7 +61,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Context, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +81,9 @@ CACHE = Path.home() / ".cache" / "sverify" / "substrait-tests"
 
 ROOT = Path(__file__).resolve().parents[3]
 LEDGER = ROOT / "docs" / "upstream" / "substrait-cases.json"
+
+#: A decimal context wide enough for any Substrait decimal (38 digits, scale up to 38).
+_EXACT = Context(prec=80)
 
 #: The most combinations of open options run for one case.
 MAX_RUNS = 64
@@ -630,7 +633,8 @@ def literal_body(v: Any, t: Type) -> Json:
         return {"fixedChar": str(v)}
     if n == "dec":
         p, s = t.params or (38, 0)
-        unscaled = int(Decimal(str(v)).scaleb(s).to_integral_value())
+        # Exactly: the default context keeps 28 digits, and wrote 38 nines as 10**38.
+        unscaled = int(Decimal(str(v)).scaleb(s, _EXACT).to_integral_value(context=_EXACT))
         raw = base64.b64encode(unscaled.to_bytes(16, "little", signed=True)).decode()
         return {"decimal": {"value": raw, "precision": p, "scale": s}}
     if n == "date":

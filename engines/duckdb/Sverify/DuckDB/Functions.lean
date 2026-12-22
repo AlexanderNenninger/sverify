@@ -97,9 +97,11 @@ def duckBin (s : DuckDBSettings) : BinFn → Int → Int → Option Outcome
     if FloatCode.canon b = 0 then some (if s.ieeeOps then .ok (.float (ieeeDivZero a b)) else duckZero s)
     else if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
   -- IEEE division (D39) is DuckDB's own `/`: by a zero IEEE's `±∞`, or NaN at
-  -- `0 / 0`, where the reference raises (D76); NaN for `∞ / ∞`.
+  -- `0 / 0`, where the reference raises (D76); NaN for `∞ / ∞`. Without
+  -- `ieeeOps`, by a zero as `/` is (#4441 W19).
   | .fdivIeee, a, b =>
-    if FloatCode.canon b = 0 then some (.ok (.float (FloatCode.fdiv a b)))
+    if FloatCode.canon b = 0 then
+      some (if s.ieeeOps then .ok (.float (FloatCode.fdiv a b)) else duckZero s)
     else if nanCase .fdiv a b then some (.ok (.float FloatCode.nan)) else none
   | .fmod, a, b =>
     if FloatCode.canon b = 0 then some (if s.ieeeOps then .ok (.float FloatCode.nan) else duckZero s)

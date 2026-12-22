@@ -35,11 +35,14 @@ class TestResult:
     """Why it is not proved or not checked."""
     counterexample: str | None = None
     """Inputs meeting every test upstream on which the model breaks it."""
-    skippable: bool = True
-    """Whether `dbt build` may skip the test once it is proved: False for a
+    must_run: bool = False
+    """Whether `dbt build` must run the test though it is proved: True for a
     test of a model whose built table is not its SELECT's rows alone (an
     incremental model, or another materialization than a table or view),
-    and for every test of a project with a pre-hook or post-hook."""
+    for every test of a project with a pre-hook or post-hook, for a test
+    proved from tests that dbt may not run before it (an unordered
+    upstream), and for a test that stores its failures (`store_failures`),
+    which a skip would leave as the last run wrote them."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -51,8 +54,21 @@ class TestResult:
     of its kind in `sverify.DATASET_KINDS` (`aggregate_statistic`, ...), on
     which a tool leaves the test to dbt."""
 
+    @property
+    def skippable(self) -> bool:
+        """Whether `dbt build` may skip the test: it is proved, and nothing
+        blocks it."""
+        return self.status == "proved" and not self.must_run
+
     def skip(self, why: str) -> None:
         self.status, self.why = "not_checked", why
+
+
+def _test_dict(t: TestResult) -> dict[str, Any]:
+    """A test as the JSON writes it: what is derived (`skippable`) in place of
+    what it comes from (`must_run`), and no conditions."""
+    d = {k: v for k, v in asdict(t).items() if k not in ("conditions", "must_run")}
+    return d | {"skippable": t.skippable}
 
 
 @dataclass(kw_only=True)
@@ -234,7 +250,7 @@ class CheckResult:
     def skippable(self) -> list[TestResult]:
         """The proved tests `dbt build` may skip (`proved` less an incremental
         model's tests that its incremental runs can still break)."""
-        return [t for t in self.proved_tests if t.skippable]
+        return [t for t in self.proved_tests if not t.must_run]
 
     @property
     def contract_errors(self) -> list[tuple[str, ContractIssue]]:
@@ -337,8 +353,8 @@ class CheckResult:
         items = []
         for m in self.models:
             d = asdict(m)
-            for t in d["tests"] + d["constraints"]:
-                t.pop("conditions", None)
+            d["tests"] = [_test_dict(t) for t in m.tests]
+            d["constraints"] = [_test_dict(t) for t in m.constraints]
             d.pop("sql", None)
             items.append(_item(m) | d)
         return {
@@ -359,10 +375,7 @@ class CheckResult:
             "summary": self.summary(),
             "unit_tests": self.unit_tests,
             "hooks": [asdict(h) for h in self._hooks],
-            "project_tests": [
-                {k: v for k, v in asdict(t).items() if k != "conditions"}
-                for t in self.project_tests
-            ],
+            "project_tests": [_test_dict(t) for t in self.project_tests],
         }
 
     def selector(self, name: str = "sverify_proved") -> dict[str, Any]:
@@ -551,6 +564,12 @@ def _pasteable(r: Relation, own: set[str] | None) -> bool:
     return r.version is None and (own is None or r.unique_id.split(".")[1] in own)
 
 
+def _one_line(text: str) -> str:
+    """`text` on one line: a newline in a YAML comment would end it, and what
+    follows would be read as YAML (#4530, Q73)."""
+    return " ".join(text.split())
+
+
 def _comment(s: Suggestion) -> list[str]:
     """A suggestion that cannot be pasted, as a comment: the relation with its version
     or package, the column, the test and why, and where it would go."""
@@ -563,9 +582,9 @@ def _comment(s: Suggestion) -> list[str]:
     )
     on = f"column {s.column}" if s.column else "the relation"
     return [
-        f"# Not written as YAML: {r.ref} (package {package}), {on}, {s.test}",
+        f"# Not written as YAML: {r.ref} (package {package}), {_one_line(on)}, {_one_line(s.test)}",
         f"#   it would go {where}.",
-        *[f"#   {why}" for why in s.why],
+        *[f"#   {_one_line(why)}" for why in s.why],
     ]
 
 
@@ -637,7 +656,7 @@ def _relation_lines(g: dict[str, Any], pad: str) -> list[str]:
 def _test_lines(tests: list[Suggestion], pad: str) -> list[str]:
     out = []
     for s in tests:
-        out += [f"{pad}# {why}" for why in s.why]
+        out += [f"{pad}# {_one_line(why)}" for why in s.why]
         out.append(f"{pad}- {s.test}")
     return out
 
