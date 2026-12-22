@@ -218,7 +218,7 @@ in ulps (ruling 132); `sqrt` and `exp` have the core's rule (`elemBounded`, ruli
 def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
     reruns := Profile.snowflake.reruns, alsoProbed := ["10.41.102", "10.42.104"],
-    executes := "batch", recheckRoute := false,
+    executes := "batch", exactRuns := false,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
       ("Dialect.canon", .expression), ("null_order", .argument), ("sort on the keys", .sort)],
