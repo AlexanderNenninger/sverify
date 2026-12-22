@@ -167,7 +167,7 @@ def test_the_strategy_says_why_the_sums_are_not_exact(tmp_path):
     assert node._stage is not None
     view = node._stage.view
     assert view.strategy == "touched groups"
-    assert "a SUM, AVG or statistical aggregate of doubles beside a MIN or MAX" in view.cause
+    assert "a SUM, AVG or statistical aggregate of doubles beside a MIN or MAX" in (view.cause or "")
 
 
 def test_kept_rows_of_0_11_say_that_the_check_was_missing():
