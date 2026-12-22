@@ -1,0 +1,18 @@
+{
+  "id": "U-2026-12-22-engine-plugin-name",
+  "date": "2026-12-22",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#5004: the plugin record is `EnginePlugin`, registered under the entry-point group `sverify.engines`; `ProfilePlugin` and the group `sverify.profiles` go at 1.0. An engine with no profile ships a small manifest that states which functions it runs, so function support has one home and the record holds no function lists (#5009).",
+  "issues": [
+    5004,
+    5009,
+    4928
+  ],
+  "amends": [
+    "F494"
+  ],
+  "source": "The maintainer's \"Accept all three\" of 2026-12-22 in the theory advisor's plugin design session, on the advisor's recommendation.",
+  "note": "Not decided: whether the Python module `sverify.profiles` keeps its name; #5004 proposes it. The rename rests on 1.0 being the last release in which the extension point changes without notice (F423)."
+}
