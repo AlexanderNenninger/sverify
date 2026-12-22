@@ -465,6 +465,17 @@ def _rows_open(target: str) -> bool:
     return runner is not None and _engines.rows(runner) == "multiset"
 
 
+def _renamed_tables(plan: Any, renamed: Mapping[str, str]) -> Any:
+    """`plan` (a Substrait plan, parsed) with each single-name table that
+    `renamed` names under another name there: the copy a check reads (a
+    report's input under the name a view gives it, #5207)."""
+    plan = json.loads(json.dumps(plan))
+    for o in objects(plan):
+        if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
+            names[0] = renamed.get(names[0], names[0])
+    return plan
+
+
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
@@ -990,8 +1001,9 @@ class Report:
     """The margin checks of the plan's threshold filters on double sums
     (#929): per filter, a plan that counts the groups whose sum lies within
     its bound's margin of the threshold (`Rel.marginCheck`). `run` runs each
-    on the engine before the plan (`_check_margins`); `rows_exact` holds
-    given them."""
+    on the engine before the plan (`_check_margins`), and so does a refresh
+    of a view that computes the plan on the engine
+    (`IncrementalView._check_margins_on`); `rows_exact` holds given them."""
     black_boxes: Mapping[str, tuple[Law, ...]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -1983,10 +1995,7 @@ class Report:
                 )
         plan, issues = self._assumed_check
         if renamed:
-            plan = json.loads(json.dumps(plan))
-            for o in objects(plan):
-                if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
-                    names[0] = renamed.get(names[0], names[0])
+            plan = _renamed_tables(plan, renamed)
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
@@ -2501,6 +2510,7 @@ class Report:
         target: str,
         deterministic: bool = False,
         shared: Shared | None = None,
+        renamed: Mapping[str, str] = MappingProxyType({}),
     ) -> int:
         """Run the margin checks of the plan's threshold filters on double
         sums (`Rel.marginCheck`) on `engine`, on the tables of `con`
@@ -2517,7 +2527,9 @@ class Report:
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
-        table with it (`shared`, `_share_margins`) reads that table.
+        table with it (`shared`, `_share_margins`) reads that table. `renamed`
+        names the tables the check reads under other names in `con`, as
+        `_assumed_broken` does.
 
         Raises:
             PreconditionError: A check flags a group, and the report was not
@@ -2534,6 +2546,8 @@ class Report:
             plan = (shared.check(chk) if shared is not None else None) or written_plan(
                 json.dumps(chk["plan"])
             )
+            if renamed:
+                plan = json.dumps(_renamed_tables(json.loads(plan), renamed))
             loose = [
                 t for t in read_tables(json.loads(plan)) if con.has(t) and not _pinned(con.get(t))
             ]

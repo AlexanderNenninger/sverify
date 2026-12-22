@@ -20,6 +20,7 @@ import sverify as sv
 from sverify import profiles
 from sverify.engine import written_plan
 from sverify.errors import InferredWarning, PreconditionError
+from sverify.io import from_frame
 
 ORDERS = ibis.table({"customer_id": "int64", "amount": "float64"}, name="orders")
 HAVING = ORDERS.group_by("customer_id").aggregate(total=_.amount.sum()).filter(_.total > 1000)
@@ -455,3 +456,38 @@ def test_a_report_read_back_from_json_keeps_its_run_time_checks(having):
     back = sv.Report.from_json(having.to_json())
     assert back._margin_checks == having._margin_checks != []
     assert str(back) == str(having)
+
+
+ANY_AMOUNT = {"orders": [_.amount.between(-1e300, 1e300)]}
+
+
+def _over_half(orders):
+    """A threshold on a double sum under a LIMIT: a refresh computes it on the
+    engine, where a view of exact sums would not (`IncrementalView._exact_on`)."""
+    totals = orders.group_by("customer_id").aggregate(total=_.amount.sum())
+    return totals.filter(_.total > 0.5).order_by("customer_id").limit(5)
+
+
+top_over_half = sv.transform(requires=ANY_AMOUNT)(_over_half)
+
+
+def test_a_refresh_refuses_a_margin_check_the_run_would_refuse():
+    """#5207: a refresh that computes the plan on the engine makes the margin
+    check of its threshold filter, as `Report.run` does, before it stores
+    anything. The group 1e16, 1.0, -1e16, -0.25 has the sum 0.75 and the
+    threshold 0.5, within the bound of its values: the run refuses it, and so
+    does the refresh, which leaves the table as it was."""
+    values = [1e16, 1.0, -1e16, -0.25]
+    message = r"1 group\(s\) have total within its bound"
+    with pytest.raises(PreconditionError, match=message):
+        sv.verify(_over_half(ORDERS), requires=ANY_AMOUNT).run(_con([1] * 4, values), "duckdb")
+
+    source = {"orders": pa.table({"customer_id": [1, 2], "amount": [600.0, 500.0]})}
+    node = top_over_half(from_frame(lambda: source["orders"], name="orders"))
+    assert node.refresh(engine="duckdb").outcome != "held"
+    view = node._stage.view
+    before, versions = view.rows(), dict(view.versions)
+    source["orders"] = pa.table({"customer_id": [1] * 4, "amount": values})
+    with pytest.raises(PreconditionError, match=message):
+        node.refresh(engine="duckdb")
+    assert view.rows() == before and view.versions == versions

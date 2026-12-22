@@ -82,6 +82,7 @@ from sverify import (
     _semi,
     _touched,
     profiles,
+    routes,
 )
 from sverify._fired import fired_check
 from sverify._pipe import Pipeable
@@ -1364,6 +1365,10 @@ class IncrementalView:
         self._build_only: list[_Assumed] = _less(self._assumed(prov, build=True), self.assumed)
         """The issues a build checks beside `assumed` (`_linear.Linear.decided`):
         a decimal sum the state decides on a batch only (ruling 489 D9)."""
+        self._margined: list[tuple[Report, dict[str, str]]] = self._margined_reports(prov)
+        """The reports of the view's expression whose margin checks a refresh runs
+        where it computes the plan on the engine (`_check_margins_on`), each with
+        the tables its check reads under their names here (#5207)."""
         """How `checked` was established on the first state."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self.pipeline._check_new_requires(
@@ -1963,6 +1968,45 @@ class IncrementalView:
             out.append(_Assumed(report, issues, renamed))
         return out
 
+    def _margined_reports(self, prov: Provenance | None) -> list[tuple[Report, dict[str, str]]]:
+        """The reports of the transforms in the view's expression (`prov` and
+        those it computes its inputs with, as `_assumed` walks them) that have
+        margin checks on the tables the view reads, each with those tables'
+        names in the report. A check that reads a table the view does not read
+        is not run here: no refresh of this view can check it."""
+        out: list[tuple[Report, dict[str, str]]] = []
+        chain = [prov] if prov else []
+        for p in chain:
+            chain += [u for u in p.upstream if all(u is not c for c in chain)]
+            report = p.report
+            if not report._margin_checks:
+                continue
+            renamed = dict(p.inputs)
+            reads = {
+                renamed.get(t, t)
+                for c in report._margin_checks
+                for t in read_tables(c["plan"])
+            }
+            if not reads - set(self.tables):
+                out.append((report, renamed))
+        return out
+
+    def _check_margins_on(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
+        """Run the margin checks of the view's plan on the engine, on the new
+        inputs, before a refresh computes the plan there: a group a check
+        flags is refused as `Report.run` refuses it (`_check_margins`), and
+        nothing is stored (#5207).
+
+        Raises:
+            PreconditionError: A check flags a group, on the report's terms.
+        """
+        if not self._margined:
+            return
+        target = routes.engine_name(self.engine)
+        with _at_new(self.con, new_tables, self.tables):
+            for report, renamed in self._margined:
+                report._check_margins(self.con, self.engine, target, renamed=renamed)
+
     def _fused_report(self) -> Report | None:
         """The report of the view's query over its base tables, from the
         preconditions it states on them and no postcondition, where its check
@@ -2044,6 +2088,7 @@ class IncrementalView:
         self._check_assumed({}, self._build_only)
         if (first := self._exact_on({})) is not None:
             return first[0], first
+        self._check_margins_on({})
         rows = _run(
             self.con,
             self.plan,
@@ -2216,6 +2261,9 @@ class IncrementalView:
         keys = None
         olo = ohi = None
         frame: pa.Table | None = None
+        # The plan below runs on the engine over the touched groups or frames:
+        # its margin checks come first, as `Report.run` runs them before its run.
+        self._check_margins_on(new_tables)
         if fr is not None:
             t = rows.column(fr.ts)
             try:
@@ -2534,13 +2582,17 @@ class IncrementalView:
         self._check_assumed(new_tables, self._build_only)
         if (exact := self._exact_on(new_tables)) is not None:
             return exact
+        self._check_margins_on(new_tables)
         return self._result_on(new_tables), self._groups_on(new_tables)
 
     def _finished_on(self, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
         """The view's rows on the new inputs, as its maintained rows are
         computed: without the state per group, unless exact measures need it."""
         exact = self._exact_on(new_tables)
-        return self._result_on(new_tables) if exact is None else exact[0]
+        if exact is None:
+            self._check_margins_on(new_tables)
+            return self._result_on(new_tables)
+        return exact[0]
 
     def _diff(self, result: pa.Table) -> pa.Table:
         """The view's change from its state to `result`, its rows recomputed
