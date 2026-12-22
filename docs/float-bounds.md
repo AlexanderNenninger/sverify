@@ -237,8 +237,9 @@ the bound the checker proves on that column (`ε`, below).
   (`_.total >= 0`) runs.
 - A sum of values that are all at least `m`, with `m ≥ 0`, is at least `m` in each of these
   orders (`TreeSum.bound`), and an average of values at least `2⁻⁹⁰⁰` is above 0
-  (`TreeSum.avg_away`). So with `x` at least 0.01, `_.total > 0` and `_.avg > 0` run,
-  with a row cap or without one.
+  (`TreeSum.avg_away`). So with `x` at least 0.01, `_.avg > 0` runs with a row cap or
+  without one, and `_.total > 0` with one: without a cap the portable semantics proves
+  only `_.total >= 0`.
 - A double computed from a sum, an average or a variance keeps a sign only
   where its operands give it one: a negation, a product or quotient with a
   value of known sign, a sum of terms of one sign, `ABS`, `COALESCE`,

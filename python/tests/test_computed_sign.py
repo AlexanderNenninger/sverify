@@ -15,7 +15,8 @@ T = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
 SUMS = T.group_by("g").aggregate(
     s=_.x.sum(), a=_.x.mean(), n=_.count(), sd=_.x.std(how="pop"), sq=(_.x * _.x).sum()
 )
-REQUIRES = {"t": [_.x.between(0, 0.1), sv.max_rows(1000)]}
+CAP = sv.max_rows(1000)
+REQUIRES = {"t": [_.x.between(0, 0.1), CAP]}
 
 LOST = {
     "0.1 - a": (lambda t: 0.1 - t.a, "v >= 0"),
@@ -63,11 +64,11 @@ def test_a_sign_the_operands_give_is_kept(name):
     assert post.robust_on == (("duckdb", "polars", "spark") if name in ("s", "a", "sd") else ())
 
 
-@pytest.mark.parametrize("caps", [[], [sv.max_rows(1000)]], ids=["no cap", "cap"])
-@pytest.mark.parametrize("name", ["s", "a"])
+@pytest.mark.parametrize(("name", "caps"), [("s", [CAP]), ("a", [CAP]), ("a", [])])
 def test_a_sum_of_values_away_from_zero_is_away_from_zero(name, caps):
     """In every order a sum is at least its smallest value (`TreeSum.bound`), and an average
-    of values at least 2⁻⁹⁰⁰ can't underflow (`TreeSum.avg_away`)."""
+    of values at least 2⁻⁹⁰⁰ can't underflow (`TreeSum.avg_away`). Without a row cap the
+    reference's own analysis knows only that a sum is at least 0."""
     report = sv.verify(
         SUMS.select("g", v=SUMS[name]),
         requires={"t": [_.x.between(0.01, 1e6), *caps]},
