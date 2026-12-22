@@ -483,7 +483,8 @@ theorem MeasureExtra.mem_ctorReads {f : AggFn} {r : Functions.FnRow} (hr : rowOf
     (r.group, "agg_nulls", ([] : List String)) ∈ ctorReads (.agg f) := by
   unfold ctorReads
   rw [hr]
-  simp [hos, ho, optionApplies]
+  simp only [hos, Option.getD_some, List.mem_map, List.mem_filter]
+  exact ⟨"agg_nulls", ⟨ho, rfl⟩, rfl⟩
 
 /-- Only a function that reads `agg_nulls` has a `MeasureExtra`. -/
 theorem MeasureExtra.reads {m : Measure} {rows : Relation} {I : Impl}
