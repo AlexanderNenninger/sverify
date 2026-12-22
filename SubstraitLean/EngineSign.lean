@@ -371,7 +371,9 @@ theorem callEnv_mem {n : Nat} {done es : List Expr} {x y : Row} (hr : CallRow n 
 /-- The calls of `e` that an engine may compute otherwise, each once. -/
 def Expr.calls (recip : Bool) (e : Expr) : List Expr := (e.opaqueCalls recip).eraseDups
 
-/-- What an engine's value of `e` may be, from a description `env` of its own columns. -/
+/-- What an engine's value of `e` may be, from a description `env` of its own columns. A lower
+end of `0` says that the value is at least `0` in the order of `canon`, where every NaN is above
+`+∞`: it doesn't say that the value is a number. An upper end below NaN's code does. -/
 def Expr.engineAbs (recip : Bool) (env : List AVal) (e : Expr) : AVal :=
   let bs := e.calls recip
   (e.cut env.length bs).absD (callEnv env.length [] bs env) []

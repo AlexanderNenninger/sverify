@@ -821,6 +821,7 @@ variance is at least `0`, by the clamp (`Stat.clamp_near`). A measure that isn't
 anything. -/
 def engineMeasure (tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool) (rows : Option Nat) :
     AVal :=
+  -- `Measure.abs` asks of the filter, which reads the old columns, only whether there is one.
   let m := { m with arg := .field 0 }
   let v := m.abs [a] [] nonEmpty rows
   match m.fn with
