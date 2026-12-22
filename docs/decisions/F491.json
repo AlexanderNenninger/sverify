@@ -1,0 +1,19 @@
+{
+  "id": "F491",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4863: a variance, deviation, covariance or correlation of finite doubles that an engine returns as NaN raises \"overflow to infinity\" in the written query, as an overflow to an infinity does; the check reads the engine's own value before the clamp.",
+  "issues": [
+    1601,
+    1985,
+    2544,
+    4863
+  ],
+  "prs": [
+    4874
+  ],
+  "source": "fable-ruling-491-variance-nan-of-finite-values-raises.md",
+  "note": "Asked by the engines lane. The statistics' rows keep their claims and no table changes; the `float_overflow` rows stay tracked (#1985, #2544), and a proof of them must cover NaN. Amendment A: the observations go into the existing facts `duckdb-double-overflow` and `spark-nonfinite-aggregates`, with no new fact id; DuckDB's variance near the largest double is negative infinity, which the clamp turned into 0, so the check reads the value before the clamp; the lane's census over 748 cases found every move to be a finite input that now raises, and no NaN input moved; the cost on a grouped variance is under the 5 % bound set. Infinite inputs with guards off are outside the contract. Not run by the advisor."
+}

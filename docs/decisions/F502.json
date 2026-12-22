@@ -1,0 +1,13 @@
+{
+  "id": "F502",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4943: `sv.verify` of a SQL string takes a `dialect`, one function reads a dialect's type names for every caller, and a SQL string in `requires` or `ensures` is read in DuckDB's dialect under the portable semantics whatever the query's dialect.",
+  "issues": [
+    4943
+  ],
+  "source": "fable-ruling-502-4943-verify-takes-a-dialect.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. The last part records what the code did without a decision: a condition is a statement about data, and a contract does not change meaning with the dialect of the query beside it. F427's restriction stays."
+}

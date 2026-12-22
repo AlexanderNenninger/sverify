@@ -28,7 +28,8 @@ change (a shim added or dropped), or when a proof is corrected so that a
 verdict changes (a check that proved too much, #4990), so that a stale build
 fails with a clear message instead of a `KeyError`, a plan its writers misread
 (#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
-proved (#4469, ruling 475). 9: an engine verdict's `unreached`, which a fused
+proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
+per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a fused
 stage's evidence reads (#4930, ruling 511). -/
 def protocol : Nat := 9
 
@@ -652,7 +653,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
-      return (j, R, ← R.check, ← R.runPlanJson) : Except String _) with
+      return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan) =>
     let P := Epsilon.Parsed.of R
