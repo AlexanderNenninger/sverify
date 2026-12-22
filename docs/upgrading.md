@@ -27,6 +27,14 @@ With several engines installed and none marked the default, name the engine a pl
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
 
+`report.unproved` lists every postcondition that does not hold for the verdict, a
+proved one that rests on what the lenses ignore among them (its `reason` is
+`"lenses"`). The OpenLineage and ODCS exports, `CompositionError` and the report's
+JSON follow the verdict too. The JSON is format 7: such a postcondition is `fail`,
+where format 6 wrote it `pass`. Read `kind == "pass"` as "holds", and `ruleId ==
+"lenses"` for the cause; `Postcondition.proved` keeps the checker's own fact
+([#4936](https://github.com/AlexanderNenninger/sverify/issues/4936)).
+
 `sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join in
 one sorted pass
 ([#3824](https://github.com/AlexanderNenninger/sverify/issues/3824),
@@ -105,14 +113,6 @@ register the engine's profile. The generated proofs of sverify's own engines may
 stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
-
-`report.unproved` lists every postcondition that does not hold for the verdict, a
-proved one that rests on what the lenses ignore among them (its `reason` is
-`"lenses"`). The OpenLineage and ODCS exports, `CompositionError` and the report's
-JSON follow the verdict too. The JSON is format 7: such a postcondition is `fail`,
-where format 6 wrote it `pass`. Read `kind == "pass"` as "holds", and `ruleId ==
-"lenses"` for the cause; `Postcondition.proved` keeps the checker's own fact
-([#4936](https://github.com/AlexanderNenninger/sverify/issues/4936)).
 
 ## From 0.9 to 0.10
 
