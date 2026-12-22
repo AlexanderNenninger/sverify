@@ -29,7 +29,8 @@ PROTOCOL = 9
 #: change to what an existing member means, bumps it.
 #: 19: `Runtime.run_version`, without which a run on an engine whose version
 #: only a connection tells skipped D70's check (#4992), and
-#: `ProfilePlugin.built_for` (#5001).
+#: `ProfilePlugin.built_for` (#5001). `Runtime.refuse_plan` is additive: a
+#: runtime without it is refused nothing at the route, as before (#4359).
 PLUGIN_API = 19
 
 #: The oldest revision a plugin may be built for. It goes up only where

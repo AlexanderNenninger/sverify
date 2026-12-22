@@ -46,7 +46,8 @@ def run_types(report, engine, case=None):
     try:
         out = report.run(con, engine, unverified=True)
     except Exception as e:  # noqa: BLE001 - re-raised unless listed in UNSUPPORTED
-        if (case, engine) in UNSUPPORTED and "Unsupported" in type(e).__name__:
+        refused = isinstance(e, (sv.errors.UnsupportedError, sv.errors.RouteError))
+        if (case, engine) in UNSUPPORTED and refused:
             pytest.skip(str(e))
         raise
     return {f.name: dt.dtype(ibis.formats.pyarrow.PyArrowType.to_ibis(f.type)) for f in out.schema}

@@ -653,9 +653,8 @@ def run_sharded(
 
     # The checker writes both plans with their sorts stated (`Rel.writeSorts`);
     # the boundary every run crosses checks it (`writer_plan`, ruling 289 O1).
-    dialect = plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     partial, combine = (
-        json.loads(writer_plan(json.dumps(p), dialect, stated=sorts_stated(p)))
+        json.loads(writer_plan(json.dumps(p), plugin, stated=sorts_stated(p)))
         for p in (s.partial, s.combine)
     )
 
