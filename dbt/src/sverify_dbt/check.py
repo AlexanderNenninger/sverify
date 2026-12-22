@@ -19,7 +19,7 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sverify import label
+from sverify import label, references
 from sverify.errors import ConditionError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
@@ -367,7 +367,7 @@ class _Checker:
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
                 )
                 if got.conditions:
-                    conds += got.conditions
+                    conds += [self._in_case(c, name) for c in got.conditions]
                 elif t.kind in ("relationships", "dbt_constraints.foreign_key") and (
                     eph := self._ephemeral_parents(t)
                 ):
@@ -380,6 +380,22 @@ class _Checker:
             conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
+
+    def _in_case(self, c: Any, own: str) -> Any:
+        """A foreign key of the table `own` with its columns, and the referenced
+        table's, named as the tables have them: DuckDB and Spark read a name in
+        any case, but `sv.references` looks it up as written (#4530, Q46)."""
+        if not (hasattr(c, "others") and hasattr(c, "table")):  # not `sv.references`
+            return c
+
+        def named(table: str, names: tuple[str, ...]) -> tuple[str, ...]:
+            have = {k.lower(): k for k in self.engine.columns(table)}
+            return tuple(have.get(n.lower(), n) for n in names)
+
+        others = named(c.table, c.others)
+        return references(
+            *named(own, c.cols), to=(c.table, others[0] if len(others) == 1 else list(others))
+        )
 
     # ---- one model ----------------------------------------------------------
 
@@ -491,15 +507,15 @@ class _Checker:
         )
         if why:
             for t in res.tests:
-                t.skippable = False
+                t.must_run = True
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
             # Skipped, a test leaves its failure table as the last run wrote it (Q39).
             if t.test in self.p.tests and self.p.tests[t.test].store_failures:
-                t.skippable = False
+                t.must_run = True
             if t.status == "proved" and t.test:
-                (self.proved if t.skippable else self.select_only).add(t.test)
+                (self.select_only if t.must_run else self.proved).add(t.test)
 
     def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not

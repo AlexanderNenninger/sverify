@@ -8,6 +8,7 @@ import contextlib
 import difflib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -245,7 +246,11 @@ class Check:
             "unchecked": self.unchecked,
             "credentials": [{"node": v, **u.to_dict()} for v, u in self.credential_uses()],
             "error": self.error,
-            "budget": {"timeout": self.budget.seconds, "elapsed": round(self.budget.elapsed, 3)},
+            # No limit is 0, as `--timeout 0` says it; JSON has no infinity.
+            "budget": {
+                "timeout": 0 if math.isinf(self.budget.seconds) else self.budget.seconds,
+                "elapsed": round(self.budget.elapsed, 3),
+            },
             **({} if self.drift is None else {"drift": self.drift}),
         }
 
@@ -488,9 +493,14 @@ def cmd_check(args: argparse.Namespace) -> int:
     combine = args.format in ("json", "sarif", "junit")
     parts: list[str] = []
     worst = 0
+    # `--schema`, `--dialect` and `--semantics` are the .sql targets' own: the others
+    # of a batch leave them out, where the batch has a .sql target to read them (#4941).
+    sql = any(split_target(t)[0].suffix == ".sql" for t in targets)
     try:
         for target in targets:
             one = argparse.Namespace(**{**vars(args), "target": target})
+            if sql and split_target(target)[0].suffix != ".sql":
+                one.schema = one.dialect = one.semantics = None
             out = io.StringIO()
             if combine:
                 _collected = (parts, out)
