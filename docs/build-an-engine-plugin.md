@@ -320,6 +320,8 @@ cp .lake/build/bin/dummy-check ../src/sverify_toysql/toysql-check
 
 `$SVERIFY` is a checkout of sverify's repository. Pin the lakefile's requirement to the commit or tag your package builds against; the template says `main`.
 
+This build takes sverify's generated proofs as checked, which keeps it quick. Build the checker you release with them checked ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side) shows the option). A proof of your own that rests on `sorry` fails either build.
+
 Toy SQL's profile is DuckDB's under another name, with the checker you built. In `__init__.py`, import what the profile needs and replace `PLUGIN` once more:
 
 ```python
