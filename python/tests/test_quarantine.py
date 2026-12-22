@@ -141,6 +141,16 @@ def test_split_batch_matches_split_snapshot():
     assert sum(e.copies for e in moves.set_aside) == 2
 
 
+@pytest.mark.parametrize("name", ["__sverify_qi", "__SVERIFY_QI"])
+def test_a_user_column_named_like_the_row_index_is_classified_by_position(name):
+    """The positions `row_failures` gives index `rows`, also where a column of
+    `rows` has the name of its own index column (#4354, T13)."""
+    con = sv.connect()
+    rows = pa.table({"amount": [5, -1, 3], name: [2, 0, 1]})
+    ((_label, positions),) = _quarantine.row_failures(con, rows, [_.amount >= 0])
+    assert positions.to_pylist() == [1]
+
+
 # -- what a refresh reports -------------------------------------------------------
 
 
