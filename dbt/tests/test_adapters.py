@@ -196,8 +196,7 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     ("tail", "status"),
     [
         (
-            "sum(amount) as total from `raw`.`pay` group by g "
-            "having sum(amount) > cast(0.5 as double)",
+            "sum(amount) as total from `raw`.`pay` group by g having sum(amount) > avg(amount)",
             "not_proved",
         ),
         ("count(*) as n from `raw`.`pay` group by g", "proved"),
@@ -209,7 +208,7 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     """With the values bounded and the rows capped (a `dbt_expectations`
     row count on the source), sverify's portable route
     proves the test; Spark's own profile leaves the sum's order open, so a
-    model with `having sum(amount) > 0.5` is `not_proved` and runs under
+    model with `having sum(amount) > avg(amount)` is `not_proved` and runs under
     `dbt build`. That keeps the margin check, which only `Report.run` makes,
     out of a proof (#5215). The control counts rows: on Spark any double sum
     leaves `sum_order` open, so a plain sum would be `not_proved` too."""
