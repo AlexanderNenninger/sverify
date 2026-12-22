@@ -141,3 +141,21 @@ def optional[T](ask: Callable[[Runtime[Any]], T | None], own: Runtime[Any] | Non
     except (ValueError, EngineMissingError):
         return None
     return None if default is None else ask(default)
+
+
+def holds_tables(engine: object) -> Any:
+    """The engine whose connection holds the Arrow tables of a run on `engine`
+    (a name or a session), for `sverify.engine.connect`: `engine` itself where
+    it runs plans here, else the one its store keeps a connection's Ibis tables
+    in (Spark's keeps them in DuckDB). None, so the default engine, only
+    where its store names none: the call named its engine (ruling 514, R1)."""
+    from sverify import _engines, profiles
+
+    plugin = profiles.find(engine)
+    if plugin is None:
+        return None
+    if plugin.engine in _engines.LOCAL:
+        return plugin.engine
+    store = _shared(engine)
+    tables = None if store is None else store.ibis()
+    return tables.name if tables is not None and tables.name in _engines.LOCAL else None

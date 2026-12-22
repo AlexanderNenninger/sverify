@@ -596,3 +596,22 @@ def test_a_node_over_a_frame_is_built_before_an_engine_is_named(
     assert source.schema().names == ["id", "amount"]
     assert source.latest() == 1
     assert source.snapshot().table.sort_by("id").to_pylist() == rows.to_pylist()
+
+
+def test_the_tables_of_a_run_on_spark_are_held_without_a_default_engine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A refresh that names Spark keeps its sources' tables on a connection
+    of the engine Spark's store holds them in, DuckDB. With two engines and no
+    variable it asked for the default one, and every refresh on Spark refused
+    (ruling 514, R1; #5003)."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_duckdb")
+    pytest.importorskip("sverify_spark")
+    from sverify import _store
+
+    for default in ("", "polars"):
+        monkeypatch.setenv(_engines.ENGINE_VARIABLE, default)
+        assert _store.holds_tables("spark") == "duckdb"
+        assert _store.holds_tables("polars") == "polars"
+        assert _store.holds_tables("duckdb") == "duckdb"

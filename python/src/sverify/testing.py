@@ -52,7 +52,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _engines, counterexample, observation
+from sverify import _engines, _store, counterexample, observation
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
@@ -392,8 +392,8 @@ def _listed(rows: Sequence[object], limit: int = 10) -> list[str]:
 
 def _connection(target: _Target, data: Mapping[str, Rows], engine: str) -> Connection:
     """A connection holding `data` as the tables the target reads, after
-    checking that they meet what it assumes: on `engine`, or on the default
-    engine where `engine` holds no connection's tables (Spark)."""
+    checking that they meet what it assumes: on `engine`, or where that runs no
+    plans here (Spark) on the engine its tables are held in."""
     names = list(target.tables)
     missing = [n for n in names if n not in data]
     unknown = [n for n in data if n not in names]
@@ -403,7 +403,7 @@ def _connection(target: _Target, data: Mapping[str, Rows], engine: str) -> Conne
             + (f"; missing {missing}" if missing else "")
             + (f"; not read: {unknown}" if unknown else "")
         )
-    con = connect(engine if engine in _engines.LOCAL else None)  # type: ignore[arg-type]
+    con = connect(_store.holds_tables(engine))
     for name, schema in target.tables.items():
         con.put(name, _arrow(data[name], schema))
     problems = [line for t, conds in target.requires.items() for line in _violations(con, t, conds)]
