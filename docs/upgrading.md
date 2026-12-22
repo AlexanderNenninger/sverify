@@ -81,6 +81,14 @@ Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
 there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
 
+An engine package's Lean build fails where its soundness theorem rests on a `sorry`
+of the package's own, or on an axiom outside sverify's
+[trusted base](trusted-base.md). Prove the theorem; until then the package can't
+register the engine's profile. The generated proofs of sverify's own engines may
+stay unchecked in a quick build, but build the checker you release with
+`check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
+[#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
+
 ## From 0.9 to 0.10
 
 0.10.0 keeps no deprecated alias: an old spelling raises, and

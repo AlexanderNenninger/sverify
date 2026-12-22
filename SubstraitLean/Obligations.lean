@@ -324,12 +324,67 @@ open Lean Elab Command Meta in
 @[implemented_by evalEnginesUnsafe]
 opaque evalEngines (e : Lean.Expr) : TermElabM (List EngineEntry)
 
+/-- The axioms an entry's soundness theorem may rest on: Lean's three
+standard ones and sverify's one trusted axiom, `FloatCode.exp_fin`
+(`docs/trusted-base.md`). `sorryAx` is let through only from substrait-lean's
+generated modules (`untrustedSound`). -/
+def trustedAxioms : List Lean.Name :=
+  [``propext, ``Classical.choice, ``Quot.sound, `Substrait.FloatCode.exp_fin]
+
+open Lean in
+/-- From the constants `todo`, everything they use, each once: the axioms
+reached, and the constants whose own statement or proof names `sorryAx`. -/
+partial def axiomsAndSorries (env : Environment) :
+    List Name → NameSet → NameSet → NameSet → NameSet × NameSet
+  | [], _, axs, sorries => (axs, sorries)
+  | c :: todo, seen, axs, sorries =>
+    if seen.contains c then axiomsAndSorries env todo seen axs sorries else
+    let seen := seen.insert c
+    match env.find? c with
+    | some (.axiomInfo _) => axiomsAndSorries env todo seen (axs.insert c) sorries
+    | some info =>
+      let uses := info.getUsedConstantsAsSet
+      let sorries := if uses.contains ``sorryAx then sorries.insert c else sorries
+      axiomsAndSorries env (uses.toList ++ todo) seen axs sorries
+    | none => axiomsAndSorries env todo seen axs sorries
+
+open Lean in
+/-- The modules whose proofs `check_generated` may leave to `sorry`: those
+that record `Substrait.Generated.checkedIn` (`generated_entries`). -/
+def generatedModules (env : Environment) : NameSet :=
+  env.constants.fold (init := {}) fun ms n _ =>
+    if (`Substrait.Generated.checkedIn).isPrefixOf n then
+      ms.insert (n.replacePrefix `Substrait.Generated.checkedIn .anonymous)
+    else ms
+
+open Lean in
+/-- Why the soundness theorem `thm` of `engine` is not one the checker may
+trust (ruling 494, R5), or none: it rests on a `sorry` outside
+substrait-lean's generated modules, or on an axiom outside `trustedAxioms`. A
+plain build leaves the generated entries to `sorry`, which `--build` reports;
+a plugin's released checker is built with `check_generated`. -/
+def untrustedSound (env : Environment) (engine : String) (thm : Name) : Option String :=
+  let (axs, sorries) := axiomsAndSorries env [thm] {} {} {}
+  -- Read the generated modules only where a `sorry` is found: a checked build has none.
+  let outside := if sorries.isEmpty then [] else
+    let generated := generatedModules env
+    sorries.toList.filter fun c =>
+      match env.getModuleIdxFor? c with
+      | some i => !generated.contains env.allImportedModuleNames[i]!
+      | none => true
+  match outside, axs.toList.filter (fun a => a != ``sorryAx && !trustedAxioms.contains a) with
+  | c :: _, _ =>
+    some s!"{engine}: {thm} rests on `sorry` in {c}, outside substrait-lean's generated modules"
+  | [], a :: _ =>
+    some s!"{engine}: {thm} rests on the axiom {a}, outside sverify's trusted base"
+  | [], [] => none
+
 open Lean Elab Command Meta in
 /-- `#check_engine_profiles es`: fail the build unless the theorems the rows
 of every engine of `es` name exist (in `Substrait` or at the root, or
 `float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent, evidenced
-and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`).
+and tracked (the reruns' evidence and the reruns table included, #4277), with a bound on every elementary function (`elemBounded`, ruling 409). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
 For this repository's engines the checks are also theorems, by `decide`; a
 profile from outside states its own. -/
 elab "#check_engine_profiles " t:term : command => do
@@ -339,6 +394,8 @@ elab "#check_engine_profiles " t:term : command => do
     Term.synthesizeSyntheticMVarsNoPostponing
     evalEngines (← instantiateMVars e)
   let env ← getEnv
+  for e in es do
+    if let some why := untrustedSound env e.rows.name e.soundName then throwError why
   let known (thm : String) : Bool :=
     env.contains (`Substrait ++ thm.toName) || env.contains thm.toName ||
       floatBoundsTheorems.contains thm
