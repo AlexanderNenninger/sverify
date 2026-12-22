@@ -19,6 +19,11 @@ A route and a report's meaning name the profile their proof is under `semantics`
 `Report.semantics` and the report's JSON already do: `route.profile` becomes
 `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
 
+`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
+as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
+read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
+([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
+
 `sv.transform` infers its semantics as `sv.verify` does: a body whose SQL is all
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
@@ -105,11 +110,6 @@ register the engine's profile. The generated proofs of sverify's own engines may
 stay unchecked in a quick build, but build the checker you release with
 `check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
 [#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
-
-`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
-as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
-read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
-([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
 
 ## From 0.9 to 0.10
 
