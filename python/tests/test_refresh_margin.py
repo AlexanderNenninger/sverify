@@ -214,17 +214,61 @@ def test_an_exact_sum_of_rounded_values_is_judged_by_the_whole_query():
         assert incremental._computes_doubles(rounded, aggregates=False)
 
 
-def test_a_later_step_reads_an_exact_sum(tmp_path):
-    """The store keeps the sum of the whole query exactly, so nothing is refused."""
-    _put(str(tmp_path / "t"), FAR + NEAR)
-    node = (
-        DeltaSource(str(tmp_path / "t"), name="t")
-        .pipe(sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(_sums))
-        .pipe(sv.transform()(lambda s: s.filter(s.s > 0.5).select("g")))
+def _halves(t: ibis.Table) -> ibis.Table:
+    return t.group_by("g").aggregate(s=(t.x / 49).sum())
+
+
+def _scaled(s: ibis.Table) -> ibis.Table:
+    return s.mutate(s=s.s / 49)
+
+
+def _steps(tmp_path, *steps):
+    first, *rest = steps
+    node = DeltaSource(str(tmp_path / "t"), name="t").pipe(
+        sv.transform(requires=REQUIRES, ensures=[sv.unique("g")])(first)
     )
-    node.refresh()
+    for step in rest:
+        node = node.pipe(sv.transform()(step))
+    return node
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(
+    "last",
+    [lambda s: s.filter(s.s > 0.5).select("g"), lambda s: s.filter(2 * s.s > 1).select("g")],
+    ids=["s", "2 * s"],
+)
+def test_a_later_step_reads_an_exact_sum(tmp_path, last, engine):
+    """The store keeps the sum of the whole query exactly, and the last step's
+    own report judges `2 * s` over it: the first build and a later batch are
+    both accepted."""
+    _put(str(tmp_path / "t"), FAR)
+    node = _steps(tmp_path, _sums, last)
+    node.refresh(engine=engine)
     assert node._stage is not None
+    linear = node._stage.view.linear
+    assert linear is not None and linear.exact
+    assert sorted(node._stage.view.rows()) == [(2,)]
+    _put(str(tmp_path / "t"), NEAR)
+    node.refresh(engine=engine)
     assert sorted(node._stage.view.rows()) == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(
+    "steps",
+    [
+        (_halves, lambda s: s.filter(s.s > 0.05).select("g")),
+        (_sums, _scaled, lambda s: s.filter(s.s > 0.05).select("g")),
+    ],
+    ids=["sum(x / 49)", "s / 49 between"],
+)
+def test_the_first_build_refuses_a_double_an_earlier_step_rounds(tmp_path, steps, engine):
+    """The state keeps the sum exactly, but not what an engine rounds before it
+    or between two steps. The first build says so, as a later batch would."""
+    _put(str(tmp_path / "t"), FAR)
+    with pytest.raises(UnsupportedError, match="a double that an earlier step computes"):
+        _steps(tmp_path, *steps).refresh(engine=engine)
 
 
 def test_exact_sums_need_no_check(tmp_path):

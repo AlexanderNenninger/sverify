@@ -2045,15 +2045,17 @@ class IncrementalView:
         return [found] if reads else []
 
     def _reads_exact(self, prov: Provenance) -> bool:
-        """Whether a filter of the view reads the portable value of each sum:
-        the state per group finishes them exactly (`Linear.exact`). A node of
-        several transforms may also add up, or compare, a double the engine
-        rounds itself, such as `x / 49`; in one transform its report sees that."""
+        """Whether each step of the view reads exact values, so that its own
+        report judges what it decides: the state per group finishes the sums
+        exactly (`Linear.exact`), and no step hands on another double that
+        the engine may round, such as `x / 49` or `s / 49`. The last step may
+        compute one: its report sees that, over the exact sum."""
         if self.linear is None or not self.linear.exact:
             return False
-        if not prov.upstream:
-            return True
-        return isinstance(self.query, ir.Table) and not _computes_doubles(self.query, False)
+        earlier = [*prov.upstream]
+        for p in earlier:
+            earlier += [u for u in p.upstream if all(u is not c for c in earlier)]
+        return not any(_computes_doubles(p.body, aggregates=False) for p in earlier)
 
     def _refuse_rounded(self, target: str) -> None:
         """Refuse a node of several transforms in which a step decides on a
@@ -2203,9 +2205,9 @@ class IncrementalView:
         hold on them, a build's among them (`_check_assumed`)."""
         self._check_assumed({})
         self._check_assumed({}, self._build_only)
+        self._check_margins({})
         if (first := self._exact_on({})) is not None:
             return first[0], first
-        self._check_margins({})
         rows = _run(
             self.con,
             self.plan,
