@@ -222,3 +222,28 @@ def test_duckdb_puts_the_input_rows_back_when_its_update_fails_after_committing(
     node.refresh(engine="duckdb")
     assert rows(node) == [(5, 150)]
     assert input_ids(node) == [1, 2, 3, 4, 5]
+
+
+def test_an_immutable_source_reads_as_one_node():
+    """#4938: a source that takes no attribute, such as a named tuple of the
+    four methods, builds a graph; two transforms over it read one node, and
+    two distinct sources of one name are still refused."""
+    from collections import namedtuple
+
+    src = Direct()
+    Source = namedtuple("Source", "name schema latest snapshot changes")
+    frozen = Source("t", src.schema, src.latest, src.snapshot, src.changes)
+
+    @sv.transform()
+    def both(a, b):
+        return a.join(b, "id").aggregate(rows=a.id.count())
+
+    node = total(frozen)
+    node.refresh()
+    assert rows(node) == [(3, 60)]
+    joined = both(frozen, frozen)
+    joined.refresh()
+    assert rows(joined) == [(3,)]
+    other = Source("t", src.schema, src.latest, src.snapshot, src.changes)
+    with pytest.raises(ValueError, match="two tables named 't'"):
+        both(frozen, other)
