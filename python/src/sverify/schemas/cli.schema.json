@@ -92,7 +92,8 @@
                   "mode": {"type": "string"},
                   "version": {"type": ["integer", "null"]},
                   "inserts": {"type": "integer"},
-                  "deletes": {"type": "integer"}
+                  "deletes": {"type": "integer"},
+                  "cause": {"description": "Why the table's rows were replaced rather than changed or skipped; null if no such reason.", "type": ["string", "null"]}
                 }
               }
             ]
