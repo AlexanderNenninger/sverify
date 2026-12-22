@@ -855,10 +855,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
         late = view.lateness_on
         if late is None or not any(s.keeps_retired for s in view._sinks):
             return None
-        none = {"column": late, "final_through": None}
-        if view.unchecked_since is not None:  # 0.11 may have dropped some, and didn't say
-            return {**none, "expired": None, "unchecked_since": view.unchecked_since}
-        return {**none, "expired": 0}
+        return {"column": late, "final_through": None, "expired": 0}
     cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
     # Nothing retired yet: the state holds every bucket, and one is final only
     # if it starts at or before the cutoff.

@@ -1573,21 +1573,22 @@ class IncrementalView:
         """Whether this view resumes on `record` across the changes of meaning
         it hasn't seen, with the stored rows as an earlier release computed
         them (ruling 518, amendment B). Only where computing them again would
-        be refused: a source has an `arrives_within`, the sink keeps the
-        final buckets a view drops, and the record is from before
-        `Contract.retention`, 0.11 or earlier. And only where no unseen
-        change can have moved the rows: its test on the plan says so, no
-        `where` or quarantine decides rows outside it, and 0.11 didn't
-        maintain them wrongly. Fixes that `MEANING_CHANGES` doesn't list
-        aren't checked, so the view says so at each refresh
-        (`unchecked_since`)."""
-        if record.retention is not None or self.lateness_on is None or not keeps_retired:
+        be refused: the view drops its final buckets, the sink keeps them,
+        and the record is from before `Contract.retention`, 0.11 or earlier.
+        And only where no unseen change can have moved the rows: its test on
+        the plan says so, and no `where` or quarantine decides rows outside
+        it. Fixes that `MEANING_CHANGES` doesn't list aren't checked, so the
+        view says so at each refresh (`unchecked_since`)."""
+        if record.retention is not None or not keeps_retired:
             return False
         if self.context is not None or self._filtered_outside():
             return False
         if any(getattr(s, "_unnamed", False) for s in self.pipeline.sources.values()):
             return False  # its cursor may be another column's, and nothing is compared
-        if any(w in (self.retention_off or "") for w in _retention.WRONG_UNDER_0_11):
+        if self.retention is None:
+            # It keeps every bucket now (#4304, #4305), so its sources' next
+            # expiry would reach the final ones, or 0.11 stored wrong ones
+            # (#4465, #4475).
             return False
         unseen = unseen_changes(record.plan, self.plan, self.semantics)
         return bool(unseen) and not any(can_move(c, self.plan) for c in unseen)

@@ -1324,6 +1324,11 @@ class StageRefresh:
         if self.write is not None and self.write.mode == "overwrite":
             out.append("the sink overwrote its table")
         out += [f"retention off: {r.off}" for r in self.retention if r.off is not None]
+        out += [
+            f"rows of sverify {r.unchecked_since} kept unchecked"
+            for r in self.retention
+            if r.unchecked_since is not None
+        ]
         return out
 
     def summary(self) -> str:

@@ -161,11 +161,6 @@ class Retention:
 
 FLOORED = "the cast before the bucket floors the time past a bucket's edge"
 
-#: Why a view keeps every bucket whose stored rows 0.11 may have computed
-#: wrongly: it maintained such a metric group by group (#4465), and could
-#: retire such a bucket too early (#4475).
-WRONG_UNDER_0_11 = (OTHER_GROUPS, FLOORED)
-
 
 def _own_tree(n: Node) -> bool:
     """Whether `find` walks into `n`: a value's own expression, never the
@@ -306,7 +301,9 @@ def unchecked(since: str) -> str:
     return (
         f"the rows sverify {since} stored are kept as it computed them. They can't be computed "
         "again, as the source may no longer have what they came from, and aren't checked "
-        "against the fixes since, which the upgrading page lists"
+        "against the fixes since. Look for what the node uses in the upgrading page's list of "
+        "fixes. To have every row computed again, write the node to a new sink and keep this one "
+        "as the record"
     )
 
 
