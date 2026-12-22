@@ -455,3 +455,53 @@ def test_a_report_read_back_from_json_keeps_its_run_time_checks(having):
     back = sv.Report.from_json(having.to_json())
     assert back._margin_checks == having._margin_checks != []
     assert str(back) == str(having)
+
+
+# -- what the check sums must be the reference's values (#5214) -----------------------------
+
+NESTED = ibis.table({"r": "!int64", "g": "!int64", "x": "!float64"}, name="t")
+INNER = NESTED.group_by("r", "g").aggregate(s=NESTED.x.sum())
+SCALED = NESTED.mutate(y=NESTED.x * 2.0)
+NESTED_REQUIRES = {"t": [_.x.between(-1e17, 1e17), sv.max_rows(1000)]}
+
+
+def _nested_connection():
+    con = sv.connect()
+    kinds = {"r": pa.int64(), "g": pa.int64(), "x": pa.float64()}
+    rows = {"r": [1] * 4, "g": [1] * 4, "x": [1e16, -0.25, 1.0, -1e16]}
+    schema = pa.schema([pa.field(c, k, nullable=False) for c, k in kinds.items()])
+    con.put("t", pa.table(rows, schema=schema))
+    return con
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        INNER.group_by("g").aggregate(v=INNER.s.sum()),
+        INNER.group_by("g").aggregate(v=INNER.s.mean()),
+        INNER.mutate(v=INNER.s.sum().over(group_by=INNER.g)),
+    ],
+    ids=["sum", "mean", "window"],
+)
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+def test_a_threshold_on_a_sum_of_double_sums_is_refused(query, engine):
+    """The check bounds the outer additions alone: the engine's inner sum is 0 where the exact
+    one is 0.75, so it passed and the engine dropped the group."""
+    pytest.importorskip(f"sverify_{engine}")
+    report = sv.verify(query.filter(query.v > 0.5).select("g"), requires=NESTED_REQUIRES)
+    route = report.route(engine)
+    assert route.refused and "sort on a double" in route.why
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_threshold_on_a_sum_of_exact_products_keeps_its_check(engine):
+    """A product of stored values is one double on every engine, so the check stands: it flags
+    this group, whose sum is near the threshold, and passes one far from it."""
+    pytest.importorskip(engine)
+    totals = SCALED.group_by("g").aggregate(v=SCALED.y.sum())
+    near = sv.verify(totals.filter(totals.v > 0.5).select("g"), requires=NESTED_REQUIRES)
+    assert not near.route(engine).refused
+    with pytest.raises(sv.errors.PreconditionError):
+        near.run(_nested_connection(), engine)
+    far = sv.verify(totals.filter(totals.v < 1e6).select("g"), requires=NESTED_REQUIRES)
+    assert far.run(_nested_connection(), engine).to_pylist() == [{"g": 1}]
