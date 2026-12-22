@@ -389,6 +389,16 @@ def evalChoices (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj [("rows", out)]).compress
   return 0
 
+/-- Print `root`, `plan`'s plan rewritten, as Substrait JSON. A window measure whose filter
+the written plan cannot carry is refused, never written without it (ruling 353 N1): in every
+mode that writes a plan (#4441 W29). -/
+def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
+  if !root.windowFiltersWritable then
+    IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
+    return 1
+  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
+  return 0
+
 /-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
 Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 := do
@@ -399,19 +409,15 @@ def write (plan : Plan) : IO UInt32 := do
     return 1
   -- Arguments of nested calls become columns (`Parse.Plan.writtenRoot`), and
   -- every sort key states its placement (`Rel.writeSorts`, ruling 289 O1).
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.writtenRoot.writeSorts
-    plan.names).compress
-  return 0
+  printWritten plan plan.writtenRoot.writeSorts
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
 and no decimal gate (#27), so a plan a writer ran before is not refused
 (ruling 289 O1). `sverify.engine.stated_plan` asks it for a plan whose keys
 are not all stated. -/
-def writeSortsMode (plan : Plan) : IO UInt32 := do
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.root.writeSorts
-    plan.names).compress
-  return 0
+def writeSortsMode (plan : Plan) : IO UInt32 :=
+  printWritten plan plan.root.writeSorts
 
 /-- `--write-engine`: the plan an engine runs, for a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
@@ -427,15 +433,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let plan ← parsePlan (← j.getObjVal? "plan").compress
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (plan, e) =>
-    let root := (plan.root.aggShims e.table plan.catalog).writeSorts
-    -- A window measure whose filter the written plan cannot carry is refused, never
-    -- written without it (ruling 353 N1).
-    if !root.windowFiltersWritable then
-      IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
-      return 1
-    IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
-    return 0
+  | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
 
 /-- A profile's comparison of lists, which its sorts use too (ruling 362). -/
 def listOrder : Read := ("agg.order", "list_null_order", [])
