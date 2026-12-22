@@ -2964,7 +2964,7 @@
     ],
     "group": "fp.mod",
     "issue": 2544,
-    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause. A zero remainder is `0.0` on Polars whatever the dividend's sign; the reported meaning is the reference's zero, `-0.0` for a negative dividend or `-0.0`.",
+    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause. A zero remainder is `0.0` on Polars whatever the dividend's sign; the reported meaning is the portable semantics' zero, `-0.0` for a negative dividend or `-0.0`.",
     "option": "division_type",
     "q": {},
     "rerun": {},
