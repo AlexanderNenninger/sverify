@@ -160,6 +160,17 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 12 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5191 lane, ruling 520 (homelab, run 1222-212230-d10883 on main)",
+      "evidence": [
+        {
+          "note": "CORR of finite values by decade of a side's spread, bounds [-1,1], grid of 4 shapes: right to rounding while both spreads and their product lie in [2^-480, 2^468]; off from about 1e-158 on one side (any partner size up to 1e60), 1e-81 on both (product below 2^-480), and from 1e77 on both (product above 2^468). sverify's written query now raises there (#5191)."
+        }
+      ],
+      "notes": "Per-side loss follows the smaller spread, the product of the spreads decides the rest."
     }
   ],
   "issues": [

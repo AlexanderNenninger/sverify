@@ -675,17 +675,6 @@ class Measure:
             aggs,
             result,
             (
-                (pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
-                (
-                    pl.col(fin) & result.is_infinite(),
-                    InfiniteAggregate,
-                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
-                ),
-                (
-                    pl.col(fin) & result.is_nan(),
-                    VarianceNaN,
-                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
-                ),
                 *(
                     (
                         (
@@ -697,6 +686,17 @@ class Measure:
                     )
                     if self.fn == "corr"
                     else ()
+                ),
+                (pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
+                (
+                    pl.col(fin) & result.is_infinite(),
+                    InfiniteAggregate,
+                    f"{self.fn} overflows to infinity (the result, or a step of Polars's own)",
+                ),
+                (
+                    pl.col(fin) & result.is_nan(),
+                    VarianceNaN,
+                    f"{self.fn} of finite values: Polars's algorithm overflows to NaN",
                 ),
             ),
         )
