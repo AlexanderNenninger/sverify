@@ -22,10 +22,10 @@ beside `dbt`, the test's status in dbt's own run (`pass`, `fail`, `error`,
 `skipped`, `warn`). A test sverify-dbt proves that fails, warns or errors in dbt's run is
 `unsound`: a soundness bug, fixed first. So is a proof beside a test dbt did not
 run (`skipped`, or no result): the ledger holds no evidence for it. An enforced
-contract's constraints are recorded too (`kind: constraint`), beside dbt's build of the model. A record
-whose dbt status is `error` carries dbt's message as `dbt_error`. A failed build ends in
-`error` whether or not it broke a contract, so a proved constraint on one is `unsound`
-until the message is read (ruling 486).
+contract's constraints are recorded too (`kind: constraint`), beside dbt's build of
+the model. A record whose dbt status is `error` carries dbt's message as `dbt_error`.
+A failed build ends in `error` whether or not it broke a contract, so a proved
+constraint on one is `unsound` until the message is read (ruling 486).
 
 `--write` rewrites the ledgers `dbt/replay/<source>.json`, keeping each
 entry's `issue`; `--check` exits 1 on an outcome that changed or an entry
