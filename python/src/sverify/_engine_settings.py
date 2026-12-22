@@ -17,7 +17,9 @@ what each engine's check covers.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import contextlib
+from collections.abc import Iterator, Mapping
+from contextvars import ContextVar
 from typing import Any
 
 from sverify import profiles
@@ -39,12 +41,38 @@ def _norm(v: Any) -> Any:
     return v
 
 
+_READ: ContextVar[dict[tuple[str, int], dict[str, Any]] | None] = ContextVar(
+    "sverify_engine_settings_read", default=None
+)
+
+
+@contextlib.contextmanager
+def read_once() -> Iterator[None]:
+    """Within the block, `current` reads each engine's settings once: a
+    refresh checks every report of every stage against the same settings
+    (`sverify.nodes._routes`)."""
+    token = _READ.set({})
+    try:
+        yield
+    finally:
+        _READ.reset(token)
+
+
 def current(engine: str, session: Any = None) -> dict[str, Any]:
     """The settings of `engine` that its profile assumes, as a run will see
     them (in `session`, an engine session the caller passes; None: the one
     the next run uses); empty for an engine without a profile, one whose
     plugin reads its settings where it runs, and Spark before sverify's
     session starts (it starts with `SPARK_CONF`)."""
+    if (read := _READ.get()) is None:
+        return _current(engine, session)
+    key = (engine, id(session))
+    if key not in read:
+        read[key] = _current(engine, session)
+    return dict(read[key])
+
+
+def _current(engine: str, session: Any) -> dict[str, Any]:
     p = profiles.find(engine)
     settings = settings_of(engine)
     read = p.runtime.read_settings if p is not None and p.runtime else None
