@@ -32,6 +32,10 @@ KEPT = {
     "sq / n": (lambda t: t.sq / t.n, "v >= 0"),
     "s / 3": (lambda t: t.s / 3.0, "v >= 0"),
     "case n > 0": (lambda t: ibis.cases((t.n > 0, t.s / t.n)), "v IS NULL OR v >= 0"),
+    "case n > 0 else a": (
+        lambda t: ibis.cases((t.n > 0, t.s / t.n), else_=t.a),
+        "v >= 0",
+    ),
     "coalesce(case n > 0, 0)": (
         lambda t: ibis.coalesce(ibis.cases((t.n > 0, t.s / t.n)), 0.0),
         "v >= 0",

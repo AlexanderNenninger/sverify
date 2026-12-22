@@ -92,12 +92,16 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   -- What both the reference's bound and every engine's own values keep (`AVal.zeroPart`).
   let keptOf (i : Nat) (a : AVal) : Bound :=
     kept.get.foldl (fun s E => s.join (E.getD i AVal.top).zeroPart) a.zeroPart
-  let cols (signOf : Nat → AVal → Bound) := (names.zip env).zipIdx.map fun ((n, a), i) =>
-    match (eps.getObjVal? n).toOption.bind (·.getObjVal? "abs" |>.toOption) with
+  let cols (byProof : Bool) (signOf : Nat → AVal → Bound) := (names.zip env).zipIdx.map fun ((n, a), i) =>
+    let entry := (eps.getObjVal? n).toOption
+    match entry.bind (·.getObjVal? "abs" |>.toOption) with
     | none => a
-    -- No error, proved or as the engine's facts have it: the reference's bound and its sign.
-    -- Not `a` itself, since the `0` need not be proved (a black box).
-    | some (.num ⟨0, _⟩) => engineVal (some 0) a.sign a
+    -- No error, proved or as the engine's facts have it (a black box): the reference's bound
+    -- and its sign. A `0` that is not proved gives nothing to a claim by proof.
+    | some (.num ⟨0, _⟩) =>
+      let isProved := entry.any fun e =>
+        ((e.getObjVal? "proved").bind (·.getObjValAs? Bool "abs")).toOption.getD false
+      if byProof && !isProved then engineVal none Bound.top a else engineVal (some 0) a.sign a
     | some (.num f) => if f.mantissa < 0 then engineVal none Bound.top a
       else engineVal (some (scaledOf f)) (signOf i a) a
     -- No bound on the distance (`"abs": null`): the sign alone.
@@ -112,9 +116,9 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
     p.mapping.map fun j => ((cs.getD j (.lit .null)).absD E []).certainlyTrue).zipIdx.map
       fun (b, i) => b && safe.getD i false
   -- With what the measures' own theorems give, and with the steps over them.
-  let base := holds (cols fun i a =>
+  let base := holds (cols true fun i a =>
     if owned.get.all (·.getD i false) then keptOf i a else Bound.top)
-  let out := if base.all id then base else holds (cols keptOf)
+  let out := if base.all id then base else holds (cols false keptOf)
   return toJson ((out.zip base).map fun (b, p) => Json.mkObj [("robust", toJson b),
     ("proved_on", toJson (if p then signKeptOn es else []))])
 
