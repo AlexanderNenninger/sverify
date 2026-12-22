@@ -1175,6 +1175,29 @@ def test_a_budget_of_no_finite_seconds_installs_nothing():
         assert signal.getsignal(signal.SIGALRM) is before
 
 
+def test_a_finite_budget_is_refused_off_the_main_thread():
+    """The block would run with no deadline and no word of it: a budget that
+    asks for one is refused, and a budget of 0 runs anywhere (#4952)."""
+    import threading
+
+    from sverify.cli import budget
+
+    seen: list[str] = []
+
+    def run(timeout: float) -> None:
+        try:
+            with budget(timeout, default_timeout=0):
+                seen.append("ran")
+        except RuntimeError as e:
+            seen.append(str(e))
+
+    for timeout in (5, 0):
+        t = threading.Thread(target=run, args=(timeout,))
+        t.start()
+        t.join()
+    assert "needs the main thread" in seen[0] and seen[1:] == ["ran"]
+
+
 def test_an_inner_budget_leaves_the_outer_one_running():
     import signal
 
