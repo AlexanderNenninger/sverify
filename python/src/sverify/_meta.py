@@ -28,8 +28,10 @@ PROTOCOL = 7
 #: the conservative reading. A member whose absence would weaken a check, or a
 #: change to what an existing member means, bumps it.
 #: 19: `Runtime.run_version`, without which a run on an engine whose version
-#: only a connection tells skipped D70's check (#4992).
-PLUGIN_API = 20
+#: only a connection tells skipped D70's check (#4992). `Runtime.refuse_plan`
+#: is additive: a runtime without it is refused nothing at the route, as before
+#: (#4359).
+PLUGIN_API = 19
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

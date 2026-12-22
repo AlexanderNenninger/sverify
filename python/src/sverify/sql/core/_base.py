@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import math
 import re
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
@@ -295,7 +297,11 @@ class Dialect:
         the plan can be written. The default writes it, as the most permissive
         report would (no ties on a window's keys), and turns the writer's
         `Unsupported` into the refusal (#4359); what depends on the report is
-        `to_sql`'s. A plan the writer cannot read is not refused here."""
+        `to_sql`'s. A plan the writer cannot read is not refused here.
+
+        It writes a plain run's SQL first, which `to_sql` keeps for the run,
+        and only where that fails the most permissive: so it assumes that
+        `deterministic=True` writes every plan the plain options write."""
         try:
             parse_plan(plan)
         except Unsupported:
@@ -7413,27 +7419,45 @@ def to_sql(
     if rows is None:
         rows = dialect.rows
     text = plan if isinstance(plan, str) else json.dumps(plan)
-    key = (dialect, text, deterministic, guards, json.dumps(unchecked), finite, rows)
-    if (sql := _WRITTEN.get(key)) is None:
-        sql = _write(
-            json.loads(text) if isinstance(plan, str) else plan,
-            dialect,
-            deterministic,
-            guards,
-            unchecked,
-            finite,
-            rows,
-        )
-        if len(_WRITTEN) >= 4096:
-            _WRITTEN.clear()
-        _WRITTEN[key] = sql
+    key = (
+        dialect,
+        hashlib.blake2b(text.encode(), digest_size=16).digest(),
+        deterministic,
+        guards,
+        json.dumps(unchecked),
+        finite,
+        rows,
+    )
+    if (sql := _WRITTEN.get(key)) is not None:
+        _WRITTEN.move_to_end(key)
+        return sql
+    sql = _write(
+        json.loads(text) if isinstance(plan, str) else plan,
+        dialect,
+        deterministic,
+        guards,
+        unchecked,
+        finite,
+        rows,
+    )
+    _WRITTEN[key] = sql
+    if len(_WRITTEN) > WRITTEN_LIMIT:
+        _WRITTEN.popitem(last=False)
     return sql
 
 
-#: The SQL `to_sql` wrote, by dialect, plan text and options: a route's dry
-#: run (`Dialect.refuse_plan`) and the run that follows write once, and an
-#: incremental view's delta plans once for every batch (#4359).
-_WRITTEN: dict[tuple[Any, ...], str] = {}
+#: The SQL `to_sql` wrote, least recently used first, by every input the
+#: writer reads: the dialect (a frozen dataclass, so its fields), a digest
+#: of the plan's text, and each option (#4359). A route's dry run
+#: (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: incremental view's delta plans once for every batch. The checker's
+#: lowering table, the writer's one other input, is read once per process
+#: (`sverify.sql.lowering`), so a key on the checker's build would make no
+#: SQL fresher.
+_WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
+
+#: The most SQL texts `_WRITTEN` holds.
+WRITTEN_LIMIT = 256
 
 
 def _write(

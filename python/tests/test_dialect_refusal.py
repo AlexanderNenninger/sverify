@@ -91,3 +91,37 @@ def test_a_route_refuses_what_its_runner_cannot_translate(expr) -> None:
     pytest.importorskip("sverify_polars")
     route = sv.verify(expr, on_inferred="ignore").route("polars")
     assert route.refused, route.why
+
+
+def test_to_sql_keeps_one_text_per_plan_and_options(monkeypatch) -> None:
+    """#4359: the memo's key holds every option, so two option sets are two
+    entries, the same call again is the same entry, and the least recently
+    used goes past `WRITTEN_LIMIT`."""
+    from sverify.ibis_substrait import to_substrait_json
+    from sverify.sql.core import _base
+
+    monkeypatch.setattr(_base, "WRITTEN_LIMIT", 2)
+    _base._WRITTEN.clear()  # noqa: SLF001
+    plan = to_substrait_json(T.select(y=T.x + 1))
+    duckdb = dialect_of("duckdb")
+    plain = _base.to_sql(plan, duckdb)
+    _base.to_sql(plan, duckdb, guards=False)
+    assert len(_base._WRITTEN) == 2  # noqa: SLF001
+    assert _base.to_sql(plan, duckdb) == plain
+    _base.to_sql(plan, duckdb, rows="multiset")
+    # The key's options: (dialect, digest, deterministic, guards, unchecked, finite, rows).
+    kept = [(k[3], k[6]) for k in _base._WRITTEN]  # noqa: SLF001
+    assert kept == [(True, "sequence"), (True, "multiset")]
+
+
+def test_duckdb_refuses_a_decimal_38_38_text_by_its_writer() -> None:
+    """#4359: DuckDB's own scan for a `DECIMAL(38, 38)` cast to text is gone;
+    the writer's refusal (`decimal_to_str`) is the route's, with the same
+    message, for a cast the result reads and one it does not."""
+    from sverify.ibis_substrait import to_substrait_json
+
+    t = ibis.table({"x": "int64", "d": "decimal(38,38)"}, name="t")
+    duckdb = dialect_of("duckdb")
+    for expr in (t.select(s=t.d.cast("string")), t.mutate(s=t.d.cast("string")).select("x")):
+        with pytest.raises(ValueError, match=r"DECIMAL\(38, 38\) cast to VARCHAR"):
+            duckdb.refuse_plan(json.loads(to_substrait_json(expr)))
