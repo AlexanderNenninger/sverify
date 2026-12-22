@@ -56,11 +56,12 @@ OVERFLOWS = {
 
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("name", OVERFLOWS)
-def test_an_operation_that_may_overflow_on_the_engine_alone_is_refused(name, engine):
+@pytest.mark.parametrize("cap", [[CAP], []], ids=["cap", "no cap"])
+def test_an_operation_that_may_overflow_on_the_engine_alone_is_refused(cap, name, engine):
     """The exact mean times 1e10 is at most the largest double, and the engine's mean may lie
     just above, so its product was infinite on DuckDB under a proved verdict."""
     pytest.importorskip(f"sverify_{engine}")
-    requires = {"t": [_.x.between(1, EDGE), CAP]}
+    requires = {"t": [_.x.between(1, EDGE), *cap]}
     report = sv.verify(MEAN.select("g", v=OVERFLOWS[name]), requires=requires)
     assert report.verdict == sv.Verdict.PROVED
     assert routes.choose(report, engine).refused
@@ -99,11 +100,18 @@ KEPT = {
         0.0,
     ),
     "scaled mean": (MEAN.select("g", v=MEAN.a * 100.0), [_.x.between(1, 1e6)], 200.0),
+    "mean and one": (MEAN.select("g", v=MEAN.a + 1.0), [_.x.between(1, 1e6)], 3.0),
+    "one over a mean": (MEAN.select("g", v=1.0 / MEAN.a), [_.x.between(1, 1e6)], 0.5),
     "scaled mean, capped": (MEAN.select("g", v=MEAN.a * 100.0), [_.x.between(1, 1e6), CAP], 200.0),
     "root of a scaled mean": (
         MEAN.select("g", v=(MEAN.a * 2.0).sqrt()),
         [_.x.between(1, 1e6)],
         2.0,
+    ),
+    "exp of a large mean": (
+        MEAN.select("g", v=(MEAN.a - 2.0).exp()),
+        [_.x.between(1, 700)],
+        1.0,
     ),
     "exp of a mean": (MEAN.select("g", v=MEAN.a.exp()), [_.x.between(1, 3)], math.exp(2)),
     "ratio of means": (RATIO, [_.x.between(1, 1e6), _.y.between(1, 1e6)], 2 / 3),

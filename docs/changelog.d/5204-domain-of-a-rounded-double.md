@@ -10,5 +10,5 @@ logarithm of a sum or mean of positive values, and a ratio of two sums
 
 An operation on such a double that may overflow on the engine alone is refused too: a mean
 times a constant close to the largest double was infinite on DuckDB under a proved verdict.
-Without a row cap this corner stays open
+For a mean without a row cap the check is a precaution, not a proof
 ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).

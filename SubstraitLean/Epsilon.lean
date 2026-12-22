@@ -1280,6 +1280,26 @@ def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
       ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
         some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
 
+/-- The part of an operand's size, one in this many, that `overflowRange` adds where the engine's
+value has no proved end. Not a bound: the additions of `n` values err by about `n · 2⁻⁵³` of
+their size, so by hand it covers a mean of up to `2⁴²` values, and no theorem says so. It is
+read only to refuse, and nothing is proved from it (ruling 521, U). -/
+def overflowSlack : Nat := 1024
+
+/-- What an overflow is asked of, for an operand the engine describes by `eng` and the reference
+by `ref`: the engine's range where it has finite ends. An `AVG` without a row cap, or a `SUM` or
+`AVG` of values past `2⁴⁰⁰` (`measureEps`), has none, and there every double of the reference's
+size and a little more (`overflowSlack`), of the sign the engine keeps. For the overflow alone:
+it says nothing of a domain, a sign or a bound, nor how small the engine's value may be. -/
+def overflowRange (eng ref : AVal) : AVal :=
+  if eng.finiteEnds || !ref.finiteEnds then eng
+  else { ref with int := ref.int.map fun b =>
+    let mag (x : Option Int) : Nat := (x.map fun c => (FloatCode.scaled c).natAbs).getD 0
+    let size := max (mag b.lo) (mag b.hi)
+    let top : Int := size + size / overflowSlack + 1
+    (⟨some (FloatCode.codeLo (-top)), some (FloatCode.codeHi top)⟩ : Bound).meet
+      (eng.int.getD Bound.top) }
+
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
 overflows of an operation on such operands, inside an argument or not. Each operand is any
@@ -1287,38 +1307,43 @@ value the engine may give it (`Expr.engineAbs` over `eenv`, `engineEnv`'s column
 rules are the contract checker's own (`mayIssue`, `mayInf`). `exact` says which operands are
 the reference's.
 
-An overflow counts where the engine's operands have finite ends (ruling 521, S1). A `SUM` or
-`AVG` without a row cap has none on the engine, and there the operation stays accepted (S2):
-its operands are read as finite, so a sign still decides a domain. That corner is #5230. -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv : List AVal) :
+An overflow is asked of `overflowRange` (ruling 521, S). Where neither side has finite ends the
+operation stays accepted, its operands read as finite, so a sign still decides a domain. `env`
+describes the reference's columns. What the engine may do past that range is #5230. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) :
     Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
     let aa := a.engineAbs recip eenv
     let fa := aa.finitePart
-    engineIssues recip exact eenv a ++
+    let oa := overflowRange aa (a.absD env [])
+    engineIssues recip exact eenv env a ++
       if exact a || UnFn.onDouble f != .partialIn then []
-      else (f.mayIssue fa (f.abs fa) ++ if aa.finiteEnds then f.mayInf aa else []).map (·, .un f a)
+      else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
     let aa := a.engineAbs recip eenv
     let ab := b.engineAbs recip eenv
+    let oa := overflowRange aa (a.absD env [])
+    -- How small a divisor may be is not known where the engine's has no end: left to #5230.
+    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0)
-    engineIssues recip exact eenv a ++ engineIssues recip exact eenv b ++
+    engineIssues recip exact eenv env a ++ engineIssues recip exact eenv env b ++
       if (exact a && exact b) || BinFn.onDouble f == .jumps then []
       else ((if BinFn.onDouble f == .partialIn
           then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
-        if aa.finiteEnds && ab.finiteEnds then Expr.mayInfBin f b aa ab else []).map
+        if oa.finiteEnds && ob.finiteEnds then Expr.mayInfBin f b oa ob else []).map
           (·, .bin f a b)
   | .ifThen c t e =>
     -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
     -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
     let own := (c.calls recip).isEmpty
-    engineIssues recip exact eenv c ++
-      engineIssues recip exact (if own then c.refine eenv else eenv) t ++
-      engineIssues recip exact (if own then c.refineNeg eenv else eenv) e
+    engineIssues recip exact eenv env c ++
+      engineIssues recip exact (if own then c.refine eenv else eenv) (c.refine env) t ++
+      engineIssues recip exact (if own then c.refineNeg eenv else eenv) (c.refineNeg env) e
   | .hof _ l b =>
-    engineIssues recip exact eenv l ++ engineIssues recip (fun _ => false) (AVal.top :: eenv) b
+    engineIssues recip exact eenv env l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
@@ -1361,7 +1386,7 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
         | some cs => jumpsExact es engine kinds env cs x held
         | none => !(subExprs x).any (jumps kinds)) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
-      match engineIssues (divRecip es engine) exact eenv x with
+      match engineIssues (divRecip es engine) exact eenv env x with
       | [] => true
       | new =>
         -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
