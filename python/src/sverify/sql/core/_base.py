@@ -295,29 +295,29 @@ class Dialect:
         """Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
         for its engine, which the route check reports before anything runs
         (`sverify.routes`, ruling 456 W1): a route that is not refused claims
-        the plan can be written. The default writes it, as the most permissive
-        report would (no ties on a window's keys, no runtime error left), and
-        turns the writer's `Unsupported` into the refusal (#4359); what depends
-        on the report is `to_sql`'s. A plan the writer cannot read is not
-        refused here.
+        the plan can be written. The default writes it and turns the writer's
+        `Unsupported` into the refusal (#4359). It refuses only what no run
+        could write: a refusal that depends on the report (its checks, its
+        ties, what its result observes) is `to_sql`'s. A plan the writer
+        cannot read is not refused here.
 
         It writes a plain run's SQL first, which `to_sql` keeps for the run,
-        and only where that fails the most permissive: so it assumes that
-        `deterministic=True` with `issue_free` writes every plan the plain
-        options write."""
+        and where that fails the most permissive runs': without checks, the
+        rows as a multiset, with and without ties."""
         try:
             parse_plan(plan)
         except Unsupported:
             return
-        try:
-            # A plain run's SQL first, which `to_sql` keeps, so the run that
-            # follows the route writes nothing again.
-            to_sql(plan, self)
-        except Unsupported:
+        open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
+        refused: Unsupported | None = None
+        for write in (to_sql, open_run, functools.partial(open_run, deterministic=True)):
             try:
-                to_sql(plan, replace(self, issue_free=True), deterministic=True)
+                write(plan, self)
             except Unsupported as e:
-                raise ValueError(str(e)) from e
+                refused = e
+            else:
+                return
+        raise ValueError(str(refused)) from refused
 
     # Identifiers and types
 

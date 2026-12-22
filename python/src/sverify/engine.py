@@ -791,6 +791,7 @@ def writer_refusal(plan_json: str, target: Any) -> str | None:
 #: plan the route checked, or of the same plan again, writes nothing more to
 #: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+_UNASKED: Any = object()
 
 
 def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -799,15 +800,19 @@ def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None])
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
     key = (key_fn, name, plan_json)
-    if key not in _REFUSALS:
-        if len(_REFUSALS) >= 256:
-            _REFUSALS.clear()
-        try:
-            refuse(json.loads(plan_json))
-            _REFUSALS[key] = None
-        except ValueError as e:
-            _REFUSALS[key] = str(e) or f"{name} refuses the plan"
-    return _REFUSALS[key]
+    # Read in one step: another thread may clear the answers (`run_sharded`).
+    known = _REFUSALS.get(key, _UNASKED)
+    if known is not _UNASKED:
+        return known
+    try:
+        refuse(json.loads(plan_json))
+        reason = None
+    except ValueError as e:
+        reason = str(e) or f"{name} refuses the plan"
+    if len(_REFUSALS) >= 256:
+        _REFUSALS.clear()
+    _REFUSALS[key] = reason
+    return reason
 
 
 def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:

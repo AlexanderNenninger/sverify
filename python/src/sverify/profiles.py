@@ -354,6 +354,10 @@ class Runtime[S](ABC):
       without running it, as `Dialect.refuse_plan` does for a SQL writer
       (#4359). `tables` holds an empty Arrow table of the declared types for
       each table the plan reads. A plan the runner cannot read is not refused here.
+      Only the route asks it, so it must refuse only what the runner's own
+      translation refuses at the run: a path without a route
+      (`sverify.engines.run`, a sharded run) then loses no refusal. A refusal
+      the runner does not raise has no place here.
     - `refuse_declared_types(backend, table_op)` refuses an Ibis base table
       of the engine's backend by the types the engine declares for its
       columns, which Ibis may type as another kind (DuckDB's ENUM is `string`

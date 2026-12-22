@@ -12,6 +12,7 @@ import sverify as sv
 from sverify.engines.plan import to_sql
 from sverify.nodes import Node
 from sverify.sql import Unsupported, dialect_of
+from sverify.sql.core import to_sql as to_core_sql
 
 T = ibis.table({"x": "int64"}, name="t")
 
@@ -184,3 +185,22 @@ def test_duckdb_refuses_a_decimal_38_38_text_by_its_writer() -> None:
     for expr in (t.select(s=t.d.cast("string")), t.mutate(s=t.d.cast("string")).select("x")):
         with pytest.raises(ValueError, match=r"DECIMAL\(38, 38\) cast to VARCHAR"):
             duckdb.refuse_plan(json.loads(to_substrait_json(expr)))
+
+
+def test_the_default_refusal_leaves_a_runs_options_to_the_run() -> None:
+    """#4359: a plan written only without its checks is not refused by the
+    default `Dialect.refuse_plan`, which every path that writes asks: a
+    guard-free run writes it, and a checked one is refused as it is written."""
+    from sverify.ibis_substrait import to_substrait_json
+    from sverify_duckdb.dialect import DuckDBDialect
+
+    class NoChecks(DuckDBDialect):
+        def raise_(self, *_a, **_k) -> str:
+            raise Unsupported("a check is not written here; run it without checks")
+
+    plan = to_substrait_json(_W.select(y=_W.s.repeat(_W.i)))
+    dialect = NoChecks("duckdb")
+    with pytest.raises(Unsupported, match="a check is not written"):
+        to_core_sql(plan, dialect)
+    dialect.refuse_plan(json.loads(plan))
+    assert to_core_sql(plan, dialect, guards=False)
