@@ -1,0 +1,18 @@
+{
+  "id": "F493",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4323 (K13): under `audit`, a state resumed from a sink is compared with its recomputation before anything else, and a difference raises `AuditError` with nothing written; repairing the sink under audit is declined.",
+  "issues": [
+    4303,
+    4323
+  ],
+  "prs": [
+    4386,
+    4881
+  ],
+  "source": "fable-ruling-493-4323-k13-audited-resume-compares-stored-rows.md",
+  "note": "Asked by the docs accuracy lane, which reproduced a late row below a cursor being absorbed at a restart. Every resume is compared, whatever its sources, through the buckets a view still holds; a view that reads the context never resumes, so it is untouched; one skip, for a view that is recomputed and diffed on a plan with an open value across an engine change. The comparison also runs at the first audited refresh after an unaudited resume. The message names the sources that restore by reading their table again, with their stated assumption, then the sink, then sverify; the way out is a new sink. `AuditError` must not be turned into a recompute by the stage's build. Known limit, stated in the docs: after a restart a row that arrived late into a final bucket is not found. Unaudited behaviour is unchanged. Not run by the advisor."
+}

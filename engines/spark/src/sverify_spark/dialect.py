@@ -78,7 +78,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 from sverify._plan_read import capture_groups
 from sverify.engines.plan import quantile_fraction
@@ -853,12 +853,13 @@ class SparkDialect(Dialect):
             )
 
     def decimal_neg(self, a: str, k: Dec | None = None) -> str:
-        # SP-1: `-x` rounds past 34 significant digits. `0 - x` is exact where
-        # its type keeps the scale: up to 37 digits, or 38 at scale 6 or less.
+        # SP-1: `-x` rounds past 34 significant digits. `0 - x`, with a zero of
+        # `x`'s type, needs one digit more than `x`, so it is exact where that
+        # keeps the scale: up to 37 digits, or 38 at scale 6 or less.
         if k is not None and k.p <= 34:
             return f"(-{a})"
         if k is not None and (k.p <= 37 or k.s <= 6):
-            return self.cast(f"({self.decimal_lit(0, Dec(1, 0))} - {a})", k)
+            return self.cast(f"({self.decimal_lit(0, k)} - {a})", k)
         raise self.to_duckdb(
             f"negation of a DECIMAL({k.p if k else '?'}, {k.s if k else '?'}) on Spark: "
             "Spark rounds -x past 34 digits and 0 - x past scale 6 at 38 digits (SP-1)",
@@ -968,6 +969,12 @@ class SparkDialect(Dialect):
             f"(CASE WHEN {x} IS NULL THEN NULL "
             f"ELSE CAST(LEAST(GREATEST({x}, -2147483648), 2147483647) AS INT) END)"
         )
+
+    def ntile(self, n: int, over: str) -> str:
+        """Spark's NTILE takes an INT (#4359, U47)."""
+        if n > 2**31 - 1:
+            raise Unsupported("NTILE of more than 2147483647 buckets on Spark; use fewer buckets")
+        return super().ntile(n, over)
 
     def substring(self, s: str, start: str, length: str | None) -> str:
         start = self._int(start)
@@ -1088,3 +1095,11 @@ def fired_check(error: BaseException) -> str | None:
     """The message of a guard `raise_` wrote, where Spark raised it."""
     m = _FIRED.match(str(error))
     return m["message"] if m else None
+
+
+def col(name: str) -> Any:
+    """The column called `name`, taken whole: a bare name is read as a path
+    (`a.b` is field `b` of `a`) and a backtick ends a quoted one."""
+    from pyspark.sql import functions as F
+
+    return F.col(SPARK.quote(name))

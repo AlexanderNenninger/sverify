@@ -183,7 +183,7 @@ A report and its routes use these terms:
   elimination (#83) drops each guard whose failure the inferred bounds rule
   out.
 - A route says how a proof reaches the engine that runs the plan. The routes
-  are `native`, `translated`, `transfer` and `recheck`, each with its class
+  are `native`, `translated` and `transfer`, each with its class
   ([Routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).
 - Portable (`semantics="portable"`) verifies a plan under the reference
   profile and reaches each engine through that engine's translation
@@ -1157,8 +1157,9 @@ A sort key's NULL placement shows each case of the table. Take a plan with
   profile. On DuckDB, `q` is `NULLS_LAST` by default, so the key needs the
   shim: the written SQL says `NULLS FIRST`. The writers do this for every
   key today, so DuckDB realizes every placement.
-- A `CLUSTERED` key allows any order with equal keys adjacent, under the
-  reference as under Substrait. An engine without clustering realizes it by
+- A `CLUSTERED` key allows any order with equal keys adjacent, `-0.0` and
+  `0.0` among them (`ValidCmp`), under the reference as under Substrait. An
+  engine without clustering realizes it by
   sorting on the keys: a sorted order is clustered, at the cost of a sort.
 
 A window's sort and a measure's sort (`string_agg`, `first`, … with an

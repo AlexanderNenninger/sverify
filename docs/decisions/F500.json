@@ -1,0 +1,13 @@
+{
+  "id": "F500",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4939: the contract test helpers compare under the observation a contract states, the plan's bound against a fixture and twice it between two engines; without a stated observation they keep the bag comparison; a sequence is never compared as a bag.",
+  "issues": [
+    4939
+  ],
+  "source": "fable-ruling-500-4939-test-helpers-read-the-declared-lens.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. Rests on F281 for the two bounds and F479 for ties."
+}

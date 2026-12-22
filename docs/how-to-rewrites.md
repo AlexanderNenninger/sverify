@@ -128,7 +128,7 @@ decides whether the rewrite can run at all:
 | Run | Plan by default |
 |---|---|
 | `run` on the translated or transfer route | the rewrite, where the run checks the preconditions |
-| `run` on the native or recheck route | as written |
+| `run` on the native route | as written |
 | `run(unverified=True)` | as written |
 | `to_sql` | as written; the rewrite with `optimize=True` |
 | a node's `refresh` and `to_sql`, and the command line | as written; they have no `optimize` option |
@@ -173,6 +173,7 @@ run, and `"to_sql"` for the SQL:
 |---|---|
 | `"route"` | its route does not run the rewrite (the table of defaults) |
 | `"unchecked"` | it did not check the preconditions on its data (`check_requires=False`, or `to_sql` without `optimize=True`) |
+| `"near"` | the verdict rests on doubles within a bound and the engine's own table leaves the portable profile where the rewrite reads, or sverify has no profile for the engine |
 | `"optimize"` | you passed `optimize=False` |
 | `"writer"` | the engine's SQL writer cannot write the rewrite |
 

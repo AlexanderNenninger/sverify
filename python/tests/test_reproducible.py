@@ -208,9 +208,59 @@ def test_a_sink_states_what_a_rerun_must_reproduce(tmp_path) -> None:
     out = loose.refresh(engine="polars", route="auto")
     assert out["loose"].route is not None and out["loose"].route.reproducible is not None
     assert DeltaTable(str(tmp_path / "loose")).to_pyarrow_table().num_rows == 1
-    # The refresh's own requirement replaces the sink's.
+    # The refresh's requirement adds to the sink's: the plan's bound and the
+    # tolerance, neither finer than the other, are both met (ruling 499).
     again = capped_mean(orders).write(DeltaSink(str(tmp_path / "again")))
     again.refresh(engine="polars", reproducible=tolerance)
+    assert DeltaTable(str(tmp_path / "again")).to_pyarrow_table().num_rows == 1
+
+
+@pytest.mark.polars_uninspectable
+def test_a_refresh_cannot_relax_a_sinks_requirement(tmp_path) -> None:
+    """A stored node meets its sink's `reproducible` and the refresh's, both
+    (ruling 499, #4937): a looser refresh value lets no strict sink through,
+    a stricter one refuses a default sink, and the refusal names the
+    requirement it misses."""
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "ada", 7)])
+    strict = mean_amount(orders).write(
+        DeltaSink(str(tmp_path / "strict"), reproducible=sv.equivalent())
+    )
+    with pytest.raises(
+        RouteError,
+        match=r"mean_amount \(stored as strict\), as its sink's reproducible asks: a rerun must "
+        r"give the same result: .*; state it on the sink, whose reproducible= a refresh only "
+        r"adds to$",
+    ):
+        strict.refresh(engine="polars", reproducible=PLAN_BOUND)
+    with pytest.raises(Exception):  # noqa: B017 - nothing was written
+        DeltaTable(str(tmp_path / "strict"))
+
+    default = mean_amount(orders).write(DeltaSink(str(tmp_path / "default")))
+    with pytest.raises(
+        RouteError,
+        match=r"mean_amount \(stored as default\), as refresh\(reproducible=\.\.\.\) asks: "
+        "a rerun must give the same result",
+    ):
+        default.refresh(engine="polars", reproducible=sv.equivalent())
+    with pytest.raises(Exception):  # noqa: B017
+        DeltaTable(str(tmp_path / "default"))
+
+    # Neither finer than the other: a tolerance on the sink, the plan's bound
+    # with one zero on the refresh.
+    tolerance = sv.equivalent(floats=sv.within(rel=1e-9))
+    canon = sv.equivalent(floats="plan", zeros="canon")
+    assert not tolerance.refines(canon) and not canon.refines(tolerance)
+    missed = mean_amount(orders).write(DeltaSink(str(tmp_path / "missed"), reproducible=tolerance))
+    with pytest.raises(
+        RouteError,
+        match=r"mean_amount \(stored as missed\), as its sink's reproducible asks: .*mean has "
+        "no bound",
+    ):
+        missed.refresh(engine="polars", reproducible=canon)
+    met = capped_mean(orders).write(DeltaSink(str(tmp_path / "met"), reproducible=tolerance))
+    out = met.refresh(engine="polars", reproducible=canon)
+    assert out["met"].route is not None and out["met"].route.reproducible == tolerance
+    assert DeltaTable(str(tmp_path / "met")).to_pyarrow_table().num_rows == 1
 
 
 def test_a_float_sum_on_polars_against_the_checkers_tables(con) -> None:
@@ -315,7 +365,7 @@ def test_an_engine_without_a_profile_refuses_reruns(con) -> None:
         request = {
             **report._contract,
             "engines": sorted({*report._contract["engines"], "no-profile"}),
-            "rerun_lenses": lenses.checker_json(),
+            "rerun_lenses": lenses._checker_json(),
         }
         code, out, err = run_checker(("--contract",), json.dumps(request))
         assert code in (0, 4), err
@@ -354,3 +404,25 @@ def test_a_double_sums_open_zero_leaves_the_keys_and_inputs_fixed(sql) -> None:
     t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
     report = sv.verify(sql, tables={"t": t}, requires={"t": ["x >= 0", "x <= 100"]})
     assert report._exact
+
+
+def test_a_refusal_for_another_reason_names_no_requirement(tmp_path) -> None:
+    """With a sink's `reproducible` and a refresh's, neither finer, a plan
+    that is not proved is refused as such, under the stage's own name, with
+    no requirement named and no hint to state it on the sink (ruling 499)."""
+    from sverify._hooks import collecting
+    from sverify.errors import UnverifiedRunError
+
+    @sv.transform(ensures=[_.amount > 20])
+    def paid(orders):
+        return orders.filter(orders.amount > 10)
+
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 15), (2, "bob", 30)])
+    with collecting():
+        node = orders.pipe(paid)
+    node = node.write(
+        DeltaSink(str(tmp_path / "paid"), reproducible=sv.equivalent(floats=sv.within(rel=1e-9)))
+    )
+    with pytest.raises(UnverifiedRunError, match=r"^refused on duckdb: paid: not verified") as e:
+        node.refresh(reproducible=sv.equivalent(floats="plan", zeros="canon"))
+    assert "asks" not in str(e.value) and "on the sink" not in str(e.value)

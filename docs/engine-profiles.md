@@ -474,8 +474,8 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
 unreached. The basis then reads `unreached: issue (assumed, checked on the
-data)`. `Meaning.with_checks` says the verdict under the profile is
-PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`,
+data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
+(`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's
@@ -486,11 +486,16 @@ An option with no basis leaves the postconditions unproved under the
 profile, and `Report.meaning.open` names it. An option whose scope is every
 call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
-`Report.meaning` (`sverify.types.Meaning`) has three fields:
+`Report.meaning` (`sverify.types.Meaning`) has four fields:
 
-- `proved`, the verdict;
+- `semantics`, the engine whose profile it is;
+- `verdict`, a `Verdict` as `Report.verdict` is: proved, proved with checks or
+  unproved;
 - `bases`, the basis of each option where the engine's table allows more;
 - `open`, the options with no basis.
+
+The report's JSON keeps it as `meaning`, so a report read back routes as the
+live one ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
 
 The report's details show it in one line beside the portable verdict. For a
 double `SUM` the line reads `under polars's own profile: not proved:
@@ -766,21 +771,31 @@ groups:
   the profile holds at; `missing`, functions the engine has no expression
   for; and `reruns`, what two runs give at options without an observation
   row. Where neither a row nor `reruns` says, the checker refuses a rerun
-  with `rerun_unknown`. `sameLibm`, `recheckRoute` and `elemUlps` (whether
-  the engine's doubles call the reference's `libm`, whether a run under its
-  profile takes the re-check route, and its elementary functions' bounds in
-  ulps) have no default on purpose: `engine_entry%` writes `false` and
+  with `rerun_unknown`. `sameLibm`, `exactRuns` and `elemUlps` (whether
+  the engine's doubles call the reference's `libm`, whether a theorem covers
+  its run of a plan on its exact route end to end, and its elementary
+  functions' bounds in ulps) have no default on purpose: `engine_entry%` writes `false` and
   none, so an entry that states nothing claims no bound.
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading
 the engine and the side condition off its type. It refuses a theorem that
 does not state `Engine.Sound`, and a side condition that is no named
 predicate. Every engine is sound under the side condition `False`, so the
-checker prints the side an entry states. `builtinEntries` holds DuckDB's, Polars's and Spark's entries.
-Every engine-wide fact is computed over their tables (`builtinEngines`, each
-entry's `EngineEntry.rows`). These facts include `Epsilon.statsProvedOn`,
-`EngineRobust.signKeptOn`, and the `--options` and `--realizability`
-tables.
+checker prints the side an entry states. `#check_engine_profiles` also
+fails on an entry whose theorem rests on a `sorry` other than a generated
+proof the build left unchecked, or on an axiom outside sverify's
+[trusted base](trusted-base.md): Lean's three standard axioms and
+`FloatCode.exp_fin`. Where it lets a generated `sorry` through, `--build`
+reports the build unchecked.
+
+`builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker
+computes every engine-wide fact over its own entries' tables (each entry's
+`EngineEntry.rows`): `substrait-check` over the built-in engines, a plugin's
+checker over those and its own engine. These facts include
+`Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and
+`--realizability` tables. The one exception is the `near` gate of the plan to
+run, which reads the built-in engines' tables
+([#5007](https://github.com/AlexanderNenninger/sverify/issues/5007)).
 
 Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), shows the whole Lean side of a dialect over an engine that already has a profile, in [`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean):
 
@@ -849,7 +864,8 @@ substrait-lean's plain `lake build` does
 (`engines/Sverify/Engines/Generated.lean`). Adding
 ``with NameMap.empty.insert `check_generated "true"`` checks their proofs
 too, as substrait-lean's CI does, and makes a cold build several times as
-long. Inside the root package every module is in scope, so only a build
+long. Build a checker you release that way, so that no verdict rests on an
+unchecked entry. Inside the root package every module is in scope, so only a build
 outside it shows that an engine from outside resolves.
 
 The [Outside engine workflow](../.github/workflows/outside-engine.yml)

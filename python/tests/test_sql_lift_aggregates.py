@@ -191,6 +191,12 @@ def test_refusals_say_what(query, message):
         lift(query, SCHEMAS)
 
 
+def test_as_export_state_is_an_ordinary_alias():
+    """#4351: only `agg(x) EXPORT_STATE`, without AS, is DuckDB's state."""
+    got = lift("SELECT sum(qty) AS export_state, max(qty) AS m FROM orders", SCHEMAS)
+    assert list(got.schema) == ["export_state", "m"]
+
+
 @pytest.mark.parametrize(
     "query",
     [

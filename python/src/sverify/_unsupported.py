@@ -10,8 +10,9 @@ name for `UnsupportedError`.
 """
 
 import warnings
-from collections.abc import Mapping
-from typing import ClassVar
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import ClassVar, Literal
 
 #: Where what sverify does not cover yet is tracked: the open coverage issues.
 COVERAGE_ISSUES = (
@@ -60,6 +61,13 @@ RANGE_GUARD = "Overflow in a RANGE frame bound"
 #: raises at `MIN % -1`, where the reference's remainder, 0, fits. DuckDB,
 #: Spark and Polars run it (`ProfilePlugin.guards`).
 MIN_MOD_GUARD = "integer overflow: MIN % -1"
+#: The messages of `make_date`'s and `make_timestamp`'s guards (#1928): a date
+#: outside the calendar, a time out of range.
+MAKE_DATE_GUARD = "make_date of a date outside the calendar or the years 1 to 9999"
+MAKE_TIMESTAMP_GUARD = "make_timestamp of a time out of range"
+#: Every guard sverify writes, by message: an engine lists those it runs by
+#: the start of a message (`ProfilePlugin.guards`).
+GUARDS = (RANGE_GUARD, MIN_MOD_GUARD, MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD)
 
 
 #: The exit of a refusal of data that breaks a stated condition.
@@ -149,8 +157,13 @@ class UnsupportedError(SverifyError, ValueError):
         sql: str | None = None,
         issue: int | None = None,
         hint: str | None = None,
+        why: str | None = None,
     ):
         super().__init__(*args)
+        self.why = why if why is not None else (str(args[0]) if args else "")
+        """Why it is refused, in words, as the site that refused it says it:
+        the message without its `hint` (#4945). A reader that words a refusal
+        its own way reads this, `hint` and `construct`, never the message."""
         self.construct = construct
         """The construct refused, as `"function md5"` for a function (its lower-case
         name as the user writes it) and otherwise the SQL keywords in upper case
@@ -164,8 +177,8 @@ class UnsupportedError(SverifyError, ValueError):
         #866); None where none does. The message may name it too, for the reader."""
         self.hint = hint
         """What to do instead, as the end of the message says it (a rewrite sverify
-        reads, or the reason a construct stays refused); None where the refusal
-        gives none."""
+        reads, the general exit, as writing the step in Ibis, or the reason a
+        construct stays refused); None where the refusal gives none."""
 
     @property
     def reads_clock(self) -> bool:
@@ -180,6 +193,31 @@ Unsupported = UnsupportedError
 """The internal modules' name for `UnsupportedError`."""
 
 
+@dataclass(frozen=True)
+class ConditionFailure:
+    """One condition `verify` cannot read (`ConditionError.failures`), by
+    where it is: its side, its table and its position there, as the caller
+    gave them. `sverify.errors.ConditionFailure`."""
+
+    side: Literal["requires", "ensures"]
+    """Whether it is a precondition or a postcondition."""
+    table: str | None
+    """The input table of a precondition; None for a postcondition."""
+    position: int
+    """Its index in the list it was given in: `requires[table]`, or
+    `ensures`. A key (`sv.key`) is one entry, whichever of its conditions
+    fails."""
+    label: str
+    """Its label, as `str(condition)` and the report name it."""
+    error: UnsupportedError
+    """Why sverify cannot read it; its message says why."""
+
+    @property
+    def where(self) -> str:
+        """The side and the table, in words: `requires on orders`, `ensures`."""
+        return f"requires on {self.table}" if self.side == "requires" else "ensures"
+
+
 class ConditionError(UnsupportedError):
     """Conditions of `requires` or `ensures` that sverify cannot read: a
     column the table or the result does not have, SQL outside what the lift
@@ -190,19 +228,53 @@ class ConditionError(UnsupportedError):
     `sverify.errors.ConditionError`.
 
     Attributes:
-        errors: Each unreadable condition, by its label, with its own
-            refusal (an `UnsupportedError`; its message says why).
+        failures: Each unreadable condition, with its side, table and
+            position (`ConditionFailure`), in the order they were given.
+        errors: Each unreadable condition's refusal by its label, derived
+            from `failures`. It keeps one error per label, the last; two
+            conditions with one label, such as a table's and the result's,
+            each have their own entry in `failures`.
     """
 
     code = "condition_unreadable"
 
-    def __init__(self, errors: Mapping[str, UnsupportedError]):
-        self.errors = dict(errors)
-        listed = "".join(f"\n  {label}: {e}" for label, e in self.errors.items())
+    def __init__(self, failures: Sequence[ConditionFailure]):
+        self.failures = list(failures)
+        self.errors: dict[str, UnsupportedError] = {f.label: f.error for f in self.failures}
+        listed = "".join(f"\n  {f.label} ({f.where}): {f.error}" for f in self.failures)
         super().__init__(
-            f"{len(self.errors)} condition(s) cannot be read:{listed}\n"
+            f"{len(self.failures)} condition(s) cannot be read:{listed}\n"
             "fix or drop them; the query is not refused"
         )
+
+    def _placed(
+        self,
+        requires: Mapping[str, Sequence[int]],
+        ensures: Sequence[int],
+    ) -> "ConditionError":
+        """The same failures, each at its position in the caller's lists:
+        `requires[t][i]` and `ensures[i]` are the caller's position of the
+        `i`-th condition this error counted. A table the caller did not key,
+        or a condition past the end of its list, keeps its position."""
+
+        def at(f: ConditionFailure) -> int:
+            origin = ensures if f.side == "ensures" else requires.get(f.table or "")
+            if origin is None or not 0 <= f.position < len(origin):
+                return f.position
+            return origin[f.position]
+
+        placed = ConditionError([replace(f, position=at(f)) for f in self.failures])
+        placed.__cause__ = self.__cause__
+        return placed
+
+
+class ConditionTypeError(SverifyError, TypeError):
+    """A condition over columns whose types do not compare, such as a
+    `references` from an integer column to a date column: the data check's
+    join would fail. Raised by `verify` before it proves anything.
+    `sverify.errors.ConditionTypeError`. A `TypeError`."""
+
+    code = "condition_types"
 
 
 class MemoryLimitError(SverifyError, MemoryError):
@@ -236,7 +308,8 @@ class EngineMissingError(SverifyError, ImportError):
 
 class PluginConflictError(SverifyError, ValueError):
     """The installed engine packages disagree: two register one engine or
-    one SQL dialect, an engine's record did not load, or two profiles name
+    one SQL dialect, an engine's record did not load or names a function,
+    guard, dialect or option sverify does not know, or two profiles name
     different checkers. The message names the packages and what to
     uninstall or set. A `ValueError`."""
 

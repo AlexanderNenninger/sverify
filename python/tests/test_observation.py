@@ -458,6 +458,39 @@ def test_a_proved_table_condition_keeps_the_order_of_the_lists_it_reads() -> Non
     assert cond.ignores == ("elements",)
 
 
+def test_a_proof_the_lenses_undo_is_unproved_everywhere_a_status_is_read() -> None:
+    """`unique(k, xs)` is proved, but rests on the order of `xs`, which the
+    default observation ignores: `report.unproved` lists it, as the verdict
+    counts it, the JSON writes it `fail` with rule `lenses`, and OpenLineage
+    does not call it proved (ruling 496, #4936)."""
+    import json
+    import types
+
+    from sverify.openlineage import contract_facet
+
+    report = sv.verify(
+        T.group_by("k").aggregate(xs=T.x.collect()),
+        requires={"t": [sv.max_rows(1000)]},
+        ensures=[sv.unique("k", "xs")],
+        counterexamples=0,
+    )
+    (cond,) = report.ensures
+    assert cond.proved and cond.reason == "lenses"
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert report.unproved == [cond]
+    doc = json.loads(report.to_json())
+    (finding,) = doc["ensures"]
+    assert (finding["kind"], finding["ruleId"], finding["level"]) == ("fail", "lenses", "error")
+    # Format 6 wrote it `pass`, level `note`: both read to the same report.
+    old = {**doc, "format": 6, "ensures": [{**finding, "kind": "pass", "level": "note"}]}
+    for d in (doc, old):
+        back = sv.Report.from_json(json.dumps(d))
+        assert back.ensures == report.ensures and back.unproved == back.ensures
+    node = types.SimpleNamespace(report=report, schema=None, name="n", internal_plan="{}")
+    facet = contract_facet(node, plan=False)  # type: ignore[arg-type]
+    assert facet is not None and facet["ensures"][0]["status"] == "not_proved"
+
+
 #: Scalars whose engines' `UPPER` or `LOWER` values differ in `strings="ascii"`'s key
 #: (a raise in 3b, #1285). None today: the level hides every difference D51 records.
 _ASCII_KEY_EXCEPTIONS: dict[str, set[str]] = {"upper": set(), "lower": set()}
@@ -595,3 +628,17 @@ def test_a_plan_lens_without_a_bound_is_the_level_of_one_with() -> None:
     bare = Lenses(floats="plan")
     bounded = Lenses(floats="plan", bound=sv.within(abs=1e-9))
     assert bare.refines(bounded) and bounded.refines(bare)
+
+
+@pytest.mark.parametrize("given", [{"abs": True}, {"rel": False}, {"ulps": 1.5}, {"ulps": True}])
+def test_within_refuses_a_bool_or_a_fractional_ulp_count(given):
+    """A bound is a number, never a bool, and a count of ULPs is whole (#4354, T34)."""
+    with pytest.raises(ValueError, match="within's"):
+        Within(**given)
+
+
+def test_within_takes_numpy_numbers():
+    """A NumPy integer or float is a bound like any other (#4354, T34)."""
+    import numpy as np
+
+    assert Within(abs=np.float64(0.5), ulps=np.int64(2)).ulps == 2  # type: ignore[arg-type]

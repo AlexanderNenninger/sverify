@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import functools
 import json
+import string
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import pyarrow as pa
 
-from sverify import _duckdb  # slice 5 moves it here (ruling 403, H-D)
+from sverify import _duckdb, _plan_read  # slice 5 moves it here (ruling 403, H-D)
 from sverify._scan import Resident  # slice 5 moves it here (ruling 403, H-D)
 from sverify.engines import Native
 from sverify.engines.plan import widen_tables
@@ -32,28 +33,6 @@ if TYPE_CHECKING:
     import duckdb
 else:
     from sverify._duckdb import lazy as duckdb
-
-
-@functools.lru_cache(maxsize=4096)
-def _sql(
-    plan: str,
-    guards: bool = True,
-    finite: Finite = True,
-    unchecked: str = "null",
-    rows: Literal["sequence", "multiset"] = "sequence",
-    deterministic: bool = False,
-) -> str:
-    """`to_sql` of a JSON plan, memoized: an incremental view runs the same
-    delta plans on every batch. `unchecked`: its marks, as JSON."""
-    return to_sql(
-        json.loads(plan),
-        DUCKDB,
-        deterministic=deterministic,
-        guards=guards,
-        finite=finite,
-        unchecked=json.loads(unchecked),
-        rows=rows,
-    )
 
 
 def setting(name: str) -> object:
@@ -140,19 +119,18 @@ def run(
     `guards=False`, `finite=False`, `unchecked`, `rows` and
     `deterministic`: see `sverify.sql.to_sql`; without the ordinal of
     `rows="sequence"`, an input needs no copy to number its rows."""
-    sql = (
-        _sql(plan, guards, finite, json.dumps(unchecked), rows, deterministic)
-        if isinstance(plan, str)
-        else to_sql(
-            plan,
-            DUCKDB,
-            deterministic=deterministic,
-            guards=guards,
-            finite=finite,
-            unchecked=unchecked,
-            rows=rows,
-        )
+    # `to_sql` keeps what it wrote: an incremental view's delta plans, and a
+    # plan the route's dry run wrote, are written once.
+    sql = to_sql(
+        plan,
+        DUCKDB,
+        deterministic=deterministic,
+        guards=guards,
+        finite=finite,
+        unchecked=unchecked,
+        rows=rows,
     )
+    _check_names(plan, tables)
     tables = widen_tables(plan, tables)
     # `to_sql` numbers a table's rows with `rowid` where the plan needs their order.
     # The ordinal is selected as `rowid AS "o"` at one site of the writer
@@ -171,6 +149,14 @@ def run(
                     "by, so the plan cannot follow its row order: rename the column"
                 )
     with _duckdb.shared_cursor("sverify_duckdb.engine", sweep=True) as db:
+        if ordered and not _keeps_insertion_order(db):
+            # The copies below number their rows with `rowid` in the order
+            # they are inserted, which DuckDB keeps only with the setting on:
+            # off, a parallel insert numbers them in any order (#4359, U64).
+            raise UnsupportedError(
+                "this plan follows its input's row order, which DuckDB keeps only with "
+                "preserve_insertion_order on: SET preserve_insertion_order = true"
+            )
         drops: list[Callable[[], None]] = []
         try:
             for name, table in tables.items():
@@ -201,6 +187,48 @@ def run(
         finally:
             for drop in drops:
                 drop()
+
+
+def _keeps_insertion_order(db: Any) -> bool:
+    """Is `preserve_insertion_order` on in `db`'s session?"""
+    rows = db.execute("SELECT current_setting('preserve_insertion_order')").fetchall()
+    return bool(rows and rows[0][0])
+
+
+#: DuckDB folds the case of ASCII letters only, in column names too.
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def _check_names(plan: str | dict, tables: Mapping[str, pa.Table | Native]) -> None:
+    """Refuse what DuckDB would read as another name than the plan's.
+
+    A table is held under its whole name (`tables` is keyed by the parts joined
+    with dots), where the SQL names a qualified read by its parts, which DuckDB
+    looks up as a schema and a table. And DuckDB names are case-insensitive:
+    an Arrow view renames the second of two fields that differ only in case
+    (`A` becomes `A_1`), and the SQL's `"A"` reads the first (duckdb-F4)."""
+    from sverify.errors import UnsupportedError
+
+    if any("." in name for name in tables):
+        parsed = json.loads(plan) if isinstance(plan, str) else plan
+        for o in _plan_read.objects(parsed):
+            names = o.get("namedTable", {}).get("names", ())
+            if len(names) > 1 and ".".join(names) in tables:
+                raise UnsupportedError(
+                    f"table {'.'.join(names)!r} is read by a qualified name: DuckDB's engine "
+                    "holds each input under one name, so read it as a single name"
+                )
+    for name, table in tables.items():
+        if isinstance(table, pa.Table):
+            seen: dict[str, str] = {}
+            for field in table.schema.names:
+                key = field.translate(_ASCII_LOWER)
+                if key in seen:
+                    raise UnsupportedError(
+                        f"table {name!r} has fields {seen[key]!r} and {field!r}, which DuckDB "
+                        "reads as one name: rename one"
+                    )
+                seen[key] = field
 
 
 def _unregister(db: duckdb.DuckDBPyConnection, name: str) -> None:

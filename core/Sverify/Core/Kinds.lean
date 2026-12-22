@@ -701,9 +701,23 @@ theorem Measure.eval_kindOut (m : Measure) (rows : Relation) :
     | (generalize Measure.inputs _ _ = vs
        cases vs <;> simp [AggFn.apply, Value.hasKind])
 
-/-- Are a measure's argument and filter well-kinded? -/
+/-- Does the aggregate take an argument of kind `t`? One that computes with its
+values takes their kind only: it would skip a value of another kind, and `SUM` of
+strings would be `0` (#4441 W41). The others keep, count or order any value. -/
+def AggFn.takes (f : AggFn) (t : KT) : Bool :=
+  match f with
+  | .sum => t.okI Kind.isIntOrDec
+  | .iavg | .bit _ => t.okI Kind.isInt
+  | .fsum | .avg | .var _ _ | .quantile true _ _ => t.okI Kind.isFloat
+  -- Their argument is `BinFn.pair`'s list of two doubles.
+  | .cov _ | .corr => t.okList
+  | .concat _ => t.okK .str
+  | _ => true
+
+/-- Are a measure's argument and filter well-kinded, and does its aggregate take
+the argument? -/
 def Measure.wk (env : List Kind) (m : Measure) : Bool :=
-  (m.arg.kindT env).isSome && m.filter.all fun c => (c.kindT env).isSome
+  (m.arg.kindT env).any m.fn.takes && m.filter.all fun c => (c.kindT env).isSome
 
 def WinFn.kindOut : WinFn → Kind
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ => .int
@@ -776,6 +790,12 @@ private def ktk : String → List Kind := fun _ => [.float, .time, .list .int]
   some [.float, .time, .list .int, .float]
 #guard (Rel.project (.read "t") [.bin .add (.field 1) (.lit (.int 60000000))]).inferKinds kcat ktk ==
   some [.float, .time, .list .int, .time]
+-- An integer `SUM` of a timestamp or a double is refused, and so are a double `SUM` of a
+-- timestamp and a `STRING_AGG` of a double; `SUM` of a double is `fsum` (#4441 W41).
+#guard [(AggFn.sum, 1), (.sum, 0), (.fsum, 1), (.concat ",", 0)].all fun (f, c) =>
+  (Rel.aggregate (.read "t") [] [{ fn := f, arg := .field c }]).inferKinds kcat ktk == none
+#guard (Rel.aggregate (.read "t") [] [{ fn := .fsum, arg := .field 0 }]).inferKinds kcat ktk ==
+  some [.float]
 -- A lambda's body reads its element (field 0) and the row (from field 1, D28).
 #guard (Rel.project (.read "t")
     [.hof .transform (.field 2) (.bin .fadd (.un .itof (.field 0)) (.field 1))]).inferKinds kcat ktk ==

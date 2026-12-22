@@ -19,22 +19,9 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Mapping, Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from typing import Any
 
 from ibis.backends.sql.datatypes import PySparkType
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 18:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-spark`)"
-    )
 
 from sverify.profiles import (
     MIN_MOD_GUARD,
@@ -274,6 +261,26 @@ def _fired_check(error: BaseException) -> str | None:
     return fired_check(error)
 
 
+class SparkType(PySparkType):
+    """Ibis's Spark types, read and written as Spark names them
+    (`spark-type-names`). A bare `DECIMAL` is a `DECIMAL(10, 0)`
+    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333).
+    `TIMESTAMP` is read as the type with a local time zone, as Spark prints
+    it, and never written: Ibis writes it for a timestamp without a zone too."""
+
+    default_decimal_precision = 10
+    default_decimal_scale = 0
+
+    @classmethod
+    def _from_ibis_Timestamp(cls, dtype: Any) -> Any:
+        import sqlglot.expressions as sge
+
+        t = super()._from_ibis_Timestamp(dtype)
+        names = sge.DataType.Type
+        t.set("this", names.TIMESTAMPNTZ if dtype.timezone is None else names.TIMESTAMPLTZ)
+        return t
+
+
 def _lift(query: str, schemas: Any, semantics: str) -> Any:
     """Spark's SQL lifted to a plan (`sverify_spark.sql`, no JVM), under the
     profile `semantics` names (`"spark"` or `"portable"`)."""
@@ -316,7 +323,7 @@ PLUGIN = ProfilePlugin(
         settings=SETTINGS,
     ),
     dialect=_dialect,
-    sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=PySparkType),
+    sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),
     runtime=SparkRuntime,
     refuses={
         "sverify_raise": (
@@ -358,6 +365,7 @@ PLUGIN = ProfilePlugin(
     # The variance over a frame: Spark's own `VAR_*` and `STDDEV_*` (spark-var-stddev),
     # and `string_agg` in the window's order (spark-string-agg).
     window_functions=frozenset({"variance", "std_dev", "string_agg"}),
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

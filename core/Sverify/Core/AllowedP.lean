@@ -80,16 +80,20 @@ canonical codes (D35, amended 2026-11-21, ruling 242): IEEE addition treats
 `-0.0` and `+0.0` alike but for the sign of a zero result, so an engine's sum
 of `vs` is, up to `canon`, a sum in the same order of the canonical values,
 which `SumBoundRaw` bounds. A group holding `-0.0` meets the second clause's
-premise where it fails the first's (`IsFin` excludes `-0.0`'s code). -/
+premise where it fails the first's (`IsFin` excludes `-0.0`'s code). The first
+clause reads the sum's own code, so it excludes a sum of `-0.0` over values without
+one: rounding to nearest gives `-0.0` only from `-0.0`s. -/
 def SumBound (vs : List Value) (c : Int) : Prop :=
   SumBoundRaw vs c ∧ SumBoundRaw (vs.map Value.canonV) (FloatCode.canon c)
 
 /-- Every value of `vs` a finite double that is an integer, and
 `Σ |vᵢ| ≤ 2⁵³`: a sum of them, in any order, adds exactly (D35, amended
-2026-11-19). -/
+2026-11-19). The values are read by their canonical codes, so `-0.0` is the integer
+`0` (#4441, ruling 510). -/
 def SmallInts (vs : List Value) : Prop :=
-  (∀ v ∈ vs, ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
-    scaledAbsSum vs ≤ 2 ^ 53 * FloatCode.unitK
+  (∀ v ∈ vs.map Value.canonV,
+    ∃ c, v = .float c ∧ FloatCode.IsFin c ∧ ∃ k : Int, FloatCode.scaled c = k * FloatCode.unitK) ∧
+    scaledAbsSum (vs.map Value.canonV) ≤ 2 ^ 53 * FloatCode.unitK
 
 /-- The doubles a `SUM` of `vs` gives under a `sum_order` behaviour: the
 correctly rounded exact sum for `EXACT`, the reference's (D25); for every
@@ -311,16 +315,25 @@ def SlidingSum (t : ProfileTable) (m : Measure) : Prop :=
 (`pb`) and after (`pa`) it, under `t`. An order-free aggregate over the frame
 takes its measure's choice (`Measure.AllowedP`), as a grouped aggregate does:
 a double `SUM` or `AVG` any sum `sum_order` allows, a `MIN` or `MAX` any
-member of its class (D45). Every other window function gives what the
-reference allows (`WinFn.Allowed`). The frame's rows come from the window's
-own columns, so the measure reads them with Lean's functions, as
-`WinFn.valueIn` does. -/
+member of its class (D45). Every other aggregate gives what the reference
+allows (`WinFn.Allowed`), or any value where `t` lets it keep the NULLs its
+measure skips (`MeasureExtra`, #4441 W20): `FIRST` over a frame that starts with
+one. Every other window function gives its value. The frame's rows come from the
+window's own columns, so the measure reads them with Lean's functions, as
+`WinFn.valueIn` does.
+
+Left out: the other options a grouped aggregate reads through `AggExtra`, such as
+`empty_group_aggregates` at `array_agg` over a frame of no values, which engines
+open. No plan reaches it: the parser refuses a window's `array_agg`. The
+change that lifts that refusal reads the frame's inputs through `AggExtra` with the
+reference's rows at `tie_pick` and `tie_order`: a frame's rows come in the window's
+order, so its aggregate breaks no tie of its own (ruling 513). -/
 def WinFn.AllowedP (t : ProfileTable) (pb : List Row) (x : Row) (pa : List Row) (f : WinFn)
     (v : Value) : Prop :=
   match f with
   | .agg m sort fr =>
     if m.orderFree then m.AllowedP t Impl.lean (fr.rows sort pb x pa) v ∨ SlidingSum t m
-    else f.Allowed pb x pa v
+    else f.Allowed pb x pa v ∨ MeasureExtra t m (fr.rows sort pb x pa) Impl.lean
   | _ => v = f.valueIn pb x pa
 
 /-- `windowRows` with each function's value one `WinFn.AllowedP` allows. -/
@@ -438,7 +451,7 @@ theorem WinFn.AllowedP.mono {pb : List Row} {x : Row} {pa : List Row} {f : WinFn
   cases f <;> simp only [WinFn.AllowedP] <;> try exact id
   split
   · exact Or.imp (Measure.AllowedP.mono h) fun ⟨hf, hb⟩ => ⟨hf, h _ _ _ _ hb⟩
-  · exact id
+  · exact Or.imp id (MeasureExtra.mono h)
 
 theorem windowRowsP.mono {part : List Nat} {fns : List WinFn} :
     ∀ {before s : List Row} {out : Relation},
@@ -630,7 +643,7 @@ theorem WinFn.allowedP_reference (pb : List Row) (x : Row) (pa : List Row) (f : 
     · next hc =>
       rw [Measure.eval_eq (AggFn.ne_collect_of_orderFree hm)]
       exact ⟨fun h => h.resolve_right fun ⟨h', _⟩ => hc h', .inl⟩
-  · exact Iff.rfl
+  · exact or_iff_left (MeasureExtra.not_reference _ _ _)
 
 theorem windowRowsP_reference (part : List Nat) (fns : List WinFn) :
     ∀ (before s : List Row) (out : Relation),

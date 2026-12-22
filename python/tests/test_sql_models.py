@@ -184,7 +184,7 @@ def test_a_transform_takes_the_semantics_its_sql_names(semantics):
     def halves(orders):
         return sv.sql(query, tables={"orders": orders}, semantics=semantics)
 
-    report = halves.verify(orders=_ibis_table(ORDERS).schema())
+    report = halves.verify(tables={"orders": _ibis_table(ORDERS).schema()})
     expr = sv.sql(query, tables={"orders": _ibis_table(ORDERS)}, semantics=semantics)
     assert report.semantics == sv.verify(expr).semantics == semantics
 

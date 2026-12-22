@@ -35,6 +35,13 @@ def checker_engines() -> tuple[str, ...]:
     return tuple(sorted({p["engine"] for p in profiles.values() if p.get("engine")}))
 
 
+def exact_runs(engine: str) -> bool:
+    """Does `engine`'s entry state that its runs on the exact route are covered
+    by a theorem (`exact_runs`, `EngineProfile.exactRuns`; ruling 478 amendment H)?"""
+    p = export("options")["profiles"].get(engine) or {}
+    return p.get("exact_runs") is True
+
+
 def issue_name(ctor: str) -> str:
     """The kind of Lean's issue `ctor` (`Issue.name` of `Issue.<ctor>`), as a
     report names it: `issue_name("sumWraps")` is `"SUM overflow"`."""

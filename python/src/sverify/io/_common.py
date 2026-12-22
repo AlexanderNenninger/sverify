@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import ibis
 import pyarrow as pa
@@ -25,9 +25,12 @@ import sqlglot as sg
 from sverify import profiles
 from sverify._cursor import _TAG, UNRECORDED, cursor_json, cursor_value  # noqa: F401  (re-exported)
 from sverify._pipe import Pipeable
+from sverify._state import arrow_of
 from sverify._unsupported import MemoryLimitError, SverifyError
+from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
+from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, plan_digest
 from sverify.plan_json import is_utc
 from sverify.profiles import SQL_DIALECT
@@ -440,8 +443,7 @@ def condition_sql(cond: Condition, schema: ibis.Schema) -> str | None:
     if isinstance(cond, str):
         return cond
     t = ibis.table(schema, name="t")
-    sql = ibis.to_sql(t.select(c=resolve(cond, t)), dialect=SQL_DIALECT)
-    select = sg.parse_one(sql, read=SQL_DIALECT)
+    select = exact_text(t.select(c=resolve(cond, t)))
     expr = select.expressions[0].this  # type: ignore[attr-defined]
     for col in expr.find_all(sg.exp.Column):
         col.set("table", None)
@@ -553,6 +555,17 @@ class Contract:
     package: str | None = None
     """For an engine that comes from another package than sverify, that package
     as `name==version`: its facts ship with it."""
+    retention: dict[str, Any] | None = None
+    """For a node that drops its final time buckets (`arrives_within`), its
+    bucket `column`; `final_through`, the start of the last bucket final at
+    this commit (ISO 8601; None while none is); and `expired`, how many rows
+    of final buckets the sources expired over the sink's history (None where
+    that is not known). The sink may be the only copy of those buckets, so a
+    restart that cannot resume from this record refuses to compute the node
+    again over them, and one that recomputes from the recorded versions
+    refuses where `expired` is not 0 (ruling 464). None for any other node,
+    and in records written before this field."""
+
     writes: int | None = None
     """The sink's writes since its last compaction, this one included, where
     it compacts (`compact_every`): the next process counts on from it. None
@@ -612,12 +625,17 @@ class Contract:
             The contract.
 
         Raises:
-            ValueError: The record's `format` is newer than this version
-                reads. A record of an earlier format reads as this one.
+            ValueError: The record's `format` is not a whole number of 1 or
+                more (#4354, T35), or is newer than this version reads. A
+                record of an earlier format reads as this one.
         """
         data = json.loads(text)
         fmt = data.get("format", 1)
-        if not isinstance(fmt, int) or fmt > CONTRACT_FORMAT:
+        if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt < 1:
+            raise ValueError(
+                f"the sink's contract record has format {fmt!r}, not a whole number of 1 or more"
+            )
+        if fmt > CONTRACT_FORMAT:
             raise ValueError(
                 f"the sink's contract record has format {fmt!r}, and this version of "
                 f"sverify reads format {CONTRACT_FORMAT} or older: upgrade sverify"
@@ -670,6 +688,11 @@ class SinkWrite:
         deletes: Rows deleted.
         constraints: The table's CHECK constraints from the node's
             guarantees, by name (Delta; empty for Iceberg).
+        cause: Why the table's rows were replaced rather than changed or
+            skipped: another plan's or other conditions' rows, rows of
+            another table or of a version the source no longer holds, rows
+            another writer changed, or a view that reads the context. None
+            for a write that replaced nothing for such a reason.
     """
 
     mode: Literal["created", "overwrite", "merge", "append", "row_level", "update", "skipped"]
@@ -678,6 +701,7 @@ class SinkWrite:
     inserts: int = 0
     deletes: int = 0
     constraints: dict[str, str] = field(default_factory=dict)
+    cause: str | None = None
 
     def __str__(self) -> str:
         src = ", ".join(f"{t}@v{n}" for t, n in self.contract.sources.items())
@@ -688,6 +712,7 @@ class SinkWrite:
         return (
             f"{self.contract.node} from {src}: {self.mode.replace('_', ' ')}{at}, "
             f"{self.inserts} row(s) written, {self.deletes} deleted"
+            + ("" if self.cause is None else f" ({self.cause})")
         )
 
 
@@ -777,7 +802,7 @@ def drift(committed: Contract, node: Any) -> Drift:
         except Exception as e:  # noqa: BLE001 - unreadable now: weakened, with why
             why[text] = f"not proved: sverify cannot read it against the node ({e})"
             continue
-        if not got.ensures or not got.ensures[0].proved:
+        if not got.ensures or not got._holds(got.ensures[0]):
             reason = got.ensures[0].why if got.ensures else "no result"
             why[text] = f"not proved: {reason}"
     weakened = {
@@ -825,7 +850,38 @@ def view_contract_record(view: IncrementalView) -> Contract:
         engine_version=rt["engine_version"],
         sverify=rt["sverify"],
         package=rt["package"],
+        retention=_retention(view),
     )
+
+
+def _retention(view: IncrementalView) -> dict[str, Any] | None:
+    """`Contract.retention` for `view`: its bucket column and the start of the
+    last bucket final at the watermark, where it drops final buckets."""
+    spec = view.retention
+    if spec is None or not view._retires():
+        # It keeps every bucket. What an earlier view dropped into the sink
+        # stays recorded, whatever changed since (#5136).
+        past = view.past_retention
+        if past is not None and (past["final_through"] is not None or past["expired"] != 0):
+            return past
+        late = view.lateness_on
+        if late is None or not any(s.keeps_retired for s in view._sinks):
+            return None
+        return {"column": late, "final_through": None, "expired": 0}
+    cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
+    # Nothing retired yet: the state holds every bucket, and one is final only
+    # if it starts at or before the cutoff.
+    if (
+        cutoff is not None
+        and not view.retired_rows
+        and not through(arrow_of(view.state), spec.column, cutoff).num_rows
+    ):
+        cutoff = None
+    last = None if cutoff is None else spec.start(cutoff).isoformat()
+    out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    if view.unchecked_since is not None:
+        out["unchecked_since"] = view.unchecked_since
+    return out
 
 
 def _cursors(view: IncrementalView, versions: Mapping[str, int]) -> dict[str, Any]:
@@ -906,7 +962,12 @@ def last_record[C, R](
     return LastRecord(None, walked, kept)
 
 
-def other_tables(committed: Contract, contract: Contract, local: Collection[str] = ()) -> list[str]:
+def other_tables(
+    committed: Contract,
+    contract: Contract,
+    local: Collection[str] = (),
+    gone: Callable[[str, int], bool] = lambda t, n: False,
+) -> list[str]:
     """The sources of `contract` that are not the tables `committed` was
     computed from: their table id changed, or, where the ids do not tell
     (one side records none), their version went down (a table's versions
@@ -914,7 +975,9 @@ def other_tables(committed: Contract, contract: Contract, local: Collection[str]
     Then the sink's rows are not a state of these inputs, whatever the
     epochs say. With the same id on both sides, a lower version is
     the same table: this refresh is behind the record, and the sink holds a
-    later state, which is not written over. A source in `local` cannot
+    later state, which is not written over; unless `gone(t, recorded)` says
+    the table no longer holds the recorded version (rolled back, ruling
+    515): then the sink holds a state the source gave up. A source in `local` cannot
     restore and numbers its reads per process, so a lower version says
     nothing there: the writer numbers it above the record instead
     (`Sink._commit`), and never writes an epoch below it (#4322)."""
@@ -922,13 +985,21 @@ def other_tables(committed: Contract, contract: Contract, local: Collection[str]
     for t, n in contract.sources.items():
         was, now = committed.table_ids.get(t), contract.table_ids.get(t)
         if was is not None and now is not None:
-            if was != now:
+            recorded = committed.sources.get(t, n)
+            if was != now or (n < recorded and gone(t, recorded)):
                 out.append(t)
         elif t not in local and n < committed.sources.get(t, n):
             digest = contract.digests.get(t)
             if digest is None or digest != committed.digests.get(t):
                 out.append(t)
     return sorted(out)
+
+
+def rolled_back(source: object, version: int) -> bool:
+    """Whether `source`, a table source, no longer holds `version`: rolled
+    back below it under the same id (`_TableSource._gone`, ruling 515). Other
+    sources hold every version they read."""
+    return isinstance(source, _TableSource) and source._gone(version)
 
 
 def check_same_sources(uri: str, committed: Contract, contract: Contract) -> None:
@@ -1013,6 +1084,8 @@ class _TableSource(Pipeable, ABC):
 
     _hi_slack = timedelta(0)
     """How far a value may lie above a file's upper bound (`stats_facts`)."""
+
+    _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         self.name, self.where = name, where
@@ -1105,6 +1178,13 @@ class _TableSource(Pipeable, ABC):
         if table_id is None or self._given is None:
             return table_id
         return f"{table_id} where {self._given}"
+
+    def _gone(self, version: int) -> bool:
+        """Whether the table no longer holds `version`, which a sink
+        recorded: rolled back below it under the same id (ruling 515). Read
+        from the table's current history; an error reading it is raised. A
+        format without rollback answers False."""
+        return False
 
     def _other_table(self, since: int, now: str) -> str | None:
         """The id of the table read at `since`, if it is not `now`: the

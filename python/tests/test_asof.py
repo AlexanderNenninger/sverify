@@ -184,7 +184,7 @@ def test_a_tolerance_under_a_quantile_is_not_written_natively():
     """`Rel.tolerateSites_refines` covers a plan whose measures an order of the rows
     decides (`Rel.closedB`): above a quantile the site says so (`closed`), and
     Polars's writer refuses its own as-of join with the tolerance (#4265)."""
-    from sverify.errors import UnsupportedError
+    from sverify.errors import RouteError
 
     con, left, right = _bound(50, 50, 2)
     joined = sv.asof_join(left, right, on="ts", by="device", tolerance=5)
@@ -193,7 +193,7 @@ def test_a_tolerance_under_a_quantile_is_not_written_natively():
     )
     (site,) = report._asof_checks
     assert site["ranked"] and site["tolerance_kinded"] and not site["closed"]
-    with pytest.raises(UnsupportedError, match=r"quantile is not \(#4265\)"):
+    with pytest.raises(RouteError, match=r"quantile is not \(#4265\)"):
         report.run(con, "polars")
     plain = sv.verify(joined, requires={"l": [_.ts >= 0]})
     assert [c["closed"] for c in plain._asof_checks] == [True]
@@ -486,10 +486,10 @@ def test_polars_refuses_a_null_tolerance(how):
     `Rel.tolerateSites_refines` doesn't cover it (`AsofSite.toleranceKinded`),
     and Polars refuses rather than run an unproved form. It matches nothing, and
     DuckDB runs it as the plan's range join."""
-    from sverify.errors import UnsupportedError
+    from sverify.errors import RouteError
 
     left = [(k, t) for k, t in UNSORTED[0] if t is not None]
-    with pytest.raises(UnsupportedError, match=r"tolerance is run natively only"):
+    with pytest.raises(RouteError, match=r"tolerance is run natively only"):
         _check_allowed("polars", "int", how, left, UNSORTED[1], TOLERANCES["null"], BOUNDED)
 
 
@@ -564,15 +564,13 @@ def test_a_join_on_a_column_kind_no_engine_is_probed_on_is_refused(engine):
     join it built as a pairwise join (ruling 424 Q2)."""
     import pyarrow as pa
 
-    from sverify.errors import UnsupportedError
+    from sverify.errors import RouteError
 
     con = connect()
     for name, t in (("l", dt.time(7, 0)), ("r", dt.time(6, 0))):
         con.put(name, pa.table({"k": [1], "t": pa.array([t], pa.time64("us"))}))
     report = sv.verify(sv.asof_join(con.table("l"), con.table("r"), on="t", by="k"))
-    with pytest.raises(
-        UnsupportedError, match=r"asof_join is not .*cast the column.*another engine"
-    ):
+    with pytest.raises(RouteError, match=r"asof_join is not .*cast the column.*another engine"):
         report.run(con, engine)
 
 

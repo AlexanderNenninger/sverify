@@ -198,12 +198,15 @@ def Rel.hasWindow : Rel → Bool
 /-- **The exact route** (ruling 478 amendment A, R2): branch (i) without window keys, the
 approximate table within the reference's choices at every option the plan reads
 (`transferB`, so `Rel.transfer_of_transferB` gives a result the reference allows), and no
-assumed issue below open rows or in a window (R4). -/
+assumed issue below open rows or in a window (R4). A plan with an IEEE division is on it only
+where the engine's own is the model's (`ProfileTable.dividesIeeeB`, ruling 517 H): the division
+reads nothing in `Rel.reads`, and the trusted claim does not hold Polars's reciprocal there. -/
 def Engine.exactRouteB (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (K : TableCond) (tk : String → List Kind) (r : Rel) : Bool :=
   E.branchB L Fl cat A F .none tk r && transferB r Profile.reference.table E.table.approx &&
-    !((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow))
+    (!((r.mayIssues cat A F T false).any (·.1.assumed) && (!r.detPlan cat A F K || r.hasWindow)) &&
+      (r.ieeeReads.isEmpty || E.table.dividesIeeeB))
 
 /-- **The exact route's field** (ruling 478 amendments A and B): `Engine.exactRouteB` for the
 request's transformation, read on the request's catalog and knowledge (`Request.kenv`), per
@@ -241,7 +244,8 @@ def Engine.nativeLost (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
 open Lean (Json toJson) in
 /-- The branch an engine takes for the plan, and why it stays on (ii); and, per
 postcondition column, whether the plan's native run on the engine's profile would carry it
-(`cols`: the column robust and free of issues of its own), with why the plan gets none. -/
+(`cols`: the column robust and free of issues of its own), with why the plan gets none. The
+decision `Request.exactRoute` itself is the checker's `"exact_route"` (`exactRouteJson`). -/
 def Engine.branchJson (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFlags)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (K : TableCond) (tk : String → List Kind) (cols : List Bool) (r : Rel) : Json :=
@@ -250,7 +254,6 @@ def Engine.branchJson (E : Engine) {p : Profile} (L : Lowering p) (Fl : L.LeanFl
   Json.mkObj [("branch", toJson (if i then "i" else "ii")),
     ("reasons", toJson (if i then [] else E.branchReasons L Fl cat A F T tk r)),
     ("native_run", toJson (cols.map (· && lost.isEmpty))), ("native_lost", toJson lost),
-    ("exact_route", toJson lost.isEmpty),
     ("double_agg", toJson (r.reads.any (·.1 == "agg.fsum")))]
 
 open Lean (Json toJson) in
@@ -264,6 +267,17 @@ def _root_.Substrait.Rel.d77BranchJson (r : Rel) (cat : Catalog) (A : String →
       tk cols r),
     ("polars", Engine.polars.branchJson Lowering.polars Lowering.polarsFlags cat A F T K tk cols r),
     ("spark", Engine.spark.branchJson Lowering.spark Lowering.sparkFlags cat A F T K tk cols r)]
+
+open Lean (Json toJson) in
+/-- **The checker's `exact_route`** (ruling 478 amendments F and G): per engine, the decision
+`Request.exactRoute`, the hypothesis of `ContractCheck.runs_exact_allowed`, and per
+postcondition column whether a run on that route carries it (`cols`). No route reads it. -/
+def ContractCheck.Request.exactRouteJson (R : ContractCheck.Request) (cols : List Bool) : Json :=
+  let one (b : Bool) := Json.mkObj [("route", toJson b), ("columns", toJson cols)]
+  Json.mkObj [
+    ("duckdb", one (R.exactRoute (Engine.duckdb {} rfl) Lowering.duckdb Lowering.duckdbFlags)),
+    ("polars", one (R.exactRoute Engine.polars Lowering.polars Lowering.polarsFlags)),
+    ("spark", one (R.exactRoute Engine.spark Lowering.spark Lowering.sparkFlags))]
 
 /-- Per postcondition column, in the order of `"ensures"`: whether its own expression has no
 possible issue over the transformation's output (ruling 478 E4; a column of the output

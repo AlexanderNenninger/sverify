@@ -28,9 +28,9 @@ def unit_price(orders):
     return orders.select(orders.id, unit=orders.amount // orders.qty)
 
 
-report = unit_price.verify(orders={"id": "int64", "amount": "int64", "qty": "int64"})
+report = unit_price.verify(tables={"orders": {"id": "int64", "amount": "int64", "qty": "int64"}})
 print(report.verdict == sv.Verdict.PROVED, [n.label for n in report.needs])
-# False ['(_.qty != 0)']
+# False ['_.qty.isnull() | (_.qty != 0)']
 print(report.ensures[0].message)
 # NOT proved: it may be FALSE or NULL on some rows
 print(report.route("duckdb").cls)
@@ -148,7 +148,7 @@ file that defines no contracted transform is skipped (exit 0, with a note in
 the text). So a glob or a pre-commit hook can pass every module. Alone, such
 a file is a usage error (exit 2).
 
-With `--format json` each target's document is one line (JSON Lines), and
+With `--format json` each target's document is one compact line, and one target is one line too, and
 with `--format sarif` the targets share one run. `--fix`, `--diff` and
 `--against-sink` take one target.
 

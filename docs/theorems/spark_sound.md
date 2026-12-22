@@ -119,16 +119,17 @@ print(report.verdict)
 # proved
 ```
 
-The route to Spark is exact, and names the theorems: this one, and
+The route to Spark is exact, and names the theorems: this one,
 `Rel.spark_sound_or_raises` for the division's zero divisor
-(`on_division_by_zero`), where Spark raises as the portable semantics does:
+(`on_division_by_zero`), where Spark raises as the portable semantics does, and
+`Rel.allowed_of_basisOn` for the options this plan can't reach:
 
 ```python
 route = routes.choose(report, "spark")
 print(route.taken, route.cls)
 # translated exact
 print(route.theorems)
-# ('Rel.spark_sound', 'Rel.spark_sound_or_raises')
+# ('Rel.spark_sound_or_raises', 'Rel.spark_sound', 'Rel.allowed_of_basisOn')
 ```
 
 Without the precondition `n != 0` the plan is not proved, and the route is

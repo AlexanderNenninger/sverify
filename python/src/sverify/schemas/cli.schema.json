@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/AlexanderNenninger/substrait-lean/python/src/sverify/schemas/cli.schema.json",
   "title": "sverify command output",
-  "description": "The JSON document every `sverify` command prints with --format json (#744, API review I5). Format 2. Within 1.x the format only gains optional keys, values from a fixed set may gain new values, and readers ignore keys they do not know (docs/stability.md). With several targets, check prints one document per target, one per line (JSON Lines). Each checked node carries its report as Report.to_json() writes it, in the format of report.schema.json.",
+  "description": "The JSON document every `sverify` command prints with --format json (#744, API review I5). Format 2. Within 1.x the format only gains optional keys, values from a fixed set may gain new values, and readers ignore keys they do not know (docs/stability.md). `--format json` prints one compact document per line, one per target, for any number of targets: one target is one line, which is also one JSON document. Each checked node carries its report as Report.to_json() writes it, in the format of report.schema.json.",
   "type": "object",
   "required": ["format", "sverify", "command", "exit", "status"],
   "properties": {
@@ -92,7 +92,8 @@
                   "mode": {"type": "string"},
                   "version": {"type": ["integer", "null"]},
                   "inserts": {"type": "integer"},
-                  "deletes": {"type": "integer"}
+                  "deletes": {"type": "integer"},
+                  "cause": {"description": "Why the table's rows were replaced rather than changed or skipped; null if no such reason.", "type": ["string", "null"]}
                 }
               }
             ]

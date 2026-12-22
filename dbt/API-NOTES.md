@@ -472,7 +472,7 @@ would give suggestions for more kinds of postcondition.
 
 - `github(findings)` and `sarif(findings, *, version, tool="sverify")` take findings that carry their `file` (and `line`); `sarif` names the tool, so the log says `sverify-dbt`.
 - `junit(suites)` takes the cases of each suite, with a `status` of `passed`, `failed` or `skipped`.
-- `budget(timeout, *, default_timeout, on_hard_stop)` is a context manager for the time budget: it reads `SVERIFY_TIMEOUT` as `sverify check` does, raises `ValueError` for a bad one, and ends the block with `TimeoutError` past it. The memory limit is `SVERIFY_MEMORY_LIMIT`, which sverify-dbt sets from `--memory-limit`. sverify-dbt passes `default_timeout=0.0`, because a project check has no time limit unless asked.
+- `budget(timeout, *, default_timeout, on_hard_stop)` is a context manager for the time budget: it reads `SVERIFY_TIMEOUT` as `sverify check` does, raises `ValueError` for a bad one, and ends the block with `TimeoutError` past it. The memory limit is `SVERIFY_MEMORY_LIMIT`, which sverify-dbt sets from `--memory-limit`. sverify-dbt passes `default_timeout=0.0`, because a project check has no time limit unless asked. `budget` is the watchdog of a command-line entry point: a finite budget off the main thread is a `RuntimeError`, not a block with no deadline (#4952).
 
 `sverify._duckdb.memory_limit_error` is gone: sverify-dbt reads DuckDB's `OutOfMemoryException` itself. The finding codes' text no longer needs `sverify.cli._explain`, since the writers use it. `Needed` carries the column, comparison and bound, so `mapping.needed_test` no longer parses the SQL, and `Postcondition.why` already says why a profile left a condition open, so the private `_profile_why` is not read. `tests/test_public_api.py` lists the names sverify-dbt takes from outside the public API, and it is empty.
 
@@ -493,7 +493,11 @@ sverify-dbt's result types moved before 1.0 freezes them:
 
 sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.profiles.plugins()`: the plugin whose `ProfilePlugin.sql.read` is the adapter's name (`sverify_dbt/adapters.py`). Its dialect parses the compiled SQL, `sv.sql(dialect=…, semantics=plugin.engine, tables=…)` lifts it, and `sv.verify` checks that expression under `semantics=plugin.engine`. No name was added to sverify: `sverify.profiles.plugins` and `ProfilePlugin.sql` (`read`, the dialect; `types`, its type mapper) were public already, and `tests/test_public_api.py` now counts `sverify.profiles` among the public modules. A plugin from outside (Snowflake's, #3262) adds an adapter by registering a front-end named after it.
 
-One gap stays. `verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect, and a SQL string transformation is DuckDB's too, so `verify(sql, semantics="spark")` is refused. sverify-dbt passes the lifted expression for the transformation, writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked. Proposed: `verify(..., dialect=)`, reading the transformation and every SQL condition with that dialect's front-end.
+`verify`'s SQL conditions are DuckDB's SQL whatever the transformation's dialect (ruling 502): a condition states a fact about data, not engine code. sverify-dbt writes the conditions it builds in DuckDB's SQL, and reads a test's own SQL (`expression`, `where`, a `check` constraint) in the adapter's dialect within a subset that means the same in both (`mapping._PORTABLE`), leaving any other unchecked.
+
+### Type names are read by `sverify.profiles.dialect_tables` (#4943)
+
+An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again. A model's readers take the lift's own column types, not their names read back: Ibis writes `TIMESTAMP` for a Spark timestamp without a zone, which reads back as an instant.
 
 ### A refusal's hint is a field (#3580)
 
@@ -503,4 +507,10 @@ A refusal keeps its hint, the rewrite it suggests, as `UnsupportedError.hint`, b
 
 ### A condition's label is `sverify.label` (#4003)
 
-sverify-dbt matches a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.
+Before #4935, sverify-dbt matched a condition with its key in `ConditionError.errors` by `sverify.label(cond)`, which takes a SQL string or a condition. sverify exports it for this: a table condition's own `label` became `_label` with the rest of its machinery (ruling 180), and the text a condition is reported under had no public name.
+
+### A condition error says where each failure is (#4935, #4945)
+
+`ConditionError.failures` lists each unreadable condition as a `sverify.errors.ConditionFailure`: its side (`requires` or `ensures`), its input table, its position in the list it was given in, its label and its error (ruling 495). sverify-dbt drops exactly those conditions, an input's by its table and position and a test's by its position among the conditions it passed, so a condition of the same text elsewhere stays assumed. `ConditionError.errors` stays, keyed by label, derived from `failures`.
+
+`references(...).check_types` raises `sverify.errors.ConditionTypeError`, a `TypeError`, for columns whose types do not compare. sverify-dbt catches that class, where it matched the words "which do not compare". It words every other refusal from `UnsupportedError.why`, the reason, and `hint`, what to do instead, which now holds the general exit too, where it split the message at "is not supported" (#4945). sverify added `why` for this.

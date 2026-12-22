@@ -16,21 +16,8 @@ import json
 import os
 import sys
 from collections.abc import Mapping, Sequence
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify with a TypeError (#1585): check the interface first.
-from importlib.metadata import version as _version
 from importlib.util import find_spec
 from typing import Any, Literal
-
-from sverify import profiles as _profiles
-
-if getattr(_profiles, "PLUGIN_API", None) != 18:
-    raise ImportError(
-        f"{__name__.replace('_', '-')} {_version(__name__.replace('_', '-'))} "
-        f"needs a sverify of its own build, found sverify {_version('sverify')}: "
-        "install both from the same release (`pip install -U sverify sverify-polars`)"
-    )
 
 from sverify.profiles import MIN_MOD_GUARD, Finite, Profile, ProfilePlugin, Setting
 from sverify_polars.store import PolarsStore
@@ -72,6 +59,24 @@ def _run(
     if keep:
         return _kept(plan_json, tables, finite=finite, rows=rows)
     return _run_tables(plan_json, tables, finite=finite, rows=rows)
+
+
+def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
+    """A plan Polars's translator refuses, translated over empty `tables` and
+    not run (`Runtime.refuse_plan`, #4359), as the most permissive report
+    would run it: with its checks, else without. No answer in a process
+    without Polars, whose route says so itself."""
+    if not PolarsRuntime.local:
+        return
+    from sverify_polars import engine
+
+    try:
+        engine._translate(plan, tables, inspects=True)
+    except engine.Unsupported:
+        try:
+            engine._translate(plan, tables, guards=False, inspects=True)
+        except engine.Unsupported as e:
+            raise ValueError(str(e)) from e
 
 
 def _checks(checks: frozenset[str], finite: Finite) -> frozenset[str]:
@@ -199,6 +204,7 @@ class PolarsRuntime(PolarsStore):
     local = find_spec("polars") is not None
     modules = ("polars", "numpy")
     read_settings = staticmethod(_read_settings)
+    refuse_plan = staticmethod(_refuse_plan)
     run_tables = staticmethod(_run_tables)
     fallbacks = staticmethod(_fallbacks)
 
@@ -274,6 +280,7 @@ PLUGIN = ProfilePlugin(
     # Only the integer `%` guard (#2058); the date and RANGE guards stay refused.
     guards=(MIN_MOD_GUARD,),
     fired_check=_fired_check,
+    built_for=19,
 )
 
 __all__ = ["PLUGIN", "SETTINGS"]

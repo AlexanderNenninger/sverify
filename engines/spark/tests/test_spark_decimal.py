@@ -87,7 +87,11 @@ WIDE = [
 ]
 
 
-@pytest.mark.parametrize(("p", "s"), [(38, 0), (38, 6), (37, 20), (35, 3)])
+# A `DECIMAL(37, 37)` has no integer digit: `0 - x` keeps its scale only where
+# the zero has none either.
+@pytest.mark.parametrize(
+    ("p", "s"), [(38, 0), (38, 6), (37, 37), (37, 36), (37, 20), (35, 35), (35, 3)]
+)
 def test_negation_past_34_digits_is_exact(p: int, s: int) -> None:
     """SP-1: Spark's `-x` gives -12345678901234567890123456789012350000 for
     the first value; the written `0 - x` keeps every digit."""

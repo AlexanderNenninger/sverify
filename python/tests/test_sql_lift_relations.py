@@ -1129,3 +1129,13 @@ def test_an_unnest_element_read_in_an_expression_has_the_lists_type():
     q = "SELECT unnest([a, 0::DOUBLE]) = 9007199254740992 AS p, a FROM t"
     got = check(q, {"t": t})
     assert got.ok, got
+
+
+def test_a_series_bound_of_another_precision_is_refused():
+    """#4351: `TIMESTAMP(0)` rounds to the second in DuckDB, so the series
+    starts at 1 second, not at .7; refused as the same cast elsewhere is."""
+    bound = "CAST('2024-01-01 00:00:00.7' AS TIMESTAMP({}))"
+    query = "SELECT * FROM generate_series({}, TIMESTAMP '2024-01-01 00:00:03', INTERVAL 1 SECOND)"
+    with pytest.raises(Refused, match="a precision is not supported"):
+        lift(query.format(bound.format(0)), SCHEMAS)
+    lift(query.format(bound.format(6)), SCHEMAS)

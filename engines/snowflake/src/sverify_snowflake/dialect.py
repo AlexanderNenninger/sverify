@@ -84,8 +84,6 @@ from sverify.sql.core import (
     Lst,
     Unsupported,
     _timestamp_text,
-    parse_plan,
-    to_sql,
 )
 
 #: Where #1725 is: a UTC-zoned timestamp (an instant), which the writer has no map for yet.
@@ -148,20 +146,14 @@ class SnowflakeDialect(Dialect):
     # Snowflake tables have no row order, so ties and the rows of a `LIMIT` are open.
     rows = "multiset"
 
-    def refuse_plan(self, plan: dict) -> None:
-        """A plan this writer refuses, with its reason, so that the route
-        refuses it too (ruling 456, W1): a route that is not refused claims
-        the plan can be written. Written as the most permissive report would
-        (no ties on a window's keys); what depends on the report is
-        `to_sql`'s. A plan the writer cannot read is not refused here."""
-        try:
-            parse_plan(plan)
-        except Unsupported:
-            return
-        try:
-            to_sql(plan, self, deterministic=True)
-        except Unsupported as e:
-            raise ValueError(str(e)) from e
+    def ntile(self, n: int, over: str) -> str:
+        """An NTILE count above 2147483647 is not established for Snowflake
+        (#4359, U47): refused, as before the limit moved to Spark's dialect."""
+        if n > 2**31 - 1:
+            raise Unsupported(
+                "NTILE of more than 2147483647 buckets on Snowflake; use fewer buckets"
+            )
+        return super().ntile(n, over)
 
     def type_name(self, kind: Kind) -> str:
         if isinstance(kind, Dec):

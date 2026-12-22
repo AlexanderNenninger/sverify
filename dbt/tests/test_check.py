@@ -139,7 +139,7 @@ def test_contracts(result: sverify_dbt.CheckResult) -> None:
 def test_report_text(result: sverify_dbt.CheckResult) -> None:
     text = str(result)
     assert "proved before the model runs" in text
-    assert "refused: sverify cannot read WITH RECURSIVE yet" in text
+    assert "refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)" in text
     assert text.endswith(result.summary())
     json.dumps(result.to_dict())
 
@@ -894,6 +894,44 @@ def test_an_unreadable_condition_is_dropped_and_the_rest_proved() -> None:
     assert bad.status == "not_checked" and "cannot read" in (bad.why or "")
     assert good.status == "pending" and report is not None
     assert [r.condition for r in report.ensures] == ["x IS NOT NULL"]
+
+
+def test_an_inputs_condition_stays_when_a_test_of_the_same_text_is_unreadable() -> None:
+    """#4935 (ruling 495, A4): `x > 0` on the input reads, the model's test
+    `x > 0` does not (the model renames `x`). Only the test is dropped; the
+    input's condition stays assumed."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.adapters import engine
+    from sverify_dbt.check import _Checker
+    from sverify_dbt.result import ModelResult, TestResult
+
+    bad, good = (
+        TestResult(test=None, name=None, label="x > 0", kind="test"),
+        TestResult(test=None, name=None, label="y not null", kind="test"),
+    )
+    res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="m")
+    res.sql = "SELECT x AS y FROM t"
+    requires = {"t": ["x > 0"]}
+    report = _Checker._verify(
+        cast(
+            Any,
+            SimpleNamespace(
+                counterexamples=0,
+                engine=engine("duckdb"),
+                _drop=_Checker._drop,
+                _isolate=_Checker._isolate,
+            ),
+        ),
+        res,
+        {"t": {"x": "BIGINT"}},
+        requires,
+        [(bad, ["x > 0"]), (good, ["y IS NOT NULL"])],
+    )
+    assert bad.status == "not_checked" and "cannot read" in (bad.why or "")
+    assert requires == {"t": ["x > 0"]} and res.not_assumed == []
+    assert report is not None and [r.condition for r in report.ensures] == ["y IS NOT NULL"]
 
 
 def test_a_refusal_after_planning_is_isolated_to_its_test() -> None:
@@ -1658,10 +1696,26 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
-        f"{construct} is not supported; its own hint", construct=construct, hint="its own hint"
+        f"{construct} is not supported; its own hint",
+        construct=construct,
+        hint="its own hint",
+        why=f"{construct} is not supported",
     )
     got = _refusal(e)
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock
+
+
+def test_a_refusal_is_worded_from_its_fields_not_its_message() -> None:
+    """sverify-dbt words a refusal from `why` and `hint` (#4945): a message
+    that says something else is never read."""
+    from sverify.errors import UnsupportedError
+
+    from sverify_dbt.check import _refusal
+
+    e = UnsupportedError(
+        "function f is not supported yet; message words", why="the reason", hint="the exit"
+    )
+    assert _refusal(e) == "sverify cannot check it: the reason; the exit"
 
 
 #: A seed `ids` (typed, its `id` tested not_null) and a model `m` reading it,
@@ -2132,3 +2186,45 @@ def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
         'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
     )
     assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'
+
+
+def test_a_key_names_its_columns_in_any_case(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so a `unique` on it is proved, and
+    the reader downstream gets the key it assumes (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id, 2 as x\n",
+            "models/reader.sql": "select id, count(*) as n from {{ ref('m') }} group by id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [unique]}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [unique]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["m"]) == {"unique(ID)": "proved"}
+    assert statuses(res["reader"]) == {"unique(id)": "proved"}
+
+
+def test_a_suggestion_with_a_multiline_reason_stays_a_comment(make_project) -> None:
+    """A newline in a reason must not end its YAML comment (#4530, Q73)."""
+    from sverify_dbt.manifest import load
+    from sverify_dbt.result import Suggestion, suggestions_yaml
+
+    proj = load(make_project({"models/m.sql": "select 1 as id\n"}))
+    rel = next(r for r in proj.relations.values() if r.name == "m")
+    s = Suggestion(
+        relation=rel,
+        column="id",
+        test="accepted_range: {min_value: 0}",
+        why=["first line\nsecond: line\n  - x"],
+    )
+    for own in (None, set()):  # pasteable, and a comment that says where it would go
+        data = yaml.safe_load(suggestions_yaml([s], own))
+        assert data is None or isinstance(data, dict)

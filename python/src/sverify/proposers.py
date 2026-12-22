@@ -44,6 +44,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import keyword
 import subprocess
 import warnings
 from collections.abc import Mapping, Sequence
@@ -174,14 +175,27 @@ def _year_of(code: int, per_year_unit: timedelta) -> int:
 def _names(col: str) -> tuple[str, str]:
     """How a condition names `col`: as an Ibis deferred (`_.col`, or
     `_["col"]` where it is no identifier) and as a quoted SQL identifier."""
-    ref = f"_.{col}" if col.isidentifier() else f"_[{col!r}]"
+    ref = f"_.{col}" if col.isidentifier() and not keyword.iskeyword(col) else f"_[{col!r}]"
     return ref, '"' + col.replace('"', '""') + '"'
+
+
+def _null_passes(col: str, cond: Inferred) -> Inferred:
+    """`cond` with its Ibis text letting NULL pass where its SQL does
+    (`_.col.isnull() | ...`), so pasting the one reads as the other (#4475)."""
+    ref, sql = _names(col)
+    if cond.startswith(f"{sql} IS NULL OR "):
+        cond.text = f"{ref}.isnull() | {cond.text}"
+    return cond
 
 
 def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     """`lo <= col <= hi` as conditions, rounded inward to round numbers (or
     whole years), each side its own condition. Empty for a type the
     inference does not write bounds for."""
+    return [_null_passes(col, c) for c in _bounds(col, dtype, lo, hi)]
+
+
+def _bounds(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     ref, sql = _names(col)
     # NULL cannot overflow, so a bound lets it pass.
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
@@ -344,7 +358,7 @@ def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
         v = f"{_decimals.scaled(k, -dtype.scale):.{dtype.scale}f}"
     else:
         return None
-    return Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})")
+    return _null_passes(col, Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})"))
 
 
 def _not_null_condition(col: str) -> Inferred:
@@ -373,7 +387,7 @@ def _text_condition(col: str, fact: TextFact) -> Inferred:
     else:
         bad = r"[^\x00-\x7f]|\x0b" if fact == "plain" else r"[^\x00-\x7f]"
         cond = ascii_text(dialect(), sql, fact == "plain")
-    out = Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))")
+    out = _null_passes(col, Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))"))
     out.fact = fact
     return out
 

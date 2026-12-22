@@ -52,7 +52,16 @@ def _indices(n: int) -> pa.Array:
 
 
 def weighted(rows: pa.Table, weight: int) -> pa.Table:
-    """`rows` with the weight `weight` on every row."""
+    """`rows` with the weight `weight` on every row.
+
+    Raises:
+        ValueError: `rows` has a column of the weight's name (#4319).
+    """
+    if WEIGHT in rows.column_names:
+        raise ValueError(
+            f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
+            "a row in a change: rename it"
+        )
     return rows.append_column(WEIGHT, pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows))
 
 

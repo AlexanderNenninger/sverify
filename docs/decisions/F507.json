@@ -1,0 +1,13 @@
+{
+  "id": "F507",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "release",
+  "status": "in-force",
+  "summary": "#4960: the GitHub Action at a release tag installs that release of sverify and sverify-dbt when `version:` is empty; `version: latest` floats, and the release script writes the default on the release branch.",
+  "issues": [
+    4960
+  ],
+  "source": "fable-ruling-507-4960-tagged-action-installs-its-release.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. Released tags cannot be changed; the docs say that they need `version:` to freeze the pair."
+}

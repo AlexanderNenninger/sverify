@@ -64,13 +64,17 @@ git switch -c release-<version> origin/release/<major>.<minor>
 poe release-set-version <version>
 #   every place (the version of python/, dbt/ and each engine package, and
 #   the `==` pins between them, and the check action's @v<version> in the
-#   guides, CONTRIBUTING.md, the pipeline template and the dbt example);
+#   guides, CONTRIBUTING.md, the pipeline template and the dbt example, and the
+#   default of the action's `version` input, which main keeps empty);
 #   main carries `<next minor>.0.dev0` (#1606)
 # the READMEs of python/, dbt/ and engines/<engine>/ (the PyPI pages): poe release-pin-links <version>
 #   points their blob/main and tree/main links, or an earlier tag's, at the tag
 # docs/CHANGELOG.md: rename "## Unreleased" to "## <version> (<YYYY-MM-DD>)", append the
 #   docs/changelog.d/*.md fragments (file-name order) under it, then git rm the fragments
 #   (keep docs/changelog.d/README.md)
+# docs/upgrading.md: append the docs/upgrading.d/*.md fragments (file-name order) at the end of
+#   "## After <last release>", rename that heading to "## From <last release> to <version>",
+#   then git rm the fragments (keep docs/upgrading.d/README.md); the section's own notes stay
 uv lock                              # the root lock: only the members' own versions change
 # Install the new versions without a lake build: the hook links the checker you
 # have (a sibling worktree's will do) instead of building one. A plain `uv sync`
@@ -78,7 +82,8 @@ uv lock                              # the root lock: only the members' own vers
 SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" uv sync
 cd python
 ../.venv/bin/python -m sverify_dev.formats tests/formats/<version>   # the formats this release writes
-../.venv/bin/pytest tests/test_formats.py && cd ..                     # every earlier release's still read
+../.venv/bin/python -m sverify_dev.stored_plans tests/formats/<version>/plans.json   # its plans' stored forms
+../.venv/bin/pytest tests/test_formats.py tests/test_stored_plans.py && cd ..   # every earlier release's still read
 git add python/tests/formats/<version>
 git diff --stat                      # these files, the removed fragments and the fixtures
 git commit -am "Release <version>"

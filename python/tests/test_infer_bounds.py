@@ -48,49 +48,64 @@ def test_a_narrow_integer_widened_by_ibis_needs_no_precondition():
     ("expr", "requires", "bounds"),
     [
         # `amount * 2` on BIGINT fits when amount < 2⁶²; `amount >= 0` is given.
-        (T.select(x=T.amount * 2), [_.amount >= 0], ["(_.amount < 2**62)"]),
-        (T.select(x=T.amount * 2), [], ["(_.amount >= -2**62)", "(_.amount < 2**62)"]),
+        (T.select(x=T.amount * 2), [_.amount >= 0], ["_.amount.isnull() | (_.amount < 2**62)"]),
+        (
+            T.select(x=T.amount * 2),
+            [],
+            ["_.amount.isnull() | (_.amount >= -2**62)", "_.amount.isnull() | (_.amount < 2**62)"],
+        ),
         # Chains: rounded inward to a round number.
-        (T.select(x=T.amount * 3 + 1), [_.amount >= 0], ["(_.amount < 3 * 10**18)"]),
-        (T.select(x=(T.amount - 5) * -4), [_.amount >= 0], ["(_.amount < 2**61)"]),
+        (
+            T.select(x=T.amount * 3 + 1),
+            [_.amount >= 0],
+            ["_.amount.isnull() | (_.amount < 3 * 10**18)"],
+        ),
+        (
+            T.select(x=(T.amount - 5) * -4),
+            [_.amount >= 0],
+            ["_.amount.isnull() | (_.amount < 2**61)"],
+        ),
         # A sum with a value the preconditions already bound.
         (
             T.select(x=T.amount + T.b),
             [_.amount >= 0, _.b >= 0, _.b <= 1000],
-            ["(_.amount < 9 * 10**18)"],
+            ["_.amount.isnull() | (_.amount < 9 * 10**18)"],
         ),
         # A product with a bounded column.
         (
             T.select(x=T.amount * T.b),
             [_.b >= -10, _.b <= 10],
-            ["(_.amount >= -9 * 10**17)", "(_.amount < 9 * 10**17)"],
+            [
+                "_.amount.isnull() | (_.amount >= -9 * 10**17)",
+                "_.amount.isnull() | (_.amount < 9 * 10**17)",
+            ],
         ),
         # Negation and ABS fail on the smallest BIGINT only.
-        (T.select(x=-T.amount), [], ["(_.amount >= -9 * 10**18)"]),
-        (T.select(x=T.amount.abs()), [], ["(_.amount >= -9 * 10**18)"]),
+        (T.select(x=-T.amount), [], ["_.amount.isnull() | (_.amount >= -9 * 10**18)"]),
+        (T.select(x=T.amount.abs()), [], ["_.amount.isnull() | (_.amount >= -9 * 10**18)"]),
         # Truncation of a computed timestamp or date (#379), to whole years. A
         # column read lies in 0001 to 9999 by its type and needs none (D32).
         (
             T.select(x=(T.ts + ibis.interval(days=1)).truncate("M")),
             [],
-            ["(_.ts < datetime(9999, 1, 1))"],
+            ["_.ts.isnull() | (_.ts < datetime(9999, 1, 1))"],
         ),
         (
             T.select(x=(T.d + ibis.interval(days=1)).truncate("Y")),
             [],
-            ["(_.d < date(9999, 1, 1))"],
+            ["_.d.isnull() | (_.d < date(9999, 1, 1))"],
         ),
         # Through a filter and a projection, to the base column.
         (
             T.filter(T.amount > 10).select(y=_.amount + 1).select(z=_.y * 2),
             [_.amount >= 0],
-            ["(_.amount < 4 * 10**18)"],
+            ["_.amount.isnull() | (_.amount < 4 * 10**18)"],
         ),
         # MIN and MAX are values of their argument.
         (
             T.group_by("id").aggregate(m=T.amount.max()).select(x=_.m * 2),
             [_.amount >= 0],
-            ["(_.amount < 2**62)"],
+            ["_.amount.isnull() | (_.amount < 2**62)"],
         ),
     ],
 )
@@ -107,10 +122,10 @@ def test_inferred_bounds_prove_the_contract(expr, requires, bounds):
 @pytest.mark.parametrize(
     ("dtype", "bounds"),
     [
-        ("TINYINT", ["(_.v >= -127)"]),
-        ("int16", ["(_.v >= -32_767)"]),
-        ("int32", ["(_.v >= -2 * 10**9)"]),
-        ("int64", ["(_.v >= -9 * 10**18)"]),
+        ("TINYINT", ["_.v.isnull() | (_.v >= -127)"]),
+        ("int16", ["_.v.isnull() | (_.v >= -32_767)"]),
+        ("int32", ["_.v.isnull() | (_.v >= -2 * 10**9)"]),
+        ("int64", ["_.v.isnull() | (_.v >= -9 * 10**18)"]),
     ],
 )
 def test_abs_of_a_narrow_integer_is_bounded_within_its_type(dtype, bounds):
@@ -135,8 +150,10 @@ def test_without_inference_the_hint_names_the_bound():
     assert report.verdict == sv.Verdict.UNPROVED
     assert report._inferred == {}
     [issue] = report.errors
-    assert issue.hint == "state `(_.amount < 2**62)` in the requires of 'orders'"
-    assert "hint: state `(_.amount < 2**62)`" in report.details()
+    assert (
+        issue.hint == "state `_.amount.isnull() | (_.amount < 2**62)` in the requires of 'orders'"
+    )
+    assert "hint: state `_.amount.isnull() | (_.amount < 2**62)`" in report.details()
 
 
 @pytest.mark.parametrize(
@@ -145,13 +162,17 @@ def test_without_inference_the_hint_names_the_bound():
         # Two unbounded columns have no unique weakest bound: suggested, not assumed.
         (
             T.select(x=T.amount * T.b),
-            "no single bound rules it out; for example, state `(_.amount < 3 * 10**9)`, "
-            "`(_.b >= -3 * 10**9)`, `(_.b < 3 * 10**9)` in the requires of 'orders'",
+            "no single bound rules it out; for example, "
+            "state `_.amount.isnull() | (_.amount < 3 * 10**9)`, "
+            "`_.b.isnull() | (_.b >= -3 * 10**9)`, `_.b.isnull() | (_.b < 3 * 10**9)` "
+            "in the requires of 'orders'",
         ),
         (
             T.select(x=T.amount + T.b),
-            "no single bound rules it out; for example, state `(_.amount < 2**62)`, "
-            "`(_.b >= -2**62)`, `(_.b < 2**62)` in the requires of 'orders'",
+            "no single bound rules it out; for example, "
+            "state `_.amount.isnull() | (_.amount < 2**62)`, "
+            "`_.b.isnull() | (_.b >= -2**62)`, `_.b.isnull() | (_.b < 2**62)` "
+            "in the requires of 'orders'",
         ),
         # A sum's size depends on the group's.
         (
@@ -217,11 +238,12 @@ def test_bound_inputs_are_checked_at_call():
     doubled(db.table("ok"))
     assert doubled.report is not None
     assert [str(p) for p in doubled.report.preconditions][-1] == (
-        "orders: (_.amount < 2**62) (inferred, checked on data)"
+        "orders: _.amount.isnull() | (_.amount < 2**62) (inferred, checked on data)"
     )
     db.create("big", schema, [(1, 2**62)])
     with pytest.raises(
-        PreconditionError, match=r"1 row\(s\) of orders violate \(_.amount < 2\*\*62\)"
+        PreconditionError,
+        match=r"1 row\(s\) of orders violate _.amount.isnull\(\) \| \(_.amount < 2\*\*62\)",
     ):
         doubled(db.table("big"))
 
@@ -240,12 +262,16 @@ def test_an_eager_table_gets_the_inferred_bound():
     out = mutated(orders)
     report = mutated.report
     assert report is not None and report.verdict == sv.Verdict.PROVED
-    assert inferred(report) == ["(_.amount < 2**62)"]
-    assert discharged(report.preconditions)[("orders", "(_.amount < 2**62)")] == ON_DATA
+    assert inferred(report) == ["_.amount.isnull() | (_.amount < 2**62)"]
+    assert (
+        discharged(report.preconditions)[("orders", "_.amount.isnull() | (_.amount < 2**62)")]
+        == ON_DATA
+    )
     assert sorted(out.to_pyarrow().column("doubled").to_pylist()) == [20, 40]
     big = ibis.memtable(pa.table({"id": [1], "amount": pa.array([2**62 + 5], pa.int64())}))
     with pytest.raises(
-        PreconditionError, match=r"1 row\(s\) of orders violate \(_.amount < 2\*\*62\)"
+        PreconditionError,
+        match=r"1 row\(s\) of orders violate _.amount.isnull\(\) \| \(_.amount < 2\*\*62\)",
     ):
         mutated(big)
     explicit = sv.transform(**contract, on_inferred="off")(double)
@@ -257,15 +283,22 @@ def test_refresh_checks_the_inferred_bound_on_data():
     src = StaticSource(pa.table({"id": [1, 2], "amount": [30, 5]}), name="orders")
     node = src.pipe(doubled)
     first = node.refresh()["doubled"]
-    assert discharged(first.preconditions)[("orders", "(_.amount < 2**62)")] == ON_DATA
-    assert "requires orders: (_.amount < 2**62) (inferred, checked on data)" in str(first)
+    assert (
+        discharged(first.preconditions)[("orders", "_.amount.isnull() | (_.amount < 2**62)")]
+        == ON_DATA
+    )
+    assert (
+        "requires orders: _.amount.isnull() | (_.amount < 2**62) (inferred, checked on data)"
+        in str(first)
+    )
     assert sorted(node.to_arrow().to_pylist(), key=lambda r: r["id"]) == [
         {"id": 1, "doubled": 60},
         {"id": 2, "doubled": 10},
     ]
     big = StaticSource(pa.table({"id": [1], "amount": [2**62 + 5]}), name="huge")
     with pytest.raises(
-        PreconditionError, match=r"1 row\(s\) of huge violate \(_.amount < 2\*\*62\)"
+        PreconditionError,
+        match=r"1 row\(s\) of huge violate _.amount.isnull\(\) \| \(_.amount < 2\*\*62\)",
     ):
         big.pipe(doubled).refresh()
 
@@ -276,12 +309,14 @@ def test_metadata_proves_the_inferred_bound(tmp_path):
     src = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "bob", 1200)])
     node = src.pipe(doubled)
     found = discharged(node.refresh()["doubled"].preconditions)
-    assert found[("orders", "(_.amount < 2**62)")] == "file stats @v1"
+    assert found[("orders", "_.amount.isnull() | (_.amount < 2**62)")] == "file stats @v1"
     write_deltalake(src.uri, orders_table([(3, "cy", 50)]), mode="append")
     report = node.refresh()["doubled"].report
     assert report is not None
     found = discharged(report.preconditions)
-    assert found[("orders", "(_.amount < 2**62)")] == "file stats @v2 (new files)"
+    assert (
+        found[("orders", "_.amount.isnull() | (_.amount < 2**62)")] == "file stats @v2 (new files)"
+    )
 
 
 def test_inferred_bounds_compose_through_nodes():
@@ -296,7 +331,7 @@ def test_inferred_bounds_compose_through_nodes():
     src = StaticSource(pa.table({"id": [1], "amount": [3]}), name="orders")
     node = src.pipe(doubled).pipe(ids)
     found = discharged(node.refresh()["ids"].preconditions)
-    assert found[("orders", "(_.amount < 2**62)")] == ON_DATA
+    assert found[("orders", "_.amount.isnull() | (_.amount < 2**62)")] == ON_DATA
     assert node.to_arrow().to_pylist() == [{"id": 1}]
 
     @transform(requires={"t": [_.amount >= 0]}, ensures=[_.twice >= 0])
@@ -319,7 +354,9 @@ def test_strict_requires_explicit_bounds():
         src.pipe(strictly)
     assert e.value.report._inferred == {}
     [issue] = e.value.report.errors
-    assert issue.hint == "state `(_.amount < 2**62)` in the requires of 'orders'"
+    assert (
+        issue.hint == "state `_.amount.isnull() | (_.amount < 2**62)` in the requires of 'orders'"
+    )
 
     @transform(requires={"orders": [_.amount >= 0, _.amount < 2**62]}, on_inferred="off")
     def stated(orders):
@@ -360,8 +397,8 @@ def test_null_passes_an_inferred_bound():
     twice(db.table("nulls"))
     assert twice.report is not None
     assert [p.condition for p in twice.report.preconditions] == [
-        "(_.amount >= -2**62)",
-        "(_.amount < 2**62)",
+        "_.amount.isnull() | (_.amount >= -2**62)",
+        "_.amount.isnull() | (_.amount < 2**62)",
     ]
 
 

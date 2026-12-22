@@ -9,21 +9,52 @@ names the engine fact or upstream record behind its soundness fixes.
 
 ## After 0.10
 
+An engine plugin's record is checked more closely ([#5002](https://github.com/AlexanderNenninger/sverify/issues/5002)):
+
+- An entry point whose name is not its record's engine is skipped, with a `ProfilePluginWarning`, rather than refused, so look for that warning if an engine goes missing. Name the entry point after the engine.
+- A function, window function, refusal, guard, SQL dialect or setting option the record names that sverify does not know blocks the engine: its first use, and every use after, raises `PluginConflictError` naming the field and the name. Correct the spelling. A dialect other than the engine's own name must be one SQLGlot knows.
+
+`--format json` prints one compact document per line, for any number of targets, where one target printed an indented document. A reader that parses the whole output of one target keeps working. A reader that looks for a `{` alone on a line does not: read the last line that is a JSON object. A project made from the `pipelines` template changes `sverify()` in `scripts/lake.py` the same way.
+
 Pass input tables to `sv.sql` in a mapping: `sv.sql(query, orders=orders)` becomes
 `sv.sql(query, tables={"orders": orders})`. Keys such as `name` and `dialect` are then
 ordinary table names. A step inside `pipe` still takes its inputs from the pipeline.
+
+Pass a transform's inputs to `verify` by position or in a mapping, as `sv.sql` takes its
+tables: `paid.verify(orders=schema)` becomes `paid.verify(tables={"orders": schema})` or
+`paid.verify(schema)`. With `transform(schemas=)` declared, `paid.verify()` takes those.
 
 A route and a report's meaning name the profile their proof is under `semantics`, as
 `Report.semantics` and the report's JSON already do: `route.profile` becomes
 `route.semantics`, and `report.meaning.profile` becomes `report.meaning.semantics`.
 
+`Meaning.proved` and `Meaning.with_checks` are one field, `Meaning.verdict`, a `Verdict`
+as `Report.verdict` is. Read `report.meaning.verdict != sv.Verdict.UNPROVED` where you
+read `report.meaning.proved`, and `== sv.Verdict.PROVED_WITH_CHECKS` for `with_checks`
+([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
+
 `sv.transform` infers its semantics as `sv.verify` does: a body whose SQL is all
 `sv.sql(..., semantics="duckdb")` is verified under DuckDB's semantics. To keep the
 portable semantics there, say so: `@sv.transform(..., semantics="portable")`.
 
+Name each tolerance in `sv.approx` and `sv.within`: `sv.approx(_.avg <= 100, 0.01)`
+becomes `sv.approx(_.avg <= 100, rel=0.01)`, and `sv.within(0.01)` becomes
+`sv.within(abs=0.01)`. A bare number meant relative in one and absolute in the other
+([#4948](https://github.com/AlexanderNenninger/sverify/issues/4948)).
+`Lenses.checker_json` is private: the report's JSON (`Report.to_json`) is the form to
+store ([#4955](https://github.com/AlexanderNenninger/sverify/issues/4955)).
+
 With several engines installed and none marked the default, name the engine a plan
 runs on: `node.refresh(engine="polars")`, `report.run(con, "polars")`. Before, sverify
 took whichever it found first.
+
+`report.unproved` lists every postcondition that does not hold for the verdict, a
+proved one that rests on what the lenses ignore among them (its `reason` is
+`"lenses"`). The OpenLineage and ODCS exports, `CompositionError` and the report's
+JSON follow the verdict too. The JSON is format 7: such a postcondition is `fail`,
+where format 6 wrote it `pass`. Read `kind == "pass"` as "holds", and `ruleId ==
+"lenses"` for the cause; `Postcondition.proved` keeps the checker's own fact
+([#4936](https://github.com/AlexanderNenninger/sverify/issues/4936)).
 
 `sv.asof_join` has no `max_pairs`: remove the argument. Every engine runs the join in
 one sorted pass
@@ -41,6 +72,13 @@ the bound; state it in `requires`, as in
 keeps the check of `on - tolerance`, such as one with `unverified=True`, is refused
 there. On Spark the plan must also have no other runtime check left, until
 [#3833](https://github.com/AlexanderNenninger/sverify/issues/3833).
+
+The route `recheck` is gone: it was off for every engine and never applied
+([#4916](https://github.com/AlexanderNenninger/sverify/issues/4916)).
+`route="recheck"` raises `ValueError` as any unknown route does, and
+`sverify.routes.recheck` is removed. Pass `route="auto"`, or name `"native"`,
+`"translated"` or `"transfer"`; to run a plan on every engine, verify it with
+`semantics="portable"`.
 
 The first refresh after the upgrade computes every node stored in a sink once, and
 writes its table in full: a sink's record now names the conditions that set rows
@@ -75,11 +113,40 @@ becomes
 {"rewrites": {"rules": ["distinct_key"], "gate": null, "runs": {}}}
 ```
 
+`sverify.engines.run` takes no `keep=`. It returned the engine's own state handle (a resident DuckDB table, a lazy Polars or Spark frame), and it always returns an Arrow table now: `run(con, plan, engine, keep=True)` becomes `run(con, plan, engine)`. An incremental view holds its state through its store, not through `run`.
+
 A SQL engine's `VAR`, `STDDEV`, `COVAR` or `CORR` raises "overflow to
 infinity" where its value is NaN though no input is, as a double `SUM` does and as
 Polars's variance has since 0.9 (#1486). The portable semantics gives no NaN
 there, and an engine's algorithm can overflow or underflow on the way
 ([#4863](https://github.com/AlexanderNenninger/sverify/issues/4863)).
+
+`sverify.engines.run_sharded` takes no `sharded=`: the split tables are the keys of the shard mappings, which must be the same on every shard. `run_sharded(plan, shards, sharded=["orders"], broadcast=...)` becomes `run_sharded(plan, shards, broadcast=...)`. It also refuses a `reproducible=` that asks for more than a bag of rows with doubles per `floats` (`rows="sequence"`, or any other component off its default), which it used to ignore. State `sv.equivalent(floats=...)` only, or sort the result after the run.
+
+A refresh checks the contract of every node it computes, including a node that is not
+written and runs inside a later node's plan. A pipeline such as
+`orders.pipe(paid).pipe(later).write(sink)`, where `paid`'s contract is not proved, used
+to refresh without a refusal. It now raises `UnverifiedRunError`, as it did when `paid`
+was written, and `sverify refresh` exits `not_proved`. To run it anyway, as before, pass
+`refresh(unverified=True)` or mark the transform `@sv.transform(..., on_unproved="warn")`.
+A stored node's refresh also needs every node fused into it to give the same values on a
+rerun, exactly: a double `SUM` fused into a consumer may be refused on an engine whose sums
+vary between runs, and the refusal names it. Write that node to a sink of its own,
+`orders.pipe(total).write(DeltaSink(...)).pipe(scaled).write(sink)`, whose table fixes its
+values.
+A precondition on a node's result that does not follow from what that node proves raises
+`UnverifiedRunError` at the refresh, not `ValueError`: catch `VerificationError`
+([#4878](https://github.com/AlexanderNenninger/sverify/issues/4878)).
+
+An engine package's Lean build fails where its soundness theorem rests on a `sorry`
+of the package's own, or on an axiom outside sverify's
+[trusted base](trusted-base.md). Prove the theorem; until then the package can't
+register the engine's profile. The generated proofs of sverify's own engines may
+stay unchecked in a quick build, but build the checker you release with
+`check_generated` ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side),
+[#5008](https://github.com/AlexanderNenninger/sverify/issues/5008)).
+
+An engine package's plugin states the plugin interface revision it is built for: `built_for=19` in its `ProfilePlugin`, the value of `sverify.profiles.PLUGIN_API` it is built against. Sverify skips a plugin without it, with a `ProfilePluginWarning`, and loads a plugin whose `built_for` lies between `PLUGIN_API_OLDEST` and `PLUGIN_API`. `PLUGIN_API` is 19, and `PLUGIN_API_OLDEST` is 19. The package's own check at import, `PLUGIN_API != BUILT_FOR`, is no longer needed ([build an engine plugin](build-an-engine-plugin.md#registering-the-plugin), [#5001](https://github.com/AlexanderNenninger/sverify/issues/5001)).
 
 ## From 0.9 to 0.10
 
@@ -106,7 +173,7 @@ with warnings.catch_warnings():
     report = sv.verify(query, semantics="polars")
 # 0.10
 report = sv.verify(query, semantics="polars")
-report.meaning.proved   # the postconditions hold under Polars's own profile
+report.meaning.verdict  # the verdict under Polars's own profile
 report.meaning.open     # the options that leave them unproved there
 ```
 
@@ -437,7 +504,7 @@ report = orders_by_day.check(orders=schema)
 @sv.transform(on_unproved="runtime")
 from sverify.engines import to_sql
 # 0.9
-report = orders_by_day.verify(orders=schema)
+report = orders_by_day.verify(schema)
 @sv.transform(on_unproved="check")
 from sverify.engines.plan import to_sql
 ```

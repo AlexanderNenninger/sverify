@@ -1,0 +1,27 @@
+{
+  "id": "F494",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#4928: an engine from outside reaches the checker as one manifest file, and sverify's checker is its only reader. A manifest holds the engine's table, rows, lowering and lift rows with the evidence of each, and a header naming the sverify model it was produced against; a `proved` row under another model is refused, naming both. A plugin proves its scalar shims in its own Lean build, which prints the manifest, and no function per behaviour enters the core. Python writes and the checker decides: a shim a template cannot hold is a rendering the plugin's Python writes, and a decision that changes what a report claims is the checker's alone. The `near` gate of the plan to run asks the table of the engine that runs. `#check_engine_profiles` lets a `sorry` through only from a generated module whose `checkedIn` is `false`, and the axioms an entry may rest on are Lean's three and those sverify declares in `docs/trusted-base.md`. No `.olean` is loaded at run time.",
+  "issues": [
+    4928,
+    4912,
+    5007,
+    5008,
+    5009
+  ],
+  "prs": [
+    5031
+  ],
+  "amends": [
+    "F154"
+  ],
+  "amended_by": [
+    "U-2026-12-22-manifest-decisions",
+    "U-2026-12-22-engine-plugin-name"
+  ],
+  "source": "fable-ruling-494-plugin-checkers-compose-per-engine.md",
+  "note": "Decided with the maintainer in the theory advisor's plugin design session. The ruling as first written had each engine's verdict come from a checker of its own, merged in Python (R1), built-in entries in a plugin's checker as the default (R2) and one serving process per checker (R4); Amendment A of the same day withdraws the three for the manifest. Amendment B adds the lift rows to the manifest and the rule on Python-written shims. Amendment C corrects R5's axioms on #5031: `Engine.polars_sound` and `Engine.spark_sound` rest on `FloatCode.exp_fin`. Amends F154: its transfer condition for a plan without doubles is asked of the engine that runs, where it was asked of every built-in engine (R3, #5007). It also refines F129's `near` gate in the same way. Read, not built: statements and definitions at origin/main; no proof body, no Lean run. Not established: that every per-plan field is computable from a manifest, which #5019's census is the acceptance for."
+}

@@ -22,7 +22,7 @@ from sverify._lean_eval import inline_tables, lean_rows, lean_values
 from sverify._unsupported import Unsupported
 from sverify.conditions import PreconditionError
 from sverify.engine import connect, written_plan
-from sverify.errors import UnsupportedError
+from sverify.errors import RouteError, UnsupportedError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql import to_sql
 from sverify.testing import canonical
@@ -336,7 +336,7 @@ def test_spark_refuses_a_null_tolerance(spark, how):
     and Spark refuses it as Polars does rather than write an unproved form
     (#3833). It matches nothing, and DuckDB runs it as the plan's range join."""
     left = [(k, t) for k, t in UNSORTED[0] if t is not None]
-    with pytest.raises(UnsupportedError, match=r"tolerance is written natively only"):
+    with pytest.raises(RouteError, match=r"tolerance is written natively only"):
         _check_allowed("spark", "int", how, left, UNSORTED[1], TOLERANCES["null"], BOUNDED)
 
 
@@ -451,7 +451,8 @@ def test_an_as_of_match_below_an_assumed_sum_runs_with_the_right_key(spark):
     assert report.assumed and report.deterministic, str(report)
     assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS, str(report)
     m = report.meaning
-    assert m is not None and m.semantics == "spark" and m.proved and not m.open, m
+    assert m is not None and m.semantics == "spark" and not m.open, m
+    assert m.verdict != sv.Verdict.UNPROVED, m
     rows = _rows(report, con)
     assert canonical(rows) == canonical(_lean(expr, {"l": left, "r": RIGHT}))
 

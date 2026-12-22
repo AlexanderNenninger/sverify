@@ -51,6 +51,9 @@ if TYPE_CHECKING:
 
 #: The Substrait version the export writes, the one `Profile.substrait` reads.
 SUBSTRAIT_VERSION = (0, 106, 0)
+#: The Substrait revisions a manifest may name: those sverify has written in a
+#: format `read` reads. A release that moves `SUBSTRAIT_VERSION` adds the old one.
+READABLE_SUBSTRAIT = frozenset({SUBSTRAIT_VERSION})
 #: The protobuf package and type URL of the contract message.
 PACKAGE = "io.sverify.substrait.v1"
 TYPE_URL = f"type.googleapis.com/{PACKAGE}.Contract"
@@ -1601,6 +1604,13 @@ def _table_condition(j: Mapping[str, Any]) -> Any:
     if cls not in allowed:
         raise ValueError(f"unknown table condition {cls!r}")
     fields = dict(j.get("fields") or {})
+    if cls == "References" and ("col" in fields or "other" in fields):
+        raise ValueError(
+            "this export has a foreign key with one column (`col`, `other`), as sverify "
+            "before 0.9 wrote it, and this version reads `cols` and `others`: export the "
+            "report again with sverify 0.9 or later, or this version "
+            "(docs/upgrading.md, 'References has cols, table and others')"
+        )
     if cls == "ArrivesWithin":
         fields["lateness"] = timedelta(seconds=fields["lateness"])
     for k in ("cols", "others"):
@@ -1741,7 +1751,7 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
             hint="re-run sv.verify",
         )
     for cond, checked in zip(posts, report.ensures, strict=True):
-        entry = condition_cls(text=checked.label, proved=checked.proved)
+        entry = condition_cls(text=checked.label, proved=report._holds(checked))
         if isinstance(cond, TableCondition):
             entry.kind = type(cond).__name__
             entry.entry.struct_value.update(_table_condition_json(cond))
@@ -1836,14 +1846,21 @@ def _manifest(m: Mapping[str, Any]) -> Json:
     (a Struct holds every number as a double).
 
     Raises:
-        ValueError: The manifest's format is newer than this version reads.
+        ValueError: The manifest's format is not a whole number of at least 1, or is
+            newer than this version reads; its Substrait revision is missing or one
+            this version does not read; or a lens component or value is unknown to it.
     """
     fmt = m.get("format", 1)
-    if not isinstance(fmt, int | float) or fmt > FORMAT:
+    if isinstance(fmt, bool) or not isinstance(fmt, int | float) or fmt < 1 or fmt != int(fmt):
+        raise ValueError(
+            f"the plan's sverify contract has format {fmt!r}, not a whole number of 1 or more"
+        )
+    if fmt > FORMAT:
         raise ValueError(
             f"the plan's sverify contract has format {fmt!r}, and this version of sverify "
             f"reads format {FORMAT} or older: upgrade sverify"
         )
+    _check_substrait(m.get("substrait"))
     out = dict(m)
     if fmt < FORMAT:
         out = {_RENAMED.get(k, k): v for k, v in out.items()}
@@ -1851,6 +1868,7 @@ def _manifest(m: Mapping[str, Any]) -> Json:
             {_RENAMED.get(k, k): v for k, v in u.items()} for u in out.get("up_to") or []
         ]
         out["format"] = FORMAT
+    _check_lenses(out.get("lenses_components") or {})
     if "semantics" in out:
         from sverify.report_json import _portable
 
@@ -1894,17 +1912,71 @@ def read(data: str | bytes | Mapping[str, Any]) -> Imported:
     if not rest and not msg.advanced_extensions.HasField("enhancement"):
         msg.ClearField("advanced_extensions")
     d = json_format.MessageToDict(found)
+    plan, manifest = _plan_dict(msg), _manifest(d.get("manifest", {}))
+    _check_plan_version(plan, manifest)
     return Imported(
-        _plan_dict(msg),
-        _manifest(d.get("manifest", {})),
+        plan,
+        manifest,
         list(d.get("requires", [])),
         list(d.get("ensures", [])),
     )
 
 
+def _check_substrait(declared: Any) -> None:
+    """The manifest names a Substrait revision this version reads (ruling 508)."""
+    try:
+        got = tuple(int(n) for n in str(declared).split("."))
+    except ValueError:
+        got = ()
+    if got not in READABLE_SUBSTRAIT:
+        known = ", ".join(".".join(map(str, v)) for v in sorted(READABLE_SUBSTRAIT))
+        raise ValueError(
+            f"the plan's sverify contract names Substrait {declared!r}, and this version of "
+            f"sverify reads {known}: upgrade sverify"
+        )
+
+
+def _check_plan_version(plan: Mapping[str, Any], manifest: Mapping[str, Any]) -> None:
+    """The plan's own version is the manifest's revision: the two agree."""
+    v = plan.get("version") or {}
+    got = tuple(int(v.get(k, 0)) for k in ("majorNumber", "minorNumber", "patchNumber"))
+    if ".".join(map(str, got)) != manifest["substrait"]:
+        raise ValueError(
+            f"the plan is Substrait {'.'.join(map(str, got))}, but its sverify contract "
+            f"names {manifest['substrait']}: export it again"
+        )
+
+
+def _check_lenses(components: Mapping[str, Any]) -> None:
+    """Every component of the manifest's observation is one this version knows,
+    with a value it knows: a missing one keeps its default (ruling 508)."""
+    import typing
+
+    from sverify.observation import Lenses
+
+    known = {k: v for k, v in typing.get_type_hints(Lenses).items() if k != "bound"}
+    for k, v in components.items():
+        if k not in known:
+            raise ValueError(
+                f"the plan's sverify contract has the observation component {k!r}, "
+                "which this version of sverify does not know: upgrade sverify"
+            )
+        if k == "floats":
+            _floats_component({"floats": v})
+        elif v not in typing.get_args(known[k]):
+            raise ValueError(
+                f"the plan's sverify contract has {k}={v!r} in its observation, "
+                "which this version of sverify does not know: upgrade sverify"
+            )
+
+
 def _floats_component(components: Mapping[str, Any]) -> Any:
     """The `floats` of a manifest's observation: `"exact"`, `"plan"` (also
-    where the manifest has none), or a tolerance, written as its fields."""
+    where the manifest has none), or a tolerance, written as its fields.
+
+    Raises:
+        ValueError: The value is none of these.
+    """
     import ast
 
     from sverify.observation import Within
@@ -1915,8 +1987,11 @@ def _floats_component(components: Mapping[str, Any]) -> Any:
     try:
         fields = ast.literal_eval(v)
         return Within(fields.get("abs"), fields.get("rel"), fields.get("ulps"))
-    except (ValueError, SyntaxError, AttributeError, TypeError):
-        return "plan"
+    except (ValueError, SyntaxError, AttributeError, TypeError) as e:
+        raise ValueError(
+            f"the plan's sverify contract has floats={v!r} in its observation, "
+            "which this version of sverify does not know: upgrade sverify"
+        ) from e
 
 
 def _recheck(data: str | bytes | Mapping[str, Any]) -> Report:
@@ -2179,7 +2254,7 @@ def assumable(
     out: list[Any] = [
         _table_condition(e["entry"])
         for e, c in zip(imp.ensures, report.ensures, strict=True)
-        if e.get("kind") != "row" and c.proved
+        if e.get("kind") != "row" and report._holds(c)
     ]
     transform = _lean_plan(imp.plan)
     root = transform["relations"][0]["root"]

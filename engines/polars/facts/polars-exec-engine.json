@@ -31,7 +31,7 @@
     "The docs are silent on `POLARS_FORCE_STREAMING` and `POLARS_AUTO_STREAMING`: a docs gap.",
     "No upstream test pins that a lazy `collect()` with `engine=\"auto\"` and no affinity runs the streaming engine; it may change between versions."
   ],
-  "reference": "The reference has no engine choice. A profile's facts hold under the settings they record (`sverify._engine_settings`, #444); the Polars row accepts the affinity `auto` and `in-memory`.",
+  "reference": "The reference has no engine choice. A profile's facts hold under the settings they record (`sverify._engine_settings`, #444); the Polars row accepts the affinity `auto` and `streaming`, and refuses the others, `in-memory` among them (U-2026-11-04-polars-streaming).",
   "status": "open",
   "evidence": "engine_test",
   "provenance": [

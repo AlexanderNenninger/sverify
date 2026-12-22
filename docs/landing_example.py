@@ -50,7 +50,7 @@ requires orders: unique(id)
 ensures (_.doubled >= 22): proved
 ensures (_.doubled > 25): NOT proved: it may be FALSE on some rows
   counterexample: orders(id, customer, amount) = [(0, '', 11)] gives (id, doubled) = [(0, 22)]
-  would hold with `(_.amount >= 13)` in the requires of 'orders'
+  would hold with `_.amount.isnull() | (_.amount >= 13)` in the requires of 'orders'
 ensures unique(id): proved
 semantics: portable
 known about the output:

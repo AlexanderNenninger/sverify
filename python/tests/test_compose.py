@@ -65,6 +65,25 @@ def test_broken_link_names_both_sides():
     assert msg.endswith('or set `on_unproved="check"` to check it on the data')
 
 
+def test_a_link_the_lenses_undo_names_its_condition():
+    """`unique(id, ids)` on `collected` is proved by the key `id`, but rests
+    on the order of `ids`, which the observation ignores: the composition
+    fails and names it, where `report.unproved` was empty (ruling 496, #4936)."""
+
+    @sv.transform(ensures=[sv.unique("id")])
+    def collected(orders):
+        return orders.group_by("id").aggregate(ids=orders.amount.collect())
+
+    @sv.transform(requires={"collected": [sv.unique("id", "ids")]})
+    def keys(collected):
+        return collected.select("id")
+
+    with pytest.raises(CompositionError) as e:
+        keys(collected(orders))
+    assert "keys needs unique(id, ids) (" in str(e.value)
+    assert [c.label for c in e.value.report.unproved] == ["unique(id, ids)"]
+
+
 def test_obligation_may_follow_from_more_than_the_ensures():
     # `positive` needs `doubled > 0`, which `doubled` does not promise but
     # establishes from what `strictly_paid` guarantees.

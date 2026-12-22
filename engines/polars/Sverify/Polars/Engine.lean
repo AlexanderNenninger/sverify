@@ -151,6 +151,13 @@ theorem Polars.impl_fmod_of_not_excepted {x y : Value} (h : Polars.fmodExcepted 
     !Polars.fmodExcepted (d 7.0) (d 0.5) &&
     Polars.fmodExcepted (d 1.0) (d (1.0 / 0.0)) && Polars.fmodExcepted (d 1.0) (d (-1.0 / 0.0))
 
+-- The sign of a zero remainder is in the set for a dividend of `-0.0` and for operands of one
+-- sign too, where `division_type`'s scope (`floorDiffers`) does not reach (ruling 510).
+#guard letI := Boxes.Ambient.none
+  let d (f : Float) : Value := .float (FloatCode.ofFloat f)
+  Polars.fmodExcepted (d (-0.0)) (d 5.0) && Polars.fmodExcepted (d (-0.0)) (d (-5.0)) &&
+    Polars.fmodExcepted (d (-4.0)) (d (-2.0)) && !Polars.fmodExcepted (d 0.0) (d 5.0)
+
 /-- `Polars.impl` is the profile's functions with Polars's error side, at every
 call but `Polars.implExceptions`'. -/
 theorem Polars.impl_agreeOn {cs : List Functions.Ctor}

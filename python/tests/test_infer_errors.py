@@ -45,22 +45,37 @@ def inferred(report: sv.Report) -> list[str]:
 @pytest.mark.parametrize(
     ("expr", "conds"),
     [
-        (T.select(r=T.a % T.b), ["(_.b != 0)"]),
+        (T.select(r=T.a % T.b), ["_.b.isnull() | (_.b != 0)"]),
         # `MIN / -1` is an overflow too: a bound symmetric about 0 rules it out.
-        (T.select(r=T.a // T.b), ["(_.a >= -9 * 10**18)", "(_.b != 0)"]),
+        (
+            T.select(r=T.a // T.b),
+            ["_.a.isnull() | (_.a >= -9 * 10**18)", "_.b.isnull() | (_.b != 0)"],
+        ),
         # `b - 1` may overflow too.
-        (T.select(r=T.a % (T.b - 1)), ["(_.b >= -9 * 10**18)", "(_.b != 1)"]),
-        (T.select(r=T.x.sqrt()), ["(_.x >= 0.0)"]),
-        (T.select(r=T.x.ln()), ["(_.x > 0)"]),
-        (T.select(r=T.x.asin()), ["(_.x >= -1.0)", "(_.x <= 1.0)"]),
-        (T.select(r=T.x**0.5), ["(_.x >= 0.0)"]),
-        (T.select(r=T.x.cast("int64")), ["(_.x >= -2**63)", "(_.x < 2**63)"]),
-        (T.select(r=T.a.cast("int32")), ["(_.a >= -2**31)", "(_.a < 2**31)"]),
-        (T.select(r=ibis.literal("ab").repeat(T.a)), ["(_.a < 2**30)"]),  # pyrefly: ignore
-        (T.select(r=T.big * 2), ["(_.big >= -4 * 10**35)", "(_.big < 5 * 10**35)"]),
+        (
+            T.select(r=T.a % (T.b - 1)),
+            ["_.b.isnull() | (_.b >= -9 * 10**18)", "_.b.isnull() | (_.b != 1)"],
+        ),
+        (T.select(r=T.x.sqrt()), ["_.x.isnull() | (_.x >= 0.0)"]),
+        (T.select(r=T.x.ln()), ["_.x.isnull() | (_.x > 0)"]),
+        (T.select(r=T.x.asin()), ["_.x.isnull() | (_.x >= -1.0)", "_.x.isnull() | (_.x <= 1.0)"]),
+        (T.select(r=T.x**0.5), ["_.x.isnull() | (_.x >= 0.0)"]),
+        (
+            T.select(r=T.x.cast("int64")),
+            ["_.x.isnull() | (_.x >= -2**63)", "_.x.isnull() | (_.x < 2**63)"],
+        ),
+        (
+            T.select(r=T.a.cast("int32")),
+            ["_.a.isnull() | (_.a >= -2**31)", "_.a.isnull() | (_.a < 2**31)"],
+        ),
+        (T.select(r=ibis.literal("ab").repeat(T.a)), ["_.a.isnull() | (_.a < 2**30)"]),  # pyrefly: ignore
+        (
+            T.select(r=T.big * 2),
+            ["_.big.isnull() | (_.big >= -4 * 10**35)", "_.big.isnull() | (_.big < 5 * 10**35)"],
+        ),
         (
             T.select(r=T.d + ibis.interval(days=10)),
-            ["(_.d < date(9999, 1, 1))"],
+            ["_.d.isnull() | (_.d < date(9999, 1, 1))"],
         ),
     ],
     ids=lambda v: v if isinstance(v, str) else None,
@@ -126,14 +141,14 @@ G = T.group_by("s")
     ("expr", "conds"),
     [
         # A SUM of integers that are each at least 1 is not 0.
-        (G.aggregate(r=T.x.sum() / T.a.sum()), ["(_.a >= 1)"]),
+        (G.aggregate(r=T.x.sum() / T.a.sum()), ["_.a.isnull() | (_.a >= 1)"]),
         # A grouped COUNT of a column that is never NULL is at least 1.
         (G.aggregate(r=T.x.sum() / T.b.count()), ["_.b.notnull()"]),
         (G.aggregate(r=T.x.sum() / T.b.nunique()), ["_.b.notnull()"]),
         # A decimal SUM, converted to a double: each value at least 0.01.
         (
             G.aggregate(r=T.x.sum() / T.big.sum().cast("float64")),
-            ["(_.big >= 0.01)", "(_.big < 9 * 10**16)"],
+            ["_.big.isnull() | (_.big >= 0.01)", "_.big.isnull() | (_.big < 9 * 10**16)"],
         ),
     ],
     ids=["sum", "count", "count distinct", "decimal sum"],
@@ -192,10 +207,14 @@ def test_a_divisor_is_checked_on_the_data():
     src = StaticSource(pa.table(rows), name="orders")
     node = src.pipe(unit_price)
     first = node.refresh()[node.name]
-    assert discharged(first.preconditions)[("orders", "(_.qty != 0)")] == ON_DATA
-    assert "requires orders: (_.qty != 0) (inferred, checked on data)" in str(first)
+    assert discharged(first.preconditions)[("orders", "_.qty.isnull() | (_.qty != 0)")] == ON_DATA
+    assert "requires orders: _.qty.isnull() | (_.qty != 0) (inferred, checked on data)" in str(
+        first
+    )
     zero = StaticSource(pa.table({"id": [1], "total": [5], "qty": [0]}), name="zeros")
-    with pytest.raises(PreconditionError, match=r"1 row\(s\) of zeros violate \(_.qty != 0\)"):
+    with pytest.raises(
+        PreconditionError, match=r"1 row\(s\) of zeros violate _.qty.isnull\(\) \| \(_.qty != 0\)"
+    ):
         zero.pipe(unit_price).refresh()
 
 

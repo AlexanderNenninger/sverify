@@ -1,0 +1,16 @@
+{
+  "id": "F509",
+  "date": "2026-12-22",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#3855: a relational row of an engine's table does not cite the engine's function-soundness theorem, whatever its choice, and a double SUM's row is not proved from a model inferred from an engine's outputs; such rows stay tested and tracked, by one standard for every engine.",
+  "issues": [
+    1985,
+    2544,
+    2980,
+    3855
+  ],
+  "source": "fable-ruling-509-3855-snowflake-relational-rows-and-sum-order-stay-tested.md",
+  "note": "Asked by the coordinator for the engine's lane. The soundness theorem in question states that the lowered plan, evaluated with the engine's functions by Lean's own relational evaluator, gives the reference's rows; it says nothing of the order of ties or of a pick among them. Proving such a row needs the transfer theorem together with the claim that the engine's run is a result its table allows, which is one design for all engines and after 1.0 (#2980, #1985, #2544). The lane's check that the tested bound holds where it is tightest found no case outside it. Public wording only."
+}

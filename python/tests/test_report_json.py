@@ -48,7 +48,7 @@ def test_proved() -> None:
         orders.select("id", d=_.total * 2), requires=BOUNDED, ensures=[_.d >= 0, sv.unique("id")]
     )
     doc = _round_trip(report)
-    assert doc["format"] == report_json.FORMAT == 6
+    assert doc["format"] == report_json.FORMAT == 7
     assert doc["proved"] and doc["verdict"] == "proved"
     assert [
         (c["properties"]["label"], c["ruleId"], c["level"], c["kind"]) for c in doc["ensures"]
@@ -87,10 +87,10 @@ def test_needs_and_issues() -> None:
     report = sv.verify(orders.select(r=_.total // _.qty), on_inferred="error")
     doc = _round_trip(report)
     assert {(n["column"], n["op"], n["code"]) for n in doc["needs"]} >= {
-        ("qty", "<>", "_.qty != 0")
+        ("qty", "<>", "_.qty.isnull() | (_.qty != 0)")
     }
     by_code = {n["code"]: n for n in doc["needs"]}
-    issue = by_code["_.qty != 0"]["issue"]
+    issue = by_code["_.qty.isnull() | (_.qty != 0)"]["issue"]
     assert (issue["ruleId"], issue["level"]) == ("division_by_zero", "error")
     back = Report.from_json(json.dumps(doc))
     assert [n.code for n in back.needs] == [n.code for n in report.needs]
@@ -165,8 +165,21 @@ def test_a_report_of_format_2_reads_with_its_verdict_as_the_first_line() -> None
     old = {k: v for k, v in doc.items() if k != "summary"} | {"format": 2}
     back = Report.from_json(old)
     assert back.verdict == report.verdict and back._summary == report._summary
-    with pytest.raises(ValueError, match="no release wrote"):
-        Report.from_json({**doc, "format": 1})
+
+
+def test_writing_a_report_again_keeps_the_version_that_verified_it(monkeypatch) -> None:
+    """#4961: the top-level `sverify` names the writer, `checker.sverify` the
+    version that verified the plan, kept through every rewrite; null where a
+    report read back did not say."""
+    report = sv.verify(orders.select("id"), requires=BOUNDED)
+    verified = json.loads(report.to_json())["checker"]["sverify"]
+    assert verified == report_json.VERSION
+    monkeypatch.setattr(report_json, "VERSION", "9.9.9")
+    doc = json.loads(Report.from_json(Report.from_json(report.to_json()).to_json()).to_json())
+    assert (doc["sverify"], doc["checker"]["sverify"]) == ("9.9.9", verified)
+    old = Path(__file__).parent / "formats" / "0.10.0" / "report" / "proved.json"
+    twice = json.loads(Report.from_json(Report.from_json(old.read_text()).to_json()).to_json())
+    assert (twice["sverify"], twice["checker"]["sverify"]) == ("9.9.9", None)
 
 
 def test_an_earlier_reports_shims_read_as_its_route_line_said_them() -> None:
