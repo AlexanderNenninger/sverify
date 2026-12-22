@@ -216,7 +216,7 @@ con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 25
 print(declared.run(con, "polars", route="auto").to_pylist())
 # [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]
 print(declared.routes["polars"])
-# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact on polars's model ...
+# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact, Rel.allowed_of_basisOn on polars's model ...
 ```
 
 SQL's `//` truncates under the portable semantics, and Polars's integer division
