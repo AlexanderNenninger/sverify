@@ -656,7 +656,7 @@ def test_a_sum_beside_either_zero_overflows(target, engine, zero):
     assert lean_assumed(json.dumps(inline_tables(json.loads(plan), {"t": rows}))) is not None
     con = connect()
     con.create("t", t.schema(), rows)
-    with pytest.raises(Exception, match="overflow to infinity"):
+    with pytest.raises(Exception, match="overflows? to infinity"):
         run_plan(con, written_plan(plan), target).column("v").to_pylist()
 
 
