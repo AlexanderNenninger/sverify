@@ -3997,8 +3997,13 @@ class Pipeline:
                     assert isinstance(state, Resident)
                     updates.append((state, pending.deltas[name], merged))
                     undo.append((state, pending.deltas[name], pending.before[name]))
-                # Every state in place is a `Resident`, so one store holds them all.
-                store = self.runtime
+                # Every state in place is a DuckDB `Resident`: an in-place
+                # view's store applies them all, also where the pipeline's
+                # first view runs on another engine (#4321).
+                stores = [views[n].store for n in pending.in_place]
+                stores += [self.runtime] * bool(pending.input_updates)
+                store = stores[0]
+                assert all(type(s) is type(store) for s in stores), stores
                 try:
                     store.apply(updates)
                 except BaseException:
