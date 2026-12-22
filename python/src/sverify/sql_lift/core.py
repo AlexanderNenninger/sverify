@@ -339,18 +339,11 @@ def _cast_may_raise(lf: _Lift, es: list[E], node: sge.Expression) -> None:
     type needs more than 38 digits. DuckDB casts both sides to a
     `DECIMAL(38, s)` and raises on a value that does not fit
     (`duckdb-coerce-int-decimal`); the plan compares the exact values. Listed
-    under the portable semantics, refused under DuckDB's (D54, #4351)."""
+    under every semantics, an exception to D54 as `list_null_order` is."""
     es = [e for e in es if not e.type.is_null()]
     scale = max(_digits(e.type)[1] for e in es)
     if lf.surface.native is not DUCKDB or max(map(_whole_digits, es)) + scale <= 38:
         return
-    if lf.profile is DUCKDB:
-        raise SqlUnsupported(
-            f"{_shown(node)}: DuckDB compares at DECIMAL(38, {scale}) and raises on a value that "
-            'does not fit, which semantics="duckdb" does not model',
-            hint=f"cast both sides to one decimal type, such as DECIMAL(38, {scale})",
-            construct=_category(node),
-        )
     lf.differences.append(difference("decimal_compare_cast", _category(node), _shown(node)))
 
 

@@ -182,14 +182,13 @@ DECIMALS = {
         "nullif(a, d) = 1",
     ],
 )
-def test_a_decimal_comparison_past_38_digits_is_listed_or_refused(test: str) -> None:
-    """Ruling 516, amendment A (#4351): DuckDB casts both sides to a
+def test_a_decimal_comparison_past_38_digits_is_listed(test: str) -> None:
+    """Ruling 516, amendments A and B (#4351): DuckDB casts both sides to a
     `DECIMAL(38, s)` and raises on a value that does not fit; the plan
-    compares the exact values."""
-    sql = f"SELECT {test} AS c FROM t"
-    assert [d.key for d in lift(sql, DECIMALS, "portable").differences] == ["decimal_compare_cast"]
-    with pytest.raises(UnsupportedError, match="raises on a value that does not fit"):
-        lift(sql, DECIMALS, "duckdb")
+    compares the exact values, under both semantics."""
+    for semantics in ("portable", "duckdb"):
+        found = lift(f"SELECT {test} AS c FROM t", DECIMALS, semantics).differences
+        assert [d.key for d in found] == ["decimal_compare_cast"]
 
 
 @pytest.mark.parametrize(

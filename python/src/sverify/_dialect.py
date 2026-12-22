@@ -52,7 +52,6 @@ class DialectDifference:
 
 #: The listed differences that are no `Profile` field: DuckDB's own reading of a construct differs
 #: from the plan's under every semantics, at the engine versions named (D54, ruling 208).
-#: `decimal_compare_cast` is listed under the portable semantics and refused under DuckDB's.
 NATIVE: frozenset[str] = frozenset(
     {"list_contains_null_needle", "list_null_order", "decimal_compare_cast"}
 )

@@ -772,12 +772,13 @@ refuses the construct or lists it:
   `DECIMAL(38, s)` and raises on a value that does not fit
   ([duckdb-coerce-int-decimal](../engines/duckdb/facts/duckdb-coerce-int-decimal.json)).
   The report lists a comparison whose common type needs more than 38 digits,
-  a constant counted at its own digits. Under `semantics="duckdb"` the lift
-  refuses it.
+  a constant counted at its own digits, under every semantics. A run through
+  sverify compares the exact values and doesn't raise; the query as written,
+  run in DuckDB, can.
 
 `Report.dialect_differences` leaves the verdict unchanged. It is empty for
-an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains` and
-`list_null_order`.
+an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
+`list_null_order` and `decimal_compare_cast`.
 
 ### What the SQL lift reads
 
