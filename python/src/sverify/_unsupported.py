@@ -247,12 +247,14 @@ class ConditionError(UnsupportedError):
     ) -> "ConditionError":
         """The same failures, each at its position in the caller's lists:
         `requires[t][i]` and `ensures[i]` are the caller's position of the
-        `i`-th condition this error counted. A table the caller did not key
-        keeps its position."""
+        `i`-th condition this error counted. A table the caller did not key,
+        or a condition past the end of its list, keeps its position."""
 
         def at(f: ConditionFailure) -> int:
             origin = ensures if f.side == "ensures" else requires.get(f.table or "")
-            return origin[f.position] if origin is not None else f.position
+            if origin is None or not 0 <= f.position < len(origin):
+                return f.position
+            return origin[f.position]
 
         placed = ConditionError([replace(f, position=at(f)) for f in self.failures])
         placed.__cause__ = self.__cause__

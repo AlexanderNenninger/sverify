@@ -779,6 +779,8 @@ class _Checker:
                 )
         for t, at in gone.items():
             requires[t] = [c for i, c in enumerate(requires[t]) if i not in at]
+        # One entry per condition passed as `ensures`, in its order: a failure's
+        # position there is the test's index here.
         tests = [tr for tr, cs in ensures if tr.status != "not_checked" for _ in cs]
         skipped = {f.position: f.error for f in e.failures if f.side == "ensures"}
         for i, err in skipped.items():
