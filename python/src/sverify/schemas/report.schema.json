@@ -147,6 +147,31 @@
         "type": "string"
       }
     },
+    "context": {
+      "description": "The context the plan reads (the clock and the ibis.param values, as the one-row table `sverify_context`), or null where it reads none. `columns` maps each column to its Ibis type, `!` marking a non-null one; `bound` holds the last run's values, as text, and is empty before a run.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "columns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "bound": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "columns",
+        "bound"
+      ]
+    },
     "requires": {
       "description": "The preconditions assumed, as labels, per input table: the declared ones and those inferred.",
       "$ref": "#/$defs/labels"
@@ -431,9 +456,15 @@
       ]
     },
     "checker": {
-      "description": "The checker that proved the plan. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0. sha256: the checker binary's SHA-256, null where it can't be read. source: where the checker comes from, in order of precedence: env (SVERIFY_CHECKER), the distribution of the installed engine profile that names it, or bundled (the wheel's). platform: the host the checker ran on, its system and machine such as Linux-x86_64. libm: that host's C library, which the checker's elementary functions come from, such as glibc 2.39 or libSystem 15.2 (macOS, by its OS version); null where it can't be told. A zero error bound from sameLibm holds on that host only. sha256 and source are absent in a report written before 1.0, platform and libm in one written before #3794.",
+      "description": "The checker that proved the plan. sverify: the version of sverify that verified the plan, which writing the report again keeps; null where that is unknown, as in a report written before 0.11 and written again since. generated_proofs: whether its generated lift and lowering proofs were checked (substrait-check --build); false for a plain lake build, an editable install or a borrowed binary, which hold them as sorry. Null where the checker does not say, and in a report written before 1.0. sha256: the checker binary's SHA-256, null where it can't be read. source: where the checker comes from, in order of precedence: env (SVERIFY_CHECKER), the distribution of the installed engine profile that names it, or bundled (the wheel's). platform: the host the checker ran on, its system and machine such as Linux-x86_64. libm: that host's C library, which the checker's elementary functions come from, such as glibc 2.39 or libSystem 15.2 (macOS, by its OS version); null where it can't be told. A zero error bound from sameLibm holds on that host only. sha256 and source are absent in a report written before 1.0, platform and libm in one written before #3794.",
       "type": "object",
       "properties": {
+        "sverify": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "generated_proofs": {
           "type": [
             "boolean",

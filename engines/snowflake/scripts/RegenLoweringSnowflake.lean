@@ -26,11 +26,21 @@ generate_lowering snowflakeOn : Profile.snowflake
   -- `Profile.snowflake` keeps as the reference's where they are not reached
   -- (ruling 290 P2) are excluded too, so they get no native entry: `refusing`
   -- alone applies only after the native search.
+  -- The functions the Snowflake writer never writes are excluded and refused too
+  -- (#4932): an entry for them would prove a translation that never runs.
   excluding [BinFn.splitFirst, BinFn.fmod, BinFn.bit, UnFn.ftoi, UnFn.ftoiOrNull, UnFn.ftod,
-    BinFn.idiv, BinFn.ipow]
+    BinFn.idiv, BinFn.ipow,
+    UnFn.fmath, BinFn.flogb, UnFn.froundEven, UnFn.fit, UnFn.atUtc, UnFn.dateTime, UnFn.epochUs,
+    UnFn.dtext, UnFn.dtextFull, UnFn.dround, UnFn.dwiden, UnFn.cardinality, UnFn.listElement,
+    UnFn.flatten, BinFn.listFn, UnFn.md5, UnFn.sha256, UnFn.regexExtract, UnFn.regexReplace,
+    UnFn.bbox, BinFn.bbox2]
   hand_written LoweringSearch.snowflakeSchemas
   writing "Sverify/Snowflake/LoweringOn"
   refusing [BinFn.fmod, BinFn.bit, UnFn.ftoi, UnFn.ftoiOrNull, UnFn.ftod, BinFn.dateAdd,
-    BinFn.fatan2, BinFn.idiv, BinFn.ipow, BinFn.splitFirst]
+    BinFn.fatan2, BinFn.idiv, BinFn.ipow, BinFn.splitFirst,
+    UnFn.fmath, BinFn.flogb, UnFn.froundEven, UnFn.fit, UnFn.atUtc, UnFn.dateTime, UnFn.epochUs,
+    UnFn.dtext, UnFn.dtextFull, UnFn.dround, UnFn.dwiden, UnFn.cardinality, UnFn.listElement,
+    UnFn.flatten, BinFn.listFn, UnFn.md5, UnFn.sha256, UnFn.regexExtract, UnFn.regexReplace,
+    UnFn.bbox, BinFn.bbox2]
 
 end Substrait

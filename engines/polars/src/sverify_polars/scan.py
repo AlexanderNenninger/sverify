@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import polars as pl
+import polars.selectors as cs
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -141,7 +142,9 @@ def _read(
     # constants) a projection of literals alone has one row: the file's row
     # numbers keep its height.
     lf = (
-        lf.select(*names).rename(names) if names else lf.select(pl.int_range(pl.len()).alias(_FILE))
+        lf.select(cs.by_name(*names)).rename(names)
+        if names
+        else lf.select(pl.int_range(pl.len()).alias(_FILE))
     )
     # The partition values are literals keyed by the descriptor's own file string:
     # no match between it and the path Polars reports can fail silently.
@@ -151,7 +154,7 @@ def _read(
             (
                 pl.lit(constants[c])
                 if c in constants
-                else pl.col(c)
+                else cs.by_name(c)
                 if c in names.values()
                 else pl.lit(None)
             )
@@ -159,7 +162,7 @@ def _read(
             .alias(c)
             for c in scan.schema.names
         ),
-    ).select(_FILE, *scan.schema.names)
+    ).select(pl.col(_FILE), *(cs.by_name(c) for c in scan.schema.names))
 
 
 def _equality(
@@ -170,12 +173,14 @@ def _equality(
     delete = (
         pl.scan_parquet(e.file, storage_options=store.options)
         .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
-        .select([pl.col(c).cast(dtypes[c]) for c in e.columns])
+        .select([cs.by_name(c).cast(dtypes[c]) for c in e.columns])
         .unique()
         .with_columns(pl.lit(True).alias(_HIT))
     )
+    # Selectors, not `on=` names: a name is read as a wildcard or a regex there.
+    keys = cs.by_name(*e.columns)
     joined = lf.join(
-        delete, on=list(e.columns), how="left", nulls_equal=True, maintain_order="left"
+        delete, left_on=keys, right_on=keys, how="left", nulls_equal=True, maintain_order="left"
     )
     # A run of several unaffected files has no file tag: NULL is not in the list.
     gone = pl.col(_FILE).is_in(list(e.applies_to)).fill_null(False) & pl.col(_HIT).is_not_null()

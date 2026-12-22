@@ -24,9 +24,12 @@ def generatedChecked : Bool := generated_checked%
 at startup (`sverify.engine.PROTOCOL`): bump both when the output of a mode
 changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
 starts reading a new key or row of it, or when the plans the checker writes
-change (a shim added or dropped), so that a stale build fails with a clear
-message instead of a `KeyError` or a plan its writers misread (#3843). -/
-def protocol : Nat := 6
+change (a shim added or dropped), or when a proof is corrected so that a
+verdict changes (a check that proved too much, #4990), so that a stale build
+fails with a clear message instead of a `KeyError`, a plan its writers misread
+(#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
+proved (#4469, ruling 475). -/
+def protocol : Nat := 7
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -386,6 +389,16 @@ def evalChoices (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj [("rows", out)]).compress
   return 0
 
+/-- Print `root`, `plan`'s plan rewritten, as Substrait JSON. A window measure whose filter
+the written plan cannot carry is refused, never written without it (ruling 353 N1): in every
+mode that writes a plan (#4441 W29). -/
+def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
+  if !root.windowFiltersWritable then
+    IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
+    return 1
+  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
+  return 0
+
 /-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
 Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 := do
@@ -396,19 +409,15 @@ def write (plan : Plan) : IO UInt32 := do
     return 1
   -- Arguments of nested calls become columns (`Parse.Plan.writtenRoot`), and
   -- every sort key states its placement (`Rel.writeSorts`, ruling 289 O1).
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.writtenRoot.writeSorts
-    plan.names).compress
-  return 0
+  printWritten plan plan.writtenRoot.writeSorts
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
 and no decimal gate (#27), so a plan a writer ran before is not refused
 (ruling 289 O1). `sverify.engine.stated_plan` asks it for a plan whose keys
 are not all stated. -/
-def writeSortsMode (plan : Plan) : IO UInt32 := do
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.root.writeSorts
-    plan.names).compress
-  return 0
+def writeSortsMode (plan : Plan) : IO UInt32 :=
+  printWritten plan plan.root.writeSorts
 
 /-- `--write-engine`: the plan an engine runs, for a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
@@ -424,15 +433,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let plan ← parsePlan (← j.getObjVal? "plan").compress
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (plan, e) =>
-    let root := (plan.root.aggShims e.table plan.catalog).writeSorts
-    -- A window measure whose filter the written plan cannot carry is refused, never
-    -- written without it (ruling 353 N1).
-    if !root.windowFiltersWritable then
-      IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
-      return 1
-    IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
-    return 0
+  | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
 
 /-- A profile's comparison of lists, which its sorts use too (ruling 362). -/
 def listOrder : Read := ("agg.order", "list_null_order", [])
@@ -700,15 +701,20 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- Per engine, the plan's branch of D77 and why it stays on (ii) (#2987, ruling 342
     -- B3), only where the request asks (`"d77_branch": true`, the census): deciding it
     -- runs the approximate analysis again per engine, which a check doesn't need.
+    -- A column the native run carries: robust (ruling 478 E3) and free of issues of its own
+    -- (E4).
+    let carried := (R.postFree K).zipWith (fun f b => f && b)
+      ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
+        (o.getObjValAs? Bool "robust").toOption.getD false)
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
-            (K.windows R.cat) K.keys R.tableKinds
-            -- A column the native run carries: robust (ruling 478 E3) and free of
-            -- issues of its own (E4).
-            ((R.postFree K).zipWith (fun f b => f && b)
-              ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
-                (o.getObjValAs? Bool "robust").toOption.getD false))).getD Lean.Json.null)
+            (K.windows R.cat) K.keys R.tableKinds carried).getD Lean.Json.null)
+      else base
+    -- The decision `Request.exactRoute` per engine, with the columns the run carries, only
+    -- where the request asks (`"exact_route": true`; ruling 478 amendment F, M5).
+    let base := if (j.getObjValAs? Bool "exact_route").toOption.getD false then
+        base.setObjVal! "exact_route" (R.exactRouteJson carried)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
