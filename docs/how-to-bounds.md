@@ -71,7 +71,7 @@ print(twice_assumed.report)
 #   twice ≥ 0
 # Each run checks on the data:
 #   orders: amount ≥ 0
-#   orders: amount < 2**62 (inferred from amount * 2)
+#   orders: amount is NULL or (amount < 2**62) (inferred from amount * 2)
 # ...
 ```
 
