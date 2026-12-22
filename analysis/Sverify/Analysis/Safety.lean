@@ -2150,10 +2150,12 @@ def AggFn.infAgg : AggFn → Bool
   | .fsum | .avg | .var _ _ | .cov _ | .corr => true
   | _ => false
 
-/-- A finite double, or a pair of them; anything else is not a double. -/
+/-- A finite double, or a pair of them; anything else is not a double. A code
+is read canonically, as `finiteMayOverflow` and the on-data check read it: `-0.0`
+is finite (#4441 W10). -/
 def finiteValue : Value → Bool
-  | .float c => isFiniteCode c
-  | .list [.float a, .float b] => isFiniteCode a && isFiniteCode b
+  | .float c => isFiniteCode (FloatCode.canon c)
+  | .list [.float a, .float b] => isFiniteCode (FloatCode.canon a) && isFiniteCode (FloatCode.canon b)
   | _ => true
 
 /-- Is the aggregate of these rows `±∞` though every value is finite? -/

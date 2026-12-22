@@ -372,13 +372,36 @@ def run_version(engine: Any) -> str | None:
     session) reaches, read on the connection the run uses
     (`Runtime.run_version`), for `choose` to check before the run; None
     where the runtime reads none that way. Writing SQL reads none: it opens
-    no connection."""
+    no connection.
+
+    Raises:
+        EngineVersionError: No version can be known for an engine whose
+            profile states the versions its facts were probed at: the runtime
+            reads none on the connection, the session has none and none is
+            installed. D70's check would be skipped (#4992)."""
     from sverify import profiles as plugged
 
     p = plugged.find(engine)
-    if p is None or p.runtime is None or p.runtime.run_version is None:
+    if p is None or p.runtime is None:
         return None
-    return p.runtime.run_version(None if isinstance(engine, str) else engine)
+    rt = p.runtime
+    found = (
+        None
+        if rt.run_version is None
+        else rt.run_version(None if isinstance(engine, str) else engine)
+    )
+    if found is not None:
+        return found
+    e = engine_name(engine)
+    prof = profiles().get(e)
+    if prof is not None and prof.versions and not (session_version(engine) or installed_version(e)):
+        raise EngineVersionError(
+            f"{e}'s version is unknown before the run, so it cannot be checked against "
+            f'semantics="{e}", whose facts were probed at {", ".join(prof.versions)}: '
+            f"its runtime reads no version on the run's connection (`Runtime.run_version`); "
+            "upgrade the engine's package, or run with `unverified=True`"
+        )
+    return None
 
 
 def session_version(engine: Any) -> str | None:
@@ -574,9 +597,10 @@ def profiles() -> dict[str, EngineProfile]:
         if p.profile is not None and p.profile.versions:
             # A profile from outside; sverify's own are the checker's.
             out[e] = EngineProfile(e, p.profile.versions)
+    # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
-        if isinstance(p, dict) and p.get("engine"):
-            out[name] = EngineProfile(p["engine"], tuple(p.get("versions") or ()))
+        if p.get("engine"):
+            out[name] = EngineProfile(p["engine"], tuple(p["versions"]))
     return out
 
 
@@ -1365,13 +1389,14 @@ def not_verified(report: Report) -> str:
 
 def refuse_unreproducible(
     report: Report, engine: str, needed: Lenses | None, where: str = ""
-) -> None:
-    """Raise `RouteError` where a rerun of the unverified plan on `engine`
-    need not reproduce what `needed` asks: an unverified run keeps the ask
-    (#4502 Z16)."""
+) -> Evidence | None:
+    """Raise `RouteError` where a rerun of the plan on `engine` need not
+    reproduce what `needed` asks: an unverified run keeps the ask (#4502
+    Z16), and a stored node meets a refresh's beside its sink's (ruling
+    499). Else the rerun evidence, None where nothing is asked."""
     if needed is None:
-        return
-    problems, _ = reproducibility(report, engine, needed)
+        return None
+    problems, evidence = reproducibility(report, engine, needed)
     if problems:
         hint = "" if report.deterministic else f"; {ties_fix(report)}"
         why = f"{where}a rerun must give the same result: " + "; ".join(problems) + hint
@@ -1386,6 +1411,7 @@ def refuse_unreproducible(
                 reproducible=needed,
             )
         )
+    return evidence
 
 
 def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
