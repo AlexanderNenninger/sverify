@@ -34,8 +34,10 @@ def notebook(name: str) -> dict[str, Any]:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    with warnings.catch_warnings():
+    # A notebook sets SVERIFY_ENGINE where it is unset: here only for its own run.
+    with warnings.catch_warnings(), pytest.MonkeyPatch.context() as patch:
         warnings.simplefilter("ignore")
+        patch.setenv("SVERIFY_ENGINE", "duckdb")
         _, defs = module.app.run()
     return dict(defs)
 
