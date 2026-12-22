@@ -37,7 +37,7 @@ Names are verb-object, grouped by their first word:
 | `build-*` | `build-checker` | An incremental `lake build substrait-check` | Laptop, two slots |
 | `test*` | `test`, `test-all`, `test-cov`, `test-core`, `test-duckdb`, `test-polars`, `test-snowflake`, `test-spark`, `test-golden`, `test-notebooks`, `test-wheel`, `test-chaos` | `test`: the fast set on 2 workers, without the `slow` tests and with a tenth of the Hypothesis examples (the `dev` profile, `python/tests/conftest.py`); `test-all` takes every core with full Hypothesis counts, as CI runs them, `core` in three shards | `test` and `test-golden` on the laptop; the rest in CI, `test-chaos` on homelab |
 | `lint`, `fmt`, `typecheck` | ruff and pyrefly over python/, the notebooks and the engine packages | Seconds | Laptop, before every push |
-| `regen-*` | `regen-lowering`, `regen-lift`, `regen-trusted-base`, `regen-tables` | The lowering and lift searches cap Lean at 8 GB | `regen-lowering` and `regen-lift` on a GitHub runner ([Generated files](#generated-files)) or on homelab (`homelab-run --detach`), whichever is free; `regen-trusted-base` and `regen-tables` on homelab |
+| `regen-*` | `regen-lowering`, `regen-lift`, `regen-lean-tables`, `regen-trusted-base`, `regen-tables` | The lowering and lift searches cap Lean at 8 GB | `regen-lowering`, `regen-lift` and `regen-lean-tables` on a GitHub runner ([Generated files](#generated-files)) or on homelab (`homelab-run --detach`), whichever is free; `regen-trusted-base` and `regen-tables` on homelab |
 | `bench*` | `bench NAME`, `bench-lean`, `bench-checker`, `bench-memory` | Minutes to hours | Homelab, `--exclusive` |
 | `probe-*` | `probe-writer-bounds ENGINE`: whether an engine's Parquet writer's footer bounds bound its values, the writer facts' evidence. `probe-timestamp-range WHAT`: a timestamp moved outside 0001 to 9999 and its date on an engine (`plan`: one verified plan on each), the date-range facts' evidence | Seconds | DuckDB and Polars on the laptop, Spark on homelab |
 | `replay-*`, `fuzz-*` | `replay-duckdb`, `replay-polars`, `replay-spark`, `replay-ibis`, `replay-substrait`, `fuzz-queries`, `fuzz-duckdb` | Many checker calls, whose memory grows past the laptop's | CI or homelab; the ledgers' re-recordings also on a GitHub runner ([Generated files](#generated-files)) |
@@ -151,7 +151,7 @@ writes them again and commits the result.
 |---|---|---|
 | The lowerings and the SQL lifts, Lean modules with their proofs | `poe regen-lowering`, `poe regen-lift` | what [proofs.md, Generated modules](proofs.md#generated-modules) lists for each module; also when a build fails in them or their golden test changes |
 | `core/Sverify/Core/CaseTable.lean` and `python/src/sverify/_case_tables.py` | `python -m sverify_dev.case_mapping --write` | the probed case tables (`engines/case-differences.json`) |
-| `python/src/sverify/_lean_tables/` (`options.json`, `functions.json`, `black-boxes.json`, `issues.json`), the snapshot of Lean's tables Python reads | `python -m sverify_dev.lean_tables --write` | the options, the profiles' choices, the function rows or the black boxes in Lean |
+| `python/src/sverify/_lean_tables/` (`options.json`, `functions.json`, `black-boxes.json`, `issues.json`), the snapshot of Lean's tables Python reads | `poe regen-lean-tables` | the options, the profiles' choices, the function rows or the black boxes in Lean |
 | The axioms column of [trusted-base.md](trusted-base.md) | `poe regen-trusted-base`, after a checked build | a theorem's axioms |
 | `catalogue/status.json`, the results `tests/test_catalogue.py` expects | `python -m sverify_dev.catalogue --write` | a catalogue query or the coverage |
 | The replay ledgers | the `Regenerate` workflow, below | the replays' outcomes |
@@ -180,7 +180,7 @@ gh run list --workflow regen.yml --json databaseId,displayTitle \
 
 | `task` | Runs |
 |---|---|
-| `regen-lowering`, `regen-lift` | The poe task of that name |
+| `regen-lowering`, `regen-lift`, `regen-lean-tables` | The poe task of that name |
 | `check-proofs` | The full checked build, `lake -R -Kcheck_generated=true build --wfail`; it writes nothing |
 | `spark-ledgers` | `poe replay-spark --write`, then `poe replay-spark --engine --write` on Spark |
 | `polars-ledgers` | `python -m sverify_dev.polars_tests --write` |

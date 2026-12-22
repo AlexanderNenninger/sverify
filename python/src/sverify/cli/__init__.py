@@ -99,7 +99,7 @@ def discover(path: str | Path) -> Discovery:
         UsageError: `path` is not a `.py` file; `discover` reads no SQL
             file or dbt project.
     """
-    return load(path)
+    return load(path, everywhere=False)
 
 
 __all__ = [

@@ -3,8 +3,10 @@ the inference's bounds and the counterexample search."""
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import ibis
 import pytest
@@ -12,6 +14,7 @@ import pytest
 import sverify as sv
 from sverify import counterexample, proposers
 from sverify.counterexample import Counterexample
+from sverify.errors import PluginConflictError, SverifyWarning
 from sverify.proposers import INFER, SEARCH, Confirmation, Kind, Obligation, Proposal, Script, Step
 
 ORDERS = {"orders": ibis.schema({"id": "!int64", "amount": "int64"})}
@@ -311,3 +314,72 @@ def test_a_timestamp_bound_in_the_last_year_keeps_its_microseconds():
     (c,) = _bound_conditions("ts", ibis.dtype("timestamp"), lo, None)
     assert "9999-12-31 23:59:59.500000" in str(c)
     assert label(c) == "(_.ts >= datetime(9999, 12, 31, 23, 59, 59, 500000))"
+
+
+class _Installed:
+    """An entry point of `sverify.proposers` loading `value`, or raising it."""
+
+    def __init__(self, name: str, value: object, target: str) -> None:
+        self.name, self.value, self._loaded = name, target, value
+
+    def load(self) -> object:
+        if isinstance(self._loaded, Exception):
+            raise self._loaded
+        return self._loaded
+
+
+def test_a_broken_proposer_leaves_the_others_named(monkeypatch: pytest.MonkeyPatch):
+    """Z75: it warns, and only its own name is refused."""
+    ok = _Fixed(None)
+    eps = [
+        _Installed("broken", ImportError("no module named acme"), "acme:P"),
+        _Installed("ok", ok, "ok:P"),
+    ]
+    monkeypatch.setattr(proposers, "entry_points", lambda group: eps)
+    with pytest.warns(SverifyWarning, match="'broken' .*did not load: no module named acme"):
+        found = proposers.proposers()
+    assert found["ok"] is ok and "broken" not in found
+    with pytest.warns(SverifyWarning), pytest.raises(PluginConflictError, match="did not load"):
+        proposers.propose_rewrite(None, "broken")
+
+
+def test_two_proposers_of_one_name_are_neither(monkeypatch: pytest.MonkeyPatch):
+    """Z76: not the first one enumerated; one target twice is one proposer."""
+    a, b = _Fixed(None), _Fixed(None)
+    eps = [
+        _Installed("twice", a, "a:P"),
+        _Installed("twice", b, "b:P"),
+        _Installed("same", a, "a:P"),
+        _Installed("same", a, "a:P"),
+    ]
+    monkeypatch.setattr(proposers, "entry_points", lambda group: eps)
+    with pytest.warns(SverifyWarning, match="both register the proposer 'twice'"):
+        found = proposers.proposers()
+    assert "twice" not in found and found["same"] is a
+    with pytest.warns(SverifyWarning), pytest.raises(PluginConflictError, match="'twice'"):
+        proposers.propose_rewrite(None, "twice")
+
+
+def test_a_rewrite_proposer_cannot_edit_the_report(monkeypatch: pytest.MonkeyPatch):
+    """Z14: it gets copies, also where it then fails."""
+    rules = [{"name": "r"}]
+    monkeypatch.setattr(proposers, "_table", lambda flag: rules)
+    contract = {"transform": {"relations": []}, "keys": {"t": [[0]]}}
+    report = SimpleNamespace(
+        _contract=copy.deepcopy(contract), inputs={"t": ibis.schema({"a": "int64"})}
+    )
+
+    class Edits:
+        name = "edits"
+        kinds: tuple[Kind, ...] = ("rewrite",)
+
+        def propose(self, obligation: Obligation) -> None:
+            obligation.data["plan"]["relations"].append("mine")
+            obligation.data["keys"]["t"].clear()
+            obligation.data["rules"].clear()
+            obligation.schemas.clear()  # type: ignore[attr-defined]
+            raise RuntimeError("and then fails")
+
+    assert proposers.propose_rewrite(report, Edits()) is None
+    assert report._contract == contract and list(report.inputs) == ["t"]
+    assert rules == [{"name": "r"}]

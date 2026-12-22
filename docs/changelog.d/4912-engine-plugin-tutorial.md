@@ -1,0 +1,3 @@
+### One tutorial for engine plugins
+
+[Build an engine plugin](build-an-engine-plugin.md) builds a package that gives sverify an engine, from its entry point to its tests: a SQL dialect, a runtime that reads a token as a `Secret`, and a profile. It replaces the pages "Add an engine from outside" and "Add a SQL dialect from outside". The fields of `ProfilePlugin`, `Profile`, `Runtime`, `Setting` and `SQLFrontEnd`, with what sverify checks around a front-end's lift, are now in the API reference, and CI installs the tutorial's package and runs its examples ([#4912](https://github.com/AlexanderNenninger/sverify/issues/4912)).

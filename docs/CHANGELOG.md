@@ -156,7 +156,7 @@ An engine's plugin names the fact this rests on, `ProfilePlugin.context_fact`.
 
 ### Docs: adding a SQL dialect from outside
 
-[Add a SQL dialect from outside](how-to-sql-dialect-plugin.md) shows how a package of your own teaches sverify to read another dialect's SQL: the `SQLFrontEnd` of a `ProfilePlugin`, its lift, what sverify and the lift each guarantee, writing plans back as SQL, and the tests a front-end needs, through a toy dialect whose examples run ([#1362](https://github.com/AlexanderNenninger/sverify/issues/1362)).
+[Add a SQL dialect from outside](build-an-engine-plugin.md#reading-the-dialect) shows how a package of your own teaches sverify to read another dialect's SQL: the `SQLFrontEnd` of a `ProfilePlugin`, its lift, what sverify and the lift each guarantee, writing plans back as SQL, and the tests a front-end needs, through a toy dialect whose examples run ([#1362](https://github.com/AlexanderNenninger/sverify/issues/1362)).
 
 ### sverify-dbt counts the tests of a refused model
 
@@ -264,7 +264,7 @@ is not confused with the report's `sverify.Verdict`.
 
 ### sverify-dbt checks dbt-spark projects
 
-`sverify-dbt check` reads a project on any adapter whose SQL an installed sverify profile reads, matched by the manifest's `adapter_type`, and refuses any other with the list of those it reads. Spark (`spark`, dbt-spark) is the first beside DuckDB: its models are read by the Spark lift and verified under Spark's profile, and their column types come from the lift. A test's own SQL on Spark is checked within a small subset that reads alike in DuckDB's SQL ([sverify-dbt's README, Adapters](../dbt-reference.md#adapters)). `databricks` is refused. A profile plugin from outside adds an adapter by registering a SQL front-end named after it ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [#866](https://github.com/AlexanderNenninger/sverify/issues/866)).
+`sverify-dbt check` reads a project on any adapter whose SQL an installed sverify profile reads, matched by the manifest's `adapter_type`, and refuses any other with the list of those it reads. Spark (`spark`, dbt-spark) is the first beside DuckDB: its models are read by the Spark lift and verified under Spark's profile, and their column types come from the lift. A test's own SQL on Spark is checked within a small subset that reads alike in DuckDB's SQL ([sverify-dbt's README, Adapters](dbt-reference.md#adapters)). `databricks` is refused. A profile plugin from outside adds an adapter by registering a SQL front-end named after it ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [#866](https://github.com/AlexanderNenninger/sverify/issues/866)).
 
 In `--format json`, each model's column types of its compiled SQL are `types`, in its engine's names, where they were `duckdb_types`.
 
@@ -348,7 +348,7 @@ The template's `check` workflow runs the sverify action, which puts the findings
 The Polars and Spark writers compose `QUANTILE_DISC` (both) and Polars's `MODE` from
 a sort and a rank, outside every proof. A report on a plan that calls one now says so
 in the engine's `shims`, and the plan's evidence on that engine is `tested`
-([the trusted base](../trusted-base.md),
+([the trusted base](trusted-base.md),
 [#2824](https://github.com/AlexanderNenninger/sverify/issues/2824)). No verdict changes.
 
 ### Continuous quantiles on Polars and Spark are reported as tested
@@ -356,7 +356,7 @@ in the engine's `shims`, and the plan's evidence on that engine is `tested`
 `median()` and `quantile(q)` on Polars and Spark take the two neighbouring
 values in sverify's translation, which no proof covers. The report now says so:
 the `quantile_guard` rows count as tested, not proved, and
-[the trusted base](../trusted-base.md) states what is trusted
+[the trusted base](trusted-base.md) states what is trusted
 ([#2824](https://github.com/AlexanderNenninger/sverify/issues/2824)). No
 verdict changes.
 
@@ -888,7 +888,7 @@ writes 4 KB, with the same results and the same overflow errors
 
 ### sverify-dbt's reference on the docs site
 
-[What sverify-dbt reads](../dbt-reference.md) lists the adapters, the condition each dbt test states, materializations, limits and the replay of dbt's suites, and the measurements on public projects join the site's dbt section. Sverify-dbt's README, its PyPI page, keeps install and a first check and links to the site ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
+[What sverify-dbt reads](dbt-reference.md) lists the adapters, the condition each dbt test states, materializations, limits and the replay of dbt's suites, and the measurements on public projects join the site's dbt section. Sverify-dbt's README, its PyPI page, keeps install and a first check and links to the site ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
 
 ### The docs site carries the sverify brand
 
@@ -902,7 +902,7 @@ screen, with menus for the integrations and the concepts
 
 ### A guide to checking a dbt project
 
-[Checking a dbt project's tests and contracts](../how-to-dbt.md) takes an analytics engineer from install to a first check of the sample project, the options and exit codes of `sverify-dbt check`, how each verdict maps to dbt's tests and the limits ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
+[Checking a dbt project's tests and contracts](how-to-dbt.md) takes an analytics engineer from install to a first check of the sample project, the options and exit codes of `sverify-dbt check`, how each verdict maps to dbt's tests and the limits ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
 
 ### A landing page for the docs site
 
@@ -918,7 +918,7 @@ The docs site has a "Packages" section: the reference of `sverify-dbt`, `sverify
 
 ### A guide to adding an engine from outside
 
-[Add an engine from outside](../how-to-engine-from-outside.md) shows how a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`: the `PLUGIN_API` check, the runner, dialect and profile, and the facts and tests. The API reference gets a "Plugin API" section for `ProfilePlugin`, `Setting`, `SQLFrontEnd` and `plugins` ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
+[Add an engine from outside](build-an-engine-plugin.md) shows how a package registers a `ProfilePlugin` under the entry-point group `sverify.profiles`: the `PLUGIN_API` check, the runner, dialect and profile, and the facts and tests. The API reference gets a "Plugin API" section for `ProfilePlugin`, `Setting`, `SQLFrontEnd` and `plugins` ([#3319](https://github.com/AlexanderNenninger/sverify/issues/3319)).
 
 ### The READMEs and PyPI pages carry the sverify brand
 
@@ -1188,7 +1188,7 @@ CLI's JSON error too, is `3499`. A two-argument `log` in DuckDB SQL names no iss
 `sv.verify` no longer refuses an `ibis.param` left unbound: it proves the
 contract for every value of the parameter's type, NULL included unless the
 type is non-null, and `Report.run(con, params={p: value})` binds it at each
-run ([parameters](reference-semantics.md#parameters),
+run ([parameters](portable-semantics.md#parameters),
 [the context source](decisions.md#d80-environment-values-are-inputs-the-context-source)).
 A run refuses a missing value, a value of the wrong type or a key the plan
 does not read before anything runs. The report's notes and counterexamples
@@ -1205,7 +1205,7 @@ condition on an unbound `ibis.param`, where `_` is the parameter. The
 condition reads parameters only, the report lists it under `parameters`,
 and each `Report.run` checks it on the binding before anything runs. A
 precondition sverify infers on a parameter is suggested in that form
-([parameters](reference-semantics.md#parameters),
+([parameters](portable-semantics.md#parameters),
 [#354](https://github.com/AlexanderNenninger/sverify/issues/354)).
 
 ### `Table.sql` and `Backend.sql` are read in the backend's dialect
@@ -1674,14 +1674,14 @@ The checks of a plan cost about as much as the plan without them
   differently from `verify`. The refusal message names two fixes: give the
   start as a constant, or slice the string before the `find`
   ([#3831](https://github.com/AlexanderNenninger/sverify/issues/3831)).
-- [The Ibis frontend](reference-semantics.md#the-ibis-frontend) now lists the
+- [The Ibis frontend](portable-semantics.md#the-ibis-frontend) now lists the
   other places where `verify` differs from Ibis on DuckDB: time `truncate`,
   `date - date` compared with an interval, `<<` of a negative number, `corr`
   of one pair, `sign` of NaN, and `argmin` and `argmax` with NULLs.
 
 ### Docs: what a SQL front-end's lift returns
 
-The API reference of `SQLFrontEnd` now lists every attribute of the lifted query that sverify reads (`context` and `partial_sums` beside `plan`, `schema` and `differences`) and says that `read` names a dialect SQLGlot knows. [Add an engine from outside](how-to-engine-from-outside.md) checks `sverify.profiles.PLUGIN_API`, as the engine packages do ([#3842](https://github.com/AlexanderNenninger/sverify/issues/3842)).
+The API reference of `SQLFrontEnd` now lists every attribute of the lifted query that sverify reads (`context` and `partial_sums` beside `plan`, `schema` and `differences`) and says that `read` names a dialect SQLGlot knows. [Add an engine from outside](build-an-engine-plugin.md#registering-the-plugin) checks `sverify.profiles.PLUGIN_API`, as the engine packages do ([#3842](https://github.com/AlexanderNenninger/sverify/issues/3842)).
 
 ### A checker older than sverify is refused instead of misread
 
@@ -2571,7 +2571,7 @@ The last release before 1.0's candidate: the public API has one name for each co
 
 ### Breaking changes
 
-This list says what an upgrade from 0.8.0 changes in a job, and the breaking entries after it give each change with its migration note. 0.9.0 keeps no deprecated alias. A renamed or removed name raises `AttributeError`, `TypeError` or `ImportError`, and the formats Sverify reads back read their earlier versions too ([stability.md](docs/stability.md)).
+This list says what an upgrade from 0.8.0 changes in a job, and the breaking entries after it give each change with its migration note. 0.9.0 keeps no deprecated alias. A renamed or removed name raises `AttributeError`, `TypeError` or `ImportError`, and the formats Sverify reads back read their earlier versions too ([stability.md](stability.md)).
 
 #### Install
 
@@ -2676,7 +2676,7 @@ expect. `SinkChange` takes keywords, and
 #### Formats
 
 Each changed format is bumped once. Sverify reads the earlier versions of
-the formats it reads back ([stability.md, The formats](docs/stability.md#the-formats)).
+the formats it reads back ([stability.md, The formats](stability.md#the-formats)).
 
 | Format | 0.8.0 | 0.9.0 | What changed |
 |---|---|---|---|
@@ -2704,11 +2704,11 @@ new keys.
 
 ### Breaking: the default observation reads one zero and list elements as a multiset
 
-Where `ensures` names no observation (`Report.lenses`, a sink's `reproducible`), `-0.0` now equals `0.0` and every NaN equals every other (`zeros="canon"`), and the order of a list's elements is not observed (`elements="multiset"`), as the order of rows is not ([#1285](https://github.com/AlexanderNenninger/substrait-lean/issues/1285), [the default observation](docs/core-semantics.md#the-default-observation)). Engines then run a plan as written where only the sign of a zero differs, with no zero-sign shim (`DuckDB`'s `round(-0.4)` may return `-0.0`); a contract that observes the signs (`sv.equivalent(floats="plan")` names zeros exact) keeps the shim. The order of elements counts with `elements="sequence"`; an `ORDER BY` inside the aggregate is what makes it determined there, and it does not raise the level. Every list is read as a multiset under the default, also one whose order the plan fixes (a literal, a sorted list, a split). `Report.observation` and its JSON (`equivalence`) show the new levels, so a report stored before reads as the new default where it carried none. A contract that names `sv.equivalent(...)` keeps every component it does not name exact, as before. The checker reads `elements="multiset"` for `Report.deterministic` in a follow-up: until then an unordered `collect` still reports a tie place. An unordered `string_agg` is one at every observation, since its value is a string.
+Where `ensures` names no observation (`Report.lenses`, a sink's `reproducible`), `-0.0` now equals `0.0` and every NaN equals every other (`zeros="canon"`), and the order of a list's elements is not observed (`elements="multiset"`), as the order of rows is not ([#1285](https://github.com/AlexanderNenninger/substrait-lean/issues/1285), [the default observation](core-semantics.md#the-default-observation)). Engines then run a plan as written where only the sign of a zero differs, with no zero-sign shim (`DuckDB`'s `round(-0.4)` may return `-0.0`); a contract that observes the signs (`sv.equivalent(floats="plan")` names zeros exact) keeps the shim. The order of elements counts with `elements="sequence"`; an `ORDER BY` inside the aggregate is what makes it determined there, and it does not raise the level. Every list is read as a multiset under the default, also one whose order the plan fixes (a literal, a sorted list, a split). `Report.observation` and its JSON (`equivalence`) show the new levels, so a report stored before reads as the new default where it carried none. A contract that names `sv.equivalent(...)` keeps every component it does not name exact, as before. The checker reads `elements="multiset"` for `Report.deterministic` in a follow-up: until then an unordered `collect` still reports a tie place. An unordered `string_agg` is one at every observation, since its value is a string.
 
 ### Breaking for raw SQL: an integer cast of a double under the default semantics
 
-Under the default semantics (`"portable"`), `CAST(x AS <integer>)` of a double in DuckDB SQL is refused by the lift ([D54](docs/decisions.md#d54-the-lift-refines-the-dialect), #1484), where it truncated and DuckDB rounds half to even. Write `CAST(round(x) AS BIGINT)`, `CAST(floor(x) AS BIGINT)` or `CAST(ceil(x) AS BIGINT)`, which mean the same on both; the error names them. A decimal's cast lifts as DuckDB rounds it, half away from zero (#322). The Ibis frontend's cast still truncates (R9).
+Under the default semantics (`"portable"`), `CAST(x AS <integer>)` of a double in DuckDB SQL is refused by the lift ([D54](decisions.md#d54-the-lift-refines-the-dialect), #1484), where it truncated and DuckDB rounds half to even. Write `CAST(round(x) AS BIGINT)`, `CAST(floor(x) AS BIGINT)` or `CAST(ceil(x) AS BIGINT)`, which mean the same on both; the error names them. A decimal's cast lifts as DuckDB rounds it, half away from zero (#322). The Ibis frontend's cast still truncates (R9).
 
 `Report.dialect_differences` lists where the reference reads a DuckDB SQL text differently from DuckDB on a value and the lift does not refuse it: `corr` of one pair or of a side whose values are all equal (NULL here, NaN on DuckDB). Each entry has the construct, where it is, both readings, an example and the spellings that mean the same. `str(report)` prints them as notes, `to_json` carries them, and the verdict is unchanged. The list is empty under `semantics="duckdb"` and for an Ibis transformation.
 
@@ -2735,7 +2735,7 @@ constant `sverify.sql_lift.REFERENCE` is `PORTABLE`.
 
 Reports, Substrait manifests and sinks' contract records written before
 1.0 say `"reference"`, and read as `"portable"`: a sink resumes, and its
-plan's digest is unchanged ([docs/stability.md](docs/stability.md)).
+plan's digest is unchanged ([docs/stability.md](stability.md)).
 
 Messages say "lenses" where they said "the observation": "no engine
 meets the lenses' tolerance", "depends on floats, which the lenses ignore".
@@ -2787,7 +2787,7 @@ only once exported again.
 
 ### Checks on data run the proved plan by default (breaking)
 
-A check of `requires` on bound inputs, of `on_unproved="check"` on an output, of a batch at a refresh and of `Report.check_inputs` now runs each condition's plan, as the checker wrote it, on the engine of the table's `sverify.connect()` connection when no engine is named (`check_engine=None`), where it went through Ibis ([F219](docs/ledger.md#f219), [#2342](https://github.com/AlexanderNenninger/substrait-lean/issues/2342)). The count then has the reference's meaning on every engine. A condition outside the Lean model, which Ibis evaluated before, now raises `UnsupportedError` with the reason: write it in the subset `verify` reads. A table of another Ibis backend is still checked by Ibis there.
+A check of `requires` on bound inputs, of `on_unproved="check"` on an output, of a batch at a refresh and of `Report.check_inputs` now runs each condition's plan, as the checker wrote it, on the engine of the table's `sverify.connect()` connection when no engine is named (`check_engine=None`), where it went through Ibis ([F219](ledger.md#f219), [#2342](https://github.com/AlexanderNenninger/substrait-lean/issues/2342)). The count then has the reference's meaning on every engine. A condition outside the Lean model, which Ibis evaluated before, now raises `UnsupportedError` with the reason: write it in the subset `verify` reads. A table of another Ibis backend is still checked by Ibis there.
 
 sverify's own DuckDB connections use the time zone UTC, so an instant (a UTC-zoned timestamp) comes back zoned UTC on a host in another zone. It used to come back in the host's zone, which the written plans refuse. A connection from `sv.connect()` is one of them: raw SQL run on it now runs at the time zone UTC, which shows where a `TIMESTAMPTZ` becomes text or a calendar value. Your own DuckDB connections keep theirs.
 
@@ -3206,7 +3206,7 @@ A postcondition that observes the rows as a sequence (`sv.equivalent(rows="seque
 
 ### Added: `strings="casefold"` and `strings="ascii"`
 
-`sv.equivalent(strings=...)` takes two more levels: `"casefold"` (Unicode's canonical caseless match) and `"ascii"` (the compatibility caseless match, keeping the code points below U+0080, so `søren` equals `sren`). The default stays `"exact"`. The levels are the ones Lean's `StringObs` has; [what they hide](docs/core-semantics.md#what-the-string-levels-hide) ([#1285](https://github.com/AlexanderNenninger/substrait-lean/issues/1285)).
+`sv.equivalent(strings=...)` takes two more levels: `"casefold"` (Unicode's canonical caseless match) and `"ascii"` (the compatibility caseless match, keeping the code points below U+0080, so `søren` equals `sren`). The default stays `"exact"`. The levels are the ones Lean's `StringObs` has; [what they hide](core-semantics.md#what-the-string-levels-hide) ([#1285](https://github.com/AlexanderNenninger/substrait-lean/issues/1285)).
 
 ### What "verified" means
 
@@ -3262,7 +3262,7 @@ On Spark, an incremental view's state is a list of Parquet parts that Spark writ
 
 ### An engine plugin brings its state store: `ProfilePlugin.store`
 
-`ProfilePlugin.store` makes the state store an engine keeps an incremental pipeline's state in. DuckDB keeps it in a DuckDB table, Polars and Spark in Arrow tables, as before. A plugin without one runs one-shot plans only, and refreshing a node on its engine raises an error that says so, as a dialect-only plugin like `sverify-snowflake` does. `ProfilePlugin` is outside the 1.x promise ([stability.md](docs/stability.md)), so a plugin written for 0.8.0 adds the field to keep refreshing on its engine ([#1189](https://github.com/AlexanderNenninger/substrait-lean/issues/1189), [#1359](https://github.com/AlexanderNenninger/substrait-lean/pull/1359)).
+`ProfilePlugin.store` makes the state store an engine keeps an incremental pipeline's state in. DuckDB keeps it in a DuckDB table, Polars and Spark in Arrow tables, as before. A plugin without one runs one-shot plans only, and refreshing a node on its engine raises an error that says so, as a dialect-only plugin like `sverify-snowflake` does. `ProfilePlugin` is outside the 1.x promise ([stability.md](stability.md)), so a plugin written for 0.8.0 adds the field to keep refreshing on its engine ([#1189](https://github.com/AlexanderNenninger/substrait-lean/issues/1189), [#1359](https://github.com/AlexanderNenninger/substrait-lean/pull/1359)).
 
 ### `sverify check query.sql --schema schemas.yaml` (#1362)
 
@@ -3331,7 +3331,7 @@ rows, or a larger cap (`max_pairs=None` for none).
 
 ### DuckDB runs `asof_join` as its ASOF JOIN
 
-On DuckDB, `sverify.asof_join` without a `tolerance`, over integer, date, timestamp or string columns, runs as `ASOF [LEFT] JOIN` ([#1447](https://github.com/AlexanderNenninger/substrait-lean/issues/1447), [`duckdb-asof-join`](engines/duckdb/facts/duckdb-asof-join.json)). It compares no pairs of rows, so the `max_pairs` cap does not apply there; the other engines and a join with a `tolerance` keep the range join and the cap. At a tie on the right DuckDB's pick may differ from the range join's: both are allowed, and the report already says `deterministic` is false for such a plan.
+On DuckDB, `sverify.asof_join` without a `tolerance`, over integer, date, timestamp or string columns, runs as `ASOF [LEFT] JOIN` ([#1447](https://github.com/AlexanderNenninger/substrait-lean/issues/1447), [`duckdb-asof-join`](../engines/duckdb/facts/duckdb-asof-join.json)). It compares no pairs of rows, so the `max_pairs` cap does not apply there; the other engines and a join with a `tolerance` keep the range join and the cap. At a tie on the right DuckDB's pick may differ from the range join's: both are allowed, and the report already says `deterministic` is false for such a plan.
 
 ### Maintained double aggregates keep their exact state in the engine
 
@@ -3388,7 +3388,7 @@ install, `SVERIFY_CHECKER`, a borrowed binary) holds its generated lift and
 lowering proofs as `sorry`. The report's JSON gains `checker.generated_proofs`
 (`true`, `false`, or `null` where the checker does not say), and `str(report)`
 starts with "proved by a checker whose generated proofs are unchecked" for such
-a build. The proof cache already separates the two builds by the checker's hash (#1484, [trusted base](docs/trusted-base.md)).
+a build. The proof cache already separates the two builds by the checker's hash (#1484, [trusted base](trusted-base.md)).
 
 ### `Report.deterministic` holds up to the member of a class of doubles (D48)
 
@@ -3961,11 +3961,11 @@ Sverify sets no depth limit of its own.
 
 ### UTC instants: the conversion with a naive timestamp, and instant literals
 
-A timestamp with the time zone UTC (an instant, [D53](docs/decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)) can now be converted to and from a naive timestamp at UTC, which keeps the microseconds: `x AT TIME ZONE 'UTC'` in SQL, the cast between `timestamp('UTC')` and `timestamp` in Ibis. A literal with an explicit offset is an instant (`TIMESTAMPTZ '2024-01-01 12:00:00+02'`, a timezone-aware Python `datetime`), so a filter by an instant, `IN` over instants and `COALESCE` with one run on DuckDB and Polars, under any session or host zone, and a Delta filter on an instant skips the files its naive twin skips. A literal without an offset, DuckDB's `CAST` between the two kinds, and a comparison, `IN`, `COALESCE`, `CASE` or set operation that mixes an instant with a naive timestamp are refused and name [#1725](https://github.com/AlexanderNenninger/substrait-lean/issues/1725), because DuckDB reads them in the session's zone. Calendar functions of an instant stay refused. `UnFn.atUtc` is new in the core, so the DuckDB lowering is regenerated.
+A timestamp with the time zone UTC (an instant, [D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)) can now be converted to and from a naive timestamp at UTC, which keeps the microseconds: `x AT TIME ZONE 'UTC'` in SQL, the cast between `timestamp('UTC')` and `timestamp` in Ibis. A literal with an explicit offset is an instant (`TIMESTAMPTZ '2024-01-01 12:00:00+02'`, a timezone-aware Python `datetime`), so a filter by an instant, `IN` over instants and `COALESCE` with one run on DuckDB and Polars, under any session or host zone, and a Delta filter on an instant skips the files its naive twin skips. A literal without an offset, DuckDB's `CAST` between the two kinds, and a comparison, `IN`, `COALESCE`, `CASE` or set operation that mixes an instant with a naive timestamp are refused and name [#1725](https://github.com/AlexanderNenninger/substrait-lean/issues/1725), because DuckDB reads them in the session's zone. Calendar functions of an instant stay refused. `UnFn.atUtc` is new in the core, so the DuckDB lowering is regenerated.
 
 ### A UTC-zoned timestamp is read as an instant
 
-A Delta `timestamp` column (Arrow `timestamp[us, tz=UTC]`) is no longer refused. It is an instant, its own kind ([D53](docs/decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)): compared with another instant, ordered, grouped, joined on, aggregated with `MIN`, `MAX` and `COUNT`, and written back as an instant (Delta `timestamp`) on DuckDB and Polars, whatever the session or host time zone. Calendar functions, interval arithmetic, casts, a naive timestamp in the same comparison, literals and zones other than UTC are refused and name [#1725](https://github.com/AlexanderNenninger/substrait-lean/issues/1725); Spark and Snowflake refuse the kind until they have a map. The conversion to a naive timestamp and instant literals are the next step of the issue.
+A Delta `timestamp` column (Arrow `timestamp[us, tz=UTC]`) is no longer refused. It is an instant, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)): compared with another instant, ordered, grouped, joined on, aggregated with `MIN`, `MAX` and `COUNT`, and written back as an instant (Delta `timestamp`) on DuckDB and Polars, whatever the session or host time zone. Calendar functions, interval arithmetic, casts, a naive timestamp in the same comparison, literals and zones other than UTC are refused and name [#1725](https://github.com/AlexanderNenninger/substrait-lean/issues/1725); Spark and Snowflake refuse the kind until they have a map. The conversion to a naive timestamp and instant literals are the next step of the issue.
 
 ### DuckDB reads partitioned and column-mapped Delta tables, and Delta tables on S3, where they are
 
@@ -4339,7 +4339,7 @@ A set relation whose inputs differ in decimal precision (a full outer join of tw
 Sverify reads Ibis's `x.cast("timestamp")` of a double as seconds since the
 epoch, as DuckDB's `to_timestamp` does: the microseconds are `x * 1e6`
 computed as a double and rounded half to even, so `2.5e-6` seconds is 2
-microseconds ([duckdb-to-timestamp-double](engines/duckdb/facts/duckdb-to-timestamp-double.json)).
+microseconds ([duckdb-to-timestamp-double](../engines/duckdb/facts/duckdb-to-timestamp-double.json)).
 A value outside the timestamp range raises. `try_cast` and a cast to a
 timestamp with a time zone stay refused
 ([#1922](https://github.com/AlexanderNenninger/substrait-lean/issues/1922)).
@@ -4581,7 +4581,7 @@ A comparison of a duration (`ts - ts`, `d - d`) with an interval of days or mont
 
 ### `power` is strict in a NULL base
 
-`power(x, 0)` is NULL for a NULL `x`, as DuckDB, Polars and Spark give it. It was the constant 1: the parser, the SQL plan reader and the Polars engine folded a literal zero exponent, and the base was never evaluated. A proof that `power(x, 0)` is not NULL now needs `x` not NULL. For a non-NULL `x` the result is still 1, NaN and `±inf` included. On Spark, a double `power(x, 0.0)` is refused with the other double powers ([D71](docs/decisions.md#d71-power-is-strict-in-both-arguments), part of [#2081](https://github.com/AlexanderNenninger/substrait-lean/issues/2081)). Every incremental sink is recomputed once at the upgrade, since a stored plan keeps `power(x, 0)` and the stored 1 is no longer the reference's value.
+`power(x, 0)` is NULL for a NULL `x`, as DuckDB, Polars and Spark give it. It was the constant 1: the parser, the SQL plan reader and the Polars engine folded a literal zero exponent, and the base was never evaluated. A proof that `power(x, 0)` is not NULL now needs `x` not NULL. For a non-NULL `x` the result is still 1, NaN and `±inf` included. On Spark, a double `power(x, 0.0)` is refused with the other double powers ([D71](decisions.md#d71-power-is-strict-in-both-arguments), part of [#2081](https://github.com/AlexanderNenninger/substrait-lean/issues/2081)). Every incremental sink is recomputed once at the upgrade, since a stored plan keeps `power(x, 0)` and the stored 1 is no longer the reference's value.
 
 ### A typed NULL beside a nested call keeps its type in the written plan
 
@@ -4944,7 +4944,7 @@ DuckDB SQL with `time_bucket(width, ts[, origin])` now lifts for a constant widt
 
 ### Timestamp delta verifies
 
-`ts.delta(other, unit)` for microsecond, millisecond, second, minute, hour and day counts the unit boundaries crossed ([D58](docs/decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)), as DuckDB's `date_diff` does. It runs on DuckDB; other engines refuse it with "see #271". Week, month, quarter, year and nanosecond stay refused ([#60](https://github.com/AlexanderNenninger/substrait-lean/issues/60)).
+`ts.delta(other, unit)` for microsecond, millisecond, second, minute, hour and day counts the unit boundaries crossed ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)), as DuckDB's `date_diff` does. It runs on DuckDB; other engines refuse it with "see #271". Week, month, quarter, year and nanosecond stay refused ([#60](https://github.com/AlexanderNenninger/substrait-lean/issues/60)).
 
 ### A timestamp plus a column's interval verifies
 
@@ -5114,7 +5114,7 @@ a string, as ODCS's AdventureWorks example means it.
 
 The public API is the names in the `__all__` of nine modules and the
 members without an underscore of the classes among them
-([`docs/stability.md`](docs/stability.md#the-python-api)). The API reference
+([`docs/stability.md`](stability.md#the-python-api)). The API reference
 lists each of them, and `tests/test_public_api.py` holds the two equal.
 
 - `sverify.types` is new: the types a public name returns or holds, for
@@ -5305,7 +5305,7 @@ result with one zero, as it already read a grouped one. DuckDB and Spark give
 
 - The repository variable `AWS_RUNNERS=off` skips CI's `aws-probe`, so every job runs on GitHub's runners.
 
-- `UPPER` and `LOWER` map each Unicode scalar value as DuckDB, Polars and Spark all map it, and raise only on the scalars they map differently ([D51](docs/decisions.md)): 157 for `UPPER`, 57 for `LOWER` (the 56 that differ and every `Σ`, whose mapping depends on its context). The raise is the new issue `Issue.caseDiffers` (`text the engines' case mapping treats differently`) under the new option `case_mapping` (`ERROR`, `COMPUTE`; Substrait's is `COMPUTE`), no longer `Issue.nonAscii` under `non_ascii_text`. `ILIKE`, `reverse`, `ascii`, `levenshtein` and the regular expressions keep D43.
+- `UPPER` and `LOWER` map each Unicode scalar value as DuckDB, Polars and Spark all map it, and raise only on the scalars they map differently ([D51](decisions.md)): 157 for `UPPER`, 57 for `LOWER` (the 56 that differ and every `Σ`, whose mapping depends on its context). The raise is the new issue `Issue.caseDiffers` (`text the engines' case mapping treats differently`) under the new option `case_mapping` (`ERROR`, `COMPUTE`; Substrait's is `COMPUTE`), no longer `Issue.nonAscii` under `non_ascii_text`. `ILIKE`, `reverse`, `ascii`, `levenshtein` and the regular expressions keep D43.
 
   A plan with `UPPER` or `LOWER` on a column that is not declared ASCII is no longer unproved: the report suggests the precondition that the column is in the function's agreed alphabet, with none of the scalars it raises on (`upper_agreed`, `lower_agreed`; ASCII implies both); the checker's request names the declared text facts under the key `text`, a list per column, and `Report.check_inputs` checks it on the data on DuckDB, Polars and Spark, the supplementary-plane scalars included. `é`, `Ω` and the rest of the agreed alphabet pass. The reference's `Text.upper` and `Text.lower` are definitions over a generated table (`python -m sverify_dev.case_mapping`, `core/Sverify/Core/CaseTable.lean`), not black boxes.
 
@@ -5644,7 +5644,7 @@ outside does ([#1189](https://github.com/AlexanderNenninger/substrait-lean/issue
 `optional`, `session`, `modules`, `read_settings`) and a SQL dialect
 (`dialect`), so an engine from outside gets `connect`, `run` and `to_sql` as
 the built-in ones have them. Entries for one engine merge field by field
-([Engine profiles from outside](docs/engine-profiles.md#engine-profiles-from-outside)).
+([Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
 After upgrading an editable install, run `uv sync` so its metadata carries
 the entry points.
 
@@ -6010,9 +6010,9 @@ else.
 ### Breaking changes: the formats' names for 1.0
 
 The three formats take the names 1.x keeps, from the API review's section K
-([api-review/PROPOSAL.md](api-review/PROPOSAL.md)). Each is now format 2,
+(`api-review/PROPOSAL.md`). Each is now format 2,
 and a reader maps what 0.x wrote
-([docs/stability.md](docs/stability.md#the-formats)).
+([docs/stability.md](stability.md#the-formats)).
 
 - The sink's contract record names the node `node` (`Contract.node`, for
   `Contract.view`). Delta keeps it under the commit key `sverify.contract`,
@@ -6045,7 +6045,7 @@ From the API review before 1.0 (`api-review/PROPOSAL.md`, items 7, 8, 9 and
 Engines (A5, J3):
 
 - `sverify.engine.Engine` is `"duckdb"`, `"polars"` or `"spark"`, the
-  engines of the 1.x promise ([stability](docs/stability.md)), and
+  engines of the 1.x promise ([stability](stability.md)), and
   `sverify.engines.ENGINES`, the engines a `Connection` runs plans on, is
   `("duckdb", "polars")`.
 - The `iceberg` extra installs `pyiceberg[pyarrow,sql-sqlite]`, which a
@@ -6073,7 +6073,7 @@ Errors and warnings (H1–H4):
   each has the `.report`.
 - Every `SverifyError` has a `code`, a snake_case string that names what
   failed and stays the same across 1.x: `not_proved`, `unsupported`,
-  `precondition_failed`, `route_refused`, … ([`sverify.errors`](python/src/sverify/errors.py)).
+  `precondition_failed`, `route_refused`, … ([`sverify.errors`](../python/src/sverify/errors.py)).
 - The API reference documents every error and warning, grouped by the proof,
   the data, running and setup.
 
@@ -6094,7 +6094,7 @@ Environment variables (J1, J2):
   `SVERIFY_SPILL_DIRECTORY` (0.6), which still works with a
   `DeprecationWarning`.
 - The guide lists every variable with its flag and its Python keyword
-  ([environment variables](docs/how-to-command-line.md#environment-variables)).
+  ([environment variables](how-to-command-line.md#environment-variables)).
 
 ### Breaking: `Report` before 1.0: one record for needed preconditions, internal fields, `reproducible=` (1.0 API review B1, B4, B5, E1, F6)
 
@@ -6154,7 +6154,7 @@ Internal fields (B4, E1):
 ### The SQL lift reads VALUES, UNPIVOT and ASOF joins
 
 Three relations of the 1.0 coverage targets
-([docs/coverage-targets.md](docs/coverage-targets.md)) now lift from DuckDB
+([docs/coverage-targets.md](coverage-targets.md)) now lift from DuckDB
 SQL and verify:
 
 - `VALUES` in `FROM` and as a CTE, each column at the common type of its rows
@@ -6203,7 +6203,7 @@ and `TIMESTAMP` of a string column lift and verify, with DuckDB's rules:
 spaces around, signs, fractions and exponents, `inf` and `nan`, the boolean
 words, ISO dates and times
 ([#806](https://github.com/AlexanderNenninger/substrait-lean/issues/806),
-[`duckdb-cast-varchar`](engines/duckdb/facts/duckdb-cast-varchar.json)).
+[`duckdb-cast-varchar`](../engines/duckdb/facts/duckdb-cast-varchar.json)).
 `CAST` raises on a string DuckDB rejects, which `verify` reports as a domain
 error; `TRY_CAST` is NULL there, so `TRY_CAST(value AS DOUBLE)` reads
 numbers stored as text with flags such as `12.3 p` or `:` for missing. The
@@ -6252,7 +6252,7 @@ the SQL is lifted
 ### The SQL lift reads ordered aggregates, IGNORE NULLS, interval frames and list functions
 
 Six constructs of the 1.0 coverage targets
-([docs/coverage-targets.md](docs/coverage-targets.md)) now lift from DuckDB
+([docs/coverage-targets.md](coverage-targets.md)) now lift from DuckDB
 SQL, verify and run on DuckDB; other engines refuse the new functions
 ([#271](https://github.com/AlexanderNenninger/substrait-lean/issues/271)):
 
@@ -6505,7 +6505,7 @@ ulp from 0.7's.
 
 The Lean model's `Value` has a constructor per kind: integers, doubles,
 dates, timestamps, times of day, decimals with their scale, strings, lists
-and structs ([D29](docs/core-semantics.md#d29-a-value-has-its-kind),
+and structs ([D29](decisions.md#d29-a-value-has-its-kind),
 [#923](https://github.com/AlexanderNenninger/substrait-lean/issues/923)).
 A double no longer passes for an integer or a timestamp for a date: a
 function of one kind gives NULL on another, comparisons take values of one
@@ -6520,7 +6520,7 @@ with `well-kinded: no` and exit code 2. `Rel.kinds_sound` proves that a
 well-kinded plan evaluates to values of its kinds, so the parser is no longer
 trusted for typing ([#924](https://github.com/AlexanderNenninger/substrait-lean/issues/924)).
 
-Lambdas have lexical scope ([D28](docs/core-semantics.md#d28-lambdas-have-lexical-scope)):
+Lambdas have lexical scope ([D28](decisions.md#d28-lambdas-have-lexical-scope)):
 a body of `any_match`, `all_match`, `transform` or `filter` may read the
 row's columns and an outer lambda's parameter. Plans that read only the
 parameter keep their meaning; Polars still runs only those.
@@ -6551,7 +6551,7 @@ in one query (0.86 ms to 0.25 ms).
 
 Sverify's reference now defines `+`, `−`, `×` and `÷` of doubles as the exact
 result rounded once to binary64, to nearest with ties to even
-([D31](docs/core-semantics.md#d31-double-arithmetic-is-exact-rounded-once),
+([D31](decisions.md#d31-double-arithmetic-is-exact-rounded-once),
 [#929](https://github.com/AlexanderNenninger/substrait-lean/issues/929)). No
 result changes on an IEEE 754 engine. The eight trusted axioms about one
 double operation (#582) are now theorems, so a contract over double
@@ -6697,7 +6697,7 @@ by `#check_engine_profiles`, and its Python side registers a
 `sverify.profiles.ProfilePlugin` under the entry-point group
 `sverify.profiles`. Installed, `verify(semantics=<engine>)` and the routes
 take it in, with its settings and version checks ([Engine profiles from
-outside](docs/engine-profiles.md#engine-profiles-from-outside)).
+outside](engine-profiles.md#engine-profiles-from-outside)).
 `ProfilePluginWarning` reports an entry point that does not load.
 
 ### A tolerance on a double column without a bound is no longer reported met
@@ -6908,7 +6908,7 @@ From the API review before 1.0
   `finite`, `decimals`). Its SQL-writing methods, subclasses of it, and the
   plan layer (`to_sql`, `substrait_json`, `written_plan`,
   `run_substrait_json`, `delta_plans`) are outside the 1.x promise
-  ([docs/stability.md](docs/stability.md)).
+  ([docs/stability.md](stability.md)).
 
 Migration:
 
@@ -7056,7 +7056,7 @@ new, and `Node.quarantined()` returns the rows set aside. `sverify refresh`
 exits 5 when rows are quarantined or a node is held, with `status`
 `"quarantined"` or `"held"` in its JSON. The quarantine
 table's format is stable within 1.x (`sverify/schemas/quarantine.schema.json`,
-[docs/stability.md](docs/stability.md)).
+[docs/stability.md](stability.md)).
 
 `SchemaError` now names the column, the change, the version and the
 contract it breaks, with what to do: "`orders.id` became nullable at v12,
@@ -7185,7 +7185,7 @@ group keys of a rollup written as a union, now prove
 
 ### sverify-dbt lives in this repository and is released with sverify
 
-`sverify-dbt` ([`dbt/`](dbt/README.md)), which proves a DuckDB dbt
+`sverify-dbt` ([`dbt/`](../dbt/README.md)), which proves a DuckDB dbt
 project's data tests and model contracts before the models run, is back in
 this repository with its history. From this release on it is published to
 PyPI with sverify, at the same version, pinning `sverify==<version>`. The
@@ -7197,7 +7197,7 @@ PyPI with sverify, at the same version, pinning `sverify==<version>`. The
 
 ### A map of the proofs
 
-[`docs/proofs.md`](docs/proofs.md) names each Lean module's job and the
+[`docs/proofs.md`](proofs.md) names each Lean module's job and the
 theorems each guarantee rests on (`contract_sound`, `Rel.keys_sound`, the
 delta rules, the engine profiles' shims), with what they trust. Each
 generated Lean module's header says how to regenerate it, and
@@ -7205,7 +7205,7 @@ generated Lean module's header says how to regenerate it, and
 
 ### Stable formats and a stability policy for 1.x
 
-[docs/stability.md](docs/stability.md) states what 1.x keeps stable: the
+[docs/stability.md](stability.md) states what 1.x keeps stable: the
 formats a running pipeline reads, the contracts it proved, and the Python
 API, which breaks in a minor release only loudly, with a test, a changelog
 entry and a migration note
@@ -7222,7 +7222,7 @@ entry and a migration note
   ([#735](https://github.com/AlexanderNenninger/substrait-lean/issues/735)).
 - `python/tests/formats/` holds what each release wrote: Delta and Iceberg
   sinks from 0.4.0 on and Substrait exports.
-  [`tests/test_formats.py`](python/tests/test_formats.py) reads them all, and
+  [`tests/test_formats.py`](../python/tests/test_formats.py) reads them all, and
   a pipeline resumes from an old Delta sink.
 
 ### The report as JSON
@@ -7235,10 +7235,10 @@ The document holds the verdict, each postcondition with its reason, message
 and counterexample, the runtime issues and assumptions, what the proof needs
 (`Report.needs`), the facts, the non-NULL columns and the routes. Its format
 is 1, with a JSON schema, `sverify/schemas/report.schema.json`, and follows
-the rules of [docs/stability.md](docs/stability.md): within 1.x it only gains
+the rules of [docs/stability.md](stability.md): within 1.x it only gains
 keys, and a reader refuses a newer format with an error that says to
 upgrade. `python/tests/formats/` holds reports for
-[`tests/test_formats.py`](python/tests/test_formats.py) to read back.
+[`tests/test_formats.py`](../python/tests/test_formats.py) to read back.
 
 ### The `sverify` command
 
@@ -7370,7 +7370,7 @@ is the second stage of
 translation computes what Polars rounds differently: a product at the sum of
 the scales, a smaller scale and an `AVG` half away from zero, an empty `SUM`
 as NULL ([#27](https://github.com/AlexanderNenninger/substrait-lean/issues/27),
-[engine-profiles.md](docs/engine-profiles.md#decimals-on-polars)). The 22
+[engine-profiles.md](engine-profiles.md#decimals-on-polars)). The 22
 TPC-H queries, 8 TPC-DS queries and 10 finance queries of the catalogue now
 run on Polars. A cast of a double to a decimal of more than 22 places is
 refused there.
@@ -7396,7 +7396,7 @@ The SQL lift reads them, the plan calls them under the URN
 engines refuse them (#271). The first two are `base64(encode(s))` (also
 `to_base64`), never NULL for a string, and the aggregate `entropy(x)`, a
 double at least 0, so `verify` proves `entropy(x) >= 0`. Adding a function is
-adding a row ([reference semantics](docs/reference-semantics.md#black-boxes)).
+adding a row ([reference semantics](portable-semantics.md#black-boxes)).
 
 ### Statistical aggregates as black boxes
 
@@ -7436,7 +7436,7 @@ bounded by DuckDB's dates. Lean evaluates all but `printf` and `format`.
 `weekday(d)` is now read as `dayofweek(d)`, exactly. `age` stays refused:
 its INTERVAL is not in the model. The engine facts `duckdb-printf`,
 `duckdb-signbit` and `duckdb-yearweek` record what DuckDB 2.0.0 does
-([reference semantics](docs/reference-semantics.md#black-boxes)).
+([reference semantics](portable-semantics.md#black-boxes)).
 
 ### A SUM of a double constant is a double SUM in the written SQL
 
@@ -7671,7 +7671,7 @@ the relative bound for values of one sign, and the propagation of `ε` through
 ([#568](https://github.com/AlexanderNenninger/substrait-lean/issues/568)).
 Routes that rest on these bounds report evidence `proved` where they reported
 `tested`; elementary functions and `Float32` sums stay `tested`
-([docs/float-bounds.md](docs/float-bounds.md#the-engines-orders-and-epsilon-444)).
+([docs/float-bounds.md](float-bounds.md#the-engines-orders-and-epsilon-444)).
 
 ### The realizability table (#444)
 
@@ -7698,7 +7698,7 @@ NULL placement unspecified.
 - A stored node whose result is not determined up to row order (its
   report's `deterministic`) is refused: its sink commits each epoch once,
   so a rerun must give the same rows (D10 of
-  [core-semantics.md](docs/core-semantics.md#d10-determinism)). A node
+  [core-semantics.md](decisions.md#d10-determinism)). A node
   without a sink reports it.
 
 ### What a rerun must reproduce (#444, D20)
@@ -7735,7 +7735,7 @@ reports `rerun_evidence="tested"`.
   through the reference's translation, by the option-wise transfer check,
   or by a re-check under the engine's profile, and refuses the plan with the
   reason otherwise (`sverify.routes`, decision D13 of
-  [core-semantics.md](docs/core-semantics.md)). The route goes into
+  [core-semantics.md](core-semantics.md)). The route goes into
   `Report.routes`; `route="native"` and the others take that route or refuse.
   `deterministic=True` refuses a plan whose result is not determined up to
   row order (D10). Each route carries the plan's class on the engine
@@ -7780,7 +7780,7 @@ and open wherever the YAMLs say nothing. Lean proves it refines the core
 every option the plan meets, Substrait allows nothing the reference does
 not; otherwise `Report.transfer` names the options. `substrait-check
 --profile-diff` lists where the two profiles differ, published in
-[docs/core-semantics.md](docs/core-semantics.md#the-substrait-profile).
+[docs/core-semantics.md](core-semantics.md#the-substrait-profile).
 
 ### Substrait's own test cases run against `Profile.substrait`
 
@@ -8137,7 +8137,7 @@ filter or key on it keeps the same rows; the contract reports per engine
 whether every filter, key and sort does (`"rows_exact"`). A column whose
 range leaves out zero gets a relative bound too, and a difference of nearly
 equal values gets none
-([docs/float-bounds.md](docs/float-bounds.md#through-arithmetic)).
+([docs/float-bounds.md](float-bounds.md#through-arithmetic)).
 
 ### Doubles: no operation creates `±∞` (#575)
 
@@ -8175,7 +8175,7 @@ below the largest double no longer needs a "stays finite" check on the data,
 and chains of them have bounds
 ([#582](https://github.com/AlexanderNenninger/substrait-lean/issues/582)).
 `exp` propagates `ε` too, trusted to one ulp of the platform's `libm`
-([docs/float-bounds.md](docs/float-bounds.md#one-operations-bounds-and-overflow-582)).
+([docs/float-bounds.md](float-bounds.md#one-operations-bounds-and-overflow)).
 
 ### Preconditions that relate columns are used in proofs (#597)
 
@@ -8365,7 +8365,7 @@ export back and proves its contract again; `report.substrait_contract()`
 gives the contract as JSON for a sidecar, and `sverify.errors.ExportError`
 names the gap a refusal meets
 ([#664](https://github.com/AlexanderNenninger/substrait-lean/issues/664),
-[docs/how-to-export.md](docs/how-to-export.md#exporting-to-substrait)).
+[docs/how-to-export.md](how-to-export.md#exporting-to-substrait)).
 
 ### Proved file pruning: Iceberg, string bounds, NaN and implied predicates
 
@@ -8425,7 +8425,7 @@ Each failed scenario streams a record to a JSONL ledger, and
 ### Examples and searchable ledgers on the docs site
 
 The docs site has two new sections. Examples
-([docs/examples.md](docs/examples.md)) shows sverify's features in eight short
+([docs/examples.md](examples.md)) shows sverify's features in eight short
 steps: a contract proved and run, SQL through `sv.verify`, inferred
 preconditions refusing a bad batch before the run, routes to Polars and their
 classes, doubles within a tolerance, a reproducible sink kept up to date,
@@ -8473,7 +8473,7 @@ DuckDB's `VAR_*`, `STDDEV_*`, `COVAR_*` and `CORR` (Welford's update with
 Chan's merge) are proved to have the properties the reference allows, so
 their `stat_algo` row rests on a proof
 ([#444](https://github.com/AlexanderNenninger/substrait-lean/issues/444),
-[docs/float-bounds.md](docs/float-bounds.md)). Polars's stay tested.
+[docs/float-bounds.md](float-bounds.md)). Polars's stay tested.
 
 ### Tie order is open in the reference
 
@@ -8526,7 +8526,7 @@ catalogue accepts any order the reference allows (`substrait-check
 ### Reading a contract's proof without running it
 
 For tools that read a proof, such as an editor, a CI step or dbt
-([guide](docs/how-to-command-line.md#checking-without-running), #682):
+([guide](how-to-command-line.md#checking-without-running), #682):
 
 - `ContractedTransform.check(**schemas)` proves a transform's contract for
   input schemas and returns the `Report`. It raises no `VerificationError`
@@ -8576,8 +8576,8 @@ The guide has a section, "Integer division in Ibis and SQL", with the quotient a
 `MIN` and `MAX` of doubles, as aggregates and as window functions, run on
 Polars by `route="auto"` ([#697](https://github.com/AlexanderNenninger/substrait-lean/issues/697)).
 Polars's `min` and `max` skip NaN and may keep either zero
-([polars-min-max-nan](characterization/polars/facts/polars-min-max-nan.json),
-[polars-min-max-zero](characterization/polars/facts/polars-min-max-zero.json)):
+([polars-min-max-nan](../engines/polars/facts/polars-min-max-nan.json),
+[polars-min-max-zero](../engines/polars/facts/polars-min-max-zero.json)):
 the translation gives `MAX` of a group with a NaN as NaN, the greatest double,
 and reads both results with one zero. The shim `max_nan_greatest` and
 `Polars.min_ignore_nan` are proved in `SubstraitLean/PolarsShims.lean`, and
@@ -8814,7 +8814,7 @@ is refused (#206).
 a proper prefix first (#207). A NULL element that decides a comparison makes
 it NULL (`[1, NULL] < [1, 3]`); in `ORDER BY`, `MIN` and `MAX` NULL elements
 sort after every other value
-([reference semantics](../docs/reference-semantics.md)).
+([reference semantics](portable-semantics.md)).
 
 ### Arithmetic on `FLOAT` (fp32) is refused
 
@@ -9121,7 +9121,7 @@ and switched off by `infer=False`:
 
 Where no single bound exists (`∞ / ∞`, `substring` offsets counted from
 either end, the sum of two unbounded decimals), the hint suggests one and
-nothing is assumed ([docs/how-to-bounds.md](docs/how-to-bounds.md#inferred-bounds)).
+nothing is assumed ([docs/how-to-bounds.md](how-to-bounds.md#inferred-bounds)).
 
 ### Suggested preconditions for unproved postconditions
 
@@ -9393,7 +9393,7 @@ batches the source still keeps (#374).
 Arrow Flight server: each refresh streams the batches after the last one
 read, registers them with the engine without a copy, and reads the batches
 the server dropped past its retention as deletes. `FlightLog` is a small
-in-memory server for that log, and the [guide](docs/tasks.md) documents the
+in-memory server for that log, and the [guide](tasks.md) documents the
 protocol for other servers. `pip install 'sverify[flight]'` (#375).
 
 ### A source with `schema=` proves contracts without reading
@@ -9545,7 +9545,7 @@ A fresh install resolved SQLGlot 30.18 or later, from which SQLGlot reads a
 `DROP`'s names where Ibis 12 doesn't put them, so `con.create_table(...)` on
 Ibis's DuckDB backend raised a DuckDB syntax error. sverify now requires
 `sqlglot~=30.17.0` until Ibis follows
-([upstream/LEDGER.md](../upstream/LEDGER.md) SG-7, #442).
+([upstream/bugs/SG-7.json](upstream/bugs/SG-7.json), #442).
 
 ### Fixed: SQL reports described timestamps and dates as integers
 

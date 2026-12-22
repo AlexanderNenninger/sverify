@@ -24,7 +24,7 @@ import os
 import shutil
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -101,16 +101,16 @@ def _spill_directory() -> str:
     with _LOCK:
         if _SPILL is None or _SPILL[0] != os.getpid():
             path = tempfile.mkdtemp(prefix="sverify-spill-")
-            atexit.register(_remove_spill, os.getpid(), path)
+            atexit.register(in_process, os.getpid(), shutil.rmtree, path, True)
             _SPILL = (os.getpid(), path)
         return _SPILL[1]
 
 
-def _remove_spill(pid: int, path: str) -> None:
-    """Remove the spill directory at exit, in the process that made it: a
-    forked child inherits the handler and leaves its parent's directory."""
+def in_process(pid: int, remove: Callable[..., object], *args: object) -> None:
+    """`remove(*args)` in the process `pid` only: a forked child inherits its
+    parent's exit handlers and finalizers, and the files are the parent's."""
     if os.getpid() == pid:
-        shutil.rmtree(path, ignore_errors=True)
+        remove(*args)
 
 
 def _out_of_memory(e: BaseException) -> bool:
@@ -234,3 +234,34 @@ def collect(db: duckdb.DuckDBPyConnection) -> None:
     # Views first: one may read a table dropped in the same batch.
     for name, kind in sorted(gone, key=lambda g: g[1] != "VIEW"):
         db.execute(f'DROP {kind} IF EXISTS main."{name}"')
+
+
+#: In a forked child, the parent's database and cursors it gave up, kept so
+#: that nothing finalizes them.
+_INHERITED: list[Any] = []
+
+
+def _forked() -> None:
+    """In a forked child, whose locks another thread of the parent may have
+    held: a fork copies the lock and not the thread, so each starts over. A
+    database some thread was using at the fork may hold DuckDB's own locks
+    too, so the child then opens a new one, without the parent's residents."""
+    global _DB, _LOCK
+    # Taken: by a thread that is gone here (the forking thread could take its own again).
+    busy = not _LOCK.acquire(blocking=False)
+    if not busy:
+        _LOCK.release()
+    _LOCK = threading.RLock()
+    for own in _OWNERS.values():
+        busy = busy or own.lock.locked()
+        own.lock = threading.Lock()
+    if busy:
+        _INHERITED.extend([_DB, *(own.db for own in _OWNERS.values())])
+        for own in _OWNERS.values():
+            own.db = None
+        _DB = None
+        _GONE.clear()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows
+    os.register_at_fork(after_in_child=_forked)

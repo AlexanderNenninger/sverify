@@ -206,7 +206,7 @@ class RouteError(SverifyError, ValueError):
     """No route takes the plan to the engine; `route` says why.
 
     Attributes:
-        route: The refused route, with its `reason`.
+        route: The refused route; `route.why` says why.
     """
 
     code = "route_refused"
