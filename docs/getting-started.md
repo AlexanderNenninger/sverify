@@ -184,7 +184,7 @@ try:
     declared.run(con)
 except PreconditionError as e:
     print(e)
-# 1 row(s) of orders violate _.qty.isnull() | (_.qty != 0): refused before the run
+# 1 row(s) of orders violate (_.qty != 0): refused before the run
 ```
 
 The other fix is a rewrite under which no row needs the precondition. Put

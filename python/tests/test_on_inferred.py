@@ -69,7 +69,7 @@ def test_declaring_it_proves_the_plan_and_checks_it(con) -> None:
         requires={"t": [_.qty != 0, _.total >= 0]},
     )
     assert report.verdict == sv.Verdict.PROVED and _needed(report) == {}
-    with pytest.raises(PreconditionError, match=r"violate _.qty.isnull\(\) \| \(_.qty != 0\)"):
+    with pytest.raises(PreconditionError, match=r"violate \(_.qty != 0\)"):
         report.run(con)
 
 
