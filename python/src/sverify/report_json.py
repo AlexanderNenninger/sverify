@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from sverify.routes import Route
 
 #: The version of the report's JSON format (`format` in the document).
-#: Format 1 is what sverify 0.7 wrote: `from_json` refuses it.
+#: Format 1 is what sverify 0.6 and 0.7 wrote: `from_json` refuses it.
 FORMAT = 6
 #: The oldest format `from_json` reads. Format 3 gave `verdict` the `Verdict`'s
 #: value and moved the first line of `str(report)` to `summary`; a report of
@@ -633,7 +633,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
             f"format {FORMAT}: upgrade sverify"
         )
     if fmt < OLDEST:
-        wrote = "sverify 0.7 wrote" if fmt == 1 else "no release wrote"
+        wrote = "sverify 0.6 and 0.7 wrote" if fmt == 1 else "no release wrote"
         raise ValueError(
             f"the report's JSON has format {fmt}, which {wrote} and this version does not "
             f"read: verify the plan again with this version of sverify (format {FORMAT})"

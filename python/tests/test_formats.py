@@ -542,9 +542,10 @@ def test_report_only_gains_keys() -> None:
 
 
 def test_report_of_format_1_refused() -> None:
-    """sverify 0.7.0 and 0.7.1 wrote format 1 (#4963), which no reader of
+    """sverify 0.6.0, 0.7.0 and 0.7.1 wrote format 1 (#4963), which no reader of
     today reads: the refusal names the release and says to verify again."""
-    with pytest.raises(ValueError, match="format 1, which sverify 0.7 wrote .* verify the plan"):
+    wrote = "format 1, which sverify 0.6 and 0.7 wrote .* verify the plan"
+    with pytest.raises(ValueError, match=wrote):
         sv.Report.from_json({"format": 1})
     with pytest.raises(ValueError, match="format 0, which no release wrote"):
         sv.Report.from_json({"format": 0})

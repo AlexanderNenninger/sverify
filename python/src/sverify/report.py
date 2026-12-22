@@ -1108,7 +1108,7 @@ class Report:
 
         Raises:
             ValueError: The document's `format` is newer than this version
-                reads, or older than format 2 (sverify 0.7 wrote format 1).
+                reads, or older than format 2 (sverify 0.6 and 0.7 wrote format 1).
         """
         return _hooks.report_json().from_json(data)
 

@@ -89,7 +89,7 @@ The OpenLineage facet `sverify_contract` follows the same names: its format
 2 says `lenses` where format 1 said `equivalence`, and its format 3 says a
 route's `taken` where format 2 said `kind`.
 
-The report's JSON of format 1 is what sverify 0.7 wrote, and
+The report's JSON of format 1 is what sverify 0.6 and 0.7 wrote, and
 `Report.from_json` refuses it: verify the plan again to get a report of
 today's format. Format 3 replaced the key `proved` with `verdict`. The key
 `verdict` holds `proved`, `proved_with_checks` or `unproved`. In format 2
