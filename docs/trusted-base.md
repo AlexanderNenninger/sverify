@@ -836,7 +836,10 @@ Sverify's words claim no more than these theorems give
      an IEEE division asks for `±∞` or NaN by a zero, and Spark raises there.
      The build checks that an engine whose table lacks such a behaviour raises
      instead (`EngineProfile.refusalsRaise`), and the transfer check refuses
-     the plan (`ProfileTable.withinB`).
+     the plan (`ProfileTable.withinB`). A verdict under an engine's own
+     profile rests on that check too: where the table refuses a call at an
+     option, the call gives nothing extra there (`ExtraAt`), so it moves no
+     column (`TaintSources.ofReset`).
 
      Where engines can differ is itself a statement: the options of each
      function's group in the function table (`Functions.groups`), and the

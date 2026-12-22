@@ -36,23 +36,27 @@ variable [Boxes.Ambient]
 
 /-! ## Calls in an option's scope -/
 
+/-- A property of a call: its function, its arguments, and at an aggregate its measure's `SUM`
+digits (`optionScope`). -/
+abbrev CallPred := Ctor → List Value → Option Nat → Prop
+
 /-- Does evaluating `e` on `row` with Lean's functions call `c` on arguments
 `args` with `bad c args`? Only the branch a `CASE` takes, and a lambda on every
 element, as `Expr.issues` reads them. -/
-def Expr.Hits (bad : Ctor → List Value → Prop) (row : Row) : Expr → Prop
+def Expr.Hits (bad : CallPred) (row : Row) : Expr → Prop
   | .lit _ | .field _ => False
-  | .un f a => a.Hits bad row ∨ bad (.un f) [a.eval row]
-  | .bin f a b => a.Hits bad row ∨ b.Hits bad row ∨ bad (.bin f) [a.eval row, b.eval row]
+  | .un f a => a.Hits bad row ∨ bad (.un f) [a.eval row] (some minSumDigits)
+  | .bin f a b => a.Hits bad row ∨ b.Hits bad row ∨ bad (.bin f) [a.eval row, b.eval row] (some minSumDigits)
   | .ifThen c t e => c.Hits bad row ∨ if (c.eval row).isTrue then t.Hits bad row else e.Hits bad row
   | .hof _ l b => l.Hits bad row ∨ ∃ x ∈ (l.eval row).elems, b.Hits bad (x :: row)
 
 /-- `I` is Lean's own at every call, except where `bad` holds. -/
-def Impl.LeanOff (bad : Ctor → List Value → Prop) (I : Impl) : Prop :=
-  (∀ f v, I.un f v = f.apply v ∨ bad (.un f) [v]) ∧
-    ∀ f v w, I.bin f v w = f.apply v w ∨ bad (.bin f) [v, w]
+def Impl.LeanOff (bad : CallPred) (I : Impl) : Prop :=
+  (∀ f v, I.un f v = f.apply v ∨ bad (.un f) [v] (some minSumDigits)) ∧
+    ∀ f v w, I.bin f v w = f.apply v w ∨ bad (.bin f) [v, w] (some minSumDigits)
 
 /-- **Where no call is in scope, the engine's functions are Lean's.** -/
-theorem Expr.eval_eq_of_leanOff {bad : Ctor → List Value → Prop} {I : Impl}
+theorem Expr.eval_eq_of_leanOff {bad : CallPred} {I : Impl}
     (hI : I.LeanOff bad) : ∀ {e : Expr} {row : Row}, ¬e.Hits bad row → e.eval row I = e.eval row
   | .lit _, _, _ | .field _, _, _ => rfl
   | .un f a, row, h => by
@@ -78,10 +82,21 @@ theorem Expr.eval_eq_of_leanOff {bad : Ctor → List Value → Prop} {I : Impl}
 
 /-- A call of `c` on `args` in the scope of an option of `os` that `c`'s group
 has (`CallExtra`, `AggExtra`). -/
-def InScope (os : List String) (c : Ctor) (args : List Value)
-    (q : Option Nat := some minSumDigits) : Prop :=
+def InScope (os : List String) (c : Ctor) (args : List Value) (q : Option Nat) : Prop :=
   ∃ r, Functions.rowOf c = some r ∧ ∃ gos, Functions.groups.lookup r.group = some gos ∧
     ∃ o ∈ gos, o ∈ os ∧ optionScope o c args q = true
+
+/-- A call of `c` on `args` in the scope of an option of `os` where `u` gives `c` an extra
+behaviour (`ExtraAt`): the calls whose value `u` may move at `os` (ruling 517 I). A call in an
+option's scope where `u` gives it nothing extra is not one: DuckDB's IEEE division of doubles by
+a zero. -/
+def ExtraIn (u : ProfileTable) (os : List String) (c : Ctor) (args : List Value) (q : Option Nat) :
+    Prop :=
+  ∃ o ∈ os, ExtraAt u c o ∧ optionScope o c args q = true
+
+theorem ExtraIn.inScope {u : ProfileTable} {os : List String} {c : Ctor} {args : List Value}
+    {q : Option Nat} : ExtraIn u os c args q → InScope os c args q :=
+  fun ⟨o, hoo, ⟨r, hr, gos, hg, ho, _⟩, hs⟩ => ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
 
 /-- No option of `os` is one `AllowedP` reads a choice at: an aggregate's
 (`aggInterpreted`), a sort's or a window sum's, or one read before a
@@ -103,7 +118,7 @@ theorem sortReads_not_scoped {os : List String} (hos : ScopedOnly os) {keys : Li
     · simp at hp
 
 /-- A measure's inputs are Lean's where none of its expressions is in scope. -/
-theorem Measure.inputs_eq_of_noHits {bad : Ctor → List Value → Prop} {I : Impl}
+theorem Measure.inputs_eq_of_noHits {bad : CallPred} {I : Impl}
     (hI : I.LeanOff bad) {m : Measure} {rows : Relation}
     (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits bad row) : m.inputs rows I = m.inputs rows := by
   have hk : m.kept rows I = m.kept rows := by
@@ -173,14 +188,14 @@ theorem ProfileTable.leAt_refAt_target {u v : ProfileTable} {os : List String} (
 reference allows, where every other option it reads is transferred. -/
 theorem AggFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {f : AggFn} (hle : ∀ p ∈ f.reads, p.2.1 ∉ os → u.LeAt vt p)
-    {q : Option Nat} {vs : List Value} (hn : ¬InScope os (.agg f) vs q) {v : Value} :
+    {q : Option Nat} {vs : List Value} (hn : ¬ExtraIn u os (.agg f) vs q) {v : Value} :
     f.AllowedP u q vs v → f.AllowedP vt q vs v := by
   have hw : f.AllowedP (u.refAt os) q vs v → f.AllowedP vt q vs v :=
     AggFn.AllowedP.monoOn fun p hp => ProfileTable.leAt_refAt_target hos.2.1 (hle p hp)
-  rintro (hc | ⟨row, hr, os', hos', o, ho, hi, ⟨b, hb, hnb⟩, hs⟩)
+  rintro (hc | ⟨o, ⟨row, hr, os', hos', ho, hi, ⟨b, hb, hnb⟩⟩, hs⟩)
   · exact hw (.inl ((AggFn.allowedChoice_refAt (fun o h => (hos.1 o h).1) f vs v).mpr hc))
   · by_cases hoo : o ∈ os
-    · exact absurd ⟨row, hr, os', hos', o, ho, hoo, hs⟩ hn
+    · exact absurd ⟨o, hoo, ⟨row, hr, os', hos', ho, hi, b, hb, hnb⟩, hs⟩ hn
     · have hp : (row.group, o, ([] : List Behaviour)) ∈ f.reads := by
         simp only [AggFn.reads, ctorReads, hr, hos', Option.getD_some, List.mem_append,
           List.mem_map, List.mem_filter]
@@ -204,7 +219,7 @@ theorem MeasureExtra.false_of_target {u vt : ProfileTable} {os : List String}
 theorem Measure.allowedP_lean_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {m : Measure} (hle : ∀ p ∈ m.reads, p.2.1 ∉ os → u.LeAt vt p)
     {rows : Relation}
-    (hgrp : ∀ s : Relation, s.Perm rows → ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+    (hgrp : ∀ s : Relation, s.Perm rows → ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : m.AllowedP u Impl.lean rows v) :
     m.AllowedP vt Impl.lean rows v := by
   obtain ⟨s, hs, hsort, ha⟩ := h
@@ -217,10 +232,10 @@ theorem Measure.allowedP_lean_target_of {u vt : ProfileTable} {os : List String}
       (hgrp s hs) (ha.resolve_right (MeasureExtra.false_of_target hos hle)))
 
 theorem Measure.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
-    {I : Impl} (hI : I.LeanOff (InScope os)) {m : Measure}
+    {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {m : Measure}
     (hle : ∀ p ∈ m.reads, p.2.1 ∉ os → u.LeAt vt p) {rows : Relation}
-    (hrow : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits (InScope os) row)
-    (hgrp : ∀ s : Relation, s.Perm rows → ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+    (hrow : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits (ExtraIn u os) row)
+    (hgrp : ∀ s : Relation, s.Perm rows → ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : m.AllowedP u I rows v) : m.AllowedP vt Impl.lean rows v := by
   obtain ⟨s, hs, hsort, ha⟩ := h
   have ha := ha.resolve_right (MeasureExtra.false_of_target hos hle)
@@ -231,7 +246,7 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
     {f : WinFn} (hle : ∀ p ∈ f.reads, p.2.1 ∉ os → u.LeAt vt p)
     {pb pa : List Row} {x : Row}
     (hgrp : ∀ m ∈ WinFn.aggs [f], ∀ s : Relation, (∀ y ∈ s, y ∈ pb ++ x :: pa) →
-      ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+      ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : f.AllowedP u pb x pa v) : f.AllowedP vt pb x pa v := by
   cases f with
   | agg m sort fr =>
@@ -259,7 +274,7 @@ theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
     (hle : ∀ p ∈ fns.flatMap WinFn.reads, p.2.1 ∉ os → u.LeAt vt p) :
     ∀ {before after : List Row} {out : Relation},
       (∀ m ∈ WinFn.aggs fns, ∀ s : Relation, (∀ y ∈ s, y ∈ before ++ after) →
-        ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits) →
+        ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits) →
       windowRowsP u part fns before after out →
       windowRowsP vt part fns before after out
   | _, [], _, _, h => h
@@ -284,12 +299,12 @@ theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
       · exact .inr (.inr h)
 
 theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
-    {I : Impl} (hI : I.LeanOff (InScope os)) {gs : List Expr} {ms : List Measure}
+    {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {gs : List Expr} {ms : List Measure}
     (hle : ∀ p ∈ ms.flatMap Measure.reads, p.2.1 ∉ os → u.LeAt vt p)
     {rows out : Relation}
-    (hrows : ∀ row ∈ rows, ∀ e ∈ gs ++ ms.flatMap Measure.exprs, ¬e.Hits (InScope os) row)
+    (hrows : ∀ row ∈ rows, ∀ e ∈ gs ++ ms.flatMap Measure.exprs, ¬e.Hits (ExtraIn u os) row)
     (hgrp : ∀ m ∈ ms, ∀ s : Relation, (∃ grp ∈ aggGroups gs rows, s.Perm grp) →
-      ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+      ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     (h : aggAllowedP u I gs ms rows out) :
     aggAllowedP vt Impl.lean gs ms rows out := by
   have hk : ∀ row ∈ rows, groupKey gs row I = groupKey gs row := fun row hrow =>
@@ -323,43 +338,43 @@ theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
 
 /-! ## The induction -/
 
-/-- **Where `r`'s calls are in an unreached scope**: on the rows of a result the
-reference allows for an input, an expression of `r` calls a function in it
-(`Expr.Hits`), or an aggregate or a window aggregate reads values in it. -/
-def Rel.HitsAll (cat : Catalog) (os : List String) : Rel → Prop
+/-- **Where `r` makes a `bad` call** (one in an unreached scope: `InScope os`,
+`ExtraIn u os`): on the rows of a result the reference allows for an input, an expression of `r`
+makes one (`Expr.Hits`), or an aggregate or a window aggregate is one on its values. -/
+def Rel.HitsAll (cat : Catalog) (bad : CallPred) : Rel → Prop
   | .read _ | .values _ _ => False
-  | .filter r c => r.HitsAll cat os ∨ ∃ i, r.Allowed cat i ∧ ∃ row ∈ i, c.Hits (InScope os) row
-  | .project r es => r.HitsAll cat os ∨ ∃ i, r.Allowed cat i ∧ ∃ row ∈ i, ∃ e ∈ es, e.Hits (InScope os) row
-  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.HitsAll cat os
-  | .cross a b | .unionAll a b => a.HitsAll cat os ∨ b.HitsAll cat os
-  | .join a b _ on | .semi a b _ on => a.HitsAll cat os ∨ b.HitsAll cat os ∨
-      ∃ x y, a.Allowed cat x ∧ b.Allowed cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits (InScope os) (xr ++ yr)
-  | .window r _ _ fns => r.HitsAll cat os ∨ ∃ i, r.Allowed cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ InScope os (.agg m.fn) (m.inputs s) m.sumDigits
-  | .aggregate r gs ms => r.HitsAll cat os ∨ ∃ i, r.Allowed cat i ∧
-      ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits (InScope os) row) ∨
-        ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+  | .filter r c => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧ ∃ row ∈ i, c.Hits bad row
+  | .project r es => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧ ∃ row ∈ i, ∃ e ∈ es, e.Hits bad row
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.HitsAll cat bad
+  | .cross a b | .unionAll a b => a.HitsAll cat bad ∨ b.HitsAll cat bad
+  | .join a b _ on | .semi a b _ on => a.HitsAll cat bad ∨ b.HitsAll cat bad ∨
+      ∃ x y, a.Allowed cat x ∧ b.Allowed cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
+  | .window r _ _ fns => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧ ∃ m ∈ WinFn.aggs fns,
+      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
+  | .aggregate r gs ms => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧
+      ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
+        ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
 
-/-- `Rel.HitsAll`, with the scopes read on the results `vt` allows rather than
+/-- `Rel.HitsAll`, with the calls read on the results `vt` allows rather than
 the reference's. -/
-def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (os : List String) : Rel → Prop
+def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (bad : CallPred) : Rel → Prop
   | .read _ | .values _ _ => False
-  | .filter r c => r.HitsAllI vt cat os ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ row ∈ i, c.Hits (InScope os) row
-  | .project r es => r.HitsAllI vt cat os ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ row ∈ i, ∃ e ∈ es, e.Hits (InScope os) row
-  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.HitsAllI vt cat os
-  | .cross a b | .unionAll a b => a.HitsAllI vt cat os ∨ b.HitsAllI vt cat os
-  | .join a b _ on | .semi a b _ on => a.HitsAllI vt cat os ∨ b.HitsAllI vt cat os ∨
-      ∃ x y, a.AllowedI vt Impl.lean cat x ∧ b.AllowedI vt Impl.lean cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits (InScope os) (xr ++ yr)
-  | .window r _ _ fns => r.HitsAllI vt cat os ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ InScope os (.agg m.fn) (m.inputs s) m.sumDigits
-  | .aggregate r gs ms => r.HitsAllI vt cat os ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧
-      ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits (InScope os) row) ∨
-        ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ InScope os (.agg m.fn) (m.inputs s) m.sumDigits)
+  | .filter r c => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ row ∈ i, c.Hits bad row
+  | .project r es => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ row ∈ i, ∃ e ∈ es, e.Hits bad row
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.HitsAllI vt cat bad
+  | .cross a b | .unionAll a b => a.HitsAllI vt cat bad ∨ b.HitsAllI vt cat bad
+  | .join a b _ on | .semi a b _ on => a.HitsAllI vt cat bad ∨ b.HitsAllI vt cat bad ∨
+      ∃ x y, a.AllowedI vt Impl.lean cat x ∧ b.AllowedI vt Impl.lean cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
+  | .window r _ _ fns => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ m ∈ WinFn.aggs fns,
+      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
+  | .aggregate r gs ms => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧
+      ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
+        ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
 
 /-- **Toward the reference's own table, the scopes are `Rel.HitsAll`'s**: the
 results it allows with Lean's functions are the reference's (`Rel.allowedI_reference`). -/
-theorem Rel.hitsAllI_reference {cat : Catalog} {os : List String} (r : Rel) :
-    r.HitsAllI Profile.reference.table cat os ↔ r.HitsAll cat os := by
+theorem Rel.hitsAllI_reference {cat : Catalog} {bad : CallPred}
+    (r : Rel) : r.HitsAllI Profile.reference.table cat bad ↔ r.HitsAll cat bad := by
   induction r <;> simp only [Rel.HitsAllI, Rel.HitsAll, Rel.allowedI_reference, *]
 
 /-- **S1 toward `vt`** (ruling 309): under the engine's table `u` and functions `I`
@@ -368,9 +383,9 @@ functions, where every option `r` reads is transferred to `vt` or in `os`, and n
 call of `r` is in the scope of an option of `os` on any result `vt` allows for its
 inputs. -/
 theorem Rel.allowedI_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
-    {I : Impl} (hI : I.LeanOff (InScope os)) {cat : Catalog} :
+    {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {cat : Catalog} :
     ∀ {r : Rel}, (∀ p ∈ r.reads, p.2.1 ∉ os → u.LeAt vt p) →
-      ¬r.HitsAllI vt cat os → ∀ {out : Relation}, r.AllowedI u I cat out →
+      ¬r.HitsAllI vt cat (ExtraIn u os) → ∀ {out : Relation}, r.AllowedI u I cat out →
       r.AllowedI vt Impl.lean cat out
   | .read _, _, _, _, h | .values _ _, _, _, _, h => h
   | .filter r c, hl, hn, _, ⟨i, hi, ho⟩ => by
@@ -450,22 +465,23 @@ plan reads is transferred to `vt` or left unreached toward it (`Unreached`). -/
 theorem Rel.allowedI_target_of_unreached {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {cat : Catalog} {r : Rel}
     (hl : ∀ p ∈ r.reads, p.2.1 ∉ os → u.LeAt vt p)
-    (hn : ¬r.HitsAllI vt cat os) {out : Relation} (h : r.AllowedP u cat out) :
+    (hn : ¬r.HitsAllI vt cat (ExtraIn u os)) {out : Relation} (h : r.AllowedP u cat out) :
     r.AllowedI vt Impl.lean cat out := by
   obtain ⟨I, ⟨hun, hbin⟩, ho⟩ := h
   classical
   let J := Impl.restrict r.ctors I
   have hag : Impl.AgreeOn r.ctors I J :=
     ⟨fun f hf v => by simp [J, Impl.restrict, hf], fun f hf v w => by simp [J, Impl.restrict, hf]⟩
-  have hx : ∀ c ∈ r.ctors, ∀ args, CallExtra u c args → InScope os c args :=
-    fun c hc args ⟨row, hr, os', hos', o, ho, hi, ⟨b, hb, hnb⟩, hs⟩ => by
+  have hx : ∀ c ∈ r.ctors, ∀ args, CallExtra u c args →
+      ExtraIn u os c args (some minSumDigits) :=
+    fun c hc args ⟨o, ⟨row, hr, os', hos', ho, hi, ⟨b, hb, hnb⟩⟩, hs⟩ => by
       by_cases hoo : o ∈ os
-      · exact ⟨row, hr, os', hos', o, ho, hoo, hs⟩
+      · exact ⟨o, hoo, ⟨row, hr, os', hos', ho, hi, b, hb, hnb⟩, hs⟩
       · have hp : (row.group, o, c.asks o) ∈ r.reads := Rel.ctorReads_sub hc _ (by
           simp only [ctorReads, hr, hos', Option.getD_some, List.mem_map, List.mem_filter]
           exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩)
         exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hl _ hp hoo) hi hb)) hnb
-  have hJ : J.LeanOff (InScope os) := ⟨fun f v => ?_, fun f v w => ?_⟩
+  have hJ : J.LeanOff (ExtraIn u os) := ⟨fun f v => ?_, fun f v w => ?_⟩
   · exact Rel.allowedI_target_of hos hJ hl hn ((Rel.allowedI_congr hag out).mp ho)
   · by_cases hf : Functions.Ctor.un f ∈ r.ctors
     · simp only [J, Impl.restrict, hf, ite_true]; exact (hun f v).imp_right (hx _ hf _)
@@ -481,7 +497,7 @@ any reference result of the plan's inputs. -/
 theorem Rel.allowed_of_unreached {u : ProfileTable} {os : List String} (hos : ScopedOnly os)
     {cat : Catalog} {r : Rel}
     (hl : ∀ p ∈ r.reads, p.2.1 ∉ os → u.LeAt Profile.reference.table p)
-    (hn : ¬r.HitsAll cat os) {out : Relation} (h : r.AllowedP u cat out) :
+    (hn : ¬r.HitsAll cat (ExtraIn u os)) {out : Relation} (h : r.AllowedP u cat out) :
     r.Allowed cat out :=
   (Rel.allowedI_reference cat r out).mp <| Rel.allowedI_target_of_unreached (Unreached.reference hos)
     hl (mt (Rel.hitsAllI_reference r).mp hn) h

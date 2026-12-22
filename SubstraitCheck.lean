@@ -472,7 +472,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
   let some p := R.transform | return Json.null
   let T := p.root
   let os := T.untransferred u
-  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds os
+  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
   -- An option `AllowedI` does not read the table at says nothing of the engine, so it
   -- is never absorbed (ruling 289 N2): it fails closed.
@@ -504,13 +504,13 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTa
   -- (`contract_sound_profile_reset`, `keys_sound_profile_reset`). An unmodelled read and
   -- a sort on a list stay plan-wide (C1), as does a reset that is not total (C3).
   let X₀ := (os.filter fun o => (a.basis o).isNone)
-  let X := T.resetOptions R.cat X₀
+  let X := T.resetOptions R.cat u X₀
   let reset := !ok && !listSort && !reads.any (fun (g, o, _) => u.unmodelled.contains (g, o)) &&
     T.resetTotal R.cat u X
-  let taint := T.taint (.ofReset X) R.cat
+  let taint := T.taint (.ofReset u X) R.cat
   -- The taint of `X` is the union of its options' taints: each condition names those
   -- that reach it.
-  let taints := X.map fun o => (o, T.taint (.ofReset [o]) R.cat)
+  let taints := X.map fun o => (o, T.taint (.ofReset u [o]) R.cat)
   let taintedBy (cols : List Nat) : List String :=
     (taints.filter fun (_, t) => !t.cleanFor cols).map (·.1)
   let n := T.arity R.cat

@@ -450,7 +450,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
     fun hp hP ⟨b, hb, rest⟩ =>
       let ⟨b', hb', hle⟩ := h _ hp b hb
       ⟨b', hb', hP b b' hle rest⟩
-  rintro (hc | ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hsc⟩)
+  rintro (hc | ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hsc⟩)
   · left
     cases f
     case quantile cont num scale =>
@@ -483,7 +483,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
       simp only [AggFn.reads, ctorReads, hr, hos, Option.getD_some, List.mem_append, List.mem_map,
         List.mem_filter]
       exact .inl ⟨o, ⟨ho, optionApplies_of_scope hsc⟩, rfl⟩
-    exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp) hi hb, hn⟩, hsc⟩
+    exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp) hi hb, hn⟩⟩, hsc⟩
 
 omit [Boxes.Ambient] in
 theorem NullsSortedP.monoOn {keys : List SortKey} (h : ∀ p ∈ sortReads keys, t.LeAt u p)
@@ -625,11 +625,11 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
   have hag : Impl.AgreeOn r.ctors I J :=
     ⟨fun f hf v => by simp [J, Impl.restrict, hf], fun f hf v w => by simp [J, Impl.restrict, hf]⟩
   have hx : ∀ c ∈ r.ctors, ∀ args, CallExtra t c args → CallExtra u c args :=
-    fun c hc _ ⟨row, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩ =>
-      ⟨row, hr, os, hos, o, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ (Rel.ctorReads_sub hc _ (by
+    fun c hc _ ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
+      ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ (Rel.ctorReads_sub hc _ (by
         simp only [ctorReads, hr, hos, Option.getD_some, List.mem_map, List.mem_filter]
         exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩))) hi hb,
-        hn⟩, hs⟩
+        hn⟩⟩, hs⟩
   refine ⟨J, ⟨fun f v => ?_, fun f v w => ?_⟩, ?_⟩
   · by_cases hf : Ctor.un f ∈ r.ctors
     · simp only [J, Impl.restrict, hf, ite_true]; exact (hun f v).imp_right (hx _ hf _)

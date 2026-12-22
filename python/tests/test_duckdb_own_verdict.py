@@ -88,18 +88,46 @@ def test_an_option_duckdb_pins_otherwise_reads_as_not_covered_yet():
         ),
         ("SELECT x / y AS q FROM d", ["y <> 0"]),
         ("SELECT x / 3.0::DOUBLE AS q FROM d", []),
+        *(
+            (
+                f"SELECT x / y AS q, {other} AS h FROM d",
+                ["x between -100 and 100", "y between -100 and 100", "y <> 0"],
+            )
+            for other in (
+                "x * y",
+                "x + y",
+                "k / 2",
+                "x % 3.0::DOUBLE",
+                "x % y",
+                "x < y",
+                "sum(x) OVER (PARTITION BY k)",
+            )
+        ),
     ],
-    ids=["required", "filtered", "unbounded", "literal"],
+    ids=[
+        "required",
+        "filtered",
+        "unbounded",
+        "literal",
+        "times",
+        "plus",
+        "int",
+        "mod",
+        "mod-column",
+        "less",
+        "sum",
+    ],
 )
 def test_a_division_of_doubles_keeps_its_duckdb_verdict(sql, requires):
     """DuckDB's `/` is the model's IEEE quotient on every input, an overflow to
     `±∞` by a divisor near zero included, so a proof over one is DuckDB's own
-    (#5114). No catalogue query states a postcondition on a quotient."""
+    (#5114), also beside another operation whose options DuckDB's profile opens.
+    No catalogue query states a postcondition on a quotient."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         report = sv.verify(
             sql,
-            tables={"d": {"x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}},
+            tables={"d": {"k": "INTEGER NOT NULL", "x": "DOUBLE NOT NULL", "y": "DOUBLE NOT NULL"}},
             requires={"d": requires} if requires else None,
             ensures=["q IS NOT NULL"],
             semantics="duckdb",

@@ -27,17 +27,6 @@ namespace Substrait
 
 /-! ## A table's allowance, decidably -/
 
-/-- Does `t` allow `c`'s group, at its option `o` (one the aggregate semantics
-does not interpret), a behaviour the reference's table does not? -/
-def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
-  match Functions.rowOf c with
-  | some r => match Functions.groups.lookup r.group with
-    | some os => os.contains o && !aggInterpreted.contains o &&
-        (t.allows r.group o (c.asks o)).any fun b =>
-          !(Profile.reference.table.allows r.group o (c.asks o)).contains b
-    | none => false
-  | none => false
-
 /-- Does the reference raise at option `o` of `group` (`ERROR`, `THROW_EXCEPTION`), asked for
 the behaviours `ps` (`Ctor.asks`)? An engine's other behaviour there fills only where the
 reference raises, which its profile may keep (ruling 255). -/
@@ -136,19 +125,8 @@ theorem extraAt_of_all {t : ProfileTable} {ps : List (Functions.Ctor × String)}
 variable [Boxes.Ambient]
 /-- `CallExtra` at the option `o`, from the table and the call's scope (D34). -/
 theorem callExtra_of_at {t : ProfileTable} {c : Functions.Ctor} {o : String} {args : List Value}
-    (h : extraAtB t c o = true) (hs : optionScope o c args = true) : CallExtra t c args := by
-  unfold extraAtB at h
-  split at h
-  · rename_i r hr
-    split at h
-    · rename_i os hos
-      simp only [Bool.and_eq_true] at h
-      obtain ⟨⟨hmem, hagg⟩, hb⟩ := h
-      obtain ⟨b, hb, hnb⟩ := List.any_eq_true.1 hb
-      exact ⟨r, hr, os, hos, o, by simpa using hmem, by simpa using hagg,
-        ⟨b, hb, by simpa using hnb⟩, hs⟩
-    · cases h
-  · cases h
+    (h : extraAtB t c o = true) (hs : optionScope o c args = true) : CallExtra t c args :=
+  ⟨o, extraAtB_iff.mp h, hs⟩
 
 /-! ## Functions within a table, where they do not raise -/
 

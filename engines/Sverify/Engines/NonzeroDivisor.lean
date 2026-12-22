@@ -5,11 +5,11 @@ import Sverify.Analysis.Safety
 # Nonzero divisors leave `on_division_by_zero` unreached (ruling 458)
 
 `on_division_by_zero`'s scope is a zero divisor (`divisorZero`). A plan in which every call
-whose function's group lists the option (`Functions.groups`) divides by a constant, an
+that the engine's table gives an extra behaviour there (`extraAtB`) divides by a constant, an
 expression that reads no column (`Expr.isConst`) and whose value is a nonzero integer or
-double, calls nothing in that scope, on any row: `Rel.not_hitsAll_of_divisorsNonzero`. It
+double, makes no call the table moves there, on any row: `Rel.not_hitsAll_of_divisorsNonzero`. It
 needs nothing of the catalog, the data or the kinds. An aggregate or a window aggregate
-whose group lists the option makes the check false.
+with such a behaviour makes the check false.
 
 A constant decimal divisor gives no basis (ruling 458, amendment A): `divisorZero` has no
 decimal case yet, so the check asks for an integer or a double, whose zeros the scope holds.
@@ -18,14 +18,6 @@ decimal case yet, so the check asks for an integer or a double, whose zeros the 
 namespace Substrait
 
 variable [Boxes.Ambient]
-
-/-- Does the group of `c`'s function list `on_division_by_zero` (`Functions.groups`)? -/
-def Functions.Ctor.readsDivZero (c : Functions.Ctor) : Bool :=
-  match Functions.rowOf c with
-  | some r => match Functions.groups.lookup r.group with
-    | some gos => gos.contains "on_division_by_zero"
-    | none => false
-  | none => false
 
 /-- A divisor that is no zero in `divisorZero`'s sense: a nonzero integer, or a double
 other than `0.0` and `-0.0`. A decimal gives no basis until `divisorZero` has its decimal
@@ -41,28 +33,28 @@ theorem divisorZero_of_nonzeroDivisor {v : Value} (h : v.nonzeroDivisor = true) 
     divisorZero [x, v] = false := by
   cases v <;> simp_all [Value.nonzeroDivisor, divisorZero]
 
-/-- **Every divisor a nonzero constant**: each binary call whose group lists
-`on_division_by_zero` has a constant second argument, a nonzero integer or double. -/
-def Expr.divisorsNonzero : Expr → Bool
+/-- **Every divisor a nonzero constant**: each binary call `u` gives an extra
+behaviour at `on_division_by_zero` has a constant second argument, a nonzero integer or double. -/
+def Expr.divisorsNonzero (u : ProfileTable) : Expr → Bool
   | .lit _ | .field _ => true
-  | .un _ a => a.divisorsNonzero
-  | .bin f a b => a.divisorsNonzero && b.divisorsNonzero &&
-      (!(Functions.Ctor.bin f).readsDivZero || (b.isConst && (b.eval []).nonzeroDivisor))
-  | .ifThen c t e => c.divisorsNonzero && t.divisorsNonzero && e.divisorsNonzero
-  | .hof _ l b => l.divisorsNonzero && b.divisorsNonzero
+  | .un _ a => a.divisorsNonzero u
+  | .bin f a b => a.divisorsNonzero u && b.divisorsNonzero u &&
+      (!extraAtB u (.bin f) "on_division_by_zero" || (b.isConst && (b.eval []).nonzeroDivisor))
+  | .ifThen c t e => c.divisorsNonzero u && t.divisorsNonzero u && e.divisorsNonzero u
+  | .hof _ l b => l.divisorsNonzero u && b.divisorsNonzero u
 
-/-- The check over a plan: every expression, and no aggregate or window aggregate whose
-group lists the option. -/
-def Rel.divisorsNonzero : Rel → Bool
+/-- The check over a plan: every expression, and no aggregate or window aggregate `u`
+gives an extra behaviour there. -/
+def Rel.divisorsNonzero (u : ProfileTable) : Rel → Bool
   | .read _ | .values _ _ => true
-  | .filter r c => r.divisorsNonzero && c.divisorsNonzero
-  | .project r es => r.divisorsNonzero && es.all Expr.divisorsNonzero
-  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.divisorsNonzero
-  | .window r _ _ fns => r.divisorsNonzero && (WinFn.aggs fns).all (fun m => !(Functions.Ctor.agg m.fn).readsDivZero)
-  | .aggregate r gs ms => r.divisorsNonzero && gs.all Expr.divisorsNonzero &&
-      (ms.flatMap Measure.exprs).all Expr.divisorsNonzero && ms.all (fun m => !(Functions.Ctor.agg m.fn).readsDivZero)
-  | .cross a b | .unionAll a b => a.divisorsNonzero && b.divisorsNonzero
-  | .join a b _ on | .semi a b _ on => a.divisorsNonzero && b.divisorsNonzero && on.divisorsNonzero
+  | .filter r c => r.divisorsNonzero u && c.divisorsNonzero u
+  | .project r es => r.divisorsNonzero u && es.all (Expr.divisorsNonzero u)
+  | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ => r.divisorsNonzero u
+  | .window r _ _ fns => r.divisorsNonzero u && (WinFn.aggs fns).all (fun m => !extraAtB u (.agg m.fn) "on_division_by_zero")
+  | .aggregate r gs ms => r.divisorsNonzero u && gs.all (Expr.divisorsNonzero u) &&
+      (ms.flatMap Measure.exprs).all (Expr.divisorsNonzero u) && ms.all (fun m => !extraAtB u (.agg m.fn) "on_division_by_zero")
+  | .cross a b | .unionAll a b => a.divisorsNonzero u && b.divisorsNonzero u
+  | .join a b _ on | .semi a b _ on => a.divisorsNonzero u && b.divisorsNonzero u && on.divisorsNonzero u
 
 /-- A constant's value is the same on every row. -/
 theorem Expr.eval_of_isConst : ∀ {e : Expr}, e.isConst = true → ∀ row : Row, e.eval row = e.eval []
@@ -80,35 +72,89 @@ theorem Expr.eval_of_isConst : ∀ {e : Expr}, e.isConst = true → ∀ row : Ro
       eval_of_isConst h.2 row]
   | .hof _ _ _, h, _ => by simp [Expr.isConst] at h
 
-/-- A call in `on_division_by_zero`'s scope is one of a function whose group lists the
-option, with a zero divisor. -/
-theorem InScope.divZero {os : List String} (hos : ∀ o ∈ os, o = "on_division_by_zero")
-    {c : Functions.Ctor} {args : List Value} {q : Option Nat} (h : InScope os c args q) :
-    c.readsDivZero = true ∧ divisorZero args = true := by
-  obtain ⟨r, hr, gos, hg, o, ho, hmem, hs⟩ := h
-  obtain rfl := hos o hmem
-  refine ⟨?_, by simpa [optionScope] using hs⟩
-  simp only [Functions.Ctor.readsDivZero, hr, hg]
-  exact List.elem_eq_true_of_mem ho
+omit [Boxes.Ambient] in
+/-- The reset table gives no call an extra behaviour that `u` does not. -/
+theorem extraAtB_of_refAt {u : ProfileTable} {X : List String} {c : Functions.Ctor} {o : String}
+    (h : extraAtB (u.refAt X) c o = true) : extraAtB u c o = true := by
+  obtain ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩ := extraAtB_iff.mp h
+  by_cases hx : o ∈ X
+  · rw [ProfileTable.refAt_allows_of_mem hx] at hb; exact absurd hb hn
+  · rw [ProfileTable.refAt_allows_of_not_mem hx] at hb
+    exact extraAtB_iff.mpr ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩
+
+theorem Expr.divisorsNonzero_mono {u v : ProfileTable}
+    (h : ∀ c, extraAtB v c "on_division_by_zero" = true → extraAtB u c "on_division_by_zero" = true) :
+    ∀ {e : Expr}, e.divisorsNonzero u = true → e.divisorsNonzero v = true
+  | .lit _, _ | .field _, _ => rfl
+  | .un _ a, he => divisorsNonzero_mono h (e := a) he
+  | .bin f a b, he => by
+    simp only [Expr.divisorsNonzero, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at he ⊢
+    refine ⟨⟨divisorsNonzero_mono h he.1.1, divisorsNonzero_mono h he.1.2⟩, he.2.imp_left fun hn => ?_⟩
+    exact Bool.eq_false_iff.mpr (mt (h _) (Bool.eq_false_iff.mp hn))
+  | .ifThen c t e, he => by
+    simp only [Expr.divisorsNonzero, Bool.and_eq_true] at he ⊢
+    exact ⟨⟨divisorsNonzero_mono h he.1.1, divisorsNonzero_mono h he.1.2⟩, divisorsNonzero_mono h he.2⟩
+  | .hof _ l b, he => by
+    simp only [Expr.divisorsNonzero, Bool.and_eq_true] at he ⊢
+    exact ⟨divisorsNonzero_mono h he.1, divisorsNonzero_mono h he.2⟩
+
+theorem Rel.divisorsNonzero_mono {u v : ProfileTable}
+    (h : ∀ c, extraAtB v c "on_division_by_zero" = true → extraAtB u c "on_division_by_zero" = true) :
+    ∀ {r : Rel}, r.divisorsNonzero u = true → r.divisorsNonzero v = true
+  | .read _, _ | .values _ _, _ => rfl
+  | .filter r c, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd ⊢
+    exact ⟨divisorsNonzero_mono h hd.1, Expr.divisorsNonzero_mono h hd.2⟩
+  | .project r es, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd ⊢
+    exact ⟨divisorsNonzero_mono h hd.1, fun e he => Expr.divisorsNonzero_mono h (hd.2 e he)⟩
+  | .emit r _, hd | .fetch r _ _, hd | .orderBy r _, hd | .distinct r, hd | .unnest r _, hd =>
+    divisorsNonzero_mono h (r := r) hd
+  | .cross a b, hd | .unionAll a b, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd ⊢
+    exact ⟨divisorsNonzero_mono h hd.1, divisorsNonzero_mono h hd.2⟩
+  | .join a b _ on, hd | .semi a b _ on, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd ⊢
+    exact ⟨⟨divisorsNonzero_mono h hd.1.1, divisorsNonzero_mono h hd.1.2⟩,
+      Expr.divisorsNonzero_mono h hd.2⟩
+  | .window r _ _ fns, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hd ⊢
+    exact ⟨divisorsNonzero_mono h hd.1, fun m hm =>
+      Bool.eq_false_iff.mpr (mt (h _) (Bool.eq_false_iff.mp (hd.2 m hm)))⟩
+  | .aggregate r gs ms, hd => by
+    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hd ⊢
+    exact ⟨⟨⟨divisorsNonzero_mono h hd.1.1.1, fun e he => Expr.divisorsNonzero_mono h (hd.1.1.2 e he)⟩,
+      fun e he => Expr.divisorsNonzero_mono h (hd.1.2 e he)⟩, fun m hm =>
+      Bool.eq_false_iff.mpr (mt (h _) (Bool.eq_false_iff.mp (hd.2 m hm)))⟩
+
+/-- A call that `u` moves in `on_division_by_zero`'s scope is one it gives an extra behaviour
+there, with a zero divisor. -/
+theorem ExtraIn.divZero {u : ProfileTable} {os : List String}
+    (hos : ∀ o ∈ os, o = "on_division_by_zero") {c : Functions.Ctor} {args : List Value}
+    {q : Option Nat} (h : ExtraIn u os c args q) :
+    extraAtB u c "on_division_by_zero" = true ∧ divisorZero args = true := by
+  obtain ⟨o, hoo, hx, hs⟩ := h
+  obtain rfl := hos o hoo
+  exact ⟨extraAtB_iff.mpr hx, by simpa [optionScope] using hs⟩
 
 /-- **An expression whose divisors are nonzero constants** calls nothing in
 `on_division_by_zero`'s scope, on any row. -/
-theorem Expr.not_hits_of_divisorsNonzero {os : List String}
+theorem Expr.not_hits_of_divisorsNonzero {u : ProfileTable} {os : List String}
     (hos : ∀ o ∈ os, o = "on_division_by_zero") :
-    ∀ {e : Expr}, e.divisorsNonzero = true → ∀ {row : Row}, ¬e.Hits (InScope os) row
+    ∀ {e : Expr}, e.divisorsNonzero u = true → ∀ {row : Row}, ¬e.Hits (ExtraIn u os) row
   | .lit _, _, _, h | .field _, _, _, h => h.elim
   | .un _ a, he, row, h => by
     simp only [Expr.divisorsNonzero] at he
     rcases h with h | h
     · exact not_hits_of_divisorsNonzero hos he h
-    · have := (InScope.divZero hos h).2
+    · have := (ExtraIn.divZero hos h).2
       simp [divisorZero] at this
   | .bin f a b, he, row, h => by
     simp only [Expr.divisorsNonzero, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at he
     rcases h with h | h | h
     · exact not_hits_of_divisorsNonzero hos he.1.1 h
     · exact not_hits_of_divisorsNonzero hos he.1.2 h
-    · obtain ⟨hr, hz⟩ := InScope.divZero hos h
+    · obtain ⟨hr, hz⟩ := ExtraIn.divZero hos h
       rcases he.2 with hn | ⟨hc, hv⟩
       · rw [hn] at hr; exact Bool.false_ne_true hr
       · rw [Expr.eval_of_isConst hc row, divisorZero_of_nonzeroDivisor hv] at hz
@@ -127,60 +173,18 @@ theorem Expr.not_hits_of_divisorsNonzero {os : List String}
     · exact not_hits_of_divisorsNonzero hos he.1 h
     · exact not_hits_of_divisorsNonzero hos he.2 h
 
-/-- An aggregate whose group does not list the option is in no call of its scope. -/
-theorem InScope.false_of_agg {os : List String} (hos : ∀ o ∈ os, o = "on_division_by_zero")
-    {m : Measure} (hm : (!(Functions.Ctor.agg m.fn).readsDivZero) = true) {args : List Value}
-    {q : Option Nat} : ¬InScope os (.agg m.fn) args q := fun h => by
-  simp [(InScope.divZero hos h).1] at hm
+/-- An aggregate `u` gives nothing extra there is in no such call. -/
+theorem ExtraIn.false_of_agg {u : ProfileTable} {os : List String} (hos : ∀ o ∈ os, o = "on_division_by_zero")
+    {m : Measure} (hm : (!extraAtB u (.agg m.fn) "on_division_by_zero") = true) {args : List Value}
+    {q : Option Nat} : ¬ExtraIn u os (.agg m.fn) args q := fun h => by
+  simp [(ExtraIn.divZero hos h).1] at hm
 
-/-- **Nonzero divisors** (ruling 458): a plan whose divisors are nonzero constants calls
-nothing in `on_division_by_zero`'s scope, with no hypothesis on the catalog, the data or
-the kinds. -/
-theorem Rel.not_hitsAll_of_divisorsNonzero {cat : Catalog} {os : List String}
+/-- **Nonzero divisors** (ruling 458): a plan whose divisors are nonzero constants, where `u`
+gives a zero one an extra behaviour, makes no call `u` moves in `on_division_by_zero`'s scope,
+on the results a table `vt` allows. It needs nothing of the catalog, the data or the kinds. -/
+theorem Rel.not_hitsAllI_of_divisorsNonzero {u vt : ProfileTable} {cat : Catalog} {os : List String}
     (hos : ∀ o ∈ os, o = "on_division_by_zero") :
-    ∀ {r : Rel}, r.divisorsNonzero = true → ¬r.HitsAll cat os
-  | .read _, _, h | .values _ _, _, h => h.elim
-  | .filter r c, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd
-    rcases h with h | ⟨_, _, _, _, hh⟩
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1 h
-    · exact Expr.not_hits_of_divisorsNonzero hos hd.2 hh
-  | .project r es, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
-    rcases h with h | ⟨_, _, _, _, e, he, hh⟩
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1 h
-    · exact Expr.not_hits_of_divisorsNonzero hos (hd.2 e he) hh
-  | .emit r _, hd, h | .fetch r _ _, hd, h | .orderBy r _, hd, h | .distinct r, hd, h
-  | .unnest r _, hd, h => not_hitsAll_of_divisorsNonzero hos (r := r) hd h
-  | .cross a b, hd, h | .unionAll a b, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd
-    rcases h with h | h
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1 h
-    · exact not_hitsAll_of_divisorsNonzero hos hd.2 h
-  | .join a b _ on, hd, h | .semi a b _ on, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd
-    rcases h with h | h | ⟨_, _, _, _, _, _, _, _, hh⟩
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1.1 h
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1.2 h
-    · exact Expr.not_hits_of_divisorsNonzero hos hd.2 hh
-  | .window r _ _ fns, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
-    rcases h with h | ⟨_, _, m, hm, _, _, hh⟩
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1 h
-    · exact InScope.false_of_agg hos (hd.2 m hm) hh
-  | .aggregate r gs ms, hd, h => by
-    simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
-    rcases h with h | ⟨_, _, ⟨_, _, e, he, hh⟩ | ⟨m, hm, _, _, hh⟩⟩
-    · exact not_hitsAll_of_divisorsNonzero hos hd.1.1.1 h
-    · rcases List.mem_append.mp he with he | he
-      · exact Expr.not_hits_of_divisorsNonzero hos (hd.1.1.2 e he) hh
-      · exact Expr.not_hits_of_divisorsNonzero hos (hd.1.2 e he) hh
-    · exact InScope.false_of_agg hos (hd.2 m hm) hh
-
-/-- `Rel.not_hitsAll_of_divisorsNonzero`, on the results a table `vt` allows. -/
-theorem Rel.not_hitsAllI_of_divisorsNonzero {vt : ProfileTable} {cat : Catalog} {os : List String}
-    (hos : ∀ o ∈ os, o = "on_division_by_zero") :
-    ∀ {r : Rel}, r.divisorsNonzero = true → ¬r.HitsAllI vt cat os
+    ∀ {r : Rel}, r.divisorsNonzero u = true → ¬r.HitsAllI vt cat (ExtraIn u os)
   | .read _, _, h | .values _ _, _, h => h.elim
   | .filter r c, hd, h => by
     simp only [Rel.divisorsNonzero, Bool.and_eq_true] at hd
@@ -209,7 +213,7 @@ theorem Rel.not_hitsAllI_of_divisorsNonzero {vt : ProfileTable} {cat : Catalog} 
     simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
     rcases h with h | ⟨_, _, m, hm, _, _, hh⟩
     · exact not_hitsAllI_of_divisorsNonzero hos hd.1 h
-    · exact InScope.false_of_agg hos (hd.2 m hm) hh
+    · exact ExtraIn.false_of_agg hos (hd.2 m hm) hh
   | .aggregate r gs ms, hd, h => by
     simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
     rcases h with h | ⟨_, _, ⟨_, _, e, he, hh⟩ | ⟨m, hm, _, _, hh⟩⟩
@@ -217,6 +221,12 @@ theorem Rel.not_hitsAllI_of_divisorsNonzero {vt : ProfileTable} {cat : Catalog} 
     · rcases List.mem_append.mp he with he | he
       · exact Expr.not_hits_of_divisorsNonzero hos (hd.1.1.2 e he) hh
       · exact Expr.not_hits_of_divisorsNonzero hos (hd.1.2 e he) hh
-    · exact InScope.false_of_agg hos (hd.2 m hm) hh
+    · exact ExtraIn.false_of_agg hos (hd.2 m hm) hh
+
+/-- `Rel.not_hitsAllI_of_divisorsNonzero`, on the reference's results. -/
+theorem Rel.not_hitsAll_of_divisorsNonzero {u : ProfileTable} {cat : Catalog} {os : List String}
+    (hos : ∀ o ∈ os, o = "on_division_by_zero") {r : Rel} (h : r.divisorsNonzero u = true) :
+    ¬r.HitsAll cat (ExtraIn u os) :=
+  mt (Rel.hitsAllI_reference r).mpr (Rel.not_hitsAllI_of_divisorsNonzero hos h)
 
 end Substrait

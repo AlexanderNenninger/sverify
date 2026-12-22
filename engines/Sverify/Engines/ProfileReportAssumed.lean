@@ -50,7 +50,7 @@ theorem aggGroups_perm {gs : List Expr} {i j : Relation} (hp : i.Perm j) {grp : 
     rw [classRep_canon (c := Row.canon) (le := Row.leRaw) (j.map (groupKey gs)) k]
 
 /-- **A call in scope depends only on the columns the expression reads.** -/
-theorem Expr.hits_congr_cols {bad : Ctor → List Value → Prop} :
+theorem Expr.hits_congr_cols {bad : CallPred} :
     ∀ (e : Expr) {r r' : Row}, (∀ i ∈ e.cols, r.getD i .null = r'.getD i .null) →
       (e.Hits bad r ↔ e.Hits bad r')
   | .lit _, _, _, _ | .field _, _, _, _ => Iff.rfl
@@ -107,9 +107,9 @@ theorem Rel.asofCredit_hasIssue {os : List String} (hos : ∀ o ∈ os, o ∈ is
     (hc : Rel.asofCredit cat A F K (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m = true)
     (hdl : l.detPlan cat A F K = true) (hdr : rt.detPlan cat A F K = true)
     (hls : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).looseSub = true)
-    (ihl : l.HitsAll cat os → ∃ p, l.HasIssue cat true p)
-    (ihr : rt.HitsAll cat os → ∃ p, rt.HasIssue cat true p)
-    (h : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).HitsAll cat os) :
+    (ihl : l.HitsAll cat (InScope os) → ∃ p, l.HasIssue cat true p)
+    (ihr : rt.HitsAll cat (InScope os) → ∃ p, rt.HasIssue cat true p)
+    (h : (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).HitsAll cat (InScope os)) :
     ∃ p, (Rel.emit (Rel.asofChain l lsort les lm rt ty on c kk ps em cond) m).HasIssue cat u p := by
   obtain ⟨h0, hfree, hcl, hon, -, hcond, -, hles, hps⟩ := Rel.asofCredit_facts hc
   obtain ⟨hwfl, hwfr⟩ := Rel.asofChain_wf hwf.1
@@ -181,7 +181,7 @@ call or aggregate of an absorbable plan in the scope of an issue option is an
 issue `Rel.HasIssue` reports. -/
 theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ issueOptions) :
     ∀ (u : Bool) {r : Rel}, r.WF cat → r.detPlan cat A F K = true → r.looseSub = true →
-      r.issueAbsorbs os = true → r.HitsAll cat os → ∃ p, r.HasIssue cat u p
+      r.issueAbsorbs os = true → r.HitsAll cat (InScope os) → ∃ p, r.HasIssue cat u p
   | _, .read _, _, _, _, _, h | _, .values _ _, _, _, _, _, h => h.elim
   | _, .unnest _ _, _, _, hl, _, _ => by simp [Rel.looseSub] at hl
   | u, .distinct r, hwf, hd, hl, hab, h => by
@@ -292,7 +292,7 @@ theorem Rel.not_hitsAll_of_assumed {T : WindowKeys} (hT : T.SoundAll cat) {os : 
     (hos : ∀ o ∈ os, o ∈ issueOptions) {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat)
     (hd : r.detPlan cat A F K = true) (hl : r.looseSub = true) (hab : r.issueAbsorbs os = true)
     (hm : (r.mayIssues cat A F T false).all (·.1.assumed) = true) (hok : r.AssumedHold cat) :
-    ¬r.HitsAll cat os := fun h => by
+    ¬r.HitsAll cat (InScope os) := fun h => by
   obtain ⟨p, hp⟩ := Rel.hasIssue_of_hitsAll hcat hA hF hK hos false hwf hd hl hab h
   exact Rel.noIssue_of_assumedHold hcat hA hF hT hwf hsm.small hm hok p hp
 
@@ -343,7 +343,7 @@ occurs on the data (`Rel.AssumedHold`). -/
 theorem Rel.allowed_of_basisAssumed {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk (r.untransferred u)).basisAssumed
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u)).basisAssumed
       (r.assumedAbsorbs cat A F T K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out := by
   let os := r.untransferred u
@@ -391,7 +391,7 @@ theorem contract_sound_profile_assumed {S : String → List AVal}
     {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat)
     (hok : T.AssumedHold cat) {u : ProfileTable}
-    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk (T.untransferred u)).basisAssumed
+    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk u (T.untransferred u)).basisAssumed
       (T.assumedAbsorbs cat A F T' K (T.untransferred u)) o).isSome) = true)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
@@ -405,7 +405,7 @@ theorem keys_sound_profile_assumed {Kc : TableCond} (hKc : Kc.Hold cat)
     {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk (r.untransferred u)).basisAssumed
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk u (r.untransferred u)).basisAssumed
       (r.assumedAbsorbs cat A F T' K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : ∀ k ∈ r.keys cat A F Kc, KeyOn k out :=
   fun k hkey => Rel.keys_sound_all hcat hA hF hKc hwf k hkey

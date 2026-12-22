@@ -61,7 +61,7 @@ theorem emptyOptions_not_interpreted : ∀ o ∈ emptyOptions, o ∉ aggInterpre
 apply only to aggregates. -/
 theorem CallExtra.refAt {c : Ctor} {args : List Value} (hc : ∀ f, c ≠ .agg f) :
     CallExtra t c args → CallExtra (t.refAt emptyOptions) c args := by
-  rintro ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ emptyOptions := by
     intro hm
     simp only [emptyOptions, List.mem_cons, List.not_mem_nil, or_false] at hm
@@ -69,7 +69,7 @@ theorem CallExtra.refAt {c : Ctor} {args : List Value} (hc : ∀ f, c ≠ .agg f
     cases c with
     | agg f => exact hc f rfl
     | _ => simp [optionScope_empty, emptyReads] at hs
-  exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 theorem Impl.Within.refAt {I : Impl} (h : I.Within t) : I.Within (t.refAt emptyOptions) :=
   ⟨fun f v => (h.1 f v).imp_right (CallExtra.refAt fun _ => Ctor.noConfusion),
@@ -79,13 +79,13 @@ theorem Impl.Within.refAt {I : Impl} (h : I.Within t) : I.Within (t.refAt emptyO
 `t`'s: `empty_group_aggregates`'s scope is no values. -/
 theorem AggExtra.refAt_of_ne_nil {f : AggFn} {q : Option Nat} {vs : List Value} (hv : vs ≠ []) :
     AggExtra t f q vs → AggExtra (t.refAt emptyOptions) f q vs := by
-  rintro ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ emptyOptions := by
     intro hm
     simp only [emptyOptions, List.mem_cons, List.not_mem_nil, or_false] at hm
     subst hm
     simp [optionScope_empty, hv] at hs
-  exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 end Tables
 
@@ -156,7 +156,7 @@ theorem rowOf_eq_group : (rowOf (.bin .eq)).map (·.group) = some "cmp" := by de
 applies to integers. -/
 theorem Impl.Within.eq_int {t : ProfileTable} {I : Impl} (hI : I.Within t) (n : Int) :
     I.bin .eq (.int n) (.int 0) = .bool (n == 0) := by
-  rcases hI.2 .eq (.int n) (.int 0) with h | ⟨r, hr, os, hos, o, ho, -, -, hs⟩
+  rcases hI.2 .eq (.int n) (.int 0) with h | ⟨o, ⟨r, hr, os, hos, ho, -, -⟩, hs⟩
   · rw [h]; rfl
   · have hg : r.group = "cmp" := by simpa [hr] using rowOf_eq_group
     have hl : groups.lookup "cmp" = some ["nan_equality", "nan_order", "zero_sign"] := rfl
@@ -299,7 +299,7 @@ theorem Measure.inputs_perm' (m : Measure) {xs ys : Relation} (I : Impl) (h : xs
 theorem Measure.counted_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {v : Value} (h : m.counted.AllowedP t I rows v) :
     ∃ s, s.Perm rows ∧ v = .int (m.inputs s I).length := by
-  obtain ⟨s, hs, -, (hf | ⟨r, hr, os, hos, o, ho, -⟩) | hx⟩ := h
+  obtain ⟨s, hs, -, (hf | ⟨o, ⟨r, hr, os, hos, ho, -⟩, -⟩) | hx⟩ := h
   · refine ⟨s, hs, ?_⟩
     rcases hf with hf | ⟨hc, -⟩
     · exact hf

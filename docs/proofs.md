@@ -302,7 +302,7 @@ as the guard. Engines-common and the modules below import it as
 | `LeftFkAllowed.lean` | The foreign-key rewrite on every result the reference allows: `Rel.fkLeft_allowed`, `contract_sound_allowed_fk` |
 | `Taint.lean` | Which output columns, rows and order the sources (options without a basis) can move: `Rel.taint`, `TaintSources.ofReset` (ruling 384) |
 | `TaintSim.lean` | The taint's simulation: where two tables and two function sets differ only at the sources, each result of one agrees with a result of the other on the clean columns, up to the order where the order is tainted (`Rel.taint_sim`, ruling 384 S1) |
-| `TaintReset.lean` | The reset table `u.refAt X` and the functions `I.reset X` differ from `u` and `I` only at the sources `TaintSources.ofReset X`, where the table allows every sort key a NULL placement (`ProfileTable.nullsTotal`) and each tainted measure's interpreted options are in `X` (`TaintSources.ofReset_sim`, ruling 384 C3) |
+| `TaintReset.lean` | The reset table `u.refAt X` and the functions `I.reset u X` differ from `u` and `I` only at the sources `TaintSources.ofReset u X`, where the table allows every sort key a NULL placement (`ProfileTable.nullsTotal`) and each tainted measure's interpreted options are in `X` (`TaintSources.ofReset_sim`, ruling 384 C3) |
 | `FunctionalDeps.lean` | Functional dependencies (`FDOn`), their rules through each operator, `fdClosure` and the keys it adds (`closeKeys`), one node's dependencies (`Rel.fdsNode`) |
 | `Partition.lean` | Sharded evaluation and two-phase aggregates |
 | `Guards.lean` | Guard elimination for the SQL writers |
