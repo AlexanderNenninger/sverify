@@ -959,36 +959,75 @@ it wherever it sits: a projection, a `CASE`, a measure's argument or a window
 function's. A filter, join condition, grouping key and measure filter are
 `rowSites`' already. -/
 
-/-- Does `e` jump in its double argument: floor, ceil and the roundings of a double,
-the remainder (`1.0 % 1.0` is `0`, and just below it is not) and `atan2` at its branch cut,
-and every function from a double to another kind (a comparison, a cast to an
+/-- What a function does with a double near the reference's (ruling 521, D7). -/
+inductive DoubleUse where
+  /-- Its value is near the reference's, and it is NULL or raises where the reference's does. -/
+  | total
+  /-- Its value may be far from the reference's. -/
+  | jumps
+  /-- As `total` inside its domain; at the domain's edge the engine's value may be NULL, NaN or
+  a raise where the reference's is a number (#5204). -/
+  | partialIn
+  deriving DecidableEq
+
+/-- What a unary function does with a double argument. No case is left out, so a new function
+does not compile until it is placed. A function of another kind of value counts as one that
+jumps, as a black box does, of which nothing is known. The tangent changes sign at its poles. -/
+def UnFn.onDouble : UnFn → DoubleUse
+  | .isNull | .fneg | .widen | .approx _ | .raise _
+  | .fmath .sin | .fmath .cos | .fmath .atan => .total
+  | .fmath .sqrt | .fmath .exp | .fmath .ln | .fmath .log10 | .fmath .log2 | .fmath .asin
+  | .fmath .acos => .partialIn
+  | .ffloor | .fceil | .fround | .froundEven | .froundTo _ | .ftoi | .ftoiOrNull | .ftod _
+  | .isNum _ | .fmath .tan | .bbox _
+  | .not | .neg | .itof | .narrow _ | .narrowOrNull _ | .wrap _ | .itos | .dtext | .dtextFull
+  | .dwiden | .atUtc _ | .upper | .lower | .length | .reverse | .ascii | .replace _ _
+  | .regexMatch _ | .regexExtract _ _ | .regexReplace _ _ _ | .md5 | .sha256 | .datePart _
+  | .dateTrunc _ | .toDate | .dayPart _ | .dayTrunc _ | .addMonths _ _ | .timeOfDay | .asTime
+  | .dateTime | .epochUs | .strftime _ | .bucket _ _ | .decimal _ _ | .dkind _ _ | .dround _
+  | .dtrunc _ | .dtof _ | .structField _ | .listElement _ | .cardinality | .fit _ _ | .flatten =>
+    .jumps
+
+/-- `UnFn.onDouble` of a binary function: with doubles near the reference's on either side.
+A remainder jumps to zero at a multiple of its divisor, `atan2` by `2π` at its branch cut. -/
+def BinFn.onDouble : BinFn → DoubleUse
+  | .fadd | .fsub | .fmul | .greatest | .least | .pair => .total
+  | .fdiv | .fdivIeee | .fpow | .flogb => .partialIn
+  | .fmod | .fatan2 | .eq | .lt | .bbox2 _ | .listFn _
+  | .add | .sub | .mul | .and | .or | .idiv | .imod | .ipow | .concat | .strpos | .startsWith
+  | .endsWith | .like | .substr _ _ | .trim _ _ | .strRepeat | .ilike | .levenshtein | .dateAdd
+  | .dateDiff | .bit _ | .dadd | .dsub | .dmul | .ddiv | .dmod | .splitFirst => .jumps
+
+/-- Does `e` jump in its double argument: a function `UnFn.onDouble` or `BinFn.onDouble` says
+jumps, and every function from a double to another kind (a comparison, a cast to an
 integer, a decimal or text) but `IS NULL`, which has the same outcome on every
-double of an ε-neighbourhood? Closed by default: a new function of a double to
-another kind counts until a lemma says otherwise. -/
+double of an ε-neighbourhood? -/
 def jumps (cols : List Kind) : Expr → Bool
   | .un .isNull _ => false
-  | .un .ffloor a | .un .fceil a | .un .fround a | .un .froundEven a | .un (.froundTo _) a =>
-    a.kind cols == .float
-  | .bin .fmod _ _ | .bin .fatan2 _ _ => true
-  | e@(.un _ a) => a.kind cols == .float && e.kind cols != .float
-  | e@(.bin _ a b) => (a.kind cols == .float || b.kind cols == .float) && e.kind cols != .float
+  | e@(.un f a) =>
+    a.kind cols == .float && (UnFn.onDouble f == .jumps || e.kind cols != .float)
+  | e@(.bin f a b) => (a.kind cols == .float || b.kind cols == .float) &&
+    (BinFn.onDouble f == .jumps || e.kind cols != .float)
   | _ => false
 
 /-- Does every function of `e` that jumps (`jumps`) read a double that is exact on
 `engine`, or one a precondition keeps away from the threshold (`rule_threshold`:
-`exprEps` gives it no error)? A remainder and an `atan2` need exact arguments. A
+`exprEps` gives it no error)? A function that gives a double needs exact arguments. A
 lambda's body reads its list's elements: one that holds a function that jumps needs an exact list. -/
 def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
   (subExprs e).all fun x =>
     let exact (y : Expr) := (exprEps es engine env cs y held).any (·.1 == 0)
+    -- An engine's own `atan2` or black box may err in its value, not in where it jumps.
+    let argsExact : Bool := x.kind cols == .float && match x with
+      | .un _ a => exact a
+      | .bin _ a b => exact a && exact b
+      | _ => false
     match x with
     | .hof _ l body => exact l || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
         | _ => false
-    -- Their arguments: an engine's own `atan2` may err by ulps without changing its branch.
-    | .bin .fmod a b | .bin .fatan2 a b => exact a && exact b
-    | _ => !jumps cols x || exact x
+    | _ => !jumps cols x || argsExact || exact x
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
