@@ -54,9 +54,8 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 - Sverify finds every installed engine through its plugin
   (`sverify.profiles.ProfilePlugin`). The plugin is registered in the
   entry-point group `sverify.profiles`. A package of your own adds an
-  engine ([Add an engine from outside](how-to-engine-from-outside.md)) or
-  a SQL dialect to read
-  ([Add a SQL dialect from outside](how-to-sql-dialect-plugin.md)).
+  engine, with a SQL dialect to read, a runtime or a profile
+  ([Build an engine plugin](build-an-engine-plugin.md)).
 - [Install](how-to-install.md#extras) lists the other extras by group.
 
 ## What each engine does
