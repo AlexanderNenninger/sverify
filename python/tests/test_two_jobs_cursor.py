@@ -412,3 +412,43 @@ def test_two_nodes_of_one_source_take_the_number_the_other_job_gave(tmp_path, so
     q.refresh()
     assert held(tmp_path / "out") == [(1,), (2,), (4,), (8,)]
     assert held(tmp_path / "sums") == [(0, 14, 3), (1, 1, 1)]
+
+
+def test_a_node_resumes_after_the_run_numbered_its_source_anew(tmp_path):
+    """Q starts over. While it writes `out`, P records the same read there
+    under a higher number, and Q takes it. `hourly`, which resumes next, was
+    stored at the lower number: the source has read that version, and serves it."""
+
+    def job(sees):
+        source = Shelf(HOURS, sees, times)
+        first = source.pipe(lambda events: events.filter(events.ts.notnull()))
+        return (
+            source,
+            first.write(DeltaSink(str(tmp_path / "out"))),
+            source.pipe(hourly).write(DeltaSink(str(tmp_path / "hourly"))),
+        )
+
+    ps, p, p_hours = job("a")
+    qs, q, q_hours = job("a")
+    sv.group(p, p_hours).refresh()
+    both = sv.group(q, q_hours)
+    both.refresh()
+    ps.sees = set("ab")
+    sv.group(p, p_hours).refresh()  # both sinks at P's v2
+    commit = q.sink._commit  # type: ignore[attr-defined]
+
+    def raced():
+        for sees in ("abc", "abcd"):
+            ps.sees = set(sees)
+            p.refresh()  # `out` alone, at v3 and v4
+        q.sink._commit = commit  # type: ignore[attr-defined]
+        return commit()
+
+    qs.sees = set("abcd")  # Q starts over at P's v2, and reads c and d as v3
+    q.sink._commit = raced  # type: ignore[attr-defined]
+    both.refresh()
+    want = [(T0 + timedelta(hours=h), 1) for h in range(8)]
+    assert held(tmp_path / "hourly") == want
+    both.refresh()
+    assert held(tmp_path / "hourly") == want
+    assert [r[0] for r in held(tmp_path / "out")] == [w[0] for w in want]

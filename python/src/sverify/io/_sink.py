@@ -1158,7 +1158,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
         st = src._state
         if st is None or st.version != ours or versions.get(t) != ours:
             continue
-        src._above(theirs - 1 if same else theirs)
+        src._above(theirs - 1 if same else theirs, keeps=True)
         versions[t] = st.version
         moved = True
     return view_contract_record(view) if moved else contract

@@ -635,15 +635,18 @@ class Source(Pipeable, ABC):
         )
         return True
 
-    def _above(self, version: int) -> None:
-        """Number the table read so far `version + 1`, if it is not above."""
+    def _above(self, version: int, *, keeps: bool = False) -> None:
+        """Number the table read so far `version + 1`, if it is not above. The
+        versions before it are then an earlier process's, unless it `keeps`
+        them: this process read them, and only the number moves on (`_align`)."""
         st = self._state
         assert st is not None
         if st.version <= version:
             st.version = version + 1
             empty = st.table.schema.empty_table()
             st.log.add(st.version, _Entry(empty, empty, None, st.cursor))
-            st.oldest = st.version
+            if not keeps:
+                st.oldest = st.version
 
     def _restored(self, version: int, cursor: Any) -> _State | None:
         """The state at `version` from `restore(cursor)`, or None."""
