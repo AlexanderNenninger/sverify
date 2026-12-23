@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
+import ibis.expr.operations as ops
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -510,6 +511,15 @@ class Sink:
         view = self._view
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
+        if self.keeps_retired and _reruns_vary(view) and not self._reads_back():
+            warnings.warn(
+                f"{view.name}: two computations of the node may differ in the last digits of a "
+                f"double, and the sink {self.location} keeps retired rows but can't be read back, "
+                "so a restart, or a second job, may leave a row in it twice (#5222). Implement "
+                "source() and set writes_atomically = True on the sink's class",
+                SverifyWarning,
+                stacklevel=2,
+            )
         contract = view_contract_record(view)
         done = self.contract()
         if done is not None:
@@ -559,7 +569,11 @@ class Sink:
             # cannot restore); else (another writer is ahead, #517) the next
             # write replaces it.
             same = done.sources == contract.sources or _same_contents(view, done, contract)
-            self._written = view.serial if same else None
+            # Where this process neither wrote the commit nor resumed from it,
+            # another job did, and its rows for the same state may differ.
+            own = self._written is not None and self._synced == _state_key(done)
+            knows = same and (own or self._takes(view, done))
+            self._written = view.serial if knows else None
             self._synced = _state_key(done) if self._written is not None else None
             if same:
                 self._keep(view, contract, None)
@@ -606,6 +620,8 @@ class Sink:
                 raise
             # The other writer committed this very state: nothing is left to
             # write, and this refresh reports what the next one would.
+            if self._takes(view, now):
+                self._written, self._synced = view.serial, _state_key(now)
             self._keep(view, contract, None)
             return SinkWrite(mode="skipped", version=self._version(), contract=contract)
         self._pending = None
@@ -623,22 +639,55 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
+    def _reads_back(self) -> bool:
+        """Whether a restarted job can read the sink's rows: `DeltaSink` and
+        `IcebergSink` have a `_stored` of their own, another sink a `source()`
+        and `writes_atomically`."""
+        if type(self)._stored is not Sink._stored:
+            return True
+        return self.writes_atomically and self.source() is not None
+
+    def _takes(self, view: IncrementalView, done: Contract) -> bool:
+        """Whether this process knows the sink's rows from here on, which
+        another job wrote under the record `done` for the view's state. They
+        may differ from the view's in a double, so the view takes them as its
+        state: a change is then computed from the rows the sink holds (#5217).
+
+        A sink that can't be read back (no `source()`, or not
+        `writes_atomically`) is replaced at the next write, but for one that
+        keeps retired buckets: it may hold the only copy of some, so this
+        process goes on as if the rows were its own."""
+        stored = self._stored()
+        if stored is None:
+            # A sink that reads back gives none where another writer changed rows.
+            return self.keeps_retired and not self._reads_back()
+        if _state_key(view._as_now(stored, self.keeps_retired)) != _state_key(done):
+            return False  # written again since `done` was read
+        view._take(self._change_onto(view, stored.table), stored)
+        return True
+
+    def _change_onto(self, view: IncrementalView, rows: pa.Table) -> pa.Table:
+        """The change from the sink's `rows` in the view's open buckets to
+        its state, as a weighted table."""
+        rows = rows.select(view.schema.names).cast(view.schema)
+        if view.retired_through is not None:
+            assert view.retention is not None
+            rows = after(rows, view.retention.column, view.retired_through)
+        state = expanded(arrow_of(view.state)).cast(view.schema)
+        return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
+
     def _onto_retired(self, view: IncrementalView) -> pa.Table:
         """The change from the sink's rows in the open buckets to the state,
         where the sink's rows must be replaced but the view retired buckets:
         the state no longer holds them, and the sink keeps them (#4302)."""
-        spec, cutoff = view.retention, view.retired_through
-        assert spec is not None
         source = self.source()
         if source is None:
             raise ValueError(
                 f"{self.location}: the sink must be rewritten, and {view.name} retired the "
-                f"buckets through {cutoff}, which only the sink holds and it cannot be read"
+                f"buckets through {view.retired_through}, which only the sink holds and it "
+                "cannot be read"
             )
-        rows = source.snapshot(source.latest()).table
-        stored = after(rows.select(view.schema.names).cast(view.schema), spec.column, cutoff)
-        state = expanded(arrow_of(view.state)).cast(view.schema)
-        return arrow_of(view._merge(weighted(state, 1), weighted(stored, -1)))
+        return self._change_onto(view, source.snapshot(source.latest()).table)
 
     def _keep(self, view: IncrementalView, contract: Contract, change: SinkChange | None) -> None:
         """Hand the written state to the nodes reading the stored node, when
@@ -906,6 +955,18 @@ def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
             for f in new
         ]
     )
+
+
+def _reruns_vary(view: IncrementalView) -> bool:
+    """Whether two computations of `view`'s rows on one engine may differ: it
+    leaves a choice open, or the engine adds doubles up in an order of its
+    own, where the view's state doesn't finish them exactly."""
+    if not view.deterministic:
+        return True
+    if isinstance(view.query, str) or (view.linear is not None and view.linear.exact):
+        return isinstance(view.query, str)
+    sums: Any = view.query.op().find(ops.Reduction)
+    return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -2248,8 +2248,11 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | .bin (.substr n _) x a =>
           .bin (.substr n (optionPref "negative_start" "WRAP_FROM_END" fopts != "LEFT_OF_BEGINNING")) x a
         | c => c
-      -- Arithmetic on integers narrower than 64 bits wraps at their width.
-      let w := ((argJs.zip parsed).map fun (j, e) => argBits bits j e).foldl max 8
+      -- Arithmetic on integers narrower than 64 bits wraps at their width, and at most
+      -- at the call's declared one: `Expr.bits` gives 64 to an operand whose width it
+      -- doesn't track (`any_value(a)`, `l[1]`, a `CASE` that reads no column; #5257).
+      let w := min (((argJs.zip parsed).map fun (j, e) => argBits bits j e).foldl max 8)
+        ((intTagBits? outTy).getD 64)
       -- `overflow` = `SILENT` or `SATURATE`: the exact result, brought to the
       -- width (#241).
       let ov := optionPref "overflow" "ERROR" fopts
