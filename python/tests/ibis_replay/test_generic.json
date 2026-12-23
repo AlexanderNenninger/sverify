@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_generic",
   "summary": {
-    "agree": 184,
+    "agree": 185,
     "disagree": 1,
-    "refused": 30,
+    "refused": 29,
     "unproved": 1,
     "skipped": 17
   },
@@ -193,8 +193,8 @@
     },
     "test_filter_with_window_op[duckdb]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: WindowFunction is not supported yet (see #60, ",
-      "issue": 60
+      "construct": "run: RouteError: refused on duckdb: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other",
+      "design": "a filter on a rounded double may keep other rows on an engine than the reference does (#568), and Ibis's test compares a mean with a constant; the message says how to compare exact columns instead"
     },
     "test_hash[duckdb-bigint]": {
       "outcome": "skipped",
@@ -730,9 +730,7 @@
       "outcome": "agree"
     },
     "test_topk_counts_null[duckdb]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: Alias is not supported yet (see #60, ",
-      "issue": 60
+      "outcome": "agree"
     },
     "test_try_cast[duckdb-0-float-0.0]": {
       "outcome": "agree"

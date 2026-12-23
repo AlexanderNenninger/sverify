@@ -273,6 +273,8 @@ TIES_OPEN = {
     "limit with offset",
     "order_by + limit",
     "row_number",
+    "filter on a window",
+    "filter on a window and a column",
     "lag",
     "rank",
     "dense_rank",

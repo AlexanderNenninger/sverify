@@ -226,7 +226,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
         try:
             ours = report.run(con, "duckdb")
         except Exception as e:  # noqa: BLE001 - a run that fails
-            from sverify.errors import PreconditionError, UnsupportedError
+            from sverify.errors import PreconditionError, RouteError, UnsupportedError
 
             if os.environ.get("SVERIFY_IBIS_REPLAY_DEBUG"):
                 import traceback
@@ -234,7 +234,7 @@ def _replay_expr(backend: Any, expr: Any, original_to_pyarrow: Any) -> dict[str,
                 traceback.print_exc()
             if isinstance(e, PreconditionError):
                 return {"outcome": "unproved", "reason": normalize(f"data: {e}")}
-            if isinstance(e, UnsupportedError):
+            if isinstance(e, UnsupportedError | RouteError):
                 # Proved, but no route or writer takes the plan to DuckDB.
                 construct = normalize(f"run: {type(e).__name__}: {e}")
                 return {"outcome": "refused", "construct": construct}
