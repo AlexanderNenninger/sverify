@@ -3,7 +3,7 @@
   "engine": "spark",
   "engine_version": "4.3.0",
   "title": "RANGE frames with an offset: the rows whose key is within the offset; a NULL key's frame holds its peers",
-  "verdict": "As SQL's over one integer, decimal, double, date or timestamp key; a NULL key's offset bound is its peers",
+  "verdict": "As SQL's over one integer, decimal, double or timestamp key; over a DATE a bound wraps around silently; a NULL key's offset bound is its peers",
   "area": "windows",
   "constructs": [
     "OVER",
@@ -19,7 +19,7 @@
     "The offset's type: an integer, a decimal or a double over a numeric key, cast to the key's type (`1.5` over an INT key is 1; spark-range-offset-cast); an INT or a day interval over a DATE; a day-time or month interval over a TIMESTAMP or TIMESTAMP_NTZ. Over a timestamp a number, and over a DATE a BIGINT, SMALLINT, decimal or hour interval, is rejected (RANGE_FRAME_INVALID_TYPE).",
     "Over a DATE key the bound wraps around without an error: `2147483647 PRECEDING` leaves the row of 0001-01-01 out of its own frame."
   ],
-  "reference": "The same rows over an integer key, NULL keys included. The checker takes an offset over an integer, date or timestamp key only; Spark's SQL lift reads integer keys, the ones it sorts by.",
+  "reference": "The same rows over an integer key, NULL keys included; a bound past the key's type is spark-range-offset-cast's. The checker takes an offset over an integer, date or timestamp key only; Spark's SQL lift reads integer keys, the ones it sorts by.",
   "status": "no-finding",
   "evidence": "probe",
   "issues": [
@@ -68,7 +68,7 @@
       "evidence": [
         {
           "file": "engines/spark/tests/test_sql_lift_spark.py",
-          "note": "test_a_range_offset_over_integers_is_sparks and test_a_range_bound_past_the_keys_type_raises_as_in_spark: the plan's rows are Spark's in each direction and NULL order, and at both ends of each integer type it raises exactly where Spark does"
+          "note": "test_a_range_offset_over_integers_is_sparks: the plan's rows are Spark's in each direction and NULL order; test_the_plan_raises_wherever_a_range_bound_raises_in_spark: at both ends of each integer type, the plan raises wherever Spark does"
         }
       ]
     },

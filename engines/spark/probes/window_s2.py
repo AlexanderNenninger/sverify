@@ -6,6 +6,7 @@ schema and rows, or the error class Spark raises.
 - nulls: NULL keys, their peers and their own frame, in each direction and NULL order.
 - shapes: both bounds on one side, a zero offset, reversed and negative bounds, no ORDER BY.
 - edges: a bound that leaves the key's type: DATE, TIMESTAMP_NTZ and the integer types.
+- lazy: a bound past the type that Spark does not compute, since no row is left to compare.
 - functions: each function the lift reads over a window, at a RANGE frame with offsets."""
 
 from pyspark.sql import SparkSession
@@ -117,6 +118,14 @@ for typ, lo, hi in (
                     f"SELECT k, count(*) OVER (ORDER BY k{desc} RANGE BETWEEN {frame}) AS n"
                     f" FROM (SELECT CAST(s AS {typ}) AS k FROM VALUES ({lit}), ('0') AS v(s))",
                 )
+for keys in ("(126), (127)", "(126), (127), (127)", "(127)", "(0), (127)", "(-128), (-127)"):
+    for frame in ("CURRENT ROW AND 1 FOLLOWING", "1 PRECEDING AND CURRENT ROW"):
+        for desc in ("", " DESC"):
+            run(
+                f"lazy {keys}{desc} {frame}",
+                f"SELECT k, count(*) OVER (ORDER BY k{desc} RANGE BETWEEN {frame}) AS n"
+                f" FROM (SELECT CAST(x AS TINYINT) AS k FROM VALUES {keys} AS v(x))",
+            )
 for n in ("1", "100", "2147480000", "2147483647", "2147483648"):
     for frame in (f"{n} PRECEDING AND CURRENT ROW", f"CURRENT ROW AND {n} FOLLOWING"):
         for desc in ("", " DESC"):

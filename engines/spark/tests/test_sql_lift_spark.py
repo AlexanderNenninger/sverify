@@ -1332,27 +1332,49 @@ def test_a_range_offset_over_integers_is_sparks(spark, frame: str, order: str) -
 @pytest.mark.parametrize("bits", [8, 16, 32, 64])
 @pytest.mark.parametrize("desc", ["", " DESC"])
 @pytest.mark.parametrize("frame", RANGE_FRAMES)
-def test_a_range_bound_past_the_keys_type_raises_as_in_spark(
+def test_the_plan_raises_wherever_a_range_bound_raises_in_spark(
     spark, frame: str, desc: str, bits: int
 ) -> None:
-    """spark-range-offset-cast: on a key at either end of its type, the plan
-    raises exactly where Spark does, and else gives Spark's rows."""
+    """spark-range-offset-cast: on keys at either end of their type, the plan
+    raises wherever Spark does, and where it gives rows, they are Spark's. It
+    raises on more: Spark skips an upper bound past the type where no row is
+    left to compare with it, as on the last of two neighbouring keys."""
     # Cast in the query: Spark reads the Arrow column as a BIGINT (`put_tables`).
     narrow = {8: "TINYINT", 16: "SMALLINT", 32: "INT", 64: "BIGINT"}[bits]
     q = (
         f"WITH u AS (SELECT CAST(k AS {narrow}) AS k FROM t)"
         f" SELECT k, count(*) OVER (ORDER BY k{desc} RANGE BETWEEN {frame}) AS n FROM u"
     )
-    for edge in (-(2 ** (bits - 1)), 2 ** (bits - 1) - 1):
-        tables = {"t": pa.table({"k": pa.array([edge, 0], getattr(pa, f"int{bits}")())})}
+    lo, hi = -(2 ** (bits - 1)), 2 ** (bits - 1) - 1
+    for keys in ([lo, 0], [hi, 0], [lo, lo + 1], [hi, hi - 1]):
+        tables = {"t": pa.table({"k": pa.array(keys, pa.int64())})}
         try:
             want = sorted(_spark_rows(spark, q, tables))
         except Exception as e:  # noqa: BLE001 - PySpark's error, of a class it may move
             assert "ARITHMETIC_OVERFLOW" in str(e)
-            with pytest.raises(LeanRaised):
-                _lean_rows(q, tables)
-        else:
-            assert sorted(_lean_rows(q, tables)) == want
+            want = None
+        try:
+            got = sorted(_lean_rows(q, tables))
+        except LeanRaised:
+            continue
+        assert got == want
+
+
+def test_spark_skips_a_range_bound_no_row_is_left_for(spark) -> None:
+    """The pin of the case where the plan raises and Spark does not: Spark reads
+    no row past 127, so it never computes 127 + 1 (spark-range-offset-cast)."""
+    q = (
+        "WITH u AS (SELECT CAST(k AS TINYINT) AS k FROM t)"
+        " SELECT k, count(*) OVER (ORDER BY k RANGE BETWEEN CURRENT ROW AND 1 FOLLOWING) AS n"
+        " FROM u"
+    )
+    near, far = ({"t": pa.table({"k": pa.array(ks, pa.int64())})} for ks in ([126, 127], [0, 127]))
+    assert sorted(_spark_rows(spark, q, near)) == [(126, 2), (127, 1)]
+    with pytest.raises(Exception, match="ARITHMETIC_OVERFLOW"):
+        _spark_rows(spark, q, far)
+    for tables in (near, far):
+        with pytest.raises(LeanRaised):
+            _lean_rows(q, tables)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
