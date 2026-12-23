@@ -127,6 +127,8 @@ class _State:
     earlier process's, or the table before the first read."""
     restored: bool = False
     """The table is what `restore` returned."""
+    start: Any = UNRECORDED
+    """The cursor `restore` was given, at version `oldest`."""
     fresh: bool = True
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
@@ -274,6 +276,16 @@ class Source(Pipeable, ABC):
         self._declared = schema
         if assumes is not None:
             self.assumes = assumes
+
+    _restarts = 0
+    """How often the source started over (`_start_over`): a node whose state
+    was built before it started over last starts over too."""
+
+    def _start_over(self) -> None:
+        """Forget what was read, as a new process does: another job wrote a
+        sink from another read of this source (#4315)."""
+        self._state, self._base, self._unrestored = None, 0, False
+        self._restarts += 1
 
     @abstractmethod
     def read(self, since: Any) -> Batch | None:
@@ -527,7 +539,9 @@ class Source(Pipeable, ABC):
         if version == st.version:
             return st.cursor
         entry = st.log.at(version)
-        return UNRECORDED if entry is None else entry.cursor
+        if entry is None:
+            return st.start if version == st.oldest else UNRECORDED
+        return entry.cursor
 
     @property
     def digest(self) -> str | None:
@@ -623,9 +637,8 @@ class Source(Pipeable, ABC):
         table = as_arrow(data)
         schema = self._declared if self._declared is not None else table.schema
         rows = self._fit(table, plain_schema(schema))
-        return _State(
-            version, rows, value, ChangeLog(KEEP, floor=version), oldest=version, restored=True
-        )
+        log: ChangeLog[_Entry] = ChangeLog(KEEP, floor=version)
+        return _State(version, rows, value, log, oldest=version, restored=True, start=value)
 
     def _reread(self, version: int) -> pa.Table:
         """For an audit: the whole table at `version`, read again."""
