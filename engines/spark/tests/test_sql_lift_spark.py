@@ -1899,3 +1899,17 @@ def test_a_grouped_column_beside_a_having_over_a_natural_join_is_not_refused_as_
             SCHEMAS,
         )
     assert "NATURAL JOIN" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("columns", "says"),
+    [("bb", "\\* EXCEPT \\(bb\\).*did you mean 'b'"), ("a, a", "lists a twice")],
+)
+def test_a_name_except_does_not_find_is_refused(spark, columns: str, says: str) -> None:
+    """Spark rejects both, UNRESOLVED_COLUMN and EXCEPT_OVERLAPPING_COLUMNS; the
+    lift left a misspelt column in the output (#5408)."""
+    query = f"SELECT * EXCEPT ({columns}) FROM t"
+    with pytest.raises(Exception, match="UNRESOLVED_COLUMN|EXCEPT_OVERLAPPING_COLUMNS"):
+        spark.sql(query).collect()
+    with pytest.raises(Unsupported, match=says):
+        lift_spark(query, SCHEMAS)

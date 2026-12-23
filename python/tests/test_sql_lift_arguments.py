@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import sys
 
+import duckdb
+import ibis
 import pyarrow as pa
 import pytest
 import sqlglot.expressions as sge
@@ -99,6 +101,48 @@ def test_a_list_of_one_scalar_subquery_is_read() -> None:
 )
 def test_quotes_make_no_second_column(sql: str) -> None:
     """DuckDB reads `"A"`, `"a"` and `a` as one name (#5382)."""
+    result = check(sql, FORMS)
+    assert result.ok, result.detail
+
+
+@pytest.mark.parametrize(
+    ("sql", "says"),
+    [
+        ("SELECT * EXCLUDE (bb) FROM t", "no column bb; check the name; did you mean 'b'"),
+        ("SELECT t.* EXCLUDE (d) FROM t JOIN u ON t.a = u.a", "no column d"),
+        ("SELECT * EXCLUDE (d) FROM t SEMI JOIN u USING (a)", "no column d"),
+        ("SELECT * EXCLUDE (a) FROM (SELECT * EXCLUDE (a) FROM t) q", "no column a"),
+        ("SELECT a AS z, * EXCLUDE (z) FROM t", "no column z"),
+        ("WITH q AS (SELECT * EXCLUDE (z) FROM t) SELECT a FROM q", "no column z"),
+        ("SELECT * EXCLUDE (z) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1", "no column z"),
+        ("SELECT * REPLACE (0 AS cc) FROM t", "no column cc"),
+        ("SELECT * EXCLUDE (a, A) FROM t", "lists A twice"),
+        ("SELECT * EXCLUDE (a) REPLACE (1 AS a) FROM t", "lists a twice"),
+    ],
+)
+def test_a_stars_list_names_its_columns(sql: str, says: str) -> None:
+    """A misspelt name left the column in the output (#5408). DuckDB rejects each."""
+    with duckdb.connect() as con, pytest.raises(duckdb.Error):
+        for name, table in FORMS.items():
+            con.register(name, table)
+        con.execute(sql)
+    with pytest.raises(Refused, match=says):
+        lift(sql, {n: ibis.Schema.from_pyarrow(t.schema) for n, t in FORMS.items()})
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'SELECT * EXCLUDE ("A") FROM t',
+        "SELECT * EXCLUDE (t.a, b) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (t.a, u.a) FROM t JOIN u ON t.a = u.a",
+        "SELECT * EXCLUDE (a) FROM t LEFT JOIN u USING (a)",
+        "SELECT * EXCLUDE (z) FROM t q(z, y, x)",
+        "SELECT * EXCLUDE (b) FROM t QUALIFY row_number() OVER (ORDER BY c) = 1",
+        "SELECT * EXCLUDE (a) REPLACE (c + 1 AS c) FROM t",
+    ],
+)
+def test_a_stars_list_of_its_columns_is_read(sql: str) -> None:
     result = check(sql, FORMS)
     assert result.ok, result.detail
 
