@@ -187,6 +187,7 @@ register(
         ops.ArrayIndex: _array_index,
         ops.ArrayLength: _unary("cardinality"),
         ops.ArrayContains: _array_contains,
+        ops.ArrayFlatten: _unary("flatten"),
         ops.ArrayMap: _higher_order("transform"),
         ops.ArrayFilter: _higher_order("filter"),
     }

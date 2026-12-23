@@ -5,9 +5,9 @@
   "data": "https://github.com/ibis-project/testing-data/tree/b26bd40cf29004372319df620c4bbe41420bb6f8",
   "module": "test_aggregation",
   "summary": {
-    "agree": 114,
+    "agree": 126,
     "disagree": 0,
-    "refused": 27,
+    "refused": 15,
     "unproved": 16,
     "skipped": 10
   },
@@ -151,33 +151,25 @@
       "outcome": "agree"
     },
     "test_collect[duckdb-False-False-False-True]": {
-      "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "outcome": "agree"
     },
     "test_collect[duckdb-False-False-True-False]": {
       "outcome": "agree"
     },
     "test_collect[duckdb-False-False-True-True]": {
-      "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "outcome": "agree"
     },
     "test_collect[duckdb-False-True-False-False]": {
       "outcome": "agree"
     },
     "test_collect[duckdb-False-True-False-True]": {
-      "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "outcome": "agree"
     },
     "test_collect[duckdb-False-True-True-False]": {
       "outcome": "agree"
     },
     "test_collect[duckdb-False-True-True-True]": {
-      "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "outcome": "agree"
     },
     "test_collect[duckdb-True-False-False-False]": {
       "outcome": "refused",
@@ -186,8 +178,8 @@
     },
     "test_collect[duckdb-True-False-False-True]": {
       "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "construct": "ProducerUnsupported: collect(distinct=True) is not supported; rewrite it with a supported operation or column type",
+      "issue": 2156
     },
     "test_collect[duckdb-True-False-True-False]": {
       "outcome": "refused",
@@ -196,8 +188,8 @@
     },
     "test_collect[duckdb-True-False-True-True]": {
       "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "construct": "ProducerUnsupported: collect(distinct=True) is not supported; rewrite it with a supported operation or column type",
+      "issue": 2156
     },
     "test_collect[duckdb-True-True-False-False]": {
       "outcome": "refused",
@@ -206,8 +198,8 @@
     },
     "test_collect[duckdb-True-True-False-True]": {
       "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "construct": "ProducerUnsupported: collect(distinct=True) is not supported; rewrite it with a supported operation or column type",
+      "issue": 2156
     },
     "test_collect[duckdb-True-True-True-False]": {
       "outcome": "refused",
@@ -216,8 +208,8 @@
     },
     "test_collect[duckdb-True-True-True-True]": {
       "outcome": "refused",
-      "construct": "Unsupported: collect(include_null=True) is not supported; use collect(), which skips nulls",
-      "issue": 505
+      "construct": "ProducerUnsupported: collect(distinct=True) is not supported; rewrite it with a supported operation or column type",
+      "issue": 2156
     },
     "test_corr_cov[duckdb-cond-corr_pop]": {
       "outcome": "agree"
@@ -286,24 +278,16 @@
       "outcome": "agree"
     },
     "test_first_last[duckdb-True-False-first]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: first(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last[duckdb-True-False-last]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: last(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last[duckdb-True-True-first]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: first(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last[duckdb-True-True-last]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: last(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last_ordered[duckdb-exclude-null-filtered-first]": {
       "outcome": "agree"
@@ -318,24 +302,16 @@
       "outcome": "agree"
     },
     "test_first_last_ordered[duckdb-include-null-filtered-first]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: first(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last_ordered[duckdb-include-null-filtered-last]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: last(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last_ordered[duckdb-include-null-not-filtered-first]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: first(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last_ordered[duckdb-include-null-not-filtered-last]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: last(include_null=True) is not supported; rewrite it with a supported operation or column type",
-      "issue": 2156
+      "outcome": "agree"
     },
     "test_first_last_ordered_in_mutate[duckdb-first_asc]": {
       "outcome": "agree"
