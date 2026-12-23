@@ -782,6 +782,32 @@ theorem aggNonEmpty_ne {α : Type} {gs : List Expr} {min : Nat} {rows : List α}
     simp only [List.length_nil] at hm
     omega
 
+/-- The columns `env` describes, joined with the values of one more row. -/
+def AVal.joinRow : List AVal → Row → List AVal
+  | [], _ => []
+  | a :: env, row => a.join (AVal.ofValue (row.headD .null)) :: AVal.joinRow env row.tail
+
+/-- The `n` columns of a `VALUES`: each the join of the values its rows write (#5415). One pass
+over the rows. -/
+def AVal.ofRows (n : Nat) (rows : List Row) : List AVal :=
+  rows.foldl AVal.joinRow (List.replicate n AVal.bot)
+
+omit [Boxes.Ambient] in
+theorem AVal.joinRow_length : ∀ (env : List AVal) (row : Row),
+    (AVal.joinRow env row).length = env.length
+  | [], _ => rfl
+  | _ :: env, row => congrArg (· + 1) (AVal.joinRow_length env row.tail)
+
+omit [Boxes.Ambient] in
+theorem AVal.ofRows_length (n : Nat) (rows : List Row) : (AVal.ofRows n rows).length = n := by
+  suffices h : ∀ (rows : List Row) (env : List AVal),
+      (rows.foldl AVal.joinRow env).length = env.length by
+    rw [AVal.ofRows, h, List.length_replicate]
+  intro rows
+  induction rows with
+  | nil => exact fun _ => rfl
+  | cons row rows ih => exact fun env => (ih _).trans (AVal.joinRow_length env row)
+
 mutual
 /-- Abstract evaluation. `A t` describes the columns of table `t`; `F t` holds
 facts about its rows; `L t` is a lower bound on its rows (`Rel.minRows`).
@@ -790,7 +816,7 @@ def Rel.aeval (cat : Catalog) (A : String → List AVal) (F : String → List Fa
     (sz : Bool := false) (approx : Bool := false) (L : String → Nat := fun _ => 0) :
     Rel → List AVal
   | .read t => useFacts (F t) (fit (cat t).arity (A t))
-  | .values n _ => List.replicate n AVal.top
+  | .values n rows => AVal.ofRows n rows
   | .filter r c => useFacts (r.facts cat F T ++ c.factsOf) (c.refine (r.aeval cat A F T sz approx L))
   -- The input's description is bound once: inside the lambda it would be
   -- recomputed per expression, exponentially in the depth of projections (#825).
@@ -861,7 +887,7 @@ structure Rel.Lane where
 def Rel.laneStep (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (sz approx : Bool) (L : String → Nat) : Rel → Rel.Lane → Rel.Lane → Rel.Lane
   | .read t, _, _ => ⟨(cat t).arity, F t, useFacts (F t) (fit (cat t).arity (A t)), [], none, L t⟩
-  | .values n rows, _, _ => ⟨n, [], List.replicate n AVal.top, [], some rows.length,
+  | .values n rows, _, _ => ⟨n, [], AVal.ofRows n rows, [], some rows.length,
       rows.length⟩
   | .filter _ c, l, _ =>
       ⟨l.arity, l.facts ++ c.factsOf, useFacts (l.facts ++ c.factsOf) (c.refine l.env), [], l.rows, 0⟩
@@ -972,11 +998,20 @@ omit [Boxes.Ambient] in
       (fun _ => ⟨0, []⟩) (fun _ => []) (fun _ => []) (fun _ _ _ => false) sz approx).getD 1
       AVal.top).int == some ⟨some 1, some 3⟩
 
+-- A `VALUES` is described by its own rows: `r + 100` over 0 to 2 lies in [100, 102], a NULL row
+-- leaves the column nullable, and `VALUES (2147483647)` says so (#5415).
+#guard letI := Boxes.Ambient.none
+  let col (rows : List Row) : AVal := ((Rel.values 1 rows).aeval
+    (fun _ => ⟨0, []⟩) (fun _ => []) (fun _ => []) (fun _ _ _ => false)).getD 0 AVal.top
+  let ints := col [[.int 0], [.int 2], [.int 1]]
+  ints.int == some ⟨some 0, some 2⟩ && !ints.null && ints.nk == some .int &&
+    (col [[.int 0], [.null]]).null && (col [[.int 2147483647]]).int == some (.exact 2147483647)
+
 theorem Rel.aeval_length {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
     {T : WindowKeys} {sz approx : Bool} {L : String → Nat} :
     ∀ {r : Rel}, r.WF cat → (r.aeval cat A F T sz approx L).length = r.arity cat
   | .read _, _ => by simp [aeval, fit, arity, useFacts_length]
-  | .values _ _, _ => by simp [aeval, arity]
+  | .values _ _, _ => by simp [aeval, arity, AVal.ofRows_length]
   | .filter r _, h => by
       simp [aeval, arity, useFacts_length, Expr.refine_length, aeval_length (r := r) h.1]
   | .project r _, h => by simp [aeval, arity, aeval_length (r := r) h.1]
