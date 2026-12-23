@@ -918,7 +918,12 @@ Sverify's words claim no more than these theorems give
   double (`margin_sum`, `margin_avg`). The check's arithmetic and constants
   are proved in codes (`margin_row`, `check_sum`, `check_avg`).
   `float-bounds`' `StdModel.margin_check` is the same argument over the
-  reals.
+  reals. For a sum of double sums, `margin_nest` proves the same in codes
+  against the innermost values, with a weight in the count's place. The
+  check's plan is then built by a rewrite that adds two columns at every
+  level (`Rel.nestSum`), and no theorem leads from that plan to the rows the
+  filter keeps. `python/tests/test_margin.py` compares its columns with a
+  computation over the innermost values.
 
   `Report.run` makes the snapshot a condition of the run
   (`Report._check_margins`). Every input the check reads must be one of

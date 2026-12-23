@@ -303,7 +303,12 @@ the bound the checker proves on that column (`ε`, below).
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
-  the threshold. Only `report.run` makes this check. The SQL of `to_sql`, the
+  the threshold. The values it adds up must be stored values or exact products of them,
+  or, for a `SUM`, sums of such values at any number of levels, with filters
+  and projections between them
+  ([#5223](https://github.com/AlexanderNenninger/sverify/issues/5223)). A
+  mean of sums, a sum of means, `SUM(DISTINCT ...)` of a sum, a window over sums and a sum over
+  a join of sums are refused. Only `report.run` makes this check. The SQL of `to_sql`, the
   plan of `to_substrait` and a transform's Ibis expression run without it, and
   don't mention it; `report.details()` names it.
 
