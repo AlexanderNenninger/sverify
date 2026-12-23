@@ -201,17 +201,36 @@ def test_a_later_step_does_not_read_a_rounded_sum_as_exact(tmp_path, step, sink,
     assert not (tmp_path / "out").exists()
 
 
-def test_the_doubles_a_query_computes_are_counted():
-    """A step in SQL counts as one; a column that is only read doesn't."""
+def test_which_queries_compute_a_double():
+    """A step in SQL may; a column that is only read doesn't count."""
     t = ibis.table(ibis.Schema.from_pyarrow(SCHEMA), name="t")
-    count = incremental._computed_doubles
+    computes = incremental._computes_doubles
     plain = _sums(t).filter(_.s > 0.5).select("g")
-    assert (count(plain), count(plain, aggregates=False)) == (1, 0)
-    assert count(_halves(t), aggregates=False) == 1
-    assert count(_scaled(_sums(t)), aggregates=False) == 1
+    assert computes(plain) and not computes(plain, aggregates=False)
     in_sql = sv.sql("SELECT g, sum(r) AS s FROM t GROUP BY g", tables={"t": t})
-    assert count(in_sql, aggregates=False) == 1
-    assert count(t.filter(t.x > 1)) == 0
+    for query in (_halves(t), _scaled(_sums(t)), in_sql):
+        assert computes(query, aggregates=False)
+    assert not computes(t.filter(t.x > 1))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_the_same_sum_in_two_steps_hides_no_rounding(tmp_path, engine):
+    """The last step computes the double itself that it filters on as an earlier
+    step's column (reviewer B)."""
+
+    @sv.transform(requires={"t": REQUIRES}, ensures=[sv.unique("g")])
+    def sums(t):
+        return _sums(t)
+
+    @sv.transform(requires={"t": REQUIRES, "s": [sv.unique("g")]})
+    def large(t, s):
+        total = t.aggregate(s=t.x.sum())
+        return s.filter(s.s > 0.5).select("g").cross_join(total).select("g")
+
+    _put(str(tmp_path / "t"), NEAR)
+    source = DeltaSource(str(tmp_path / "t"), name="t")
+    with pytest.raises((PreconditionError, UnsupportedError), match="Nothing was stored"):
+        large(source, sums(source)).refresh(engine=engine)
 
 
 def _halves(t: ibis.Table) -> ibis.Table:

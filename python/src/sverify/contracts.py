@@ -3386,6 +3386,10 @@ class Provenance:
     """The placeholders of `body` whose input is a table: by placeholder, the
     table's name. The report reads the placeholder; an incremental view reads
     the table (`IncrementalView.assumed`)."""
+    computed: tuple[Node, ...] = ()
+    """The operations `body` reads as placeholders that aren't tables: what the
+    steps before it compute in the same expression, contracted or plain. Its
+    report takes their columns as they are (`IncrementalView._sees_all`)."""
     upstream: tuple[Provenance, ...] = ()
     """The provenances of the contracted inputs computed in the same
     expression (not tables): an incremental view checks their reports too
@@ -3474,6 +3478,8 @@ class _Abstraction:
     policies: Policies = field(default_factory=dict)
     schema: ibis.Schema | None = None
     """The input's schema for its placeholder, where `_link` proved it."""
+    replaced: tuple[Node, ...] = ()
+    """The operations that `body` reads as placeholder tables."""
 
 
 def _as_proved(schema: ibis.Schema, output: Mapping[str, Any]) -> ibis.Schema:
@@ -3525,7 +3531,8 @@ def _abstract(
     root = expr.op()
     body: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
     used = set(leaf_tables(body))
-    out = _Abstraction(body, {}, {}, [])
+    replaced = tuple(op for op, (name, _) in placeholders.items() if name in used)
+    out = _Abstraction(body, {}, {}, [], replaced=replaced)
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
@@ -4308,6 +4315,9 @@ class ContractedTransform:
                     for op, (name, _) in placeholders.items()
                     if isinstance(op, ops.PhysicalTable)
                 },
+                computed=tuple(
+                    op for op in abstraction.replaced if not isinstance(op, ops.PhysicalTable)
+                ),
                 upstream=tuple(
                     up
                     for op in placeholders

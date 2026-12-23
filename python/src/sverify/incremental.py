@@ -1268,17 +1268,17 @@ def _margin_reads(report: Report) -> set[str]:
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
 
 
-def _computed_doubles(query: ir.Table, aggregates: bool = True) -> int:
-    """How many doubles `query` computes, in place of only reading them;
-    without `aggregates`, those other than an aggregate's value. A step in SQL
-    (`sverify.sql`), which the expression holds as text, counts as one."""
+def _computes_doubles(query: ir.Table, aggregates: bool = True) -> bool:
+    """Whether `query` may compute a double, in place of only reading some;
+    without `aggregates`, one other than an aggregate's value. True with a step
+    in SQL (`sverify.sql`), which the expression holds as text."""
     from sverify.ibis_substrait.relations import SQLModel
 
+    if query.op().find(SQLModel):
+        return True
     known = (ops.Field, ops.Literal) if aggregates else (ops.Field, ops.Literal, ops.Reduction)
     values: Any = query.op().find(ops.Value)
-    return len(query.op().find(SQLModel)) + sum(
-        v.dtype.is_floating() and not isinstance(v, known) for v in values
-    )
+    return any(v.dtype.is_floating() and not isinstance(v, known) for v in values)
 
 
 def _sums_doubles(query: ir.Table | str) -> bool:
@@ -2029,7 +2029,7 @@ class IncrementalView:
         """
         if prov is None or not isinstance(self.query, ir.Table):
             return []
-        if not _computed_doubles(self.query) or self._reads_exact(prov):
+        if not _computes_doubles(self.query) or self._reads_exact(prov):
             return []
         inputs = {*self.tables, _context.CONTEXT}
         if self._sees_all(prov):
@@ -2048,11 +2048,10 @@ class IncrementalView:
 
     def _sees_all(self, prov: Provenance, aggregates: bool = True) -> bool:
         """Whether the report of the last step, `prov`, sees each double that
-        the view's query computes (`_computed_doubles`): no earlier step
-        computes one, whether it has a contract or is a plain function."""
-        assert isinstance(self.query, ir.Table)
-        whole = _computed_doubles(self.query, aggregates)
-        return whole <= _computed_doubles(prov.body, aggregates)
+        the view computes: no step before it computes one, whether it has a
+        contract or is a plain function (`Provenance.computed`)."""
+        steps: list[Any] = [*prov.computed]
+        return not any(_computes_doubles(op.to_expr(), aggregates) for op in steps)
 
     def _reads_exact(self, prov: Provenance) -> bool:
         """Whether each step of the view reads exact values, so that its own
