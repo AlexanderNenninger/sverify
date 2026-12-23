@@ -1,0 +1,37 @@
+{
+  "id": "polars-filter-argument",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "An aggregate over `filter` evaluates its argument on the rejected rows",
+  "verdict": "`x.filter(c).sum()` raises for a rejected row; `when(c).then(x)` does not on streaming, and does grouped in memory",
+  "area": "aggregates",
+  "constructs": [
+    "FILTER"
+  ],
+  "settings": {},
+  "description": [
+    "`x.filter(c)` in an aggregation evaluates `x` on every row, so a strict cast that fails on a rejected row fails the query, for `sum` and `first`, grouped and not, on both engines.",
+    "`pl.when(c).then(x)` gives the kept rows' aggregate on the streaming engine, grouped and not, and in memory without a group. Grouped in memory it raises.",
+    "sverify writes no expression that raises by itself: it guards an argument with flags of its own (`guard`), and counts a filtered measure's flags on the kept rows only."
+  ],
+  "reference": "A measure reads its argument only on the rows its filter keeps (`Measure.kept`, `Measure.inputs`), so a rejected row gives it no value. sverify's analysis of what may raise still counts every row (`Rel.HasIssue`).",
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5105 (Claude Code session)",
+      "evidence": [
+        {
+          "file": "python/tests/test_filtered_measures.py",
+          "note": "sverify's own guards on filtered measures"
+        }
+      ],
+      "notes": "Run by hand on macOS arm64, a string column with `cast(pl.Int64, strict=True)` over ('1', kept), ('a', rejected), ('2', kept), one run each. Not probed: windows."
+    }
+  ],
+  "issues": [
+    5105
+  ]
+}
