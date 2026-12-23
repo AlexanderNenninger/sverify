@@ -232,6 +232,13 @@ def _check_ignored(tree: sge.Expr) -> None:
                 if node.args.get(arg):
                     name = arg.replace("_", " ").upper()
                     refuse(f"{name} after the grouping keys", node, "write GROUP BY ROLLUP (a)")
+            if node.args.get("all") and node.expressions:
+                # SQLGlot reads the `UNION (SELECT …)` after it as a key, a call of `union`.
+                refuse(
+                    "GROUP BY ALL with UNION (SELECT …) after it",
+                    node,
+                    "put the first query in parentheses too: (SELECT … GROUP BY ALL) UNION (…)",
+                )
             for sets in node.find_all(sge.GroupingSets):
                 # `((a))` is the set of a, which the lift read as the empty one.
                 if any(isinstance(k, sge.Paren) and _wrapped(k.this) for k in sets.expressions):
