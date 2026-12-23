@@ -89,12 +89,11 @@ SHAPES = {
     "fused": [_by_row, _count],
     "over a fused step": [_positive_rows, _limit],
     "sum of sums": [_sum_of_sums],
-    "sum of a fused step's sums": [_by_row_sums, _nested],
 }
 """Recompute and diff (twice), touched groups, a filter in a transform fused
 under the node's own, a filter whose check reads a result that the node
 computes itself, which only the fused query's own report checks, and a sum of
-double sums (#5223), whose check reaches the innermost values, in one step and in two."""
+double sums (#5223), whose check reaches the innermost values."""
 
 
 def _put(path, rows):
@@ -143,15 +142,23 @@ def test_a_sum_near_the_threshold_stops_the_refresh(tmp_path, shape, engine):
     assert _groups(tmp_path) == [1, 2]
 
 
-@pytest.mark.parametrize("shape", ["sum of sums", "sum of a fused step's sums"])
-def test_a_sum_of_sums_has_no_exact_state(tmp_path, shape):
+def test_a_sum_of_sums_has_no_exact_state(tmp_path):
     """With a state per group the outer sum would be exact over inner sums that the engine
     rounds, and the check would be skipped (`_reads_exact`)."""
     _put(str(tmp_path / "t"), FAR)
-    node = _node(tmp_path, SHAPES[shape])
+    node = _node(tmp_path, [_sum_of_sums])
     node.refresh()
     assert node._stage is not None and node._stage.view.linear is None
     assert node._stage.view.margins
+
+
+def test_a_sum_over_a_fused_steps_rounded_sums_is_refused(tmp_path):
+    """The stage reads the fused step as one fixed table, which rounded sums are not (ruling
+    492, B3): the refusal names the step and the sink that fixes it, and nothing is stored."""
+    _put(str(tmp_path / "t"), FAR)
+    with pytest.raises(RouteError, match="a rerun must give the same _by_row_sums, exactly"):
+        _node(tmp_path, [_by_row_sums, _nested]).refresh()
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("shape", SHAPES)
