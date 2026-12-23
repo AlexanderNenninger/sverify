@@ -1033,13 +1033,13 @@ The tables below list the other fixes, by area.
 | Value functions over RANGE frames follow the window's order of ties (#4492) | value | with `rows="sequence"`, or beside a function that reads the order of ties such as `ROW_NUMBER`, `FIRST_VALUE` over a running RANGE frame could pick another of the tied rows |
 | Constants mean what a column holding them means (#4441) | proof | a plan that negates the smallest value of a narrower integer type, written as a cast constant, was proved without reporting the overflow |
 | A timestamp column's range follows its precision (#4475) | proof | 0.11 may have done this: a count of nanoseconds was taken to lie within the microseconds' calendar bounds |
-| A window function over distinct values (#4438) | misread | `SUM(DISTINCT x) OVER` was read as `SUM(x) OVER` |
+| A window function over distinct values (#4438) | misread | in a Substrait plan of your own, a window sum over distinct values was read as a sum over all of them |
 | A decimal cast to FLOAT (#4440) | proof | it was read as a cast to DOUBLE |
 | A list cast narrows each element (#4382) | value | the cast was dropped, so an `array<int8>` could hold 300 |
 | Five malformed plans (#4441) | misread | sverify read them as another plan, where it now refuses them |
 | Bounds cover subnormal results (#3958) | proof | an engine function's error bound was 0 there |
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
-| A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
+| A cast of a window's average reads its result type (#4439) | value | in a Substrait plan of your own, a cast of a decimal window average to an integer read the average at another scale, and could give a far too large value |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
 | Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
 | Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |

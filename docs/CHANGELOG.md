@@ -1526,8 +1526,9 @@ report's `rows` counts the state per group too
 
 ([#4438](https://github.com/AlexanderNenninger/sverify/issues/4438))
 
-- The checker read `SUM(DISTINCT x) OVER (...)` as `SUM(x) OVER (...)`: the
-  reader rebuilt the window's measure without its invocation. It now refuses
+- In a Substrait plan of your own, the checker read a window sum over distinct
+  values as a sum over all of them: the reader rebuilt the window's measure
+  without its invocation. It now refuses
   a window function with `AGGREGATION_INVOCATION_DISTINCT`, and an unknown
   invocation, as it refuses them in an aggregate.
 
@@ -1535,8 +1536,9 @@ report's `rows` counts the state per group too
 
 ([#4439](https://github.com/AlexanderNenninger/sverify/issues/4439))
 
-- `CAST(AVG(d) OVER () AS BIGINT)` of a decimal read the average at its
-  `SUM`'s scale, and gave 1.50000 for 1.5 instead of 1.
+- In a Substrait plan of your own, a cast of a decimal window average to an
+  integer read the average at its `SUM`'s scale, and could give a far too
+  large value.
 - A cast of `LAG(c)` over a named table was refused as a cast from an
   unknown type.
 
