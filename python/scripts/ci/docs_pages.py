@@ -233,6 +233,15 @@ def url_link(url: str) -> str:
 _LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 
 
+@functools.cache
+def _title_anchor(rel: str) -> str:
+    """The anchor of a page's `# ` title, which `strip_title` removes from the copy."""
+    first = (ROOT / rel).read_text(encoding="utf-8").partition("\n")[0]
+    if not first.startswith("# "):
+        return ""
+    return re.sub(r"[^\w\s.-]", "", first[2:].lower()).strip().replace(" ", "-")
+
+
 def rewrite_links(
     text: str, source: Path, section: str, extra: Mapping[str, str] | None = None
 ) -> str:
@@ -270,6 +279,8 @@ def rewrite_links(
             new = f"{TREE}/{rel}"
         else:
             new = f"{BLOB}/{rel}"
+        if rel in local and anchor and anchor == _title_anchor(rel):
+            anchor = ""  # the copy has no title heading to land on
         return f"{m.group(1)}{new}{'#' + anchor if anchor else ''}{m.group(3)}"
 
     return _LINK.sub(fix, text)
