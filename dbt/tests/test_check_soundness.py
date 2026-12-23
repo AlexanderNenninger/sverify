@@ -229,3 +229,78 @@ def test_a_schema_test_with_a_malformed_argument_skips_its_test(
     res = sverify_dbt.check(_project(make_project), counterexamples=0)
     [t] = res["p"].tests
     assert t.status == "not_checked" and "no integer" in (t.why or "")
+
+
+_DOUBLES = """\
+version: 2
+sources:
+  - name: raw
+    schema: main
+    tables:
+      - name: readings
+        columns:
+          - {name: g, data_type: bigint, data_tests: [not_null]}
+          - name: x
+            data_type: double
+            data_tests:
+              - dbt_utils.accepted_range: {min_value: 0, max_value: 1000000}
+"""
+
+_GROUPS = """\
+version: 2
+models:
+  - name: m
+    columns:
+      - {name: g, data_tests: [not_null]}
+"""
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "group by g having sum(x) > 0.5",
+        "group by g having sum(x) * 2 > 1.0",
+        "group by g having sum(x) > avg(x)",
+        "group by g having avg(x) > 0.5",
+        "group by g having s between 0.5 and 7.0",
+        "group by g order by s, g limit 5",
+        "group by g",
+    ],
+)
+def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
+    make_project, tail
+) -> None:
+    """A filter, an order or a limit on a double sum keeps the same rows on an
+    engine only where no sum lies within its rounding bound of a threshold,
+    which `Report.run` checks on the data and dbt does not. sverify-dbt
+    verifies under its engine's own semantics, which leaves the sum's order
+    open, so the test is `not_proved` (`profile_open`) and `dbt build` runs
+    it, whatever the values' bounds and the row cap (#5215). The plain
+    `group by g` is proved and skippable: the setup proves what it can."""
+    root = make_project(
+        {
+            "models/_sources.yml": _DOUBLES,
+            "models/_models.yml": _GROUPS,
+            # A `dbt_utils` that compiles: only the manifest's test reads.
+            "packages.yml": "packages:\n  - local: dbt_packages/dbt_utils\n",
+            "dbt_packages/dbt_utils/dbt_project.yml": (
+                "name: dbt_utils\nversion: '1.3.0'\nconfig-version: 2\n"
+            ),
+            "dbt_packages/dbt_utils/macros/t.sql": (
+                "{% test accepted_range(model, column_name, min_value=none, max_value=none) %}\n"
+                "select 1 where false\n{% endtest %}\n"
+            ),
+            "models/m.sql": (
+                "select g, sum(x) as s from "
+                "(select g, x from {{ source('raw', 'readings') }} limit 100) "
+                f"{tail}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    [t] = res["m"].tests
+    if tail == "group by g":
+        assert (t.status, t.skippable) == ("proved", True)
+    else:
+        assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False)
+        assert not res.proved_tests and not res.skippable

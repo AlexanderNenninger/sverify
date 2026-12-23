@@ -53,8 +53,9 @@ def first_per_key(t):
         # windows number and compare only the rows it keeps.
         lambda t: t.filter(first_per_key(t), t.o > 1),
         lambda t: t.filter(t.o > 1, first_per_key(t)),
-        # In one predicate, or in a later filter, it comes after the window.
+        # Ibis splits a top-level `&` into two predicates.
         lambda t: t.filter(first_per_key(t) & (t.o > 1)),
+        # In a later filter it comes after the window.
         lambda t: t.filter(first_per_key(t)).filter(_.o > 1),
         lambda t: t.filter((t.v == t.v.max().over(group_by=t.k)) | (t.o == 1)),
         # A NULL predicate drops its row; the key is an expression.
@@ -70,8 +71,44 @@ def test_a_filter_on_a_window_function_keeps_ibis_rows(build):
 def test_a_plain_predicate_beside_a_window_changes_its_rows():
     """The two orders differ on `ROWS`, so the test above tells them apart."""
     beside = ibis_on_duckdb(lambda t: t.filter(first_per_key(t), t.o > 1))
+    joined = ibis_on_duckdb(lambda t: t.filter(first_per_key(t) & (t.o > 1)))
     after = ibis_on_duckdb(lambda t: t.filter(first_per_key(t)).filter(_.o > 1))
-    assert (len(beside), len(after)) == (3, 0)
+    assert (len(beside), len(joined), len(after)) == (3, 3, 0)
+
+
+OUTER = pa.table({"a": ["x", "y", "z"]})
+INNER = pa.table({"k": ["x", "x", "y", "y"], "ts": [1, 2, 3, 4], "y": [10, 20, 30, 40]})
+
+
+def first_row(u):
+    return ibis.row_number().over(order_by=u.ts) == 0
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t, u: t.mutate(s=u.filter(u.k == t.a, first_row(u)).y.sum().as_scalar()),
+        lambda t, u: t.filter(u.filter(u.k == t.a, first_row(u)).y.sum().as_scalar() > 0),
+        lambda t, u: t.mutate(
+            s=u.filter(u.k == t.a, u.ts == u.ts.max().over()).y.sum().as_scalar()
+        ),
+    ],
+)
+def test_a_window_filter_in_a_correlated_subquery_is_refused(build):
+    """Ibis's window reads the rows of one outer row's key; the join the
+    subquery becomes would leave it all of them."""
+    t = ibis.table(ibis.memtable(OUTER).schema(), name="t")
+    u = ibis.table(ibis.memtable(INNER).schema(), name="u")
+    with pytest.raises(ProducerUnsupported, match="with a window function in its filter"):
+        sv.verify(build(t, u))
+
+
+def test_a_correlated_filter_over_a_window_filter_gives_ibis_rows():
+    def build(t, u):
+        first = u.filter(first_row(u))
+        return t.mutate(s=first.filter(first.k == t.a).y.sum().as_scalar())
+
+    assert bag(frontend(build, OUTER, INNER)) == bag(ibis_on_duckdb(build, OUTER, INNER))
 
 
 @pytest.mark.parametrize(

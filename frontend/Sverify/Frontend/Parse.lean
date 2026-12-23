@@ -114,6 +114,20 @@ def arrD (j : Json) (k : String) : J (List Json) :=
   | some v => return (← v.getArr?).toList
   | none => pure []
 
+/-- The array at `k` of a request to the checker, empty where the request has no such field.
+Anything else there, `null` too, is an error: read as empty, it would drop what the caller asked
+to be proved (#3533). -/
+def requestArr (j : Json) (k : String) : J (List Json) :=
+  match j.getObjVal? k with
+  | .ok (.arr xs) => pure xs.toList
+  | .ok v => throw s!"'{k}' must be an array, got {(v.compress.take 80).toString}"
+  | .error _ => pure []
+
+#guard ((requestArr (Json.mkObj []) "ensures").toOption.map (·.length)) == some 0
+#guard ((requestArr (Json.mkObj [("ensures", Json.arr #[])]) "ensures").toOption.map (·.length)) == some 0
+#guard [Json.null, Json.mkObj [], Json.str "x"].all fun v =>
+  !(requestArr (Json.mkObj [("ensures", v)]) "ensures").isOk
+
 def getInt (j : Json) : J Int :=
   match j with
   | .str s => match s.toInt? with
