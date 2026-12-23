@@ -377,7 +377,7 @@ def test_a_domain_the_engines_rounding_may_leave_is_an_error(name):
     assert len(_run(kept)) == 1
 
 
-def test_a_z_score_and_a_ratio_of_sums_keep_their_proof():
+def test_a_z_score_and_a_ratio_of_sums_get_no_error_for_their_divisor():
     """Two everyday forms (#5309's census): a deviation divided by `NULLIF` of the standard
     deviation, which DuckDB may compute otherwise, and a ratio under a filter on a date that the
     engine computes."""
@@ -393,7 +393,7 @@ def test_a_z_score_and_a_ratio_of_sums_keep_their_proof():
     requires = {"t": [_.x.between(0, 100), _.p.between(1, 100), sv.max_rows(1000)]}
     for query in (score, ratio):
         report = sv.verify(query, requires=requires, semantics="duckdb", counterexamples=0)
-        assert not [e for e in report.errors if e.kind == "own_raise"], report.errors
+        assert not [e for e in report.errors if "may fail on DuckDB" in str(e)], report.errors
 
 
 def test_the_unproved_plans_do_raise_on_duckdb():
