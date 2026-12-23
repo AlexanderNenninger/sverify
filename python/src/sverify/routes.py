@@ -67,6 +67,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
+from sverify import _plan_read
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
@@ -730,6 +731,89 @@ _THRESHOLD = (
 )
 
 
+#: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
+#: `SubstraitLean/Epsilon.lean`), by their Substrait names, as the message writes them.
+_WITH_DOMAIN = {
+    "sqrt": "sqrt",
+    "ln": "ln",
+    "log10": "log10",
+    "log2": "log2",
+    "logb": "log",
+    "asin": "asin",
+    "acos": "acos",
+    "exp": "exp",
+    "power": "pow",
+}
+
+#: The threshold rule's other causes (#5204): a function with a domain over an aggregate, and
+#: arithmetic over one where the plan has nothing else the rule refuses.
+_DOMAIN = (
+    "{calls} of a value computed from a sum, mean or statistic of doubles may fail on {engine}: "
+    "{engine} rounds such a value in its own way, which may take the argument out of the "
+    "function's domain or the result past the largest double, although the exact value stays "
+    "inside; state bounds in `requires` that keep the argument clear of the edge, or clamp it, "
+    "as in `greatest(0.1 - m, 0)` under a sqrt. If the plan also filters, groups, sorts, rounds, "
+    "casts or compares by such a double, that may be the cause: do it on exact columns, such as "
+    "a sum of decimals or integers"
+)
+_OVERFLOW = (
+    "arithmetic on a sum, mean or statistic of doubles may overflow on {engine}: {engine} rounds "
+    "such a value in its own way, which may take the result past the largest double, about "
+    "1.8e308, although the exact result stays below; state tighter bounds on the columns in "
+    "`requires`"
+)
+_DIVISOR = (
+    "a division by a sum, mean or statistic of doubles, or by a value computed from one, may "
+    "fail on {engine}: {engine} rounds such a value in its own way, which may take the divisor "
+    "to 0 or the quotient past the largest double, about 1.8e308, although the exact divisor "
+    "isn't 0 and the exact quotient stays below; state bounds in `requires` that keep the "
+    "divisor away from 0 and the quotient below that"
+)
+
+
+def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
+    """The relations above an aggregate or a window function of `plan`, by kind, and what their
+    expressions call: base names, with `cast` for a cast to another type than a double and
+    `window` for a window function, which may rank by one."""
+    fns = _plan_read.function_names(plan)
+    kinds: set[str] = set()
+    calls: set[str] = set()
+
+    def walk(node: Mapping[str, Any]) -> bool:
+        ((kind, rel),) = node.items()
+        inputs = [rel[k] for k in ("input", "left", "right") if k in rel] + rel.get("inputs", [])
+        above = any([walk(n) for n in inputs])
+        own = {k: v for k, v in rel.items() if k not in ("input", "left", "right", "inputs")}
+        found = _plan_read.objects(own)
+        if above:
+            kinds.add(kind)
+            for o in found:
+                if "scalarFunction" in o:
+                    f = o["scalarFunction"].get("functionReference", 0)
+                    calls.add(_plan_read.base_name(fns.get(f, "?")))
+                elif "cast" in o and "fp64" not in o["cast"].get("type", {}):
+                    calls.add("cast")
+                elif "windowFunction" in o:
+                    calls.add("window")
+        return above or kind == "aggregate" or any("windowFunction" in o for o in found)
+
+    for r in plan["relations"]:
+        walk(r["root"]["input"])
+    return kinds, calls
+
+
+def _threshold(engine: str, report: Report) -> str:
+    """Why the threshold rule refuses the plan on `engine`. The checker gives one code for all
+    its causes, so what the plan calls over an aggregate picks the words."""
+    if report.internal_plan is not None:
+        kinds, calls = _over_aggregates(json.loads(report.internal_plan))
+        if partial := [shown for name, shown in _WITH_DOMAIN.items() if name in calls]:
+            return _DOMAIN.format(engine=engine, calls=" and ".join(partial))
+        if kinds == {"project"} and calls and calls <= {"add", "subtract", "multiply", "divide"}:
+            return (_DIVISOR if "divide" in calls else _OVERFLOW).format(engine=engine)
+    return _THRESHOLD.format(engine=engine)
+
+
 #: Why a `%` or `//` of doubles is refused on an engine that divides by a constant through
 #: its reciprocal (ruling 441): the floor of that quotient may land one below the
 #: reference's.
@@ -834,7 +918,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
         where = _where(p.get("group"), p["option"])
         return f"{where} is refused on {engine}{_cited(p.get('facts'))}"
     if code == "threshold":
-        return _THRESHOLD.format(engine=engine)
+        return _threshold(engine, report)
     if code == "scalar_divisor":
         return _SCALAR_DIVISOR.format(engine=engine)
     if code not in ("observation_missed", "unbounded", "held", "held_unbounded", "not_met"):
