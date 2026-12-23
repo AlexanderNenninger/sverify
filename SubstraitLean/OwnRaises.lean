@@ -65,8 +65,9 @@ def describedOptions : List String :=
     "zero_sign", "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
 /-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
-narrows the rows by a condition as the reference computes it. More rows pass, so what holds of
-these holds of the engine's. -/
+narrows the rows by a condition as the reference computes it. More rows pass, so a range that
+holds of each of these rows holds of each of the engine's. How many there are is another matter:
+without a filter an empty input may look non-empty. The report's own analysis keeps the filter. -/
 def describedRows (S : TaintSources) (cat : Catalog) : Rel → Rel
   | r@(.read _) | r@(.values _ _) => r
   | .filter r c =>
