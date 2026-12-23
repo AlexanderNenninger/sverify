@@ -734,7 +734,8 @@ def from_query(
     it is right after a restart only where every group or key that still
     changes keeps all its rows. A refresh that would replace a stored row the
     view no longer gives raises `SinkKept`. It can't see every purge: an
-    average of 2, 4 and 6 is that of 4 alone.
+    average of 2, 4 and 6 is that of 4 alone, and a purged row that had no
+    match in a join left nothing in the sink.
 
     Args:
         fn: Called with the last cursor, or None; returns the new rows (an
