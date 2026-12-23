@@ -649,25 +649,31 @@ def _unchecked(caught) -> list[str]:
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, tmp_path):
+@pytest.mark.parametrize("name", ["hourly", "hourly_having", "hourly_having_beside"])
+def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version, name, tmp_path):
     """Ruling 518, amendment B: no change of meaning touches the plan, so the
     node resumes on the rows as they are. It says so in a warning at each
-    refresh, in the report, and in the record, which keeps it."""
+    refresh, in the report, and in the record, which keeps it. Of a node with
+    double sums it says that they may be rounded, and that a filter on one was
+    not checked (#5207)."""
     formats = pytest.importorskip("sverify_dev.formats")
     from deltalake import write_deltalake
 
-    folder, job, stored = _restart(version, "hourly", tmp_path)
+    folder, job, stored = _restart(version, name, tmp_path)
     before, record = stored()
     assert len(before) == 6 and record.retention is None
     node = job()
     for minute in (None, 310, 311):
         if minute is not None:
-            write_deltalake(str(folder / "samples"), formats.samples([minute]), mode="append")
+            rows = formats.samples([minute], name in formats.LOADED)
+            write_deltalake(str(folder / "samples"), rows, mode="append")
         with warnings.catch_warnings(record=True) as caught:
             (entry,) = node.refresh().nodes
-        assert len(_unchecked(caught)) == 1, (minute, caught)
+        (said,) = _unchecked(caught)
+        assert ("a filter on one was not checked" in said) == (name != "hourly"), said
         (retention,) = entry.retention
         assert retention.unchecked_since == version and "upgrading page" in str(retention)
+        assert ("may be rounded" in str(retention)) == (name != "hourly")
         if minute is None:
             assert entry.started.startswith("resumed from"), entry.started
             assert stored() == (before, record)

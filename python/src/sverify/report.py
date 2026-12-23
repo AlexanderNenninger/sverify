@@ -347,14 +347,33 @@ RUNTIME_CHECK = (
 _GUARD_FREE_RUN = "runs without per-row checks"
 
 
+def _renamed(plan: Any, names: Mapping[str, str]) -> Any:
+    """`plan`, a check's (JSON objects), reading each table under its name in
+    `names`, else its own."""
+    if not names:
+        return plan
+    plan = json.loads(json.dumps(plan))
+    for o in objects(plan):
+        if (read := (o.get("namedTable") or {}).get("names")) and len(read) == 1:
+            read[0] = names.get(read[0], read[0])
+    return plan
+
+
+#: Where the ways out begin in a margin check's message (`marginChecksJson`):
+#: they are a run's, and a refresh names its own.
+MARGIN_EXITS = " Widen the threshold's margin"
+
+
 def _pinned(table: Any) -> bool:
     """Does every read of `table` see the same rows: an Arrow table, a table
-    DuckDB holds, or a Delta or Iceberg table's files at one version?"""
+    DuckDB holds, a store's parts, or a Delta or Iceberg table's files at one version?"""
     import pyarrow
 
+    from sverify._parts import Expanded, PartsState
     from sverify._scan import Resident, Scan
 
-    if isinstance(table, pyarrow.Table | Resident):
+    # The parts of a state are files that no one changes.
+    if isinstance(table, pyarrow.Table | Resident | PartsState | Expanded):
         return True
     return isinstance(table, Scan) and "@v" in table.origin
 
@@ -440,6 +459,11 @@ def _sum(issue: Issue) -> bool:
 _OPEN_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, run on "
     'another engine, or run with `on_inferred="warn"`'
+)
+#: The ways out for a refresh, which stores nothing under `"warn"` either.
+_STORED_ROWS_EXITS = (
+    "declare an order key unique or order by a key that makes the order total, or run on "
+    "another engine"
 )
 #: The choice a check's plan holds where the checker finds one the walk
 #: (`open_choices`) does not name, such as an open measure or a double group key
@@ -1991,11 +2015,7 @@ class Report:
                     refuse=False,
                 )
         plan, issues = self._assumed_check
-        if renamed:
-            plan = json.loads(json.dumps(plan))
-            for o in objects(plan):
-                if (names := (o.get("namedTable") or {}).get("names")) and len(names) == 1:
-                    names[0] = renamed.get(names[0], names[0])
+        plan = _renamed(plan, renamed)
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
         out = run_plan(con, json.dumps(plan), engine, finite=False)
@@ -2515,6 +2535,8 @@ class Report:
         target: str,
         deterministic: bool = False,
         shared: Shared | None = None,
+        renamed: Mapping[str, str] = MappingProxyType({}),
+        stores: bool = False,
     ) -> int:
         """Run the margin checks of the plan's threshold filters on double
         sums (`Rel.marginCheck`) on `engine`, on the tables of `con`
@@ -2531,7 +2553,11 @@ class Report:
         version (`_pinned`). Another input warns (`InferredWarning`), and
         refuses the run with `deterministic` (a rerun that must reproduce
         the result, `reproducible=`). A check whose input the run reads from one
-        table with it (`shared`, `_share_margins`) reads that table.
+        table with it (`shared`, `_share_margins`) reads that table. `con`
+        holds each table the checks read under its name in `renamed`, else its
+        own: a refresh runs them on its view's inputs (`IncrementalView._check_margins`),
+        with `stores`: a sink's rows are what a rerun must reproduce, so
+        `on_inferred="warn"` doesn't keep a flagged group there (ruling 521 H3).
 
         Raises:
             PreconditionError: A check flags a group, and the report was not
@@ -2546,7 +2572,7 @@ class Report:
                 # Not covered on this engine: its threshold rule refused the route.
                 continue
             plan = (shared.check(chk) if shared is not None else None) or written_plan(
-                json.dumps(chk["plan"])
+                json.dumps(_renamed(chk["plan"], renamed))
             )
             loose = [
                 t for t in read_tables(json.loads(plan)) if con.has(t) and not _pinned(con.get(t))
@@ -2568,6 +2594,8 @@ class Report:
                     "margin check",
                     self._margin_choices(target, shared),
                     "the check's count may miss groups the run sums differently",
+                    warns=not stores,
+                    exits=_STORED_ROWS_EXITS if stores else _OPEN_ROWS_EXITS,
                 )
             # Without the overflow checks of #575: the margin is at most `A`, and
             # a `v − t` past the largest double is farther than any bound.
@@ -2580,7 +2608,7 @@ class Report:
                 continue
             total += k
             msg = on["message"].replace("{k}", str(k))
-            if self._on_inferred == "warn":
+            if self._on_inferred == "warn" and not stores:
                 warnings.warn(InferredWarning(msg, self), stacklevel=3)
             else:
                 raise PreconditionError(msg)
@@ -2596,6 +2624,7 @@ class Report:
         miss: str,
         *,
         refuse: bool = True,
+        warns: bool = True,
         exits: str = _OPEN_ROWS_EXITS,
     ) -> None:
         """Refuse a check that runs as a statement of its own over open choices
@@ -2605,7 +2634,7 @@ class Report:
         so the check says nothing of the run's (ruling 463). One rule for the
         margin and the assumed check. `miss` says what the check may miss and
         `exits` the ways out; nothing happens where `what` is empty, and
-        `refuse=False` only warns.
+        `refuse=False` only warns. Without `warns`, `on_inferred="warn"` refuses too.
 
         Raises:
             PreconditionError: The report was not verified with
@@ -2613,7 +2642,7 @@ class Report:
         """
         if not what:
             return
-        if refuse and self._on_inferred != "warn":
+        if refuse and not (warns and self._on_inferred == "warn"):
             raise PreconditionError(
                 f"the {check} and the run each evaluate {what} on {target}, whose rows are "
                 f"open (ties, or the rows of a LIMIT): {miss}; {exits}"

@@ -217,6 +217,10 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
             "a SUM, AVG or statistical aggregate of doubles beside a MIN or MAX: the touched "
             "groups are recomputed"
         )
+    for m in measures:
+        if m.kind in ("min", "max") and not m.state.nullable:
+            # The state would be NULL where no row counts (#5225).
+            return f"{m.name} is a {m.kind.upper()} of a column that is never NULL"
 
     def contributions(rows: ir.Table, weight: Any = None) -> ir.Table:
         """Each row's contribution, times its `weight` (None: 1)."""

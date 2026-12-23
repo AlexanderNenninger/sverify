@@ -212,11 +212,11 @@ def _write_quarantine(out: Path) -> None:
 START = datetime(2026, 11, 3)
 
 
-def samples(minutes: Iterable[int]) -> pa.Table:
+def samples(minutes: Iterable[int], load: bool = False) -> pa.Table:
     """One sample of host `a` at each of `minutes` after `START`, its time as
-    `ts` and, as an instant, `at`."""
+    `ts` and, as an instant, `at`; with `load`, a double too."""
     ts = pa.array([START + timedelta(minutes=m) for m in minutes], pa.timestamp("us"))
-    return pa.table(
+    rows = pa.table(
         {
             "host": ["a"] * len(ts),
             "ts": ts,
@@ -224,6 +224,7 @@ def samples(minutes: Iterable[int]) -> pa.Table:
             "cpu": [1] * len(ts),
         }
     )
+    return rows.append_column("load", pa.array([1.0] * len(ts))) if load else rows
 
 
 _SAMPLES = [
@@ -247,6 +248,27 @@ def hourly_abs(samples):
     return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
         n=samples.count(), far=samples.cpu.cast("float64").abs().max()
     )
+
+
+# A filter on a double sum: 0.11 stored it without a margin check (#5207), and
+# kept the first one's sums exactly only where pandas was installed.
+_LOADS = [*_SAMPLES, _.load.between(0, 1000), sv.max_rows(1000)]
+
+
+@sv.transform(requires={"samples": _LOADS})
+def hourly_having(samples):
+    load = samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        load=samples.load.sum()
+    )
+    return load.filter(load.load > 0.5)
+
+
+@sv.transform(requires={"samples": _LOADS})
+def hourly_having_beside(samples):
+    load = samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+        load=samples.load.sum(), values=samples.cpu.nunique()
+    )
+    return load.filter(load.load > 0.5)
 
 
 # The next four dropped their final buckets under 0.11, and keep them since.
@@ -341,10 +363,15 @@ RESTART = {
     "hourly_abs": hourly_abs,
     "hourly_capped": hourly_capped,
     "hourly_checked": hourly_checked,
+    "hourly_having": hourly_having,
+    "hourly_having_beside": hourly_having_beside,
     "hourly_of_all": hourly_of_all,
     "floored": floored,
     "totals": totals,
 }
+
+#: Those whose source has a double column.
+LOADED = ("hourly_having", "hourly_having_beside")
 
 
 def _write_back(out: Path) -> None:
@@ -415,13 +442,13 @@ def _write_restart(out: Path) -> None:
     from sverify.io import DeltaSink, DeltaSource
 
     for name, node in RESTART.items():
-        folder = out / "restart" / name
+        folder, load = out / "restart" / name, name in LOADED
         folder.mkdir(parents=True)
         source, feed = str(folder / "samples"), {"delta.enableChangeDataFeed": "true"}
-        write_deltalake(source, samples(range(0, 300, 30)), configuration=feed)
+        write_deltalake(source, samples(range(0, 300, 30), load), configuration=feed)
         stored = node(DeltaSource(source)).write(DeltaSink(str(folder / "stored")))
         stored.refresh()
-        write_deltalake(source, samples([305]), mode="append")
+        write_deltalake(source, samples([305], load), mode="append")
         stored.refresh()
         DeltaTable(source).delete(f"ts < '{START + timedelta(hours=2)}'")
         stored.refresh()
