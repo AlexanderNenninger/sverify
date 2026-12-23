@@ -439,7 +439,8 @@ theorem StdModel.core_cov_of {ps : List (ℝ × ℝ)} {c k : ℝ} (hk0 : 0 ≤ k
 algorithm, `chanCov_rel`): `fl(C / d)` is within `covTol` of `C / d` for
 witnesses `r₁ ≥ √(Q'_x S_yy)`, `r₂ ≥ √(Q'_y S_xx)`, `r_s ≥ √(S_xx S_yy)`,
 `r_q ≥ √(Q'_x Q'_y)`. -/
-theorem StdModel.core_cov_chan (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.length ≤ 2 ^ 32)
+theorem StdModel.core_cov_chan {P : Plan} {s : WState} (hc : M.Computes P s) (hne : P.pairs ≠ [])
+    (hN : P.pairs.length ≤ 2 ^ 32)
     (hB : Bounded (2 ^ 398) P.pairs) (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2)
     {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ P.pairs.length) {r1 r2 rs rq : ℝ}
     (h1 : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
@@ -450,9 +451,9 @@ theorem StdModel.core_cov_chan (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.l
       * √(comoment (P.pairs.map fun p => (p.2, p.2))) ≤ rs)
     (hq : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
       * √((P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq) :
-    |M.fl ((M.run P).c / d) - comoment P.pairs / d| ≤ covTol P.pairs.length d r1 r2 rs rq := by
+    |M.fl (s.c / d) - comoment P.pairs / d| ≤ covTol P.pairs.length d r1 r2 rs rq := by
   have h := M.core_cov_of (k := 70) (by norm_num) (by norm_num) hne hN hB
-    (M.chanCov_rel P hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
+    (M.chanCov_rel hc hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
       le_trans (hB p h).2 (by norm_num)⟩) hrep) hd1 hdn h1 h2 hs hq
   have e : covTol P.pairs.length d r1 r2 rs rq = covTolK (70 + 1) P.pairs.length d r1 r2 rs rq := by
     unfold covTol; norm_num

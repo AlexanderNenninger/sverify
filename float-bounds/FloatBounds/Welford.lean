@@ -75,6 +75,116 @@ noncomputable def StdModel.run : Plan → WState
   | .seq ps => ps.foldl M.welfordStep .empty
   | .merge t s => M.chan (StdModel.run t) (StdModel.run s)
 
+/-! ### A product that feeds a sum
+
+`c + a * b` in the source is one rounding or two: a compiler may fuse the multiplication and
+the addition (`a * b` is then exact) or round the product first. DuckDB's `CovarOperation`
+leaves that to the compiler at three places, the product of its update and the two products of
+each merged mean, and its wheels fuse the first (duckdb-covar). So such a product has any value
+between the exact one and the rounded one, chosen anew at each place and step. -/
+
+/-- A way to compute the products that feed a sum: each between the exact and the rounded. -/
+def StdModel.TermRound (f : ℝ → ℝ) : Prop := ∀ z, f z ∈ Set.uIcc z (M.fl z)
+
+/-- The product is rounded before it is added. -/
+theorem StdModel.termRound_fl : M.TermRound M.fl := fun _ => Set.right_mem_uIcc
+
+/-- The product is exact: a fused multiply-add. -/
+theorem StdModel.termRound_id : M.TermRound id := fun _ => Set.left_mem_uIcc
+
+variable {M} in
+theorem StdModel.TermRound.err {f : ℝ → ℝ} (hf : M.TermRound f) (z : ℝ) (hz : |z| ≤ maxFinite) :
+    |f z - z| ≤ u * (|z| + tiny) :=
+  (Set.abs_sub_left_of_mem_uIcc (hf z)).trans (M.err z hz)
+
+variable {M} in
+theorem StdModel.TermRound.zero {f : ℝ → ℝ} (hf : M.TermRound f) : f 0 = 0 := by
+  have := hf 0
+  rwa [M.zero, Set.uIcc_self, Set.mem_singleton_iff] at this
+
+/-- `welfordStep` with its product computed by `f`. -/
+noncomputable def StdModel.welfordStepBy (f : ℝ → ℝ) (s : WState) (p : ℝ × ℝ) : WState :=
+  let k : ℝ := s.n + 1
+  let dx := M.fl (p.1 - s.mx)
+  let mx' := M.fl (s.mx + M.fl (dx / k))
+  let dy := M.fl (p.2 - s.my)
+  let my' := M.fl (s.my + M.fl (dy / k))
+  ⟨s.n + 1, mx', my', M.fl (s.c + f (dx * M.fl (p.2 - my')))⟩
+
+/-- `chan` with the products of its two means computed by `fx`, `gx`, `fy` and `gy`. -/
+noncomputable def StdModel.chanBy (fx gx fy gy : ℝ → ℝ) (t s : WState) : WState :=
+  if t.n = 0 then s else if s.n = 0 then t else
+    let n : ℝ := t.n + s.n
+    ⟨t.n + s.n,
+      M.fl (M.fl (fx (s.n * s.mx) + gx (t.n * t.mx)) / n),
+      M.fl (M.fl (fy (s.n * s.my) + gy (t.n * t.my)) / n),
+      M.fl (M.fl (s.c + t.c)
+        + M.fl (M.fl (M.fl (M.fl (M.fl (t.mx - s.mx) * M.fl (t.my - s.my)) * s.n) * t.n) / n))⟩
+
+/-- The states a plan may compute, each product that feeds a sum rounded or fused. -/
+inductive StdModel.Computes : Plan → WState → Prop
+  | nil : StdModel.Computes (.seq []) .empty
+  | snoc {ps : List (ℝ × ℝ)} {s : WState} {p : ℝ × ℝ} {f : ℝ → ℝ} : M.TermRound f →
+      StdModel.Computes (.seq ps) s →
+      StdModel.Computes (.seq (ps ++ [p])) (M.welfordStepBy f s p)
+  | merge {P Q : Plan} {t s : WState} {fx gx fy gy : ℝ → ℝ} : M.TermRound fx → M.TermRound gx →
+      M.TermRound fy → M.TermRound gy → StdModel.Computes P t → StdModel.Computes Q s →
+      StdModel.Computes (.merge P Q) (M.chanBy fx gx fy gy t s)
+
+/-- The state a plan computes with `f` for the update's product and for the first product of
+each merged mean: `run` for `M.fl`, and one fused multiply-add at each place for `id`. -/
+noncomputable def StdModel.runBy (f : ℝ → ℝ) : Plan → WState
+  | .seq ps => ps.foldl (M.welfordStepBy f) .empty
+  | .merge t s => M.chanBy f M.fl f M.fl (StdModel.runBy f t) (StdModel.runBy f s)
+
+theorem StdModel.runBy_computes {f : ℝ → ℝ} (hf : M.TermRound f) :
+    ∀ P : Plan, M.Computes P (M.runBy f P)
+  | .seq ps => by
+    unfold StdModel.runBy
+    induction ps using List.reverseRecOn with
+    | nil => exact .nil
+    | append_singleton ps p ih =>
+      rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact .snoc hf ih
+  | .merge t s => .merge hf M.termRound_fl hf M.termRound_fl (StdModel.runBy_computes hf t)
+      (StdModel.runBy_computes hf s)
+
+theorem StdModel.runBy_fl : ∀ P : Plan, M.runBy M.fl P = M.run P
+  | .seq _ => rfl
+  | .merge t s => by
+    unfold StdModel.runBy StdModel.run
+    rw [StdModel.runBy_fl t, StdModel.runBy_fl s]
+    rfl
+
+/-- **Every product rounded first**: `run` is a state the plan may compute. -/
+theorem StdModel.run_computes (P : Plan) : M.Computes P (M.run P) :=
+  M.runBy_fl P ▸ M.runBy_computes M.termRound_fl P
+
+/-- **A fused multiply-add at every place**, as DuckDB's wheels have it in the update. -/
+theorem StdModel.runFused_computes (P : Plan) : M.Computes P (M.runBy id P) :=
+  M.runBy_computes M.termRound_id P
+
+variable {M} in
+theorem StdModel.Computes.empty {P : Plan} {s : WState} (h : M.Computes P s) :
+    P = .seq [] → s = .empty := by
+  cases h with
+  | nil => intro _; rfl
+  | snoc _ _ => intro h; simp at h
+  | merge _ _ _ _ _ _ => intro h; cases h
+
+variable {M} in
+theorem StdModel.Computes.n {P : Plan} {s : WState} (h : M.Computes P s) :
+    s.n = P.pairs.length := by
+  induction h with
+  | nil => rfl
+  | snoc _ _ ih => simpa [StdModel.welfordStepBy, Plan.pairs] using ih
+  | merge _ _ _ _ _ _ iht ihs =>
+    simp only [Plan.pairs, List.length_append, StdModel.chanBy]
+    split_ifs with h1 h2
+    · omega
+    · omega
+    · simp [iht, ihs]
+
 /-- `s` is the state of `ps`, within the bounds of the invariant. -/
 def Good (B : ℝ) (s : WState) (ps : List (ℝ × ℝ)) : Prop :=
   s.n = ps.length ∧ |s.mx - mx ps| ≤ 8 * s.n * u * B ∧ |s.my - my ps| ≤ 8 * s.n * u * B ∧
