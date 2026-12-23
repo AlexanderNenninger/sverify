@@ -585,7 +585,7 @@ can prove arithmetic on it that overflows. The same holds for a `CASE` with a br
 is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for
 `coalesce(NULL, 2147483647)`; and for `greatest` or `least` of a literal and NULL, or of
 a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run
-returns the exact number. Cast the literal to BIGINT, as in
+returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in
 `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does.
 To keep the INTEGER and have the overflow reported, write the `CASE` without a `CASE`
 inside it and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help
