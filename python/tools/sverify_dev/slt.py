@@ -479,10 +479,15 @@ def matches(rec: Record, got: list[list[str]], ordered: bool) -> bool:
     return len(values) == len(expected) and all(map(_same_value, values, expected))
 
 
+def _is_text(t: pa.DataType) -> bool:
+    return pa.types.is_string(t) or pa.types.is_large_string(t)
+
+
 class Formatter:
     """Values as DuckDB's sqllogictest runner prints them: cast to VARCHAR,
     NULL as `NULL`, the empty string as `(empty)`. A floating-point column's
-    values are `Double`s, which compare approximately."""
+    values are `Double`s, which compare approximately; a string column's are
+    `Text`, which compares exactly (`'001'` is not `'1'`, #5278)."""
 
     def __init__(self) -> None:
         self.con = duckdb.connect()
@@ -498,7 +503,10 @@ class Formatter:
             out = self.con.sql(f"SELECT {cols} FROM __r").fetchall()
         finally:
             self.con.unregister("__r")
-        cell = [Double if pa.types.is_floating(t) else str for t in table.schema.types]
+        cell = [
+            Double if pa.types.is_floating(t) else Text if _is_text(t) else str
+            for t in table.schema.types
+        ]
         return [
             [
                 "NULL" if v is None else make((v or "(empty)").replace("\0", "\\0"))

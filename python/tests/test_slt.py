@@ -697,3 +697,15 @@ def test_a_tagged_raise_with_several_issues_of_its_kind_says_why_it_stays_a_disa
     assert ambiguous(msg, two[:1]) is None
     assert ambiguous(msg, ["domain error: LIST_SUM(i)"]) is None
     assert ambiguous("Out of Range Error: something else", two) is None
+
+
+def test_a_string_column_compares_as_text():
+    """#5278: `'001'` and `'1'` are two strings, though both read as a number."""
+    import pyarrow as pa
+
+    fmt = slt.Formatter()
+    text, number = fmt.rows(pa.table({"a": ["001"]})), fmt.rows(pa.table({"a": ["1"]}))
+    assert not slt._same_bag(text, number, False)
+    assert slt._same_bag(text, fmt.rows(pa.table({"a": ["001"]})), False)
+    # Integers still compare by their value, not their spelling.
+    assert slt._same_bag(fmt.rows(pa.table({"a": [1]})), [["1"]], False)
