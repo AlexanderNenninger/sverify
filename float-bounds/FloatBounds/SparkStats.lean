@@ -256,6 +256,238 @@ theorem StdModel.sMean_err (hg : M.Grid) {na nb : ℕ} (hna : 1 ≤ na) (hnb : 1
   rw [← hn] at key
   linarith
 
+/-! ## The merged co-moment -/
+
+/-- Spark's merged co-moment, `C_l + C_r + Δx · (Δy/n) · n_l · n_r`, from the two rounded
+differences. The variance's is `Dx = Dy`. -/
+noncomputable def StdModel.sCom (na nb : ℕ) (ca cb Dx Dy : ℝ) : ℝ :=
+  M.fl (M.fl (ca + cb) + M.fl (M.fl (M.fl (Dx * M.fl (Dy / ((na : ℝ) + nb))) * na) * nb))
+
+/-- What the underflow of `Δy/n` and of its product, multiplied by the counts, adds to a merge. -/
+noncomputable def sUnder (na nb Dx : ℝ) : ℝ :=
+  1.01 * u * (|Dx| * (na * nb * tiny)) + 3.1 * u * (na * nb * tiny)
+
+/-- A value within `a + b` of `q` is within `b` of one within `a` of `q`. -/
+theorem near_split {x q a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (h : |x - q| ≤ a + b) :
+    ∃ y, |y - q| ≤ a ∧ |x - y| ≤ b := by
+  obtain ⟨h1, h2⟩ := abs_le.mp h
+  rcases le_total (x - q) a with h3 | h3
+  · rcases le_total (-a) (x - q) with h4 | h4
+    · exact ⟨x, abs_le.mpr ⟨h4, h3⟩, by simpa using hb⟩
+    · exact ⟨q - a, by rw [show q - a - q = -a by ring, abs_neg, abs_of_nonneg ha],
+        abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  · exact ⟨q + a, by rw [show q + a - q = a by ring, abs_of_nonneg ha],
+      abs_le.mpr ⟨by linarith, by linarith⟩⟩
+
+set_option maxHeartbeats 1000000 in
+/-- Spark's `T = Δx · (Δy/n) · n_l · n_r` against `Δx Δy h`: DuckDB's bound (`T_chain2`) and
+`sUnder`. -/
+theorem StdModel.sT_chain {na nb : ℕ} (hna : 1 ≤ na) (hnb : 1 ≤ nb) (hN : na + nb ≤ 2 ^ 32)
+    {Dx Dy : ℝ} (hx : |Dx| ≤ 2 ^ 403) (hy : |Dy| ≤ 2 ^ 403) :
+    |M.fl (M.fl (M.fl (Dx * M.fl (Dy / ((na : ℝ) + nb))) * na) * nb)
+        - Dx * Dy * ((na : ℝ) * nb / ((na : ℝ) + nb))|
+      ≤ 5 * u * (|Dx * Dy| * ((na : ℝ) * nb / ((na : ℝ) + nb))
+          + (1 + (na : ℝ) * nb / ((na : ℝ) + nb)) * tiny) + sUnder na nb Dx := by
+  obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
+  have hN1 : (1 : ℝ) ≤ na := by exact_mod_cast hna
+  have hv1 : (1 : ℝ) ≤ nb := by exact_mod_cast hnb
+  have hn32 : (na : ℝ) + nb ≤ 2 ^ 32 := by exact_mod_cast hN
+  unfold sUnder
+  generalize (na : ℝ) = N at *
+  generalize (nb : ℝ) = v at *
+  obtain ⟨n, hn⟩ : ∃ n, n = N + v := ⟨_, rfl⟩
+  rw [← hn]
+  have hn0 : 0 < n := by linarith
+  have hn1 : 1 ≤ n := by linarith
+  have hx0 := abs_nonneg Dx
+  have hy0 := abs_nonneg Dy
+  have hu1 : u ≤ 1 := by linarith
+  have hYn : |Dy / n| = |Dy| / n := by rw [abs_div, abs_of_pos hn0]
+  have hYn' : |Dy| / n ≤ |Dy| := div_le_self hy0 hn1
+  have hYn0 : 0 ≤ |Dy| / n := by positivity
+  have r0 := M.err (Dy / n) (by rw [hYn]; linarith)
+  rw [hYn] at r0
+  generalize M.fl (Dy / n) = q at *
+  -- the product `Δx · (Δy/n)`
+  obtain ⟨Z, hZ⟩ : ∃ Z, Z = Dx * (Dy / n) := ⟨_, rfl⟩
+  have hZa : |Z| = |Dx| * (|Dy| / n) := by rw [hZ, abs_mul, hYn]
+  have hZ0 := abs_nonneg Z
+  have hZb : |Z| ≤ 2 ^ 806 := by
+    rw [hZa]
+    have := mul_le_mul hx (le_trans hYn' hy) hYn0 (by norm_num)
+    have : (2 : ℝ) ^ 403 * 2 ^ 403 = 2 ^ 806 := by norm_num
+    linarith
+  have hxt : |Dx| * tiny ≤ 2 ^ 403 * 1 := mul_le_mul hx ht1 ht.le (by norm_num)
+  have hxt0 : 0 ≤ |Dx| * tiny := by positivity
+  have e0 : |Dx * q - Z| ≤ u * |Z| + u * (|Dx| * tiny) := by
+    rw [hZ, show Dx * q - Dx * (Dy / n) = Dx * (q - Dy / n) by ring, abs_mul]
+    have := mul_le_mul_of_nonneg_left r0 hx0
+    rw [← hZ, hZa]; linarith
+  have hu1Z : u * |Z| ≤ 1 * |Z| := mul_le_mul_of_nonneg_right hu1 hZ0
+  have hu1x : u * (|Dx| * tiny) ≤ 1 * (|Dx| * tiny) := mul_le_mul_of_nonneg_right hu1 hxt0
+  have hqa : |Dx * q| ≤ (1 + u) * |Z| + u * (|Dx| * tiny) := by
+    have := abs_sub_abs_le_abs_sub (Dx * q) Z; linarith
+  have r1 := M.err (Dx * q) (by
+    have : (2 : ℝ) ^ 806 * 2 + 2 ^ 403 * 1 ≤ 2 ^ 1023 := by norm_num
+    linarith)
+  obtain ⟨ε1, hε1⟩ : ∃ ε, ε = (2 * u + u * u) * |Z| + (u + u * u) * (|Dx| * tiny) + u * tiny :=
+    ⟨_, rfl⟩
+  have e1 : |M.fl (Dx * q) - Z| ≤ ε1 := by
+    rw [show M.fl (Dx * q) - Z = (M.fl (Dx * q) - Dx * q) + (Dx * q - Z) by ring]
+    have := abs_add_le (M.fl (Dx * q) - Dx * q) (Dx * q - Z)
+    have := mul_le_mul_of_nonneg_left hqa hu.le
+    rw [hε1]; linarith
+  have huu : u * u ≤ u := by nlinarith
+  have hε1b : ε1 ≤ 2 ^ 808 := by
+    have k1 : (2 * u + u * u) * |Z| ≤ 1 * |Z| := mul_le_mul_of_nonneg_right (by linarith) hZ0
+    have k2 : (u + u * u) * (|Dx| * tiny) ≤ 1 * (|Dx| * tiny) :=
+      mul_le_mul_of_nonneg_right (by linarith) hxt0
+    have k3 : u * tiny ≤ 1 * 1 := mul_le_mul hu1 ht1 ht.le (by norm_num)
+    have : (2 : ℝ) ^ 806 + 2 ^ 403 * 1 + 1 * 1 ≤ 2 ^ 808 := by norm_num
+    rw [hε1]; linarith
+  have hε10 : 0 ≤ ε1 := le_trans (abs_nonneg _) e1
+  have hN0 : 0 ≤ N := by linarith
+  have hv0 : 0 ≤ v := by linarith
+  have scale : ∀ {e E ε c B : ℝ}, |e - E| ≤ ε → 0 ≤ c → c ≤ 2 ^ 32 → |E| ≤ B → ε ≤ B →
+      B ≤ 2 ^ 950 → |e * c| ≤ maxFinite := by
+    intro e E ε c B he hc hc' hE hε hB
+    have h1 : |e| ≤ 2 * B := by have := abs_sub_abs_le_abs_sub e E; linarith
+    rw [abs_mul, abs_of_nonneg hc]
+    have := mul_le_mul h1 hc' hc (le_trans (abs_nonneg _) h1)
+    have : (2 : ℝ) * 2 ^ 950 * 2 ^ 32 ≤ 2 ^ 1023 := by norm_num
+    linarith
+  have e2 := M.rnd_scale e1 hN0
+    (scale (B := 2 ^ 808) e1 hN0 (by linarith) (by linarith) hε1b (by norm_num))
+  obtain ⟨ε2, hε2⟩ : ∃ ε, ε = (1 + u) * (N * ε1) + u * (N * |Z|) + u * tiny := ⟨_, rfl⟩
+  rw [← hε2] at e2
+  have hNZ : |Z * N| ≤ 2 ^ 842 := by
+    rw [abs_mul, abs_of_nonneg hN0]
+    have := mul_le_mul hZb (by linarith : N ≤ 2 ^ 32) hN0 (by norm_num)
+    have : (2 : ℝ) ^ 806 * 2 ^ 32 ≤ 2 ^ 842 := by norm_num
+    linarith
+  have hε2b : ε2 ≤ 2 ^ 842 := by
+    have k1 := mul_le_mul (by linarith : N ≤ 2 ^ 32) hε1b hε10 (by norm_num)
+    have k2 := mul_le_mul (by linarith : N ≤ 2 ^ 32) hZb hZ0 (by norm_num)
+    have k3 : (1 + u) * (N * ε1) ≤ 2 * (N * ε1) :=
+      mul_le_mul_of_nonneg_right (by linarith) (mul_nonneg hN0 hε10)
+    have k4 : u * (N * |Z|) ≤ 1 * (N * |Z|) :=
+      mul_le_mul_of_nonneg_right hu1 (mul_nonneg hN0 hZ0)
+    have k5 : u * tiny ≤ 1 * 1 := mul_le_mul hu1 ht1 ht.le (by norm_num)
+    have : 2 * ((2 : ℝ) ^ 32 * 2 ^ 808) + 1 * (2 ^ 32 * 2 ^ 806) + 1 * 1 ≤ 2 ^ 842 := by norm_num
+    rw [hε2]; linarith
+  have e3 := M.rnd_scale e2 hv0
+    (scale (B := 2 ^ 842) e2 hv0 (by linarith) hNZ hε2b (by norm_num))
+  have hZh : Z * N * v = Dx * Dy * (N * v / n) := by rw [hZ]; field_simp
+  have hZh' : |Z| * (N * v) = |Dx * Dy| * (N * v / n) := by
+    rw [hZa, abs_mul]; field_simp
+  have hh0 : 0 ≤ N * v / n := by positivity
+  rw [hZh] at e3
+  refine le_trans e3 ?_
+  rw [← hZh', hε2, hε1, show |Z * N| = |Z| * N by rw [abs_mul, abs_of_nonneg hN0]]
+  obtain ⟨f4, -, f3, f2⟩ := u_pows
+  have hNv : v ≤ N * v := le_mul_of_one_le_left hv0 hN1
+  have hNv1 : 1 ≤ N * v := by nlinarith
+  have hZN : 0 ≤ u * (|Z| * (N * v)) := by positivity
+  have hxN : 0 ≤ u * (|Dx| * (N * v * tiny)) := by positivity
+  have hut : 0 ≤ u * tiny := by positivity
+  have e : (1 + u) * (v * ((1 + u) * (N * ((2 * u + u * u) * |Z| + (u + u * u) * (|Dx| * tiny)
+        + u * tiny)) + u * (N * |Z|) + u * tiny)) + u * (v * (|Z| * N)) + u * tiny
+      = ((1 + u) ^ 2 * (2 + u) + (1 + u) + 1) * (u * (|Z| * (N * v)))
+        + (1 + u) ^ 3 * (u * (|Dx| * (N * v * tiny)))
+        + (1 + u) ^ 2 * (N * v * (u * tiny)) + (1 + u) * (v * (u * tiny)) + u * tiny := by ring
+  rw [e]
+  have k1 : ((1 + u) ^ 2 * (2 + u) + (1 + u) + 1) * (u * (|Z| * (N * v)))
+      ≤ 5 * (u * (|Z| * (N * v))) := by
+    apply mul_le_mul_of_nonneg_right _ hZN
+    have := mul_le_mul_of_nonneg_right f2 (by linarith : 0 ≤ 2 + u)
+    linarith
+  have k2 := mul_le_mul_of_nonneg_right f3 hxN
+  have k3 := mul_le_mul_of_nonneg_right f2 (by positivity : 0 ≤ N * v * (u * tiny))
+  have k4 : (1 + u) * (v * (u * tiny)) ≤ 1.01 * (N * v * (u * tiny)) :=
+    mul_le_mul (by linarith) (mul_le_mul_of_nonneg_right hNv hut) (by positivity) (by norm_num)
+  have k5 := mul_le_mul_of_nonneg_right hNv1 hut
+  have k6 : 0 ≤ 5 * u * ((1 + N * v / n) * tiny) := by positivity
+  linarith
+
+set_option maxHeartbeats 1000000 in
+/-- Spark's merged co-moment is within `1.001 · sUnder` of one that DuckDB's error analysis covers:
+a sum `S₁` of the sides' and a term `T` within `5 u (|Δx Δy| h + (1 + h) tiny)`, each rounded. -/
+theorem StdModel.sCom_near {na nb : ℕ} (hna : 1 ≤ na) (hnb : 1 ≤ nb) (hN : na + nb ≤ 2 ^ 32)
+    {ca cb Dx Dy : ℝ} (hx : |Dx| ≤ 2 ^ 403) (hy : |Dy| ≤ 2 ^ 403) (hc : |ca + cb| ≤ 2 ^ 902) :
+    ∃ S1 T r, |S1 - (ca + cb)| ≤ u * (|ca + cb| + tiny) ∧
+      |T - Dx * Dy * ((na : ℝ) * nb / ((na : ℝ) + nb))|
+        ≤ 5 * u * (|Dx * Dy| * ((na : ℝ) * nb / ((na : ℝ) + nb))
+          + (1 + (na : ℝ) * nb / ((na : ℝ) + nb)) * tiny) ∧
+      |r - (S1 + T)| ≤ u * (|S1 + T| + tiny) ∧
+      |M.sCom na nb ca cb Dx Dy - r| ≤ 1.001 * sUnder na nb Dx := by
+  obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
+  have hN1 : (1 : ℝ) ≤ na := by exact_mod_cast hna
+  have hv1 : (1 : ℝ) ≤ nb := by exact_mod_cast hnb
+  have hn32 : (na : ℝ) + nb ≤ 2 ^ 32 := by exact_mod_cast hN
+  have eT := M.sT_chain hna hnb hN hx hy
+  have e1 := M.err (ca + cb) (by linarith)
+  unfold StdModel.sCom
+  generalize M.fl (M.fl (M.fl (Dx * M.fl (Dy / ((na : ℝ) + nb))) * na) * nb) = T' at eT ⊢
+  have hh0 : 0 ≤ (na : ℝ) * nb / ((na : ℝ) + nb) := by positivity
+  have hh32 : (na : ℝ) * nb / ((na : ℝ) + nb) ≤ 2 ^ 32 := by
+    rw [div_le_iff₀ (by positivity)]
+    have := mul_le_mul_of_nonneg_left (by linarith : (nb : ℝ) ≤ 2 ^ 32) (by linarith : 0 ≤ (na : ℝ))
+    linarith
+  have hτ0 : 0 ≤ sUnder na nb Dx := by unfold sUnder; positivity
+  have hnn : (na : ℝ) * nb * tiny ≤ 2 ^ 64 := by
+    have h1 := mul_le_mul (by linarith : (na : ℝ) ≤ 2 ^ 32) (by linarith : (nb : ℝ) ≤ 2 ^ 32)
+      (by linarith) (by norm_num)
+    have := mul_le_mul h1 ht1 ht.le (by norm_num)
+    norm_num at this ⊢; linarith
+  have hτb : sUnder na nb Dx ≤ 2 ^ 470 := by
+    unfold sUnder
+    have h0 : 0 ≤ (na : ℝ) * nb * tiny := by positivity
+    have h1 := mul_le_mul hx hnn h0 (by norm_num)
+    have h2 := mul_le_mul_of_nonneg_right (by linarith : 1.01 * u ≤ 1)
+      (mul_nonneg (abs_nonneg Dx) h0)
+    have h3 := mul_le_mul_of_nonneg_right (by linarith : 3.1 * u ≤ 1) h0
+    have : (2 : ℝ) ^ 403 * 2 ^ 64 + 2 ^ 64 ≤ 2 ^ 470 := by norm_num
+    linarith
+  generalize sUnder na nb Dx = τ at *
+  generalize (na : ℝ) * nb / ((na : ℝ) + nb) = h at *
+  obtain ⟨T, hT, hTT⟩ := near_split (by positivity) hτ0 eT
+  have hP : |Dx * Dy| * h ≤ 2 ^ 838 := by
+    have h1 : |Dx * Dy| ≤ 2 ^ 403 * 2 ^ 403 := by
+      rw [abs_mul]; exact mul_le_mul hx hy (abs_nonneg _) (by norm_num)
+    have := mul_le_mul h1 hh32 hh0 (by norm_num)
+    norm_num at this ⊢; linarith
+  have hTb : |T'| ≤ 2 ^ 840 := by
+    have h1 := abs_sub_abs_le_abs_sub T' (Dx * Dy * h)
+    rw [abs_mul (Dx * Dy) h, abs_of_nonneg hh0] at h1
+    have h2 : (1 + h) * tiny ≤ (1 + 2 ^ 32) * 1 := mul_le_mul (by linarith) ht1 ht.le (by norm_num)
+    have h3 : 0 ≤ |Dx * Dy| * h + (1 + h) * tiny := by positivity
+    have h4 := mul_le_mul_of_nonneg_right (by linarith : 5 * u ≤ 1) h3
+    have : (2 : ℝ) ^ 838 * 2 + (1 + 2 ^ 32) * 1 + 2 ^ 470 ≤ 2 ^ 840 := by norm_num
+    linarith
+  generalize M.fl (ca + cb) = S1 at e1 ⊢
+  have hS1 : |S1| ≤ 2 ^ 904 := by
+    have := abs_sub_abs_le_abs_sub S1 (ca + cb)
+    have : u * (|ca + cb| + tiny) ≤ 1 * (2 ^ 902 + 1) :=
+      mul_le_mul (by linarith) (by linarith) (by positivity) (by norm_num)
+    have : (2 : ℝ) ^ 902 * 2 + 1 ≤ 2 ^ 904 := by norm_num
+    linarith
+  have hz : |S1 + T'| ≤ maxFinite := by
+    have := abs_add_le S1 T'
+    have : (2 : ℝ) ^ 904 + 2 ^ 840 ≤ 2 ^ 1023 := by norm_num
+    linarith
+  have e2 := M.err (S1 + T') hz
+  have hzz : |S1 + T'| ≤ |S1 + T| + τ := by
+    have := abs_sub_abs_le_abs_sub (S1 + T') (S1 + T)
+    rw [show S1 + T' - (S1 + T) = T' - T by ring] at this; linarith
+  have e3 : |M.fl (S1 + T') - (S1 + T)| ≤ u * (|S1 + T| + tiny) + 1.001 * τ := by
+    rw [show M.fl (S1 + T') - (S1 + T) = (M.fl (S1 + T') - (S1 + T')) + (T' - T) by ring]
+    have := abs_add_le (M.fl (S1 + T') - (S1 + T')) (T' - T)
+    have := mul_le_mul_of_nonneg_left hzz hu.le
+    have := mul_le_mul_of_nonneg_right (by linarith : u ≤ 0.001) hτ0
+    linarith
+  obtain ⟨r, hr, hrr⟩ := near_split (by positivity) (by positivity) e3
+  exact ⟨S1, T, r, e1, hT, hr, hrr⟩
+
 end FloatBounds
 
 end
