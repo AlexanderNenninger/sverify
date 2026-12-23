@@ -73,6 +73,7 @@ from sverify.incremental import (
     Stored,
     VersionedSource,
     _checked_text,
+    joined_report,
 )
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
@@ -254,7 +255,10 @@ class Node:
         The SQL reads the sources and stored nodes upstream by their names
         (`internal_plan`). A node whose contract is not proved is refused, as
         `refresh` refuses it; a node without a contract (a source, or a
-        plain function's result) has no proof to check.
+        plain function's result) has no proof to check. The SQL starts with a
+        comment for each threshold on a sum of doubles that a refresh checks
+        on the data, whichever step of the stage has it, as in
+        `Report.to_sql`.
 
         Args:
             dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -283,8 +287,15 @@ class Node:
         report = self.report
         if report is None:
             return write_sql(self.internal_plan, dialect)
+        # The last transform's report takes the doubles an earlier step computes for exact
+        # ones, so the thresholds on them are the whole stage's to name, as a refresh checks
+        # them (`IncrementalView._margins`).
+        checks = report._margin_checks
+        expr = self._query()._expr
+        if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
+            checks = joined_report(expr, prov.external, report.semantics)._margin_checks
         # As the report writes its own plan (#4501).
-        return report._written(self.internal_plan, dialect, stated=False)
+        return report._written(self.internal_plan, dialect, stated=False, checks=checks)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is

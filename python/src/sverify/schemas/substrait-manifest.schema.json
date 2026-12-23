@@ -46,7 +46,7 @@
       "additionalProperties": {"type": "string"}
     },
     "run_checks": {
-      "description": "What Report.run checks on the data before the plan and the exported plan leaves to its consumer. margin: one entry per filter that compares a SUM or AVG of doubles with a threshold. The proof holds where the label does.",
+      "description": "What Report.run checks on the data before the plan, beside the conditions under requires, and the exported plan leaves to its consumer. margin: one entry per filter that compares a SUM or AVG of doubles with a threshold, empty where there is none. The proof holds where the label does. Exports before 0.13 have no run_checks, also where such a condition applies: a missing key says nothing.",
       "type": "object",
       "properties": {
         "margin": {

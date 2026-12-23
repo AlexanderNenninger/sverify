@@ -1264,6 +1264,25 @@ def _assumed_text(assumed: Sequence[_Assumed]) -> str:
     )
 
 
+def joined_report(
+    query: ir.Table | str, requires: Mapping[str, Sequence[Condition]], semantics: str
+) -> Report:
+    """The report of `query`, a node's whole stage, over its base tables, from
+    `requires` on them and no postcondition."""
+    from sverify.contracts import infer_bounds
+
+    return infer_bounds(
+        query,
+        requires=requires,
+        ensures=(),
+        tables=None,
+        counterexamples=0,
+        params=[],
+        semantics=cast("Semantics", semantics),
+        on_inferred="ignore",
+    )
+
+
 def _margin_reads(report: Report) -> set[str]:
     """The tables the margin checks of `report` read."""
     return {t for chk in report._margin_checks for t in read_tables(chk["plan"])}
@@ -2111,18 +2130,7 @@ class IncrementalView:
         """The report of the view's whole query over its base tables, from the
         preconditions it states on them and no postcondition."""
         if self._joined is None:
-            from sverify.contracts import infer_bounds
-
-            self._joined = infer_bounds(
-                self.query,
-                requires=self.requires,
-                ensures=(),
-                tables=None,
-                counterexamples=0,
-                params=[],
-                semantics=cast("Semantics", self.semantics),
-                on_inferred="ignore",
-            )
+            self._joined = joined_report(self.query, self.requires, self.semantics)
         return self._joined
 
     def _fused_report(self) -> Report | None:

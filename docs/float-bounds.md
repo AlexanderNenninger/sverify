@@ -305,7 +305,10 @@ the bound the checker proves on that column (`ε`, below).
   `report.run` refuses the batch where a group's sum lies within its bound of
   the threshold. Only `report.run` makes this check, and `str(report)` names it.
   The SQL of `to_sql` runs without it and starts with a comment that names the
-  condition. The plan of `to_substrait` runs without it too, and its manifest
+  condition of each threshold the check covers. For Snowflake `to_sql` also
+  writes a threshold that no check covers, such as two in one `HAVING`, which
+  the other engines refuse, and nothing names it
+  ([#5274](https://github.com/AlexanderNenninger/sverify/issues/5274)). The plan of `to_substrait` runs without it too, and its manifest
   holds the condition under `run_checks`. A transform's Ibis expression runs
   without the check and doesn't mention it.
 

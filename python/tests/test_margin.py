@@ -521,6 +521,7 @@ def test_the_outputs_that_run_without_the_check_name_it(having):
     sql = having.to_sql("duckdb")
     note, rest = sql.split("\n", 1)
     assert note.startswith("-- the proof holds where ") and label in note
+    assert note.endswith("(report.run and node.refresh do, on DuckDB, Polars, Spark)")
     assert not rest.startswith("--")
     con = _con([1, 1, 2], [600.0, 600.0, 1.0])
     want = having.run(con, "duckdb").to_pylist()
@@ -540,8 +541,35 @@ def test_a_comment_stays_one_line_whatever_the_column_is_called():
     report = sv.verify(q.filter(q[name] > 0.5), requires={"t": [_.x.between(-10, 10)]})
     assert report._margin_checks
     note, sql = report.to_sql("duckdb").split("\n", 1)
-    assert note.startswith("-- ") and note.endswith("node.refresh do")
+    assert note.startswith("-- ") and note.endswith("on DuckDB, Polars, Spark)")
     assert sql.startswith(("SELECT", "WITH"))
+    assert not any(x.startswith("DROP") for x in str(report).splitlines())
+    assert not any(x.startswith("DROP") for x in report._repr_markdown_().splitlines())
+
+
+@sv.transform(requires={"t": [_.amount.between(-1e6, 1e6)]})
+def _big(t):
+    return t.group_by("customer_id").aggregate(total=t.amount.sum()).filter(_.total > 1000)
+
+
+@sv.transform(ensures=[_.customer_id.notnull()], on_unproved="warn")
+def _known(t):
+    return t.filter(t.customer_id.notnull())
+
+
+def test_a_nodes_sql_names_a_threshold_of_an_earlier_step():
+    """`node.to_sql()` writes the whole stage. The last transform's report reads the step
+    before it as a table and has no check, so the stage's own report names the threshold,
+    as a refresh checks it."""
+    from sverify.io import StaticSource
+
+    data = pa.table({"customer_id": [1, 1, 2], "amount": [600.0, 600.0, 1.0]})
+    node = StaticSource(data, name="orders").pipe(_big).pipe(_known)
+    assert node.report is not None and not node.report._margin_checks
+    sql = node.to_sql("duckdb")
+    assert sql.count("-- the proof holds where ") == 1 and sql.startswith("-- ")
+    alone = StaticSource(data, name="orders").pipe(_big)
+    assert alone.to_sql("duckdb").splitlines()[0].startswith("-- the proof holds where total ")
 
 
 def test_a_plan_without_a_threshold_says_nothing():

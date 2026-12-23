@@ -48,8 +48,8 @@ run(con, c.internal_plan, "polars")
 Snowflake or Spark SQL, with its run-time checks. They refuse a plan that
 is not proved, as `refresh` and `run` refuse it. Where `run` checks a
 threshold on a sum of doubles on the data
-([Float error bounds](float-bounds.md)), the SQL starts with a comment that names the
-condition, since nothing checks the data you run it on.
+([Float error bounds](float-bounds.md)), the SQL starts with a comment that names
+the condition, since nothing checks the data you run it on.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.

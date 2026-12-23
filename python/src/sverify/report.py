@@ -489,6 +489,11 @@ def _rows_open(target: str) -> bool:
     return runner is not None and _engines.rows(runner) == "multiset"
 
 
+def _margin_label(check: Mapping[str, Any]) -> str:
+    """What a margin check decides, in words, on one line whatever its column is called."""
+    return " ".join(check["label"].split())
+
+
 def _assumption(issue: Issue) -> str:
     """How a report names an assumed issue."""
     if _sum(issue):
@@ -1336,7 +1341,7 @@ class Report:
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
-        sql = self._write(plan, d, finite, stated=True)
+        sql = self._write(plan, d, finite, stated=True, checks=self._margin_checks)
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1345,18 +1350,28 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
-    def _written(self, plan: str, dialect: Any, *, stated: bool) -> str:
+    def _written(
+        self, plan: str, dialect: Any, *, stated: bool, checks: Sequence[Mapping[str, Any]]
+    ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
         the route keeps them (`finite`), windows without a row-order
         tiebreak where the report is tie-free, and the context bound where
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
-        its sorts."""
+        its sorts; `checks`: the margin checks of `plan`."""
         d, finite, _ = self._sql_route(dialect)
-        return self._write(plan, d, finite, stated=stated)
+        return self._write(plan, d, finite, stated=stated, checks=checks)
 
-    def _write(self, plan: str, d: Any, finite: Finite, *, stated: bool) -> str:
+    def _write(
+        self,
+        plan: str,
+        d: Any,
+        finite: Finite,
+        *,
+        stated: bool,
+        checks: Sequence[Mapping[str, Any]],
+    ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
 
@@ -1365,11 +1380,13 @@ class Report:
         )
         sql = self._bind_context(sql, d) if self._context is not None else sql
         # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
-        notes = [
-            f"-- the proof holds where {' '.join(c['label'].split())}; "
-            "this query doesn't check it; report.run and node.refresh do"
-            for c in self._margin_checks
-        ]
+        notes = []
+        for c in checks:
+            on = ", ".join(_engines.title(e) for e in sorted(c["engines"]))
+            notes.append(
+                f"-- the proof holds where {_margin_label(c)}; this query doesn't check it "
+                f"(report.run and node.refresh do, on {on})"
+            )
         return "\n".join([*notes, sql])
 
     def _bind_context(self, sql: str, d: Any) -> str:
@@ -3262,7 +3279,7 @@ class Report:
                 if c not in needed.get(table, ())
             ]
         checks += [f"output: {plain(c.label)}" for c in self.ensures if c.checked]
-        checks += [f"before it runs: {c['label']}" for c in self._margin_checks]
+        checks += [f"before it runs: {_margin_label(c)}" for c in self._margin_checks]
         checks += [f"while it runs: {i.assumption}" for i in self.assumed]
         not_proved = [head for head, _ in self._not_proved()]
         return {"guarantees": guarantees, "checks": checks, "not_proved": not_proved}
@@ -3324,7 +3341,7 @@ class Report:
                 lines.append(f"  {w}")
         lines += [f"assumes: {i.assumption}" for i in self._assumed()]
         lines += self._trusts_lines()
-        lines += [f"checks at run time: {c['label']}" for c in self._margin_checks]
+        lines += [f"checks at run time: {_margin_label(c)}" for c in self._margin_checks]
         for i in self.errors:
             lines.append(f"may fail: {i.message}")
             if i.hint:
@@ -3400,7 +3417,7 @@ class Report:
         if inferred:
             note += [f"> ℹ️ assumed (inferred): {', '.join(inferred)}", ""]
         for c in self._margin_checks:
-            note += [f"> ℹ️ checked before each run: {c['label']}", ""]
+            note += [f"> ℹ️ checked before each run: {_margin_label(c)}", ""]
         note += [f"> semantics: {self.semantics}", ""]
         return "\n".join(
             [
