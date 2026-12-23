@@ -18,8 +18,10 @@ where `f` copies `g x` and `g x` is large enough, `Expr.worthBinding`) as a
 column of a projection below it, and reads that column instead; an emit
 keeps the columns as they were. It repeats this, innermost arguments first,
 so each written function reads columns or small expressions. Equal arguments
-share one column. An aggregate's measure arguments move into a projection
-below it first (`Rel.pullArgs`), which is then bound the same way.
+share one column. The arguments of an aggregate's measures without a filter move
+into a projection below it first (`Rel.pullArgs`), which is then bound the same
+way. A filtered measure keeps its argument: the projection would evaluate it on
+the rows the filter rejects.
 A term computed in several places, `CASE` branches among them, is bound
 too when one of the places evaluates it on every row (`Expr.repeated`).
 
@@ -557,10 +559,12 @@ theorem Rel.raises_bindProject {p : Profile} {cat : Catalog} :
 
 /-! ## Aggregates
 
-An aggregate's measure arguments are computed on every input row, as a
-projection's expressions are. `Rel.pullArgs` moves them into a projection
+The argument of a measure without a filter is computed on every input row, as a
+projection's expressions are. `Rel.pullArgs` moves such arguments into a projection
 below the aggregate, which `Rel.bindProject` then binds: `SUM(a + b * c)`
-over `r` becomes `SUM(#n)` over `r` projected with `a + b * c`. -/
+over `r` becomes `SUM(#n)` over `r` projected with `a + b * c`. A filtered measure's
+argument is computed on the kept rows only (`Measure.Evaluates`), so it stays in the
+measure. -/
 
 theorem Expr.evalI_append {I : Impl} {e : Expr} {n : Nat} {row : Row} (extra : Row)
     (he : e.refsLt n) (hlen : row.length = n) :
@@ -584,10 +588,65 @@ def AllPulled {α β : Type} (R : α → β → Prop) : List α → List β → 
   | a :: as, b :: bs => R a b ∧ AllPulled R as bs
   | _, _ => False
 
-/-- The measures reading their arguments from columns `base`, `base + 1`, … -/
+/-- The arguments every input row computes: those of the measures without a filter. -/
+def pulledArgs (ms : List Measure) : List Expr := (ms.filter (·.filter.isNone)).map (·.arg)
+
+/-- The measures, those without a filter reading their arguments (`pulledArgs`) from columns
+`base`, `base + 1`, … -/
 def pullMeasures (base : Nat) : List Measure → List Measure
   | [] => []
-  | m :: ms => { m with arg := .field base } :: pullMeasures (base + 1) ms
+  | m :: ms =>
+    if m.filter.isNone then { m with arg := .field base } :: pullMeasures (base + 1) ms
+    else m :: pullMeasures base ms
+
+omit [Boxes.Ambient] in
+theorem pulledArgs_none {m : Measure} (h : m.filter.isNone = true) (ms : List Measure) :
+    pulledArgs (m :: ms) = m.arg :: pulledArgs ms := by simp [pulledArgs, h]
+
+omit [Boxes.Ambient] in
+theorem pulledArgs_some {m : Measure} (h : ¬m.filter.isNone = true) (ms : List Measure) :
+    pulledArgs (m :: ms) = pulledArgs ms := by simp [pulledArgs, h]
+
+omit [Boxes.Ambient] in
+theorem mem_pulledArgs {ms : List Measure} {a : Expr} :
+    a ∈ pulledArgs ms ↔ ∃ m ∈ ms, m.filter = none ∧ m.arg = a := by
+  simp [pulledArgs, and_assoc]
+
+omit [Boxes.Ambient] in
+/-- A pulled measure is one with a filter, as it was, or one without that reads a column. -/
+theorem mem_pullMeasures : ∀ {base : Nat} {ms : List Measure} {m' : Measure},
+    m' ∈ pullMeasures base ms →
+      m' ∈ ms ∨ ∃ m ∈ ms, m.filter = none ∧ ∃ j, m' = { m with arg := .field j }
+  | _, [], _, h => by simp [pullMeasures] at h
+  | base, m :: ms, m', h => by
+    have hrest : ∀ {b : Nat}, m' ∈ pullMeasures b ms → m' ∈ m :: ms ∨
+        ∃ m₀ ∈ m :: ms, m₀.filter = none ∧ ∃ j, m' = { m₀ with arg := .field j } := fun h =>
+      (mem_pullMeasures h).imp (List.mem_cons_of_mem _)
+        fun ⟨m₀, hm, hr⟩ => ⟨m₀, List.mem_cons_of_mem _ hm, hr⟩
+    by_cases hn : m.filter.isNone = true
+    · rw [pullMeasures, if_pos hn, List.mem_cons] at h
+      rcases h with rfl | h
+      · exact .inr ⟨m, List.mem_cons_self .., Option.isNone_iff_eq_none.mp hn, base, rfl⟩
+      · exact hrest h
+    · rw [pullMeasures, if_neg hn, List.mem_cons] at h
+      rcases h with rfl | h
+      · exact .inl (List.mem_cons_self ..)
+      · exact hrest h
+
+omit [Boxes.Ambient] in
+theorem mem_pullMeasures_of_filter {m : Measure} (hn : ¬m.filter = none) :
+    ∀ {base : Nat} {ms : List Measure}, m ∈ ms → m ∈ pullMeasures base ms
+  | _, [], h => by simp at h
+  | base, m₀ :: ms, h => by
+    by_cases h₀ : m₀.filter.isNone = true
+    · rw [pullMeasures, if_pos h₀]
+      rcases List.mem_cons.mp h with rfl | h
+      · exact absurd (Option.isNone_iff_eq_none.mp h₀) hn
+      · exact List.mem_cons_of_mem _ (mem_pullMeasures_of_filter hn h)
+    · rw [pullMeasures, if_neg h₀]
+      rcases List.mem_cons.mp h with rfl | h
+      · exact List.mem_cons_self ..
+      · exact List.mem_cons_of_mem _ (mem_pullMeasures_of_filter hn h)
 
 /-- A measure `m'` that is `m` reading its argument from a column of the
 rows `g` extends. -/
@@ -596,15 +655,21 @@ def PulledFrom (I : Impl) (g : Row → Row) (rows : Relation) (m' m : Measure) :
 
 theorem pullMeasures_pulled {I : Impl} {n : Nat} {rows : Relation}
     (hl : ∀ row ∈ rows, row.length = n) :
-    ∀ (pre : List Expr) (ms : List Measure),
-      AllPulled (PulledFrom I (fun row => row ++ (pre ++ ms.map (·.arg)).map (·.eval row I)) rows)
+    ∀ (pre : List Expr) (ms : List Measure), (∀ m ∈ ms, m.arg.refsLt n) →
+      AllPulled (PulledFrom I (fun row => row ++ (pre ++ pulledArgs ms).map (·.eval row I)) rows)
         (pullMeasures (n + pre.length) ms) ms
-  | _, [] => trivial
-  | pre, m :: ms => by
-    refine ⟨⟨rfl, fun row hr => ?_⟩, ?_⟩
-    · simp [Expr.eval, List.getD, hl row hr]
-    · have := pullMeasures_pulled (I := I) hl (pre ++ [m.arg]) ms
-      simpa [Nat.add_assoc] using this
+  | _, [], _ => trivial
+  | pre, m :: ms, ha => by
+    have hrest := fun m' hm => ha m' (List.mem_cons_of_mem m hm)
+    by_cases hn : m.filter.isNone = true
+    · rw [pullMeasures, if_pos hn, pulledArgs_none hn]
+      refine ⟨⟨rfl, fun row hr => ?_⟩, ?_⟩
+      · simp [Expr.eval, List.getD, hl row hr]
+      · have := pullMeasures_pulled (I := I) hl (pre ++ [m.arg]) ms hrest
+        simpa [Nat.add_assoc] using this
+    · rw [pullMeasures, if_neg hn, pulledArgs_some hn]
+      exact ⟨⟨rfl, fun row hr => Expr.evalI_append _ (ha m (List.mem_cons_self ..)) (hl row hr)⟩,
+        pullMeasures_pulled hl pre ms hrest⟩
 
 /-- A pulled measure computes the measure's value on rows `g` extends. -/
 theorem PulledFrom.evalI {I : Impl} {g : Row → Row} {rows : Relation} {m' m : Measure}
@@ -678,30 +743,6 @@ theorem AllPulled.map_eq_mem {α β γ : Type} {R : α → β → Prop} {f : α 
       AllPulled.map_eq_mem hr fun a b hr' hb => h a b hr' (by simp [hb])]
   | [], _ :: _, h', _ | _ :: _, [], h', _ => h'.elim
 
-omit [Boxes.Ambient] in
-theorem AllPulled.mem_left {α β : Type} {R : α → β → Prop} :
-    ∀ {as : List α} {bs : List β}, AllPulled R as bs → ∀ a ∈ as, ∃ b ∈ bs, R a b
-  | [], [], _, _, h => by simp at h
-  | _ :: _, _ :: _, ⟨hab, hr⟩, a, h => by
-    simp only [List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨_, by simp, hab⟩
-    · obtain ⟨b, hb, hr'⟩ := AllPulled.mem_left hr a h
-      exact ⟨b, by simp [hb], hr'⟩
-  | [], _ :: _, h', _, _ | _ :: _, [], h', _, _ => h'.elim
-
-omit [Boxes.Ambient] in
-theorem AllPulled.mem_right {α β : Type} {R : α → β → Prop} :
-    ∀ {as : List α} {bs : List β}, AllPulled R as bs → ∀ b ∈ bs, ∃ a ∈ as, R a b
-  | [], [], _, _, h => by simp at h
-  | _ :: _, _ :: _, ⟨hab, hr⟩, b, h => by
-    simp only [List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨_, by simp, hab⟩
-    · obtain ⟨a, ha, hr'⟩ := AllPulled.mem_right hr b h
-      exact ⟨a, by simp [ha], hr'⟩
-  | [], _ :: _, h', _, _ | _ :: _, [], h', _, _ => h'.elim
-
 /-- An aggregate over rows `g` extends, with pulled measures, is the aggregate. -/
 theorem aggregateEvalI_pull {I : Impl} {g : Row → Row} {rows : Relation} {n : Nat}
     {gs : List Expr} {ms ms' : List Measure}
@@ -729,12 +770,12 @@ theorem aggregateEvalI_pull {I : Impl} {g : Row → Row} {rows : Relation} {n : 
       exact List.filter_congr fun row hr => by simp only [Function.comp_apply, hk row hr]
     rw [hf, hm (groupRows gs rows k I) fun _ hr => (List.mem_filter.mp hr).1]
 
-/-- An aggregate whose measures read their arguments from columns of a
+/-- An aggregate whose measures without a filter read their arguments from columns of a
 projection below it (`pullMeasures`), when the step binds something and the
 measures sort by columns of the input. -/
 def Rel.pullArgs (n fuel : Nat) (r : Rel) (gs : List Expr) (ms : List Measure) : Rel :=
-  if ms.all (·.sort.all (·.col < n)) && (Rel.bindStep n (ms.map (·.arg))).isSome then
-    .aggregate (Rel.bindProject n fuel r (ms.map (·.arg))) gs (pullMeasures n ms)
+  if ms.all (·.sort.all (·.col < n)) && (Rel.bindStep n (pulledArgs ms)).isSome then
+    .aggregate (Rel.bindProject n fuel r (pulledArgs ms)) gs (pullMeasures n ms)
   else .aggregate r gs ms
 
 omit [Boxes.Ambient] in
@@ -754,37 +795,11 @@ theorem Rel.evalI_pullArgs {I : Impl} {cat : Catalog} {n fuel : Nat} {r : Rel} {
     simp only [eval]
     rw [evalI_bindProject fuel hl]
     simp only [eval]
-    have hp := pullMeasures_pulled (I := I) hl [] ms
+    have hp := pullMeasures_pulled (I := I) hl [] ms fun m hm => (hms m hm).1
     simp only [List.nil_append, List.length_nil, Nat.add_zero] at hp
     exact aggregateEvalI_pull hl (fun row _ => ⟨_, rfl⟩) hgs
       (fun m hm => ⟨(hms m hm).2, pullArgs_sorts h.1 m hm⟩) hp
   · rfl
-
-omit [Boxes.Ambient] in
-/-- The expressions of a measure that can raise: its argument and filter. -/
-theorem Measure.raises_exprs {p : Profile} {row : Row} (m : Measure) :
-    (∃ e ∈ m.exprs, e.RaisesOn p row) ↔ m.arg.RaisesOn p row ∨ ∃ c ∈ m.filter, c.RaisesOn p row := by
-  constructor
-  · rintro ⟨e, he, hr⟩
-    rcases List.mem_cons.mp he with rfl | he
-    · exact .inl hr
-    rcases List.mem_append.mp he with he | he
-    · exact .inr ⟨e, by simpa using he, hr⟩
-    · obtain ⟨k, _, rfl⟩ := List.mem_map.mp he
-      simp [Expr.RaisesOn, Expr.evalP, Outcome.err?] at hr
-  · rintro (h | ⟨c, hc, h⟩)
-    · exact ⟨_, List.mem_cons_self .., h⟩
-    · exact ⟨c, List.mem_cons_of_mem _ (List.mem_append_left _ (by simpa using hc)), h⟩
-
-omit [Boxes.Ambient] in
-theorem pullMeasures_arg : ∀ {base : Nat} {ms : List Measure}, ∀ m ∈ pullMeasures base ms,
-    ∃ j, m.arg = .field j
-  | _, [], _, h => by simp [pullMeasures] at h
-  | base, m :: ms, m', h => by
-    simp only [pullMeasures, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨base, rfl⟩
-    · exact pullMeasures_arg m' h
 
 theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr}
     {ms : List Measure} (hl : ∀ row ∈ r.eval cat p.impl, row.length = n)
@@ -792,62 +807,62 @@ theorem Rel.raises_pullArgs {p : Profile} {cat : Catalog} {n fuel : Nat} {r : Re
     (Rel.pullArgs n fuel r gs ms).Raises p cat ↔ (Rel.aggregate r gs ms).Raises p cat := by
   unfold pullArgs
   split
-  · rename_i h
-    simp only [Bool.and_eq_true] at h
-    have hp := pullMeasures_pulled (I := p.impl) hl [] ms
-    simp only [List.nil_append, List.length_nil, Nat.add_zero] at hp
-    simp only [Raises]
+  · simp only [Raises]
     rw [raises_bindProject fuel hl, evalI_bindProject fuel hl]
-    simp only [Raises, eval, List.mem_map, List.mem_append, List.mem_flatMap]
+    simp only [Raises, eval, List.mem_map]
     -- Row by row: what the pulled aggregate raises on an extended row.
     have hstep : ∀ row ∈ r.eval cat p.impl,
-        ((∃ a, (∃ m ∈ ms, m.arg = a) ∧ a.RaisesOn p row) ∨
-          ∃ e, (e ∈ gs ∨ ∃ m ∈ pullMeasures n ms, e ∈ m.exprs) ∧
-            e.RaisesOn p (row ++ (ms.map (·.arg)).map (·.eval row p.impl))) ↔
-        ∃ e, (e ∈ gs ∨ ∃ m ∈ ms, e ∈ m.exprs) ∧ e.RaisesOn p row := by
+        ((∃ a, a ∈ pulledArgs ms ∧ a.RaisesOn p row) ∨
+          ∃ e, AggEvaluates gs (pullMeasures n ms)
+              (row ++ (pulledArgs ms).map (·.eval row p.impl)) p.impl e ∧
+            e.RaisesOn p (row ++ (pulledArgs ms).map (·.eval row p.impl))) ↔
+        ∃ e, AggEvaluates gs ms row p.impl e ∧ e.RaisesOn p row := by
       intro row hr
       have happ : ∀ e : Expr, e.refsLt n →
-          (e.RaisesOn p (row ++ (ms.map (·.arg)).map (·.eval row p.impl)) ↔ e.RaisesOn p row) :=
+          (e.RaisesOn p (row ++ (pulledArgs ms).map (·.eval row p.impl)) ↔ e.RaisesOn p row) :=
         fun e he => by simp only [Expr.RaisesOn, Expr.evalP_append _ he (hl row hr)]
+      -- A measure evaluates the same expressions on the extended row.
+      have hc : ∀ m ∈ ms, ∀ c ∈ m.filter,
+          c.eval (row ++ (pulledArgs ms).map (·.eval row p.impl)) p.impl = c.eval row p.impl :=
+        fun m hm c hc => Expr.evalI_append _ ((hms m hm).2 c hc) (hl row hr)
+      have hev : ∀ m ∈ ms, ∀ e,
+          m.Evaluates (row ++ (pulledArgs ms).map (·.eval row p.impl)) p.impl e ↔
+            m.Evaluates row p.impl e := fun m hm e =>
+        ⟨fun h => h.imp_right fun ⟨ha, hk⟩ => ⟨ha, fun c h => hc m hm c h ▸ hk c h⟩,
+          fun h => h.imp_right fun ⟨ha, hk⟩ => ⟨ha, fun c h => (hc m hm c h).symm ▸ hk c h⟩⟩
+      have href : ∀ m ∈ ms, ∀ {e : Expr}, m.Evaluates row p.impl e → e.refsLt n := by
+        rintro m hm e (h | ⟨rfl, _⟩)
+        · exact (hms m hm).2 e h
+        · exact (hms m hm).1
       constructor
-      · rintro (⟨a, ⟨m, hm, rfl⟩, ha⟩ | ⟨e, he | ⟨m', hm', he⟩, hr'⟩)
-        · exact ⟨m.arg, .inr ⟨m, hm, by simp [Measure.exprs]⟩, ha⟩
+      · rintro (⟨a, ha, har⟩ | ⟨e, he | ⟨m', hm', he⟩, hr'⟩)
+        · obtain ⟨m, hm, hn, rfl⟩ := mem_pulledArgs.mp ha
+          exact ⟨m.arg, .inr ⟨m, hm, .inr ⟨rfl, fun c h => by simp [hn] at h⟩⟩, har⟩
         · exact ⟨e, .inl he, (happ e (hgs e he)).mp hr'⟩
-        · obtain ⟨m, hm, ⟨heq, _⟩⟩ := hp.mem_left m' hm'
-          have hr2 : ∃ e ∈ m'.exprs, e.RaisesOn p (row ++ (ms.map (·.arg)).map (·.eval row p.impl)) :=
-            ⟨e, he, hr'⟩
-          rw [Measure.raises_exprs] at hr2
-          rcases hr2 with ha | ⟨c, hc, hcr⟩
-          · -- The pulled argument is a column: it does not raise.
-            obtain ⟨j, hj⟩ := pullMeasures_arg m' hm'
-            simp [hj, Expr.RaisesOn, Expr.evalP, Outcome.err?] at ha
-          · have hc' : c ∈ m.filter := by rw [heq] at hc; exact hc
-            exact ⟨c, .inr ⟨m, hm, List.mem_cons_of_mem _ (List.mem_append_left _ (by simpa using hc'))⟩,
-              (happ c ((hms m hm).2 c hc')).mp hcr⟩
+        · rcases mem_pullMeasures hm' with hm | ⟨m, hm, hn, j, rfl⟩
+          · have he' := (hev m' hm e).mp he
+            exact ⟨e, .inr ⟨m', hm, he'⟩, (happ e (href m' hm he')).mp hr'⟩
+          · rcases he with h | ⟨rfl, _⟩
+            · simp [hn] at h
+            · -- The pulled argument is a column: it does not raise.
+              simp [Expr.RaisesOn, Expr.evalP, Outcome.err?] at hr'
       · rintro ⟨e, he | ⟨m, hm, he⟩, hr'⟩
         · exact .inr ⟨e, .inl he, (happ e (hgs e he)).mpr hr'⟩
-        · have hr2 : ∃ e ∈ m.exprs, e.RaisesOn p row := ⟨e, he, hr'⟩
-          rw [Measure.raises_exprs] at hr2
-          rcases hr2 with ha | ⟨c, hc, hcr⟩
-          · exact .inl ⟨m.arg, ⟨m, hm, rfl⟩, ha⟩
-          · obtain ⟨m', hm', ⟨heq, _⟩⟩ := hp.mem_right m hm
-            refine .inr ⟨c, .inr ⟨m', hm', ?_⟩, (happ c ((hms m hm).2 c hc)).mpr hcr⟩
-            rw [heq]
-            exact List.mem_cons_of_mem _ (List.mem_append_left _ (by simpa using hc))
+        · by_cases hn : m.filter = none
+          · rcases he with h | ⟨rfl, _⟩
+            · simp [hn] at h
+            · exact .inl ⟨m.arg, mem_pulledArgs.mpr ⟨m, hm, hn, rfl⟩, hr'⟩
+          · exact .inr ⟨e, .inr ⟨m, mem_pullMeasures_of_filter hn hm, (hev m hm e).mpr he⟩,
+              (happ e (href m hm he)).mpr hr'⟩
     constructor
-    · rintro ((hr | ⟨row, hrow, a, ha, har⟩) | ⟨row', ⟨row, hrow, rfl⟩, e, he, her⟩)
+    · rintro ((hr | ⟨row, hrow, h⟩) | ⟨_, ⟨row, hrow, rfl⟩, h⟩)
       · exact .inl hr
-      · exact .inr (by
-          obtain ⟨e, he, her⟩ := (hstep row hrow).mp (.inl ⟨a, by simpa using ha, har⟩)
-          exact ⟨row, hrow, e, by simpa using he, her⟩)
-      · exact .inr (by
-          obtain ⟨e', he', her'⟩ := (hstep row hrow).mp (.inr ⟨e, by simpa using he, her⟩)
-          exact ⟨row, hrow, e', by simpa using he', her'⟩)
-    · rintro (hr | ⟨row, hrow, e, he, her⟩)
+      · exact .inr ⟨row, hrow, (hstep row hrow).mp (.inl h)⟩
+      · exact .inr ⟨row, hrow, (hstep row hrow).mp (.inr h)⟩
+    · rintro (hr | ⟨row, hrow, h⟩)
       · exact .inl (.inl hr)
-      · rcases (hstep row hrow).mpr ⟨e, by simpa using he, her⟩ with ⟨a, ha, har⟩ | ⟨e', he', her'⟩
-        · exact .inl (.inr ⟨row, hrow, a, by simpa using ha, har⟩)
-        · exact .inr ⟨_, ⟨row, hrow, rfl⟩, e', by simpa using he', her'⟩
+      · exact ((hstep row hrow).mpr h).elim (fun h => .inl (.inr ⟨row, hrow, h⟩))
+          fun h => .inr ⟨_, ⟨row, hrow, rfl⟩, h⟩
   · exact Iff.rfl
 
 /-! ## The pass -/
@@ -876,7 +891,7 @@ def Rel.bindArgs (cat : Catalog) : Rel → Rel
 omit [Boxes.Ambient] in
 theorem pullMeasures_length : ∀ {base : Nat} {ms : List Measure}, (pullMeasures base ms).length = ms.length
   | _, [] => rfl
-  | _, _ :: _ => by simp [pullMeasures, pullMeasures_length]
+  | _, _ :: _ => by rw [pullMeasures]; split <;> simp [pullMeasures_length]
 
 omit [Boxes.Ambient] in
 theorem Rel.arity_pullArgs {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr} {ms : List Measure} :
@@ -1099,15 +1114,23 @@ theorem Rel.WF_bindProject {cat : Catalog} :
       rcases hi with hi | ⟨a, ha, rfl⟩ <;> omega
 
 omit [Boxes.Ambient] in
-theorem pullMeasures_refsLt {N : Nat} : ∀ {base : Nat} {ms : List Measure}, base + ms.length ≤ N →
-    (∀ m ∈ ms, ∀ c ∈ m.filter, c.refsLt N) → ∀ m' ∈ pullMeasures base ms, m'.refsLt N
+theorem pullMeasures_refsLt {N : Nat} : ∀ {base : Nat} {ms : List Measure},
+    base + (pulledArgs ms).length ≤ N → (∀ m ∈ ms, m.refsLt N) →
+      ∀ m' ∈ pullMeasures base ms, m'.refsLt N
   | _, [], _, _, _, h => by simp [pullMeasures] at h
   | base, m :: ms, hl, hf, m', h => by
-    simp only [pullMeasures, List.mem_cons] at h
-    simp only [List.length_cons] at hl
-    rcases h with rfl | h
-    · exact And.intro (show base < N by omega) (hf m (List.mem_cons_self ..))
-    · exact pullMeasures_refsLt (by omega) (fun m hm => hf m (List.mem_cons_of_mem _ hm)) m' h
+    have hrest := fun m' hm => hf m' (List.mem_cons_of_mem m hm)
+    by_cases hn : m.filter.isNone = true
+    · rw [pullMeasures, if_pos hn, List.mem_cons] at h
+      rw [pulledArgs_none hn, List.length_cons] at hl
+      rcases h with rfl | h
+      · exact And.intro (show base < N by omega) (hf m (List.mem_cons_self ..)).2
+      · exact pullMeasures_refsLt (by omega) hrest m' h
+    · rw [pullMeasures, if_neg hn, List.mem_cons] at h
+      rw [pulledArgs_some hn] at hl
+      rcases h with rfl | h
+      · exact hf _ (List.mem_cons_self ..)
+      · exact pullMeasures_refsLt hl hrest m' h
 
 omit [Boxes.Ambient] in
 theorem Rel.WF_pullArgs {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr} {ms : List Measure}
@@ -1115,15 +1138,16 @@ theorem Rel.WF_pullArgs {cat : Catalog} {n fuel : Nat} {r : Rel} {gs : List Expr
     (Rel.pullArgs n fuel r gs ms).WF cat := by
   unfold pullArgs
   split
-  · have hb := WF_bindProject fuel (es := ms.map (·.arg)) hr h fun e he => by
-      obtain ⟨m, hm, rfl⟩ := List.mem_map.mp he
+  · have hb := WF_bindProject fuel (es := pulledArgs ms) hr h fun e he => by
+      obtain ⟨m, hm, _, rfl⟩ := mem_pulledArgs.mp he
       exact (hms m hm).1
-    have ha : (Rel.bindProject n fuel r (ms.map (·.arg))).arity cat = n + ms.length := by
-      rw [arity_bindProject fuel h, List.length_map]
+    have ha : (Rel.bindProject n fuel r (pulledArgs ms)).arity cat = n + (pulledArgs ms).length :=
+      arity_bindProject fuel h
     refine And.intro hb (And.intro ?_ ?_) <;> rw [ha]
     · exact fun g hg => Expr.refsLt_mono g (Nat.le_add_right n _) (hgs g hg)
-    · exact pullMeasures_refsLt (Nat.le_refl _) fun m hm c hc =>
-        Expr.refsLt_mono c (Nat.le_add_right n _) ((hms m hm).2 c hc)
+    · exact pullMeasures_refsLt (Nat.le_refl _) fun m hm =>
+        ⟨Expr.refsLt_mono _ (Nat.le_add_right n _) (hms m hm).1, fun c hc =>
+          Expr.refsLt_mono c (Nat.le_add_right n _) ((hms m hm).2 c hc)⟩
   · exact And.intro hr (And.intro (by rw [h]; exact hgs) (by rw [h]; exact hms))
 
 omit [Boxes.Ambient] in
