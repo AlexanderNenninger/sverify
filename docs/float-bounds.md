@@ -653,6 +653,13 @@ between the old one and the value. So the two differences that Welford's
 update multiplies have one sign. DuckDB's and Spark's `stat_algo` rows cite
 `core_var_chan` ([realizability](realizability.md)).
 
+DuckDB's `COVAR_*` and `CORR` rows are tested, not proved
+([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs
+are about an update that rounds the product and then the sum, and DuckDB 2.0.1
+rounds the covariance update once ([duckdb-covar](../engines/duckdb/facts/duckdb-covar.json)).
+No wrong result is known. The rows return to proved with the theorem about the
+step with one rounding.
+
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):
 
