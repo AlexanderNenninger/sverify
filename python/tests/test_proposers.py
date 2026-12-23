@@ -390,3 +390,27 @@ def test_a_keyword_column_is_named_by_subscript():
     (#4354, T27)."""
     assert proposers._names("class") == ("_['class']", '"class"')
     assert proposers._names("amount")[0] == "_.amount"
+
+
+@pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "int64"])
+def test_a_bound_beside_the_types_limit_stays_inside_the_type(dtype):
+    """Rounded, a bound next to the limit lies past it, where no value of the type
+    meets it, and 2**63 can't be read back (#5258)."""
+    t = ibis.dtype(dtype)
+    least, top = t.bounds.lower, t.bounds.upper
+    for lo in (top - 1, top):
+        (c,) = proposers._bound_conditions("i", t, lo, None)
+        assert c.endswith(f'"i" >= {lo}')
+    for hi in (least, least + 1):
+        (c,) = proposers._bound_conditions("i", t, None, hi)
+        assert c.endswith((f'"i" <= {hi}', f'"i" < {hi + 1}'))
+    assert proposers._bound_conditions("i", t, top + 1, None) == []
+    assert proposers._bound_conditions("i", t, None, least - 1) == []
+
+
+def test_verify_reports_an_overflow_whose_bound_is_the_largest_bigint():
+    """It raised a `ConditionError` on its own condition (#5258)."""
+    top = 2**63 - 1
+    report = sv.verify(f"SELECT {top} + ({top} - i) AS c FROM t", tables={"t": {"i": "int64"}})
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert f'"i" >= {top}' in [n.sql.removeprefix('"i" IS NULL OR ') for n in report.needs]
