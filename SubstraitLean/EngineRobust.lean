@@ -68,7 +68,8 @@ that is a theorem (`signKeptOn`; tested on the others), and its own evaluation
 raises on no row (`Request.postRaisesIn`, #4469): each double column `Report.epsilon` bounds widened by
 its `"abs"`, in the sign that every engine's own value keeps, and away from `0` where it
 is (`Epsilon.engineEnv`). `"proved_on"` is empty where a column that is not a measure's own
-(`Epsilon.ownCols`) needs its sign: those steps count as tested (ruling 521, amendment J).
+(`Epsilon.ownCols`) needs its sign: those steps count as tested (ruling 521, amendment J). It leaves out an engine
+where a function with a domain keeps its argument inside by such a step (`domainsByRuleOn`).
 A column with no bound on its distance (`"abs": null`) has that sign alone: a
 postcondition that reads more of it (`avg <= 100`) is not robust. A column
 with no entry is exact and keeps its abstract value. -/
@@ -119,8 +120,12 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   let base := holds (cols true fun i a =>
     if owned.get.all (·.getD i false) then keptOf i a else Bound.top)
   let out := if base.all id then base else holds (cols false keptOf)
+  -- Nor by proof where a function with a domain keeps its argument inside by a rule: that the
+  -- engine's value is a number rests on it (#5204, ruling 521, J7).
+  let byProof := Thunk.mk fun _ =>
+    (signKeptOn es).filter fun e => !Epsilon.domainsByRuleOn es P e
   return toJson ((out.zip base).map fun (b, p) => Json.mkObj [("robust", toJson b),
-    ("proved_on", toJson (if p then signKeptOn es else []))])
+    ("proved_on", toJson (if p then byProof.get else []))])
 
 /-- `"source_threshold"` issues of a `--contract` request (D52, ruling 104):
 where the plan carries a source mark, every row decision that reads a marked
