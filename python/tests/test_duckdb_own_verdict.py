@@ -15,6 +15,7 @@ from dataclasses import replace
 import ibis
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
 from _repo import ROOT, needs_repo
@@ -440,6 +441,49 @@ def test_an_operation_past_the_largest_double_does_not_raise_on_duckdb(what):
     con.put("t", big)
     [row] = report.run(con, "duckdb", unverified=True).to_pylist()
     assert row["q"] == float("inf")
+
+
+HUGE = 1.7976931348623157e298
+
+
+@pytest.mark.parametrize("call", ["sqrt", "ln"])
+def test_an_overflow_a_function_with_a_domain_reads_is_an_error(call):
+    """DuckDB's mean of three values at the bound times 1e10 is infinite, though the exact one is
+    not: infinity times 0 is NaN, which the function rejects."""
+    con = sv.connect()
+    con.put("t", pa.table({"g": pa.array([1] * 3, pa.int32()), "x": [HUGE] * 3}))
+    for sql in (
+        f"SELECT g, {call}((a * 1e10) * 0.0 + 1.0) AS q FROM "
+        "(SELECT g, AVG(x) AS a FROM t GROUP BY g)",
+        f"SELECT g, {call}(b * 0.0 + 1.0) AS q FROM "
+        "(SELECT g, a * 1e10 AS b FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g))",
+    ):
+        report = sv.verify(
+            sql,
+            tables=TABLES,
+            requires={"t": ["x >= 1", f"x <= {HUGE!r}", sv.max_rows(1000)]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+        assert report.verdict == sv.Verdict.UNPROVED
+        assert any("arithmetic on a sum" in str(e) for e in report.errors), report.errors
+        with pytest.raises(Exception, match="domain error"):
+            report.run(con, "duckdb", unverified=True)
+
+
+def test_a_condition_on_a_column_duckdb_casts_otherwise_bounds_nothing():
+    """`CAST(2.6 AS BIGINT)` is 2 under the portable semantics and 3 on DuckDB, so `n < k` lets
+    `n = 2` through there, and `1 - n` is negative."""
+    t = ibis.table({"n": "!int64", "v": "!float64"}, name="t")
+    rows = t.mutate(k=t.v.cast("int64")).filter(_.n < _.k)
+    report = sv.verify(
+        rows.select(q=(1 - rows.n).cast("float64").sqrt()),
+        requires={"t": [_.v.between(0, 2.6), _.n.between(0, 100)]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert any(e.kind == "own_raise" and "sqrt of" in str(e) for e in report.errors)
 
 
 @needs_repo

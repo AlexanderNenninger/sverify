@@ -775,6 +775,8 @@ def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
     if row["kind"] == "division by zero":
         return _DIVISOR.format(engine=engine)
+    if row["kind"] == "overflow to infinity":
+        return _OVERFLOW.format(engine=engine)
     calls = _WITH_DOMAIN.get(row.get("function") or "", "a function with a domain")
     return _DOMAIN.format(engine=engine, calls=calls)
 

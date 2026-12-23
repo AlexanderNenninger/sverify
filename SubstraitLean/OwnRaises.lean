@@ -64,14 +64,32 @@ def describedOptions : List String :=
     "on_domain_error", "on_log_zero", "on_division_by_zero", "overflow", "zero_sign",
     "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
-/-- The conditions the rows of `r` passed. -/
-def conditions : Rel → List Expr
+/-- The conditions the rows of `r` passed, each with the relation it reads. -/
+def conditions : Rel → List (Rel × Expr)
   | .read _ | .values _ _ => []
-  | .filter r c => c :: conditions r
+  | .filter r c => (r, c) :: conditions r
   | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
   | .window r _ _ _ | .aggregate r _ _ => conditions r
   | .cross a b | .unionAll a b => conditions a ++ conditions b
-  | .join a b _ on | .semi a b _ on => on :: (conditions a ++ conditions b)
+  | .join a b _ on | .semi a b _ on => (.cross a b, on) :: (conditions a ++ conditions b)
+
+/-- The operand that decides whether a function with a domain raises: its argument, a quotient's
+divisor, and both of a power or a logarithm. `EXP` takes every double. -/
+def domainArgs : Expr → List Expr
+  | .un (.fmath .exp) _ => []
+  | .un f a => if UnFn.onDouble f == .partialIn then [a] else []
+  | .bin .fdiv _ b | .bin .fdivIeee _ b => [b]
+  | .bin f a b => if BinFn.onDouble f == .partialIn then [a, b] else []
+  | _ => []
+
+/-- What one position gives `ownIssues`: its issues, its overflows to `±∞`, whether a function
+with a domain reads a value there that the engine moves, and whether one was cleared by a step
+without a theorem. -/
+structure SiteIssues where
+  issues : List (Issue × Expr × String) := []
+  overflows : List (Issue × Expr × String) := []
+  reads : Bool := false
+  byRule : Bool := false
 
 /-- What `ownIssues` finds: the issues, each with its position, and whether a function with
 a domain was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
@@ -81,38 +99,42 @@ structure OwnIssues where
   byRule : Bool
 
 /-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
-the issues of its exact ones. An operation that overflows to `±∞` is left out: that is the
-engine's value there and no raise (ruling 200 A4 (2)). -/
+the issues of its exact ones. An operation that overflows to `±∞` raises nothing itself: that is
+the engine's value there (ruling 200 A4 (2)). It is listed where a function with a domain may read
+what comes of it, in the same expression or at a later position. -/
 def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
   let S := TaintSources.ofReset E.table X
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
   let recip := divRecip es E.name
-  let found : List (List (Issue × Expr × String) × Bool) := (raiseSites false root).map fun s =>
+  let found : List SiteIssues := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
     -- `engineEnv` narrows the rows by a condition as the reference computes it.
-    let undescribed := (conditions s.input).any (·.ctors.any S'.call)
+    let undescribed := (conditions s.input).any fun (r, c) => c.tainted S' (r.taint S' cat)
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
-    if s.exprs.all exact then ([], false) else
+    if s.exprs.all exact then {} else
       let known (y : Expr) : Bool := !undescribed && !y.tainted S' t'
       let env := s.input.aeval cat A F T
       let eenv := engineEnv es E.name cat A F T s.input
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let issues := (s.exprs.flatMap (engineIssues recip exact eenv env true known [])).filter
-        (·.1 != .infinite)
-      (issues.map fun (i, e) => (i, e, s.what),
-        s.exprs.any (fun x => (subExprs x).any fun
-          | .un f a => UnFn.onDouble f == .partialIn && byRule a
-          -- Of a quotient of finite doubles only the divisor decides whether it raises.
-          | .bin .fdiv _ b | .bin .fdivIeee _ b => byRule b
-          | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
-          | _ => false))
-  ⟨(found.flatMap (·.1)).eraseDups, found.any (·.2)⟩
+      let moved := s.exprs.map fun x => (x, ((subExprs x).flatMap domainArgs).filter (!exact ·))
+      let all := moved.flatMap fun (x, ds) =>
+        (engineIssues recip exact eenv env true known [] x).map fun (i, e) =>
+          (i, e, i != .infinite || ds.any fun d => (subExprs d).contains e)
+      { issues := (all.filter (·.2.2)).map fun (i, e, _) => (i, e, s.what)
+        overflows := (all.filter (!·.2.2)).map fun (i, e, _) => (i, e, s.what)
+        reads := moved.any (!·.2.isEmpty)
+        byRule := moved.any (·.2.any byRule) }
+  -- Inner positions come first: an overflow counts where a later one reads.
+  let rec kept : List SiteIssues → List (Issue × Expr × String)
+    | [] => []
+    | s :: rest => s.issues ++ (if rest.any (·.reads) then s.overflows else []) ++ kept rest
+  ⟨(kept found).eraseDups, found.any (·.byRule)⟩
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
 list, by its kind, expression, function and position, and `"raises_tested"`. -/
@@ -146,11 +168,13 @@ private def dbl (x : Float) : Expr := .lit (.float (FloatCode.ofFloat x))
 private def means : Rel :=
   .aggregate (.fetch (.read "t") 0 (some 1000)) [.field 0] [{ fn := .avg, arg := .field 1 }]
 private def overMean : Expr := .bin .fsub (dbl 0.1) (.field 1)
-private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :=
-  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float := 0.1) :
+    List Issue :=
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat most)⟩, nk := some .float }
+  let n : AVal := { int := some Bound.top, nk := some .int }
   letI := Boxes.Ambient.none
   (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
-    (ownIssues builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+    (ownIssues builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [n, x]) (fun _ => [])
       WindowKeys.none X r).issues.map (·.1)
 
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) == [.domain]
@@ -177,5 +201,21 @@ private def cast : Expr := .un .itof (.un .ftoi (.field 1))
   ["sum_order", "float_to_int"] == [.domain]
 #guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest cast (dbl 0))])
   ["sum_order", "float_to_int"] == []
+
+-- An overflow is DuckDB's infinity and raises nothing, until a function with a domain reads it,
+-- in the same expression or in a later step.
+private def big : Expr := .bin .fmul (.field 1) (dbl 1e10)
+private def back (e : Expr) : Expr := .bin .fadd (.bin .fmul e (dbl 0)) (dbl 1)
+private def huge : Float := 1.7976931348623157e298
+#guard raisesOn (.project means [big]) (most := huge) == []
+#guard (raisesOn (.project means [.un (.fmath .sqrt) (back big)]) (most := huge)).contains .infinite
+#guard (raisesOn (.project (.project means [big]) [.un (.fmath .sqrt) (back (.field 2))])
+  (most := huge)).contains .infinite
+-- A condition on a column the engine casts otherwise bounds nothing: with `v` at most `2.6`,
+-- `n < CAST(v AS BIGINT)` leaves `n` at most `1` on the reference and `2` on DuckDB.
+private def below : Rel :=
+  .filter (.project (.read "t") [.un .ftoi (.field 1)]) (.bin .lt (.field 0) (.field 2))
+#guard raisesOn (.project below [.un (.fmath .sqrt) (.un .itof (.bin .sub (.lit (.int 1)) (.field 0)))])
+  ["float_to_int"] (most := 2.6) == [.domain]
 
 end Substrait.Epsilon
