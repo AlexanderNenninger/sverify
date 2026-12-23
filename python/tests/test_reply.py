@@ -16,6 +16,8 @@ import sverify as sv
 from sverify import _checker, _lean_tables, _reply, contracts, engine, report_json, routes
 from sverify._checker import CheckerVersionError
 from sverify.errors import ExportError
+from sverify.sql import lowering
+from sverify.sql_lift import toolkit
 
 T = ibis.table({"k": "!int64", "x": "!int64"}, name="t")
 QUERY = T.filter(_.x > 0).select("k", "x")
@@ -231,22 +233,39 @@ def test_the_checker_refuses_a_transfer_request_whose_lists_are_none():
         assert out.returncode == 1 and "must be an array" in out.stderr
 
 
-def test_a_failed_options_call_reads_the_released_tables(monkeypatch):
-    """DuckDB's `first` keeps a NULL: written as a mask, a filter would give NULL for the first
-    kept value."""
+TABLES = _lean_tables.EXPORTS
 
-    def fails(args, **kwargs):
+
+def _no_process(monkeypatch) -> None:
+    def refuse(args, **kwargs):
         raise subprocess.TimeoutExpired(args, 60)
 
-    _checker._options.cache_clear()
-    _checker.keeps_nulls.cache_clear()
-    monkeypatch.setattr(_checker.subprocess, "run", fails)
-    monkeypatch.setattr(_checker, "checker_path", lambda: "a-checker")
-    try:
-        assert _checker.keeps_nulls("duckdb", "first")
-        assert _checker.observations() == _lean_tables.export("options")["observations"]
-        with pytest.raises(CheckerVersionError, match="gave no answer to --options"):
-            _checker.keeps_nulls("an-engine-from-outside", "first")
-    finally:
-        _checker._options.cache_clear()
-        _checker.keeps_nulls.cache_clear()
+    monkeypatch.setattr(_checker.subprocess, "run", refuse)
+
+
+@pytest.mark.parametrize("flag", TABLES)
+def test_the_shipped_checkers_tables_start_no_process(monkeypatch, flag):
+    """They are in the snapshot (#3595), so no failed call can lose one (#3594): DuckDB's
+    `first` keeps a NULL, and a writer that didn't know would give NULL for the first value."""
+    monkeypatch.setattr(_checker, "_checker_source", lambda: ("a-checker", "bundled"))
+    _no_process(monkeypatch)
+    assert _checker.lean_table(flag) == _lean_tables.export(flag)
+    assert _checker.keeps_nulls("duckdb", "first")
+
+
+def test_another_checker_that_gives_no_table_is_refused(monkeypatch, tmp_path):
+    """Its tables may differ from the released ones, so these don't stand in for them."""
+    path = tmp_path / "substrait-check"
+    path.touch()
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "env"))
+    monkeypatch.setattr(_checker, "checker_path", lambda: path)
+    _no_process(monkeypatch)
+    for ask in (
+        lambda: _checker.keeps_nulls("duckdb", "first"),
+        lambda: _checker.observations(),
+        lambda: lowering.table("duckdb"),
+        lambda: toolkit.lift_table(),
+        lambda: routes._functions_json(),
+    ):
+        with pytest.raises(CheckerVersionError, match="gave no table for --"):
+            ask()

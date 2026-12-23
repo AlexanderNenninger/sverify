@@ -478,25 +478,57 @@ NEG_ZERO = -(2 * NAN_MAG + 2)
 OPTIONS_KEYS = ("choices", "observations", "options", "profiles")
 
 
-@functools.cache
-def _options() -> dict:
-    """The checker's choices tables (`--options`); the ones this sverify was
-    released with where the checker gives none (#3594). An answer without one
-    of `OPTIONS_KEYS` is refused."""
+def tables_at() -> tuple[str, _Build] | None:
+    """The checker Lean's tables are read from, by its path and build; None
+    for the snapshot this sverify was released with (`_lean_tables`), which is
+    what the checker it ships prints, and what there is without a checker."""
+    try:
+        path, source = _checker_source()
+    except FileNotFoundError:
+        return None
+    return None if source == "bundled" else (str(path), _build(str(path)))
+
+
+def lean_table(flag: str) -> Any:
+    """The checker's `--<flag>` export, one of `_lean_tables.EXPORTS`: of the
+    checker in use, so a table and the proofs over it are of one build. The
+    snapshot holds it for the checker sverify ships; another checker
+    (`SVERIFY_CHECKER`, an engine's own) is asked once per build (#3595).
+
+    Raises:
+        CheckerVersionError: That checker gives no such table.
+    """
+    at = tables_at()
+    return _lean_tables.export(flag) if at is None else _live_table(*at, flag)
+
+
+@functools.lru_cache(maxsize=32)
+def _live_table(path: str, build: _Build, flag: str) -> Any:
     try:
         out = subprocess.run(
-            [str(checker_path()), "--options"],
+            [str(checker_path()), f"--{flag}"],
             capture_output=True,
             text=True,
             check=True,
             timeout=60,
         ).stdout
-        found = json.loads(out)
-    except (OSError, subprocess.SubprocessError, ValueError, SverifyError):
-        found = None
-    if not isinstance(found, dict):
-        return _lean_tables.export("options")
-    missing = [k for k in OPTIONS_KEYS if k not in found]
+        return json.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        raise CheckerVersionError(
+            f"the checker at {path} gave no table for --{flag} ({type(e).__name__}); {_REBUILD}"
+        ) from e
+
+
+def _options() -> dict:
+    """The checker's choices tables (`--options`). An answer without one of
+    `OPTIONS_KEYS` is refused."""
+    return _checked_options(tables_at())
+
+
+@functools.lru_cache(maxsize=8)
+def _checked_options(at: tuple[str, _Build] | None) -> dict:
+    found = lean_table("options")
+    missing = [k for k in OPTIONS_KEYS if not isinstance(found, dict) or k not in found]
     if missing:
         raise CheckerVersionError(
             f"the checker at {checker_path()} is older than this sverify "
@@ -543,26 +575,18 @@ def observations() -> dict[str, list[dict]]:
 _NULLS_GROUPS = {"first": "agg.first", "last": "agg.first", "collect": "agg.list"}
 
 
-@functools.cache
 def keeps_nulls(engine: str, fn: str) -> bool:
     """Does `engine`'s own `fn` (`first`, `last`, `collect`) keep a NULL value,
     as its `agg_nulls` row in the checker's choices tables (`--options`) states?
     A writer then writes a measure's filter as the aggregate's `FILTER`, since a
     NULL mask would be kept (ruling 347). False for an engine the tables
     don't have and for a function without such a row: the mask, which a
-    function that skips NULLs reads as the filter. Where the checker gave no
-    tables, an engine from outside sverify is refused, since nothing says what
-    it does (#3594). Every engine's table has an
+    function that skips NULLs reads as the filter. Every engine's table has an
     `agg_nulls` row, so a table without one is refused: it comes from a checker
     older than this sverify (#3843)."""
     group = _NULLS_GROUPS.get(fn)
     rows = (_options().get("choices") or {}).get(engine)
     if rows is None:
-        if _options() is _lean_tables.export("options"):
-            raise CheckerVersionError(
-                f"the checker at {checker_path()} gave no answer to --options, which says "
-                f"whether {engine}'s {fn} keeps a NULL; {_REBUILD}"
-            )
         return False
     nulls = [r for r in rows if r.get("option") == "agg_nulls"]
     if not nulls:
