@@ -4,9 +4,12 @@ import json
 import random
 from collections import Counter
 
+import duckdb
 import pytest
 import sqlglot.expressions as sge
 
+import sverify as sv
+from sverify.errors import PreconditionError
 from sverify.sql_lift import toolkit
 from sverify_dev import fuzz_nightly
 from sverify_dev import sql_fuzz as fuzz
@@ -75,6 +78,30 @@ def test_an_outcome(databases, query, kind):
 def test_a_misread_query_is_a_finding(databases, lost_qualify):
     kind, detail = databases.outcome(DEDUPLICATED, 0)
     assert kind == "wrong rows" and detail.startswith("run: DuckDB")
+
+
+@pytest.mark.parametrize(
+    ("query", "error", "kind"),
+    [
+        # Proved: it has no error to stop on, and the data meets the preconditions.
+        ("SELECT a FROM t ORDER BY 1", PreconditionError("a >= 0"), "stops"),
+        ("SELECT a FROM t ORDER BY 1", duckdb.OutOfRangeException("Overflow"), "stops"),
+        # Unproved: it may stop on the SUM overflow its report names, not on a bug.
+        ("SELECT sum(c) AS x FROM t", duckdb.OutOfRangeException("Overflow"), "refused"),
+        ("SELECT sum(c) AS x FROM t", PreconditionError("a >= 0"), "refused"),
+        ("SELECT sum(c) AS x FROM t", duckdb.BinderException("Cannot mix"), "stops"),
+        ("SELECT sum(c) AS x FROM t", KeyError("x"), "stops"),
+    ],
+)
+def test_a_plan_that_stops(databases, monkeypatch, query, error, kind):
+    """An unproved plan may stop on what the data does to it; any other error is a bug
+    whatever the verdict (#5339 stopped with a `BinderException`)."""
+
+    def stop(self, *args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(sv.Report, "run", stop)
+    assert databases.outcome(query, 0)[0] == kind
 
 
 def test_what_differs():

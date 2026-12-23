@@ -45,6 +45,7 @@ import duckdb
 import pyarrow as pa
 
 import sverify as sv
+from sverify.errors import PreconditionError
 
 Type = str
 """`i`: an integer, `s`: text, `b`: a boolean."""
@@ -92,7 +93,6 @@ ENOUGH = 200
 
 #: How sverify refuses, by exception.
 REFUSALS = (
-    "PreconditionError",
     "RouteError",
     "SqlUnsupported",
     "Unsupported",
@@ -723,8 +723,7 @@ class Databases:
                 got = result(run())
                 ran = True
             except Exception as e:
-                # An unproved plan may stop, on the overflow its report names.
-                if proved:
+                if proved and from_the_data(e):
                     continue
                 return self.stop(e, way)
             if wrong := differs(want, got, ordered):
@@ -733,9 +732,21 @@ class Databases:
 
     def stop(self, e: Exception, way: str) -> tuple[str, str]:
         name = type(e).__name__
-        if name in REFUSALS:
+        # The data meets `REQUIRES`, so a proved plan has no precondition to stop on.
+        if name in REFUSALS and not isinstance(e, PreconditionError):
             return "refused", str(getattr(e, "construct", None) or name)
         return "stops", f"{way}: raises {name}: {str(e)[:200]}"
+
+
+def from_the_data(e: Exception) -> bool:
+    """Whether an unproved plan may stop on `e`: an issue its report names, met by the
+    data (a precondition, one of sverify's checks, or DuckDB's own error for a value).
+    Any other error, a `BinderException` say, is a bug whatever the verdict."""
+    return (
+        isinstance(e, PreconditionError | duckdb.ConversionException | duckdb.OutOfRangeException)
+        or getattr(e, "issue", None) is not None
+        or "sverify: " in str(e)
+    )
 
 
 def short(r: Result) -> str:
