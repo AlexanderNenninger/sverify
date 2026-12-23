@@ -240,7 +240,9 @@ def test_the_same_sum_in_two_steps_hides_no_rounding(tmp_path, engine):
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 def test_the_same_quotient_in_two_steps_hides_no_rounding(tmp_path, engine):
     """As above over exact sums: the last step adds up an earlier step's
-    `x / 49`, beside one of its own."""
+    `x / 49`, beside one of its own. Polars rounds the quotient in its own way,
+    so the whole query is refused. DuckDB's is the portable one, and the whole
+    query's margin check covers its sum."""
     rows, parts = [*REQUIRES, sv.unique("r")], [_.y.between(-1e17, 1e17), sv.unique("r")]
 
     @sv.transform(requires={"t": rows}, ensures=parts)
@@ -255,8 +257,18 @@ def test_the_same_quotient_in_two_steps_hides_no_rounding(tmp_path, engine):
 
     _put(str(tmp_path / "t"), [(1, 1, 5.0), (2, 2, 0.25)])
     source = DeltaSource(str(tmp_path / "t"), name="t")
-    with pytest.raises(UnsupportedError, match="a double that an earlier step computes"):
-        large(source, quotients(source)).refresh(engine=engine)
+    node = large(source, quotients(source))
+    if engine == "polars":
+        with pytest.raises(UnsupportedError, match="a double that an earlier step computes"):
+            node.refresh(engine=engine)
+        return
+    node.refresh(engine=engine)
+    assert node._stage is not None
+    assert len(node._stage.view.margins) == 1
+    assert node._stage.view.rows() == [(1,)]
+    _put(str(tmp_path / "t"), [(3, 1, -2.55)])  # (5 - 2.55) / 49 is 0.05
+    with pytest.raises(PreconditionError, match="within its bound of the threshold"):
+        node.refresh(engine=engine)
 
 
 def _halves(t: ibis.Table) -> ibis.Table:
