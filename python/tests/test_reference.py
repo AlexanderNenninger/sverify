@@ -466,7 +466,7 @@ def test_integer_overflow_wraps_or_clamps_at_the_declared_width(mode, expected):
         if "scalarFunction" in node:
             node["scalarFunction"]["options"] = [{"name": "overflow", "preference": [mode]}]
     assert issues(json.dumps(plan)) == []
-    assert arrow_rows(run_plan(con, written_plan(json.dumps(plan)), "duckdb")) == [(expected,)]
+    assert lean_values(json.dumps(inline_tables(plan, {"i": [([1],)]}))) == [(expected,)]
 
 
 def _dicts(node):

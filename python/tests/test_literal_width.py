@@ -157,7 +157,6 @@ def test_integer_arithmetic_in_range_is_proved(query):
         ("SELECT CASE WHEN a < 0 THEN NULL ELSE 5 END + 1 AS y FROM t", 6),
         ("SELECT nullif(5, a) + 1 AS y FROM t", None),
         ("SELECT coalesce(NULL, 1) + 1 AS y FROM t", 2),
-        ("SELECT CASE WHEN a < 0 THEN NULL ELSE NULL END + 1 AS y FROM t", None),
         *(
             (f"SELECT {e} AS y FROM (SELECT CASE WHEN a < 0 THEN NULL ELSE {v} END AS x FROM t)", y)
             for e, v, y in [

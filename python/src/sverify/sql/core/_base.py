@@ -1959,6 +1959,15 @@ def _lean_lit_kind(v: Any) -> LeanKind:
     return "str" if isinstance(v, str) else "int"
 
 
+def _lean_lit_kind2(a: Lit, b: Lit) -> LeanKind:
+    """`litKind₂`: the kind of a value that is one of two literals, `a`'s, or
+    `b`'s where `a` is a NULL, which has none (#5262)."""
+    c = b if a.value is None else a
+    if c.value is None or c.kind in (None, "interval"):
+        return _lean_lit_kind(c.value)
+    return Dec(38, c.kind.s) if isinstance(c.kind, Dec) else c.kind  # pyrefly: ignore
+
+
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
 #: `Bin.op` (`Expr.kind`): the core ones here, each area module's registered by
 #: it (`register`).
@@ -2014,14 +2023,16 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return UN_KINDS[op]
         case Un():
             return "bool"
+        case Bin(op="greatest" | "least", left=Lit() as a, right=Lit() as b):
+            return _lean_lit_kind2(b, a)
         case Bin(op="add" | "sub" | "mul" | "greatest" | "least", left=a, right=b):
             return lean_expr_kind(b if isinstance(a, Lit) else a, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
         case Bin():
             return "bool"
-        case If(then=Lit(value=v), orelse=o):
-            return _lean_lit_kind(v) if isinstance(o, Lit) else lean_expr_kind(o, cols)
+        case If(then=Lit() as t, orelse=o):
+            return _lean_lit_kind2(t, o) if isinstance(o, Lit) else lean_expr_kind(o, cols)
         case If(then=Un(op="raise"), orelse=o):
             return lean_expr_kind(o, cols)
         case If(then=t, orelse=o):
