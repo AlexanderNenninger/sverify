@@ -68,7 +68,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from sverify import _plan_read, _reply
-from sverify._checker import checker_build
+from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
@@ -568,23 +568,14 @@ def check_settings(
 # -- the choices tables -------------------------------------------------------
 
 
-def _table(flag: str) -> Any:
-    """A table the checker prints (`sverify.engine.checker_table`)."""
-    from sverify.engine import checker_table
-
-    return checker_table(flag)
-
-
 def _options_json() -> dict:
     from sverify.engine import options_table
 
     return options_table()
 
 
-@functools.cache
 def _functions_json() -> list[dict]:
-    found = _table("--functions")
-    return found if isinstance(found, list) else []
+    return lean_table("functions")
 
 
 def profiles() -> dict[str, EngineProfile]:
