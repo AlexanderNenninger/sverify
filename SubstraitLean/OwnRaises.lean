@@ -122,18 +122,19 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let moved := s.exprs.map fun x => (x, ((subExprs x).flatMap domainArgs).filter (!exact ·))
-      let all := moved.flatMap fun (x, ds) =>
+      let moved : List (Expr × List Expr) :=
+        s.exprs.map fun x => (x, ((subExprs x).flatMap domainArgs).filter fun d => !exact d)
+      let all : List (Issue × Expr × Bool) := moved.flatMap fun (x, ds) =>
         (engineIssues recip exact eenv env true known [] x).map fun (i, e) =>
-          (i, e, i != .infinite || ds.any fun d => (subExprs d).contains e)
-      { issues := (all.filter (·.2.2)).map fun (i, e, _) => (i, e, s.what)
-        overflows := (all.filter (!·.2.2)).map fun (i, e, _) => (i, e, s.what)
-        reads := moved.any (!·.2.isEmpty)
-        byRule := moved.any (·.2.any byRule) }
+          (i, e, i != Issue.infinite || ds.any fun d => (subExprs d).contains e)
+      { issues := (all.filter fun f => f.2.2).map fun (i, e, _) => (i, e, s.what)
+        overflows := (all.filter fun f => !f.2.2).map fun (i, e, _) => (i, e, s.what)
+        reads := moved.any fun m => !m.2.isEmpty
+        byRule := moved.any fun m => m.2.any byRule }
   -- Inner positions come first: an overflow counts where a later one reads.
   let rec kept : List SiteIssues → List (Issue × Expr × String)
     | [] => []
-    | s :: rest => s.issues ++ (if rest.any (·.reads) then s.overflows else []) ++ kept rest
+    | s :: rest => s.issues ++ (if rest.any fun r => r.reads then s.overflows else []) ++ kept rest
   ⟨(kept found).eraseDups, found.any (·.byRule)⟩
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
