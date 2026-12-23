@@ -88,13 +88,14 @@ def test_filtered_measures_and_lists_skip_nulls(build) -> None:
 
 
 def test_the_filter_is_written_as_filter() -> None:
-    """The plan's filter reaches `first` as the aggregate's `FILTER`, and no
-    filter of the writer's own is left (ruling 347)."""
+    """The plan's filter reaches `first` as the aggregate's `FILTER`, on the
+    argument's own column, so no engine evaluates the argument twice (ruling 347,
+    #5105)."""
     con = connect("duckdb")
     plan = written_plan(plan_json(con, T.group_by("k").aggregate(f=T.x.first(order_by=T.o))))
     sql = to_sql(json.loads(writer_plan(plan, DUCKDB, stated=True)), DUCKDB)
     filters = re.findall(r"FILTER \(WHERE ([^)]*)\)", sql)
-    assert filters and all(re.fullmatch(r'\w+\."f\d+"', f) for f in filters), filters
+    assert filters and all(re.fullmatch(r'\w+\."m\d+" IS NOT NULL', f) for f in filters), filters
 
 
 def test_no_plan_reaches_a_window_list() -> None:

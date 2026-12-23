@@ -70,7 +70,7 @@ import json
 import re
 import threading
 from collections.abc import Collection, Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any, Literal
 
@@ -378,6 +378,31 @@ def _int_output(f: dict) -> bool:
     return any(k in f.get("outputType", {}) for k in ("i8", "i16", "i32", "i64"))
 
 
+def _without_null_skip(ex: Exprs, f: dict, arg: dict) -> dict | None:
+    """The filter `f` without the `NOT arg IS NULL` the checker's shims add to it
+    (`Measure.skipNulls`); None where it is that alone."""
+
+    def call(j: dict) -> tuple[str | None, list[dict]]:
+        c = j.get("scalarFunction")
+        if c is None:
+            return None, []
+        return ex.function(c.get("functionReference")), [a["value"] for a in c["arguments"]]
+
+    def skips(j: dict) -> bool:
+        name, args = call(j)
+        if name == "not":
+            name, args = call(args[0])
+            return name == "is_null" and args == [arg]
+        return name == "is_not_null" and args == [arg]
+
+    if skips(f):
+        return None
+    name, args = call(f)
+    if name == "and" and len(args) == 2 and skips(args[1]):
+        return args[0]
+    return f
+
+
 @dataclass(frozen=True)
 class Measure:
     """An aggregate measure: `fn` of `arg` over the rows `filter` keeps."""
@@ -395,7 +420,13 @@ class Measure:
 
     @property
     def vals(self) -> list[Val]:
-        return [self.arg] if self.filter is None else [self.arg, self.filter]
+        """What the input's rows are guarded for: the argument on the rows the
+        filter keeps (polars-filter-argument), and the filter on every row."""
+        if self.filter is None:
+            return [self.arg]
+        keep = is_true(self.filter.expr)
+        kept = tuple(replace(i, flag=i.flag & keep) for i in self.arg.issues)
+        return [replace(self.arg, issues=kept), self.filter]
 
     @property
     def dtype(self) -> DType:
@@ -1585,8 +1616,8 @@ class Translator:
         if not measures and fields == list(range(n)):
             return self.distinct(lf, dtypes)
         ms = [self.measure(m, ex) for m in measures]
-        # Grouping expressions and every measure's argument and filter are
-        # evaluated on every input row (`Rel.HasIssue`).
+        # Grouping expressions and every measure's filter are evaluated on every
+        # input row, and its argument on the rows the filter keeps (`Measure.vals`).
         lf = self.guard(self.bound(lf, binds), [*groups, *(v for m in ms for v in m.vals)])
         keys = [f"__sv_g{k}" for k in range(len(groups))]
         multiset = not self.sequence
@@ -1719,7 +1750,10 @@ class Translator:
                 "on Polars: sort the MODE by its own value ascending"
             )
         arg = ex(args[0])
-        cond = ex(j["filter"]) if "filter" in j else None
+        # Every measure drops its argument's NULLs, so the filter needn't: a filter
+        # that reads the argument would evaluate it on the rows it rejects (#5105).
+        kept = _without_null_skip(ex, j["filter"], args[0]) if "filter" in j else None
+        cond = ex(kept) if kept is not None else None
         if cond is not None and cond.dtype not in (pl.Boolean, pl.Null):
             raise Unsupported(f"aggregate filter of type {cond.dtype}")
         if name in ("sum", "avg") and arg.dtype in (pl.Int8, pl.Int16, pl.Int32):
