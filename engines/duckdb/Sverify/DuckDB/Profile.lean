@@ -163,17 +163,17 @@ theorem Rel.duckdb_sound (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : 
 
 /-- **DuckDB runs the marked expressions without their checks** (ruling 223,
 M3): on every catalog that satisfies the preconditions, the plan with the
-expressions `Rel.marks` lists written without their checks gives `Rel.eval`'s
-rows under DuckDB's IEEE operations; `Expr.issues_nil_of_safe` gives that their
+expressions `Rel.marks` lists, or any `ok` takes out of them, written without their checks gives
+`Rel.eval`'s rows under DuckDB's IEEE operations; `Expr.issues_nil_of_safe` gives that their
 checks, the one against `±∞` included, would not have fired. `Report.run`
 writes them so on a checked run (`marksTheorems`). -/
 theorem Rel.duckdb_marks (s : DuckDBSettings) (hieee : s.ieeeOps = true) {cat : Catalog}
     (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {caps : String → Option Nat} {u : Bool} {r : Rel} (hwf : r.WF cat) (hsmall : r.Small cat)
-    (hs : r.looseSub = true) :
-    r.evalG (Profile.duckdbWritten s).impl cat (r.marks cat A F T caps u) = r.eval cat :=
+    {caps : String → Option Nat} {ok : Rel → Expr → Bool} {u : Bool} {r : Rel} (hwf : r.WF cat)
+    (hsmall : r.Small cat) (hs : r.looseSub = true) :
+    r.evalG (Profile.duckdbWritten s).impl cat (r.marks cat A F T caps ok u) = r.eval cat :=
   Rel.evalG_marks hcat hA hF hT (Profile.duckdbWritten_faithful s hieee) hwf hsmall hs
 
 /-- **DuckDB runs the plan the checker writes with its marks unchecked**
@@ -187,10 +187,10 @@ theorem Rel.duckdb_marks_written (s : DuckDBSettings) (hieee : s.ieeeOps = true)
     (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
-    {caps : String → Option Nat} {u : Bool} {r : Rel} (hr : r.WF cat)
+    {caps : String → Option Nat} {ok : Rel → Expr → Bool} {u : Bool} {r : Rel} (hr : r.WF cat)
     (hsmall : (r.bindArgs cat).Small cat) (hs : (r.bindArgs cat).looseSub = true) :
     (r.bindArgs cat).evalG (Profile.duckdbWritten s).impl cat
-      ((r.bindArgs cat).marks cat A F T caps u) = r.eval cat := by
+      ((r.bindArgs cat).marks cat A F T caps ok u) = r.eval cat := by
   rw [Rel.duckdb_marks s hieee hcat hA hF hT (Rel.WF_bindArgs hr) hsmall hs, Rel.eval_bindArgs hcat hr]
 
 /-- `Rel.duckdb_sound` on one hypothesis. -/

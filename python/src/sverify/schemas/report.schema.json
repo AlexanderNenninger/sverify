@@ -938,6 +938,13 @@
             "type": "string"
           }
         },
+        "kept_checks": {
+          "description": "The run-time checks the run keeps although the reference proves the operation finite, each by its kind and operation; absent where it keeps none, and before 0.13.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "failures": {
           "type": "array",
           "items": {

@@ -674,14 +674,17 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- The plan an engine runs, or the gate that keeps the plan as
     -- written (#1787, `SubstraitLean/RunPlan.lean`).
     let runPlan := runPlan ++ [("assumed_check", R.assumedCheckJson K)]
-    -- The marks of the two roots, as each engine keeps them (`Epsilon.marksOn`, #5230).
+    -- The marks of the two roots, as each engine that reads them keeps them (#5230).
+    let markEngines := (es.map (·.name)).filter fun n => (Realize.marksTheorems.lookup n).isSome
     let uncheckedOn := Lean.Json.mkObj [
       ("plan", match R.transform with
         | some p => if report.unchecked == Lean.Json.null then Lean.Json.null else
-            Epsilon.uncheckedOnJson es R.cat K.cols K.facts (K.windows R.cat) R.caps p.writtenRoot
+            Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps
+              p.writtenRoot
         | none => Lean.Json.null),
       ("run", match runRoot with
-        | some s => Epsilon.uncheckedOnJson es R.cat K.cols K.facts (K.windows R.cat) R.caps s
+        | some s =>
+          Epsilon.uncheckedOnJson es markEngines R.cat K.cols K.facts (K.windows R.cat) R.caps s
         | none => Lean.Json.null)]
     let withRun := runPlan.foldl (fun b (k, v) => b.setObjVal! k v) report.json
     -- A decision on a marked value (D52, ruling 104): an error issue.

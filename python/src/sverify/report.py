@@ -858,10 +858,11 @@ class Report:
     """`_unchecked` for `_run_plan`, as the checker writes it: the marks of
     its expressions (ruling 226)."""
     _unchecked_on: dict | None = field(default=None, repr=False)
-    """The marks of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`) as
-    an engine keeps them, for each engine whose marks differ: where an
-    operation on a double the engine rounds is not shown finite on the
-    engine, its check stays written (`Epsilon.marksOn`, #5230)."""
+    """For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`),
+    the engines that read marks and keep a check the reference leaves out,
+    each with its `"marks"` and the checks it `"kept"`, by kind and operation:
+    where an operation on a double the engine rounds is not shown finite on
+    the engine, its check stays written (`Rel.marks` with `ok`, #5230)."""
     _exact_lowering: dict[str, bool] | None = field(default=None, repr=False)
     """Per engine whose generated table has a one-sided entry, whether the
     plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs
@@ -1719,12 +1720,22 @@ class Report:
             marks, which = self._unchecked, "plan"
         if marks is None:
             return None
-        marks = ((self._unchecked_on or {}).get(which) or {}).get(engine, marks)
+        marks = (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("marks", marks)
         try:
             unchecked_slots(parse_plan(json.loads(plan)).root, marks)
         except WriterUnsupported:
             return None
         return marks
+
+    def _kept_checks(self, engine: str) -> tuple[str, ...]:
+        """The run-time checks `engine`'s run keeps although the reference
+        proves the operation finite, as the checker lists them (`_unchecked_on`),
+        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1)."""
+        kept = (
+            (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
+            for which in ("plan", "run")
+        )
+        return tuple(dict.fromkeys(f"{k['kind']} ({k['operation']})" for ks in kept for k in ks))
 
     def _note_guard_free(self, engine: str, theorem: str) -> None:
         """Say on `engine`'s route that the run drops its per-row checks under
