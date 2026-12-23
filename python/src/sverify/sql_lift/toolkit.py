@@ -564,6 +564,16 @@ def fn(name: str, args: list[Json], out: Any, options: Sequence[Json] = ()) -> J
     return c
 
 
+def null_as(j: Json, t: Any) -> Json:
+    """The value `j`, which is always NULL (its `E.type` is), as a `t`: DuckDB types
+    a `CASE` or `COALESCE` of NULLs `"NULL"`, and brings it to the type it is used
+    at. The conditions stay, for the errors they may raise."""
+    if (case := j.get("ifThen")) is not None:
+        pairs = [(c["if"], null_as(c["then"], t)) for c in case["ifs"]]
+        return if_then(pairs, null_as(case["else"], t))
+    return literal(None, t)
+
+
 def _digits(t: Any) -> tuple[int, int]:
     """`(precision, scale)` of a decimal or an integer, as DuckDB widens it."""
     if t.is_decimal():

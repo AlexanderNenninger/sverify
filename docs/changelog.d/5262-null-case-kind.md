@@ -9,3 +9,8 @@ the plan was proved
 ([#5261](https://github.com/AlexanderNenninger/sverify/issues/5261)).
 The run of a proved `max(CASE WHEN b THEN 5000000000 ELSE 1 END + a)` with an
 INTEGER `a` no longer raises "CAST to a 32-bit integer out of range".
+
+A `CASE`, `coalesce`, `greatest`, `least` or `nullif` that is always NULL takes
+the type it is used at, as DuckDB's does: `coalesce(CASE WHEN b THEN NULL END,
+name)` with a text column was refused, and beside a SMALLINT or TINYINT literal
+the sum was computed as an INTEGER.

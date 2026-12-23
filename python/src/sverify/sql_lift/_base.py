@@ -97,6 +97,7 @@ from sverify.sql_lift.toolkit import (
     _scales_exactly,
     _with_shared,
     fn,
+    null_as,
 )
 from sverify.sql_lift.windows import (
     _RANKING,
@@ -1852,7 +1853,7 @@ class _Lift:
             if (v is not None and _fits(v, t)) or e.value is None:
                 return E(literal(v, t), t, v)
         if e.type.is_null():
-            return E(literal(None, t), t, None)
+            return E(null_as(e.json, t), t, e.value)
         # A DATE as a TIMESTAMP is its midnight (`UnFn.dateTime`, #807).
         return E(cast_json(e.json, t), t)
 

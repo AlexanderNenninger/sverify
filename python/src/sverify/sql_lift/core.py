@@ -118,6 +118,8 @@ def _neg(lf: _Lift, node: sge.Neg, sub: Sub, scope: list[Column]) -> E:
     if isinstance(inner, sge.Literal) and not inner.is_string:
         return _number(inner.this, negative=True)
     a = sub(inner)
+    if a.type.is_null():
+        a = lf.to(a, dt.int64)  # DuckDB's `-NULL` is a BIGINT
     if not _numeric(a.type):
         raise SqlUnsupported(f"-{a.type} is not supported", construct="NEGATION")
     if a.literal and isinstance(inner.unnest(), sge.Literal | sge.Neg):
@@ -525,15 +527,25 @@ def _int_of(node: sge.Expression) -> int | None:
     return -v if neg else v
 
 
+def _always_null(lf: _Lift, args: list[E]) -> E:
+    """A function's NULL, where its arguments make it one whatever they are: typed
+    where it is used (`null_as`), as DuckDB's `"NULL"`. The arguments stay in
+    conditions, for the errors they may raise."""
+    null = literal(None, dt.int32)
+    reads = [e if not e.type.is_null() else lf.to(e, dt.int32) for e in args if not e.constant]
+    if not reads:
+        return E(null, dt.null, None)
+    return E(if_then([(fn("is_null", [e.json], dt.boolean), null) for e in reads], null), dt.null)
+
+
 def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
     ifs = node.args.get("ifs") or []
     base = node.this
     results = [sub(i.args["true"]) for i in ifs]
     default = node.args.get("default")
     dflt = sub(default) if default is not None else E(literal(None, dt.int32), dt.null, None)
-    t = lf.common([*results, dflt], "CASE")
-    if t.is_null():
-        t = dt.int32
+    shown = lf.common([*results, dflt], "CASE")
+    t = dt.int32 if shown.is_null() else shown
     conds = []
     for i in ifs:
         if base is not None:
@@ -549,7 +561,8 @@ def _case(lf: _Lift, node: sge.Case, sub: Sub, scope: list[Column]) -> E:
                 )
             conds.append(lf.to(c, dt.boolean).json)
     pairs = [(c, lf.to(r, t).json) for c, r in zip(conds, results, strict=True)]
-    return E(if_then(pairs, lf.to(dflt, t).json), t)
+    # All NULL, it is typed where it is used (`null_as`); alone, an INTEGER.
+    return E(if_then(pairs, lf.to(dflt, t).json), shown)
 
 
 def _if(lf: _Lift, node: sge.If, sub: Sub, scope: list[Column]) -> E:
@@ -576,7 +589,7 @@ def _coalesce(lf: _Lift, node: sge.Coalesce, sub: Sub, scope: list[Column]) -> E
         return es[0]  # still a literal (`E.literal`)
     t = lf.common(es, "COALESCE")
     if t.is_null():
-        t = dt.int32
+        return _always_null(lf, es)
     return E(fn("coalesce", [lf.to(e, t).json for e in es], t), t)
 
 
@@ -730,7 +743,7 @@ def _extremum(name: str) -> Callable[..., E]:
         es = [sub(node.this), *(sub(a) for a in node.expressions)]
         t = lf.common(es, name)
         if t.is_null():
-            t = dt.int32
+            return _always_null(lf, es)
         if t.is_array():
             _list_order(lf, node, [node.this, *node.expressions])
         sql = "BIGINT" if t.is_int64() else "DOUBLE" if t.is_float64() else None
@@ -748,10 +761,10 @@ def _extremum(name: str) -> Callable[..., E]:
 
 def _nullif(lf: _Lift, node: sge.Nullif, sub: Sub, scope: list[Column]) -> E:
     a, b = sub(node.this), sub(node.expression)
+    if a.type.is_null():
+        return _always_null(lf, [a, b])
     t = lf.common([a, b], "nullif")
-    if t.is_null():
-        t = dt.int32
-    if a.type.is_null() or _same(a.type, t):
+    if _same(a.type, t):
         return E(fn("nullif", [lf.to(a, t).json, lf.to(b, t).json], t), t)
     # DuckDB's `NULLIF(a, b)` is `CASE WHEN a = b THEN NULL ELSE a END`
     # (`default_functions.cpp`): it compares in the common type and returns `a`

@@ -158,7 +158,15 @@ LITERALS_AND_NULLS = [
     # A branch that is always NULL, whatever stands beside it.
     *(
         case.replace("nulls", nulls)
-        for nulls in (NULLS, "nullif({one}, {one})", "coalesce(NULL, NULL)")
+        for nulls in (
+            NULLS,
+            "nullif({one}, {one})",
+            "nullif(NULL, {one})",
+            "coalesce(NULL, NULL)",
+            f"coalesce({NULLS}, NULL)",
+            f"greatest(NULL, {NULLS})",
+            f"if(b, NULL, ({NULLS}))",
+        )
         for case in (
             "CASE WHEN a > 1 THEN {m} ELSE (nulls) END",
             "CASE WHEN a < 1 THEN (nulls) WHEN a > 1 THEN {m} ELSE {one} END",
