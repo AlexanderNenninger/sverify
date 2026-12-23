@@ -106,11 +106,16 @@ def test_the_refusal_names_the_function_or_the_overflow(engine):
 
 
 def marked(report, engine=None):
-    """The slots of the root the engine's run leaves unchecked (`Report._marks_of`)."""
+    """The (path, slot) pairs of the root the engine's run leaves unchecked (`Report._marks_of`)."""
     from sverify.engine import written_plan
 
     plan = written_plan(report.internal_plan)
-    return set(report._marks_of(plan, engine or "").get("slots", ()))
+
+    def slots(node, path=()):
+        here = {(path, i) for i in node["slots"]}
+        return here.union(*(slots(n, (*path, k)) for k, n in enumerate(node["inputs"])))
+
+    return slots(report._marks_of(plan, engine or "") or {"slots": [], "inputs": []})
 
 
 @pytest.mark.parametrize("engine", ENGINES)
