@@ -434,6 +434,11 @@ def Rel.capReads (caps : String → Option Nat) : Rel → Rel
   | .unnest r c => .unnest (r.capReads caps) c
 
 omit [Boxes.Ambient] in
+/-- Without caps the reads stay as they are. -/
+theorem Rel.capReads_none (r : Rel) : r.capReads (fun _ => none) = r := by
+  induction r <;> simp_all [Rel.capReads]
+
+omit [Boxes.Ambient] in
 theorem Rel.capReads_arity (caps : String → Option Nat) (cat : Catalog) :
     ∀ r : Rel, (r.capReads caps).arity cat = r.arity cat
   | .read t => by unfold capReads; split <;> rfl

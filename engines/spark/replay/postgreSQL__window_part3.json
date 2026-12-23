@@ -22,7 +22,7 @@
    "line": 118,
    "query": "347e92757acd2895",
    "cls": "refused",
-   "construct": "WINDOW FRAME",
+   "construct": "function range",
    "issue": 3499
   },
   {
@@ -36,7 +36,7 @@
    "line": 187,
    "query": "3ff3ae121653b91b",
    "cls": "refused",
-   "construct": "WINDOW FRAME",
+   "construct": "function range",
    "issue": 3499
   },
   {
@@ -56,21 +56,21 @@
    "line": 274,
    "query": "911ea00d8b9f9729",
    "cls": "refused",
-   "construct": "WINDOW FRAME",
+   "construct": "function sum",
    "issue": 3499
   },
   {
    "line": 285,
    "query": "b30a493b1eca3ba8",
    "cls": "refused",
-   "construct": "WINDOW FRAME",
+   "construct": "function sum",
    "issue": 3499
   },
   {
    "line": 296,
    "query": "8af71b55286c9179",
    "cls": "refused",
-   "construct": "WINDOW FRAME",
+   "construct": "function sum",
    "issue": 3499
   },
   {

@@ -1195,8 +1195,9 @@ theorem StdModel.core_var_polars {xs : List ℝ} {s : ℕ × ℝ × ℝ} (h : M.
         ≤ varTol xs.length d r (xs.map fun x => (|x| + tiny) ^ 2).sum := by
   refine ⟨clampVar_nonneg _, le_trans (abs_clampVar_sub_le
     (div_nonneg (comoment_dupL_nonneg xs) (by positivity))) ?_⟩
-  exact M.var_of_rel hne hN hB
-    (M.plVar_rel h hne hN (fun x hx => le_trans (hB x hx) (by norm_num)) hrep) hd1 hdn hr
+  exact M.var_of_rel hne hN hB (.of (G := 0) (by have := u_pos; have := tiny_pos; positivity)
+    (by simpa using M.plVar_rel h hne hN (fun x hx => le_trans (hB x hx) (by norm_num)) hrep))
+    hd1 hdn hr
 
 /-- **`"abs"` of a Polars `VAR_*` against the reference (D30)**: within
 `varTol + u · |S / d|` of any `v` within `u` of `S / d`, relatively, which the

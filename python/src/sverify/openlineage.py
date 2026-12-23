@@ -1182,6 +1182,8 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
     import sqlglot.expressions as sge
     from sqlglot.dialects.dialect import Dialect
 
+    from sverify.sql_lift.parse import has_pipe
+
     if not re.search(r"\b(select|with)\b", sql, re.IGNORECASE):
         return None  # `BEGIN`, `COPY`, `alter view`: no parse, no warning
     try:
@@ -1203,7 +1205,10 @@ def _select(sql: str, dialect: str | None) -> tuple[str, list[str]] | None:
         parts = [p.name for p in (t.args.get("catalog"), t.args.get("db"), t.this) if p]
         if parts and (len(parts) > 1 or parts[0].lower() not in ctes):
             names.append(".".join(parts))
-    return (sql if body is tree else body.sql(dialect=read)), names
+    # Pipe syntax goes on as written, for the lift to refuse: SQLGlot's tree has
+    # its steps in another order (SG-19).
+    as_written = body is tree or has_pipe(read.tokenize(sql))
+    return (sql if as_written else body.sql(dialect=read)), names
 
 
 def _reads(table: str, dataset: str) -> bool:
