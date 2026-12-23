@@ -17,6 +17,7 @@ on it are checked on the rows.
 from __future__ import annotations
 
 import os
+import weakref
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -131,6 +132,10 @@ class _State:
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
+    committed: weakref.WeakKeyDictionary[object, int] = field(
+        default_factory=weakref.WeakKeyDictionary
+    )
+    """Each reader's committed version, in a restored state (`consumed`)."""
 
 
 class Source(Pipeable, ABC):
@@ -435,9 +440,16 @@ class Source(Pipeable, ABC):
 
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version`: the log drops the batches every
-        reader has read (`ChangeLog.consumed`)."""
-        if self._state is not None:
-            self._state.log.consumed(reader, version)
+        reader has read (`ChangeLog.consumed`). A source that a restarted job
+        restored stays one commit behind: the first node commits before the
+        next one resumes, at the version its own sink recorded, and the log
+        doesn't know that one yet."""
+        st = self._state
+        if st is None:
+            return
+        if st.restored:
+            st.committed[reader], version = version, st.committed.get(reader, version)
+        st.log.consumed(reader, version)
 
     def _st(self) -> _State:
         """The state, reading the table the first time."""

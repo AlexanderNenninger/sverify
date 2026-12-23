@@ -891,6 +891,8 @@ def _refuse_over_final(
     field says nothing, so where the view drops final buckets it is refused
     too. With `foreign`, another writer changed the sink's rows since the
     record, perhaps on purpose, and no version of the source changes that."""
+    from sverify.io._source import Source
+
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
@@ -918,9 +920,14 @@ def _refuse_over_final(
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
         f"it ({why}). Computed from the source as it is now, the view would replace them, "
-        "and the source may no longer have their rows. Bring back the version of the "
-        "source the sink recorded, or write the node to a new sink and keep this one as "
-        "the record."
+        "and the source may no longer have their rows. "
+        + (
+            # A source with a cursor has no versions that a user could bring back.
+            "Write"
+            if all(isinstance(src, Source) for src in view.pipeline.sources.values())
+            else "Bring back the version of the source the sink recorded, or write"
+        )
+        + " the node to a new sink and keep this one as the record."
     )
 
 

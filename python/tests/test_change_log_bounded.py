@@ -156,3 +156,53 @@ def test_a_lagging_reader_finds_its_cursor():
     # The source has read past `first`; a sink of the lagging reader records
     # the cursor read at `first`, which the log keeps.
     assert src._cursor_at(first) == 3
+
+
+@pytest.mark.parametrize("nodes", [2, 3])
+def test_each_node_of_a_restarted_job_resumes(tmp_path, nodes):
+    """The first node commits before the next one resumes. The log dropped the
+    version that the others' sinks had recorded (#5356), so each was computed again,
+    or stopped where its sink holds final time buckets."""
+    log = [_entry(i) for i in range(3)]
+
+    def job():
+        src = Log(log)
+        return sv.group(*(ids(src).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in range(nodes)))
+
+    job().refresh()
+    for i in range(3, 6):
+        log.append(_entry(i))
+        started = [str(n.started) for n in job().refresh().nodes]
+        assert all(s.startswith("resumed from") for s in started), started
+    for i in range(nodes):
+        assert _ids(tmp_path / f"n{i}") == list(range(6))
+
+
+def test_a_restored_source_still_drops_what_every_node_has_read(tmp_path):
+    """It keeps one commit more, for a node that resumes after the first."""
+    log = [_entry(i) for i in range(3)]
+
+    def job():
+        src = Log(log)
+        return src, [ids(src).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in range(2)]
+
+    sv.group(*job()[1]).refresh()
+    src, nodes = job()
+    for i in range(3, 13):
+        log.append(_entry(i))
+        sv.group(*nodes).refresh()
+        assert src._state is not None and len(src._state.log.entries) <= 2
+
+
+def test_a_job_that_refreshes_its_nodes_one_by_one_resumes_each(tmp_path):
+    log = [_entry(i) for i in range(3)]
+
+    def job():
+        src = Log(log)
+        return [ids(src).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in range(2)]
+
+    for node in job():
+        node.refresh()
+    log.append(_entry(3))
+    for node in job():
+        assert str(node.refresh().nodes[0].started).startswith("resumed from")
