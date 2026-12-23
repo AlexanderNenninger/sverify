@@ -113,8 +113,9 @@ def collect(x: Exprs, op: Any) -> Json:
             "collect(distinct=True) is not supported", construct="function collect"
         )
     if op.include_null:
-        raise Unsupported(
+        raise ProducerUnsupported(
             "collect(include_null=True) over a window is not supported",
+            "collect in group_by(...).aggregate(...) and join the result back on the key",
             construct="function collect",
         )
     arg = x(op.arg)

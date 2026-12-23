@@ -11,7 +11,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify.engine import run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.plan_json import ProducerUnsupported, Unsupported
+from sverify.plan_json import ProducerUnsupported
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -287,12 +287,21 @@ def test_a_decimal_kept_with_its_nulls_is_refused():
             sv.verify(t.aggregate(x=x))
 
 
-def test_collect_with_its_nulls_over_a_window_advises_nothing_that_is_refused_too():
-    t = ibis.table({"k": "int64", "v": "int64"}, name="t")
-    x = t.v.collect(include_null=True).over(group_by="k")
-    with pytest.raises(Unsupported, match=r"collect\(include_null=True\) over a window") as e:
-        sv.verify(t.mutate(x=x))
-    assert "collect()" not in str(e.value)
+def test_collect_with_its_nulls_over_a_window_names_a_join_that_works():
+    t = ibis.table({"k": "string", "o": "int64", "v": "int64"}, name="t")
+    x = t.v.collect(order_by="o", include_null=True)
+    with pytest.raises(ProducerUnsupported, match=r"over a window .* join the result back"):
+        sv.verify(t.mutate(x=x.over(group_by="k")))
+
+    def joined(t):
+        lists = t.group_by("k").aggregate(x=_.v.collect(order_by="o", include_null=True))
+        return t.join(lists, "k")
+
+    rows = bag(ibis_on_duckdb(joined))
+    assert bag(frontend(joined)) == rows
+    # The lists are the window's: each row of a key has its whole group.
+    whole = {k: [r["v"] for r in ROWS.to_pylist() if r["k"] == k] for k in "abc"}
+    assert rows == bag([{**r, "x": whole[r["k"]]} for r in ROWS.to_pylist() if r["k"]])
 
 
 INTS = pa.list_(pa.list_(pa.int64()))
