@@ -1533,6 +1533,10 @@ quotient by an integer). The reference proves the operation finite on its own op
 nothing else says the engine's value is one. -/
 def engineKept (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) : Expr → List BinFn
   | .lit _ | .field _ => []
+  -- Not examined: a one-argument function (`exp` can overflow too). Of seven plans with `exp`
+  -- over a mean or a sum, two are refused, two leave `exp` unmarked, and the ranges of three keep
+  -- it finite; no plan was found whose mark is wrong (#5230, review), and no proof says there
+  -- is none.
   | .un _ a => engineKept recip exact eenv env a
   | .bin f a b =>
     -- The operands' ranges are described only for an operation that can make an infinity: a

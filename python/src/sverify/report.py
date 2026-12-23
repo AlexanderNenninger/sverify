@@ -720,7 +720,10 @@ class Verdict(StrEnum):
 
     PROVED = "proved"
     """Every postcondition holds on every result the portable semantics allows for the
-    transformation, and no run raises (`verdict_proved_sound`). On an engine
+    transformation, and no run raises (`verdict_proved_sound`), except on a check a
+    route lists (`Route.kept_checks`): an engine's own value of a double may overflow
+    where the portable semantics' does not, so a run may stop on it with the verdict
+    standing (ruling 521 T). On an engine
     they hold by its evidence line: that the model matches the engine, and
     that the writer computes the lowered plan, rest on tests
     (`docs/trusted-base.md`)."""
@@ -1737,7 +1740,9 @@ class Report:
     def _kept_checks(self, engine: str) -> tuple[str, ...]:
         """The run-time checks `engine`'s run keeps although the reference
         proves the operation finite, as the checker lists them (`_unchecked_on`),
-        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1)."""
+        each as "overflow to infinity (multiply)" (#5230, ruling 521 T1). The checks of the
+        plan as written and of its rewrite together: a run runs one of them, so a route
+        may list a check the rewrite has removed."""
         kept = (
             (((self._unchecked_on or {}).get(which) or {}).get(engine) or {}).get("kept", ())
             for which in ("plan", "run")

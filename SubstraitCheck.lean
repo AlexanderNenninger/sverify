@@ -33,8 +33,9 @@ per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a f
 stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
 ruling 512). 11: the transfer check reads the options of an IEEE division and refuses an
 option the target has no answer at (#5114, ruling 517); it rules out the checkers from before
-#5118 too. -/
-def protocol : Nat := 11
+#5118 too. 12: `unchecked_on`, the marks an engine runs with and the checks it keeps
+(#5230, ruling 521 R, T); a checker without it would leave the check out unseen. -/
+def protocol : Nat := 12
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

@@ -472,7 +472,7 @@ analyses them on, by slot (`Marks.slots`): a filter's, join's or semi-join's
 condition is slot 0, a projection's expressions are slots 0, 1, …, and an
 aggregate's grouping expressions and measures' arguments and filters are slot
 0 and its measure `i` slot `i + 1`. `ok` takes an expression out of the marks where it is false: the
-run of an engine whose own values keep a check (`Epsilon.engineOk`, #5230). Fewer marks only add
+run of an engine whose own values keep a check (`Epsilon.engineKept`, #5230). Fewer marks only add
 checks, so `Rel.evalG_marks` holds for every `ok`. -/
 def Rel.marks (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys)
     (caps : String → Option Nat) (u : Bool) (ok : Rel → Expr → Bool := fun _ _ => true) :
