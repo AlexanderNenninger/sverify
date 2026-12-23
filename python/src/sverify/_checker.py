@@ -494,6 +494,9 @@ def lean_table(flag: str) -> Any:
     checker in use, so a table and the proofs over it are of one build. The
     snapshot holds it for the checker sverify ships; another checker
     (`SVERIFY_CHECKER`, an engine's own) is asked once per build (#3595).
+    In a checkout the shipped checker is a link to the lake build, so after a
+    change to one of Lean's tables the two are of one build again only once
+    `poe regen-lean-tables` has rewritten the snapshot, which CI checks.
 
     Raises:
         CheckerVersionError: That checker gives no such table.
@@ -504,9 +507,10 @@ def lean_table(flag: str) -> Any:
 
 @functools.lru_cache(maxsize=32)
 def _live_table(path: str, build: _Build, flag: str) -> Any:
+    checker = str(checker_path())  # its own error where there is none to run
     try:
         out = subprocess.run(
-            [str(checker_path()), f"--{flag}"],
+            [checker, f"--{flag}"],
             capture_output=True,
             text=True,
             check=True,

@@ -279,3 +279,10 @@ def test_another_checker_that_gives_no_table_is_refused(monkeypatch, tmp_path):
     ):
         with pytest.raises(CheckerVersionError, match="gave no table for --"):
             ask()
+
+
+def test_a_checker_that_is_not_there_keeps_its_own_message(monkeypatch, tmp_path):
+    """The path is wrong, so rebuilding it is not the way out."""
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "nowhere"))
+    with pytest.raises(FileNotFoundError, match="cannot run the checker at .*nowhere"):
+        _checker.lean_table("options")
