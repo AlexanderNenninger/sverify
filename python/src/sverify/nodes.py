@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept
+from sverify._retention import SPLIT, RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -966,23 +966,32 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
 
 
-def _may_hold_final(sink: Sink, stored: Stored) -> bool:
-    """Whether `sink` keeps retired rows and its record is from 0.11 or
-    earlier, which doesn't name the final buckets it holds."""
+def _before_retention(stored: Stored) -> bool:
+    """Whether the record is from 0.11 or earlier, which names no final
+    buckets (`Contract.retention`)."""
     release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
     old = release is None or tuple(map(int, release.groups())) < (0, 12)
-    return old and stored.retention is None and sink.keeps_retired
+    return old and stored.retention is None
+
+
+def _may_hold_final(sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` keeps retired rows and its record doesn't say which
+    final buckets it holds."""
+    return sink.keeps_retired and _before_retention(stored)
 
 
 def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
     """`view` reads other sources than `stored` was computed from, as the last
-    step of a node does once its user splits it over the old sink (#5247). Then
-    nothing tells of an `arrives_within` that the old node had, and final
-    buckets may be in the sink alone: a stored row that isn't in the result
-    refuses the refresh. Only a table with a date or time column can hold
-    buckets of time."""
-    times = any(pa.types.is_temporal(t) for t in stored.table.schema.types)
-    if not times or not _may_hold_final(sink, stored):
+    step of a node does once its user splits it over the old sink (#5247,
+    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept there
+    alone: the final buckets of an `arrives_within`, or those a source with a
+    cursor has forgotten. A stored row that isn't in the result refuses the
+    refresh. The result is of the sources as they are now, so a row that new
+    data changed since stops it too."""
+    if not _before_retention(stored):
+        return
+    record = sink.contract()
+    if not sink.keeps_retired and not (record is not None and record.cursors):
         return
     missing = view._missing(stored.table)
     if missing is None or not missing.num_rows:
@@ -990,9 +999,10 @@ def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) ->
     raise SinkKept(
         f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
         f"result doesn't have (`rows` of this error has some), and {why}, where the node now "
-        f"reads {', '.join(sorted(view.versions))}. Nothing was written. If the earlier node had "
-        "an `arrives_within`, the sink may have the only copy of final time buckets. Write this "
-        "node to a new sink and keep the old one as the record",
+        f"reads {', '.join(sorted(view.versions))}. Nothing was written. Either the sink has the "
+        "only copy of them, such as final time buckets whose rows the source has deleted; or the "
+        "data or the node changed since. Write this node to a new sink and keep the old one as "
+        "the record",
         missing.slice(0, ROWS_SHOWN),
     )
 
@@ -2313,7 +2323,7 @@ def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evid
     why = (
         f"{name}: a rerun must give the same {t}, exactly, as the stage reads it as one fixed "
         f"table, and on {e} {'; '.join(varies)}; write {t} to a sink of its own "
-        "(`.write(sink)`), whose table fixes its values"
+        f"(`.write(sink)`), whose table fixes its values. {SPLIT}"
     )
     raise routes.RouteError(
         routes.Route(

@@ -2032,7 +2032,8 @@ class IncrementalView:
             raise Unsupported(
                 f"cannot maintain {self.name!r}: the check that each double sum is away from its "
                 f"filter's threshold reads {', '.join(other)}, which the node doesn't read; "
-                "write the step before the filter to a sink of its own (`.write(...)`)"
+                "write the step before the filter to a sink of its own (`.write(...)`). "
+                f"{_retention.SPLIT}"
             )
         return [(report, {})] if reads else []
 
@@ -2067,8 +2068,8 @@ class IncrementalView:
                 f"{self.name}: a step of the node filters, sorts, groups, joins, compares or "
                 f"rounds by a double that an earlier step computes, and {target} rounds that "
                 "double, so the node may keep other rows than the portable semantics. Nothing was "
-                "stored. Write the earlier step to a sink of its own (`.write(...)`), whose "
-                "table fixes its values, or compute it in DECIMAL"
+                "stored. Compute the double in DECIMAL, or write the earlier step to a sink of "
+                f"its own (`.write(...)`), whose table fixes its values. {_retention.SPLIT}"
             )
 
     def _check_margins(self, new_tables: Mapping[str, pa.Table | Native]) -> None:
@@ -2102,7 +2103,8 @@ class IncrementalView:
                         f"{self.name}: {why}. Nothing was stored. Write the aggregate to a sink "
                         "of its own, which keeps exact sums, and filter in the next node; or "
                         "keep the values away from the threshold by a precondition, or sum in "
-                        "DECIMAL"
+                        f"DECIMAL. If you split the node: {_retention.SPLIT[0].lower()}"
+                        f"{_retention.SPLIT[1:]}"
                     ) from e
 
     def _joined_report(self) -> Report:
