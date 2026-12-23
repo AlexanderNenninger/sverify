@@ -740,6 +740,12 @@ def _only(e: sg.exp.Expr, *clauses: str) -> bool:
     return not {k for k, v in e.args.items() if v} - set(clauses)
 
 
+def _plain(source: sg.exp.Expr) -> bool:
+    """Whether a table or subquery in FROM stands as it is: no sample, pivot or
+    column list, which change its rows or their columns' names (#5333)."""
+    return _only(source, "this", "alias") and not source.alias_column_names
+
+
 def _where(e: sg.exp.Expr | None) -> sg.exp.Expr | None:
     """W of a parsed `SELECT COUNT(*) FROM {object} WHERE W` with no other
     clause, so the rule's WHERE is not parsed a second time; None otherwise."""
@@ -762,15 +768,15 @@ def _rows_per(e: sg.exp.Expr | None, cols: set[str]) -> Any | None:
         return None
     sub = e.args["from_"].this
     inner = sub.this if isinstance(sub, sg.exp.Subquery) else None
-    if not isinstance(inner, sg.exp.Select):
+    if not isinstance(inner, sg.exp.Select) or not _plain(sub):
         return None
     if not _only(inner, "expressions", "from_", "group", "having"):
         return None
     source = inner.args["from_"].this
-    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and not source.db):
+    if not (isinstance(source, sg.exp.Table) and source.name == "__object__" and _plain(source)):
         return None
     group, having = inner.args.get("group"), inner.args.get("having")
-    if group is None or having is None:
+    if group is None or having is None or not _only(group, "expressions"):
         return None
     keys = [k.name for k in group.expressions if isinstance(k, sg.exp.Column)]
     picked = [k.name for k in inner.expressions if isinstance(k, sg.exp.Column)]

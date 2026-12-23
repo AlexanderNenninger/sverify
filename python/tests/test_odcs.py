@@ -1063,6 +1063,18 @@ def test_a_percentage_under_one_is_a_threshold_not_a_precondition():
         "SELECT COUNT(*) FROM (SELECT id FROM {object} JOIN u USING (id) GROUP BY id "
         "HAVING COUNT(*) > 1)",
         "SELECT COUNT(*) FROM (SELECT id FROM other GROUP BY id HAVING COUNT(*) > 1)",
+        # The table, the subquery or the grouping changed (#5333).
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} t(active, id) GROUP BY id "
+        "HAVING COUNT(*) > 1)",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} TABLESAMPLE 10% GROUP BY id "
+        "HAVING COUNT(*) > 1)",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} UNPIVOT (v FOR n IN (active)) GROUP BY id "
+        "HAVING COUNT(*) > 1)",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1) s "
+        "TABLESAMPLE 0%",
+        "SELECT COUNT(*) FROM ((SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1) LIMIT 0)",
+        "SELECT COUNT(*) FROM (SELECT id FROM {object} GROUP BY id WITH ROLLUP "
+        "HAVING COUNT(*) > 1)",
         "SELECT SUM(1) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1)",
     ],
 )
