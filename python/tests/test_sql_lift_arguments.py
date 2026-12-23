@@ -86,6 +86,23 @@ def test_a_list_of_one_scalar_subquery_is_read() -> None:
         lift("SELECT ARRAY(SELECT id FROM orders) AS r", SCHEMAS)
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'SELECT a, count(*) AS n FROM t GROUP BY GROUPING SETS (("a"), (a))',
+        'SELECT "A" AS k, b, count(*) AS n FROM t GROUP BY GROUPING SETS ((a, b), ("A"))',
+        'SELECT t.a AS k, count(*) AS n FROM t GROUP BY GROUPING SETS (("T".a), (t.a))',
+        'SELECT a, count(*) AS n FROM t GROUP BY ROLLUP ("A", a)',
+        'SELECT "a", GROUPING("A") AS g, count(*) AS n FROM t GROUP BY CUBE (a)',
+        'SELECT "a" + 1 AS r, count(*) AS n FROM t GROUP BY a + 1 HAVING count("b") > 0',
+    ],
+)
+def test_quotes_make_no_second_column(sql: str) -> None:
+    """DuckDB reads `"A"`, `"a"` and `a` as one name (#5382)."""
+    result = check(sql, FORMS)
+    assert result.ok, result.detail
+
+
 #: L3's tables: a tie, a NULL in each column and no order.
 FORMS = {
     "t": pa.table(
