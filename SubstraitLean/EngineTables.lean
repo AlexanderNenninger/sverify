@@ -1,4 +1,5 @@
 import Sverify.Engines.Transfer
+import Sverify.Frontend.Parse
 import Sverify.DuckDB.Tables
 import Sverify.Substrait.Profile
 import Sverify.Spark.Tables
@@ -214,20 +215,23 @@ def transferJson (es : List EngineProfile) (input : Json) : Except String Json :
     | none => throw s!"unknown profile {n}"
   let (P, _) ← name "from"
   let (E, obsE) ← name "to"
-  let rows := (input.getObjValAs? (Array Json) "depends").toOption.getD #[]
+  let strs (j : Json) (k : String) : Except String (List String) := do
+    (← Parse.requestArr j k).mapM (·.getStr?)
+  let rows ← Parse.requestArr input "depends"
   let mut failures : Array Json := #[]
   for row in rows do
     let group := (row.getObjValAs? String "group").toOption
     let option ← row.getObjValAs? String "option"
-    let ps := (row.getObjValAs? (List String) "preferences").toOption.getD []
-    let used := (row.getObjValAs? (List String) "behaviours").toOption.getD (P.allowsAt group option ps)
+    let ps ← strs row "preferences"
+    let used ← if (row.getObjVal? "behaviours").isOk then strs row "behaviours"
+      else pure (P.allowsAt group option ps)
     -- A target that supports none of the preferences refuses the plan (`carriesB`).
     let refused := !ps.isEmpty && (E.allowsAt group option ps).isEmpty
     let target := E.allowsAt group option (if refused then [] else ps)
     unless !refused && target.all (fun b => used.any (behaviourLe option b ·)) do
       failures := failures.push (Json.mkObj [("group", toJson group), ("option", toJson option),
         ("from", toJson used), ("to", toJson target), ("facts", toJson (obsE.factsAt group option))])
-  let fns := (input.getObjValAs? (List String) "functions").toOption.getD []
+  let fns ← strs input "functions"
   let missing := ((engineNamed? es (← input.getObjValAs? String "to")).map (·.missingIn fns)).getD []
   for (f, ids) in missing do
     failures := failures.push (Json.mkObj [("function", toJson f), ("facts", toJson ids)])

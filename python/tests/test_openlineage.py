@@ -16,6 +16,7 @@ import warnings
 from collections.abc import Callable
 from pathlib import Path
 
+import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
@@ -541,6 +542,20 @@ def test_read_takes_json_lines_a_list_or_one_event(tmp_path):
     (tmp_path / "bad.json").write_text("{not json\n")
     with pytest.raises(json.JSONDecodeError):
         ol.read(tmp_path / "bad.json")
+
+
+def test_a_query_in_pipe_syntax_is_refused():
+    """#5276: the query of a `CREATE TABLE AS` is written back from SQLGlot's
+    tree, which has a pipe query's steps in another order: the statement goes on
+    as written, for the lift to refuse."""
+    pipe = "FROM t |> SELECT x |> LIMIT 1 |> WHERE x > 1"
+    for sql in (pipe, f"CREATE TABLE d AS {pipe}"):
+        found = ol._select(sql, "spark")
+        assert found is not None and "|>" in found[0]
+        with pytest.raises(UnsupportedError, match="pipe syntax"):
+            sv.verify(sv.sql(found[0], dialect="spark", tables={"t": ibis.table({"x": "int64"})}))
+    plain = ol._select("CREATE TABLE d AS SELECT x FROM t", "spark")
+    assert plain == ("SELECT x FROM t", ["t"])
 
 
 @pytest.mark.parametrize(

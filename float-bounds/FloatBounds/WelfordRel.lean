@@ -230,11 +230,11 @@ theorem dsq_facts (D : ℝ) {w : ℝ} (hw0 : 0 < w) (hw2 : w ≤ 1 / 2) :
   · have := mul_le_mul_of_nonneg_left (by linarith : 1 - w ≤ 1) h; linarith
 
 /-- Rounding the product `q ≈ ΔS` and adding it to `Ch ≈ S`. -/
-theorem StdModel.wvar_tail {q ΔS A' Dabs S Ch G : ℝ}
+theorem StdModel.wvar_tail {f : ℝ → ℝ} (hf : M.TermRound f) {q ΔS A' Dabs S Ch G : ℝ}
     (hq : |q - ΔS| ≤ 16 * u * A' * Dabs + 4 * u * ΔS + 81 * u ^ 2 * A' ^ 2)
     (hΔ0 : 0 ≤ ΔS) (hΔA : ΔS ≤ A' ^ 2) (hD0 : 0 ≤ Dabs) (hDA : Dabs ≤ A') (hA'b : A' ≤ 2 ^ 433)
     (htA : tiny ≤ A') (hS : 0 ≤ S) (hSb : S ≤ 2 ^ 900) (hC : |Ch - S| ≤ G) (hGb : G ≤ 2 ^ 900) :
-    |M.fl (Ch + M.fl q) - (S + ΔS)|
+    |M.fl (Ch + f q) - (S + ΔS)|
       ≤ (1 + u) * G + 17 * u * A' * Dabs + 7 * u * (S + ΔS) + 103 * u ^ 2 * A' ^ 2
         + 3 * u * tiny := by
   obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
@@ -257,7 +257,7 @@ theorem StdModel.wvar_tail {q ΔS A' Dabs S Ch G : ℝ}
   have hqa : |q| ≤ ΔS + 16 * u * A' * Dabs + 4 * u * ΔS + 81 * u ^ 2 * A' ^ 2 := by
     have := abs_sub_abs_le_abs_sub q ΔS; rw [abs_of_nonneg hΔ0] at this; linarith
   have hqb : |q| ≤ 2 ^ 1000 := by linarith
-  have r5 := M.err q (by linarith)
+  have r5 := hf.err q (by linarith)
   -- `u |q| ≤ u ΔS + 21 u² A'²`
   have t1 : u * (u * A' * Dabs) ≤ u ^ 2 * A' ^ 2 := by
     have := mul_le_mul_of_nonneg_left hAD (by positivity : 0 ≤ u * u); linarith
@@ -268,29 +268,29 @@ theorem StdModel.wvar_tail {q ΔS A' Dabs S Ch G : ℝ}
       (by positivity : 0 ≤ u ^ 2 * A' ^ 2); linarith
   have hqu : u * |q| ≤ u * ΔS + 21 * u ^ 2 * A' ^ 2 := by
     have := mul_le_mul_of_nonneg_left hqa hu.le; linarith
-  have hPe : |M.fl q - ΔS| ≤ 16 * u * A' * Dabs + 5 * u * ΔS + 102 * u ^ 2 * A' ^ 2 + u * tiny := by
-    have e : M.fl q - ΔS = (M.fl q - q) + (q - ΔS) := by ring
-    rw [e]; have := abs_add_le (M.fl q - q) (q - ΔS); linarith
+  have hPe : |f q - ΔS| ≤ 16 * u * A' * Dabs + 5 * u * ΔS + 102 * u ^ 2 * A' ^ 2 + u * tiny := by
+    have e : f q - ΔS = (f q - q) + (q - ΔS) := by ring
+    rw [e]; have := abs_add_le (f q - q) (q - ΔS); linarith
   -- the sum, rounded
-  have hσ2 : |Ch + M.fl q| ≤ S + ΔS + G + |M.fl q - ΔS| := by
-    have e : Ch + M.fl q = (S + ΔS) + ((Ch - S) + (M.fl q - ΔS)) := by ring
+  have hσ2 : |Ch + f q| ≤ S + ΔS + G + |f q - ΔS| := by
+    have e : Ch + f q = (S + ΔS) + ((Ch - S) + (f q - ΔS)) := by ring
     rw [e]
-    have := abs_add_le (S + ΔS) ((Ch - S) + (M.fl q - ΔS))
-    have := abs_add_le (Ch - S) (M.fl q - ΔS)
+    have := abs_add_le (S + ΔS) ((Ch - S) + (f q - ΔS))
+    have := abs_add_le (Ch - S) (f q - ΔS)
     rw [abs_of_nonneg (by positivity : 0 ≤ S + ΔS)] at *; linarith
-  have hPb : |M.fl q - ΔS| ≤ 2 ^ 900 := by
+  have hPb : |f q - ΔS| ≤ 2 ^ 900 := by
     have : u * tiny ≤ 1 := le_trans (mul_le_mul hu' ht1 ht.le (by norm_num)) (by norm_num)
     linarith
-  have hσ : |Ch + M.fl q| ≤ 2 ^ 1000 := by linarith
-  have r6 := M.err (Ch + M.fl q) (by linarith)
-  have e : M.fl (Ch + M.fl q) - (S + ΔS) = (M.fl (Ch + M.fl q) - (Ch + M.fl q))
-      + ((Ch - S) + (M.fl q - ΔS)) := by ring
+  have hσ : |Ch + f q| ≤ 2 ^ 1000 := by linarith
+  have r6 := M.err (Ch + f q) (by linarith)
+  have e : M.fl (Ch + f q) - (S + ΔS) = (M.fl (Ch + f q) - (Ch + f q))
+      + ((Ch - S) + (f q - ΔS)) := by ring
   rw [e]
   refine le_trans (abs_add_le _ _) ?_
-  have a1 := abs_add_le (Ch - S) (M.fl q - ΔS)
-  have g1 : u * |Ch + M.fl q| ≤ u * (S + ΔS) + u * G + u * |M.fl q - ΔS| := by
+  have a1 := abs_add_le (Ch - S) (f q - ΔS)
+  have g1 : u * |Ch + f q| ≤ u * (S + ΔS) + u * G + u * |f q - ΔS| := by
     have := mul_le_mul_of_nonneg_left hσ2 hu.le; linarith
-  have g2 : u * |M.fl q - ΔS| ≤ u * A' * Dabs + u * ΔS + u ^ 2 * A' ^ 2 + u * tiny := by
+  have g2 : u * |f q - ΔS| ≤ u * A' * Dabs + u * ΔS + u ^ 2 * A' ^ 2 + u * tiny := by
     have := mul_le_mul_of_nonneg_left hPe hu.le
     have b1 : u * (16 * u * A' * Dabs) ≤ u * A' * Dabs := by
       have := mul_le_mul_of_nonneg_right (by linarith : 16 * u ≤ 1) (by positivity : 0 ≤ u * A' * Dabs)
@@ -314,11 +314,11 @@ theorem StdModel.wvar_tail {q ΔS A' Dabs S Ch G : ℝ}
 `G` of `S`, the next is within
 `(1 + u) G + 17 u A' |D| + 7 u S' + 103 u² A'² + 3 u·tiny` of `S'`, with
 `D = x − m` and `S' = S + D (x − m')`, `m'` the new mean. -/
-theorem StdModel.wvar_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m mh x A S Ch G : ℝ}
+theorem StdModel.wvar_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m mh x A S Ch G : ℝ}
     (hm : |m| * K ≤ A) (hAt : K * tiny ≤ A) (hAb : A ≤ 2 ^ 432) (hx : |x| ≤ 2 ^ 399)
     (hε : |mh - m| ≤ 6 * u * A) (hS : 0 ≤ S) (hSb : S ≤ 2 ^ 900) (hC : |Ch - S| ≤ G)
     (hGb : G ≤ 2 ^ 900) :
-    |M.fl (Ch + M.fl (M.fl (x - mh) * M.fl (x - M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1))))))
+    |M.fl (Ch + f (M.fl (x - mh) * M.fl (x - M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1))))))
         - (S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))))|
       ≤ (1 + u) * G + 17 * u * (A + |x| + tiny) * |x - m|
         + 7 * u * (S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))))
@@ -387,7 +387,7 @@ theorem StdModel.wvar_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m 
   have hpe : |d * M.fl (x - mh') - D * (D * (1 - w))|
       ≤ 16 * u * A' * |D| + 4 * u * (D * (D * (1 - w))) + 81 * u ^ 2 * A' ^ 2 := by
     have := mul_le_mul_of_nonneg_left hdsq.2.1 (by positivity : (0 : ℝ) ≤ 2 * u); linarith
-  exact M.wvar_tail hpe hdsq.1 (le_trans hdsq.2.2 hDA2) (abs_nonneg D) hDA hA'b htA hS hSb hC hGb
+  exact M.wvar_tail hf hpe hdsq.1 (le_trans hdsq.2.2 hDA2) (abs_nonneg D) hDA hA'b htA hS hSb hC hGb
 
 /-- The sum of the deviations: `(Σ |D|)² ≤ 2 (n − 1) S` is kept by a step. -/
 theorem dsum_step {a b n S S' : ℝ} (hn : 1 ≤ n) (ha0 : 0 ≤ a) (_hb0 : 0 ≤ b) (hS0 : 0 ≤ S)
@@ -453,11 +453,15 @@ theorem winv_arith {n A A' Ds Dabs S S' G : ℝ} (hn : 1 ≤ n) (hnu : (n + 1) *
 
 /-! ## Welford over a list -/
 
-/-- DuckDB's Welford update of the state `(n, x̄, S)` of a variance. -/
-noncomputable def StdModel.wStep (s : ℕ × ℝ × ℝ) (x : ℝ) : ℕ × ℝ × ℝ :=
+/-- DuckDB's Welford update of the state `(n, x̄, S)` of a variance, its product, which feeds a
+sum, computed by `f` (`TermRound`). -/
+noncomputable def StdModel.wStepBy (f : ℝ → ℝ) (s : ℕ × ℝ × ℝ) (x : ℝ) : ℕ × ℝ × ℝ :=
   (s.1 + 1, M.fl (s.2.1 + M.fl (M.fl (x - s.2.1) / ((s.1 : ℝ) + 1))),
-    M.fl (s.2.2 + M.fl (M.fl (x - s.2.1)
+    M.fl (s.2.2 + f (M.fl (x - s.2.1)
       * M.fl (x - M.fl (s.2.1 + M.fl (M.fl (x - s.2.1) / ((s.1 : ℝ) + 1)))))))
+
+/-- The update with its product rounded first. -/
+noncomputable def StdModel.wStep : ℕ × ℝ × ℝ → ℝ → ℕ × ℝ × ℝ := M.wStepBy M.fl
 
 /-- The state after Welford's updates over `xs`, from the empty state. -/
 noncomputable def StdModel.wState (xs : List ℝ) : ℕ × ℝ × ℝ := xs.foldl M.wStep (0, 0, 0)
@@ -524,13 +528,15 @@ def WInv (xs : List ℝ) (s : ℕ × ℝ × ℝ) : Prop :=
         + 7 * u * xs.length * comoment (dupL xs) + 103 * u ^ 2 * xs.length * mag xs ^ 2
         + 3 * xs.length * u * tiny)
 
-theorem StdModel.wStep_first {x : ℝ} (hx : M.fl x = x) : M.wStep (0, 0, 0) x = (1, x, 0) := by
-  simp only [StdModel.wStep, sub_zero, Nat.cast_zero, zero_add, div_one, hx, sub_self, M.zero,
-    mul_zero, add_zero]
+theorem StdModel.wStep_first {f : ℝ → ℝ} (hf : M.TermRound f) {x : ℝ} (hx : M.fl x = x) :
+    M.wStepBy f (0, 0, 0) x = (1, x, 0) := by
+  simp only [StdModel.wStepBy, sub_zero, Nat.cast_zero, zero_add, div_one, hx, sub_self, M.zero,
+    mul_zero, hf.zero]
 
-theorem StdModel.wInv_one {x : ℝ} (hx : M.fl x = x) : WInv [x] (M.wState [x]) := by
+theorem StdModel.wInv_one {f : ℝ → ℝ} (hf : M.TermRound f) {x : ℝ} (hx : M.fl x = x) :
+    WInv [x] (M.wStepBy f (0, 0, 0) x) := by
   obtain ⟨hu, -, ht, -, -⟩ := fpFacts
-  simp only [StdModel.wState, List.foldl_cons, List.foldl_nil, M.wStep_first hx]
+  rw [M.wStep_first hf hx]
   have hm : mx (dupL [x]) = x := by simp [mx, sx, dupL]
   have hc : comoment (dupL [x]) = 0 := by simp [comoment, dupL, mx, my, sx, sy]
   refine ⟨rfl, ?_, 0, le_rfl, ?_, ?_⟩
@@ -571,9 +577,10 @@ theorem winv_G_bound {K A Ds S : ℝ} (hK1 : 1 ≤ K) (hK : K ≤ 2 ^ 32) (hA0 :
   have := mul_le_mul c0 hsum h0 (by norm_num)
   linarith
 
-theorem StdModel.wInv_snoc {xs : List ℝ} {x : ℝ} (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
+theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ} {x : ℝ}
+    (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
     (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s) :
-    WInv (xs ++ [x]) (M.wStep s x) := by
+    WInv (xs ++ [x]) (M.wStepBy f s x) := by
   obtain ⟨hu, hu', ht, ht1, -⟩ := fpFacts
   obtain ⟨hn, hmean, Ds, hDs0, hDs, hC⟩ := hs
   set K := xs.length with hK
@@ -616,7 +623,7 @@ theorem StdModel.wInv_snoc {xs : List ℝ} {x : ℝ} (hne : xs ≠ []) (hN : xs.
     nlinarith [h2]
   have hGb : G ≤ 2 ^ 900 := winv_G_bound hK1r (by linarith) hA0 hAb hDs0 hDsb hS0 hS830
   -- one step
-  have hst := M.wvar_step hK1 hN hm hAt hAb hx hmean hS0 hSb hC hGb
+  have hst := M.wvar_step hf hK1 hN hm hAt hAb hx hmean hS0 hSb hC hGb
   have hme := (M.wmean_step hK1 hN hm hAt hAb hx hmean).2
   have hsnd : mx (dupL (xs ++ [x])) = m + (x - m) / ((K : ℝ) + 1) := by
     rw [dupL_append, show dupL [x] = [(x, x)] from rfl, mx_snoc, dupL_length]
@@ -635,15 +642,15 @@ theorem StdModel.wInv_snoc {xs : List ℝ} {x : ℝ} (hne : xs ≠ []) (hN : xs.
   have hdsq := dsq_facts (x - m) hw0 hw2
   rw [← hΔe] at hdsq
   refine ⟨?_, ?_, Ds + |x - m|, by positivity, ?_, ?_⟩
-  · simp [StdModel.wStep, hn, hlen]
-  · simp only [StdModel.wStep, hn, hsnd, hmag]
+  · simp [StdModel.wStepBy, hn, hlen]
+  · simp only [StdModel.wStepBy, hn, hsnd, hmag]
     exact hme
   · rw [hlen, hcom]; push_cast
     have hh : S + |x - m| ^ 2 / 2 ≤ S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))) := by
       rw [sq_abs]; have := hdsq.2.1; linarith
     have := dsum_step (n := (K : ℝ)) hK1r hDs0 (abs_nonneg _) hS0 hDs hh
     simpa [sq_abs] using this
-  · simp only [StdModel.wStep, hn]
+  · simp only [StdModel.wStepBy, hn]
     rw [hcom, hmag, hlen]; push_cast
     have hKu : ((K : ℝ) + 1) * u ≤ 1 / 2 ^ 21 := by
       calc ((K : ℝ) + 1) * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := by gcongr
@@ -661,11 +668,12 @@ theorem StdModel.wInv_all {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length ≤ 
   | append_singleton ys y ih =>
     simp only [List.length_append, List.length_singleton] at hN
     rcases eq_or_ne ys [] with rfl | hys
-    · exact M.wInv_one (hrep y (by simp))
+    · exact M.wInv_one M.termRound_fl (hrep y (by simp))
     · have hs := ih hys (by omega) (fun x hx => hB x (by simp [hx]))
         (fun x hx => hrep x (by simp [hx]))
-      have := M.wInv_snoc hys hN (fun x hx => hB x (by simp [hx])) (hB y (by simp)) hs
-      simpa [StdModel.wState, List.foldl_append] using this
+      have := M.wInv_snoc M.termRound_fl hys hN (fun x hx => hB x (by simp [hx])) (hB y (by simp)) hs
+      rw [StdModel.wState, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      exact this
 
 /-- **Welford's variance, to first order in the spread**: for `n ≤ 2³²`
 doubles at most `2³⁹⁹` in magnitude, the co-moment `Ŝ` DuckDB's update

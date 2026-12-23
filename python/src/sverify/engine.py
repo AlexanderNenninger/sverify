@@ -39,6 +39,7 @@ from sverify._checker import (  # noqa: F401  (re-exported: `sverify.engine.chec
     _checker_file,
     _options,
     _run_checker,
+    checker_build,
     checker_path,
     checker_refusal,
     run_checker,
@@ -695,7 +696,6 @@ def _holds_key(plan_json: str, keys: frozenset[str]) -> bool:
     return walk(json.loads(plan_json))
 
 
-@functools.lru_cache(maxsize=256)
 def engine_plan(plan_json: str, engine: str) -> str:
     """The plan `engine`'s runner runs: `plan_json` with the aggregate shims
     of `engine`'s profile written into it and every sort key's NULL placement
@@ -714,6 +714,12 @@ def engine_plan(plan_json: str, engine: str) -> str:
         UnsupportedError: The checker cannot read the plan, or knows no
             engine `engine`.
     """
+    return _engine_plan(plan_json, engine, checker_build())
+
+
+@functools.lru_cache(maxsize=256)
+def _engine_plan(plan_json: str, engine: str, build: Any) -> str:
+    """`engine_plan`, once per plan, engine and checker build (#3640)."""
     if not _shims_open(engine) or not _holds_key(plan_json, _SHIMMED_KEYS):
         return stated_plan(plan_json)
     request = json.dumps({"engine": engine, "plan": json.loads(plan_json)})

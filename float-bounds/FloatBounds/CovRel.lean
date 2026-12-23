@@ -40,11 +40,11 @@ variable (M : StdModel)
 
 /-- Rounding the increment `q ≈ ΔC` and adding it to `Ĉ ≈ C`, when `|ΔC|` and
 `|C + ΔC|` are at most `R`. -/
-theorem StdModel.ctail {q ΔC C Ch G P R AA : ℝ} (hP : 0 ≤ P) (hR : 0 ≤ R) (hAA : 0 ≤ AA)
+theorem StdModel.ctail {f : ℝ → ℝ} (hf : M.TermRound f) {q ΔC C Ch G P R AA : ℝ} (hP : 0 ≤ P) (hR : 0 ≤ R) (hAA : 0 ≤ AA)
     (hq : |q - ΔC| ≤ 8 * u * P + 4 * u * R + 81 * u ^ 2 * AA) (hΔ : |ΔC| ≤ R)
     (hC' : |C + ΔC| ≤ R) (hRb : R ≤ 2 ^ 900) (hPb : P ≤ 2 ^ 900) (hAAb : AA ≤ 2 ^ 900)
     (hC : |Ch - C| ≤ G) (hGb : G ≤ 2 ^ 900) :
-    |M.fl (Ch + M.fl q) - (C + ΔC)|
+    |M.fl (Ch + f q) - (C + ΔC)|
       ≤ (1 + u) * G + 8.5 * u * P + 7 * u * R + 103 * u ^ 2 * AA + 3 * u * tiny := by
   obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
   have hG0 : 0 ≤ G := le_trans (abs_nonneg _) hC
@@ -59,29 +59,29 @@ theorem StdModel.ctail {q ΔC C Ch G P R AA : ℝ} (hP : 0 ≤ P) (hR : 0 ≤ R)
     have h5 : 93 * u * 2 ^ 900 ≤ (2 : ℝ) ^ 900 := by nlinarith
     nlinarith
   have hqa : |q| ≤ R + E := by have := abs_sub_abs_le_abs_sub q ΔC; linarith
-  have r5 := M.err q (by linarith)
-  have hE2 : |M.fl q - ΔC| ≤ E + u * (R + E + tiny) := by
-    have e : M.fl q - ΔC = (M.fl q - q) + (q - ΔC) := by ring
+  have r5 := hf.err q (by linarith)
+  have hE2 : |f q - ΔC| ≤ E + u * (R + E + tiny) := by
+    have e : f q - ΔC = (f q - q) + (q - ΔC) := by ring
     rw [e]
-    have := abs_add_le (M.fl q - q) (q - ΔC)
+    have := abs_add_le (f q - q) (q - ΔC)
     have := mul_le_mul_of_nonneg_left (by linarith : |q| + tiny ≤ R + E + tiny) hu.le
     linarith
   have huR : u * (R + E + tiny) ≤ 2 ^ 902 := by
     have := mul_le_mul hu' (by linarith : R + E + tiny ≤ 2 ^ 902) (by positivity) (by norm_num)
     linarith
-  have hs : |Ch + M.fl q| ≤ R + G + (E + u * (R + E + tiny)) := by
-    have e : Ch + M.fl q = (C + ΔC) + ((Ch - C) + (M.fl q - ΔC)) := by ring
+  have hs : |Ch + f q| ≤ R + G + (E + u * (R + E + tiny)) := by
+    have e : Ch + f q = (C + ΔC) + ((Ch - C) + (f q - ΔC)) := by ring
     rw [e]
-    have := abs_add_le (C + ΔC) ((Ch - C) + (M.fl q - ΔC))
-    have := abs_add_le (Ch - C) (M.fl q - ΔC)
+    have := abs_add_le (C + ΔC) ((Ch - C) + (f q - ΔC))
+    have := abs_add_le (Ch - C) (f q - ΔC)
     linarith
-  have r6 := M.err (Ch + M.fl q) (by linarith)
-  have e : M.fl (Ch + M.fl q) - (C + ΔC)
-      = (M.fl (Ch + M.fl q) - (Ch + M.fl q)) + ((Ch - C) + (M.fl q - ΔC)) := by ring
+  have r6 := M.err (Ch + f q) (by linarith)
+  have e : M.fl (Ch + f q) - (C + ΔC)
+      = (M.fl (Ch + f q) - (Ch + f q)) + ((Ch - C) + (f q - ΔC)) := by ring
   rw [e]
   refine le_trans (abs_add_le _ _) ?_
-  have a1 := abs_add_le (Ch - C) (M.fl q - ΔC)
-  have g1 : u * |Ch + M.fl q| ≤ u * (R + G + (E + u * (R + E + tiny))) :=
+  have a1 := abs_add_le (Ch - C) (f q - ΔC)
+  have g1 : u * |Ch + f q| ≤ u * (R + G + (E + u * (R + E + tiny))) :=
     mul_le_mul_of_nonneg_left hs hu.le
   -- the second-order terms
   have p1 : u * E ≤ 0.001 * E := mul_le_mul_of_nonneg_right (by linarith) hE0
@@ -157,7 +157,7 @@ theorem prod_dev2 {Dx Dy Ey α β Ax Ay : ℝ} (hE : |Ey| ≤ |Dy|) (hDx : |Dx| 
 of `C`, the next is within
 `(1 + u) G + 8.5 u (A'_x |D_y| + A'_y |D_x|) + 7 u R' + 103 u² A'_x A'_y + 3 u·tiny`
 of `C' = C + D_x (y − m'_y)`, for any `R'` at least `|C'|` and `|D_x (y − m'_y)|`. -/
-theorem StdModel.cov_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32)
+theorem StdModel.cov_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32)
     {mx mxh x Ax my myh y Ay C Ch G R : ℝ}
     (hmx : |mx| * K ≤ Ax) (hAxt : K * tiny ≤ Ax) (hAxb : Ax ≤ 2 ^ 432) (hx : |x| ≤ 2 ^ 399)
     (hεx : |mxh - mx| ≤ 6 * u * Ax)
@@ -167,7 +167,7 @@ theorem StdModel.cov_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32)
     (hCR : |C + (x - mx) * (y - (my + (y - my) / ((K : ℝ) + 1)))| ≤ R)
     (hΔR : |(x - mx) * (y - (my + (y - my) / ((K : ℝ) + 1)))| ≤ R)
     (hC : |Ch - C| ≤ G) (hGb : G ≤ 2 ^ 900) :
-    |M.fl (Ch + M.fl (M.fl (x - mxh) * M.fl (y - M.fl (myh + M.fl (M.fl (y - myh) / ((K : ℝ) + 1))))))
+    |M.fl (Ch + f (M.fl (x - mxh) * M.fl (y - M.fl (myh + M.fl (M.fl (y - myh) / ((K : ℝ) + 1))))))
         - (C + (x - mx) * (y - (my + (y - my) / ((K : ℝ) + 1))))|
       ≤ (1 + u) * G + 8.5 * u * ((Ax + |x| + tiny) * |y - my| + (Ay + |y| + tiny) * |x - mx|)
         + 7 * u * R + 103 * u ^ 2 * ((Ax + |x| + tiny) * (Ay + |y| + tiny)) + 3 * u * tiny := by
@@ -235,7 +235,7 @@ theorem StdModel.cov_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32)
     have := mul_le_mul hAx'b hAy'b hAy'0 (by norm_num)
     have : (2 : ℝ) ^ 433 * 2 ^ 433 ≤ 2 ^ 900 := by norm_num
     linarith
-  exact M.ctail (by positivity) hR0 (by positivity) hpe hΔR hCR hRb hP hAA hC hGb
+  exact M.ctail hf (by positivity) hR0 (by positivity) hpe hΔR hCR hRb hP hAA hC hGb
 
 /-! ## The invariant over pairs -/
 
@@ -527,15 +527,15 @@ theorem sqrt_le_830 {a b : ℝ} (_ha : 0 ≤ a) (hb : 0 ≤ b) (ha' : a ≤ 2 ^ 
   have e : ((2 : ℝ) ^ 830) ^ 2 = 2 ^ 830 * 2 ^ 830 := by ring
   rw [e]; exact this
 
-theorem StdModel.welfordStep_first {x y : ℝ} (hx : M.fl x = x) (hy : M.fl y = y) :
-    M.welfordStep .empty (x, y) = ⟨1, x, y, 0⟩ := by
-  simp only [StdModel.welfordStep, WState.empty, Nat.cast_zero, zero_add, sub_zero, div_one, hx,
-    hy, sub_self, M.zero, mul_zero]
+theorem StdModel.welfordStep_first {f : ℝ → ℝ} (hf : M.TermRound f) {x y : ℝ} (hx : M.fl x = x)
+    (hy : M.fl y = y) : M.welfordStepBy f .empty (x, y) = ⟨1, x, y, 0⟩ := by
+  simp only [StdModel.welfordStepBy, WState.empty, Nat.cast_zero, zero_add, sub_zero, div_one, hx,
+    hy, sub_self, M.zero, mul_zero, hf.zero]
 
-theorem StdModel.cInv_one {x y : ℝ} (hx : M.fl x = x) (hy : M.fl y = y) :
-    CInv [(x, y)] (M.welfordStep .empty (x, y)) := by
+theorem StdModel.cInv_one {f : ℝ → ℝ} (hf : M.TermRound f) {x y : ℝ} (hx : M.fl x = x)
+    (hy : M.fl y = y) : CInv [(x, y)] (M.welfordStepBy f .empty (x, y)) := by
   have ht := tiny_pos
-  rw [M.welfordStep_first hx hy]
+  rw [M.welfordStep_first hf hx hy]
   have hmx : mx [(x, y)] = x := by simp [mx, sx]
   have hmy : my [(x, y)] = y := by simp [my, sy]
   have hc : comoment [(x, y)] = 0 := by simp [comoment, mx, my, sx, sy]
@@ -582,9 +582,10 @@ theorem comoment_snd_snoc (ps : List (ℝ × ℝ)) (x y : ℝ) :
     my_dupL, hsnd, mx_dupL_snd]
 
 set_option maxHeartbeats 1000000 in
-theorem StdModel.cInv_snoc {ps : List (ℝ × ℝ)} {x y : ℝ} (hne : ps ≠ [])
+theorem StdModel.cInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {ps : List (ℝ × ℝ)} {x y : ℝ}
+    (hne : ps ≠ [])
     (hN : ps.length + 1 ≤ 2 ^ 32) (hB : Bounded (2 ^ 399) (ps ++ [(x, y)])) {s : WState}
-    (hs : CInv ps s) : CInv (ps ++ [(x, y)]) (M.welfordStep s (x, y)) := by
+    (hs : CInv ps s) : CInv (ps ++ [(x, y)]) (M.welfordStepBy f s (x, y)) := by
   obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
   obtain ⟨K', mxh, myh, Ch⟩ := s
   obtain ⟨hn, hεx, hεy, Dx, Dy, hDx0, hDy0, hDx, hDy, hC⟩ := hs
@@ -656,7 +657,7 @@ theorem StdModel.cInv_snoc {ps : List (ℝ × ℝ)} {x y : ℝ} (hne : ps ≠ []
   have hDyb := Ds_le hDy0 hSy0 hL39 hSyb hDy
   have hGb := cBound_le hK1r (by linarith) hAx0 hAxb hAy0 hAyb hDx0 hDxb hDy0 hDyb
     (Real.sqrt_nonneg _) (sqrt_le_830 hSx0 hSy0 hSxb hSyb) (Lw_nonneg _) hL39
-  have hst := M.cov_step hK1 hN hmx hAxt hAxb hxy.1 hεx hmy hAyt hAyb hxy.2 hεy
+  have hst := M.cov_step hf hK1 hN hmx hAxt hAxb hxy.1 hεx hmy hAyt hAyb hxy.2 hεy
     (Real.sqrt_nonneg _) (by have := sqrt_le_830 hSx0' hSy0' hSxb' hSyb'; linarith) hRle hΔR hC
     (by linarith)
   obtain ⟨-, hmx'⟩ := M.wmean_step hK1 hN hmx hAxt hAxb hxy.1 hεx
@@ -669,10 +670,10 @@ theorem StdModel.cInv_snoc {ps : List (ℝ × ℝ)} {x y : ℝ} (hne : ps ≠ []
     (L := Lw ps.length) (L' := Lw (ps.length + 1)) (by positivity) hnu hAx0 (by linarith [abs_nonneg x]) hAy0
     (by linarith [abs_nonneg y]) hDx0 hDy0 (abs_nonneg _) (abs_nonneg _) (Real.sqrt_nonneg _)
     hRR (Lw_nonneg _) (by have := Lw_succ ps.length; linarith) le_rfl
-  refine ⟨by simp [StdModel.welfordStep], ?_, ?_, Dx + |x - mx ps|, Dy + |y - my ps|,
+  refine ⟨by simp [StdModel.welfordStepBy], ?_, ?_, Dx + |x - mx ps|, Dy + |y - my ps|,
     by positivity, by positivity, ?_, ?_, ?_⟩
-  · simp only [StdModel.welfordStep, hmxs, hmagx]; exact hmx'
-  · simp only [StdModel.welfordStep, hmys, hmagy]; exact hmy'
+  · simp only [StdModel.welfordStepBy, hmxs, hmagx]; exact hmx'
+  · simp only [StdModel.welfordStepBy, hmys, hmagy]; exact hmy'
   · rw [hlen, hsx]
     have h2 : |x - mx ps| ^ 2 ≤ 2 * ((x - mx ps) * (x - (mx ps + (x - mx ps) / ((ps.length : ℝ) + 1)))) := by
       rw [sq_abs]; exact hfx.2.1
@@ -693,26 +694,10 @@ theorem StdModel.cInv_snoc {ps : List (ℝ × ℝ)} {x y : ℝ} (hne : ps ≠ []
       Lw ps.length + 2 ≤ Lw (ps.length + 1)) (by linarith : 0 ≤ comoment (dupL (ps.map Prod.snd))
         + (y - my ps) * (y - (my ps + (y - my ps) / ((ps.length : ℝ) + 1))))
     linarith
-  · simp only [StdModel.welfordStep]
+  · simp only [StdModel.welfordStepBy]
     rw [hlen, hmagx, hmagy]
     push_cast
     exact le_trans hst ar
-
-theorem StdModel.cInv_all {ps : List (ℝ × ℝ)} (hne : ps ≠ []) (hN : ps.length ≤ 2 ^ 32)
-    (hB : Bounded (2 ^ 399) ps) (hrep : ∀ p ∈ ps, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2) :
-    CInv ps (ps.foldl M.welfordStep .empty) := by
-  induction ps using List.reverseRecOn with
-  | nil => exact absurd rfl hne
-  | append_singleton qs q ih =>
-    obtain ⟨x, y⟩ := q
-    simp only [List.length_append, List.length_singleton] at hN
-    rcases eq_or_ne qs [] with rfl | hqs
-    · have h := hrep (x, y) (by simp)
-      simpa using M.cInv_one h.1 h.2
-    · have hs := ih hqs (by omega) (Bounded.append.mp hB).1
-        (fun p hp => hrep p (by simp [hp]))
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-      exact M.cInv_snoc hqs hN hB hs
 
 /-! ## Chan's merge of pairs -/
 
@@ -894,10 +879,10 @@ theorem wmerge_arith {ns nt n a b E ms mt As At : ℝ} (hsr : 1 ≤ ns) (htr : 1
 /-- DuckDB's merged mean of pairs, `fl(fl(fl(n_s m_s) + fl(n_t m_t)) / n)`: within
 `6 u (n_s A_t + n_t A_s) / n` of the children's weighted mean, when
 `n_x |m_x| ≤ 1.01 A_x` and `n_x tiny ≤ A_x`. -/
-theorem StdModel.wmean_spec {ns nt : ℕ} (hs : 1 ≤ ns) (ht1 : 1 ≤ nt) (hn : ns + nt ≤ 2 ^ 32)
+theorem StdModel.wmean_spec {f g : ℝ → ℝ} (hf : M.TermRound f) (hg : M.TermRound g) {ns nt : ℕ} (hs : 1 ≤ ns) (ht1 : 1 ≤ nt) (hn : ns + nt ≤ 2 ^ 32)
     {ms mt As At : ℝ} (hms : ns * |ms| ≤ 1.01 * As) (hmt : nt * |mt| ≤ 1.01 * At)
     (hAs : ns * tiny ≤ As) (hAt : nt * tiny ≤ At) (hbs : |ms| ≤ 2 ^ 401) (hbt : |mt| ≤ 2 ^ 401) :
-    |M.fl (M.fl (M.fl ((ns : ℝ) * ms) + M.fl ((nt : ℝ) * mt)) / ((nt : ℝ) + ns))
+    |M.fl (M.fl (f ((ns : ℝ) * ms) + g ((nt : ℝ) * mt)) / ((nt : ℝ) + ns))
         - ((nt : ℝ) * mt + ns * ms) / ((nt : ℝ) + ns)|
       ≤ 6 * u * ((ns : ℝ) * At + nt * As) / ((nt : ℝ) + ns) := by
   obtain ⟨hu, hu', ht, htn1, hmax⟩ := fpFacts
@@ -919,12 +904,12 @@ theorem StdModel.wmean_spec {ns nt : ℕ} (hs : 1 ≤ ns) (ht1 : 1 ≤ nt) (hn :
   have hbb : b ≤ 2 ^ 433 := by
     rw [hb]; have := mul_le_mul (by linarith : (nt : ℝ) ≤ 2 ^ 32) hbt (abs_nonneg _) (by norm_num)
     norm_num at this ⊢; linarith
-  have r1 := M.err ((ns : ℝ) * ms) (by rw [ha']; linarith)
-  have r2 := M.err ((nt : ℝ) * mt) (by rw [hb']; linarith)
+  have r1 := hf.err ((ns : ℝ) * ms) (by rw [ha']; linarith)
+  have r2 := hg.err ((nt : ℝ) * mt) (by rw [hb']; linarith)
   rw [ha'] at r1
   rw [hb'] at r2
-  generalize M.fl ((ns : ℝ) * ms) = p1 at r1 ⊢
-  generalize M.fl ((nt : ℝ) * mt) = p2 at r2 ⊢
+  generalize f ((ns : ℝ) * ms) = p1 at r1 ⊢
+  generalize g ((nt : ℝ) * mt) = p2 at r2 ⊢
   have hsum : |p1 + p2| ≤ a + b + u * (a + tiny) + u * (b + tiny) := by
     have h1 := abs_add_le p1 p2
     have h2 := abs_sub_abs_le_abs_sub p1 ((ns : ℝ) * ms)
@@ -1442,20 +1427,22 @@ set_option maxHeartbeats 2000000 in
 /-- **DuckDB's merge meets `CMergeSpec`**: the weighted means of `wmean_spec`,
 and the co-moment `fl(fl(Ŝ_b + Ŝ_a) + T̂)` of `T_chain2` and
 `cmerge_step_com`. -/
-theorem StdModel.chan_spec : CMergeSpec CConst.chan M.chan := by
+theorem StdModel.chan_spec {fx gx fy gy : ℝ → ℝ} (hfx : M.TermRound fx) (hgx : M.TermRound gx)
+    (hfy : M.TermRound fy) (hgy : M.TermRound gy) :
+    CMergeSpec CConst.chan (M.chanBy fx gx fy gy) := by
   intro na nb mxa mya mxb myb Mxa Mya Mxb Myb Axa Aya Axb Ayb Ca Cb Sha Shb Ea Eb hN sa sb R
     hR1 hR2 hY
   obtain ⟨hu, hu', htn, -, hmax⟩ := fpFacts
   have hla := sa.one
   have hlb := sb.one
-  have hdm : M.chan ⟨na, mxa, mya, Sha⟩ ⟨nb, mxb, myb, Shb⟩ = ⟨na + nb,
-      M.fl (M.fl (M.fl ((nb : ℝ) * mxb) + M.fl ((na : ℝ) * mxa)) / ((na : ℝ) + nb)),
-      M.fl (M.fl (M.fl ((nb : ℝ) * myb) + M.fl ((na : ℝ) * mya)) / ((na : ℝ) + nb)),
+  have hdm : M.chanBy fx gx fy gy ⟨na, mxa, mya, Sha⟩ ⟨nb, mxb, myb, Shb⟩ = ⟨na + nb,
+      M.fl (M.fl (fx ((nb : ℝ) * mxb) + gx ((na : ℝ) * mxa)) / ((na : ℝ) + nb)),
+      M.fl (M.fl (fy ((nb : ℝ) * myb) + gy ((na : ℝ) * mya)) / ((na : ℝ) + nb)),
       M.fl (M.fl (Shb + Sha) + M.fl (M.fl (M.fl (M.fl (M.fl (mxa - mxb) * M.fl (mya - myb))
         * nb) * na) / ((na : ℝ) + nb)))⟩ := by
     have h1 : na ≠ 0 := by omega
     have h2 : nb ≠ 0 := by omega
-    simp [StdModel.chan, h1, h2]
+    simp [StdModel.chanBy, h1, h2]
   rw [hdm]
   have hna1 : (1 : ℝ) ≤ na := by exact_mod_cast hla
   have hnb1 : (1 : ℝ) ≤ nb := by exact_mod_cast hlb
@@ -1471,9 +1458,9 @@ theorem StdModel.chan_spec : CMergeSpec CConst.chan M.chan := by
   obtain ⟨hmyb1, hmybb, hMybA⟩ := mean_mag hnb1 (by linarith) sb.Ay0 sb.Ayb
     (by have := sb.MyA; linarith) sb.Myb sb.ey
   refine ⟨rfl, ?_, ?_, ?_⟩
-  · exact M.wmean_spec (ns := nb) (nt := na) hlb hla (by omega) (ms := mxb) (mt := mxa)
+  · exact M.wmean_spec hfx hgx (ns := nb) (nt := na) hlb hla (by omega) (ms := mxb) (mt := mxa)
       (As := Axb) (At := Axa) hmxb1 hmxa1 sb.Axt sa.Axt hmxbb hmxab
-  · exact M.wmean_spec (ns := nb) (nt := na) hlb hla (by omega) (ms := myb) (mt := mya)
+  · exact M.wmean_spec hfy hgy (ns := nb) (nt := na) hlb hla (by omega) (ms := myb) (mt := mya)
       (As := Ayb) (At := Aya) hmyb1 hmya1 sb.Ayt sa.Ayt hmybb hmyab
   · show |M.fl (M.fl (Shb + Sha) + M.fl (M.fl (M.fl (M.fl (M.fl (mxa - mxb) * M.fl (mya - myb))
         * nb) * na) / ((na : ℝ) + nb))) - _| ≤ _
@@ -1733,63 +1720,57 @@ theorem cInv_merge_of {C : CConst} {mg : WState → WState → WState} (hmg : CM
     linarith
 
 /-- **DuckDB's merge keeps the covariance invariant.** -/
-theorem StdModel.cInv_merge {a b : List (ℝ × ℝ)} (ha : a ≠ []) (hb : b ≠ [])
+theorem StdModel.cInv_merge {fx gx fy gy : ℝ → ℝ} (hfx : M.TermRound fx) (hgx : M.TermRound gx)
+    (hfy : M.TermRound fy) (hgy : M.TermRound gy) {a b : List (ℝ × ℝ)} (ha : a ≠ []) (hb : b ≠ [])
     (hN : a.length + b.length ≤ 2 ^ 32) (hBa : Bounded (2 ^ 399) a) (hBb : Bounded (2 ^ 399) b)
-    {t s : WState} (ht : CInv a t) (hs : CInv b s) : CInv (a ++ b) (M.chan t s) := by
+    {t s : WState} (ht : CInv a t) (hs : CInv b s) : CInv (a ++ b) (M.chanBy fx gx fy gy t s) := by
   rw [← CInvC_chan] at ht hs ⊢
-  exact cInv_merge_of M.chan_spec ha hb hN hBa hBb ht hs
+  exact cInv_merge_of (M.chan_spec hfx hgx hfy hgy) ha hb hN hBa hBb ht hs
 
 /-! ## Every plan -/
 
-theorem StdModel.foldl_welford_n (ps : List (ℝ × ℝ)) (s : WState) :
-    (ps.foldl M.welfordStep s).n = s.n + ps.length := by
-  induction ps generalizing s with
-  | nil => simp
-  | cons p ps ih => simp only [List.foldl_cons, ih, StdModel.welfordStep, List.length_cons]; omega
-
-theorem StdModel.run_n : ∀ P : Plan, (M.run P).n = P.pairs.length
-  | .seq ps => by simp [StdModel.run, Plan.pairs, M.foldl_welford_n, WState.empty]
-  | .merge t s => by
-    have ht := StdModel.run_n t
-    have hs := StdModel.run_n s
-    simp only [StdModel.run, Plan.pairs, List.length_append, StdModel.chan]
-    split_ifs with h1 h2
-    · omega
-    · omega
-    · simp [ht, hs]
-
-/-- **Every plan keeps the covariance invariant**, for `n ≤ 2³²` pairs of
-doubles at most `2³⁹⁹` in magnitude. -/
-theorem StdModel.cInv_plan : ∀ P : Plan, P.pairs ≠ [] → P.pairs.length ≤ 2 ^ 32 →
-    Bounded (2 ^ 399) P.pairs → (∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2) →
-    CInv P.pairs (M.run P)
-  | .seq ps, hne, hN, hB, hrep => M.cInv_all hne hN hB hrep
-  | .merge t s, hne, hN, hB, hrep => by
+variable {M} in
+/-- **Every state a plan may compute keeps the covariance invariant**, for `n ≤ 2³²` pairs of
+doubles at most `2³⁹⁹` in magnitude, each product that feeds a sum rounded or fused. -/
+theorem StdModel.Computes.cInv {P : Plan} {s : WState} (h : M.Computes P s) :
+    P.pairs ≠ [] → P.pairs.length ≤ 2 ^ 32 → Bounded (2 ^ 399) P.pairs →
+      (∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2) → CInv P.pairs s := by
+  induction h with
+  | nil => intro hne; exact absurd rfl hne
+  | @snoc ps s q f hf hs ih =>
+    intro _ hN hB hrep
+    obtain ⟨x, y⟩ := q
+    simp only [Plan.pairs, List.length_append, List.length_singleton] at ih hN hB hrep ⊢
+    rcases eq_or_ne ps [] with rfl | hps
+    · have hr := hrep (x, y) (by simp)
+      simpa [hs.empty rfl] using M.cInv_one hf hr.1 hr.2
+    · exact M.cInv_snoc hf hps hN hB (ih hps (by omega) (Bounded.append.mp hB).1
+        fun p hp => hrep p (by simp [hp]))
+  | @merge P Q t s fx gx fy gy hfx hgx hfy hgy hP hQ iht ihs =>
+    intro hne hN hB hrep
     simp only [Plan.pairs, List.length_append] at hne hN hB hrep ⊢
     have hBt := (Bounded.append.mp hB).1
     have hBs := (Bounded.append.mp hB).2
-    have hct := M.run_n t
-    have hcs := M.run_n s
-    rcases eq_or_ne t.pairs [] with ht | ht
-    · have : M.chan (M.run t) (M.run s) = M.run s := by
-        simp [StdModel.chan, hct, ht]
-      rw [StdModel.run, this, ht, List.nil_append]
+    have hct := hP.n
+    have hcs := hQ.n
+    rcases eq_or_ne P.pairs [] with ht | ht
+    · have : M.chanBy fx gx fy gy t s = s := by simp [StdModel.chanBy, hct, ht]
+      rw [this, ht, List.nil_append]
       rw [ht] at hN
-      exact StdModel.cInv_plan s (by simpa [ht] using hne) (by simpa using hN) hBs
-        (fun p hp => hrep p (List.mem_append_right _ hp))
-    rcases eq_or_ne s.pairs [] with hs | hs
-    · have : M.chan (M.run t) (M.run s) = M.run t := by
-        have : t.pairs.length ≠ 0 := by simpa using ht
-        simp [StdModel.chan, hct, hcs, hs, this]
-      rw [StdModel.run, this, hs, List.append_nil]
+      exact ihs (by simpa [ht] using hne) (by simpa using hN) hBs
+        fun p hp => hrep p (List.mem_append_right _ hp)
+    rcases eq_or_ne Q.pairs [] with hs | hs
+    · have : M.chanBy fx gx fy gy t s = t := by
+        have : P.pairs.length ≠ 0 := by simpa using ht
+        simp [StdModel.chanBy, hct, hcs, hs, this]
+      rw [this, hs, List.append_nil]
       rw [hs] at hN
-      exact StdModel.cInv_plan t ht (by simpa using hN) hBt
-        (fun p hp => hrep p (List.mem_append_left _ hp))
-    have hlt : 1 ≤ s.pairs.length := List.length_pos_iff.mpr hs
-    have hls : 1 ≤ t.pairs.length := List.length_pos_iff.mpr ht
-    exact M.cInv_merge ht hs hN hBt hBs
-      (StdModel.cInv_plan t ht (by omega) hBt (fun p hp => hrep p (List.mem_append_left _ hp)))
-      (StdModel.cInv_plan s hs (by omega) hBs (fun p hp => hrep p (List.mem_append_right _ hp)))
+      exact iht ht (by simpa using hN) hBt fun p hp => hrep p (List.mem_append_left _ hp)
+    have hlt : 1 ≤ Q.pairs.length := List.length_pos_iff.mpr hs
+    have hls : 1 ≤ P.pairs.length := List.length_pos_iff.mpr ht
+    exact M.cInv_merge hfx hgx hfy hgy ht hs hN hBt hBs
+      (iht ht (by omega) hBt fun p hp => hrep p (List.mem_append_left _ hp))
+      (ihs hs (by omega) hBs fun p hp => hrep p (List.mem_append_right _ hp))
 
 /-- `A D ≤ 8.13 n √(Q S)` from `A² ≤ n Q` and `D² ≤ 66 n S`. -/
 theorem ad_le {A D n Q S : ℝ} (hn : 0 ≤ n) (hQ : 0 ≤ Q) (hS : 0 ≤ S) (_hA0 : 0 ≤ A) (_hD0 : 0 ≤ D)
@@ -1930,12 +1911,13 @@ theorem covRel_of_cInvC {C : CConst} {ps : List (ℝ × ℝ)} {s : WState} (hinv
 
 /-- **DuckDB's parallel covariance, to first order in the spread**: for any
 plan of updates and merges over `n ≤ 2³²` pairs of doubles at most `2³⁹⁹` in
-magnitude, the computed co-moment `Ĉ` is within
+magnitude, each product that feeds a sum rounded or fused (`Computes`), the computed co-moment `Ĉ` is within
 `70 n u (√(Q'_x S_yy) + √(Q'_y S_xx)) + 11 n u √(S_xx S_yy) + 3961 n² u² √(Q'_x Q'_y) + 793 n u · tiny`
 of `C = Σ (x − x̄)(y − ȳ)`, where `Q'_x = Σ (|x| + tiny)²`, `Q'_y` likewise. -/
-theorem StdModel.chanCov_rel (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.length ≤ 2 ^ 32)
+theorem StdModel.chanCov_rel {P : Plan} {s : WState} (hs : M.Computes P s) (hne : P.pairs ≠ [])
+    (hN : P.pairs.length ≤ 2 ^ 32)
     (hB : Bounded (2 ^ 399) P.pairs) (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2) :
-    |(M.run P).c - comoment P.pairs|
+    |s.c - comoment P.pairs|
       ≤ 70 * P.pairs.length * u
           * (√((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum
                 * comoment (dupL (P.pairs.map Prod.snd)))
@@ -1947,7 +1929,7 @@ theorem StdModel.chanCov_rel (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.len
           * √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum
               * (P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum)
         + 793 * P.pairs.length * u * tiny := by
-  have h := covRel_of_cInvC (C := CConst.chan) (M.cInv_plan P hne hN hB hrep) hne hN
+  have h := covRel_of_cInvC (C := CConst.chan) (hs.cInv hne hN hB hrep) hne hN
   have e : 8.14 * CConst.chan.ad = 69.19 := by norm_num [CConst.chan]
   rw [e] at h
   generalize P.pairs = ps at h ⊢
