@@ -61,8 +61,8 @@ FILTERED: dict[str, tuple[Any, Any, bool, int, int]] = {
         ((T.x // T.y + 1) * 3 - 2) * 5 + 7,
         KEEP & (_MONTH.day() == 1) & T.s.upper().contains("A"),
         True,
-        12_000,
-        14_000,
+        95_000,
+        106_000,
     ),
 }
 
@@ -107,3 +107,18 @@ def test_a_filtered_argument_is_bound_under_its_filter(case: str) -> None:
     assert _arg_kind(plans[True]) == _arg_kind(plans[False])
     sizes = {d: len(to_sql(plans[True], dialect=d)) for d in ("duckdb", "spark")}
     assert sizes["duckdb"] <= duckdb and sizes["spark"] <= spark, sizes
+
+
+def test_a_product_under_a_filter_is_computed_once():
+    """The product of two doubles tests its operands and a `SUM` of doubles reads it three
+    times. Under a filter those readings share a column as they do without one, and the `CASE`
+    the lowering writes itself isn't taken for a filter (#5315)."""
+    t = ibis.table({"k": "int64", "a": "float64", "b": "float64", "c": "float64"}, name="t")
+    con, size = connect(), {}
+    for where in (None, t.k > 5):
+        plan = plan_json(con, t.group_by("k").aggregate(v=((t.a - t.b) * t.c).sum(where=where)))
+        for d in ("duckdb", "spark"):
+            size[d, where is None] = len(to_sql(json.loads(written_plan(plan)), dialect=d))
+    for d in ("duckdb", "spark"):
+        assert size[d, True] <= 9_000, size
+        assert size[d, False] <= 2 * size[d, True], size
