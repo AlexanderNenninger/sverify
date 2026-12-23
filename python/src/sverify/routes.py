@@ -741,6 +741,7 @@ _WITH_DOMAIN = {
     "logb": "log",
     "asin": "asin",
     "acos": "acos",
+    "exp": "exp",
     "power": "pow",
 }
 
@@ -760,6 +761,13 @@ _OVERFLOW = (
     "such a value in its own way, which may take the result past the largest double, about "
     "1.8e308, although the exact result stays below; state tighter bounds on the columns in "
     "`requires`"
+)
+_DIVISOR = (
+    "a division by a sum, mean or statistic of doubles, or by a value computed from one, may "
+    "fail on {engine}: {engine} rounds such a value in its own way, which may take the divisor "
+    "to 0 or the quotient past the largest double, about 1.8e308, although the exact divisor "
+    "isn't 0 and the exact quotient stays below; state bounds in `requires` that keep the "
+    "divisor away from 0 and the quotient below that"
 )
 
 
@@ -799,7 +807,7 @@ def _threshold(engine: str, report: Report) -> str:
         if partial := [shown for name, shown in _WITH_DOMAIN.items() if name in calls]:
             return _DOMAIN.format(engine=engine, calls=" and ".join(partial))
         if kinds == {"project"} and calls and calls <= {"add", "subtract", "multiply", "divide"}:
-            return _OVERFLOW.format(engine=engine)
+            return (_DIVISOR if "divide" in calls else _OVERFLOW).format(engine=engine)
     return _THRESHOLD.format(engine=engine)
 
 

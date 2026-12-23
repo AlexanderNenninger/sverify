@@ -91,6 +91,10 @@ def test_the_refusal_names_the_function_or_the_overflow(engine):
     assert text.startswith("arithmetic on a sum, mean") and "tighter bounds" in text, text
     text = refusal(MEAN.select("g", v=SCALED.ln()), edge, engine)
     assert text.startswith("ln of") and "past the largest double" in text, text
+    text = refusal(MEAN.select("g", v=MEAN.a.exp()), [_.x.between(0, 709), CAP], engine)
+    assert text.startswith("exp of") and "past the largest double" in text, text
+    text = refusal(MEAN.select("g", v=1.0 / (0.1 - MEAN.a + 1e-17)), TENTH, engine)
+    assert text.startswith("a division by") and "divisor away from 0" in text, text
     for other in (MEAN.order_by("a").limit(1), MEAN.select("g", v=(MEAN.a * 3.0).round())):
         text = refusal(other, TENTH, engine)
         assert text.startswith("a filter, grouping key or sort on a double"), text
