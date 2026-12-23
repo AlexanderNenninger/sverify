@@ -87,32 +87,30 @@ def main(groups=300, partitions=4):
     rows = spark.sparkContext.parallelize(range(partitions), partitions).flatMap(parts.__getitem__)
     spark.createDataFrame(rows, "g int, x double, y double").createOrReplaceTempView("t")
     print("spark", spark.version, "partitions", spark.table("t").rdd.getNumPartitions())
-    stats = "var_pop(x), covar_pop(x, y), corr(x, y)"
-    for name, extra in (("alone", ""), ("beside a DISTINCT", ", count(DISTINCT y)")):
-        out = spark.sql(f"SELECT g, {stats}{extra} FROM t GROUP BY g").collect()
-        got = {r[0]: tuple(r[1:4]) for r in out}
-        for form in ("spark", "duckdb"):
-            hits, every = [0, 0, 0], 0
-            for g, group in enumerate(data):
-                states = []
-                for pairs in group:
-                    s = EMPTY
-                    for x, y in pairs:
-                        s = update(s, x, y)
-                    states.append(s)
-                found = set()
-                for order in itertools.permutations(states):
-                    s = EMPTY
-                    for part in order:
-                        s = merge(s, part, form)
-                    found.add(results(s))
-                every += got[g] in found
-                for i in range(3):
-                    hits[i] += any(f[i] == got[g][i] for f in found)
-            print(
-                f"{name}, {form}: var_pop {hits[0]} covar_pop {hits[1]} corr {hits[2]},"
-                f" all three in one order {every}, of {groups}"
-            )
+    query = "SELECT g, var_pop(x), covar_pop(x, y), corr(x, y) FROM t GROUP BY g"
+    got = {r[0]: tuple(r[1:]) for r in spark.sql(query).collect()}
+    for form in ("spark", "duckdb"):
+        hits, every = [0, 0, 0], 0
+        for g, group in enumerate(data):
+            states = []
+            for pairs in group:
+                s = EMPTY
+                for x, y in pairs:
+                    s = update(s, x, y)
+                states.append(s)
+            found = set()
+            for order in itertools.permutations(states):
+                s = EMPTY
+                for part in order:
+                    s = merge(s, part, form)
+                found.add(results(s))
+            every += got[g] in found
+            for i in range(3):
+                hits[i] += any(f[i] == got[g][i] for f in found)
+        print(
+            f"{form}: var_pop {hits[0]} covar_pop {hits[1]} corr {hits[2]},"
+            f" all three in one order {every}, of {groups}"
+        )
 
 
 if __name__ == "__main__":

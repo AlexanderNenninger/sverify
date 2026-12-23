@@ -18,7 +18,7 @@ DuckDB's merge (`dMerge`, `VarianceOperation::Combine`) computes the mean by
 a fused multiply-add (`dmean_spec`) and adds `Δ · Δ · n_s · n_t / n` to the
 co-moments (`T_chain`). Each thread's state meets the tree invariant
 (`tInv_of_wInv`), a merge keeps it (`tInv_merge`), and so does every plan
-(`tInv_plan`). For `n ≤ 2³²` doubles at most `2³⁹⁹` in magnitude, the
+(`VComputes.tInv`). For `n ≤ 2³²` doubles at most `2³⁹⁹` in magnitude, the
 co-moment any plan computes is within
 `148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny` of `S`, with
 `Q' = Σ (|x| + tiny)²` (`chanVar_rel`).

@@ -163,6 +163,30 @@
         }
       ],
       "notes": "COVAR_POP matches the update `ck += dx * (y - newYAvg)`, the model's step with two roundings, in 300 of 300 groups on one partition; the merge of partitions is not probed."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5240, ruling 523), pyspark 4.3.0 on homelab, Linux x86-64, four partitions",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_merge_replica.py",
+          "note": "300 random groups of 4 to 48 pairs over 4 partitions, against replicas of the update and the merge in Python doubles, over the 24 orders of the partitions"
+        }
+      ],
+      "notes": "COVAR_POP matches `ck.l + ck.r + dx * dyN * n1 * n2` in 300 of 300 groups, and VAR_POP, COVAR_POP and CORR match in one and the same order in all 300. With DuckDB's order of the merge's products, `dx * dy * n2 * n1 / n`, COVAR_POP matches in 240. The theorem `core_cov_spark` covers merges nested at most 59 deep; `spark-stat-merge-depth` says how deep Spark nests them."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "source-reading",
+      "checked_by": "side session of local_974f7865 (#5240)",
+      "evidence": [
+        {
+          "url": "https://github.com/apache/spark/blob/v4.3.0/sql/catalyst/src/main/scala/org/apache/spark/sql/catalyst/expressions/aggregate/Covariance.scala",
+          "note": "`mergeExpressions`: with an empty side the merged state is the other side's, else each mean is `avg.left + deltaN * n2`"
+        }
+      ],
+      "notes": "Read at tag v4.3.0. The replica over four partitions agrees."
     }
   ],
   "issues": [
