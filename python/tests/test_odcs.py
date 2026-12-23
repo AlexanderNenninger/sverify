@@ -1130,6 +1130,7 @@ def test_names_given_twice_and_quoted_flags_raise(objects, match):
             "NOT COALESCE((e < d + INTERVAL '1 day ago'), FALSE)",
         ),
         ("not coalesce(e > d, false)", "e > d"),
+        ("NOT COALESCE(e > d -- late\n, FALSE)", "e > d -- late\n"),
         ("e < d -- late", "NOT COALESCE((e < d -- late\n), FALSE)"),
         # Two predicates, not one `NOT COALESCE(…, FALSE)`.
         (

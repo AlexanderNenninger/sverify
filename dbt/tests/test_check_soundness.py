@@ -155,6 +155,25 @@ def test_a_text_the_lift_refuses_is_refused_in_a_model(make_project, column, ref
     assert refused in (model.refused or "")
 
 
+def test_a_model_of_two_statements_runs_neither(make_project, tmp_path) -> None:
+    """DuckDB runs what follows the first `;` where sverify-dbt describes the
+    model's columns, so the model is refused before that."""
+    out = tmp_path / "written.csv"
+    sql = "select cents as id from {{ source('raw', 'payments') }}"
+    root = _project(make_project, sql=f"{sql}; copy (select 42 as x) to '{out}'")
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert "not one SELECT query" in (model.refused or "")
+    assert not out.exists()
+
+
+def test_a_model_of_another_statement_is_refused(make_project) -> None:
+    root = _project(
+        make_project, sql="pivot {{ source('raw', 'payments') }} on cents using sum(cents)"
+    )
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert "not a SELECT query" in (model.refused or "")
+
+
 def test_the_empty_selector_selects_tests_only(make_project) -> None:
     """Q29: dbt's `fqn` method matches any node, so a model named like the
     placeholder would be left out of `dbt build`."""

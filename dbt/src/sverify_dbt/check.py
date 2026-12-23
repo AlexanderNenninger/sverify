@@ -948,17 +948,25 @@ def _quoted(name: str, dialect: str) -> str:
 
 
 def _parse(sql: str, dialect: str) -> sg.exp.Expr:
-    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, or if it
-    uses pipe syntax, whose steps SQLGlot's tree has in another order (SG-19):
-    sverify refuses it, and could not see it in the tree written back as SQL."""
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, is not
+    one query (DuckDB would run the statements after the first where it describes
+    the model), or uses pipe syntax, whose steps SQLGlot's tree has in another
+    order (SG-19)."""
     try:
         if any(t.token_type == TokenType.PIPE_GT for t in sg.tokenize(sql, read=dialect)):
             raise _Unreadable(
                 "it uses pipe syntax (|>), which sverify does not read; write each step as a CTE"
             )
-        return sg.parse_one(sql, read=dialect)
+        tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
+    if not isinstance(tree, sg.exp.Query):
+        raise _Unreadable(
+            "the compiled SQL is not one SELECT query: drop its `;` and what follows"
+            if isinstance(tree, sg.exp.Block)
+            else "the compiled SQL is not a SELECT query: write it as a SELECT"
+        )
+    return tree
 
 
 def _span(sql: str, parts: Iterable[Any]) -> tuple[int, int]:

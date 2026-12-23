@@ -913,7 +913,7 @@ class _Reader:
         text = m["where"]
         n, x = _NOT_COALESCE.fullmatch(text), _not_coalesce(where)
         if n is not None and x is not None and _condition(n["x"]) == x:
-            self.out.append(n["x"].strip())
+            self.out.append(_closed(n["x"].strip()))
         else:
             self.out.append(f"NOT COALESCE(({_closed(text)}), FALSE)")
 
