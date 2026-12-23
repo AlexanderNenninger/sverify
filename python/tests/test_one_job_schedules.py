@@ -16,7 +16,7 @@ import pytest
 
 import sverify as sv
 from sverify import nodes as stages
-from sverify.io import DeltaSink, from_files, from_query
+from sverify.io import DeltaSink, from_files, from_frame, from_query
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable  # noqa: E402
@@ -154,6 +154,30 @@ def test_two_sinks_at_one_number_with_other_reads(
     job.right()
 
 
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_two_sinks_at_one_number_with_other_contents(
+    tmp_path: pathlib.Path, order: tuple[int, int]
+) -> None:
+    """A source without cursors, whose reads a sink tells by their digest."""
+    ks = [1, 2]
+
+    def start() -> list[Any]:
+        source = from_frame(lambda: tab(ks), name="events")
+        return [source.pipe(keep).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in (0, 1)]
+
+    sv.group(*start()).refresh()
+    ks.append(3)
+    start()[1].refresh()
+    ks.append(4)
+    start()[0].refresh()
+    versions = [DeltaTable(str(tmp_path / f"n{i}")).version() for i in (0, 1)]
+    assert versions[0] == versions[1]
+    nodes = start()
+    sv.group(*[nodes[i] for i in order]).refresh()
+    for i in (0, 1):
+        assert held(tmp_path / f"n{i}") == truth("keep", ks)
+
+
 @KINDS
 def test_a_restart_without_new_rows_resumes_each_node(tmp_path: pathlib.Path, kind: str) -> None:
     """Refreshed one by one: the second has final buckets, and would stop."""
@@ -174,8 +198,9 @@ class Down(Exception):
 
 
 def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
-    """A random run of one job. Its nodes end with every row, and a node whose
-    record is the newest at a restart isn't computed again."""
+    """A random run of one job. Its nodes end with every row, and a node isn't
+    computed again if its record is of the read the source is restored at: the
+    newest among the first nodes refreshed after the restart."""
     r = random.Random(seed)
     kind = r.choice(["query", "files"])
     names = r.sample(list(NODES), r.choice([2, 3, 3, 4]))
@@ -185,7 +210,7 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
     job.refresh()
     at = dict.fromkeys(names, 2)
     fresh: set[str] = set()
-    lag: set[str] = set()
+    base: int | None = None
     build = stages._Stage.build
     for _ in range(r.randint(6, 16)):
         a = r.random()
@@ -195,11 +220,13 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
             continue
         if a < 0.6:
             job.start()
-            fresh, lag = set(names), {n for n in names if at[n] < max(at.values())}
+            fresh, base = set(names), None
             continue
         every = r.random() < 0.5
         some = names if every else r.sample(names, r.randint(1, len(names)))
         some = [n for n in names if n in some] if r.random() < 0.5 else list(some)
+        if fresh and base is None:
+            base = max(at[n] for n in some)
         bad = r.choice(some) if r.random() < 0.2 else None
 
         def down(node: Any, *args: Any, bad: str | None = bad, **kw: Any) -> Any:
@@ -215,11 +242,11 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
             assert bad is not None
             done = some[: some.index(bad)]
         except stages.SinkKept:
-            assert "hourly" in lag & fresh
+            assert "hourly" in fresh and at["hourly"] != base
             return
         for n, how in zip(some, started, strict=False):
             if n in fresh and how != "None" and not how.startswith("resumed"):
-                assert n in lag, f"seed {seed}: {n} {how}"
+                assert at[n] != base, f"seed {seed}: {n} {how}"
         for n in done:
             at[n] = len(job.ks)
             fresh.discard(n)
