@@ -874,6 +874,8 @@ def test_a_qualify_in_a_cte_keeps_its_filter_and_adds_no_column() -> None:
         ("SELECT customer FROM orders GROUP BY customer WITH TOTALS", "TOTALS after"),
         ("SELECT customer FROM orders GROUP BY DISTINCT customer", "GROUP BY DISTINCT"),
         ("SELECT id FROM orders LIMIT 1 BY id", r"LIMIT … BY"),
+        ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id)))", "double paren"),
+        ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id, qty)))", "double paren"),
         ("SELECT id FROM orders ORDER BY id WITH FILL", "WITH FILL"),
         ("SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY id LIMIT 1", "REPLACE or"),
         ("SELECT o.* REPLACE (0 - id AS id) FROM orders o ORDER BY id LIMIT 1", "REPLACE or"),

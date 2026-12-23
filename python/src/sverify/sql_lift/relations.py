@@ -687,7 +687,7 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                 construct="QUALIFY",
             )
         _check_qualify_names(tree, sel)
-    rewritten = []
+    filters = len(list(tree.find_all(sge.Where)))
     for sel in reversed(qualified):  # an inner one before the select around it
         own = len(sel.expressions)
         # A new outer SELECT around a copy: `eliminate_qualify` moves the select
@@ -708,9 +708,9 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
             tree = new
         else:
             sel.replace(new)
-        rewritten.append(new.args["where"])
-    kept = {id(w) for w in tree.find_all(sge.Where)}
-    if tree.find(sge.Qualify) or len(kept) < len(rewritten):
+    # Each rewrite adds the filter of its outer SELECT.
+    filters += len(qualified)
+    if tree.find(sge.Qualify) or len(list(tree.find_all(sge.Where))) != filters:
         raise RuntimeError("a QUALIFY was lost in its rewrite")
     return tree
 
