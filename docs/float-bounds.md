@@ -459,6 +459,13 @@ engine before the plan. A flagged group refuses the run with a
 `on_inferred="warn"`, the run gives a warning that counts them, and the
 flagged groups are kept up to the bound.
 
+A refresh of a node runs the check too, on the rows it reads and before it stores
+any. A flagged group raises there also under `on_inferred="warn"`, and leaves the
+sink as it was. Where a node has several transforms, the check and the threshold
+rule are those of its whole query, since a later step may filter on a double that an
+earlier one computes. A node whose store keeps the sums exactly
+([proofs](proofs.md)) needs no check: its filter reads the portable profile's sum.
+
 A double `SUM` of exact values with no row cap has no number that bounds
 every group, but each group has its own bound. `"epsilon"` reports that
 bound as `"per_group"`, in place of a missing `"abs"`

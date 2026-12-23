@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept, unchecked
+from sverify._retention import RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -1327,8 +1327,7 @@ class StageRefresh:
     def _unchecked(self) -> list[str]:
         """What a summary says of rows an earlier release stored, which this
         one keeps as they are (`RetentionReport.unchecked_since`)."""
-        since = [r.unchecked_since for r in self.retention]
-        return [unchecked(s) for s in since if s is not None]
+        return [r._unchecked for r in self.retention if r._unchecked is not None]
 
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
@@ -1992,7 +1991,7 @@ def _route(
     e = routes.engine_name(engine)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
     if (unverified or warns) and not routes.verified(report):
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
         warnings.warn(
@@ -2009,7 +2008,7 @@ def _route(
         if not unverified:
             raise
         # A proved plan on a version outside the range (D70), as `Report.run`.
-        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=False)
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine, str(err))
         warnings.warn(
             f"refreshing {name} on {e} unverified: {chosen.why}",
@@ -2101,7 +2100,7 @@ def _stage_route(
                     e,
                     ask,
                     f"{stage}{where}: ",
-                    checks_margins=routes.verified(chain[0].report),
+                    checks_margins=True,  # the refresh does: `_check_margins`
                 )
             tested = got == "tested" or tested
         own = replace(
