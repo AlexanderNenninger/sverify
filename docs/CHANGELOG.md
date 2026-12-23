@@ -2,7 +2,7 @@
 
 ## 0.12.0 (2026-12-23)
 
-0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes all but those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.
+0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes the cases we know of, except those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.
 
 ### Decisions on a rounded double
 
@@ -41,6 +41,8 @@ A refresh of a node that filters on a `SUM` or `AVG` of doubles, such as `HAVING
 Two jobs that refreshed one node on the same source versions could leave rows in the sink twice, or raise a `DeltaError` at each refresh of one job until it was restarted ([#5217](https://github.com/AlexanderNenninger/sverify/issues/5217)).
 
 Refresh each such node once with 0.12.0: it replaces the table with the right rows, except for a node that resumes over final time buckets, which keeps its stored rows, or it raises a `PreconditionError` that counts the groups too close to the threshold. Then write the aggregate to a sink of its own and filter in the next node.
+
+If another writer changed the rows of a stored table (an `UPDATE`, a `DELETE`, a `RESTORE`) and the job was then restarted, the final time buckets that only the sink held were lost without a message ([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)). The refresh now raises and writes nothing; write the node to a new sink, and keep the old table for those buckets. An `OPTIMIZE` or a changed table property doesn't stop it.
 
 Also fixed: negating a `DECIMAL(37, 37)` on Spark lost its last decimal place ([#5158](https://github.com/AlexanderNenninger/sverify/issues/5158)).
 
