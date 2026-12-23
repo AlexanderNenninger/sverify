@@ -218,7 +218,7 @@ LITERALS: dict[str, st.SearchStrategy[str]] = {
 def literal_case(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 1) -> str:
     """A `CASE` of literals and NULLs, some of them such a `CASE` again: no branch
     has a column to take the type from (#5262). A nested one may be all NULLs."""
-    leaf = st.one_of(LITERALS[ty], st.just("NULL"))
+    leaf = st.one_of(LITERALS[ty], st.just("NULL"), st.just("2147483647"))
     branches = draw(st.lists(leaf, min_size=1, max_size=3))
     if depth > 0:
         if draw(st.booleans()):
@@ -256,7 +256,9 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
         case "case":
             return f"CASE WHEN {sub(BOOL)} THEN {sub()} ELSE {sub()} END"
         case "literal_case":
-            return draw(literal_case(scope, ty))
+            # Beside a small literal or a column, where it overflows an INTEGER.
+            value = draw(literal_case(scope, ty))
+            return f"({value} + {draw(expr(scope, ty, 0))})" if draw(st.booleans()) else value
         case "coalesce":
             return f"COALESCE({sub()}, {sub()})"
         case "nullif":
