@@ -1426,7 +1426,7 @@ def overflowRange (eng ref : AVal) : AVal :=
 
 /-- What the engine's value of `e` may be, where only the expressions `known` accepts are described
 (`Expr.engineAbs`): any other may be anything, but a `greatest` or `least` keeps the bound of a
-side that is described. -/
+side that is described. Its two sides are of one type, so the other is a number of that kind. -/
 def engineValue (recip : Bool) (eenv : List AVal) (known : Expr → Bool) (e : Expr) : AVal :=
   if known e then e.engineAbs recip eenv else
     match e with
@@ -1435,8 +1435,12 @@ def engineValue (recip : Bool) (eenv : List AVal) (known : Expr → Bool) (e : E
     | _ => AVal.top
 where
   ofSides (f : BinFn) (a b : Expr) : AVal :=
-    let side (x : Expr) := if known x then x.engineAbs recip eenv else AVal.top
-    (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a, side b]
+    let side (x y : Expr) : AVal :=
+      if known x then x.engineAbs recip eenv
+      else if known y && (y.engineAbs recip eenv).nk.isSome then
+        { null := true, int := some Bound.top, nk := (y.engineAbs recip eenv).nk }
+      else AVal.top
+    (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a b, side b a]
 
 /-- The issues the engine's own operands may raise in `e`: those of a function with a domain
 (`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
