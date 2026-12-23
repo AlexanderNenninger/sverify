@@ -782,58 +782,6 @@ def planMode (flag : String) (group : Group) (help : String) (mode : Plan → IO
     Flag (String → IO UInt32) :=
   { flag, group, arg := "<plan.json>", help, run := onPlan mode }
 
-/-- A table entry's template as JSON, or `null` where the table has none. -/
-def entryJsonUn {p : Profile} (L : Lowering p) (f : UnFn) : Lean.Json :=
-  ((L.un f).map fun e => LoweringExport.exprJson e.tmpl).getD Lean.Json.null
-
-def entryJsonBin {p : Profile} (L : Lowering p) (f : BinFn) : Lean.Json :=
-  ((L.bin f).map fun e => LoweringExport.exprJson e.tmpl).getD Lean.Json.null
-
-/-- `--entry {"engine", "fn", "params"}`: one table entry's template, as the writers
-render it, so that no writer rebuilds a template of its own (one source of truth). A mode,
-so a writer asks the `--serve` process it already runs rather than start one per entry. `fn` is
-the export's name (`LoweringExport.unName`, `binName`); the functions with an infinite
-parameter take it from `params`: `substr` `{"n", "wrap"}`, `froundTo` `{"d"}`, `dtrunc` and
-`dround` `{"k"}`. Prints `null` where the table has no entry. -/
-def entryRequest (input : String) : IO UInt32 := do
-  let fail (m : String) : IO UInt32 := do IO.eprintln s!"error: --entry: {m}"; return 2
-  match Lean.Json.parse input with
-  | .error e => fail e
-  | .ok j =>
-    let engine := (j.getObjValAs? String "engine").toOption.getD ""
-    let fn := (j.getObjValAs? String "fn").toOption.getD ""
-    let ps := (j.getObjVal? "params").toOption.getD (Lean.Json.mkObj [])
-    let nat (k : String) : Option Nat := (ps.getObjValAs? Nat k).toOption
-    let int (k : String) : Option Int := (ps.getObjValAs? Int k).toOption
-    let un? : Option UnFn := match fn with
-      | "Substrait.UnFn.froundTo" => (int "d").map UnFn.froundTo
-      | "Substrait.UnFn.dtrunc" => (nat "k").map UnFn.dtrunc
-      | "Substrait.UnFn.dround" => (nat "k").map UnFn.dround
-      | _ => LoweringExport.unFns.find? (LoweringExport.unName · == fn)
-    let bin? : Option BinFn := match fn with
-      | "Substrait.BinFn.substr" =>
-        let n : Option (Option Nat) := match ps.getObjVal? "n" with
-          | .ok .null => some none
-          | .ok v => (v.getNat?).toOption.map some
-          | .error _ => none
-        match n, (ps.getObjValAs? Bool "wrap").toOption with
-        | some n, some w => some (.substr n w)
-        | _, _ => none
-      | _ => LoweringExport.binFns.find? (LoweringExport.binName · == fn)
-    let out? : Option Lean.Json := match engine, un?, bin? with
-      -- The variant DuckDB's writer renders, as data on the entry (`Lowering.dtruncJson`).
-      | "duckdb", some (.dtrunc k), _ => some (Lowering.dtruncJson k)
-      | "duckdb", some f, _ => some (entryJsonUn Lowering.duckdb f)
-      | "duckdb", _, some f => some (entryJsonBin Lowering.duckdb f)
-      | "polars", some f, _ => some (entryJsonUn Lowering.polars f)
-      | "polars", _, some f => some (entryJsonBin Lowering.polars f)
-      | "spark", some f, _ => some (entryJsonUn Lowering.spark f)
-      | "spark", _, some f => some (entryJsonBin Lowering.spark f)
-      | _, _, _ => none
-    match out? with
-    | some o => IO.println o.compress; return 0
-    | none => fail s!"no engine or function for {input.trimAscii.toString}"
-
 /-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
 and seal, or why it is refused. -/
 def checkManifest (text : String) : IO UInt32 := do
@@ -887,9 +835,6 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (assumed false),
   planMode "--may-raise" .diagnostics
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
-  { flag := "--entry", group := .tables, arg := "<request.json>",
-    help := "one lowering table's entry, {\"engine\", \"fn\", \"params\"} in, its template as JSON out (null where there is none)",
-    run := entryRequest },
   { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
     help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
@@ -1058,10 +1003,17 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
      "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
      (((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
        Lowering.sparkTableJson).setObjVal! "polars_asks" Lowering.polarsAsksJson
-       |>.setObjVal! "polars_round_digits" (Lean.toJson Polars.roundDigitsMax)
+       |>.setObjVal! "duckdb_families" (Family.json Lowering.duckdbFamilies Lowering.dtruncMark)
+       |>.setObjVal! "polars_families" (Family.json Lowering.polarsFamilies)
+       |>.setObjVal! "spark_families" (Family.json Lowering.sparkFamilies)
        |>.setObjVal! "duckdb_renderings" (Rendering.json Lowering.duckdbRenderings)
        |>.setObjVal! "polars_renderings" (Rendering.json Lowering.polarsRenderings)
        |>.setObjVal! "spark_renderings" (Rendering.json Lowering.sparkRenderings)).compress ++ "\n",
+   prints "--family-samples" .diagnostics
+     "the lowerings' own entries at samples of a parameter; for sverify's tests only (#5013)" fun _ =>
+     (Lean.Json.mkObj [("duckdb", Family.samplesJson Lowering.duckdbFamilies Lowering.duckdb),
+       ("polars", Family.samplesJson Lowering.polarsFamilies Lowering.polars),
+       ("spark", Family.samplesJson Lowering.sparkFamilies Lowering.spark)]).compress ++ "\n",
    prints "--lowering-cache" .tables "a new LoweringCache.lean from this build's coverage (#242)"
      fun _ => loweringCacheSource,
    prints "--lift-table" .tables "what each DuckDB and Spark SQL function lifts to, as JSON (#268, #866)"

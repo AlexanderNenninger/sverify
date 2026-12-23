@@ -1,3 +1,4 @@
+import Sverify.Engines.Families
 import Sverify.Engines.LoweringExport
 import Sverify.Polars.LoweringOn.Table
 
@@ -175,5 +176,185 @@ def Lowering.polarsStated (c : String) : Bool :=
   c == "UnFn.ftod" && (UnFn.polarsTmpl (.ftod 0)).isSome
 
 #guard Rendering.onNative Lowering.polarsRenderings polarsOn.coverage Lowering.polarsStated
+
+/-! ## The entries with a parameter, as cases (#5013) -/
+
+/-- Polars's slice of the length `h`. -/
+def Polars.sliceH (h : Hole) (s o : Template) : Template := .substr h true s o
+
+/-- `Polars.substrWrapT (some n)` for `n ≥ 1`. -/
+def Polars.substrWrapH : Template :=
+  .ifThen (.expr substrOut) (.expr substrRaise)
+    (.ifThen (.expr (.bin .lt (.field 1) (.lit (.int 0)))) (sliceH .p (.expr (.field 0)) (.expr (.field 1)))
+      (.ifThen (.expr (.bin .eq (.field 1) (.lit (.int 0))))
+        (sliceH { plus := -1 } (.expr (.field 0)) (.expr (.lit (.int 0))))
+        (.ifThen (.expr (.un (.isNum .int) (.field 1)))
+          (sliceH .p (.expr (.field 0)) (.expr (.bin .dsub (.field 1) (.lit (.int 1)))))
+          (.expr (.lit .null)))))
+
+/-- `Polars.padCount k`. -/
+def Polars.padCountH : Template :=
+  .ifThen (.expr (.un .not (.bin .lt (.field 1) (.lit (.int 1))))) (.expr (.lit (.int 0)))
+    (.ifThen (.un .not (.bin .lt (.hole { neg := true, plus := 1 }) (.expr (.field 1)))) (.expr (.lit (.int 0)))
+      (.expr (.bin .dsub (.lit (.int 1)) (.field 1))))
+
+/-- `Polars.substrLeftT (some k)`. -/
+def Polars.substrLeftH : Template :=
+  .ifThen (.expr substrOut) (.expr substrRaise)
+    (.ifThen (.expr (.un .not (.bin .lt (.field 1) (.lit (.int 1)))))
+      (sliceH .p (.expr (.field 0)) (.expr (.bin .dsub (.field 1) (.lit (.int 1)))))
+      (.ifThen (.un .not (.bin .lt (.hole { neg := true, plus := 1 }) (.expr (.field 1))))
+        (.expr (sliceE (some 0) (.field 0) (.field 1)))
+        (.ifThen (.expr (.un (.isNum .int) (.field 1)))
+          (.bin (.substr none true)
+            (sliceH .p (.bin .concat (.bin .strRepeat (.expr (.lit (.str "x"))) padCountH) (.expr (.field 0)))
+              (.expr (.lit (.int 0))))
+            padCountH)
+          (.expr (.lit .null)))))
+
+omit [Boxes.Ambient] in
+theorem Polars.substrWrapH_fill {n : Nat} (h : 1 ≤ n) :
+    substrWrapH.fill n = substrWrapT (some n) := by
+  have h1 : ((n : Int) + -1).toNat = n - 1 := by omega
+  simp [substrWrapH, sliceH, Template.fill, Hole.at, Hole.p, substrWrapT, sliceE, h1]
+
+omit [Boxes.Ambient] in
+theorem Polars.substrLeftH_fill (n : Nat) : substrLeftH.fill n = substrLeftT (some n) := by
+  simp [substrLeftH, padCountH, sliceH, Template.fill, Hole.at, Hole.p, substrLeftT, padCount, sliceE]
+
+/-- `round(x, d)`: Polars's own, from 0 to `Polars.roundDigitsMax` digits. -/
+def Polars.froundToFamily : Family :=
+  { fn := "Substrait.UnFn.froundTo",
+    cases := [⟨.range 0 (some Polars.roundDigitsMax), .native true false⟩] }
+
+/-- A decimal cast to a smaller scale, by the digits it drops. -/
+def Polars.droundFamily : Family :=
+  { fn := "Substrait.UnFn.dround",
+    cases := (List.range (Family.maxScale + 1)).map fun (k : Nat) =>
+      ⟨.range k (some k), .template (.expr (Polars.droundAwayT k)) true false⟩ }
+
+/-- `substring` with `negative_start` = `WRAP_FROM_END`, by its length. Lean's `0 - 1` is 0 for a
+natural number, so the length 0 is a case of its own. -/
+def Polars.substrWrapFamily : Family :=
+  { fn := "Substrait.BinFn.substr", wrap := some true, cases := [
+      ⟨.absent, .template (.expr (Polars.substrWrapT none)) true false⟩,
+      ⟨.range 0 (some 0), .template (.expr (Polars.substrWrapT (some 0))) true false⟩,
+      ⟨.range 1 (some (2 ^ 32 - 1)), .template Polars.substrWrapH true false⟩] }
+
+/-- `substring` with `negative_start` = `LEFT_OF_BEGINNING`, by its length. -/
+def Polars.substrLeftFamily : Family :=
+  { fn := "Substrait.BinFn.substr", wrap := some false, cases := [
+      ⟨.absent, .template (.expr (Polars.substrLeftT none)) true false⟩,
+      ⟨.range 0 (some (2 ^ 31)), .template Polars.substrLeftH true false⟩] }
+
+/-- **Polars's functions with a parameter**: those above, a double cast to a decimal, which the
+lowering refuses, and every other as Polars's own. -/
+def Lowering.polarsFamilies : List Family := Family.all [
+  Polars.froundToFamily, Polars.droundFamily,
+  { fn := "Substrait.UnFn.ftod", cases := [⟨.any, .refused none⟩] },
+  Polars.substrWrapFamily, Polars.substrLeftFamily]
+
+#guard Lowering.polarsFamilies.all Family.wf
+
+omit [Boxes.Ambient] in
+theorem Polars.froundToFamily_tmplAt (d : Int) (e : Expr) :
+    Polars.froundToFamily.tmplAt e (some d) =
+      if 0 ≤ d ∧ d ≤ Polars.roundDigitsMax then some e else none := by
+  by_cases h : 0 ≤ d ∧ d ≤ Polars.roundDigitsMax <;>
+    simp [Family.tmplAt, Polars.froundToFamily, Values.has, h]
+
+omit [Boxes.Ambient] in
+theorem Polars.droundFamily_tmplAt : ∀ k < Family.maxScale + 1,
+    Polars.droundFamily.tmplAt (.un (.dround k) (.field 0)) (some (k : Int)) =
+      some (Polars.droundAwayT k) := by
+  decide +kernel
+
+omit [Boxes.Ambient] in
+theorem Values.range_has {lo hi : Int} {n : Nat} (h : lo ≤ n) :
+    (Values.range lo (some hi)).has (some (n : Int)) = decide ((n : Int) ≤ hi) := by
+  simp only [Values.has, Option.any_some, Option.all_some, h, decide_true, Bool.true_and]
+
+omit [Boxes.Ambient] in
+/-- Stated of any bound `M`: at `Text.substrMax` itself the kernel would evaluate `2³²`. -/
+theorem Polars.inRange_zero (n : Nat) (M : Int) (h0 : -M ≤ 0) (h1 : 0 < M) :
+    (decide (-M ≤ 0) && decide ((0 : Int) < M) && (some n).all fun n => decide ((n : Int) < M)) = true ↔
+      (n : Int) < M := by
+  simp [h0, h1]
+
+omit [Boxes.Ambient] in
+/-- A length within `Text.substrInRange` at the start 0. -/
+theorem Polars.substrInRange_zero (n : Nat) :
+    Text.substrInRange 0 (some n) = true ↔ (n : Int) ≤ 2 ^ 32 - 1 := by
+  have h : Text.substrInRange 0 (some n) = true ↔ (n : Int) < Text.substrMax :=
+    Polars.inRange_zero n _ (by unfold Text.substrMax; omega) (by unfold Text.substrMax; omega)
+  rw [h]; unfold Text.substrMax; omega
+
+omit [Boxes.Ambient] in
+theorem Polars.substrWrapFamily_tmplAt (n : Option Nat) (e : Expr) :
+    Polars.substrWrapFamily.tmplAt e (n.map Int.ofNat) =
+      if Text.substrInRange 0 n = true ∧ Text.substrInRange 0 (n.map (· - 1)) = true then
+        some (Polars.substrWrapT n) else none := by
+  rcases n with _ | n
+  · rfl
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · rfl
+  have ha : Values.absent.has (some (n : Int)) = false := rfl
+  have h0 : (Values.range 0 (some 0)).has (some (n : Int)) = false := by
+    rw [Values.range_has (Int.natCast_nonneg n), decide_eq_false_iff_not]; omega
+  have h1 := Values.range_has (lo := 1) (hi := 2 ^ 32 - 1) (n := n) (by omega)
+  have hr : (Text.substrInRange 0 (some n) = true ∧ Text.substrInRange 0 (some (n - 1)) = true) ↔
+      (n : Int) ≤ 2 ^ 32 - 1 := by
+    rw [Polars.substrInRange_zero, Polars.substrInRange_zero]; omega
+  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.tmplAt, Polars.substrWrapFamily,
+    List.find?, ha, h0, h1]
+  by_cases h : (n : Int) ≤ 2 ^ 32 - 1
+  · simp only [h, decide_true, ↓reduceIte, Option.getD_some, Polars.substrWrapH_fill hn]
+  · simp only [h, decide_false, ↓reduceIte]
+
+omit [Boxes.Ambient] in
+theorem Polars.substrLeftFamily_tmplAt (n : Option Nat) (e : Expr) :
+    Polars.substrLeftFamily.tmplAt e (n.map Int.ofNat) =
+      if Text.substrInRange 0 n = true ∧ n.all (· ≤ 2 ^ 31) = true then
+        some (Polars.substrLeftT n) else none := by
+  rcases n with _ | n
+  · rfl
+  have ha : Values.absent.has (some (n : Int)) = false := rfl
+  have h1 := Values.range_has (hi := 2 ^ 31) (Int.natCast_nonneg n)
+  have hr : (Text.substrInRange 0 (some n) = true ∧ (some n).all (· ≤ 2 ^ 31) = true) ↔
+      (n : Int) ≤ 2 ^ 31 := by
+    rw [Polars.substrInRange_zero, Option.all_some, decide_eq_true_eq]; omega
+  simp only [Option.map_some, Int.ofNat_eq_natCast, hr, Family.tmplAt, Polars.substrLeftFamily,
+    List.find?, ha, h1]
+  by_cases h : (n : Int) ≤ 2 ^ 31
+  · simp only [h, decide_true, ↓reduceIte, Option.getD_some, Polars.substrLeftH_fill]
+  · simp only [h, decide_false, ↓reduceIte]
+
+/-- **The families are the entries of Polars's lowering** (`Family.Of`). -/
+theorem Lowering.polars_families : Family.Of Lowering.polarsFamilies Lowering.polars where
+  un f t hk h := by
+    cases f <;> simp only [Family.un, UnFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals first | rfl | skip
+    case froundTo.refl d =>
+      refine Eq.trans ?_ (Polars.froundToFamily_tmplAt d _).symm
+      show (Polars.froundToEntry d).map (·.tmpl) = _
+      unfold Polars.froundToEntry
+      split <;> rfl
+    case dround.refl k =>
+      exact (Polars.droundFamily_tmplAt k (Nat.lt_succ_of_le (hk k (.inr rfl)))).symm
+  bin f t h := by
+    cases f <;> simp only [Family.bin, BinFn.family?, Option.map_none, Option.map_some, reduceCtorEq] at h <;>
+      cases h
+    all_goals first | rfl | skip
+    case substr.refl n w =>
+      cases w
+      · refine Eq.trans ?_ (Polars.substrLeftFamily_tmplAt n _).symm
+        show (Polars.substrEntry n false).map (·.tmpl) = _
+        simp only [Polars.substrEntry]
+        split <;> rfl
+      · refine Eq.trans ?_ (Polars.substrWrapFamily_tmplAt n _).symm
+        show (Polars.substrEntry n true).map (·.tmpl) = _
+        simp only [Polars.substrEntry]
+        split <;> rfl
 
 end Substrait
