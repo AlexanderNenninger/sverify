@@ -2,9 +2,9 @@
 
 ## 0.12.0 (2026-12-23)
 
-0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes them. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.
+0.11.0 can return wrong values and rows under a proved verdict, and 0.12.0 fixes all but those under Known issues. Most fixes now raise or refuse where the old release answered; the others return the right value. The upgrading page lists every case. The main groups are these.
 
-#### Decisions on a rounded double
+### Decisions on a rounded double
 
 An engine adds doubles in an order of its own, so a `SUM`, an `AVG` or a statistic of doubles comes out rounded differently from run to run. 0.11.0 treated such a value as exact wherever a plan reads it again, and a proved plan could return a wrong value or drop a group. 0.12.0 refuses these plans, and a plan that ran before may now raise `RouteError`. The shapes, each with an example:
 
@@ -16,11 +16,11 @@ An engine adds doubles in an order of its own, so a `SUM`, an `AVG` or a statist
 
 To keep such a plan, decide on an exact value: sum decimals or integers, for example `_.amount.cast("decimal(18, 2)").sum()`, or store the aggregate in a node of its own and rank or filter what it stored.
 
-#### `corr` of very small or very large spreads
+### `corr` of very small or very large spreads
 
 `corr` of values whose spread (largest minus smallest) is tiny or huge returned a wrong number: 0.8998 for 1.0 near 1e-81 and 0.0 for 1.0 near 1e77 on Spark and Polars, -1.0 for -0.78 near 1e-162 on DuckDB, and -1.0 on Spark for values below about 1e-162 ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191), [#5117](https://github.com/AlexanderNenninger/sverify/issues/5117)). It now raises "overflow to infinity" where a spread, or the product of the two, is outside about 3e-145 to 8e140 (for two equal sides, below about 6e-73 or above about 3e70).
 
-#### Three other wrong values
+### Three other wrong values
 
 - A report verified with `semantics="duckdb"` whose plan divides doubles could run on Polars or Spark as an exact transfer. Polars divides by a literal through its reciprocal, which can be off in the last bit: `x / 3.0` at `x = 2.1` returned 0.7 on Polars and 0.7000000000000001 on DuckDB ([#5114](https://github.com/AlexanderNenninger/sverify/issues/5114)). Such a report is now refused on Polars and Spark; verify it with `semantics="portable"` to run the plan there.
 - On Polars, a plan that builds a list from other lists, as `ibis.array([t.a, t.b])` does, joined the inner lists into one, so `.length()` was wrong and a filter on it dropped rows ([#5126](https://github.com/AlexanderNenninger/sverify/issues/5126)). It now returns the right value.
@@ -28,9 +28,17 @@ To keep such a plan, decide on an exact value: sum decimals or integers, for exa
 
 All of these were confirmed on 0.11.0.
 
-#### Refreshes
+### Refreshes
 
-A refresh of a node that filters on a `SUM` or `AVG` of doubles, such as `HAVING SUM(amount) > 100`, could store a table without a group that belongs in it, or with one that does not, where a group's sum lies so close to the threshold that the engine's rounding decides: a refresh never made the check that a run makes ([#5207](https://github.com/AlexanderNenninger/sverify/issues/5207)). It concerns a node of several transforms where a later one filters, sorts or groups by a double an earlier one computes; a node with such a filter and a `LIMIT`, a window, a `COUNT(DISTINCT …)`, a `MIN` or a `MAX`, or with the filter in a transform fused under another one; and, without pandas, which `sverify[polars]` does not bring, any node with such a filter, where 0.11.0 also stored plain sums and averages of doubles as the engine rounds them and said nothing. Two jobs that refreshed one node on the same source versions could leave rows in the sink twice, or raise a `DeltaError` at each refresh of one job until it was restarted ([#5217](https://github.com/AlexanderNenninger/sverify/issues/5217)). Refresh each such node once with 0.12.0: it replaces the table with the right rows, except for a node that resumes over final time buckets, which keeps its stored rows, or it raises a `PreconditionError` that counts the groups too close to the threshold. Then write the aggregate to a sink of its own and filter in the next node.
+A refresh of a node that filters on a `SUM` or `AVG` of doubles, such as `HAVING SUM(amount) > 100`, could store a table without a group that belongs in it, or with one that does not, where a group's sum lies so close to the threshold that the engine's rounding decides: a refresh never made the check that a run makes ([#5207](https://github.com/AlexanderNenninger/sverify/issues/5207)). It concerns:
+
+- a node of several transforms where a later one filters, sorts or groups by a double an earlier one computes;
+- a node with such a filter and a `LIMIT`, a window, a `COUNT(DISTINCT …)`, a `MIN` or a `MAX`, or with the filter in a transform fused under another one;
+- without pandas, which `sverify[polars]` does not bring, any node with such a filter, where 0.11.0 also stored plain sums and averages of doubles as the engine rounds them and said nothing.
+
+Two jobs that refreshed one node on the same source versions could leave rows in the sink twice, or raise a `DeltaError` at each refresh of one job until it was restarted ([#5217](https://github.com/AlexanderNenninger/sverify/issues/5217)).
+
+Refresh each such node once with 0.12.0: it replaces the table with the right rows, except for a node that resumes over final time buckets, which keeps its stored rows, or it raises a `PreconditionError` that counts the groups too close to the threshold. Then write the aggregate to a sink of its own and filter in the next node.
 
 Also fixed: negating a `DECIMAL(37, 37)` on Spark lost its last decimal place ([#5158](https://github.com/AlexanderNenninger/sverify/issues/5158)).
 
@@ -54,12 +62,12 @@ The upgrading page lists more than 130 further corrections of proofs and values 
 
 - A node whose `arrives_within` was removed, and which filters on an aggregate such as `n < 4`, can write a wrong row when the source later deletes part of a time bucket the filter had left out ([#5172](https://github.com/AlexanderNenninger/sverify/issues/5172)). Put `arrives_within` back before the source next deletes rows. That does not remove a wrong row already stored: write the node to a new sink, whose oldest bucket can be wrong in the same way if the source has deleted part of it. 0.11.0 has the same gap.
 - A sink of your own that sets `keeps_retired = True` and can't be read back (no `source()`, or not `writes_atomically`) may hold a row twice after a restart, or after two jobs refreshed the node at once, if the node has a `SUM` or `AVG` of doubles that the store does not keep exactly ([#5222](https://github.com/AlexanderNenninger/sverify/issues/5222)). Implement `source()` and set `writes_atomically = True`. Delta and Iceberg sinks are not affected.
-- A node whose source forgot rows stops without writing, and its sink keeps its rows; a later release lets such a node resume ([#5165](https://github.com/AlexanderNenninger/sverify/issues/5165)).
+- A node whose source forgot rows stops without writing, and its sink keeps its rows; a later release lets such a node resume ([#5165](https://github.com/AlexanderNenninger/sverify/issues/5165)). Write the node to a new sink, and keep the old one as the record of the earlier rows.
 - On Spark, a proved plan that joins on an integer key and filters on a sum or product of that key can stop with an arithmetic overflow: Spark applies the filter to the other table's key too. The run fails and returns no wrong rows. Spark fixes it in 4.4.0, but 0.12.0 runs on Spark 4.3 only, so the fix does not help its users yet. Add `org.apache.spark.sql.catalyst.optimizer.InferFiltersFromConstraints` to the list in `spark.sql.optimizer.excludedRules` on your Spark session (keep the rules already there) and pass the session to `run`, or bound the other key in `requires`. A later release sets the exclusion itself ([#5151](https://github.com/AlexanderNenninger/sverify/issues/5151)).
 - Ibis's own `execute` of the expression a transform returns may still round a `Decimal` with more than three decimals to three. Run the plan with `Report.run` ([#5149](https://github.com/AlexanderNenninger/sverify/issues/5149)).
 - A proved plan that uses `pow` or `^` can raise on DuckDB when `ieee_floating_point_ops` is turned off (it is on by default): zero raised to a negative power stops the query, and sverify only warns before the run. No wrong value is known. Keep the setting on; `semantics="portable"` does not avoid it ([#5171](https://github.com/AlexanderNenninger/sverify/issues/5171)). 0.10.1 and 0.11.0 have the same gap.
 - On DuckDB, arithmetic on a rounded average without a row cap (`max_rows`), or of values past about 2.6e120, can in rare cases overflow to `inf`, or become `nan`, under a proved verdict where the exact result is a number. Sverify refuses the plans that would overflow with an average 0.1 % larger than the exact one can be, which is a precaution and not a proof. It does not cover a division by such an average, which may come out far too small. State a row cap with `sv.max_rows(n)` for values below 2.6e120 to have the overflow checked against a proved bound ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). 0.11.0 has the same gap on DuckDB and Polars; Spark was not run.
-- If you upgrade, remove a node's `arrives_within` and rewrite its query in one step, its sink is replaced without a message, and the final time buckets that only the sink held are lost. Upgrade, refresh once and check the result, and change nodes afterwards ([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). Run on a sink of the real 0.11.0: six hours before, four after.
+- If you upgrade, remove a node's `arrives_within` and rewrite its query in one step, its sink is replaced without a message, and the final time buckets that only the sink held are lost. Upgrade, refresh once and check the result, and change nodes afterwards ([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)).
 - If you move a node to a new sink, the nodes that read it are computed again from it, and their sinks lose the rows that only the old one has, without a message ([#5249](https://github.com/AlexanderNenninger/sverify/issues/5249)). Keep the old table, and give those nodes new sinks too. Before you delete the old table, compare the tables of those nodes as well. Only a Delta sink that 0.11 wrote and 0.12 has not refreshed yet, or such a sink of your own that keeps retired rows and can be read back, stops with an error instead.
 - `verify` can prove a query whose `TINYINT`, `SMALLINT` or `INTEGER` arithmetic overflows, when an operand is a `CASE` that starts with NULL and ends in a literal, a `nullif` of a literal, or a `coalesce` of NULL and a literal, as in `CASE WHEN b THEN NULL ELSE 2147483647 END + a`. DuckDB stops the original SQL with an overflow error; sverify's own run returns the exact number. To avoid it, cast the literal to `BIGINT`, as in `ELSE CAST(2147483647 AS BIGINT)`. To keep the `INTEGER` and have the overflow reported, put the NULL last: `CASE WHEN b IS NOT TRUE THEN 2147483647 END + a`. A cast to `INTEGER` doesn't help ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
