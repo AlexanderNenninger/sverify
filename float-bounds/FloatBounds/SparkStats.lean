@@ -488,6 +488,218 @@ theorem StdModel.sCom_near {na nb : ℕ} (hna : 1 ≤ na) (hnb : 1 ≤ nb) (hN :
   obtain ⟨r, hr, hrr⟩ := near_split (by positivity) (by positivity) e3
   exact ⟨S1, T, r, e1, hT, hr, hrr⟩
 
+/-- `sUnder` in the terms of a merge: `X = h |Δ|` for the difference `Δ` that `Dx` rounds, `A` a
+magnitude of the other side and `A'` of its own. -/
+theorem sUnder_le {na nb Dx Δ A A' : ℝ} (hna : 1 ≤ na) (hnb : 1 ≤ nb)
+    (hA : (na + nb) * tiny ≤ A) (hA' : 0 ≤ A') (hD : |Dx - Δ| ≤ 7.1 * u * A' + u * |Δ|) :
+    1.001 * sUnder na nb Dx ≤ 1.1 * u * (A * (na * nb / (na + nb) * |Δ|))
+      + 8 * u ^ 2 * (na * nb / (na + nb)) * (A * A') + 3.2 * u * (na * nb * tiny) := by
+  obtain ⟨hu, hu', ht, -, -⟩ := fpFacts
+  obtain ⟨h, hh⟩ : ∃ h, h = na * nb / (na + nb) := ⟨_, rfl⟩
+  have hn0 : 0 < na + nb := by linarith
+  have hh0 : 0 ≤ h := by rw [hh]; exact div_nonneg (mul_nonneg (by linarith) (by linarith)) hn0.le
+  have e : na * nb * tiny = h * ((na + nb) * tiny) := by rw [hh]; field_simp
+  have hA0 : 0 ≤ A := le_trans (mul_nonneg hn0.le ht.le) hA
+  rw [← hh]
+  have h1 : na * nb * tiny ≤ h * A := by rw [e]; exact mul_le_mul_of_nonneg_left hA hh0
+  have h0 : 0 ≤ na * nb * tiny := mul_nonneg (mul_nonneg (by linarith) (by linarith)) ht.le
+  have h2 : |Dx| ≤ 1.001 * |Δ| + 7.1 * u * A' := by
+    have := abs_sub_abs_le_abs_sub Dx Δ
+    have := mul_le_mul_of_nonneg_right (by linarith : u ≤ 0.001) (abs_nonneg Δ)
+    linarith
+  have h3 := mul_le_mul h2 h1 h0 (by positivity)
+  have h4 := mul_le_mul_of_nonneg_left h3 hu.le
+  have p1 : 0 ≤ u * (|Δ| * (h * A)) := by positivity
+  have p2 : 0 ≤ u * (u * A' * (h * A)) := by positivity
+  have p3 := mul_nonneg hu.le h0
+  unfold sUnder
+  linarith
+
+/-- Spark's merge of two states of a variance. With no values on one side it is the other's. -/
+noncomputable def StdModel.sMerge (t s : ℕ × ℝ × ℝ) : ℕ × ℝ × ℝ :=
+  if t.1 = 0 then s else if s.1 = 0 then t else
+    (t.1 + s.1, M.sMean t.1 s.1 t.2.1 s.2.1,
+      M.sCom t.1 s.1 t.2.2 s.2.2 (M.fl (s.2.1 - t.2.1)) (M.fl (s.2.1 - t.2.1)))
+
+set_option maxHeartbeats 1000000 in
+/-- **Spark's merged co-moment of a variance** is within what a merge may add (`mergeNew`) and the
+underflow `3.2 u n_l n_r tiny`. -/
+theorem StdModel.sMerge_com {na nb : ℕ} {ma mb Ma Mb Pa Pb Sa Sb Sha Shb Ea Eb : ℝ}
+    (hN : na + nb ≤ 2 ^ 32) (sa : MergeSide na ma Ma Pa Sa Sha Ea)
+    (sb : MergeSide nb mb Mb Pb Sb Shb Eb) :
+    |M.sCom na nb Sha Shb (M.fl (mb - ma)) (M.fl (mb - ma))
+        - (Sa + Sb + (Mb - Ma) ^ 2 * ((na : ℝ) * nb / ((na : ℝ) + nb)))|
+      ≤ (1 + u) ^ 2 * (Ea + Eb) + mergeNew ((na : ℝ) + nb) (Pa + na * tiny + (Pb + nb * tiny))
+          ((na : ℝ) * nb / ((na : ℝ) + nb) * |Mb - Ma|) (Sa + Sb)
+          ((Mb - Ma) ^ 2 * ((na : ℝ) * nb / ((na : ℝ) + nb))) ((na : ℝ) * nb / ((na : ℝ) + nb))
+        + 3.2 * u * ((na : ℝ) * nb * tiny) := by
+  obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
+  have hla := sa.one
+  have hlb := sb.one
+  have hna1 : (1 : ℝ) ≤ na := by exact_mod_cast hla
+  have hnb1 : (1 : ℝ) ≤ nb := by exact_mod_cast hlb
+  have hnab : (na : ℝ) + nb ≤ 2 ^ 32 := by exact_mod_cast hN
+  have hat : 0 ≤ (na : ℝ) * tiny := by positivity
+  have hbt : 0 ≤ (nb : ℝ) * tiny := by positivity
+  have hPa := sa.P0
+  have hPb := sb.P0
+  obtain ⟨-, hmab, hMaA⟩ := mean_mag (A := Pa + na * tiny) hna1 (by linarith) (by linarith)
+    sa.Pb (by have := sa.MP; linarith) sa.Mb sa.mean
+  obtain ⟨-, hmbb, hMbA⟩ := mean_mag (A := Pb + nb * tiny) hnb1 (by linarith) (by linarith)
+    sb.Pb (by have := sb.MP; linarith) sb.Mb sb.mean
+  have hdb : |mb - ma| ≤ 2 ^ 402 := by have := abs_sub mb ma; linarith
+  have eD := M.err (mb - ma) (by linarith)
+  have hD := (M.err_le hdb (by norm_num) (by norm_num)).2
+  rw [show (2 : ℝ) * 2 ^ 402 = 2 ^ 403 by norm_num] at hD
+  generalize M.fl (mb - ma) = D at *
+  have hSS : |Sha + Shb| ≤ 2 ^ 902 := by
+    have := abs_add_le Sha Shb
+    have := abs_sub_abs_le_abs_sub Sha Sa
+    have := abs_sub_abs_le_abs_sub Shb Sb
+    have := sa.com; have := sb.com; have := sa.Eb; have := sb.Eb; have := sa.Sb; have := sb.Sb
+    rw [abs_of_nonneg sa.S0] at *; rw [abs_of_nonneg sb.S0] at *
+    linarith
+  obtain ⟨S1, T, r, h1, hT, h2, hr⟩ := M.sCom_near hla hlb hN hD hD hSS
+  obtain ⟨A, hA⟩ : ∃ A, A = Pa + na * tiny + (Pb + nb * tiny) := ⟨_, rfl⟩
+  have hA0 : 0 ≤ A := by linarith
+  have htA : tiny ≤ A := by
+    have := mul_le_mul_of_nonneg_right hna1 ht.le; linarith
+  have hΔA : |Mb - Ma| ≤ A := by have := abs_sub Mb Ma; linarith
+  have h1' : |(mb - ma) - (Mb - Ma)| ≤ 6 * u * A := by
+    rw [show (mb - ma) - (Mb - Ma) = (mb - Mb) - (ma - Ma) by ring]
+    have := abs_sub (mb - Mb) (ma - Ma); have := sa.mean; have := sb.mean
+    rw [hA]; linarith
+  have hd := delta_err htA h1' eD
+  have hτ := sUnder_le (A := A) (A' := A) hna1 hnb1 (by linarith) hA0 hd
+  have hh2 := h_ge_half hla hlb
+  rw [← hA]
+  generalize (na : ℝ) * nb / ((na : ℝ) + nb) = h at *
+  have hh0 : 0 ≤ h := by linarith
+  have hs := sq_err hh0 hA0 hΔA hd
+  have hX : 0 ≤ h * |Mb - Ma| := by positivity
+  have hΔS : 0 ≤ (Mb - Ma) ^ 2 * h := by positivity
+  have hQ : |D * D * h - (Mb - Ma) ^ 2 * h| ≤ 14.2 * u * A * (h * |Mb - Ma|)
+      + 2 * u * ((Mb - Ma) ^ 2 * h) + 103 * u ^ 2 * h * A ^ 2 := by
+    rw [show D * D * h - (Mb - Ma) ^ 2 * h = h * (D ^ 2 - (Mb - Ma) ^ 2) by ring, abs_mul,
+      abs_of_nonneg hh0]
+    exact hs
+  rw [abs_mul_self] at hT
+  have hT' := T_err hX hΔS hh0 hA0 hQ hT
+  have hc := merge_com sa.S0 sb.S0 hΔS hX hA0 hh0 sa.com sb.com hT' h1 h2
+  have htri := abs_add_le (M.sCom na nb Sha Shb D D - r)
+    (r - (Sa + Sb + (Mb - Ma) ^ 2 * h))
+  rw [show M.sCom na nb Sha Shb D D - r + (r - (Sa + Sb + (Mb - Ma) ^ 2 * h))
+    = M.sCom na nb Sha Shb D D - (Sa + Sb + (Mb - Ma) ^ 2 * h) by ring] at htri
+  have hSab : 0 ≤ Sa + Sb := add_nonneg sa.S0 sb.S0
+  have p1 : 0 ≤ u * (Sa + Sb) := by positivity
+  have p2 : 0 ≤ u * ((Mb - Ma) ^ 2 * h) := by positivity
+  have p3 := mul_le_mul_of_nonneg_right (by linarith : 1 ≤ (na : ℝ) + nb) p2
+  have p4 : 0 ≤ u ^ 2 * h * A ^ 2 := by positivity
+  have p5 : 0 ≤ u * A * (h * |Mb - Ma|) := by positivity
+  have p6 := mul_le_mul_of_nonneg_right hh2 (mul_nonneg hu.le ht.le)
+  have p7 : 0 ≤ u * tiny := by positivity
+  unfold mergeNew
+  linarith
+
+/-- Spark's constants: the invariant's `8.5` is DuckDB's (`CConst.chan`), and a merge adds up to
+`8.5` where DuckDB's adds 7.3, for the underflow of `Δy/n`. -/
+def CConst.spark : CConst := ⟨8.5, 8.5, by norm_num, by norm_num, by norm_num⟩
+
+theorem cInvG_spark {G : ℝ} (hG : 0 ≤ G) {ps : List (ℝ × ℝ)} {s : WState} (h : CInv ps s) :
+    CInvG CConst.spark G ps s := by
+  obtain ⟨h1, h2, h3, Dx, Dy, h4, h5, h6, h7, h8⟩ := h
+  exact ⟨h1, h2, h3, Dx, Dy, h4, h5, h6, h7, le_trans h8 (le_add_of_nonneg_right hG)⟩
+
+/-- Spark's merge of two states of a covariance. With no pairs on one side it is the other's. -/
+noncomputable def StdModel.sCov (t s : WState) : WState :=
+  if t.n = 0 then s else if s.n = 0 then t else
+    ⟨t.n + s.n, M.sMean t.n s.n t.mx s.mx, M.sMean t.n s.n t.my s.my,
+      M.sCom t.n s.n t.c s.c (M.fl (s.mx - t.mx)) (M.fl (s.my - t.my))⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **Spark's merged co-moment of pairs** is within what a merge may add (`cMergeNew`) and the
+underflow `3.2 u n_l n_r tiny`. -/
+theorem StdModel.sCov_com {na nb : ℕ}
+    {mxa mya mxb myb Mxa Mya Mxb Myb Axa Aya Axb Ayb Ca Cb Sha Shb Ea Eb R : ℝ}
+    (hN : na + nb ≤ 2 ^ 32) (sa : CMergeSide na mxa mya Mxa Mya Axa Aya Ca Sha Ea)
+    (sb : CMergeSide nb mxb myb Mxb Myb Axb Ayb Cb Shb Eb) (hR1 : |Ca| + |Cb| ≤ R)
+    (hR2 : |Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * ((na : ℝ) * nb / ((na : ℝ) + nb))| ≤ R)
+    (hY : (na : ℝ) * nb / ((na : ℝ) + nb) * (|Mxa - Mxb| * |Mya - Myb|) ≤ R) :
+    |M.sCom na nb Sha Shb (M.fl (mxb - mxa)) (M.fl (myb - mya))
+        - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * ((na : ℝ) * nb / ((na : ℝ) + nb)))|
+      ≤ (1 + u) ^ 2 * (Ea + Eb) + cMergeNew CConst.spark ((na : ℝ) + nb)
+          ((na : ℝ) * nb / ((na : ℝ) + nb)) (Axa + Axb) (Aya + Ayb) |Mxa - Mxb| |Mya - Myb| R
+        + 3.2 * u * ((na : ℝ) * nb * tiny) := by
+  obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
+  have hla := sa.one
+  have hlb := sb.one
+  have hna1 : (1 : ℝ) ≤ na := by exact_mod_cast hla
+  have hnb1 : (1 : ℝ) ≤ nb := by exact_mod_cast hlb
+  have hnab : (na : ℝ) + nb ≤ 2 ^ 32 := by exact_mod_cast hN
+  have hat : 0 ≤ (na : ℝ) * tiny := by positivity
+  have hbt : 0 ≤ (nb : ℝ) * tiny := by positivity
+  obtain ⟨-, hmxab, hMxaA⟩ := mean_mag hna1 (by linarith) sa.Ax0 sa.Axb
+    (by have := sa.MxA; linarith) sa.Mxb sa.ex
+  obtain ⟨-, hmxbb, hMxbA⟩ := mean_mag hnb1 (by linarith) sb.Ax0 sb.Axb
+    (by have := sb.MxA; linarith) sb.Mxb sb.ex
+  obtain ⟨-, hmyab, hMyaA⟩ := mean_mag hna1 (by linarith) sa.Ay0 sa.Ayb
+    (by have := sa.MyA; linarith) sa.Myb sa.ey
+  obtain ⟨-, hmybb, hMybA⟩ := mean_mag hnb1 (by linarith) sb.Ay0 sb.Ayb
+    (by have := sb.MyA; linarith) sb.Myb sb.ey
+  have hdx : |mxb - mxa| ≤ 2 ^ 402 := by have := abs_sub mxb mxa; linarith
+  have hdy : |myb - mya| ≤ 2 ^ 402 := by have := abs_sub myb mya; linarith
+  have eDx := M.err (mxb - mxa) (by linarith)
+  have eDy := M.err (myb - mya) (by linarith)
+  have hDx := (M.err_le hdx (by norm_num) (by norm_num)).2
+  have hDy := (M.err_le hdy (by norm_num) (by norm_num)).2
+  rw [show (2 : ℝ) * 2 ^ 402 = 2 ^ 403 by norm_num] at hDx hDy
+  generalize M.fl (mxb - mxa) = Dx at *
+  generalize M.fl (myb - mya) = Dy at *
+  have hSS : |Sha + Shb| ≤ 2 ^ 902 := by
+    have := abs_add_le Sha Shb
+    have := abs_sub_abs_le_abs_sub Sha Ca
+    have := abs_sub_abs_le_abs_sub Shb Cb
+    have := sa.com; have := sb.com; have := sa.Eb; have := sb.Eb; have := sa.Cb; have := sb.Cb
+    linarith
+  obtain ⟨S1, T, r, h1, hT, h2, hr⟩ := M.sCom_near hla hlb hN hDx hDy hSS
+  have hAxa := sa.Ax0
+  have hAxb := sb.Ax0
+  have hAya := sa.Ay0
+  have hAyb := sb.Ay0
+  have h1t := mul_le_mul_of_nonneg_right hna1 ht.le
+  have htx : tiny ≤ Axa + Axb := by have := sa.Axt; linarith
+  have hty : tiny ≤ Aya + Ayb := by have := sa.Ayt; linarith
+  -- the differences the other way round, as DuckDB takes them
+  have ex : |(-Dx) - (mxa - mxb)| ≤ u * (|mxa - mxb| + tiny) := by
+    rw [show (-Dx) - (mxa - mxb) = -(Dx - (mxb - mxa)) by ring, abs_neg, abs_sub_comm mxa]
+    exact eDx
+  have ey : |(-Dy) - (mya - myb)| ≤ u * (|mya - myb| + tiny) := by
+    rw [show (-Dy) - (mya - myb) = -(Dy - (myb - mya)) by ring, abs_neg, abs_sub_comm mya]
+    exact eDy
+  rw [← neg_mul_neg Dx Dy] at hT
+  have hd := delta_err (A := Axa + Axb) (Δ := Mxa - Mxb) htx (by
+    rw [show (mxa - mxb) - (Mxa - Mxb) = (mxa - Mxa) - (mxb - Mxb) by ring]
+    have := abs_sub (mxa - Mxa) (mxb - Mxb); have := sa.ex; have := sb.ex; linarith) ex
+  have hτ := sUnder_le (A := Aya + Ayb) (A' := Axa + Axb) hna1 hnb1
+    (by have := sa.Ayt; have := sb.Ayt; linarith) (by linarith) hd
+  have hτe : sUnder na nb (-Dx) = sUnder na nb Dx := by unfold sUnder; rw [abs_neg]
+  rw [hτe] at hτ
+  have hh0 : 0 ≤ (na : ℝ) * nb / ((na : ℝ) + nb) := by positivity
+  generalize (na : ℝ) * nb / ((na : ℝ) + nb) = h at *
+  have hc := cmerge_step_com hh0 hAxa hAxb hAya hAyb htx hty hMxaA hMxbA hMyaA hMybA sa.ex sb.ex
+    sa.ey sb.ey ex ey hT (le_trans (abs_add_le _ _) hR1) hR2 hY sa.com sb.com h1 h2
+  have htri := abs_add_le (M.sCom na nb Sha Shb Dx Dy - r)
+    (r - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * h))
+  rw [show M.sCom na nb Sha Shb Dx Dy - r + (r - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * h))
+    = M.sCom na nb Sha Shb Dx Dy - (Ca + Cb + (Mxa - Mxb) * (Mya - Myb) * h) by ring] at htri
+  have p1 : 0 ≤ 4 * u * ((na : ℝ) + nb) * (h * (|Mxa - Mxb| * |Mya - Myb|)) := by positivity
+  have p2 : 0 ≤ u ^ 2 * h * ((Axa + Axb) * (Aya + Ayb)) := by positivity
+  have p3 : 0 ≤ u * ((Axa + Axb) * (h * |Mya - Myb|)) := by positivity
+  have p4 : 0 ≤ u * ((Aya + Ayb) * (h * |Mxa - Mxb|)) := by positivity
+  unfold cMergeNew CConst.spark
+  dsimp only
+  linarith
+
 end FloatBounds
 
 end
