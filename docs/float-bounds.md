@@ -303,14 +303,22 @@ the bound the checker proves on that column (`ε`, below).
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
-  the threshold. Only `report.run` makes this check, and `str(report)` names it.
+  the threshold. The values it adds up must be stored values or exact products
+  of them, or, for a `SUM`, sums of such values at any number of levels, with
+  filters and projections between them
+  ([#5223](https://github.com/AlexanderNenninger/sverify/issues/5223)). A mean
+  of sums, a sum of means, `SUM(DISTINCT ...)` of a sum, a window over sums and
+  a sum over a join of sums are refused.
+
+  Only `report.run` makes this check, and `str(report)` names it.
   The SQL of `to_sql` runs without it and starts with a comment that names the
   condition of each threshold the check covers. For Snowflake `to_sql` also
   writes a threshold that no check covers, such as two in one `HAVING`, which
   the other engines refuse, and nothing names it
-  ([#5274](https://github.com/AlexanderNenninger/sverify/issues/5274)). The plan of `to_substrait` runs without it too, and its manifest
-  holds the condition under `run_checks`. A transform's Ibis expression runs
-  without the check and doesn't mention it.
+  ([#5274](https://github.com/AlexanderNenninger/sverify/issues/5274)). The
+  plan of `to_substrait` runs without it too, and its manifest holds the
+  condition under `run_checks`. A transform's Ibis expression runs without the
+  check and doesn't mention it.
 
   A plan verified under an engine's own semantics runs there, since the engine
   may decide on its own rounded value. Two runs may then decide differently, so
