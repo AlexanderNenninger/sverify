@@ -42,7 +42,7 @@ The profile stands beside the others; it refines neither DuckDB's nor Polars's n
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 31 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Spark gives the portable profile's value natively for 32 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
