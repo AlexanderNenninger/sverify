@@ -118,6 +118,7 @@ The manifest has these keys:
 | `pinned` | each pinned option, its values and the calls that state it |
 | `shims_mode` | the `shims` value of the export |
 | `shims`, `assumptions`, `unexercised`, `up_to` | each gap and how the export handled it |
+| `run_checks` | what `report.run` checks on the data and the exported plan leaves to its consumer: under `margin`, each `HAVING` on a `SUM` or `AVG` of doubles ([Float error bounds](float-bounds.md)) |
 | `checker_contract` | the facts of the checker's request, which `Report.from_substrait` replays |
 | `asof_max_pairs` | always null, kept for readers of earlier exports |
 | `deterministic`, `rows`, `params`, `output` | as in the report |

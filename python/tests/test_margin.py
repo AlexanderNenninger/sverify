@@ -11,6 +11,7 @@ flags a group, or, with `on_inferred="warn"`, warns and counts them.
 import json
 import warnings
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -505,3 +506,45 @@ def test_a_threshold_on_a_sum_of_exact_products_keeps_its_check(engine):
         near.run(_nested_connection(), engine)
     far = sv.verify(totals.filter(totals.v < 1e6).select("g"), requires=NESTED_REQUIRES)
     assert far.run(_nested_connection(), engine).to_pylist() == [{"g": 1}]
+
+
+# -- the condition is named wherever the plan is handed out (#5208) -------------------------
+
+
+def test_the_outputs_that_run_without_the_check_name_it(having):
+    """`Report.run` checks the margin on the data; the SQL and the Substrait plan leave it to
+    whoever runs them, so they say so."""
+    from sverify.substrait_export import read
+
+    label = having._margin_checks[0]["label"]
+    assert f"  before it runs: {label}" in str(having).splitlines()
+    sql = having.to_sql("duckdb")
+    note, rest = sql.split("\n", 1)
+    assert note.startswith("-- the proof holds where ") and label in note
+    assert not rest.startswith("--")
+    con = _con([1, 1, 2], [600.0, 600.0, 1.0])
+    want = having.run(con, "duckdb").to_pylist()
+    raw = duckdb.connect()
+    raw.register("orders", con.get("orders"))
+    assert raw.sql(sql).to_arrow_table().to_pylist() == want
+
+    [chk] = read(having.to_substrait()).manifest["run_checks"]["margin"]
+    assert (chk["label"], chk["column"]) == (label, "total")
+    assert chk["threshold"] == having._margin_checks[0]["threshold"] and chk["conditions"]
+
+
+def test_a_comment_stays_one_line_whatever_the_column_is_called():
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    name = "v\nDROP TABLE t; --"
+    q = t.group_by("g").aggregate(t.x.sum().name(name))
+    report = sv.verify(q.filter(q[name] > 0.5), requires={"t": [_.x.between(-10, 10)]})
+    assert report._margin_checks
+    note, sql = report.to_sql("duckdb").split("\n", 1)
+    assert note.startswith("-- ") and note.endswith("node.refresh do")
+    assert sql.startswith(("SELECT", "WITH"))
+
+
+def test_a_plan_without_a_threshold_says_nothing():
+    t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
+    report = sv.verify(t.group_by("g").aggregate(v=t.x.max()))
+    assert "before it runs" not in str(report) and not report.to_sql("duckdb").startswith("--")

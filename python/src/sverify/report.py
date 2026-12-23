@@ -1291,7 +1291,11 @@ class Report:
 
         Returns:
             One SQL query, reading the plan's tables by the names it was
-            verified with.
+            verified with. It starts with a comment for each condition that
+            `run` checks on the data before the plan and that this SQL leaves
+            to you: a `HAVING` on a `SUM` or `AVG` of doubles keeps the
+            proved rows only where no group lies within its bound of the
+            threshold (`docs/float-bounds.md`).
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -1359,7 +1363,14 @@ class Report:
         sql = write_sql(
             plan, d, stated=stated, deterministic=self._tie_free, finite=finite, rows=self._rows
         )
-        return self._bind_context(sql, d) if self._context is not None else sql
+        sql = self._bind_context(sql, d) if self._context is not None else sql
+        # Nothing checks the data this SQL runs on, so it says what `run` would check (#5208).
+        notes = [
+            f"-- the proof holds where {' '.join(c['label'].split())}; "
+            "this query doesn't check it; report.run and node.refresh do"
+            for c in self._margin_checks
+        ]
+        return "\n".join([*notes, sql])
 
     def _bind_context(self, sql: str, d: Any) -> str:
         """`sql`, which reads the context source `sverify_context` (D80), with
@@ -3228,9 +3239,9 @@ class Report:
         * `guarantees`: what every output row (or the output) meets, proved;
         * `checks`: what each run checks on the data before it writes (the
           preconditions on the sources, postconditions checked on the output,
-          sums assumed to fit). With `sources`, only the preconditions on
-          those tables: the others follow from what the transforms feeding
-          them guarantee;
+          thresholds on sums of doubles, sums assumed to fit). With
+          `sources`, only the preconditions on those tables: the others follow
+          from what the transforms feeding them guarantee;
         * `not_proved`: what is not proved, and the runtime errors it may raise.
         """
         from sverify._user_text import plain
@@ -3251,6 +3262,7 @@ class Report:
                 if c not in needed.get(table, ())
             ]
         checks += [f"output: {plain(c.label)}" for c in self.ensures if c.checked]
+        checks += [f"before it runs: {c['label']}" for c in self._margin_checks]
         checks += [f"while it runs: {i.assumption}" for i in self.assumed]
         not_proved = [head for head, _ in self._not_proved()]
         return {"guarantees": guarantees, "checks": checks, "not_proved": not_proved}
@@ -3387,6 +3399,8 @@ class Report:
             note += [f"> ℹ️ {PARAMS_NOTE}: {', '.join(self._params)}", ""]
         if inferred:
             note += [f"> ℹ️ assumed (inferred): {', '.join(inferred)}", ""]
+        for c in self._margin_checks:
+            note += [f"> ℹ️ checked before each run: {c['label']}", ""]
         note += [f"> semantics: {self.semantics}", ""]
         return "\n".join(
             [

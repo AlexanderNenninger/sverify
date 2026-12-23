@@ -45,6 +45,25 @@
       "type": "object",
       "additionalProperties": {"type": "string"}
     },
+    "run_checks": {
+      "description": "What Report.run checks on the data before the plan and the exported plan leaves to its consumer. margin: one entry per filter that compares a SUM or AVG of doubles with a threshold. The proof holds where the label does.",
+      "type": "object",
+      "properties": {
+        "margin": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label"],
+            "properties": {
+              "label": {"description": "The condition in words.", "type": "string"},
+              "column": {"description": "The output column of the SUM or AVG, or null where the filter is not the plan's last step.", "type": ["string", "null"]},
+              "threshold": {"description": "The threshold, or null where it is a column.", "type": ["number", "null"]},
+              "conditions": {"description": "What the check asks of each group.", "type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
     "checker_contract": {
       "description": "The facts of the checker's request as sv.verify sent it (keys, ensures_keys, references, max_rows, min_rows, rows_per, ranges, columns, text, observation, rules, engines), which sv.Report.from_substrait sends back to the checker. An older export holds fewer, and the checker reads each one it lacks as empty. A references entry is [[<col>, ...], \"<table>\", [<col>, ...]] by column position; a bare position, as 0.x wrote, reads as a list of one.",
       "type": "object"
