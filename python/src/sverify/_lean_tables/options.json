@@ -2394,7 +2394,6 @@
     "rerun_facts": [
      "duckdb-var-stddev",
      "duckdb-covar",
-     "duckdb-covar-zero-sign",
      "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
