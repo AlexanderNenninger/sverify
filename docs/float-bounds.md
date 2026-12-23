@@ -247,6 +247,19 @@ the bound the checker proves on that column (`ε`, below).
   keeps that sign in every order the engines use (`signKeptOn`: DuckDB,
   Polars and Spark). A postcondition that reads only the sign
   (`_.total >= 0`) runs.
+- A sum of values that are all at least `m`, with `m ≥ 0`, is at least `m` in each of these
+  orders (`TreeSum.bound`), and an average of values at least `2⁻⁹⁰⁰` is above 0
+  (`TreeSum.avg_away`). So with `x` at least 0.01, `_.avg > 0` runs with a row cap or
+  without one, and `_.total > 0` with one: without a cap the portable semantics proves
+  only `_.total >= 0`.
+- A double computed from a sum, an average or a variance keeps a sign only
+  where its operands give it one: a negation, a product or quotient with a
+  value of known sign, a sum of terms of one sign, and `COALESCE`
+  (`Expr.engineAbs_mem`, `EngineSign.lean`). `ABS` of such a double is refused by
+  another rule, since the `CASE` it is written as compares a rounded value. `_.total * 2 >= 0`
+  runs, with the evidence `tested`. With `x` at most 0.1, `0.1 - _.x.mean() >= 0` holds of the exact mean, and
+  DuckDB and Polars give -1.4e-17 for three values of 0.1: the route refuses it
+  ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 
   A postcondition that reads more (`_.avg <= 100`, proved of the exact mean)
   is refused as for a column with a bound. Its exits are `sv.approx(...)`

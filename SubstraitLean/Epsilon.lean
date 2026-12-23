@@ -5,6 +5,7 @@ import Sverify.Core.MarginCheck
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
+import Sverify.Analysis.EngineSign
 
 /-!
 # The float tolerance of a plan's outputs (#444, #85)
@@ -796,6 +797,215 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
         | .cov _ | .corr => none
         | _ => if ea == 0 then some (0, false) else none
   | _ => none
+
+/-! ### The engine's own values (#5205) -/
+
+/-- `x ≥ 0` in units of `2⁻¹⁰⁷⁴` (`FloatCode.scaled`), rounded up. -/
+def unitsUp (x : Rat) : Nat := (x * ((2 ^ 1074 : Nat) : Rat)).ceil.toNat
+
+/-- The `sum_order` behaviours whose sums keep the sign of values of one sign
+(`FloatBounds.StdModel.TreeSum.sign`): every order the engines' rows name
+but Kahan's (`COMPENSATED`), whose sign is a fact, not yet a theorem. -/
+def signKept : List String := ["EXACT", "ANY", "PAIRWISE", "SEQUENTIAL", "SCALED_CONSTANT"]
+
+/-- Are the engine's double sums trees of additions (`signKept`)? Not where its table names no
+order: a missing fact gives no bound (ruling 409). -/
+def treeSums (e : EngineProfile) : Bool :=
+  let orders := e.table.allows "agg.fsum" "sum_order" []
+  !orders.isEmpty && orders.all (signKept.contains ·)
+
+#guard builtinEngines.all treeSums &&
+  !(builtinEngines.map fun e => { e with table := { e.table with choices := [] } }).any treeSums
+
+/-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
+from the description `a` of its argument's values there. A double `SUM` is at least its smallest
+value where that is at least `0` (`AVal.mem_sumEnds`), an `AVG` keeps the sign and stays away
+from `0` (`AVal.mem_avgEnds`), and both are within `measureEps` of the reference's over the same
+values. Where the engine may compensate its sums (`tree` is false) only the sign is taken. A
+variance is at least `0`, by the clamp (`Stat.clamp_near`). A measure that isn't listed may give
+anything. -/
+def engineMeasure (tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool) (rows : Option Nat) :
+    AVal :=
+  -- `Measure.abs` asks of the filter, which reads the old columns, only whether there is one.
+  let m := { m with arg := .field 0 }
+  let v := m.abs [a] [] nonEmpty rows
+  match m.fn with
+  | .fsum | .avg =>
+    let near := match measureEps [a] m rows, v.int with
+      | some (e, _), some b => b.widen (unitsUp e)
+      | _, _ => Bound.top
+    let ends := if m.fn = .avg then a.avgEnds else a.sumEnds
+    { v with int := some (near.meet (if tree then ends else ends.signPart)) }
+  | .count | .sum | .min | .max | .pick _ | .mode | .quantile false _ _ | .var _ _ => v
+  | _ => AVal.top
+
+/-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
+measures (`engineMeasure`) and its own value of every expression over them
+(`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
+`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. -/
+def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → Option (List AVal)
+  | .read _ | .values _ _ => none
+  | .filter r c =>
+    let d := engineDesc es engine cat A F T r
+    if d.isNone && zeroOn r c then none else some (narrow (d.getD (ref r)) c)
+  | .orderBy r _ | .distinct r | .fetch r _ _ => engineDesc es engine cat A F T r
+  | .emit r m => (engineDesc es engine cat A F T r).map fun env => m.map (env.getD · AVal.top)
+  | .unnest r c => (engineDesc es engine cat A F T r).map fun env => env.set c AVal.top
+  | .cross a b => both (engineDesc es engine cat A F T a) (engineDesc es engine cat A F T b) a b
+      true (· ++ ·)
+  | .join a b ty on =>
+    both (engineDesc es engine cat A F T a) (engineDesc es engine cat A F T b) a b
+      (zeroOn (.cross a b) on) fun x y => match ty with
+        | .inner => narrow (x ++ y) on
+        | .left => x ++ y.map AVal.nullable
+  | .semi a b _ on =>
+    both (engineDesc es engine cat A F T a) (engineDesc es engine cat A F T b) a b
+      (zeroOn (.cross a b) on) fun x _ => x
+  | .unionAll a b =>
+    both (engineDesc es engine cat A F T a) (engineDesc es engine cat A F T b) a b
+      true (List.zipWith AVal.join)
+  | n@(.project r xs) =>
+    let d := engineDesc es engine cat A F T r
+    let zs := zeros n
+    if d.isNone && zs.all id then none else
+      let env := d.getD (ref r)
+      let fs := r.facts cat F T ++ r.ratioPart cat A F T
+      some <| env ++ xs.zipIdx.map fun (x, i) =>
+        if d.isNone && zs.getD (env.length + i) false then x.absF env fs
+        else x.engineAbs (divRecip es engine) env
+  | n@(.aggregate r gs ms) =>
+    let d := engineDesc es engine cat A F T r
+    let zs := zeros n
+    if d.isNone && zs.all id then none else
+      let env := d.getD (ref r)
+      let fs := r.facts cat F T
+      let ne := aggNonEmpty gs (r.minRows fun _ => 0)
+      let val (i : Nat) (x : Expr) : AVal :=
+        if d.isNone && zs.getD i false then x.absD env fs else x.engineAbs (divRecip es engine) env
+      some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
+        if d.isNone && zs.getD (gs.length + i) false then m.abs env fs ne r.maxRows
+        else engineMeasure trees (arg r d env m.arg) m ne r.maxRows
+  | .window r _ _ fns =>
+    let d := engineDesc es engine cat A F T r
+    let env := d.getD (ref r)
+    some <| env ++ fns.map fun
+      | .agg m _ _ =>
+        if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
+        else engineMeasure trees (arg r d env m.arg) m false r.maxRows
+      | f => f.abs false env r.maxRows
+where
+  /-- Are the engine's sums trees? -/
+  trees : Bool := (engineNamed? es engine).any treeSums
+  /-- The reference's description. -/
+  ref (r : Rel) : List AVal := r.aeval cat A F T
+  /-- Is each column of the node the reference's on `engine`? -/
+  zeros (n : Rel) : List Bool :=
+    ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map
+      (·.any (·.1 == 0))
+  /-- Is `e` over the rows of `r` the reference's on `engine`? -/
+  zeroOn (r : Rel) (e : Expr) : Bool :=
+    match colEps es engine cat A F T r with
+    | some cs => (exprEps es engine (ref r) cs e (r.polarsHeldOver cat)).any (·.1 == 0)
+    | none => false
+  /-- The rows where the engine's value of `c` is TRUE, if it computes `c` as the reference does. -/
+  narrow (env : List AVal) (c : Expr) : List AVal :=
+    if (c.calls (divRecip es engine)).isEmpty then c.refine env else env
+  /-- The engine's value of a measure's argument over `r`, described by `env`. -/
+  arg (r : Rel) (d : Option (List AVal)) (env : List AVal) (e : Expr) : AVal :=
+    if d.isNone && zeroOn r e then e.absD env (r.facts cat F T)
+    else e.engineAbs (divRecip es engine) env
+  /-- Two inputs, described by `f`. -/
+  both (x y : Option (List AVal)) (a b : Rel) (same : Bool)
+      (f : List AVal → List AVal → List AVal) : Option (List AVal) :=
+    if x.isNone && y.isNone && same then none else some (f (x.getD (ref a)) (y.getD (ref b)))
+
+/-- `engineDesc`, by the reference's description where the values are the reference's. -/
+def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) : List AVal :=
+  (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
+
+/-- Is each column the reference's on `engine`, or a measure's own `SUM`, `AVG` or variance of
+such values, copied at most? What `engineEnv` says of these rests on the theorems of the
+measure alone, and of any other column on its steps as well (ruling 521, amendment J). -/
+def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
+  | .filter r _ | .orderBy r _ | .distinct r | .fetch r _ _ => ownCols es engine cat A F T r
+  | .emit r m => let b := ownCols es engine cat A F T r; m.map (b.getD · false)
+  | .cross a b | .join a b _ _ => ownCols es engine cat A F T a ++ ownCols es engine cat A F T b
+  | .semi a _ _ _ => ownCols es engine cat A F T a
+  | .unionAll a b => (ownCols es engine cat A F T a).zipWith (· && ·) (ownCols es engine cat A F T b)
+  | n@(.project r xs) =>
+    let b := ownCols es engine cat A F T r
+    let zs := engineDesc.zeros es engine cat A F T n
+    b ++ xs.zipIdx.map fun
+      | (.field i, _) => b.getD i false
+      | (_, i) => zs.getD (b.length + i) false
+  | n@(.aggregate r gs ms) =>
+    let zs := engineDesc.zeros es engine cat A F T n
+    gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
+      zs.getD (gs.length + i) false || own r m
+  | .window r _ _ fns => ownCols es engine cat A F T r ++ fns.map fun
+    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own r m
+    | _ => false
+  | n => engineDesc.zeros es engine cat A F T n
+where
+  own (r : Rel) (m : Measure) : Bool :=
+    (m.fn matches .fsum | .avg | .var _ _) && engineDesc.zeroOn es engine cat A F T r m.arg
+
+/-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
+group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
+section
+open Expr
+private def signsOver (e : Expr) (rows : Option Nat := some 1000) (lo : Float := 0) : List Bound :=
+  let x : AVal := { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  let r := Rel.fetch (.read "t") 0 rows
+  let ms := [AggFn.fsum, .avg, .var true false, .count].map fun f => ({ fn := f, arg := .field 1 } : Measure)
+  letI := Boxes.Ambient.none
+  builtinEngines.map fun ep =>
+    ((engineEnv builtinEngines ep.name (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+      WindowKeys.none (.project (.aggregate r [.field 0] ms) [e])).getLastD AVal.top).zeroPart
+private def flt (x : Float) : Expr := .lit (.float (FloatCode.ofFloat x))
+private def least0 (e : Expr) (lo : Float := 0) : Bool :=
+  (signsOver e (lo := lo)).all fun b => b.lo.any (0 ≤ ·) && b.hi.isNone
+private def most0 (e : Expr) : Bool := (signsOver e).all (· == ⟨none, some 0⟩)
+private def unsigned (e : Expr) : Bool := (signsOver e).all (· == Bound.top)
+private def gap : Expr := .bin .fsub (flt 0.1) (.field 2)
+
+-- A difference from an `AVG` has no sign, nor has what is computed from it.
+#guard unsigned gap && unsigned (.bin .fsub (.field 2) (flt 0.1))
+#guard unsigned (.bin .fmul gap (flt 10)) && unsigned (.un .fneg gap)
+-- A `SUM` is at least its smallest value and an `AVG` of values away from `0` is, with a row
+-- cap or without one, and so are a sum with a value of the same sign and a logarithm's argument.
+private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
+  (signsOver e rows (lo := 0.01)).all (·.lo == some 1)
+#guard positive (.field 1) && positive (.field 2) && positive (.field 1) (some 1000000)
+#guard positive (.bin .fadd (.field 1) (.field 3)) && !positive (.field 3)
+#guard positive (.bin .fsub (flt 0.2) (.field 2)) (some 1000)
+#guard !positive (.bin .fsub (.field 2) (flt 0.01)) (some 1000)
+#guard least0 (.bin .fdiv (.field 1) (.field 2)) (lo := 0.01)
+-- A measure's own column, passed on.
+#guard least0 (.field 1) && least0 (.field 2) && least0 (.field 3)
+-- A negation, and a factor of known sign.
+#guard most0 (.un .fneg (.field 1)) && most0 (.bin .fmul (.field 1) (flt (-2)))
+#guard least0 (.bin .fmul (.field 1) (flt 2)) && least0 (.bin .fdiv (.field 1) (flt 3))
+#guard most0 (.bin .fdiv (.field 1) (flt (-3))) && least0 (.bin .fdiv (.field 1) (.un .itof (.field 4)))
+-- Terms of one sign.
+#guard least0 (.bin .fadd (.field 1) (.field 2)) && least0 (.bin .fsub (.field 1) (.un .fneg (.field 2)))
+-- `ABS`, `COALESCE`, `GREATEST` and `LEAST`.
+#guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
+#guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
+#guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
+-- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
+-- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
+private def perCount (f : Expr → Expr := id) : Expr :=
+  .ifThen (.bin .lt (.lit (.int 0)) (.field 4)) (f (.bin .fdiv (.field 1) (.un .itof (.field 4)))) (.lit .null)
+#guard least0 (perCount) && least0 (perCount (.un (.approx 17)))
+#guard least0 (.ifThen (.un .isNull (perCount)) (flt 0) (perCount))
+#guard least0 (.bin .fmul (perCount) (flt 100)) && unsigned (.bin .fsub (perCount) (flt 1))
+-- A call that isn't listed.
+#guard unsigned (.un (.fmath .sqrt) (.field 1)) && unsigned (.un (.froundTo 2) (.field 1))
+end
 
 /-! ### Decisions on a marked value (D52, ruling 104)
 

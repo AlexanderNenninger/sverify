@@ -29,11 +29,6 @@ set_option exponentiation.threshold 2100
 
 namespace FloatBounds
 
-/-- What IEEE 754 rounding to nearest does beyond the standard model:
-rounding is monotone. -/
-structure StdModel.Mono (M : StdModel) : Prop where
-  mono : ∀ a b, a ≤ b → M.fl a ≤ M.fl b
-
 theorem eta_pos : 0 < eta := by unfold eta; positivity
 
 theorem u_tiny_eq : u * tiny = eta / 2 := by
