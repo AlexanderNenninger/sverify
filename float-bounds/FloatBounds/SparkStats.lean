@@ -607,10 +607,18 @@ theorem StdModel.sMerge_com {na nb : ℕ} {ma mb Ma Mb Pa Pb Sa Sb Sha Shb Ea Eb
 
 /-! ## A mean over a tree of merges -/
 
-/-- The mean of a tree of merges over `xs`: a double within `6 u Σ|x| + u n² tiny` of the exact
-one. The second term is the underflow of `Δ/n`, multiplied by a count at every merge. -/
-def SMean (xs : List ℝ) (m : ℝ) : Prop :=
-  OnGrid m ∧ |m - mx (dupL xs)| ≤ 6 * u * (xs.map abs).sum + xs.length * u * (xs.length * tiny)
+/-- The mean of a tree of merges over `xs`: a double within `6 u Σ|x| + c u n tiny` of the exact
+one. The second term is the underflow of `Δ/n`, multiplied by a count at every merge. Over any
+tree `c = n` will do (`sMean_merge` for `c = n − 1`). -/
+def SMean (c : ℝ) (xs : List ℝ) (m : ℝ) : Prop :=
+  OnGrid m ∧ |m - mx (dupL xs)| ≤ 6 * u * (xs.map abs).sum + c * u * (xs.length * tiny)
+
+theorem SMean.mono {c c' : ℝ} (hc : c ≤ c') {xs : List ℝ} {m : ℝ} (h : SMean c xs m) :
+    SMean c' xs m := by
+  have hu := u_pos
+  have ht := tiny_pos
+  have := mul_le_mul_of_nonneg_right hc (by positivity : 0 ≤ u * (xs.length * tiny))
+  exact ⟨h.1, by linarith [h.2]⟩
 
 /-- The magnitude an underflow of `u n² tiny` in the mean asks for beside `mag`. -/
 noncomputable def sPad (n : ℕ) : ℝ := (n : ℝ) ^ 2 * tiny
@@ -624,7 +632,7 @@ theorem sPad_merge (a b : ℕ) : sPad a + sPad b ≤ sPad (a + b) := by
   have : 0 ≤ (a : ℝ) * b * tiny := by positivity
   linarith
 
-theorem SMean.mag {xs : List ℝ} {m : ℝ} (h : SMean xs m) :
+theorem SMean.mag {xs : List ℝ} {m : ℝ} (h : SMean xs.length xs m) :
     |m - mx (dupL xs)| ≤ 6 * u * (mag xs + sPad xs.length) := by
   have hu := u_pos
   have ht := tiny_pos
@@ -646,34 +654,23 @@ theorem sum_abs_facts {xs : List ℝ} (hN : xs.length ≤ 2 ^ 32) (hB : ∀ x �
     have h3 : sPad xs.length ≤ (2 ^ 32) ^ 2 * 1 := by unfold sPad; gcongr
     linarith
 
-theorem StdModel.sMean_merge (hg : M.Grid) {xa xb : List ℝ} (ha : xa ≠ []) (hb : xb ≠ [])
+/-- A merge keeps the mean's bound, the left side's `c` one above the right side's. -/
+theorem StdModel.sMean_merge (hg : M.Grid) {c : ℝ} (hc : 0 ≤ c) (hc32 : c ≤ 2 ^ 32)
+    {xa xb : List ℝ} (ha : xa ≠ []) (hb : xb ≠ [])
     (hN : xa.length + xb.length ≤ 2 ^ 32) (hBa : ∀ x ∈ xa, |x| ≤ 2 ^ 399)
-    (hBb : ∀ x ∈ xb, |x| ≤ 2 ^ 399) {ma mb : ℝ} (hma : SMean xa ma) (hmb : SMean xb mb) :
-    SMean (xa ++ xb) (M.sMean xa.length xb.length ma mb) := by
-  obtain ⟨hu, -, ht, -, -⟩ := fpFacts
+    (hBb : ∀ x ∈ xb, |x| ≤ 2 ^ 399) {ma mb : ℝ} (hma : SMean (c + 1) xa ma) (hmb : SMean c xb mb) :
+    SMean (c + 1) (xa ++ xb) (M.sMean xa.length xb.length ma mb) := by
   obtain ⟨hPa, hPa'⟩ := sum_abs_facts (by omega) hBa
   obtain ⟨hPb, hPb'⟩ := sum_abs_facts (by omega) hBb
-  have hla : 1 ≤ xa.length := List.length_pos_iff.mpr ha
-  have hlb : 1 ≤ xb.length := List.length_pos_iff.mpr hb
-  have ha1 : (1 : ℝ) ≤ xa.length := by exact_mod_cast hla
-  have hb1 : (1 : ℝ) ≤ xb.length := by exact_mod_cast hlb
-  have hn : (xa.length : ℝ) + xb.length ≤ 2 ^ 32 := by exact_mod_cast hN
   have pa := sPad_nonneg xa.length
   have pb := sPad_nonneg xb.length
-  have hc : ∀ {k c : ℝ} (n : ℕ), k ≤ c → k * u * (n * tiny) ≤ c * u * (n * tiny) :=
-    fun n h => mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right h hu.le) (by positivity)
   refine ⟨hg.on_grid _, ?_⟩
   rw [(exact_merge ha hb).1, List.map_append, List.sum_append, List.length_append, Nat.cast_add]
-  have := M.sMean_err hg (c := (xa.length : ℝ) + xb.length - 1) hla hlb hN (by linarith)
-    (by linarith) hma.1 hmb.1 hPa hPb (by linarith [sum_abs_le_mag xa])
-    (by linarith [sum_abs_le_mag xb]) (length_mul_abs_mx_le xa) (length_mul_abs_mx_le xb)
-    (le_trans hma.2 (by linarith [hc xa.length (by linarith :
-      (xa.length : ℝ) ≤ xa.length + xb.length - 1 + 1)]))
-    (le_trans hmb.2 (by linarith [hc xb.length (by linarith :
-      (xb.length : ℝ) ≤ xa.length + xb.length - 1)]))
-  rwa [sub_add_cancel] at this
+  exact M.sMean_err hg (List.length_pos_iff.mpr ha) (List.length_pos_iff.mpr hb) hN hc hc32 hma.1
+    hmb.1 hPa hPb (by linarith [sum_abs_le_mag xa]) (by linarith [sum_abs_le_mag xb])
+    (length_mul_abs_mx_le xa) (length_mul_abs_mx_le xb) hma.2 hmb.2
 
-theorem sMean_one {x : ℝ} (hx : OnGrid x) : SMean [x] x := by
+theorem sMean_one {x : ℝ} (hx : OnGrid x) {c : ℝ} (hc : 0 ≤ c) : SMean c [x] x := by
   have hu := u_pos
   have ht := tiny_pos
   refine ⟨hx, ?_⟩
@@ -684,10 +681,10 @@ theorem sMean_one {x : ℝ} (hx : OnGrid x) : SMean [x] x := by
 /-- An update's new mean is the merge with the one value. -/
 theorem StdModel.sMean_snoc (hg : M.Grid) {xs : List ℝ} {x m : ℝ} (hne : xs ≠ [])
     (hN : xs.length + 1 ≤ 2 ^ 32) (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399)
-    (hxg : OnGrid x) (hm : SMean xs m) :
-    SMean (xs ++ [x]) (M.fl (m + M.fl (M.fl (x - m) / ((xs.length : ℝ) + 1)))) := by
-  have h := M.sMean_merge hg hne (List.cons_ne_nil x []) (by simpa) hB (by simpa using hx) hm
-    (sMean_one hxg)
+    (hxg : OnGrid x) (hm : SMean 1 xs m) :
+    SMean 1 (xs ++ [x]) (M.fl (m + M.fl (M.fl (x - m) / ((xs.length : ℝ) + 1)))) := by
+  have h := M.sMean_merge hg (c := 0) le_rfl (by norm_num) hne (List.cons_ne_nil x []) (by simpa)
+    hB (by simpa using hx) (by simpa using hm) (sMean_one hxg le_rfl)
   simpa [StdModel.sMean, M.idem] using h
 
 /-! ## Spark's runs of a variance -/
@@ -852,7 +849,7 @@ theorem sG_merge {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) (hN : a + b ≤ 2 ^ 3
 
 theorem StdModel.sLeaf_inv (hg : M.Grid) (xs : List ℝ) : xs ≠ [] → xs.length ≤ 2 ^ 32 →
     (∀ x ∈ xs, |x| ≤ 2 ^ 399) → (∀ x ∈ xs, OnGrid x ∧ M.fl x = x) →
-    WInv xs (xs.foldl M.sStep (0, 0, 0)) ∧ SMean xs (xs.foldl M.sStep (0, 0, 0)).2.1 := by
+    WInv xs (xs.foldl M.sStep (0, 0, 0)) ∧ SMean 1 xs (xs.foldl M.sStep (0, 0, 0)).2.1 := by
   induction xs using List.reverseRecOn with
   | nil => intro h; exact absurd rfl h
   | append_singleton ys x ih =>
@@ -866,7 +863,7 @@ theorem StdModel.sLeaf_inv (hg : M.Grid) (xs : List ℝ) : xs ≠ [] → xs.leng
       rw [List.foldl_nil, e]
       refine ⟨M.wInv_one M.termRound_fl hxf, ?_⟩
       rw [M.wStep_first M.termRound_fl hxf]
-      exact sMean_one hxg
+      exact sMean_one hxg (by norm_num)
     · have hBy : ∀ y ∈ ys, |y| ≤ 2 ^ 399 := fun y hy => hB y (by simp [hy])
       obtain ⟨hw, hm⟩ := ih hys (by omega) hBy fun y hy => hx y (by simp [hy])
       refine ⟨M.sStep_wInv hys hN hBy (hB x (by simp)) hw, ?_⟩
@@ -878,11 +875,12 @@ theorem StdModel.sEval_inv (hg : M.Grid) : ∀ p : VPlan, p.vals.length ≤ 2 ^ 
     (∀ x ∈ p.vals, |x| ≤ 2 ^ 399) → (∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) →
     (p.vals = [] → M.sEval p = (0, 0, 0)) ∧ (p.vals ≠ [] →
       TInvG (sPad p.vals.length) (sG p.vals.length) p.vals (M.sEval p) ∧
-        SMean p.vals (M.sEval p).2.1)
+        SMean p.vals.length p.vals (M.sEval p).2.1)
   | .leaf xs => by
     intro hN hB hx
     refine ⟨fun h => by simp only [VPlan.vals] at h; subst h; rfl, fun hne => ?_⟩
     obtain ⟨hw, hm⟩ := M.sLeaf_inv hg xs hne hN hB hx
+    replace hm := hm.mono (by exact_mod_cast List.length_pos_iff.mpr hne : (1 : ℝ) ≤ xs.length)
     refine ⟨?_, hm⟩
     obtain ⟨h1, -, D, h3, h4, h5⟩ := tInv_of_wInv hw
     have hp := sPad_nonneg xs.length
@@ -911,9 +909,14 @@ theorem StdModel.sEval_inv (hg : M.Grid) : ∀ p : VPlan, p.vals.length ≤ 2 ^ 
     have hlb : 1 ≤ q.vals.length := List.length_pos_iff.mpr hb
     have hsb : (M.sEval q).1 ≠ 0 := by rw [b1.1]; omega
     refine ⟨fun h => absurd (List.append_eq_nil_iff.mp h).1 ha, fun _ => ?_⟩
-    have hm := M.sMean_merge hg ha hb hN hBa hBb a2 b2
+    have ha1 : (1 : ℝ) ≤ p.vals.length := by exact_mod_cast hla
+    have hb1 : (1 : ℝ) ≤ q.vals.length := by exact_mod_cast hlb
+    have hn : (p.vals.length : ℝ) + q.vals.length ≤ 2 ^ 32 := by exact_mod_cast hN
+    have hm := M.sMean_merge hg (c := (p.vals.length : ℝ) + q.vals.length - 1) (by linarith)
+      (by linarith) ha hb hN hBa hBb (a2.mono (by linarith)) (b2.mono (by linarith))
+    rw [sub_add_cancel, ← Nat.cast_add, ← List.length_append] at hm
     rw [StdModel.sMerge, ite_eq_right hta, ite_eq_right hsb, a1.1, b1.1]
-    refine ⟨?_, hm⟩
+    refine ⟨?_, by rw [← List.length_append]; exact hm⟩
     have hmm := hm.mag
     rw [List.length_append] at hmm
     exact tInvG_merge (sPad_nonneg _) (sPad_nonneg _) (sPad_merge _ _) (sG_le_one (by omega))
