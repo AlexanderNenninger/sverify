@@ -1701,12 +1701,12 @@ class Report:
         self._run_gates.pop(engine, None)
         return json.dumps(self._run_plan)
 
-    def _marks_of(self, plan: str, engine: str) -> dict | None:
+    def _marks_of(self, plan: str, engine: str = "") -> dict | None:
         """The checker's marks (`Rel.marks`) of `plan`, the plan a run runs
         on `engine`: `_run_unchecked` for the rewrite, `_unchecked` for the plan
         as written (`_unchecked`), each the marks of the root the checker
         writes (ruling 228), less the expressions that keep a check on
-        `engine` (`_unchecked_on`, #5230); None where the checker gave none
+        `engine` (`_unchecked_on`, #5230; none where `engine` is empty); None where the checker gave none
         (ruling 223, M2), and where they are of another shape than the plan
         the writer reads, so every check stays (ruling 226, N1-N3)."""
         from sverify.sql.core._base import WriterUnsupported, parse_plan, unchecked_slots
