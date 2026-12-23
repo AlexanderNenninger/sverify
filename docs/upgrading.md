@@ -33,9 +33,9 @@ is rewritten in the same step loses its final time buckets without a message
 the first keeps final time buckets (`arrives_within`), and that is started again for each run,
 can stop after the upgrade although the source has every row, and although it ran under 0.11
 ([#5356](https://github.com/AlexanderNenninger/sverify/issues/5356)). The error's advice, to
-bring back a version or write the node to a new sink, doesn't help there. Give each node a
-source object of its own. Over `from_query`, write the node with final time buckets to a new
-sink too, and keep the old one as the record; over `from_files` it goes on with its sink. If two jobs may have refreshed one node at once, look for
+bring back a version or write the node to a new sink, isn't enough on its own: give each node a
+source object of its own. Over `from_query`, also write the node with final time buckets to a
+new sink, and keep the old one as the record; over `from_files` it goes on with its sink. If two jobs may have refreshed one node at once, look for
 [doubled rows](#tables-that-two-jobs-refreshed-at-once-may-hold-rows-twice) first.
 
 If rows are missing afterwards, copy the old version into a table of its own. For a
