@@ -376,7 +376,8 @@ the engine rounds such a value and may decide otherwise. A plan that ran before 
 - `run_sharded` with `floats="plan"` for a plan with a `HAVING` on one, which raises
   `ValueError`, unless you pass `tolerance=True` and read `rows_exact`.
 
-The first two cases hold for a plan verified under the portable semantics, `semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
+The first two cases hold for a plan verified under the portable semantics,
+`semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
 
 A refresh of a node whose plan is refused raises `RouteError` and leaves the stored table as it
 was; the table stops following its source until you change the node. The routes of a group are
@@ -408,6 +409,8 @@ names the function and says what to change. Keep the
 argument inside by a margin, for example `ibis.greatest(0.1 - mean, 0.0).sqrt()`, or compute it
 from exact values such as decimals. 0.11 proved such plans, and DuckDB
 could return NaN and Polars NULL ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+Under `semantics="duckdb"` such a plan is not refused, and its run on DuckDB can stop with a
+domain error.
 
 An operation that may overflow on the engine alone is refused as well, which concerns only
 values close to the largest double, about 1.8e308. State a tighter bound on the column in
