@@ -363,8 +363,8 @@ def test_a_dash_at_the_edge_of_a_class_is_read():
     SQL (#4656)."""
     slug = _.name.re_search("^[a-z0-9-]+$")
     kept = T.filter(slug)
-    assert sv.verify(kept, ensures=[slug]).verdict == sv.Verdict.PROVED
-    assert sv.verify(kept, ensures=["regexp_matches(name, '^[a-z0-9-]+$')"]).verdict == sv.Verdict.PROVED
+    for ensures in (slug, "regexp_matches(name, '^[a-z0-9-]+$')"):
+        assert sv.verify(kept, ensures=[ensures]).verdict == sv.Verdict.PROVED
     assert not errors(T.select(x=T.name.re_extract("([-a-z]+)", 1)))
     assert not errors(T.select(x=T.name.re_replace("[^a-z-]", "")))
 
