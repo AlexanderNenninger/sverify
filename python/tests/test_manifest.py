@@ -16,6 +16,8 @@ from _repo import needs_repo
 from sverify.engine import checker_path
 
 ENGINES = ["duckdb", "polars", "spark"]
+#: Every key of the built-in manifests, one path a line.
+KEYS = Path(__file__).parent / "data" / "manifest_keys.txt"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
@@ -99,6 +101,47 @@ def test_an_edited_manifest_is_refused_by_name(
     assert done.returncode == 1 and done.stdout == ""
     assert done.stderr.startswith(f"error: manifest: {why}"), done.stderr
     assert done.stderr.count("\n") == 1
+
+
+def test_the_reader_is_strict_inside_a_row(tmp_path: Path) -> None:
+    """Lean's derived decoders ignore a key they don't know and read an absent optional field as
+    none. The reader refuses both, at any depth, by the place."""
+    manifest = printed("duckdb")
+    row = manifest["rows"][0][1][1]
+    row["surprise"] = 1
+    done = checked(tmp_path, json.dumps(manifest))
+    assert done.returncode == 1
+    assert done.stderr.startswith("error: manifest: rows[0][1][1].surprise: a key this sverify")
+    del row["surprise"], row["engine"]
+    done = checked(tmp_path, json.dumps(manifest))
+    assert done.returncode == 1
+    assert done.stderr == "error: manifest: rows[0][1][1].engine: missing\n"
+
+
+def _keys(value: Any, path: str = "") -> set[str]:
+    """The path of every key in `value`, the places in a list left out."""
+    if isinstance(value, dict):
+        return {f"{path}.{k}".lstrip(".") for k in value} | {
+            p for k, v in value.items() for p in _keys(v, f"{path}.{k}")
+        }
+    if isinstance(value, list):
+        return {p for v in value for p in _keys(v, path)}
+    return set()
+
+
+def test_the_formats_keys_are_as_pinned() -> None:
+    """The keys are Lean's field names, so a renamed field is a change of format: it fails here,
+    and is answered with a new schema (`Manifest.schema`). Templates are left out: their keys
+    are the model's functions, which come and go with the model."""
+    manifests = [printed(e) for e in ENGINES]
+    for m in manifests:
+        for table in ("un", "bin"):
+            for _, form in m["lowering"][table]:
+                if "template" in form:
+                    form["template"]["tmpl"] = None
+            m["lowering"][table] = [form for _, form in m["lowering"][table]]
+    found = sorted(set().union(*map(_keys, manifests)))
+    assert "\n".join(found) + "\n" == KEYS.read_text(encoding="utf-8")
 
 
 def test_a_manifest_without_one_of_its_sections_is_refused(tmp_path: Path) -> None:
