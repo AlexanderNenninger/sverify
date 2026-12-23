@@ -226,52 +226,10 @@ code a column holds. -/
 def IsValueCode (c : Int) : Prop := c = 0 ∨ (c % 2 = 1 ∧ 3 ≤ c.natAbs)
 
 omit [Boxes.Ambient] in
-/-- Distinct doubles have distinct scaled values. -/
-theorem scaled_inj {c d : Int} (hc : IsValueCode c) (hd : IsValueCode d)
-    (h : scaled c = scaled d) : c = d := by
-  unfold IsValueCode at hc hd
-  unfold scaled at h
-  rcases Int.natAbs_eq c with hc' | hc' <;> rcases Int.natAbs_eq d with hd' | hd' <;>
-    split at h <;> split at h <;> omega
-
-omit [Boxes.Ambient] in
-/-- Lagrange's identity read backwards: `Σ (x − c)² = 0` makes every scaled
-value `c`'s. -/
-theorem scaled_eq_of_devSq_zero (c : Int) :
-    ∀ cs : List Int, devSq c cs = 0 → ∀ x ∈ cs, scaled x = scaled c
-  | [], _ => by simp
-  | y :: cs, h => by
-    have hn := devSq_nonneg c cs
-    have hsq : 0 ≤ (scaled y - scaled c) * (scaled y - scaled c) := by
-      rcases Int.le_total 0 (scaled y - scaled c) with h | h
-      · exact Int.mul_nonneg h h
-      · rw [← Int.neg_mul_neg]; exact Int.mul_nonneg (by omega) (by omega)
-    have hs : devSq c (y :: cs) = (scaled y - scaled c) * (scaled y - scaled c) + devSq c cs := by
-      simp only [devSq, List.map_cons, List.foldr_cons]
-    rw [hs] at h
-    have h0 : (scaled y - scaled c) * (scaled y - scaled c) = 0 := by omega
-    have hy : scaled y = scaled c := by
-      rcases Int.mul_eq_zero.mp h0 with h' | h' <;> omega
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hy
-    · exact scaled_eq_of_devSq_zero c cs (by omega) x hx
-
-omit [Boxes.Ambient] in
 /-- **A side's numerator is `0` only where its doubles are all equal.** -/
 theorem all_eq_of_comomentNum_zero {cs : List Int} (hc : ∀ x ∈ cs, IsValueCode x)
     (h : comomentNum cs = 0) : cs.all (· == cs.headD 0) = true := by
-  cases cs with
-  | nil => rfl
-  | cons c cs =>
-    rw [comomentNum_cons] at h
-    have := comomentNum_nonneg cs
-    have := devSq_nonneg c cs
-    have hs := scaled_eq_of_devSq_zero c cs (by omega)
-    simp only [List.headD_cons, List.all_cons, beq_self_eq_true, Bool.true_and, List.all_eq_true,
-      beq_iff_eq]
-    intro x hx
-    exact scaled_inj (hc x (List.mem_cons_of_mem _ hx)) (hc c (List.mem_cons_self ..)) (hs x hx)
+  simpa [h] using (comomentNum_zero_iff hc).symm
 
 set_option exponentiation.threshold 2100 in
 omit [Boxes.Ambient] in

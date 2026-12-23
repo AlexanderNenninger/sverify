@@ -91,9 +91,10 @@ theorem Rel.aeval_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String →
 omit [Boxes.Ambient] in
 theorem Rel.ranges_congr (h : ∀ t, (c t).arity = (cat t).arity) (K : TableCond) :
     ∀ r : Rel, r.ranges c K = r.ranges cat K
-  | .read _ | .values _ _ | .cross _ _ | .join _ _ _ _ | .fetch _ _ _ | .unionAll _ _
+  | .read _ | .values _ _ | .cross _ _ | .join _ _ _ _ | .unionAll _ _
   | .window _ _ _ _ | .semi _ _ _ _ | .distinct _ | .aggregate _ _ _ | .unnest _ _ => rfl
-  | .filter r _ | .orderBy r _ | .emit r _ => by simp only [Rel.ranges, ranges_congr h K r]
+  | .filter r _ | .orderBy r _ | .fetch r _ _ | .emit r _ => by
+    simp only [Rel.ranges, ranges_congr h K r]
   | .project r _ => by simp only [Rel.ranges, ranges_congr h K r, arity_congr h r]
 
 /-- Keys and dependencies read the catalog's arities only. -/

@@ -693,7 +693,7 @@
     "test_table_describe[duckdb-string_col]": {
       "outcome": "disagree",
       "side": "rows",
-      "reason": "row ('date_string_col', 0, 'string', 7300, 0, 730, '01/01/09') where Ibis has ('date_string_col', 0, 'string', 7300, 0, 730, '11/01/10')",
+      "reason": "row ('date_string_col', ('int', 0), 'string', ('int', 7300), ('int', 0), ('int', 730), '01/01/09') where Ibis has ('date_string_col', ('int', 0), 'string', ('int', 7300), ('int', 0), ('int', 730), '11/01/10')",
       "issue": 2157
     },
     "test_table_describe_large[duckdb]": {
