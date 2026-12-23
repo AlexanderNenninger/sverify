@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 import ibis
 import ibis.expr.datatypes as dt
 import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
@@ -22,7 +24,17 @@ from sverify._meta import WEIGHT
 from sverify._retention import could_drop, held_final
 from sverify._state import arrow_of
 from sverify.errors import CompositionError, PostconditionError, PreconditionError
-from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
+from sverify.io import (
+    Changes,
+    Contract,
+    DeltaSink,
+    DeltaSource,
+    Sink,
+    StaticSource,
+    from_files,
+    from_query,
+    sink_from,
+)
 from sverify.nodes import SinkKept
 
 T0 = datetime(2026, 11, 3)
@@ -902,6 +914,48 @@ def _hourly_job(src, out):
 def _sink_state(out):
     rows = sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
     return rows, DeltaSource(out).contract()
+
+
+@pytest.mark.parametrize("kind", ["query", "files"])
+def test_a_node_with_final_buckets_resumes_after_another_of_its_source(tmp_path, kind):
+    """One job, started again for each run, with two nodes over one source: the
+    second one stopped at each start with new rows, as if its source had lost
+    the version its sink recorded."""
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+
+    def job():
+        held = samples(rows)
+
+        def since(at):
+            return held if at is None else held.filter(pc.field("ts") > at)
+
+        if kind == "query":
+            source = from_query(since, cursor_on="ts", name="samples")
+        else:
+            (tmp_path / "in").mkdir(exist_ok=True)
+            for row in rows:
+                pq.write_table(samples([row]), tmp_path / "in" / f"{row[1]}.parquet")
+            source = from_files(str(tmp_path / "in"), name="samples")
+        beside = source.pipe(lambda samples: samples.select("host", "ts"))
+        return sv.group(
+            beside.write(DeltaSink(str(tmp_path / "beside"))),
+            _hourly_job(source, str(tmp_path / "rollup")),
+        )
+
+    job().refresh()
+    for minute in (300, 360, 420):
+        rows.append(("a", minute, 1))
+        started = [str(n.started) for n in job().refresh().nodes]
+        assert all(s.startswith("resumed from") for s in started), started
+    assert len(_sink_state(str(tmp_path / "rollup"))[0]) == 8
+    # Left out of a run, it lags behind the version that the source restores.
+    rows.append(("a", 480, 1))
+    job().nodes[0].refresh()
+    kept = _sink_state(str(tmp_path / "rollup"))
+    with pytest.raises(ValueError, match="have their rows. Write the node to a new sink") as e:
+        job().refresh()
+    assert "bring back" not in str(e.value)
+    assert _sink_state(str(tmp_path / "rollup")) == kept
 
 
 @pytest.mark.parametrize("engine", PROFILED)
