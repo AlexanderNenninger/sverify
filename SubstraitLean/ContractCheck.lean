@@ -390,8 +390,7 @@ structure Report where
   deterministic : Bool := true
   /-- Is the transformation closed (`Rel.closedB`): no measure the reference
   leaves open (`VAR_*`, `STDDEV_*`, `COVAR_*`, `CORR`, `QUANTILE_CONT`), so
-  every result it allows is one of an order's (`Rel.allowed_orderAllowed`)?
-  The float safety an engine's theorem reads (`check_proved_on`). -/
+  every result it allows is one of an order's (`Rel.allowed_orderAllowed`)? -/
   closed : Bool := false
   /-- Does every window order its partitions totally? A `FETCH` over ties
   keeps every proof (it takes some rows of an allowed order) and the written
@@ -758,6 +757,86 @@ def preorder (r : Rel) : List Rel :=
     | .distinct i | .aggregate i _ _ | .unnest i _ => preorder i
     | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => preorder a ++ preorder b
 
+/-- What `placesFrom` lists below an emit over `a` (`P` is `placesFrom`): at a
+credited as-of site (`Rel.asofCredit`, #4675), `site` of its inputs at the
+emit's index and the inputs' places, none from the site's interior, whose
+numbering's ties are names only; below any other emit, `a`'s places. -/
+def asofPlaces {α : Type} (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (site : Rel → Rel → List α) (P : Nat → Rel → List (Nat × String × α))
+    (n : Nat) (a : Rel) (m : List Nat) : List (Nat × String × α) :=
+  match a with
+  | .filter (.emit (.project (.window (.join (.emit (.project (.window l [] _ [.rowNumber]) _) _)
+      rt _ _) [_] [_] [.rowNumber]) _) _) _ =>
+    if Rel.asofCredit cat A F K a m then
+      (site l rt).map (n, "emit", ·) ++ P (n + 9) l ++ P (n + 9 + (preorder l).length) rt
+    else P (n + 1) a
+  | _ => P (n + 1) a
+
+/-- `here`'s reasons at relation `r`, at index `n`: the index, the operator and
+the reason. -/
+@[simp] def hereAt {α : Type} (here : Rel → List α) (n : Nat) (r : Rel) : List (Nat × String × α) :=
+  (here r).map (n, opName r, ·)
+
+/-- `here`'s reasons at each relation of `r`, from index `n` of `preorder`:
+the relation's index, its operator and the reason. Inside a credited as-of
+site, `site` of its inputs instead (`asofPlaces`). The indices are
+`preorder r`'s, so a site's places keep their numbers. -/
+def placesFrom {α : Type} (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (here : Rel → List α) (site : Rel → Rel → List α) :
+    Nat → Rel → List (Nat × String × α)
+  | n, .read t => hereAt here n (.read t)
+  | n, .values k rows => hereAt here n (.values k rows)
+  | n, .filter a c => hereAt here n (.filter a c) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .project a es => hereAt here n (.project a es) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .fetch a o c => hereAt here n (.fetch a o c) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .window a p s f =>
+    hereAt here n (.window a p s f) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .orderBy a k => hereAt here n (.orderBy a k) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .distinct a => hereAt here n (.distinct a) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .aggregate a g ms =>
+    hereAt here n (.aggregate a g ms) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .unnest a c => hereAt here n (.unnest a c) ++ placesFrom cat A F K here site (n + 1) a
+  | n, .emit a m =>
+    let below := placesFrom cat A F K here site (n + 1) a
+    hereAt here n (.emit a m) ++ match a with
+    | .filter (.emit (.project (.window (.join (.emit (.project (.window l [] _ [.rowNumber]) _) _)
+        rt _ _) [_] [_] [.rowNumber]) _) _) _ =>
+      if Rel.asofCredit cat A F K a m then
+        (site l rt).map (n, "emit", ·) ++ placesFrom cat A F K here site (n + 9) l ++
+          placesFrom cat A F K here site (n + 9 + (preorder l).length) rt
+      else below
+    | _ => below
+  | n, .cross a b => hereAt here n (.cross a b) ++ placesFrom cat A F K here site (n + 1) a ++
+      placesFrom cat A F K here site (n + 1 + (preorder a).length) b
+  | n, .join a b ty on =>
+    hereAt here n (.join a b ty on) ++ placesFrom cat A F K here site (n + 1) a ++
+      placesFrom cat A F K here site (n + 1 + (preorder a).length) b
+  | n, .unionAll a b => hereAt here n (.unionAll a b) ++ placesFrom cat A F K here site (n + 1) a ++
+      placesFrom cat A F K here site (n + 1 + (preorder a).length) b
+  | n, .semi a b an on =>
+    hereAt here n (.semi a b an on) ++ placesFrom cat A F K here site (n + 1) a ++
+      placesFrom cat A F K here site (n + 1 + (preorder a).length) b
+
+theorem placesFrom_emit {α : Type} {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {K : TableCond} {here : Rel → List α} {site : Rel → Rel → List α}
+    (n : Nat) (a : Rel) (m : List Nat) :
+    placesFrom cat A F K here site n (.emit a m) = hereAt here n (.emit a m) ++
+      asofPlaces cat A F K site (placesFrom cat A F K here site) n a m := by
+  unfold asofPlaces
+  split
+  · rfl
+  · next hn =>
+    simp [placesFrom]
+
+theorem asofPlaces_of_not {α : Type} {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {K : TableCond} {site : Rel → Rel → List α}
+    {P : Nat → Rel → List (Nat × String × α)} {n : Nat} {a : Rel} {m : List Nat}
+    (hc : Rel.asofCredit cat A F K a m = false) : asofPlaces cat A F K site P n a m = P (n + 1) a := by
+  unfold asofPlaces
+  split
+  · simp [hc]
+  · rfl
+
 /-- What the measure `m` leaves open when `Measure.detIn` fails: rows that
 tie in its order (`Measure.mode_signed_zero_open` for doubles that tie), a
 double between two neighbours (`contAllowed`), or a function of its values
@@ -814,21 +893,39 @@ def tiesHere (cat : Catalog) (A : String → List AVal) (F : String → List Fac
 (`Rel.detPlan`) exactly where no relation of it names a reason. -/
 theorem tiesIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) :
-    ∀ r : Rel, (preorder r).flatMap (tiesHere cat A F K) = [] ↔ r.detPlan cat A F K = true
-  | .read _ | .values _ _ => by simp [preorder, tiesHere, Rel.detPlan]
-  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .unnest r _ => by
-    simp [preorder, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K r]
-  | .distinct r => by
+    ∀ (n : Nat) (r : Rel),
+      placesFrom cat A F K (tiesHere cat A F K) (fun _ _ => []) n r = [] ↔ r.detPlan cat A F K = true
+  | _, .read _ | _, .values _ _ => by simp [placesFrom, tiesHere, Rel.detPlan]
+  | n, .filter r _ | n, .project r _ | n, .orderBy r _ | n, .unnest r _ => by
+    simp [placesFrom, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K (n + 1) r]
+  | n, .emit a m => by
+    rw [placesFrom_emit, show hereAt (tiesHere cat A F K) n (.emit a m) = [] from rfl,
+      List.nil_append, Rel.detPlan_emit]
+    cases hc : Rel.asofCredit cat A F K a m
+    · rw [asofPlaces_of_not hc, Rel.asofDet_of_not hc, Bool.or_false]
+      exact tiesIn_eq_nil cat A F K (n + 1) a
+    · -- A credited as-of site: its inputs' places (#4675).
+      obtain ⟨l, lsort, les, lm, rt, ty, on, c', kk, ps, em, cond, rfl⟩ := Rel.asofCredit_shape hc
+      have hs := Rel.sizeOf_lt_asofChain l lsort les lm rt ty on c' kk ps em cond m
+      have hin : (Rel.asofChain l lsort les lm rt ty on c' kk ps em cond).detPlan cat A F K = true →
+          l.detPlan cat A F K = true ∧ rt.detPlan cat A F K = true := fun h =>
+        Rel.asofChain_inputs_det (Rel.detClass_of_detPlan h)
+      rw [asofPlaces, Rel.asofDet_chain]
+      simp only [hc, ↓reduceIte, List.map_nil, List.nil_append, List.append_eq_nil_iff,
+        tiesIn_eq_nil cat A F K (n + 9) l, tiesIn_eq_nil cat A F K _ rt, Bool.true_and,
+        Bool.or_eq_true, Bool.and_eq_true]
+      exact ⟨Or.inr, fun h => h.elim hin id⟩
+  | n, .distinct r => by
     cases h : (r.aeval cat A F .none).all AVal.noDoubles <;>
-      simp [preorder, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K r, h]
-  | .window r part sort fns => by
+      simp [placesFrom, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K (n + 1) r, h]
+  | n, .window r part sort fns => by
     cases h : Rel.windowDetAt cat A F K r part sort fns <;>
-      simp [preorder, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K r, h, List.filter_eq_nil_iff,
-        List.all_eq_true, and_comm]
-  | .aggregate r gs ms => by
-    simp only [preorder, tiesHere, Rel.detPlan, List.flatMap_cons, List.append_eq_nil_iff,
-      List.map_eq_nil_iff, List.filter_eq_nil_iff, tiesIn_eq_nil cat A F K r, Bool.and_eq_true,
-      List.all_eq_true, Bool.not_eq_true', Bool.not_eq_false]
+      simp [placesFrom, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K (n + 1) r, h,
+        List.filter_eq_nil_iff, List.all_eq_true, and_comm]
+  | n, .aggregate r gs ms => by
+    simp only [placesFrom, hereAt, tiesHere, Rel.detPlan, List.append_eq_nil_iff,
+      List.map_eq_nil_iff, List.filter_eq_nil_iff, tiesIn_eq_nil cat A F K (n + 1) r,
+      Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', Bool.not_eq_false]
     constructor
     · rintro ⟨⟨⟨hg, hm⟩, hmm⟩, hd⟩
       refine ⟨⟨⟨hd, fun m h => ?_⟩, hg⟩, hmm⟩
@@ -837,35 +934,30 @@ theorem tiesIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String →
       · rfl
     · rintro ⟨⟨⟨hd, hm⟩, hg⟩, hmm⟩
       exact ⟨⟨⟨hg, fun m h ⟨hf, _⟩ => by rw [hm m h] at hf; cases hf⟩, hmm⟩, hd⟩
-  | .fetch (.orderBy i keys) _ _ => by
+  | n, .fetch (.orderBy i keys) _ _ => by
     cases h : Rel.fetchTotalAt cat A F K i keys <;> cases h' : keys.any (·.clustered) <;>
-      simp [preorder, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K i, h, h']
-  | .fetch (.read _) _ _ | .fetch (.values _ _) _ _ | .fetch (.filter _ _) _ _
-  | .fetch (.project _ _) _ _ | .fetch (.emit _ _) _ _ | .fetch (.cross _ _) _ _
-  | .fetch (.join _ _ _ _) _ _ | .fetch (.fetch _ _ _) _ _ | .fetch (.unionAll _ _) _ _
-  | .fetch (.window _ _ _ _) _ _ | .fetch (.semi _ _ _ _) _ _ | .fetch (.distinct _) _ _
-  | .fetch (.aggregate _ _ _) _ _ | .fetch (.unnest _ _) _ _ => by
-    simp [preorder, tiesHere, Rel.detPlan]
-  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => by
-    simp [preorder, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K a, tiesIn_eq_nil cat A F K b]
+      simp [placesFrom, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K (n + 1 + 1) i, h, h']
+  | n, .fetch (.read _) _ _ | n, .fetch (.values _ _) _ _ | n, .fetch (.filter _ _) _ _
+  | n, .fetch (.project _ _) _ _ | n, .fetch (.emit _ _) _ _ | n, .fetch (.cross _ _) _ _
+  | n, .fetch (.join _ _ _ _) _ _ | n, .fetch (.fetch _ _ _) _ _ | n, .fetch (.unionAll _ _) _ _
+  | n, .fetch (.window _ _ _ _) _ _ | n, .fetch (.semi _ _ _ _) _ _ | n, .fetch (.distinct _) _ _
+  | n, .fetch (.aggregate _ _ _) _ _ | n, .fetch (.unnest _ _) _ _ => by
+    simp [placesFrom, tiesHere, Rel.detPlan]
+  | n, .cross a b | n, .join a b _ _ | n, .unionAll a b | n, .semi a b _ _ => by
+    simp [placesFrom, tiesHere, Rel.detPlan, tiesIn_eq_nil cat A F K (n + 1) a,
+      tiesIn_eq_nil cat A F K _ b]
+termination_by _ r => sizeOf r
 
 /-- Where `r` leaves the order of ties open: each relation's index in
 `preorder r`, its operator and what is open. -/
 def tiePlaces (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) : List (Nat × String × String × String) :=
-  (preorder r).zipIdx.flatMap fun (n, i) => (tiesHere cat A F K n).map fun (k, w) => (i, opName n, k, w)
+  placesFrom cat A F K (tiesHere cat A F K) (fun _ _ => []) 0 r
 
 theorem tiePlaces_eq_nil (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) :
-    tiePlaces cat A F K r = [] ↔ r.detPlan cat A F K = true := by
-  rw [← tiesIn_eq_nil]
-  simp only [tiePlaces, List.flatMap_eq_nil_iff, List.map_eq_nil_iff, Prod.forall]
-  constructor
-  · intro h n hn
-    obtain ⟨i, hi, he⟩ := List.getElem_of_mem hn
-    exact h n i (List.mem_zipIdx_iff_getElem?.mpr (by rw [List.getElem?_eq_getElem hi, he]))
-  · intro h n i hi
-    exact h n (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hi))
+    tiePlaces cat A F K r = [] ↔ r.detPlan cat A F K = true :=
+  tiesIn_eq_nil cat A F K 0 r
 
 /-- A double `SUM` or `AVG` whose zero the engine's order of additions picks
 (`AggFn.zeroOpen`, ruling 411), and the tie-down that fixes it (ruling 301).
@@ -1569,23 +1661,46 @@ def optimizedJson (K : KnowledgeEnv) : Json × List String :=
   | some p, some (q, log) => (Write.writePlan (Write.planSchemas p) R.cat q p.names, log.map (·.name))
   | _, _ => (.null, [])
 
-/-- The report's `assumed_check` (#2018, ruling 195): the plan whose one row
-checks the assumed issues on the plan as written (`assumedCheck`), in the
-writer's JSON, and for each of its columns the index in the report's `issues`
-of the issue it checks. Null where the report has no assumed issue. -/
-def assumedCheckJson (K : KnowledgeEnv) : Json :=
+/-- The check of the assumed issues under `K` (#2018, ruling 195): the plan
+whose one row checks them on the plan as written (`assumedCheck`), and for
+each of its columns the index in the report's `issues` of the issue it checks.
+None where the report has no assumed issue. -/
+def assumedCheckIn (K : KnowledgeEnv) : Option (Rel × List Nat) :=
   let issues := R.issuesIn K
   match R.transform with
-  | some p =>
-    if issues.any (·.1.assumed) then
-      match assumedCheck R.cat p.root issues with
-      | some (q, cols) => Json.mkObj [
-          ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
-            ((List.range cols.length).map (s!"c{·}"))),
-          ("issues", Lean.toJson cols)]
-      | none => .null
-    else .null
-  | none => .null
+  | some p => if issues.any (·.1.assumed) then assumedCheck R.cat p.root issues else none
+  | none => none
+
+/-- Does the check of the assumed issues run as its own statement (D3, ruling
+482 amendment Q): its plan well-formed and without choices (`Rel.detPlan`), so
+any run of it gives the reference's one result up to the order of its rows
+(`assumed_pass_standalone`)? The same under every profile: a property of the
+check plan. False where there is no check. -/
+def assumedStandaloneIn (K : KnowledgeEnv) : Bool := match R.assumedCheckIn K with
+  | some (q, _) => q.checkWF R.cat && q.detPlan R.cat K.cols K.facts K.keys
+  | none => false
+
+/-- Does the check cover every assumed issue of the report (`Rel.AssumedCovered`,
+ruling 512, A2), as `assumed_pass_standalone` asks (`assumedCovered_of_in`)? A
+property of the plan and its issues, like `standalone`: the theorem is about
+the reference, so under an engine's profile it says nothing. -/
+def assumedCoveredIn (K : KnowledgeEnv) : Bool := match R.transform with
+  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCovered q)
+  | none => false
+
+/-- The report's `assumed_check`: `assumedCheckIn`'s plan in the writer's JSON,
+its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
+(`assumedCoveredIn`). Null
+where the report has no assumed issue. -/
+def assumedCheckJson (K : KnowledgeEnv) : Json :=
+  match R.transform, R.assumedCheckIn K with
+  | some p, some (q, cols) => Json.mkObj [
+      ("plan", Write.writePlan (Write.planSchemas p) R.cat q.writeSorts
+        ((List.range cols.length).map (s!"c{·}"))),
+      ("issues", Lean.toJson cols),
+      ("standalone", Lean.toJson (R.assumedStandaloneIn K)),
+      ("covered", Lean.toJson (R.assumedCoveredIn K))]
+  | _, _ => .null
 
 end Request
 
@@ -1635,38 +1750,74 @@ theorem readsClass_eq_nil {cat : Catalog} {A : String → List AVal} {F : String
   unfold readsClass
   cases h : x.detPlan cat A F K <;> simp [hx]
 
+/-- What a credited as-of site names at the class level (#4675): an input
+determined only up to the class, which the site's numbering reads exactly. -/
+def asofReads (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (K : TableCond)
+    (l rt : Rel) : List String :=
+  readsClass cat A F K l "the as-of join" ++ readsClass cat A F K rt "the as-of join"
+
 /-- **The class-level reasons are the flag's**: `r` is determined up to the
 class (`Rel.detClass`) exactly where no relation of it names a reason. -/
 theorem classIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) :
-    ∀ r : Rel, (preorder r).flatMap (classHere cat A F K) = [] ↔ r.detClass cat A F K = true
-  | .read _ | .values _ _ => by simp [preorder, classHere, Rel.detClass]
-  | .emit r _ | .orderBy r _ | .distinct r => by
-    simp [preorder, classHere, Rel.detClass, classIn_eq_nil cat A F K r]
-  | .unionAll a b => by
-    simp [preorder, classHere, Rel.detClass, classIn_eq_nil cat A F K a, classIn_eq_nil cat A F K b]
-  | .filter r c => by
-    simp only [preorder, classHere, Rel.detClass, List.flatMap_cons, List.append_eq_nil_iff,
-      classIn_eq_nil cat A F K r, Bool.and_eq_true, Bool.or_eq_true]
+    ∀ (n : Nat) (r : Rel), placesFrom cat A F K (classHere cat A F K) (asofReads cat A F K) n r = [] ↔
+      r.detClass cat A F K = true
+  | _, .read _ | _, .values _ _ => by simp [placesFrom, classHere, Rel.detClass]
+  | n, .orderBy r _ | n, .distinct r => by
+    simp [placesFrom, classHere, Rel.detClass, classIn_eq_nil cat A F K (n + 1) r]
+  | n, .emit a m => by
+    rw [placesFrom_emit, show hereAt (classHere cat A F K) n (.emit a m) = [] from rfl,
+      List.nil_append]
+    simp only [Rel.detClass, Bool.or_eq_true]
+    cases hc : Rel.asofCredit cat A F K a m
+    · rw [asofPlaces_of_not hc, classIn_eq_nil cat A F K (n + 1) a, Rel.detPlan_emit,
+        Rel.asofDet_of_not hc, Bool.or_false]
+      exact ⟨Or.inl, fun h => h.elim id Rel.detClass_of_detPlan⟩
+    · -- A credited as-of site: its inputs' places, and an input determined only
+      -- up to the class (#4675).
+      obtain ⟨l, lsort, les, lm, rt, ty, on, c', kk, ps, em, cond, rfl⟩ := Rel.asofCredit_shape hc
+      have hs := Rel.sizeOf_lt_asofChain l lsort les lm rt ty on c' kk ps em cond m
+      rw [asofPlaces, Rel.detPlan_emit, Rel.asofDet_chain]
+      simp only [hc, ↓reduceIte, asofReads, List.map_append, List.append_eq_nil_iff,
+        List.map_eq_nil_iff, classIn_eq_nil cat A F K (n + 9) l, classIn_eq_nil cat A F K _ rt,
+        Bool.true_and, Bool.or_eq_true, Bool.and_eq_true]
+      have hin : (Rel.asofChain l lsort les lm rt ty on c' kk ps em cond).detClass cat A F K = true →
+          l.detPlan cat A F K = true ∧ rt.detPlan cat A F K = true := Rel.asofChain_inputs_det
+      have hin' : (Rel.asofChain l lsort les lm rt ty on c' kk ps em cond).detPlan cat A F K =
+          true → l.detPlan cat A F K = true ∧ rt.detPlan cat A F K = true := fun h =>
+        hin (Rel.detClass_of_detPlan h)
+      have hkl : l.detPlan cat A F K = true → l.detClass cat A F K = true :=
+        Rel.detClass_of_detPlan
+      have hkr : rt.detPlan cat A F K = true → rt.detClass cat A F K = true :=
+        Rel.detClass_of_detPlan
+      cases hpl : l.detPlan cat A F K <;> cases hpr : rt.detPlan cat A F K <;>
+        cases hql : l.detClass cat A F K <;> cases hqr : rt.detClass cat A F K <;>
+        simp_all [readsClass]
+  | n, .unionAll a b => by
+    simp [placesFrom, classHere, Rel.detClass, classIn_eq_nil cat A F K (n + 1) a,
+      classIn_eq_nil cat A F K _ b]
+  | n, .filter r c => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, List.append_eq_nil_iff, List.map_eq_nil_iff,
+      classIn_eq_nil cat A F K (n + 1) r, Bool.and_eq_true, Bool.or_eq_true]
     by_cases hc : r.detClass cat A F K = true
     · cases c.canonSafe <;> simp [hc, readsClass_eq_nil hc]
     · simp [hc]
-  | .project r es => by
-    simp only [preorder, classHere, Rel.detClass, List.flatMap_cons, List.append_eq_nil_iff,
-      classIn_eq_nil cat A F K r, Bool.and_eq_true, Bool.or_eq_true]
+  | n, .project r es => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, List.append_eq_nil_iff, List.map_eq_nil_iff,
+      classIn_eq_nil cat A F K (n + 1) r, Bool.and_eq_true, Bool.or_eq_true]
     by_cases hc : r.detClass cat A F K = true
     · cases es.all Expr.classCongr <;> simp [hc, readsClass_eq_nil hc]
     · simp [hc]
-  | .window r part sort fns => by
-    simp only [preorder, classHere, Rel.detClass, List.flatMap_cons, List.append_eq_nil_iff,
-      classIn_eq_nil cat A F K r, Bool.and_eq_true]
+  | n, .window r part sort fns => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, List.append_eq_nil_iff, List.map_eq_nil_iff,
+      classIn_eq_nil cat A F K (n + 1) r, Bool.and_eq_true]
     by_cases hc : r.detClass cat A F K = true
     · cases Rel.windowDetAt cat A F K r part sort fns <;> simp [hc, readsClass_eq_nil hc]
     · have hp : ¬r.detPlan cat A F K = true := fun h => hc (Rel.detClass_of_detPlan h)
       simp [hc, hp]
-  | .aggregate r gs ms => by
-    simp only [preorder, classHere, Rel.detClass, List.flatMap_cons, List.append_eq_nil_iff,
-      classIn_eq_nil cat A F K r, Bool.and_eq_true, List.map_eq_nil_iff, List.filter_eq_nil_iff,
+  | n, .aggregate r gs ms => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, List.append_eq_nil_iff, List.map_eq_nil_iff,
+      classIn_eq_nil cat A F K (n + 1) r, Bool.and_eq_true, List.map_eq_nil_iff, List.filter_eq_nil_iff,
       List.all_eq_true, Bool.not_eq_true']
     by_cases hc : r.detClass cat A F K = true
     · simp only [hc, readsClass_eq_nil hc, and_true]
@@ -1675,10 +1826,13 @@ theorem classIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String �
       · rintro ⟨hd, hm⟩; exact ⟨hd, fun m h => by simp [hm m h]⟩
     · have hp : ¬r.detPlan cat A F K = true := fun h => hc (Rel.detClass_of_detPlan h)
       simp [hc, hp]
-  | .fetch (.orderBy i keys) o n => by
-    rw [show preorder (Rel.fetch (.orderBy i keys) o n) =
-      Rel.fetch (.orderBy i keys) o n :: preorder (.orderBy i keys) from rfl, List.flatMap_cons,
-      List.append_eq_nil_iff, classIn_eq_nil cat A F K (.orderBy i keys)]
+  | n, .fetch (.orderBy i keys) o c => by
+    rw [show placesFrom cat A F K (classHere cat A F K) (asofReads cat A F K) n
+        (Rel.fetch (.orderBy i keys) o c) =
+      (classHere cat A F K (.fetch (.orderBy i keys) o c)).map (n, "fetch", ·) ++
+        placesFrom cat A F K (classHere cat A F K) (asofReads cat A F K) (n + 1) (.orderBy i keys)
+        from rfl, List.append_eq_nil_iff, List.map_eq_nil_iff,
+      classIn_eq_nil cat A F K (n + 1) (.orderBy i keys)]
     simp only [classHere, Rel.detClass, Rel.detPlan, Bool.and_eq_true, List.append_eq_nil_iff]
     by_cases hc : (Rel.orderBy i keys).detClass cat A F K = true
     · have hci : i.detClass cat A F K = true := by simpa [Rel.detClass] using hc
@@ -1688,16 +1842,16 @@ theorem classIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String �
     · have hp : ¬i.detPlan cat A F K = true := fun h =>
         hc (Rel.detClass_of_detPlan (r := .orderBy i keys) (by simpa [Rel.detPlan] using h))
       exact ⟨fun h => absurd h.2 hc, fun h => absurd h.1 hp⟩
-  | .fetch (.read _) _ _ | .fetch (.values _ _) _ _ | .fetch (.filter _ _) _ _
-  | .fetch (.project _ _) _ _ | .fetch (.emit _ _) _ _ | .fetch (.cross _ _) _ _
-  | .fetch (.join _ _ _ _) _ _ | .fetch (.fetch _ _ _) _ _ | .fetch (.unionAll _ _) _ _
-  | .fetch (.window _ _ _ _) _ _ | .fetch (.semi _ _ _ _) _ _ | .fetch (.distinct _) _ _
-  | .fetch (.aggregate _ _ _) _ _ | .fetch (.unnest _ _) _ _ => by
-    simp [preorder, classHere, Rel.detClass, Rel.detPlan]
-  | .cross a b | .join a b _ _ | .semi a b _ _ => by
-    simp only [preorder, classHere, Rel.detClass, Rel.detPlan, List.flatMap_cons,
-      List.flatMap_append, List.append_eq_nil_iff, classIn_eq_nil cat A F K a,
-      classIn_eq_nil cat A F K b, Bool.and_eq_true]
+  | _, .fetch (.read _) _ _ | _, .fetch (.values _ _) _ _ | _, .fetch (.filter _ _) _ _
+  | _, .fetch (.project _ _) _ _ | _, .fetch (.emit _ _) _ _ | _, .fetch (.cross _ _) _ _
+  | _, .fetch (.join _ _ _ _) _ _ | _, .fetch (.fetch _ _ _) _ _ | _, .fetch (.unionAll _ _) _ _
+  | _, .fetch (.window _ _ _ _) _ _ | _, .fetch (.semi _ _ _ _) _ _ | _, .fetch (.distinct _) _ _
+  | _, .fetch (.aggregate _ _ _) _ _ | _, .fetch (.unnest _ _) _ _ => by
+    simp [placesFrom, classHere, Rel.detClass, Rel.detPlan]
+  | n, .cross a b | n, .join a b _ _ | n, .semi a b _ _ => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, Rel.detPlan, List.append_eq_nil_iff,
+      List.map_eq_nil_iff, classIn_eq_nil cat A F K (n + 1) a,
+      classIn_eq_nil cat A F K _ b, Bool.and_eq_true]
     by_cases ha : a.detClass cat A F K = true
     · by_cases hb : b.detClass cat A F K = true
       · simp only [ha, hb, readsClass_eq_nil ha, readsClass_eq_nil hb, and_true]
@@ -1705,31 +1859,26 @@ theorem classIn_eq_nil (cat : Catalog) (A : String → List AVal) (F : String �
         simp [hb, hp]
     · have hp : ¬a.detPlan cat A F K = true := fun h => ha (Rel.detClass_of_detPlan h)
       simp [ha, hp]
-  | .unnest r _ => by
-    simp only [preorder, classHere, Rel.detClass, Rel.detPlan, List.flatMap_cons,
-      List.append_eq_nil_iff, classIn_eq_nil cat A F K r]
+  | n, .unnest r _ => by
+    simp only [placesFrom, hereAt, classHere, Rel.detClass, Rel.detPlan, List.append_eq_nil_iff,
+      List.map_eq_nil_iff, classIn_eq_nil cat A F K (n + 1) r]
     by_cases hc : r.detClass cat A F K = true
     · simp [hc, readsClass_eq_nil hc]
     · have hp : ¬r.detPlan cat A F K = true := fun h => hc (Rel.detClass_of_detPlan h)
       simp [hc, hp]
 
+termination_by _ r => sizeOf r
+
 /-- Where `r` is open at the class level: each relation's index in
 `preorder r`, its operator and what is open. -/
 def classPlaces (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) : List (Nat × String × String) :=
-  (preorder r).zipIdx.flatMap fun (n, i) => (classHere cat A F K n).map (i, opName n, ·)
+  placesFrom cat A F K (classHere cat A F K) (asofReads cat A F K) 0 r
 
 theorem classPlaces_eq_nil (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) (r : Rel) :
-    classPlaces cat A F K r = [] ↔ r.detClass cat A F K = true := by
-  rw [← classIn_eq_nil]
-  simp only [classPlaces, List.flatMap_eq_nil_iff, List.map_eq_nil_iff, Prod.forall]
-  constructor
-  · intro h n hn
-    obtain ⟨i, hi, he⟩ := List.getElem_of_mem hn
-    exact h n i (List.mem_zipIdx_iff_getElem?.mpr (by rw [List.getElem?_eq_getElem hi, he]))
-  · intro h n i hi
-    exact h n (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp hi))
+    classPlaces cat A F K r = [] ↔ r.detClass cat A F K = true :=
+  classIn_eq_nil cat A F K 0 r
 
 /-- Is the transformation well-formed and without choices but the order of
 its rows under the description `K` of the inputs: without choices at all
@@ -2217,6 +2366,41 @@ structure DataMeets (R : Request) (data : Catalog) : Prop where
   /-- The declared foreign keys (`sv.references`) hold. -/
   fks : R.foreignKeysOf.Hold data
 
+/-- **A proved postcondition holds on every result the reference allows** for
+its plan, whichever values the plan's open measures take (rulings 377, 381,
+382, M3): `check_proved_sound` over `Rel.Allowed`, through the same analysis,
+with window keys and the foreign-key rewrite (`contract_sound_allowed_fk`). -/
+theorem check_proved_allowed {input : Json} {R : Request} {rep : Report}
+    (hR : parse input = .ok R) (hc : check input = .ok rep)
+    {data : Catalog} (hD : DataMeets R data)
+    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
+    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
+    ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).Allowed data out →
+      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
+  intro out ho
+  let q := p.plan T
+  have hq : R.ensures[k]? = some q := by
+    simp [Request.ensures, hT, hp, q]
+  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
+    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
+    exact Request.resultsOf_all q _ hproved
+  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
+  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
+  have hQ : (q.root.capReads R.caps).WF data :=
+    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
+  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
+      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
+    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
+      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
+      Rel.fkLeft_congr hD.arity]
+  rw [henv] at hall
+  have hall' : (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) R.foreignKeysOf).aeval data R.kenv.cols R.kenv.facts
+      (R.kenv.windows data) false false R.kenv.minRows).all AVal.certainlyTrue = true := hall
+  exact contract_sound_allowed_fk hD.wf hK.cols hK.facts hQ (T := R.kenv.windows data)
+    (Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys) hD.fks hK.minRows hall'
+    (Rel.allowed_capReads hD.caps ho)
+
 /-- **The checker's verdict is the contract theorem** (#1088). When `check`
 reports every column of the request's `k`-th postcondition proved, the
 postcondition, its conditions projected over the request's transformation `T`
@@ -2246,25 +2430,8 @@ theorem check_proved_sound {input : Json} {R : Request} {rep : Report}
     {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
     (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
     ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).OrderAllowed data out →
-      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
-  intro out ho
-  let q := p.plan T
-  have hq : R.ensures[k]? = some q := by
-    simp [Request.ensures, hT, hp, q]
-  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
-    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
-    exact Request.resultsOf_all q _ hproved
-  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
-  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
-  have hQ : (q.root.capReads R.caps).WF data :=
-    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
-      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
-      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
-      Rel.fkLeft_congr hD.arity]
-  exact Knowledge.contract_sound_all_fk hD.wf hK hD.fks hQ (henv ▸ hall)
-    (Rel.orderAllowed_capReads hD.caps ho)
+      ∀ row ∈ out, ∀ v ∈ row, v = .bool true :=
+  fun ho => check_proved_allowed hR hc hD hT hp hproved (Rel.orderAllowed_allowed ho)
 
 /-- The step of `check_proved_raises_not` and `check_proved_raises_not_allowed` on one
 row the transformation's analysis describes: the verdict's mask leaves each
@@ -2395,41 +2562,6 @@ theorem check_proved_raises_not_allowed {input : Json} {R : Request} {rep : Repo
     exact FactsHold.append (Rel.facts_sound_allI .reference hD.wf hK.facts hW hwfr hor.toI row hrow)
       (Rel.ratioPart_sound_allowedSzWith hD.wf hK.cols hK.facts hW hK.minRows (sz := false) hwfr
         nofun hor row hrow)
-
-/-- **A proved postcondition holds on every result the reference allows** for
-its plan, whichever values the plan's open measures take (rulings 377, 381,
-382, M3): `check_proved_sound` over `Rel.Allowed`, through the same analysis,
-with window keys and the foreign-key rewrite (`contract_sound_allowed_fk`). -/
-theorem check_proved_allowed {input : Json} {R : Request} {rep : Report}
-    (hR : parse input = .ok R) (hc : check input = .ok rep)
-    {data : Catalog} (hD : DataMeets R data)
-    {T : Plan} (hT : R.transform = some T) {k : Nat} {p : Post} (hp : R.posts[k]? = some p)
-    (hproved : ∀ e ∈ rep.ensures.getD k [], e.2.1 = true) :
-    ∀ {out : Relation}, (Rel.emit (.project T.root p.exprs) p.mapping).Allowed data out →
-      ∀ row ∈ out, ∀ v ∈ row, v = .bool true := by
-  intro out ho
-  let q := p.plan T
-  have hq : R.ensures[k]? = some q := by
-    simp [Request.ensures, hT, hp, q]
-  have hall : (R.ensureEnv q).all AVal.certainlyTrue = true := by
-    rw [check_ensures hR hc, List.getD_eq_getElem?_getD, List.getElem?_map, hq] at hproved
-    exact Request.resultsOf_all q _ hproved
-  replace hall : (R.ensureEnvRawIn R.kenv q).all AVal.certainlyTrue = true := maskIssues_all hall
-  have hK : R.kenv.Sound data := R.kenv_eq ▸ KnowledgeEnv.ofSpec_sound hD.schemas hD.pre hD.keys hD.ranges hD.minRows
-  have hQ : (q.root.capReads R.caps).WF data :=
-    Rel.wf_congr hD.arity (Rel.checkWF_iff.mp (check_wf hR hc q (List.mem_of_getElem? hq)))
-  have henv : R.ensureEnvRawIn R.kenv q = (((q.root.capReads R.caps).fkLeft data R.kenv.cols
-      R.kenv.facts (R.kenv.windows data) R.foreignKeysOf).analyse data R.kenv).cols := by
-    simp only [Request.ensureEnvRawIn, Rel.analyse, KnowledgeEnv.windows,
-      Rel.keyedWindows_congr hD.arity, (Rel.aeval_congrL hD.arity _ _ _ false _ _).1,
-      Rel.fkLeft_congr hD.arity]
-  rw [henv] at hall
-  have hall' : (((q.root.capReads R.caps).fkLeft data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) R.foreignKeysOf).aeval data R.kenv.cols R.kenv.facts
-      (R.kenv.windows data) false false R.kenv.minRows).all AVal.certainlyTrue = true := hall
-  exact contract_sound_allowed_fk hD.wf hK.cols hK.facts hQ (T := R.kenv.windows data)
-    (Rel.keyedWindows_soundAllI hD.wf hK.cols hK.facts hK.keys) hD.fks hK.minRows hall'
-    (Rel.allowed_capReads hD.caps ho)
 
 /-- `p` keeps each of its conditions: over a transformation of arity `n`, the
 column of every expression in `p.exprs` is among those `p.mapping` keeps.

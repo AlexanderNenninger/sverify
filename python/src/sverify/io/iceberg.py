@@ -27,6 +27,7 @@ one data file per partition.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import uuid
@@ -117,6 +118,13 @@ KEY = "sverify.contract"
 PLAN = "sverify.plan"
 EPOCH = "sverify.epoch"
 APP = "sverify.app"
+WRITE = "sverify.contract-sha256"
+"""The digest of the contract a write recorded, in its snapshot's summary:
+it names that write's contract among the table's earlier properties (#4308)."""
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _data_file(io: Any, metadata: Any, uri: str, change: SinkChange) -> DataFile:
@@ -168,10 +176,10 @@ def _replace_schema(tx: Transaction, old: pa.Schema, new: pa.Schema) -> None:
         update.union_by_name(new)
 
 
-def _ancestry(t: Table) -> list[IcebergSnapshot]:
-    """The current snapshot and its ancestors, newest first."""
+def _ancestry(t: Table, s: IcebergSnapshot | None = None) -> list[IcebergSnapshot]:
+    """Snapshot `s` (default: the current one) and its ancestors, newest first."""
     out = []
-    s = t.current_snapshot()
+    s = t.current_snapshot() if s is None else s
     while s is not None:
         out.append(s)
         s = None if s.parent_snapshot_id is None else t.snapshot_by_id(s.parent_snapshot_id)
@@ -362,6 +370,10 @@ def _s3_options(properties: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
+def _catalog_name(catalog: Catalog) -> str:
+    return getattr(catalog, "name", type(catalog).__name__)
+
+
 def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     """Each manifest path, to the file as a `Scan` names it: a local path, or
     the `s3://` URI itself. None where one is in another store (ruling 445,
@@ -374,32 +386,43 @@ def _file_uris(paths: Iterable[str]) -> dict[str, str] | None:
     return out
 
 
-def _fileio_storage(t: Table, catalog: Catalog) -> Storage:
-    """The table's S3 options as its FileIO has them now, credentials a REST
-    catalog vends included (ruling 445, Q1). The values are read when the
-    table is loaded and live in the scan only; `repr` and reports show the
-    name alone (C1)."""
-    properties = dict(t.io.properties)
-
-    def fileio() -> dict[str, str]:
-        return _s3_options(properties)
-
-    name = getattr(catalog, "name", type(catalog).__name__)
-    return Storage(fileio, name=f"catalog {name}'s FileIO")
-
-
-def _last_record(
-    t: Table, record: Callable[[Summary], Summary | None], keeps: Callable[[Summary], bool]
-) -> LastRecord[IcebergSnapshot, Summary]:
-    """The newest snapshot whose summary is a `record`, walking the current
-    snapshot's ancestry back through snapshots that `keep` what it recorded
-    (`last_record`); a snapshot without a summary keeps nothing."""
+def _last_record[R](
+    t: Table,
+    record: Callable[[Summary], R | None],
+    keeps: Callable[[Summary], bool],
+    s: IcebergSnapshot | None = None,
+) -> LastRecord[IcebergSnapshot, R]:
+    """The newest snapshot whose summary is a `record`, walking the ancestry
+    of snapshot `s` (default: the current one) back through snapshots that
+    `keep` what it recorded (`last_record`); a snapshot without a summary
+    keeps nothing."""
     return last_record(
-        _ancestry(t),
+        _ancestry(t, s),
         lambda s: None if s.summary is None else record(s.summary),
         lambda s: s.summary is not None and keeps(s.summary),
         stop=True,
     )
+
+
+def _write_of(c: Contract) -> Callable[[Summary], Summary | None]:
+    """A `_last_record` record: the summary of the write that recorded `c`.
+    A write by sverify 0.11 or earlier names no digest, so its plan and
+    epoch decide."""
+    digest = _digest(c.to_json())
+
+    def record(m: Summary) -> Summary | None:
+        same = m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch)
+        return m if same and m.get(WRITE) in (None, digest) else None
+
+    return record
+
+
+def _emptied(c: Contract) -> dict[str, str]:
+    """The summary of the snapshot that empties the table before a
+    replacement's rows: its plan, which every snapshot under `c` names
+    (`contract_facts`), and no epoch, app or digest, so that the empty table,
+    rolled back to, is no write."""
+    return {PLAN: c.plan}
 
 
 def _rewrites(summary: Summary) -> bool:
@@ -407,19 +430,66 @@ def _rewrites(summary: Summary) -> bool:
     return summary.operation == Operation.REPLACE
 
 
-def contract_facts(t: Table) -> list[Fact]:
-    """The contract the table's properties record, if every snapshot of the
-    table was written under it, by a record that names the conditions that
-    set its rows aside: an earlier one may promise what a restart under other
-    conditions never checked (#3688), and its promises are checked on the
-    data instead."""
-    text = t.properties.get(KEY)
-    if text is None:
+def _metadata(t: Table) -> Iterable[Any]:
+    """The table's metadata files that can still be read, newest first."""
+    from pyiceberg.serializers import FromInputFile
+
+    yield t.metadata
+    for e in reversed(t.metadata.metadata_log):
+        try:
+            yield FromInputFile.table_metadata(t.io.new_input(e.metadata_file))
+        except (OSError, ValueError):
+            continue
+
+
+def _contract_at(t: Table, version: int | None) -> Contract | None:
+    """The contract `IcebergSource.contract` describes."""
+    if version is None:
+        text = t.properties.get(KEY)
+        return None if text is None else Contract.from_json(text)
+    for meta in _metadata(t):
+        s = meta.snapshot_by_id(meta.current_snapshot_id) if meta.current_snapshot_id else None
+        if _version(s) <= version:
+            text = meta.properties.get(KEY)
+            return None if text is None else Contract.from_json(text)
+    return None
+
+
+def _contract_of(t: Table, s: IcebergSnapshot, version: int | None) -> Contract | None:
+    """The contract the write snapshot `s` holds recorded: the one whose
+    digest that write's summary names, in the table's properties now or in
+    earlier metadata; None where that metadata is gone. A write that names no
+    digest (sverify 0.11 or earlier) takes `_contract_at`."""
+    w = _last_record(t, lambda m: m.get(WRITE), _rewrites, s).record
+    if w is None:
+        return _contract_at(t, version)
+    for meta in _metadata(t):
+        text = meta.properties.get(KEY)
+        if text is not None and _digest(text) == w:
+            return Contract.from_json(text)
+    return None
+
+
+def contract_facts(t: Table, version: int | None = None) -> list[Fact]:
+    """What the contract recorded at snapshot `version` (default: the current
+    one) promises of that snapshot's rows. Only where the contract is the
+    record of the write the snapshot holds: the snapshot, or the one whose
+    files it only rewrites, was written at the contract's plan and epoch (a
+    contract of another write promises what these rows may never have met,
+    #4308). Every snapshot back from it was written under that plan, and the
+    record names the conditions that set its rows aside: an earlier one may
+    promise what a restart under other conditions never checked (#3688), and
+    its promises are checked on the data instead."""
+    s = now = t.current_snapshot()
+    if version is not None and (now is None or _version(now) != version):
+        s = _at(t, version)
+    else:
+        version = None  # the table's properties hold the current snapshot's contract
+    c = None if s is None else _contract_of(t, s, version)
+    if s is None or c is None or c.conditions is None:
         return []
-    c = Contract.from_json(text)
-    if (
-        c.conditions is None
-        or not _last_record(t, lambda _: None, lambda m: m.get(PLAN) == c.plan).kept
+    if _last_record(t, _write_of(c), _rewrites, s).record is None or any(
+        x.summary is None or x.summary.get(PLAN) != c.plan for x in _ancestry(t, s)
     ):
         return []
     return [Fact(f"{q(col)} IS NOT NULL", CONTRACT) for col in c.not_null] + [
@@ -499,8 +569,7 @@ class IcebergSource(_TableSource):
         super().__init__(name or identifier.rsplit(".", 1)[-1], where, schema)
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
-        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
-        return [use(self, f"catalog {catalog}", access)]
+        return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
 
     def table(self) -> Table:
         """The table as the catalog loads it now (a `pyiceberg.table.Table`).
@@ -517,7 +586,21 @@ class IcebergSource(_TableSource):
                 "to format version 2 first (in pyiceberg, "
                 "`with table.transaction() as tx: tx.upgrade_table_version(2)`)"
             )
+        self._io_properties = dict(t.io.properties)
         return t
+
+    def _fileio_storage(self) -> Storage:
+        """The table's S3 options as the FileIO of its latest load has them,
+        credentials a REST catalog vends included (ruling 445, Q1). A scan
+        outlives the load it was made from (a refresh keeps the one of an
+        unchanged input), so they are looked up where it is attached, and
+        renewed by each load (#4323, K30). `repr` and reports show the name
+        alone (C1)."""
+
+        def fileio() -> dict[str, str]:
+            return _s3_options(self._io_properties)
+
+        return Storage(fileio, name=f"catalog {_catalog_name(self.catalog)}'s FileIO")
 
     def schema(self) -> pa.Schema:
         """The table's current schema, as Arrow; the declared one (`schema=`)
@@ -542,10 +625,12 @@ class IcebergSource(_TableSource):
         self._verify_declared(_arrow_schema(t))
         self._seen(version, _table_id(t))
 
-    def _facts(self, t: Table, files: list[dict[str, Any]], source: str) -> list[Fact]:
+    def _facts(
+        self, t: Table, version: int | None, files: list[dict[str, Any]], source: str
+    ) -> list[Fact]:
         schema = _arrow_schema(t)
         stats = [_stats(e, schema.names) for e in files]
-        return self._facts_of(contract_facts(t), stats, schema, source)
+        return self._facts_of(contract_facts(t, version), stats, schema, source)
 
     def _keep_entries(
         self, t: Table, files: list[dict[str, Any]], *, record: bool = True
@@ -603,7 +688,7 @@ class IcebergSource(_TableSource):
         v = _version(s)
         self._read_at(t, v)
         rows, files = self._rows(t, s)
-        return Snapshot(version=v, table=rows, facts=self._facts(t, files, f"file stats @v{v}"))
+        return Snapshot(version=v, table=rows, facts=self._facts(t, v, files, f"file stats @v{v}"))
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
         """The snapshot at `version` as the Parquet files the engines read
@@ -657,9 +742,9 @@ class IcebergSource(_TableSource):
             f"{self.name}@v{v}",
             _field_ids(t),
             tuple(equality),
-            storage=_fileio_storage(t, self.catalog) if remote else None,
+            storage=self._fileio_storage() if remote else None,
         )
-        return ScanSnapshot(v, scan, self._facts(t, live, f"file stats @v{v}"))
+        return ScanSnapshot(v, scan, self._facts(t, v, live, f"file stats @v{v}"))
 
     def contract(self, version: int | None = None) -> Contract | None:
         """The contract the table property `sverify.contract` records.
@@ -674,23 +759,7 @@ class IcebergSource(_TableSource):
             The contract, or None if the table had none then (or its
             metadata file is gone).
         """
-        t = self.table()
-        if version is None:
-            text = t.properties.get(KEY)
-            return None if text is None else Contract.from_json(text)
-        from pyiceberg.serializers import FromInputFile
-
-        files = [t.metadata_location, *(e.metadata_file for e in reversed(t.metadata.metadata_log))]
-        for f in files:
-            try:
-                meta = FromInputFile.table_metadata(t.io.new_input(f))
-            except (OSError, ValueError):
-                continue
-            s = meta.snapshot_by_id(meta.current_snapshot_id) if meta.current_snapshot_id else None
-            if _version(s) <= version:
-                text = meta.properties.get(KEY)
-                return None if text is None else Contract.from_json(text)
-        return None
+        return _contract_at(self.table(), version)
 
     def stored(self) -> Stored | None:
         """The node state the current snapshot holds, if an `IcebergSink`
@@ -709,15 +778,19 @@ class IcebergSource(_TableSource):
         if s is None or text is None:
             return None
         c = Contract.from_json(text)
-        mine = _last_record(
-            t,
-            lambda m: m if m.get(PLAN) == c.plan and m.get(EPOCH) == str(c.epoch) else None,
-            _rewrites,
-        )
+        mine = _last_record(t, _write_of(c), _rewrites)
         if mine.record is None:
             return None
         where = f"{self.identifier}@v{_version(s)}"
         return Stored.of(where, self.identifier, c, _read(t, s))
+
+    def _gone(self, version: int) -> bool:
+        # Sequence numbers grow along the current snapshot's ancestry, newest
+        # first. Where it reaches back past `version` without it, a rollback
+        # gave it up (ruling 515); where expiry cut it above `version`,
+        # nothing says so.
+        history = [_version(s) for s in _ancestry(self.table())]
+        return version not in history and (not history or history[-1] < version)
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from sequence number `since` to `until`, as a refresh
@@ -746,7 +819,7 @@ class IcebergSource(_TableSource):
         self._read_at(t, end)
         files = _live_files(t, current)
         snapshot_facts = self._facts(
-            t, self._keep_entries(t, files, record=False), f"file stats @v{end}"
+            t, end, self._keep_entries(t, files, record=False), f"file stats @v{end}"
         )
         schema = _arrow_schema(t)
         if was is not None:
@@ -761,8 +834,15 @@ class IcebergSource(_TableSource):
             )
         if end == since:
             return SourceBatch.unchanged(since, snapshot_facts)
-        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         old = _at(t, since)
+        if end < since and old is not None:
+            # The table still holds `since`: a change back to an older version
+            # would add no file and keep the newer rows (#4320).
+            raise ValueError(
+                f"{self.identifier}: version {end} is before version {since}, which the reader "
+                "holds and the table still has: a refresh only moves forward"
+            )
+        between = [s for s in _ancestry(t) if since < _version(s) <= end]
         if since != 0 and old is None:
             return self._full(
                 since,
@@ -800,7 +880,7 @@ class IcebergSource(_TableSource):
                 end,
                 inserts=inserts,
                 deletes=deletes,
-                facts=self._facts(t, changed, f"file stats @v{end} (changed files)"),
+                facts=self._facts(t, end, changed, f"file stats @v{end} (changed files)"),
                 snapshot_facts=snapshot_facts,
                 mode="snapshot_diff",
                 schema=schema,
@@ -826,7 +906,7 @@ class IcebergSource(_TableSource):
             since,
             end,
             inserts=self._filter(inserted.cast(schema)),
-            facts=self._facts(t, added, f"file stats @v{end} (new files)"),
+            facts=self._facts(t, end, added, f"file stats @v{end} (new files)"),
             snapshot_facts=snapshot_facts,
             assumes=f"Δ trusted as the files Iceberg appends v{since}→v{end} added",
             schema=schema,
@@ -1504,8 +1584,7 @@ class IcebergSink(_TableSink[Table]):
         self.min_snapshots = min_snapshots
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
-        catalog = getattr(self.catalog, "name", type(self.catalog).__name__)
-        return [use(self, f"catalog {catalog}", access)]
+        return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
 
     def source(self) -> IcebergSource:
         """The table as a source, for the nodes that read the stored node."""
@@ -1568,11 +1647,13 @@ class IcebergSink(_TableSink[Table]):
     def _head_of(self, table: Table) -> tuple[int | None, Contract | None, bool]:
         """In one walk of the current snapshot's ancestry: the app's last
         epoch, the contract, and whether the snapshots after the app's last
-        one only rewrite files (a compaction keeps the rows)."""
+        one only rewrite files (a compaction keeps the rows). The contract is
+        the one that write recorded, by its digest: after a rollback the
+        table's properties still hold a later write's (#4320)."""
         kept = True
         for s in _ancestry(table):
             if s.summary is not None and s.summary.get(APP) == self.app_id:
-                return int(s.summary.get(EPOCH, "-1")), self._contract_of(table), kept
+                return int(s.summary.get(EPOCH, "-1")), _contract_of(table, s, _version(s)), kept
             if s.summary is None or not _rewrites(s.summary):
                 kept = False
         return None, None, True
@@ -1600,7 +1681,7 @@ class IcebergSink(_TableSink[Table]):
         )
         if mine.record is None:
             return [], {}
-        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP)}
+        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE)}
         return mine.walked, {k: v for k, v in own.items() if v is not None}
 
     def maintain(
@@ -1714,7 +1795,13 @@ class IcebergSink(_TableSink[Table]):
 
     def _props(self, contract: Contract) -> dict[str, str]:
         """The sverify properties of the snapshot of `contract`."""
-        return {PLAN: contract.plan, EPOCH: str(contract.epoch), APP: self.app_id}
+        text = contract.to_json()
+        return {
+            PLAN: contract.plan,
+            EPOCH: str(contract.epoch),
+            APP: self.app_id,
+            WRITE: _digest(text),
+        }
 
     def _write_native(self, table: Table, created: bool, change: SinkChange) -> SinkWrite | None:
         """Have DuckDB write the data file of the rows the change inserts,
@@ -1840,7 +1927,7 @@ class IcebergSink(_TableSink[Table]):
                         _data_file(t.io, tx.table_metadata, f"{uri}/{os.path.basename(f)}", change)
                     )
                 if t.current_snapshot() is not None and not created:
-                    tx.delete(AlwaysTrue(), snapshot_properties=props)
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, added, [], props)
             except BaseException:
                 import shutil
@@ -1875,15 +1962,14 @@ class IcebergSink(_TableSink[Table]):
             if found is None:
                 if not created:
                     _replace_schema(tx, _arrow_schema(t), schema)
-                if tx.table_metadata.spec().is_unpartitioned():
-                    tx.overwrite(rows, snapshot_properties=props)
-                else:
-                    # pyiceberg's overwrite splits rows by partition with
-                    # Arrow kernels that need `pyiceberg-core` for `day()`
-                    # and the other transforms: delete, then append ours.
-                    if t.current_snapshot() is not None:
-                        tx.delete(AlwaysTrue(), snapshot_properties=props)
-                    _commit_rows(tx, t, rows, [], props)
+                # Delete, then append ours, the record on the append only:
+                # the empty table between, rolled back to, is no write
+                # (#4320). pyiceberg's overwrite records both, and splits
+                # rows by partition with Arrow kernels that need
+                # `pyiceberg-core` for `day()` and the other transforms.
+                if t.current_snapshot() is not None:
+                    tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
+                _commit_rows(tx, t, rows, [], props)
             else:
                 _commit_rows(tx, t, rows, deletes, props)
         return SinkWrite(

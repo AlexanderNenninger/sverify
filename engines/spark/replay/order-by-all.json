@@ -120,8 +120,8 @@
    "line": 181,
    "query": "9140dcd42c9d20d3",
    "cls": "refused",
-   "construct": "function rank",
-   "issue": 4676
+   "construct": "VALUES",
+   "issue": 3499
   },
   {
    "line": 205,

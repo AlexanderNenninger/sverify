@@ -1,0 +1,61 @@
+{
+  "id": "spark-corr-underflow",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "`corr` of values whose variance underflows is NULL",
+  "verdict": "NULL where a side's squared deviations underflow to 0, though its values differ; the reference has a value",
+  "area": "aggregates",
+  "options": [
+    "stat_degenerate"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_degenerate",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "corr"
+  ],
+  "settings": {},
+  "description": [
+    "`corr` is NULL where a side's sum of squared deviations is 0 (spark-corr). Over the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) both sums are about 2e-400, which underflows to 0, so the result is NULL though neither side is constant. DuckDB and Polars give NaN there (duckdb-covar-zero-sign, polars-cov-zero-sign)."
+  ],
+  "reference": "`corrOf` computes the moments exactly, so it is `-1.0` for these pairs and NULL only for a side whose values are all equal. `Stat.corrStat` allows a double there, NaN included, and no NULL, so Spark's result is outside what the model allows it.",
+  "status": "open",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#4441 lane, ruling 510 (pyspark 4.3.0, sverify's test session, Linux x86-64, homelab)",
+      "evidence": [
+        {
+          "sql": "SELECT covar_pop(y,x) a, covar_samp(y,x) b, corr(y,x) c, var_pop(x) d, var_samp(x) e, stddev_pop(x) f FROM t",
+          "observed": "a 0.0, b 0.0, c NULL, d 0.0, e 0.0, f 0.0",
+          "note": "t(x, y), both doubles: (1e-200, -1e-200), (-1e-200, 1e-200); the same over 1 and 2 partitions"
+        },
+        {
+          "sql": "SELECT covar_pop(y,x) a, covar_samp(y,x) b, corr(y,x) c, var_pop(x) d, var_samp(x) e, stddev_pop(x) f FROM t",
+          "observed": "a 0.0, b 0.0, c NULL, d 0.0, e 0.0, f 0.0",
+          "note": "t(x, y), both doubles: (1e-200, 1e-200), (-1e-200, -1e-200); the same over 1 and 2 partitions"
+        }
+      ],
+      "notes": "One run each."
+    },
+    {
+      "checked_at": "2026-12-22",
+      "method": "probe",
+      "checked_by": "#5191 lane, ruling 520 (homelab, run 1222-212230-d10883 on main)",
+      "evidence": [
+        {
+          "note": "CORR of finite values by decade of a side's spread, bounds [-1,1], grid of 4 shapes: right to rounding while both spreads and their product lie in [2^-480, 2^468]; off from about 1e-158 on one side (any partner size up to 1e60), 1e-81 on both (product below 2^-480), and from 1e77 on both (product above 2^468). sverify's written query now raises there (#5191)."
+        }
+      ],
+      "notes": "Per-side loss follows the smaller spread, the product of the spreads decides the rest."
+    }
+  ]
+}

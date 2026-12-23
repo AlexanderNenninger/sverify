@@ -32,7 +32,15 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._retention import _aggregate, _bucket, _own_tree, _row_local, _under
+from sverify._retention import (
+    OTHER_GROUPS,
+    _aggregate,
+    _bucket,
+    _group_local,
+    _own_tree,
+    _row_local,
+    _under,
+)
 
 SQL = "the view is SQL; touched groups need an Ibis expression"
 NOT_AGGREGATE = "not an aggregate or a window under filters and projections of its rows"
@@ -242,9 +250,9 @@ def _split(
             return "the aggregate has no GROUP BY"
         if not _row_local(list(agg.groups.values()), agg.parent):
             return "a grouping key reads other rows"
-        if _reads_another(list(agg.metrics.values()), agg.parent):
-            # A change to that relation alone touches no group (#4322).
-            return "an aggregate reads another relation"
+        if not _group_local(list(agg.metrics.values()), agg.parent):
+            # A change to another relation alone touches no group (#4322).
+            return OTHER_GROUPS
         return agg, dict(agg.groups), names, "aggregate"
     found = _under(op, _windowed)
     if found is None:
@@ -258,7 +266,7 @@ def _split(
     part = next(iter(parts))
     if not part and _frame(proj) is None:
         return "the windows have no PARTITION BY and no bounded RANGE frame over a time column"
-    if _reads_another(list(proj.values.values()), proj.parent):
+    if not _group_local(list(proj.values.values()), proj.parent):
         return "a window reads another relation"
     if any(isinstance(w.func, ops.Analytic) and not w.order_by for w in wins):
         return "an analytic window function has no ORDER BY"
@@ -269,16 +277,6 @@ def _split(
             return "the view does not output its PARTITION BY keys"
         by[name] = p
     return proj, by, names, "window"
-
-
-def _reads_another(values: list[ops.Value], parent: ops.Relation) -> bool:
-    """Whether a value reads a relation other than `parent`: a subquery, or a
-    column of another table."""
-    return any(
-        v.find(ops.Subquery, filter=_own_tree)
-        or any(getattr(f, "rel", None) != parent for f in v.find(ops.Field, filter=_own_tree))
-        for v in values
-    )
 
 
 def _windowed(op: ops.Relation) -> bool:
@@ -294,7 +292,12 @@ def _ranged(name, agg, groups, touched, over) -> Ranged | None:
         b = _bucket(g)
         if isinstance(b, str) or b[0].rel != agg.parent:
             continue
-        f, width, _origin, _naive = b
+        f, width, _origin, naive = b
+        if naive:
+            # A bucket of an instant's UTC wall clock: its bounds are naive
+            # and the column an instant, which no comparison takes (#4321).
+            # The recompute then reads every row.
+            continue
         parent = agg.parent.to_expr()
         dtype = touched[f"k{i}"].type()
         bounds = ibis.table({"__lo": dtype, "__hi": dtype}, name=f"{name}$range")

@@ -506,15 +506,18 @@ def FloatCode.downMag (m : Nat) : Nat := m - FloatCode.ulpMag (m - 1)
 def FloatCode.negCode (m : Nat) : Int := if m = 0 then 0 else -FloatCode.posCode m
 
 /-- The next double above a code, for a finite one (`0` steps to the smallest
-subnormal; past the largest, `+∞`; `±∞` and NaN stay). -/
+subnormal; past the largest, `+∞`; `±∞` and NaN stay). Both zeros have the
+same neighbours, so the code is read canonically (#4441 W10). -/
 def FloatCode.nextUp (c : Int) : Int :=
+  let c := FloatCode.canon c
   if c = 0 then FloatCode.posCode 1
   else if 0 < c ∧ c < FloatCode.posInf then FloatCode.posCode (FloatCode.upMag ((c.toNat - 1) / 2))
   else if FloatCode.negInf < c ∧ c < 0 then FloatCode.negCode (FloatCode.downMag (((-c).toNat - 1) / 2))
   else c
 
-/-- The next double below a code, for a finite one. -/
+/-- The next double below a code, for a finite one, read as `nextUp` reads it. -/
 def FloatCode.nextDown (c : Int) : Int :=
+  let c := FloatCode.canon c
   if c = 0 then -FloatCode.posCode 1
   else if 0 < c ∧ c < FloatCode.posInf then FloatCode.posCode (FloatCode.downMag ((c.toNat - 1) / 2))
   else if FloatCode.negInf < c ∧ c < 0 then FloatCode.negCode (FloatCode.upMag (((-c).toNat - 1) / 2))
@@ -524,6 +527,8 @@ def FloatCode.nextDown (c : Int) : Int :=
 #guard FloatCode.nextUp (FloatCode.ofFloat 1.0) = FloatCode.ofFloat 1.0000000000000002
 #guard FloatCode.nextUp (FloatCode.ofFloat (-1.0)) = FloatCode.ofFloat (-0.9999999999999999)
 #guard FloatCode.nextUp (FloatCode.ofFloat 0.0) = FloatCode.ofFloat 5e-324
+#guard FloatCode.nextUp FloatCode.negZero = FloatCode.ofFloat 5e-324
+#guard FloatCode.nextDown FloatCode.negZero = FloatCode.ofFloat (-5e-324)
 #guard FloatCode.nextDown (FloatCode.ofFloat 1.0) = FloatCode.ofFloat 0.9999999999999999
 #guard FloatCode.nextDown (FloatCode.ofFloat 2.0) = FloatCode.ofFloat 1.9999999999999998
 #guard FloatCode.nextDown (FloatCode.ofFloat (-2.0)) = FloatCode.ofFloat (-2.0000000000000004)

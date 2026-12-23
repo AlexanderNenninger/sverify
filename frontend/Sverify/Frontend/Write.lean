@@ -1018,16 +1018,23 @@ def measureArg (cols : List WKind) (m : Measure) : Json :=
     else writeExpr cols (wkind cols m.arg) m.arg
   | _, _ => writeExpr cols (wkind cols m.arg) m.arg
 
+/-- Is `c` `NOT arg IS NULL`, or an `AND` of such conditions: the `nulls` shim
+applied to a measure that already skips NULLs ANDs a second one on (#4441 W30). -/
+def skipsNullsOf (arg : Expr) : Expr → Bool
+  | .un .not (.un .isNull a) => a == arg
+  | .bin .and a b => skipsNullsOf arg a && skipsNullsOf arg b
+  | _ => false
+
 /-- Does a window measure skip its NULLs (ruling 353)? A window measure's only filter is
 the `nulls` and `collect` shims' `NOT arg IS NULL` (Substrait's `WindowFunction` has no
-filter, so the parser builds none other): `some true` for that filter, which is written
+filter, so the parser builds none other): `some true` for that filter, or an `AND` of copies
+of it (`skipsNullsOf`), which is written
 as `null_handling: IGNORE_NULLS`; `some false` for none; `none` for any other filter,
 which the window cannot carry (`Rel.windowFiltersWritable`). -/
 def windowSkip? (m : Measure) : Option Bool :=
   match m.filter with
   | none => some false
-  | some (.un .not (.un .isNull a)) => if a == m.arg then some true else none
-  | some _ => none
+  | some c => if skipsNullsOf m.arg c then some true else none
 
 /-- Does every window measure of the plan carry its filter in the written plan
 (`windowSkip?`)? The checker refuses to write a plan where one does not (ruling 353 N1):

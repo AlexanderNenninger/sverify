@@ -100,6 +100,25 @@ def test_report_lists_stopped_batches_and_new_findings(tmp_path):
         "elapsed": 40,
         "peak_rss_mb": 7300,
     }
+    held = [
+        {
+            "rule": rule,
+            "engine": "polars",
+            "sql": f"SELECT {n}",
+            "blind": n == 1,
+            "columns": ["SUM"],
+        }
+        for n, rule in enumerate(("order", "order", "overflow"))
+    ]
+    excused = {"tagged": 3, "on the data": 2, "guard": 5, "report only": ["spark: SELECT 1"]}
+    excused = {**excused, "held": held, "added": 7}
+    text = nightly.report(night, [*ledger["last_batches"], lost, {**lost, "excused": excused}])
+    assert "data breaks: 3\n" in text and "found on the data: 2\n" in text
+    assert "only the report predicts: 1\n  - `spark: SELECT 1`\n" in text
+    assert "rules out: 5\n" in text
+    assert "in an open order: 7. " in text and "order of addition: 2 (SUM 2)\n" in text
+    assert "than the values: 1\n  - `polars: SELECT 1`\n" in text
+    assert "overflowing part-way: 1\n  - `polars: SELECT 2`\n" in text
     text = nightly.report(night, [*ledger["last_batches"], lost])
     assert "2 batches (1 stopped), 1 distinct signatures, 1 new, 1 without an explanation" in text
     assert "unexplained: 1\nclosed-issue rules: 0\n" in text
@@ -302,6 +321,26 @@ def test_rule_problems_name_bad_rules(tmp_path):
     ]
     problems = nightly.rule_problems(rules, tmp_path)
     assert [p.split(":")[0] for p in problems] == ["rule 0", "rule 1", "rule 3"]
+
+
+def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
+    """#5151: Spark evaluates a filter that computes on a join's key on the other side."""
+    rules = nightly.load_rules()
+
+    def why(where: str, join: str = "JOIN u ON t.i = u.k", kind: str = "core:rows:spark") -> object:
+        sql = f"SELECT COUNT(i) AS c0 FROM (SELECT t.i, u.k FROM t {join}) AS q WHERE {where}"
+        return nightly.explanation([kind, nightly.shape(sql), "error"], rules)
+
+    assert why("(i = (- i))") == why("(k = (i + i))") == "#5151"
+    assert why("(i = (- i))", "JOIN u ON t.i = u.k JOIN u AS u1 ON t.i = u1.k") == "#5151"
+    assert why("(i = (- i))", "LEFT JOIN u ON t.i = u.k") == "#5151"
+    # Another column, no arithmetic, no join, another engine, or rows that differ.
+    assert why("(j = (- j))") is None and why("(i = 3)") is None
+    # Arithmetic after the filter isn't the filter's.
+    assert why("(i = 3) GROUP BY (i + 1)") is None and why("(i = 3) ORDER BY (- i)") is None
+    assert why("(i = (- i))", "") is None and why("(i = (- i))", kind="core:rows:polars") is None
+    sql = "SELECT COUNT(i) AS c0 FROM t JOIN u ON t.i = u.k WHERE (i = (- i))"
+    assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
 
 
 @needs_repo

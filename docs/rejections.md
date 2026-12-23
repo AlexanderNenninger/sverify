@@ -8,16 +8,16 @@ rules it out, and sverify works most of them out for you.
 
 | Kind, as a report names it | When | What rules it out |
 |---|---|---|
-| `division by zero` | an integer or double `/`, `//` or `%` by zero | a precondition that the divisor is not zero (`_.n != 0`), a filter below the division, or a `CASE` that guards it |
+| `division by zero` | an integer or double `/`, `//` or `%` by zero | a precondition that the divisor is not zero (`_.n != 0`), a filter below the division, or a `CASE` that guards it; an integer `//` also raises overflow at `MIN // -1`, below |
 | `overflow` | an integer `+ - *` or negation whose result leaves its declared width; a timestamp plus or minus an interval or a count of microseconds whose result is more than 2⁶³ − 2 microseconds from 1970, or that subtracts −2⁶³ microseconds, where engines differ | bounds on the inputs (`_.amount < 2**62`), which sverify infers |
 | `overflow` | a result outside its type: `MIN / -1` or an integer `POWER` past 64 bits, a `repeat` past its byte limit, a decimal with more digits than its precision, a date or timestamp outside its range | bounds on the inputs |
 | `SUM overflow` | a group's integer `SUM` leaving 64 bits, or a decimal `SUM` leaving its precision | a row cap (`sv.max_rows(n)`) or a bound on the rows per key (`sv.rows_per(...)`) with bounded values; otherwise assumed and checked on the data |
 | `overflow to infinity` | an operation on finite doubles, or their `SUM` or `AVG`, giving `±∞` | bounds on the inputs where they prove it finite; otherwise assumed and checked on the data |
 | `domain error` | an operation outside its domain: `log` of zero or a negative, `sqrt` of a negative, a NaN an operation would create (`inf - inf`) | a precondition on the argument (`_.x > 0`) |
 | `invalid regular expression` | a pattern outside the simple regular expressions the model reads, which may not compile on every engine | a simpler pattern |
-| `cast out of range` | a cast of a double to an integer that is NaN, `±∞` or out of range | bounds on the value cast |
+| `cast out of range` | a cast of a double to an integer that is NaN, `±∞` or out of range, or of an integer to a narrower one (`i8`…`i32`) that does not fit | bounds on the value cast |
 | `negative exponent` | an integer power with a negative exponent | a precondition that the exponent is not negative |
-| `non-ASCII text` | `ilike`, `reverse`, `ascii`, `levenshtein`, or a regular expression class (`\d`, `\w`, `\s`, `\b`) on text that is not ASCII, where each engine maps the text its own way | a precondition that the column is ASCII, which sverify infers and checks on the data |
+| `non-ASCII text` | `ilike`, `reverse`, `ascii`, `levenshtein`, or a regular expression class (`\d`, `\w`, `\s`, `\b`) on text that is not ASCII (a class also on text with a vertical tab), where each engine maps the text its own way | a precondition that the column is ASCII, with no vertical tab for a class, which sverify infers and checks on the data |
 | `text the engines' case mapping treats differently` | `upper` or `lower` of a character DuckDB, Polars and Spark map differently | a precondition that the column holds none of those characters, which sverify infers and checks on the data; ASCII text has none |
 | `raised by a guard` | a guard sverify writes into a lowered plan, where an engine would answer and the portable semantics raises | nothing to state: a plan `verify` proves has none |
 
@@ -60,8 +60,8 @@ the run checks them on the data.
 
 A guard counts only where it holds on every engine: a `CASE` branch,
 `NULLIF`, a filter below the division, or the operand before it in the same
-`AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition
-([errors under `AND` and `OR`](portable-semantics.md#null)). A guard in an
+`AND` or `OR`, so `(n != 0) & (x // n > 1)` needs no precondition for the zero divisor
+(a bound on `x` rules out the overflow at `MIN // -1`; [errors under `AND` and `OR`](portable-semantics.md#null)). A guard in an
 earlier filter doesn't count, since an optimizer may merge the two filters.
 
 A left join's condition doesn't guard an expression above the join. An
@@ -89,13 +89,13 @@ A report that is not proved names what is missing, and how to add it:
 
 ```text
 1 precondition needed (e.report has the details)
-  needs: (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
+  needs: _.amount.isnull() | (_.amount < 2**62) on orders, inferred from `amount * 2` (overflow otherwise): declare it in requires ...
 ```
 
 ```text
 1 possible runtime error (e.report has the details)
   may fail: division by zero: amount // (amount - 30)
-    hint: state `(_.amount != 30)` in the requires of 'orders'
+    hint: state `_.amount.isnull() | (_.amount != 30)` in the requires of 'orders'
 ```
 
 State the precondition, or rewrite the plan so no row needs it. Sverify

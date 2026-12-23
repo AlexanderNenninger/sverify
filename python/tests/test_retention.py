@@ -7,18 +7,23 @@ import random
 from collections import Counter
 from datetime import datetime, timedelta
 
+import ibis
+import ibis.expr.datatypes as dt
 import pyarrow as pa
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
 from _pipelines import recomputed
+from sverify import incremental
 from sverify._meta import WEIGHT
+from sverify._retention import could_drop, held_final
 from sverify._state import arrow_of
-from sverify.errors import PostconditionError, PreconditionError
+from sverify.errors import CompositionError, PostconditionError, PreconditionError
 from sverify.io import Changes, Contract, DeltaSink, DeltaSource, Sink, StaticSource, sink_from
+from sverify.nodes import SinkKept
 
 T0 = datetime(2026, 11, 3)
 SCHEMA = pa.schema([("host", pa.string()), ("ts", pa.timestamp("us")), ("cpu", pa.int64())])
@@ -338,9 +343,36 @@ def test_a_bucket_expression_with_an_offset():
 
 
 def sv_minutes(n):
-    import ibis
-
     return ibis.interval(minutes=n)
+
+
+@pytest.mark.parametrize(
+    ("scale", "bucket", "kept"),
+    [
+        (9, lambda ts: ts.truncate("s"), True),
+        (9, lambda ts: ts.bucket(minutes=15, offset=sv_minutes(5)), True),
+        (6, lambda ts: ts.truncate("s"), True),
+        (6, lambda ts: ts.bucket(seconds=1, offset=ibis.interval(milliseconds=500)), True),
+        (0, lambda ts: ts.truncate("s"), True),
+        (0, lambda ts: ts.bucket(minutes=15, offset=sv_minutes(5)), True),
+        (0, lambda ts: ts.bucket(seconds=1, offset=ibis.interval(milliseconds=500)), False),
+        (3, lambda ts: ts.bucket(milliseconds=1500), True),
+        (0, lambda ts: ts.bucket(milliseconds=1500), False),
+    ],
+)
+def test_a_bucket_of_a_flooring_cast_is_kept_only_where_no_edge_moves(scale, bucket, kept):
+    """X24: a cast of an instant to a naive timestamp of seconds or milliseconds
+    floors the time (D61). Where a bucket's edge is not a whole second or
+    millisecond, a row floors into an earlier bucket than its own time, which
+    retention could already have retired."""
+    from sverify._retention import _bucket
+
+    t = ibis.table({"ts": dt.Timestamp(timezone="UTC", scale=9)}, name="t")
+    key = bucket(t.ts.cast(dt.Timestamp(scale=scale))).op()
+    b = _bucket(key)
+    assert (not isinstance(b, str)) == kept, b
+    if not kept:
+        assert "floors the time past a bucket's edge" in b
 
 
 # -- sinks and restarts --------------------------------------------------------
@@ -507,6 +539,146 @@ def test_a_flight_log_that_expires_batches():
         log.shutdown()
 
 
+# -- postconditions over the buckets the sink keeps (ruling 468) ---------------
+
+LATE = sv.arrives_within("ts", timedelta(hours=2))
+
+
+def _hourly_view(name, requires, ensures):
+    """A rollup per hour, counting rows."""
+
+    def body(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    body.__name__ = name
+    return sv.transform(requires={"samples": [LATE, *requires, *BOUNDS]}, ensures=ensures)(body)
+
+
+def test_a_row_bound_proved_from_the_source_keeps_every_bucket():
+    """#4305: `max_rows(2)` on the source proves `max_rows(2)` of the hourly
+    rollup. An expiry deletes hour 0 while a new hour arrives; a sink that
+    kept hour 0 would hold three rows."""
+    capped = _hourly_view("capped", [sv.max_rows(2)], [sv.max_rows(2)])
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    rec = Recorder("capped")
+    node = src.pipe(capped).write(rec)
+    (report,) = node.refresh()["capped"].retention
+    assert view(node).guarantees and view(node).retention is None
+    assert report.off is not None and "max_rows(2)" in report.off
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    assert len(rec.sorted()) == 2
+
+
+def test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention():
+    counted = _hourly_view("counted", [sv.max_rows(3)], [_.n >= 1])
+    rows = [("a", 0, 1), ("a", 240, 1)]
+    src = StaticSource(samples(rows), name="samples")
+    rec = Recorder("counted")
+    node = src.pipe(counted).write(rec)
+    node.refresh()
+    assert view(node).retention is not None
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    node.refresh()
+    counts = [n for _, n in rec.rows]
+    assert len(counts) == 3 and min(counts) >= 1
+
+
+def test_unique_buckets_over_a_keyed_source_keep_their_retention():
+    """T4: `unique` on the grouping key holds for every input."""
+    per_hour = _hourly_view("per_hour", [sv.unique("ts")], [sv.unique("bucket")])
+    node = StaticSource(samples([("a", 0, 1)]), name="samples").pipe(per_hour)
+    node.refresh()
+    assert view(node).guarantees and view(node).retention is not None
+
+
+def test_a_node_over_the_sink_proves_nothing_from_a_whole_source_bound(tmp_path):
+    """Ruling 468 U6: `max_rows(2)` on the source bounds the live rollup, but
+    the sink keeps hour 0 after the source expires it, so it can hold three
+    rows. A node reading the sink can't prove `max_rows(2)` of it from the
+    source's bound; a row-wise guarantee of the rollup still composes."""
+    counted = _hourly_view("counted", [sv.max_rows(2)], [_.n >= 1])
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+    node = stored.pipe(sv.transform(requires={"counted": [_.n >= 1]})(hours))
+    sv.group(node).refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)]), deletes=samples([("a", 0, 1)])))
+    sv.group(node).refresh()
+    assert view(node).rows() == [(3,)]
+
+
+def test_a_node_over_the_sink_proves_nothing_from_a_bound_on_a_contracted_input(tmp_path):
+    """Ruling 468 U6, composed: the rollup reads a contracted `pre`, so its
+    proof assumes `max_rows(2)` of `pre`'s placeholder, where no
+    `arrives_within` is stated. The sink still keeps hour 0 after the
+    source expires it, and a node reading the sink can't prove the bound."""
+
+    @sv.transform(requires={"samples": [LATE, *BOUNDS, sv.max_rows(2)]}, ensures=[sv.max_rows(2)])
+    def pre(samples):
+        return samples.filter(_.cpu >= 0)
+
+    @sv.transform(requires={"pre": [sv.max_rows(2)]}, ensures=[_.n >= 1])
+    def counted(pre):
+        return pre.group_by(pre.ts.truncate("h").name("bucket")).aggregate(n=pre.count())
+
+    def hours(counted):
+        return counted.aggregate(hours=counted.count())
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 240, 1)]), name="samples")
+    stored = src.pipe(pre).pipe(counted).write(DeltaSink(str(tmp_path / "counted")))
+    with pytest.raises(CompositionError, match=r"max_rows\(2\)"):
+        stored.pipe(sv.transform(requires={"counted": [sv.max_rows(2)]})(hours))
+
+
+def test_only_a_node_by_a_time_bucket_could_have_dropped_some() -> None:
+    t = ibis.table({"host": "string", "ts": "timestamp(6)", "cpu": "int64"}, name="t")
+    schemas = {"t": t.schema().to_pyarrow()}
+    hour = t.ts.truncate("h").name("hour")
+    top = t.view().cpu.max().as_scalar()
+    assert could_drop(t.group_by(hour).aggregate(n=t.count()), schemas)
+    assert could_drop(t.group_by(hour).aggregate(n=t.count(), top=top), schemas)
+    for other in (
+        t.select("host", hour),
+        t.group_by("host").aggregate(n=t.count()),
+        t.group_by("host").aggregate(n=t.count(), top=top),
+        t.group_by(t.ts.truncate("M").name("month")).aggregate(n=t.count()),
+        "SELECT date_trunc('hour', ts) AS hour, count(*) AS n FROM t GROUP BY 1",
+    ):
+        assert not could_drop(other, schemas), other
+
+
+def test_a_metric_that_reads_other_buckets_keeps_every_bucket():
+    """Ruling 468 amendment A, item 1: a metric with a scalar subquery over
+    the whole source makes a bucket's row depend on later rows, with no
+    expiry. Such a view keeps every bucket, and the sink stays the full
+    result."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def shares(samples):
+        total = samples.aggregate(z=samples.count()).z.as_scalar()
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), of=total
+        )
+
+    sink = Recorder()
+    history = StaticSource(samples([("a", 0, 1), ("a", 300, 1)]), name="samples")
+    node = history.pipe(shares).write(sink)
+    node.refresh()
+    history.apply(Changes(inserts=samples([("a", 360, 1)])))
+    out = node.refresh()["rollup"]
+    assert sink.sorted() == full(node, history)
+    (report,) = out.retention
+    assert report.off is not None and "other" in report.off
+
+
 def test_the_open_bucket_bound_is_counted_in_integers():
     """`⌈lateness / width⌉ + 1` divides the spans exactly: a float quotient of
     two long spans rounds, and the bound came out wrong (#4322)."""
@@ -546,10 +718,12 @@ def _arrivals_at(
 
     cond = sv.arrives_within("ts", timedelta(hours=1))
     spec = Retention("t", "ts", cond.lateness, "b", width, origin)
+    retiring = [SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)]
     pipe = SimpleNamespace(
         requires={"t": [cond]},
         latest={("t", "ts"): latest},
-        _views=[SimpleNamespace(retention=spec, _retires=lambda: True) for _ in range(views)],
+        _views=retiring,
+        _retiring=lambda t, col=None: retiring,
     )
     batch = pa.table(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
@@ -698,7 +872,6 @@ def test_a_foreign_delta_write_keeps_the_retired_buckets(tmp_path):
 def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
     """#4302: a view that reads the clock replaces its sink on every run;
     it retires no bucket, so the sink keeps every bucket."""
-    import ibis
 
     @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
     def daily(samples):
@@ -715,6 +888,384 @@ def test_a_context_rollup_keeps_its_buckets_in_a_delta_sink(tmp_path):
     node.refresh()
     node.refresh()
     assert {r[1] for r in _stored(out)} == {T0 + timedelta(hours=h) for h in range(5)}
+
+
+def _hourly_job(src, out):
+    return src.pipe(rollup()).write(DeltaSink(out))
+
+
+def _sink_state(out):
+    rows = sorted(map(tuple, (r.values() for r in DeltaSource(out).snapshot().table.to_pylist())))
+    return rows, DeltaSource(out).contract()
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
+    """#4303, ruling 464: the source no longer serves the version the sink
+    recorded, and the sink holds final buckets the source expired; the
+    restart refuses to rebuild, and the sink and its record stay."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh(engine=engine)
+    # An expiry: hour 0 is final, and the source drops it.
+    src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+    node.refresh(engine=engine)
+    before = _sink_state(out)
+    assert T0 in {r[1] for r in before[0]}
+    # The record names the final buckets (ruling 464, amendment A).
+    record = before[1]
+    assert record is not None
+    assert record.retention == {
+        "column": "bucket",
+        "final_through": "2026-11-03T01:00:00",
+        "expired": 6,
+    }
+    # A crash; the source moves on and serves only its new version.
+    later = [r for r in rows if r[1] >= 60] + [("a", 300, 1)]
+    again = StaticSource(samples(later), name="samples", version=src.version + 1)
+    with pytest.raises(ValueError, match="final buckets") as e:
+        _hourly_job(again, out).refresh(engine=engine)
+    assert "rollup" in str(e.value) and "bucket" in str(e.value)
+    assert _sink_state(out) == before
+
+
+def _changed_job(src, out):
+    """`_hourly_job` with another plan: the same rows, one more filter."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]})
+    def hourly(samples):
+        kept = samples.filter(samples.cpu >= 0)
+        return kept.group_by(["host", kept.ts.truncate("h").name("bucket")]).aggregate(
+            n=kept.count(), cpu=kept.cpu.sum(), peak=kept.cpu.max()
+        )
+
+    return src.pipe(hourly).write(DeltaSink(out))
+
+
+def _expired_sink(out, expire=True):
+    """A sink with final buckets, whose source expired hour 0 when `expire`;
+    and the source's rows and version as the record has them."""
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    if expire:
+        src.apply(Changes(deletes=samples([r for r in rows if r[1] < 60])))
+        rows = [r for r in rows if r[1] >= 60]
+    else:
+        src.apply(Changes(inserts=samples([("a", 300, 1)])))
+        rows = [*rows, ("a", 300, 1)]
+    node.refresh()
+    return samples(rows), src.version
+
+
+def test_a_changed_plan_after_an_expiry_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 amendment B: the recorded versions load, but the source no
+    longer holds the rows of hour 0, so computing the new plan would drop it."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)
+    with pytest.raises(ValueError, match="expired 6 of their rows") as e:
+        _changed_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert "the plan changed" in str(e.value) and "earlier version" not in str(e.value)
+    assert _sink_state(out) == before
+
+
+def test_a_changed_plan_without_an_expiry_computes_again(tmp_path):
+    """Ruling 464 B4: the source kept every row, so the recompute is complete."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out, expire=False)
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["expired"] == 0 and record.retention["final_through"] is not None
+    entry = _changed_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert entry["rollup"].started is not None and "the plan changed" in entry["rollup"].started
+    fresh = str(tmp_path / "fresh")
+    _changed_job(StaticSource(rows, name="samples", version=version), fresh).refresh()
+    assert _sink_state(out)[0] == _sink_state(fresh)[0]
+
+
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_a_view_that_keeps_every_bucket_records_what_was_dropped_before(tmp_path, change):
+    """#5136: the contract changes and the plan doesn't, so the node resumes
+    and drops no bucket any more. Its sink still holds the one the source
+    expired: the record keeps saying so, and a changed plan is refused."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)[1]
+    assert before is not None and before.retention is not None
+    assert before.retention["expired"] == 6
+    src = StaticSource(rows, name="samples", version=version)
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
+    entry = node.refresh()["rollup"]
+    assert entry.started is not None and entry.started.startswith("resumed from"), entry.started
+    assert view(node).retention is None
+    src.apply(Changes(inserts=samples([("a", 301, 1)])))
+    write = node.refresh()["rollup"].write
+    assert write is not None and write.mode == "merge"
+    held, now = _sink_state(out)
+    assert now is not None and now.epoch > before.epoch
+    assert now.retention == before.retention
+    left = StaticSource(
+        pa.concat_tables([rows, samples([("a", 301, 1)])]), name="samples", version=src.version
+    )
+    with pytest.raises(ValueError, match="expired 6 of their rows"):
+        _changed_job(left, out).refresh()
+    assert _sink_state(out) == (held, now)
+
+
+def _stopped(change):
+    """`rollup`'s plan under a contract that keeps every bucket."""
+    capped = change == "max_rows"
+    late = sv.arrives_within("ts", timedelta(hours=2))
+
+    @sv.transform(
+        requires={"samples": [late, sv.max_rows(1000), *BOUNDS] if capped else BOUNDS},
+        ensures=[sv.max_rows(1000)] if capped else [],
+    )
+    def hourly(samples):
+        return samples.group_by(["host", samples.ts.truncate("h").name("bucket")]).aggregate(
+            n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
+        )
+
+    return hourly
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+@pytest.mark.parametrize(("before", "after"), [(60, 120), (60, 90), (90, 120)])
+def test_an_expiry_after_a_view_stops_dropping_deletes_no_final_bucket(
+    tmp_path, engine, change, before, after
+):
+    """#5169: hours 0 and 1 are final, and the source expired the samples
+    before minute `before`: hour 0, or half of hour 1 too. The node stops
+    dropping buckets, then the source expires those before `after`. That
+    deleted hour 1 from the sink, or left it with the count of the rest."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    first = _hourly_job(src, out)
+    first.refresh(engine=engine)
+
+    def expire(minute):
+        nonlocal rows
+        src.apply(Changes(deletes=samples([r for r in rows if r[1] < minute])))
+        rows = [r for r in rows if r[1] >= minute]
+
+    expire(before)
+    first.refresh(engine=engine)
+    held = _sink_state(out)[0]
+    assert {r[1]: r[2] for r in held}[T0 + timedelta(hours=1)] == 6
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
+    node.refresh(engine=engine)
+    assert view(node).retention is None
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))  # a new bucket goes on
+    node.refresh(engine=engine)
+    kept = _sink_state(out)
+    assert len(kept[0]) == len(held) + 1
+    expire(after)
+    with pytest.raises(SinkKept, match="replace 1 row.s. of final buckets of bucket") as e:
+        node.refresh(engine=engine)
+    assert "new sink" in str(e.value) and e.value.rows is not None
+    assert e.value.rows["n"].to_pylist() == [6]
+    assert _sink_state(out) == kept
+
+
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path, change):
+    """#5169, on a Delta source, which still serves the version the sink
+    recorded: each start of the job resumes and refuses the expiry. The node
+    as it was drops its final buckets, and goes on."""
+    path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    write_deltalake(path, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+
+    def expire(minute):
+        DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=minute)}'")
+
+    def start(transform):
+        return DeltaSource(path, name="samples").pipe(transform).write(DeltaSink(out))
+
+    start(rollup()).refresh()
+    expire(90)
+    start(rollup()).refresh()
+    start(_stopped(change)).refresh()
+    kept = _sink_state(out)
+    assert {r[2] for r in kept[0]} == {6}
+    expire(100)
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="replace 1 row.s. of final buckets of bucket"):
+            start(_stopped(change)).refresh()
+        assert _sink_state(out) == kept
+    start(rollup()).refresh()
+    assert _sink_state(out)[0] == kept[0]
+
+
+@pytest.mark.parametrize("change", ["max_rows", "no arrives_within"])
+def test_an_open_bucket_changes_after_a_view_stops_dropping(tmp_path, change):
+    """Buckets after `final_through` are whole in the source: a delete there
+    is applied, as in any node that keeps every bucket."""
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    src = StaticSource(rows, name="samples", version=version)
+    node = src.pipe(_stopped(change)).write(DeltaSink(out))
+    node.refresh()
+    src.apply(Changes(deletes=samples([("a", 290, 1)])))
+    node.refresh()
+    counts = {r[1]: r[2] for r in _sink_state(out)[0]}
+    assert counts[T0 + timedelta(hours=4)] == 5 and counts[T0] == 6
+
+
+@pytest.mark.parametrize(
+    ("type_", "naive"),
+    [(pa.timestamp("us"), True), (pa.timestamp("us", "UTC"), False), (pa.date32(), True)],
+)
+def test_the_final_buckets_of_a_record_by_the_columns_type(type_, naive):
+    from datetime import UTC, datetime
+
+    days = [datetime(2026, 11, d, tzinfo=None if naive else UTC) for d in (2, 3, 4)]
+    values = [d.date() for d in days] if pa.types.is_date(type_) else days
+    rows = pa.table({"b": pa.array([*values, None], type_)})
+    record = {"column": "b", "final_through": days[1].isoformat(), "expired": 0}
+    assert held_final(rows, record)["b"].to_pylist() == values[:2]
+    open_ = {"column": "b", "final_through": None}
+    assert held_final(rows, {**open_, "expired": 0}).num_rows == 0
+    assert held_final(rows, {**open_, "expired": None}).num_rows == 4
+
+
+def test_a_meaning_change_after_an_expiry_keeps_the_final_buckets(tmp_path, monkeypatch):
+    out = str(tmp_path / "rollup")
+    rows, version = _expired_sink(out)
+    before = _sink_state(out)
+    monkeypatch.setattr(incremental, "MEANING_CHANGES", (*incremental.MEANING_CHANGES, "D999"))
+    with pytest.raises(ValueError, match="expired 6 of their rows") as e:
+        _hourly_job(StaticSource(rows, name="samples", version=version), out).refresh()
+    assert "sverify changed what this plan computes (D999)" in str(e.value)
+    assert "stay on the earlier version" in str(e.value)
+    assert _sink_state(out) == before
+
+
+def test_a_restart_without_a_final_bucket_computes_again(tmp_path):
+    """Ruling 464 R2: with no final bucket in the sink, a restart that cannot
+    resume computes the view again and says why, as before (#3750)."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 70, 1)])))
+    node.refresh()
+    again = StaticSource(samples([*rows, ("a", 70, 1), ("a", 80, 1)]), name="samples", version=5)
+    entry = _hourly_job(again, out).refresh()["rollup"]
+    assert entry.started is not None and "could not resume" in entry.started
+
+
+def test_a_restart_behind_the_sink_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R2: a source at a version below the one the sink recorded."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    src.apply(Changes(inserts=samples([("a", 300, 1)])))
+    node.refresh()
+    before = _sink_state(out)
+    with pytest.raises(ValueError, match=r"samples@v1, and samples is at v0"):
+        _hourly_job(StaticSource(samples(rows[6:]), name="samples"), out).refresh()
+    assert _sink_state(out) == before
+    # K6: with the recorded version back, the job resumes and still holds
+    # the arrival boundary.
+    back = _hourly_job(src, out)
+    assert back.refresh()["rollup"].started.startswith("resumed from")
+    src.apply(Changes(inserts=samples([("a", 5, 1)])))
+    with pytest.raises(PreconditionError, match="violate arrives_within"):
+        back.refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_recreated_source_keeps_the_final_buckets(tmp_path):
+    """Ruling 464 R3: the source table was dropped and created again."""
+    import shutil
+
+    uri, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    write_deltalake(uri, samples(rows), configuration=CDF)
+    _hourly_job(DeltaSource(uri), out).refresh()
+    before = _sink_state(out)
+    shutil.rmtree(uri)
+    write_deltalake(uri, samples(rows[6:]), configuration=CDF)
+    with pytest.raises(ValueError, match="dropped and created again"):
+        _hourly_job(DeltaSource(uri), out).refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_record_from_before_the_field_is_refused_where_the_view_retires(tmp_path, monkeypatch):
+    """Ruling 464 D3: a record without `retention` cannot show the sink holds
+    no final bucket, so a view that drops final buckets is refused."""
+    from sverify.io import _common
+
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 60, 10)]
+    with monkeypatch.context() as m:
+        m.setattr(_common, "_retention", lambda view: None)  # an older sverify
+        _hourly_job(StaticSource(samples(rows), name="samples"), out).refresh()
+    record = DeltaSource(out).contract()
+    assert record is not None and record.retention is None
+    again = StaticSource(samples(rows), name="samples", version=3)
+    with pytest.raises(ValueError, match="predates the field"):
+        _hourly_job(again, out).refresh()
+
+
+def test_a_restart_after_an_expiry_keeps_the_watermark(tmp_path):
+    """Ruling 468 amendment A, item 2: the source's latest rows are deleted
+    and hour 0 expires, so its largest `ts` falls back. A restart resumes the
+    watermark from the record's final buckets: a row in a final hour stays
+    late."""
+    out = str(tmp_path / "rollup")
+    rows = [("a", m, 1) for m in range(0, 300, 10)]
+    src = StaticSource(samples(rows), name="samples")
+    node = _hourly_job(src, out)
+    node.refresh()
+    gone = [r for r in rows if r[1] < 60 or r[1] >= 180]
+    src.apply(Changes(deletes=samples(gone)))
+    node.refresh()
+    record = _sink_state(out)[1]
+    assert record is not None and record.retention is not None
+    assert record.retention["final_through"] == "2026-11-03T01:00:00"
+    left = [r for r in rows if r not in gone]
+    again = StaticSource(samples(left), name="samples", version=src.version)
+    restarted = _hourly_job(again, out)
+    restarted.refresh()
+    before = _sink_state(out)
+    again.apply(Changes(inserts=samples([("a", 90, 5)])))  # 01:30, in a final hour
+    with pytest.raises(PreconditionError, match="late"):
+        restarted.refresh()
+    assert _sink_state(out) == before
+
+
+def test_a_checked_condition_on_the_whole_state_keeps_every_bucket(tmp_path):
+    """#4304: `max_rows` checked at run time counts the sink's rows, retired
+    buckets included, so the view retires nothing and the check sees them."""
+
+    @sv.transform(
+        requires={"samples": [sv.arrives_within("ts", timedelta(hours=2)), *BOUNDS]},
+        ensures=[sv.max_rows(2)],
+        on_unproved="check",
+    )
+    def hourly(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    src = StaticSource(samples([("a", 0, 1), ("a", 300, 1)]), name="samples")
+    rec = Recorder("hourly")
+    node = src.pipe(hourly).write(rec)
+    (report,) = node.refresh()["hourly"].retention
+    assert report.off is not None and "max_rows" in report.off
+    src.apply(Changes(inserts=samples([("a", 360, 1)])))
+    with pytest.raises(PostconditionError):
+        node.refresh()
 
 
 # -- a resume under a changed contract (#4421, ruling 474) ---------------------

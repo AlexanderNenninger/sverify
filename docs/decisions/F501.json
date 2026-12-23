@@ -1,0 +1,13 @@
+{
+  "id": "F501",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4942: `transform.verify` takes its inputs by position or as one `tables` mapping; keyword inputs go, with no alias, and `verify()` without inputs binds the schemas the transform declares.",
+  "issues": [
+    4942
+  ],
+  "source": "fable-ruling-501-4942-transform-verify-takes-tables.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. Follows the maintainer's ruling for `sv.sql` (U-2026-12-10-sql-tables-mapping) in kind."
+}

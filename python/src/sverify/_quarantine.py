@@ -34,11 +34,12 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import pyarrow as pa
 
 from sverify._cursor import _TAG, cursor_json, cursor_value
+from sverify._meta import fresh
 from sverify._weighted import (
     WEIGHT,
     _call,
@@ -188,13 +189,17 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
     from sverify.conditions import label
     from sverify.conditions import resolve as resolve_cond
     from sverify.engine import put_table
+    from sverify.ibis_substrait.numbers import exact_decimals
 
     n = rows.num_rows
     if not n or not conds:
         return []
     out: list[tuple[str, pa.Array]] = []
     name = "__sverify_quarantine"
-    put_table(con, name, rows.append_column(_IDX, _indices(n)))
+    # A name no column of `rows` has, case aside: DuckDB reads names
+    # case-insensitively (#4354, T13).
+    idx = fresh(_IDX, (c.lower() for c in rows.column_names))
+    put_table(con, name, rows.append_column(idx, _indices(n)))
     try:
         table: Any = con.table(name)
         for c in conds:
@@ -202,12 +207,11 @@ def row_failures(con: Any, rows: pa.Table, conds: Sequence[Any]) -> list[tuple[s
                 import ibis
 
                 backend: Any = ibis.get_backend(table)
-                sql = ibis.to_sql(table, dialect=backend.name)
-                query = f'SELECT "{_IDX}" FROM ({sql}) AS "t" WHERE NOT coalesce(({c}), FALSE)'
+                query = f'SELECT "{idx}" FROM "{name}" AS "t" WHERE NOT coalesce(({c}), FALSE)'
                 hit = backend.raw_sql(query).to_arrow_table().column(0).combine_chunks()
             else:
-                pred: Any = resolve_cond(c, table)
-                bad = table.filter(~pred.fill_null(False)).select(_IDX)
+                pred: Any = exact_decimals(resolve_cond(c, table))
+                bad = table.filter(~pred.fill_null(False)).select(idx)
                 hit = bad.to_pyarrow().column(0).combine_chunks()
             out.append((label(c), hit.cast(pa.int64())))
     finally:
@@ -273,10 +277,49 @@ def _row_reason(labels: Sequence[str]) -> str:
     return "breaks " + ", ".join(labels)
 
 
-def split_rows(con: Any, rows: pa.Table, row_conds: Sequence[Any]) -> _Split:
-    """The consolidated weighted table `rows` split by the row conditions."""
-    fails = row_failures(con, rows_of(rows), row_conds)
+class RowCheck(Protocol):
+    """The checker's plans of a table's row preconditions, run on plain rows
+    (ruling 482, amendment P): they decide a split that `row_failures`
+    proposes."""
+
+    def covers(self, label: str) -> bool:
+        """Whether a plan checks the row condition labelled `label`; raise
+        where a checked request states it with no plan."""
+        ...
+
+    def clean(self, rows: pa.Table) -> bool:
+        """Whether every plan is TRUE on every row of `rows`."""
+        ...
+
+    def certify(self, kept: pa.Table, aside: pa.Table, conditions: list[list[str]]) -> None:
+        """Raise unless the plans pass on `kept` and every row of `aside`
+        breaks a precondition, as many as `conditions` says for each."""
+        ...
+
+
+def split_rows(
+    con: Any, rows: pa.Table, row_conds: Sequence[Any], check: RowCheck | None = None
+) -> _Split:
+    """The consolidated weighted table `rows` split by the row conditions.
+
+    With `check`, the checker's plans decide the conditions they check
+    (`check.covers`; ruling 482, amendment P, U5 to U7): where they pass on
+    every row, only the other conditions are proposed and nothing needs
+    certifying; else `row_failures` proposes the split over every condition
+    and `check` certifies it. A condition no checked request states (a
+    view's with no checked request) is split on `row_failures`' word, as
+    without `check`; one a checked request states with no plan refuses."""
+    from sverify.conditions import label
+
+    # The conditions no checked request states, split on the proposal's word.
+    unplanned = [c for c in row_conds if check is not None and not check.covers(label(c))]
+    clean = check is not None and check.clean(rows_of(rows))
+    if clean:
+        row_conds = unplanned
+    fails = row_failures(con, rows_of(rows), row_conds) if row_conds else []
     if not fails:
+        if check is not None and not clean:
+            check.certify(rows_of(rows), rows_of(rows).slice(0, 0), [])
         return _Split(rows, rows.slice(0, 0), [], [])
     failing = _call("unique", pa.concat_arrays([hit for _, hit in fails]))
     failing = failing.take(_call("sort_indices", failing))
@@ -287,12 +330,15 @@ def split_rows(con: Any, rows: pa.Table, row_conds: Sequence[Any]) -> _Split:
         [label for (label, _), b in zip(fails, row, strict=True) if b]
         for row in zip(*breaks, strict=True)
     ]
-    return _Split(
+    out = _Split(
         rows.filter(_call("invert", mask)),
         rows.filter(mask),
         bad_fails,
         [_row_reason(f) for f in bad_fails],
     )
+    if check is not None and not clean:
+        check.certify(rows_of(out.ok), rows_of(out.bad), bad_fails)
+    return out
 
 
 # -- what a split changes --------------------------------------------------------
@@ -322,7 +368,9 @@ class Moves:
 def _entries(
     split: _Split, version: int, at: datetime, old: Quarantined | None = None
 ) -> list[tuple[str, Entry]]:
-    out = []
+    """One entry per distinct row set aside. A row set aside under several
+    keys adds up its copies and conditions (#4298)."""
+    out: dict[str, Entry] = {}
     for r, w, conds, reason in zip(
         rows_of(split.bad).to_pylist(),
         split.bad.column(WEIGHT).to_pylist(),
@@ -331,21 +379,17 @@ def _entries(
         strict=True,
     ):
         k = _key(r)
-        prev = old.entries.get(k) if old is not None else None
-        out.append(
-            (
-                k,
-                Entry(
-                    r,
-                    w,
-                    conds,
-                    reason,
-                    prev.version if prev else version,
-                    prev.at if prev else at,
-                ),
+        if (e := out.get(k)) is not None:
+            more = [c for c in conds if c not in e.conditions]
+            out[k] = Entry(
+                e.row, e.copies + w, e.conditions + more, f"{e.reason}; {reason}", e.version, e.at
             )
+            continue
+        prev = old.entries.get(k) if old is not None else None
+        out[k] = Entry(
+            r, w, conds, reason, prev.version if prev else version, prev.at if prev else at
         )
-    return out
+    return list(out.items())
 
 
 def split_snapshot(
@@ -358,12 +402,13 @@ def split_snapshot(
     old: Quarantined | None = None,
     at: datetime | None = None,
     runtime: Runtime,
+    check: RowCheck | None = None,
 ) -> tuple[pa.Table, Quarantined]:
     """`kept(S)` of the plain table `rows`, and `Q(S)`; rows set aside
     before (`old`) keep when and at which version they were."""
     at = at or datetime.now(UTC)
     pool = runtime.consolidated(weighted(rows, 1))
-    first = split_rows(con, pool, row_conds)
+    first = split_rows(con, pool, row_conds, check)
     second = apply_keys(first.ok, keys, runtime=runtime)
     q = Quarantined(rows.schema)
     for k, e in _entries(first, version, at, old) + _entries(second, version, at, old):
@@ -382,6 +427,7 @@ def split_batch(
     *,
     at: datetime | None = None,
     runtime: Runtime,
+    check: RowCheck | None = None,
 ) -> Moves:
     """Split a source-level batch (`change`, a weighted table, relative to
     `kept ⊎ quarantined`) into the base table's change and the new rows set
@@ -417,7 +463,7 @@ def split_batch(
         deletes = deletes.set_column(
             deletes.num_columns - 1, WEIGHT, pa.array(rest, pa.int64())
         ).filter(_call("not_equal", pa.array(rest, pa.int64()), 0))
-    first = split_rows(con, inserts, row_conds)
+    first = split_rows(con, inserts, row_conds, check)
     if keys:
         key_labels = {k._label for k in keys}
         key_only = [k for k, e in q.entries.items() if set(e.conditions) <= key_labels]

@@ -27,9 +27,10 @@ variable [Boxes.Ambient]
 open Functions (Ctor)
 
 mutual
-/-- A NaN, here or inside a list or a struct. -/
+/-- A NaN of either sign (`FloatCode.isNanCode`), here or inside a list or a
+struct: the two are one class (#4441 W24). -/
 def Value.hasNaN : Value → Bool
-  | .float c => decide (FloatCode.nan ≤ c)
+  | .float c => FloatCode.isNanCode c
   | .list vs | .struct vs => Value.anyNaN vs
   | _ => false
 
@@ -57,9 +58,10 @@ def Value.mayList : Value → Bool
   | .list _ | .struct _ => true
   | _ => false
 
-/-- A finite double, or a value that is not a double. -/
+/-- A finite double, or a value that is not a double. The code is read
+canonically: `-0.0` is finite (#4441 W10). -/
 def Value.finiteOrOther : Value → Bool
-  | .float c => isFiniteCode c
+  | .float c => isFiniteCode (FloatCode.canon c)
   | _ => true
 
 /-- The reference's result of a call. -/
@@ -83,10 +85,11 @@ def divisorZero : List Value → Bool
   | _ => false
 
 /-- A quotient of operands of opposite signs with a remainder: where
-`FLOOR` and `TRUNCATE` division differ. -/
+`FLOOR` and `TRUNCATE` division differ. Doubles are read by their canonical codes: a
+zero of either sign has no sign here (#4441, ruling 510). -/
 def floorDiffers : List Value → Bool
   | [.int a, .int b] => decide (a * b < 0) && a.tmod b != 0
-  | [.float a, .float b] => decide (a * b < 0)
+  | [.float a, .float b] => decide (FloatCode.canon a * FloatCode.canon b < 0)
   -- Decimals, which the parser brings to one scale (D62): their unscaled integers.
   | [x, y] => match x.unscaled?, y.unscaled? with
     | some a, some b => decide (a * b < 0) && a.tmod b != 0
@@ -279,6 +282,21 @@ def optionApplies (o : String) (c : Ctor) : Bool :=
 -- none of the three NaN scopes, and `=` of a NaN is in each.
 #guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
   !optionScope o (.un .isNull) [.float FloatCode.nan] && optionScope o (.bin .eq) [.float FloatCode.nan, .float (FloatCode.ofInt 1)]
+
+-- `division_type` reads a double's class: neither zero has a sign to differ by, over a divisor
+-- of either sign, while `-4.0 % 2.0` is in its scope.
+#guard letI := Boxes.Ambient.none
+  let d (f : Float) : Value := .float (FloatCode.ofFloat f)
+  [0.0, -0.0].all (fun z => [5.0, -5.0].all fun y =>
+    !optionScope "division_type" (.bin .fmod) [d z, d y]) &&
+    optionScope "division_type" (.bin .fmod) [d (-4.0), d 2.0]
+-- The scopes read a double's class: the negative NaN is a NaN (#4441 W24), and `-0.0` is a
+-- finite value beside two whose sum overflows, as `0.0` is (W10).
+#guard letI := Boxes.Ambient.none; ["nan_equality", "nan_order", "nan_kind"].all fun o =>
+  [FloatCode.negNan, FloatCode.nan].all fun c => optionScope o (.bin .eq) [.float c, .float c]
+#guard letI := Boxes.Ambient.none; [FloatCode.negZero, 0].all fun z =>
+  let big := Value.float (FloatCode.ofFloat 1.7e308)
+  optionScope "float_overflow" (.agg .fsum) [big, big, .float z]
 
 -- Date arithmetic does not read `time_interval_months` (#2545).
 #guard letI := Boxes.Ambient.none; [Ctor.bin .dateAdd, .un (.addMonths 1 false), .un (.addMonths 1 true), .bin .dateDiff,

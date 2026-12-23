@@ -18,7 +18,7 @@ from sverify.errors import UnsupportedError
 from sverify.incremental import Changes
 from sverify.io import DeltaSink, StaticSource
 from sverify.nodes import Group
-from sverify.profiles import ProfilePlugin, plugins
+from sverify.profiles import PLUGIN_API, ProfilePlugin, plugins
 from sverify.sql import dialect_of
 
 #: One table whose product overflows to infinity.
@@ -128,7 +128,7 @@ def test_an_engine_from_outside_has_its_fired_checks_recognised(monkeypatch):
     def check(error):
         return "out of range" if isinstance(error, Fired) else None
 
-    outside = ProfilePlugin("outside", fired_check=check)
+    outside = ProfilePlugin("outside", fired_check=check, built_for=PLUGIN_API)
     monkeypatch.setattr(_fired, "plugins", lambda: {**plugins(), "outside": outside})
     assert fired_check(Fired()) == "out of range"
     # The core follows `__cause__` for every engine.

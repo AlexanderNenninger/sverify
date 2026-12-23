@@ -25,8 +25,8 @@ import sverify as sv
 from _engines import PROFILED
 from _pipelines import rows
 from sverify import _exact_sum
+from sverify._lean_eval import lean_values, with_tables
 from sverify._state import arrow_of
-from sverify.counterexample import evaluate
 from sverify.engine import plan_json
 from sverify.io import Changes, StaticSource
 
@@ -348,7 +348,8 @@ def _agree(groups: dict[int, list[tuple]], names: list[str]) -> list[tuple]:
         expected.append((g, *(MEASURES[n][1](xs, ys) for n in names)))
     data = [(g, x, y) for g, ps in groups.items() for x, y in ps]
     plan = json.loads(plan_json(None, q))  # pyrefly: ignore[bad-argument-type]
-    return evaluate(plan, {"t": data, "e": expected})
+    # `Rel.eval`'s rows, a value where the portable semantics raises (NaN, ±∞).
+    return lean_values(json.dumps(with_tables(plan, {"t": data, "e": expected})), rows_only=True)
 
 
 def _groups(seed: int, gen) -> dict[int, list[tuple]]:
@@ -603,6 +604,28 @@ def test_a_first_build_is_exact(engine):
     node.refresh(engine=engine)
     want = [(g, 4.5 if g == 1 else 4.0) for g in range(32)]
     assert sorted(r[:2] for r in rows(node)) == want
+
+
+def test_a_first_build_checks_domain_errors_as_an_update_does(monkeypatch):
+    """#4319: the first build finishes the groups from the exact state with
+    the domain-error check on (+inf and -inf in one SUM), as every update
+    does, so it publishes no NaN that the next update touching it refuses."""
+    from sverify import _exact_sum
+
+    checks = []
+    attach = _exact_sum.attach
+
+    def spy(*args, check, **kw):
+        checks.append(check)
+        return attach(*args, check=check, **kw)
+
+    monkeypatch.setattr(_exact_sum, "attach", spy)
+    src = StaticSource(table(cancelling()), name="t")
+    node = src.pipe(sums)
+    node.refresh(engine="duckdb")
+    src.apply(Changes(inserts=table([(1, 0.5)])))
+    node.refresh(engine="duckdb")
+    assert checks and all(checks), checks
 
 
 @pytest.mark.parametrize("engine", PROFILED)

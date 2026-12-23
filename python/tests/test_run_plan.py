@@ -295,7 +295,9 @@ def test_a_writer_that_refuses_the_rewrite_runs_the_plan_as_written(rules):
         return plan
 
     rechecked = []
-    plan = report._plan_to_run("translated", checked=True, engine="refusing")
+    # Its table is DuckDB's: an engine the checker has no entry for runs the plan as
+    # written (ruling 494 R3).
+    plan = report._plan_to_run("translated", checked=True, engine="refusing", runs_on="duckdb")
     assert report._with_plan(plan, "refusing", writer, rechecked.append) != rewrite
     assert rechecked and rechecked[0] != rewrite
     assert report._run_gates == {"refusing": "writer"}
@@ -307,12 +309,42 @@ def test_a_writer_that_refuses_the_rewrite_runs_the_plan_as_written(rules):
     assert "duckdb" not in report._run_gates
 
 
-@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "recheck", "unverified"])
+def test_each_engine_runs_the_rewrite_its_own_table_allows(rules):
+    # The `near` gate asks the table of the engine the plan runs on (ruling 494 R3):
+    # the checker answers per entry, and the run reads its own engine's answer.
+    rules(DISTINCT)
+    report = sv.verify(T.distinct(), requires=KEY)
+    rewrite = json.dumps(report._run_plan)
+    assert report._run_engines == {"duckdb": True, "polars": True, "spark": True}
+    report._run_engines = {"duckdb": True, "polars": False, "spark": True}
+    assert report._plan_to_run("translated", checked=True, engine="duckdb") == rewrite
+    assert report._plan_to_run("translated", checked=True, engine="polars") != rewrite
+    assert report._run_gates == {"polars": "near"}
+
+
+def test_an_engine_without_an_entry_runs_the_plan_as_written(rules):
+    rules(DISTINCT)
+    report = sv.verify(T.distinct(), requires=KEY)
+    rewrite = json.dumps(report._run_plan)
+    assert report._plan_to_run("translated", checked=True, engine="other") != rewrite
+    assert report._run_gates == {"other": "near"}
+    # A checker that gives no answer, as an older one does, leaves the run as before.
+    report._run_engines = None
+    assert report._plan_to_run("translated", checked=True, engine="other") == rewrite
+
+
+def test_no_rewrite_no_engine_answer(rules):
+    rules()
+    report = sv.verify(T.distinct(), requires=KEY)
+    assert report._run_plan is None and report._run_engines is None
+
+
+@pytest.mark.parametrize("kind", ["translated", "transfer", "native", "unverified"])
 def test_the_route_table_decides_which_plan_runs(rules, kind):
     rules(DISTINCT)
     report = sv.verify(T.distinct(), requires=KEY)
     rewrite = json.dumps(report._run_plan)
-    taken = report._plan_to_run(kind, checked=True, engine=kind) == rewrite
+    taken = report._plan_to_run(kind, checked=True, engine=kind, runs_on="duckdb") == rewrite
     assert taken == routes.runs_rewrite(kind)
     assert report._run_gates.get(kind) == (None if taken else "route")
     # A native route runs the plan as written: "No, we want to reproduce the

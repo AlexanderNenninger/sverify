@@ -235,41 +235,15 @@ jobs:
       # The checker's speed against main's (docs/build-performance.md), on a
       # pull request that changes a Lean input: both answer the recorded
       # requests interleaved, and a request 1.3x as slow, or the set 1.1x,
-      # fails. Main's checker is the artifact of the run on the merge's first
-      # parent, or, without one, built here from main.
+      # warns. Main's checker is an artifact (base_checker.sh): never built
+      # here, so a missing one skips the comparison.
       - id: base
         if: needs.changes.outputs.proofs == 'true' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          git fetch -q --deepen=1 origin
-          base=$(git rev-parse HEAD^1)
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-          run=$(gh api "repos/$REPO/actions/artifacts?name=substrait-check&per_page=100" \
-            --jq ".artifacts[] | select(.expired == false and .workflow_run.head_sha == \"$base\") | .workflow_run.id" | head -1)
-          if [ -n "$run" ] && gh run download "$run" -R "$REPO" -n substrait-check -D base-bin; then
-            chmod +x base-bin/substrait-check
-            echo "Main's checker: the substrait-check artifact of run $run ($base)"
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Main's checker: no artifact for $base; building it here"
-            echo "found=false" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.base.outputs.found == 'false' && steps.cache.outputs.cache-hit == 'true'
-        uses: ./.github/actions/setup-lean
-      - if: steps.base.outputs.found == 'false'
-        env:
-          BASE: ${{ steps.base.outputs.sha }}
-        run: |
-          git worktree add -q /tmp/main "$BASE"
-          for d in $(python3 python/scripts/lean/packages.py --lake-dirs); do
-            if [ -d "$d" ]; then mkdir -p "/tmp/main/$(dirname "$d")" && cp -a "$d" "/tmp/main/$d"; fi
-          done
-          (cd /tmp/main && lake build substrait-check)
-          mkdir -p base-bin
-          cp /tmp/main/.lake/build/bin/substrait-check base-bin/
-      - if: steps.base.outputs.found != ''
+        run: python/scripts/ci/base_checker.sh
+      - if: steps.base.outputs.found == 'true'
         name: Checker speed
         run: python3 python/scripts/lean/checker_speed.py base-bin/substrait-check checker-bin/substrait-check
 
@@ -337,6 +311,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - run: uv run --locked --project python poe build-checker
+      # The snapshot Python reads (sverify/_lean_tables/) is what the checker
+      # built here prints (#4920).
+      - name: Lean tables snapshot
+        run: |
+          SVERIFY_CHECKER="$PWD/.lake/build/bin/substrait-check" \
+            uv run --locked --project python python -m sverify_dev.lean_tables --check || {
+            echo "::error title=Lean tables snapshot is stale::Run 'poe regen-lean-tables', or 'gh workflow run regen.yml -f branch=<branch> -f task=regen-lean-tables', and commit the result."
+            exit 1
+          }
       # The kernel-checked theorems' axioms, as docs/trusted-base.md lists them (#1088).
       - run: uv run --locked --project python python -m sverify_dev.trusted_base --check
 
@@ -570,9 +553,6 @@ jobs:
           sarif-file: required.sarif
       - name: A dbt project, compiled and checked by sverify-dbt, beside a pipeline
         id: dbt
-        # The sample's primary_key on customer_revenue_by_category is a reads gap
-        # under DuckDB's own profile (#3086, ruling 376), so its contract gate fails.
-        continue-on-error: true
         uses: ./distribution/github-action
         with:
           targets: |
@@ -627,9 +607,12 @@ jobs:
           DBT_PROVED: ${{ steps.dbt.outputs.proved-tests }}
         run: |
           # An older sverify: one failure before any target runs.
-          test "$OLDER_OUTCOME" = failure && test -z "$OLDER"
-          test "$PROVED" = 0 && test "$REQUIRED" = 0
-          test "$UNPROVED" = 1 && test "$UNPROVED_OUTCOME" = failure
+          test "$OLDER_OUTCOME" = failure
+          test -z "$OLDER"
+          test "$PROVED" = 0
+          test "$REQUIRED" = 0
+          test "$UNPROVED" = 1
+          test "$UNPROVED_OUTCOME" = failure
           python - <<'PY'
           import json
           one = json.load(open("proved.sarif"))
@@ -640,10 +623,13 @@ jobs:
           assert {"may_be_false", "needs"} <= ids, ids
           assert {r["id"] for r in both["runs"][0]["tool"]["driver"]["rules"]} >= ids
           PY
-          # The dbt project: one constraint is unproved (a reads gap, #3086), some tests
-          # are proved, and the merged SARIF names the models' files from the root.
-          test "$DBT" = 1 && test "$DBT_OUTCOME" = failure
-          test "$DBT_SELECTORS" = dbt/examples/shop/selectors.yml && test -f "$DBT_SELECTORS"
+          # The dbt project: its constraints and some tests are proved, the rest is
+          # reported without failing, and the merged SARIF names the models' files from
+          # the root.
+          test "$DBT" = 0
+          test "$DBT_OUTCOME" = success
+          test "$DBT_SELECTORS" = dbt/examples/shop/selectors.yml
+          test -f "$DBT_SELECTORS"
           test "$DBT_PROVED" -gt 0
           python - <<'PY'
           import json
@@ -1048,9 +1034,9 @@ jobs:
           cat "$RUNNER_TEMP/replay.txt"
           { echo "### dbt replays (#859)"; echo '```'; cat "$RUNNER_TEMP/replay.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" = 2 ]; then
-            echo "::error title=dbt replay: unsound::a test sverify-dbt proves fails in dbt's own run; see the step's log"
+            echo "::error title=dbt replay: unsound::a test sverify-dbt proves fails, or was not run, in dbt's own run; see the step's log"
             exit 1
-          elif ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
+          elif [ "$code" -ge 3 ] || ! python3 ../python/scripts/ci/dbt_replay_crashed.py "$RUNNER_TEMP/replay.txt"; then
             echo "::error title=dbt replay: crashed::the replay or a project in it crashed, so its proved tests went unchecked; see the step's log"
             exit 1
           elif [ "$code" != 0 ]; then

@@ -25,13 +25,19 @@ proofs checked. CI's `lean` job fails when the column drifts.
    (`python/src/sverify/contracts.py`).
 2. `substrait-check --contract` reads the request (`ContractCheck.parse`)
    and analyses it (`ContractCheck.Request.check`).
-3. `ContractCheck.check_proved_sound` carries a postcondition the answer
-   marks proved to `Knowledge.contract_sound_all` on the data. `parse`
+3. `ContractCheck.check_proved_allowed` carries a postcondition the answer
+   marks proved to `contract_sound_allowed_fk` on the data, over every
+   result the reference allows; `ContractCheck.check_proved_sound` is its
+   case for the results of an order. `parse`
    builds the postcondition's plan over the request's transformation
    (`Post.plan`). A plan in `ensures` that selects from anything else is
    refused (#1484). `ContractCheck.check_proved_on` carries the postcondition
-   to the rows each engine's model computes. The engine's side condition
-   comes from the report (`check_proved_on_duckdb`, `check_proved_on_polars`,
+   to the rows each engine's model computes, closed or not. Where the plan
+   has an open measure, the model computes one of the values the reference
+   allows for it; the engine's own value there may be another double, and
+   the step from the model's value to the engine's is outside the theorems
+   (#929). The engine's side condition comes from the report
+   (`check_proved_on_duckdb`, `check_proved_on_polars`,
    `check_proved_on_spark`).
 4. The checker's answer becomes a report in one place
    (`python/src/sverify/_verdict.py`, `verdict`). `underProfile` adds the
@@ -76,7 +82,7 @@ project's one axiom is `FloatCode.exp_fin` (the trusted table below).
 | `contract_sound_all` | … in every row order the portable semantics allows | `Contracts/Sound.lean` | propext, Classical.choice, Quot.sound |
 | `contract_sound_allowed` | … on every result the portable semantics allows, for a plan whose open measures choose no rows | `AllowedAnalysis.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_sound` | What `substrait-check --contract` reports proved holds on the data's every allowed order | `ContractCheck.lean` | propext, Classical.choice, Quot.sound |
-| `ContractCheck.check_proved_on` | … on the rows an engine's model computes for the translated plan, for a plan without open measures (`closed`), under the engine's side condition | `ProvedOn.lean` | propext, Classical.choice, Quot.sound |
+| `ContractCheck.check_proved_on` | … on the rows an engine's model computes for the translated plan, under the engine's side condition, whether or not the plan is `closed` (ruling 490) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound |
 | `ContractCheck.check_proved_on_duckdb` | … on DuckDB's model (default route: verified under the portable semantics, lowered by `Lowering.duckdb`), its side condition from a guard-free report without issues under the portable semantics, on data with the rows per key the request states (`RowsPer`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_polars` | … on Polars's model, its side condition from a guard-free report whose plan Polars's table lowers exactly (`exact_lowering`) | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
 | `ContractCheck.check_proved_on_spark` | … on Spark's model, for a catalog whose double values are doubles' codes (`Catalog.Dbl`), a plan whose constants are doubles and that Spark's table lowers exactly (no IEEE division), its side condition from a guard-free report | `ProvedOn.lean` | propext, Classical.choice, Quot.sound, Substrait.FloatCode.exp_fin |
@@ -121,6 +127,7 @@ What a test checks and no proof does.
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
 | The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
+| Each row a node that drops time buckets keeps in its sink is a row of its plan on a state of the source that met every precondition: the plan is an aggregate over one source grouped by the bucket, under filters and projections of their own row, so a bucket's row is the one it had when it became final (ruling 468, T1). A postcondition about each row holds of the sink; one about the output as a whole is claimed only where it is proved without the source's table-wide preconditions, or the node keeps every bucket. No Lean theorem states it | `python/tests/test_retention.py`: `test_a_row_bound_proved_from_the_source_keeps_every_bucket`, `test_a_row_wise_postcondition_over_a_bounded_source_keeps_its_retention`, `test_unique_buckets_over_a_keyed_source_keep_their_retention` |
 
 ### Renderings
 
@@ -268,7 +275,12 @@ place, and what retires it.
 | Python glue | `routes.verified`, `routes.not_verified`, `cli/_discover.py`, `substrait_export._refuse_unverified`; sverify-dbt's per-test status (`dbt/src/sverify_dbt/check.py`) | `python/src/sverify/`, `dbt/src/sverify_dbt/` | The reads after the decision: a run, a discovered transform's status and an export call `Report`'s functions. A dbt test is proved when its own condition is `portable` and it needs no source test, whether or not the model may raise, since dbt runs the model. The `sverify_proved` selector assumes a build of the same compile that runs the upstream tests first, in which a relation's rows change only when dbt builds it ([skip the proved tests](how-to-dbt.md#skip-the-proved-tests)). A `ref`'s or `source`'s date and timestamp columns are assumed inside the portable profile's dates, 0001-01-01 to 9999-12-31, which sverify checks when it reads a table (`Connection.put`) and nothing checks under dbt, where dbt reads them ([temporal](portable-semantics.md#temporal)) | |
 | Python glue | `Lenses.reads_members`, `routes.reproducibility` | `python/src/sverify/observation.py`, `python/src/sverify/routes.py` | The step from an observation to a level of determinism (D48): an observation that reads one zero and one NaN (`zeros="canon"`, `floats="plan"` or a tolerance) is met by `Report.deterministic`, the class level (`check_class_determined_sound`, and `check_class_determined_determined` for `Rel.DeterminedUpTo` at `Obs.classes`); one that reads the members asks for the exact level (`check_deterministic_sound`, `check_deterministic_determined`). The bridge from `Row.canon` to `Relation.Equiv` is proved (`Relation.Equiv_classes_of_canon_perm`); what stays trusted is that the kinds the Python side passes read every column that may hold a double as a double (`Relation.DoublesKinded`) | `Rel.kinds_sound` (`core/Sverify/Core/Kinds.lean`) gives a result's kinds; the lemma that they meet `DoublesKinded`, and `data.HasKinds` beside `DataMeets`, are not yet proved |
 | Python glue | Polars's window translation (`Windows.frame`, `Windows.fold`, `Windows.framewise`) | `engines/polars/src/sverify_polars/engine.py` | The frames of every Polars window aggregate. The writer forms each row's frame (`Windows.frame`) and aggregates its values, by block folds (`SUM`, `AVG`, `MIN`, `MAX`, `COUNT`; `MIN` and `MAX` of doubles through `shims.min_ignore_nan` and `shims.max_nan_greatest`) or by regrouping each frame's values (`framewise`: `VAR`, `STDDEV` and `STRING_AGG`). What is proved is the aggregate of a frame's values (`FloatBounds.StdModel.core_var_polars` for the variances over every partition into blocks and every order, `Polars.min_ignore_nan` and `Polars.max_nan_greatest` for the extremes). That the writer's frames are the portable profile's frames is trusted, and so is a double `AVG` of a frame without values or of NULLs only being NULL: the plan writes no empty guard around it (ruling 414, part 6), and `test_a_windowed_avg_of_no_values_is_null` tests both. Polars's own rolling and `over` aggregates are other algorithms (polars-window-agg, polars-rolling-var, polars-var-over, polars-rolling-sum-float) and are not used. Run in Polars's CI job (`engines/polars/tests/test_polars_windows.py`, `test_polars_window_framewise.py`) | A proof of the frames ([#2544](https://github.com/AlexanderNenninger/sverify/issues/2544)) |
-| Python glue | `Report.check_inputs`, `Report._unchecked_requires` | `python/src/sverify/report.py` | On Polars (and Spark) a guard-free plan runs without its per-row guards, and on DuckDB the expressions the checker marked run without theirs, the check against `±∞` included (`Rel.duckdb_marks`, ruling 223); both rest on `check_inputs` deciding the theorem's `hpre` on the data the run reads: each `requires` is checked on the run's engine, a report read back with `Report.from_substrait` carries its preconditions as plans (`PlannedCondition`), and `check_inputs` refuses a report with a precondition it holds no check for, or with no plan (one read back with `Report.from_json`) | A theorem that ties the checks to `hpre` |
+| Python glue | `Report.check_inputs`, `Report._unchecked_requires`, `checked_counts` | `python/src/sverify/report.py`, `python/src/sverify/contracts.py` | On Polars (and Spark) a guard-free plan runs without its per-row guards, and on DuckDB the expressions the checker marked run without theirs, the check against `±∞` included (`Rel.duckdb_marks`, ruling 223); both rest on the run deciding the theorem's `hpre` on the data it reads. `check_inputs`, and a transform's check of its bound inputs after its proof, run a table's row preconditions as the one plan the checker gives for that table (`input_checks`), read each column through the `requires` index the checker names for it, and count the rows where a value is not TRUE (`Request.tableCheck_pass_iff`, `checked_requires_rows`). They refuse where the indices do not name exactly the table's `requires` plans, or the result has another number of columns. Where the table's plan raises, its `requires` plans run one by one only to name the precondition in the error. `check_inputs` refuses a report with a precondition it holds no check for, a row precondition with no plan, or no plan at all (one read back with `Report.from_json`) | |
+| Python glue | `violation_counts` for an input on another backend | `python/src/sverify/report.py` | A transform's input bound to an Ibis backend sverify does not run (Postgres, DuckDB through Ibis) is checked by that backend: the condition, in its bound form, counted there in the backend's dialect and semantics, finds the rows where the condition as the reference reads it is not TRUE. `checked_requires_rows` does not reach it, since no plan the checker read runs there | |
+| Python glue | `violation_counts` for a link's check | `python/src/sverify/contracts.py` (`_link`) | A consumer's precondition its producer does not prove is checked on the producer's result by a plan Python builds over the producer's expression: the rows it finds are the rows the consumer reads | Running the consumer's own `requires` plan on the bound placeholder ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641), slice 7) |
+| Python glue | A table check's columns picked by `indices` | `python/src/sverify/report.py` (`table_broken`, `checked_counts`) | A transform's check of a bound input counts only the conditions it still has to check, and skips the column of one proved from metadata: the column at a position whose index the checker names is that `requires` plan's condition on the table's rows. The proved theorem covers the table's plan as a whole, all columns TRUE (`Request.tableCheck_pass_iff`); `check_inputs` reads every column | The per-column statement of T8 by `indices` (#4641, L3) |
+| Python glue | The store's quarantine reasons, and its state across batches | `python/src/sverify/incremental.py` (`_RowCheck`), `python/src/sverify/_quarantine.py` | A split `row_failures` proposes stands only where the checked plans certify it (registration and batches run each checked request's per-table plan), for the preconditions a checked request plans; a split over one a checked request states with no plan refuses. Three things stay trusted: a precondition of a view with no checked request (none proved, or unverified) is split on `row_failures`' word, as before the plans, and no proof reads it; the reason a set-aside row carries is the proposal's label, checked in number per precondition, not row by row; and that a state of kept rows and checked batches meets the preconditions, which is T9's | Reasons from a plan that keeps each row's identity (ruling 482, amendment P, U4 and U11); T9 ([#4641](https://github.com/AlexanderNenninger/sverify/issues/4641), slice 11) |
+| Python glue | Declared entries' checks: keys, references, row caps, rows per key, ranges, text facts | `python/src/sverify/conditions.py`, `python/src/sverify/report.py` | A precondition the request declares as an entry of its own, not as a `requires` plan, enters `DataMeets` through a field other than `pre`, and Python checks it on the data. A text fact's condition, counted on the engine, finds the rows whose text lies outside the class its flag in `Request.schemas` stands for | |
 | Python glue | `SparkDialect.quantile` and Polars's `qcont` (`Measure.neighbours`, `Measure.result`) | `engines/spark/src/sverify_spark/dialect.py`, `engines/polars/src/sverify_polars/engine.py` | The `quantile_guard` shim of `quantile_interp` on Spark and Polars, an aggregate compensation written in Python, for continuous quantiles. Per group of `n` non-NULL values, the writers take as neighbours the values at the 0-based ranks `⌊(n−1)q⌋` and `⌈(n−1)q⌉` in the portable profile's order (`Value.le`: `-0.0` and `0.0` tie, NaN sorts greatest), and write `quantDiffCorrect` of `lo + (hi − lo)·w`. Proved: given those neighbours, the corrected value lies between them (`Shim.quant_diff_guard`, `contAllowedOf`). That the writers compute these neighbours and this correction is trusted, and the rows are tested, not proved | A named exception; `python/tests/test_aggregate.py` runs both engines over the edge classes |
 | Python glue | `SparkDialect.pick` and `SparkDialect.collect` (`_sorted`) | `engines/spark/src/sverify_spark/dialect.py` | The `writer_sort` shim of `tie_pick` and `tie_order` on Spark: an ordered `first`, `last` and `array_agg`, which no lowering entry covers. Per group, Spark's `array_sort` with the written comparator returns the group's `(v, k…)` structs as a permutation sorted by the plan's keys in the portable profile's order, for keys without lists (the writers refuse list-typed keys, [#3004](https://github.com/AlexanderNenninger/sverify/issues/3004)): each key's direction and NULL placement, NaN where the portable semantics places it, `-0.0` and `0.0` tied, strings in the portable profile's order. `try_element_at(…, 1)` and `(…, -1)` take its ends, and `transform(…, s -> s.v)` keeps its order. Stability is not trusted: ties are open, so any sorted permutation is allowed. Given such a permutation, the result is one the table allows (`Measure.AllowedP`'s pick and ordered collect). Probed ([spark-sorted-pick-rendering](../engines/spark/facts/spark-sorted-pick-rendering.json)) and run in Spark's CI job (`engines/spark/tests/test_spark_ordered_picks.py`) | A sort in the core's ordered collect, with its own lowering entry |
 | Python glue | `QUANTILE_DISC` on Polars (`Measure.result`, `qdisc`) and Spark (`SparkDialect.quantile`) | `engines/polars/src/sverify_polars/engine.py`, `engines/spark/src/sverify_spark/dialect.py` | A named exception (ruling 369, R2; `quantile_disc` in `Lowering.polarsRenderings` and `Lowering.sparkRenderings`), which a report on a plan that calls it names. Per group of `n` non-NULL values, the writer sorts them in the portable profile's order (`Value.le`: NaN greatest, `-0.0` and `0.0` tied, either kept where the portable semantics allows) and takes the value at the 1-based rank `max(⌈n·q⌉, 1)`, with `q` the plan's decimal read exactly; NULL for no values. What is trusted is this composition: nothing beyond the portable profile's own definition is proved, and no fact records it as written (unprobed; [polars-quantile](../engines/polars/facts/polars-quantile.json), [polars-nan-order](../engines/polars/facts/polars-nan-order.json), [spark-quantile](../engines/spark/facts/spark-quantile.json) and [spark-nan-order](../engines/spark/facts/spark-nan-order.json) record the engines' own). Tested in each engine's job by `python/tests/test_quantile_mode.py` | A core rank term (after 1.0, and only if wanted) |
@@ -349,10 +361,17 @@ Sverify's words claim no more than these theorems give
   `exactOf` (`limbSplit_sound`). A run-time check tests each limb's normal form.
 - `Rel.evalChoices` has no theorem for ordering measures.
 - The check of the assumed issues (`assumedCheck`, #2018) is proved at
-  expression sites. Where the check passes, no overflow to ±∞ occurs at a
+  expression sites and at an aggregate's `SUM`. Where the check passes, no overflow to ±∞ occurs at a
   filter, a projection, a join condition, or an aggregate's grouping
   expression, argument or filter (`assumedCheck_sound`,
-  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)).
+  [#4020](https://github.com/AlexanderNenninger/sverify/issues/4020)), and
+  no integer or decimal `SUM` of an aggregate leaves its type
+  (`Rel.assumedSites_of_sumWraps`,
+  [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+  - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
+    a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
+    sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
+    same values there. `assumed_check.covered` is false for such a report.
   - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
     no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
     overflow and the sum's. The theorem covers the row's, and the bridge to
@@ -362,6 +381,15 @@ Sverify's words claim no more than these theorems give
     another. The same holds for an expression that reads a window over ties,
     such as `LAG(x) * y`: the check covers the values of one tie order, and the
     run's guard stops an overflow in a value it reads.
+  - The report's `assumed_check.standalone` says the check plan is
+    well-formed and has no choices (`Request.assumedStandaloneIn`). Where it
+    is true, any result the reference allows for the check, such as an
+    engine's run of it as its own statement, that gives no `1` gives the
+    assumptions under the reference (`assumed_pass_standalone`, ruling 482,
+    amendment Q), where the check covers every assumed issue:
+    `assumed_check.covered` (`Request.assumedCoveredIn`, ruling 512). A
+    window's site and a request under an engine's profile have no such
+    theorem; tests cover them.
   - The theorem speaks of the reference evaluator's choices. Where the plan
     leaves rows open below a site (a `LIMIT` without a total order, a pick, a
     window over ties), an engine's run of the check and its run of the plan
@@ -377,15 +405,23 @@ Sverify's words claim no more than these theorems give
     engine that numbers the rows to keep the reference's order, the run keeps
     the numbering wherever the check reads open rows or a window over ties, so
     the check and the run take the same rows and the same tie order
-    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A plan
-    whose result is determined is exempt: every choice free of the issue gives
-    its one result. That holds where at most one site of the check reads open
+    ([#4672](https://github.com/AlexanderNenninger/sverify/issues/4672)). A check
+    whose plan the checker finds free of choices (`standalone`, above) is
+    exempt: by that theorem for an overflow to ±∞ at a scalar site under the
+    reference, and by tests for a `SUM`'s site or an engine's profile. A plan whose result is determined at the class
+    level is exempt by an argument: every choice free of the issue gives its
+    one result. That holds where at most one site of the check reads open
     rows. At two or more such sites on an engine whose rows are open, each
     site's rows may be chosen apart, so a passing check need not rest on one
     choice free of issues. No report sverify counts as determined has been
-    found that shows this, and the limit stands until the checker decides it
-    (ruling 480, amendments B and C;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). A window
+    found that shows this (ruling 480, amendments B and C; ruling 482,
+    amendment R;
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    checker judges the check's plan by its structure, so a check above an open
+    measure or a double group key that no site reads still holds a choice.
+    Where none of the choices above names it, the run on an engine whose rows
+    are open refuses the check unless the report warns, and an engine that
+    numbers the rows keeps the numbering (ruling 482, amendment S). A window
     over ties whose value is only a value leaves the rows a site evaluates the
     same under every tie order, so on an engine whose rows are open the run
     warns there: the limit is a value
@@ -697,7 +733,7 @@ Sverify's words claim no more than these theorems give
   | DuckDB's `split_part(s, t, 1)` (`sverify_split_first`) | a string and an empty `t` (`Lowering.splitExcepted`) | the first code point, where the portable semantics gives `s` | duckdb-split-part | `Lowering.split_native_not_excepted` | — |
   | Polars's `str.find` (`strpos`) | every input | a 0-based character offset, NULL when absent | polars-strpos-2 | `Lowering.polars_no_strpos` (no entry calls it) | — |
   | Polars's `str.slice` (`substring`) | a string and an offset outside `Text.substrInRange` (`Polars.sliceExcepted`) | clips the window, where the portable semantics raises | polars-substring-range | `Polars.substr_native_not_excepted` | — |
-  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder, where the portable profile's `fmod` truncates exactly and keeps the dividend's sign | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
+  | Polars's `%` of doubles (`fmod`) | doubles where Polars's `x - y * floor(x / y)` differs from `fmod` (`Polars.fmodExcepted`) | floors, rounds each operation, and gives `0.0` for a zero remainder whatever the operands' signs (`-4.0 % -2.0`, `-0.0 % 5.0`), where the portable profile's `fmod` truncates exactly and keeps the dividend's sign, `-0.0` included | polars-double-modulus | `Lowering.polars_no_fmod` (no entry calls it) | none: no `fp.mod` option covers the rounding; one is after 1.0 (ruling 259, B) |
   | Polars's `Int128` `*` of decimals' unscaled values (`dmul`) | a product at or past `2¹²⁷` in size (`Polars.dmulExcepted`) | wraps around, where the portable profile's product is exact | polars-int-arith | `Polars.dmul_native_not_excepted` (the template raises first) | none: `dec.arith`'s `overflow` is the result's 38 digits, not the 128 bits |
   | Spark's `CAST(x AS BIGINT)` (`ftoi`) | the double 2⁶³ (`Spark.ftoiExcepted`) | 2⁶³ − 1, where the portable semantics raises | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
   | Spark's `TRY_CAST(x AS BIGINT)` (`ftoiOrNull`) | the double 2⁶³ | 2⁶³ − 1, where the portable semantics gives NULL | spark-cast-double-to-int | `Spark.ftoi_native_not_excepted` | — |
@@ -803,6 +839,15 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
+     The claim is not true of Polars at an IEEE division, the `/` that
+     `semantics="duckdb"` writes. The model gives such a call IEEE's quotient on
+     every engine, and Polars may divide through the divisor's reciprocal, which
+     can be off in the last bits. No route rests on the claim there. The transfer
+     check refuses the plan (`Rel.ieeeReads` in `transferFailures`), the exact
+     route leaves it out (`Engine.exactRouteB`), and under the portable semantics
+     its class on Polars counts the rounding (`Epsilon.dependsReads`). The model's
+     own fix is [#5114](https://github.com/AlexanderNenninger/sverify/issues/5114).
+
      On branch (i) the claim is `Engine.RunsWritten`. The result is one the
      table allows for the plan the checker writes, lowered, with the
      engine's own functions. The checker decides a plan's branch per engine
@@ -879,6 +924,12 @@ Sverify's words claim no more than these theorems give
   refuses the run under the deterministic profile (`reproducible=`).
   `python/tests/test_margin.py` runs the check against its formula in
   Python's doubles.
+
+  Every run that rests on a checked precondition reads its inputs twice too:
+  once for the check, once for the run. An input that is none of these three
+  is trusted not to change between the two. A route names a theorem that
+  covers the run end to end only where every table the plan and its checks
+  read is one of them (`Report._one_snapshot`).
 
   The bound on [summation orders](float-bounds.md) is another claim beside
   `Engine.Runs`. `Rel.AllowedP` takes `SumBound` for every non-`EXACT`

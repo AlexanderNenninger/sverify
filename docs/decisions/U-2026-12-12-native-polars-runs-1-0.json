@@ -11,6 +11,10 @@
   "amends": [
     "F418"
   ],
+  "amended_by": [
+    "U-2026-12-21-polars-exact-runs-evidence",
+    "U-2026-12-21-tier-1-engines-equal-footing"
+  ],
   "source": "The maintainer's words \"Move it to 1.0\" of 2026-12-12, in answer to F418's question, as the coordinating session relayed them to the theory advisor.",
   "note": "F418 had put the route's return After 1.0 and asked the maintainer to confirm that or pull it in. Follows U-2026-11-05-polars-evaluable-profile. F419 gives the plan and its conditions."
 }

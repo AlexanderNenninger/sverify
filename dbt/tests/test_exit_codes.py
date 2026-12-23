@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sverify.errors import UnsupportedError
 
@@ -104,3 +106,57 @@ def test_a_constraint_sverify_did_not_check_on_a_read_model_still_fails_the_gate
     m = _model("k")
     m.constraints = [_t("check(x > 0)", "not_checked", "constraint")]
     assert _run(monkeypatch, _project(k=m)) == cli.NOT_PROVED
+
+
+def test_the_json_of_a_result_has_the_exit_the_cli_gives(monkeypatch, capsys):
+    """`CheckResult.to_dict()` without an exit is the default gate's (#4270): a
+    refused enforced contract is exit 1, not "proved"."""
+    rec = _refused()
+    rec.enforced = True
+    result = _project(rec=rec)
+    doc = result.to_dict()
+    assert (doc["exit"], doc["status"]) == (cli.NOT_PROVED, "not_proved")
+    assert doc["exit"] == _run(monkeypatch, result, "--format", "json")
+    assert result.to_dict(0)["status"] == "proved"  # an explicit exit stays
+
+
+def test_the_json_is_one_compact_line(monkeypatch, capsys):
+    """One document on one line, as `sverify check` prints it, so a reader of the
+    last line finds it whether the project is the only target or one of several
+    (#4944, ruling 504)."""
+    _run(monkeypatch, _project(), "--format", "json")
+    out = capsys.readouterr().out
+    assert len(out.splitlines()) == 1 and json.loads(out)["command"] == "check"
+
+
+def test_the_scratch_database_runs_under_the_memory_budget(monkeypatch):
+    """The adapter's DuckDB takes `--memory-limit`, and running out of it is
+    the budget's error, not a model DuckDB cannot plan (#4270)."""
+    import duckdb
+    from sverify.profiles import plugins
+
+    from sverify_dbt.adapters import DuckDBEngine, Unplannable
+
+    monkeypatch.setenv("SVERIFY_MEMORY_LIMIT", "64MB")
+    engine = DuckDBEngine(plugins()["duckdb"])
+    row = engine.con.execute("SELECT current_setting('memory_limit')").fetchone()
+    assert row is not None and str(row[0]).startswith("61")  # 64 MB in MiB
+
+    class Full:
+        def execute(self, sql: str) -> None:
+            raise duckdb.OutOfMemoryException("Out of Memory Error: could not allocate")
+
+    engine.con = Full()  # type: ignore[assignment]
+    with pytest.raises(duckdb.OutOfMemoryException):
+        engine.plan("SELECT 1", [])
+    assert not isinstance(Unplannable("x"), duckdb.Error)
+
+
+def test_running_out_of_memory_planning_exits_with_the_budgets_code(monkeypatch):
+    import duckdb
+
+    def full(*a: object, **k: object) -> CheckResult:
+        raise duckdb.OutOfMemoryException("Out of Memory Error: could not allocate")
+
+    monkeypatch.setattr(cli, "check", full)
+    assert main(["check", ".", "--memory-limit", "64MB"]) == cli.BUDGET

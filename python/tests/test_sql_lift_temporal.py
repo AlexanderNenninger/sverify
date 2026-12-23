@@ -186,6 +186,9 @@ def test_the_reference_lift_is_checked_too(query):
         ("SELECT placed + INTERVAL '1 day ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '-3 microseconds ago' AS p FROM orders", "ago"),
         ("SELECT placed + INTERVAL '1 day 2 hours ago' AS p FROM orders", "ago"),
+        # A unit read from a column (#4351, L29, L30).
+        ("SELECT date_diff(o.customer, day, day + 1) AS n FROM orders o", "must be a string"),
+        ("SELECT date_trunc(customer, day) AS n FROM orders", "must be a string"),
         # Text Python's fromisoformat reads and DuckDB rejects (#4599).
         ("SELECT TIMESTAMP '2024-01-01x10:00:00' AS t", "cannot read '2024-01-01x10:00:00'"),
         ("SELECT CAST('2024-01-01 10' AS TIMESTAMP) AS t", "cannot read '2024-01-01 10'"),
@@ -446,3 +449,16 @@ def test_the_time_guards_overflow_only_where_the_reference_does(engine, request)
     assert rows(bucket) == [(0, dt.datetime(1970, 1, 1)), (1, None)]
     least = "SELECT i, ts - INTERVAL '-9223372036854775808' MICROSECOND AS m FROM u WHERE i = 1"
     assert rows(least) == [(1, None)]
+
+
+@pytest.mark.parametrize("test", ["d = {}", "d < {}", "d IN ({})", "d BETWEEN {} AND {}"])
+def test_a_date_against_a_zoned_constant_is_refused(test):
+    """#4351: DuckDB takes the DATE's midnight in the session's time zone, so
+    a constant at midnight UTC is no date. Without a zone it is one."""
+    schemas = {"t": ibis.schema({"d": "date"})}
+    query = "SELECT " + test + " AS v FROM t"
+    zoned = "TIMESTAMPTZ '2024-01-01 00:00:00+00'"
+    with pytest.raises(Refused, match="session time zone"):
+        lift(query.format(zoned, zoned), schemas)
+    plain = "TIMESTAMP '2024-01-01 00:00:00'"
+    lift(query.format(plain, plain), schemas)

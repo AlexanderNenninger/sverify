@@ -88,7 +88,8 @@
     "`COVAR_*` and `CORR` follow `variance`: a NaN or ±inf input makes them NaN, under ANSI too.",
     "`var_samp`, `var_pop`, `stddev_*`, `covar_*` and `corr` of values holding `+inf` or `-inf` in `x` are NaN, with `spark.sql.ansi.enabled` true and false: the NaN is `nan_creation`'s (the reference raises, D37). An infinity only in `y` leaves `var_samp(x)` finite and makes `covar_*` and `corr` NaN; a single `inf` alone gives a null sample moment and `corr`. Grouped, only the group holding the infinity is NaN.",
     "`quantile_cont` and `median` over values holding both `-inf` and `+inf` give NaN at a fraction between the two infinite neighbours: the NaN is `nan_creation`'s (the reference raises, D37).",
-    "A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is `+inf` (`var_pop`, `var_samp`, `stddev_pop`, `covar_pop`, `covar_samp` of [1e200, -1e200], ungrouped and grouped), where the reference raises (`AggFn.infAgg`, #1601). `corr` of the same values is NaN, `inf / inf`: its exact value, 1, is finite, so `float_overflow` does not apply to it, and outside `Stat.fits` (values above 2³⁹⁸) `StatProps` allows any double."
+    "A variance, deviation or covariance of finite doubles whose correctly rounded value overflows is `+inf` on [1e200, -1e200] (`var_pop`, `var_samp`, `stddev_pop`, `covar_pop`, `covar_samp`, ungrouped and grouped), where the reference raises (`AggFn.infAgg`, #1601). `corr` of the same values is NaN, `inf / inf`: its exact value, 1, is finite, so `float_overflow` does not apply to it, and outside `Stat.fits` (values above 2³⁹⁸) `StatProps` allows any double.",
+    "Near the maximum the variance is not `+inf`: of finite doubles such as 1.7e308, 1.7e308 and -1.7e308, `var_*` and `stddev_*` are NaN, under ANSI true and false, and `corr` is NaN there and on 1e154, -1e154, 1e154 (where the variances are `+inf`). A written query raises on the NaN (#4863)."
   ],
   "reference": "`nan_creation`: raise (#257); a statistical aggregate of ±inf raises (`nan_creation`); a sum past the largest double raises (#575). ST-3 and ST-5 record that Substrait leaves both open. Spark needs guards.",
   "status": "decided",
@@ -213,6 +214,25 @@
         }
       ],
       "notes": "Probed for the agg.var and agg.stat float_overflow rows (#1601)."
+    },
+    {
+      "checked_at": "2026-12-21",
+      "method": "probe",
+      "checked_by": "session duckdb-names (#4863), pyspark 4.3.0 local[2], macOS arm64, `spark.sql.ansi.enabled` true and false (same results)",
+      "evidence": [
+        {
+          "sql": "SELECT var_samp(x), var_pop(x), stddev_samp(x), stddev_pop(x), corr(x, y) FROM VALUES (CAST(1.7e308 AS DOUBLE), CAST(1.7e308 AS DOUBLE)), (CAST(1.7e308 AS DOUBLE), CAST(1.6e308 AS DOUBLE)), (CAST(-1.7e308 AS DOUBLE), CAST(1.0 AS DOUBLE)) AS t(x, y)",
+          "observed": "(NaN, NaN, NaN, NaN, NaN)"
+        },
+        {
+          "sql": "SELECT var_pop(x), var_samp(x), stddev_pop(x), corr(x, y) FROM VALUES (CAST(1e154 AS DOUBLE), CAST(1e154 AS DOUBLE)), (CAST(-1e154 AS DOUBLE), CAST(1e154 AS DOUBLE)), (CAST(1e154 AS DOUBLE), CAST(-1e154 AS DOUBLE)) AS t(x, y)",
+          "observed": "(inf, inf, inf, NaN)"
+        },
+        {
+          "file": "engines/spark/tests/test_spark_stat_nan.py",
+          "note": "test_an_overflowing_variance_raises: the written query raises"
+        }
+      ]
     }
   ],
   "issues": [

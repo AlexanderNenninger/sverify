@@ -11,6 +11,7 @@ whenever it runs: they are its preconditions, proved or not.
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 from collections import Counter
 from collections.abc import Iterable
@@ -19,8 +20,8 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sverify import label
-from sverify.errors import ConditionError, UnsupportedError
+from sverify import label, references
+from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
@@ -69,6 +70,12 @@ def check(
 _BLAME_COLUMNS = 12
 _BLAME_CALLS = 24
 
+#: What `sv.verify` raises for a condition it cannot take: a refusal, a value it
+#: rejects, or types that do not compare (`ConditionTypeError`, #4530, #4945).
+_REJECTED = (UnsupportedError, ValueError, ConditionTypeError)
+#: A condition `sv.verify` rejects as written, which may be an input's (#3159).
+_AS_WRITTEN = (ValueError, ConditionTypeError)
+
 
 #: Why a project with hooks keeps its proved tests in `dbt build` (ruling 437).
 _HOOKED = (
@@ -77,10 +84,28 @@ _HOOKED = (
 )
 
 
+def _in_names(names: Iterable[str], columns: Iterable[str]) -> tuple[str, ...]:
+    """`names` as the table has its columns: DuckDB and Spark read a name in any case."""
+    have = {k.lower(): k for k in columns}
+    return tuple(have.get(n.lower(), n) for n in names)
+
+
+def _recase(c: Any, columns: Iterable[str]) -> Any:
+    """A key condition (`sv.unique`, `sv.key`) with its columns named as the table has
+    them, which `sv.verify` looks up as written (#4530, Q45)."""
+    if dataclasses.is_dataclass(c) and isinstance(getattr(c, "cols", None), tuple):
+        return dataclasses.replace(c, cols=_in_names(c.cols, columns))  # type: ignore[arg-type]
+    return c
+
+
 class _Checker:
     def __init__(self, project: Project, counterexamples: int):
         self.p = project
+        self.tests_by = project.tests_by_relation()
+        """The tests by relation, as `project.tests` holds them at the start of
+        the check."""
         self.counterexamples = counterexamples
+        self._not_nulls: dict[str, set[str]] = {}
         self.names = _input_names(project.relations.values())
         self.by_input = {n: uid for uid, n in self.names.items()}
         """The relation of each input table name (`names` inverted)."""
@@ -122,7 +147,7 @@ class _Checker:
             project=self.p.name,
             root=str(self.p.root),
             models=shown,
-            project_tests=self._project_tests({r.unique_id for r in shown}),
+            project_tests=self._project_tests({r.unique_id for r in shown}, bool(select)),
             _tests=self.p.tests,
             unit_tests=self.p.unit_tests,
             _relations=self.p.relations,
@@ -132,12 +157,20 @@ class _Checker:
             _hooks=self.p.hooks,
         )
 
-    def _project_tests(self, shown: set[str]) -> list[TestResult]:
-        """The tests on no single relation that read a shown model: a
-        singular test reading several (a reconciliation), not checked (#3723)."""
+    def _project_tests(self, shown: set[str], selected: bool) -> list[TestResult]:
+        """The tests on no single model that read a shown model: a singular
+        test reading several (a reconciliation), not checked (#3723). A
+        whole-project check lists those that read no model too, sources only
+        or nothing (#4530)."""
         out = []
-        for t in self.p.tests_on(None):
-            if shown.intersection(t.depends_on):
+        for t in self.p.tests.values():
+            on = self.p.relations.get(t.on) if t.on else None
+            if on is not None and (on.is_model or t.kind is not None):
+                continue  # listed with the model it is on, or a source's own test
+            reads_model = any(
+                (r := self.p.relations.get(d)) is not None and r.is_model for d in t.depends_on
+            )
+            if shown.intersection(t.depends_on) or (not selected and not reads_model):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.name, kind="test")
                 tr.skip(
                     "a singular test: sverify-dbt reads generic tests only"
@@ -223,16 +256,22 @@ class _Checker:
             if res is None or res.sql is None:
                 why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
             else:
-                why = self.engine.create(
-                    name, res.types, f"{self.engine.title} cannot plan {r.ref}"
-                )
+                types = self.engine.built(res.sql, res.types)
+                why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
         else:
             types = r.declared_types()
             if types is None and r.external:
                 types, why = self.engine.file_types(r, self.p.root)
                 if types is not None:
                     self.file_typed.add(r.unique_id)
-            if types is None:
+            if types is None and r.resource_type == "snapshot":
+                why = (
+                    f"{r.ref} is a snapshot, whose columns include some dbt adds and no YAML "
+                    "lists (dbt_scd_id, dbt_updated_at, dbt_valid_from, dbt_valid_to, under "
+                    "the names its config gives): run `dbt snapshot` and then `dbt docs "
+                    "generate`, so that target/catalog.json has the columns of the loaded table"
+                )
+            elif types is None:
                 untyped = r.untyped()
                 some = untyped and any(c.data_type for c in r.columns.values())
                 what = f"no column type for {', '.join(untyped)}" if some else "no column types"
@@ -249,12 +288,26 @@ class _Checker:
         return why
 
     def _not_null(self, r: Relation) -> set[str]:
-        """The columns of `r` its tests or contract keep from being NULL."""
+        """The columns of `r` its tests or contract keep from being NULL. Its
+        readers come after it, when its own tests are settled, so each
+        relation's is worked out once and shared, never changed."""
+        if (got := self._not_nulls.get(r.unique_id)) is None:
+            got = self._not_nulls[r.unique_id] = self._read_not_null(r)
+        return got
+
+    def _read_not_null(self, r: Relation) -> set[str]:
         out = set()
-        for t in self.p.tests_on(r.unique_id):
+        for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if r.contract:
+        if (
+            r.is_model
+            and r.contract
+            and r.materialized == "table"
+            and "table" not in self.p.materializations
+        ):
+            # The table's DDL enforces them (a view's DDL, an incremental
+            # model's older table, and whatever an override builds, may not).
             for c in r.columns.values():
                 for k in c.constraints:
                     if k.get("type") in ("not_null", "primary_key"):
@@ -262,7 +315,29 @@ class _Checker:
             for k in r.constraints:
                 if k.get("type") in ("not_null", "primary_key"):
                     out.update(k.get("columns") or [])
+        else:
+            kept = self._constraint_conditions(r)
+            out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
         return out
+
+    def _constraint_conditions(self, r: Relation) -> list:
+        """The conditions of `r`'s contract constraints that hold of the
+        relation downstream: proved of its SELECT, which is the built relation
+        only for a table or view without a hook. An incremental run appends to
+        a table its SELECT's proof does not cover, and a hook may change it
+        (#4518)."""
+        res = self.results.get(r.unique_id)
+        if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
+            return []
+        return [k for c in res.constraints if c.status == "proved" for k in c.conditions]
+
+    def _ephemeral_parents(self, t: Test) -> list[str]:
+        """The ephemeral models a foreign key refers to: they have no table."""
+        return [
+            r.ref
+            for d in t.depends_on
+            if d != t.on and (r := self.p.relations.get(d)) and r.materialized == "ephemeral"
+        ]
 
     def _holds(self, t: Test) -> bool:
         """The test holds when the model downstream runs: `dbt build` stops
@@ -276,15 +351,17 @@ class _Checker:
         out: dict[str, list] = {}
         skipped: list[str] = []
 
+        read = {r.unique_id for r in inputs}  # an ephemeral model's inputs too
+
         def table_of(uid: str) -> str | None:
-            return self.names[uid] if uid in m.depends_on else None
+            return self.names[uid] if uid in read else None
 
         for r in inputs:
             name = self.names[r.unique_id]
             conds: list = []
             nn = self._not_null(r)
-            held = [t for t in self.p.tests_on(r.unique_id) if self._holds(t)]
-            for t in self.p.tests_on(r.unique_id):
+            held = [t for t in self.tests_by.get(r.unique_id, []) if self._holds(t)]
+            for t in self.tests_by.get(r.unique_id, []):
                 if not self._holds(t):
                     sev = t.severity.lower()
                     why = (
@@ -298,16 +375,34 @@ class _Checker:
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
                 )
                 if got.conditions:
-                    conds += got.conditions
-                elif got.reason and t.kind not in ("relationships", "dbt_constraints.foreign_key"):
+                    conds += [self._in_case(c, name) for c in got.conditions]
+                elif t.kind in ("relationships", "dbt_constraints.foreign_key") and (
+                    eph := self._ephemeral_parents(t)
+                ):
+                    skipped.append(
+                        f"{r.ref}: {t.short}: its parent {', '.join(eph)} is ephemeral, which "
+                        "dbt inlines: no table of it to refer to (#4530)"
+                    )
+                elif got.reason and got.reason != mapping.NOT_READ:
                     skipped.append(f"{r.ref}: {t.short}: {got.reason}")
-            if r.is_model and r.contract:
-                res = self.results.get(r.unique_id)
-                for c in res.constraints if res else []:
-                    if c.status == "proved":
-                        conds += c.conditions
+            conds += self._constraint_conditions(r)
             out[name] = conds
         return out, skipped
+
+    def _in_case(self, c: Any, own: str) -> Any:
+        """A foreign key of the table `own` with its columns, and the referenced
+        table's, named as the tables have them: DuckDB and Spark read a name in
+        any case, but `sv.references` looks it up as written (#4530, Q46)."""
+
+        def named(table: str, names: tuple[str, ...]) -> tuple[str, ...]:
+            return _in_names(names, self.engine.columns(table))
+
+        if not (hasattr(c, "others") and hasattr(c, "table")):  # not `sv.references`
+            return _recase(c, self.engine.columns(own))
+        others = named(c.table, c.others)
+        return references(
+            *named(own, c.cols), to=(c.table, others[0] if len(others) == 1 else list(others))
+        )
 
     # ---- one model ----------------------------------------------------------
 
@@ -326,10 +421,17 @@ class _Checker:
                 + (", ".join(readers) if readers else "no model")
                 + "; it is checked there, and sverify-dbt leaves the tests on it to dbt"
             )
-            for t in self.p.tests_on(m.unique_id):
+            for t in self.tests_by.get(m.unique_id, []):
                 tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
                 tr.skip("a test on an ephemeral model is left to dbt")
                 res.tests.append(tr)
+            if m.contract:
+                # dbt builds no relation for it, so no contract holds of one;
+                # a gate on contracts must not read it as met (#4530).
+                res.refuse(
+                    "an ephemeral model: dbt builds no table for it, so its contract is not "
+                    "enforced and sverify does not check it"
+                )
             return res
         if m.language != "sql":
             return self._refuse(
@@ -349,7 +451,8 @@ class _Checker:
         except _Unreadable as e:
             return self._refuse(res, m, str(e))
         inputs = self._inputs(m)
-        inputs += self._read_by_name(tree, inputs)
+        unordered = self._read_by_name(tree, inputs)
+        inputs += unordered
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
@@ -370,13 +473,24 @@ class _Checker:
             return self._refuse(res, m, str(e))
         names = [self.names[r.unique_id] for r in inputs]
         try:
-            res.types = self.engine.plan(res.sql, names)
+            selected = self.engine.plan(res.sql, names)
         except adapters.Unplannable as e:
             res.sql = None
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
             res.sql = None
             return self._refuse(res, m, _refusal(e))
+        res.types = _contract_order(selected, m)
+        override = self.p.materializations.get(m.materialized or "view")
+        if override and list(res.types) != list(selected):
+            res.sql = None
+            return self._refuse(
+                res,
+                m,
+                f"its materialization `{m.materialized}` is overridden by `{override}`, so "
+                "whether the built table has its contract's column order or its SELECT's is "
+                "unknown",
+            )
         tables = {n: self.engine.columns(n) for n in names}
         requires, res.not_assumed = self._requires(m, inputs)
         ensures = self._ensures(m, res)
@@ -384,39 +498,52 @@ class _Checker:
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
-        self._settle(m, res)
+        self._settle(m, res, unordered)
         return res
 
-    def _settle(self, m: Relation, res: ModelResult) -> None:
+    def _settle(self, m: Relation, res: ModelResult, unordered: list[Relation]) -> None:
         """Mark `m`'s tests not skippable where the table dbt builds is not
-        its SELECT, then record the tests proved of the built table: readers
+        its SELECT, or where they are proved from tests that dbt may not run
+        before it, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
-        why = self._not_the_select(m) or (_HOOKED if self.p.hooks else None)
+        why = (
+            self._not_the_select(m)
+            or (_HOOKED if self.p.hooks else None)
+            or (_unordered(unordered) if unordered else None)
+        )
         if why:
             for t in res.tests:
-                t.skippable = False
+                t.must_run = True
             if any(t.status == "proved" for t in res.tests):
                 res.notes.append(why)
         for t in res.tests:
             # Skipped, a test leaves its failure table as the last run wrote it (Q39).
             if t.test in self.p.tests and self.p.tests[t.test].store_failures:
-                t.skippable = False
+                t.must_run = True
             if t.status == "proved" and t.test:
-                (self.proved if t.skippable else self.select_only).add(t.test)
+                (self.select_only if t.must_run else self.proved).add(t.test)
 
-    @staticmethod
-    def _not_the_select(m: Relation) -> str | None:
+    def _not_the_select(self, m: Relation) -> str | None:
         """Why the table dbt builds for `m` may hold rows its SELECT does not
         give, so a test proved of the SELECT stays in `dbt build`; None for a
         table or view."""
         keeps = "so dbt build keeps running them"
+        kind = m.materialized or "view"  # dbt's default
+        if kind in self.p.materializations:
+            return (
+                f"its materialization `{kind}` is overridden by "
+                f"`{self.p.materializations[kind]}`, which may write rows its SELECT does not "
+                f"give: its tests hold for its SELECT, {keeps}"
+            )
         if m.materialized == "incremental":
             key = m.unique_key or []
             return (
-                "an incremental model, checked as its full refresh (its "
-                "`is_incremental()` block only filters it): its tests hold for the full "
-                f"refresh; an incremental run ({m.incremental_strategy or 'default strategy'}"
+                "an incremental model, checked as the SQL was compiled (its "
+                "`is_incremental()` block only filters it; sverify-dbt cannot see a filter that "
+                "does not read `{{ this }}`, so compile with `dbt compile --full-refresh`): its "
+                "tests hold for the full refresh then; an incremental run "
+                f"({m.incremental_strategy or 'default strategy'}"
                 + (f" on {', '.join(sorted(key))}" if key else "")
                 + f") can still break them, {keeps} (proving the incremental branch is a "
                 "follow-up)"
@@ -431,7 +558,7 @@ class _Checker:
     def _refuse(self, res: ModelResult, m: Relation, why: str) -> ModelResult:
         """Refuse `m` before its tests are read: they are listed as not
         checked, so a refused model's tests count in the result."""
-        for t in self.p.tests_on(m.unique_id):
+        for t in self.tests_by.get(m.unique_id, []):
             res.tests.append(TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test"))
         return res.refuse(why)
 
@@ -528,15 +655,20 @@ class _Checker:
 
     def _ensures(self, m: Relation, res: ModelResult) -> list[tuple[Any, list]]:
         """The conditions to prove, each with its test or constraint result."""
-        cols = set(res.types)
+        # DuckDB and Spark resolve a column name in any case, so `Amount` is `amount` (#4530).
+        cols = {c.lower() for c in res.types}
         out: list[tuple[Any, list]] = []
-        for t in self.p.tests_on(m.unique_id):
+        for t in self.tests_by.get(m.unique_id, []):
             tr = TestResult(test=t.unique_id, name=t.name, label=t.short, kind="test")
             res.tests.append(tr)
             got = mapping.test_conditions(t, side="ensures", table_of=lambda _: None)
-            missing = [c for c in got.columns if c not in cols]
+            missing = [c for c in got.columns if c.lower() not in cols]
             if got.schema:
-                bad = got.schema(list(res.types))
+                try:
+                    bad = got.schema(list(res.types))
+                except (ValueError, TypeError) as e:  # an argument that is no column index or count
+                    tr.skip(f"sverify cannot read it: {e}; dbt still runs it")
+                    continue
                 tr.status, tr.why = ("proved", None) if bad is None else ("not_proved", bad)
             elif missing:
                 tr.skip(f"the model has no column {', '.join(missing)}")
@@ -544,8 +676,9 @@ class _Checker:
                 tr.skip(got.reason or "no condition")
                 tr.reason = got.kind
             else:
-                tr.conditions = got.conditions
-                out.append((tr, got.conditions))
+                conditions = [_recase(k, res.types) for k in got.conditions]
+                tr.conditions = conditions
+                out.append((tr, conditions))
         if m.contract:
             pairs = [(c.name, k) for c in m.columns.values() for k in c.constraints]
             pairs += [(None, k) for k in m.constraints]
@@ -555,14 +688,15 @@ class _Checker:
                 )
                 res.constraints.append(tr)
                 got = mapping.constraint_conditions(k, col, self.dialect)
-                missing = [c for c in got.columns if c not in cols]
+                missing = [c for c in got.columns if c.lower() not in cols]
                 if missing:
                     tr.skip(f"the model has no column {', '.join(missing)}")
                 elif not got.conditions:
                     tr.skip(got.reason or "no condition")
                 else:
-                    tr.conditions = got.conditions
-                    out.append((tr, got.conditions))
+                    conditions = [_recase(k, res.types) for k in got.conditions]
+                    tr.conditions = conditions
+                    out.append((tr, conditions))
         return out
 
     def _verify(self, res: ModelResult, tables: dict, requires: dict, ensures: list) -> Any:
@@ -590,7 +724,7 @@ class _Checker:
                     return None
             except UnsupportedError as e:  # a refusal after planning: the model or a condition
                 return self._isolate(go, res, requires, ensures, e)
-            except ValueError as e:  # a condition sverify rejects as written (#3159)
+            except _AS_WRITTEN as e:  # a condition sverify rejects as written (#3159)
                 return self._isolate(go, res, requires, ensures, e)
 
     @staticmethod
@@ -602,15 +736,15 @@ class _Checker:
         none = {t: [] for t in requires}
         try:
             go(none, [])
-        except (UnsupportedError, ValueError):
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
         # A condition sverify rejects may be an input's (#3159).
-        for t, cs in requires.items() if isinstance(first, ValueError) else ():
+        for t, cs in requires.items() if isinstance(first, _AS_WRITTEN) else ():
             for c in list(cs):
                 try:
                     go({**none, t: [c]}, [])
-                except (UnsupportedError, ValueError) as e:
+                except _REJECTED as e:
                     requires[t] = [x for x in requires[t] if x is not c]
                     res.not_assumed.append(
                         f"{t}: {label(c)}: sverify cannot read it ({_first_line(e)})"
@@ -620,33 +754,37 @@ class _Checker:
                 continue
             try:
                 go(none, cs)
-            except (UnsupportedError, ValueError) as e:
+            except _REJECTED as e:
                 tr.skip(f"sverify cannot read its condition: {_first_line(e)}")
         try:
             return go(requires, _checked(ensures))
-        except (UnsupportedError, ValueError):
+        except _REJECTED:
             res.refuse(_refusal(first))
             return None
 
     @staticmethod
     def _drop(e: ConditionError, res: ModelResult, requires: dict, ensures: list) -> bool:
-        """Drop every condition `e` names, with its reason; False if it
-        names none that is still there."""
-        dropped = False
-        for name, err in e.errors.items():
-            for t, cs in requires.items():
-                hit = [c for c in cs if label(c) == name]
-                if hit:
-                    requires[t] = [c for c in cs if c not in hit]
-                    res.not_assumed.append(
-                        f"{t}: {label(hit[0])}: sverify cannot read it ({_first_line(err)})"
-                    )
-                    dropped = True
-            for tr, cs in ensures:
-                if tr.status != "not_checked" and any(label(c) == name for c in cs):
-                    tr.skip(f"sverify cannot read its condition: {_first_line(err)}")
-                    dropped = True
-        return dropped
+        """Drop exactly the conditions `e.failures` names, each where it was
+        given (#4935): an input's condition by its table and position, a
+        test's by its position among `_checked(ensures)`. A condition with the
+        same label elsewhere stays. False if it names none."""
+        gone: dict[str, set[int]] = {}
+        for f in e.failures:
+            if f.side == "requires" and f.table in requires:
+                c = requires[f.table][f.position]
+                gone.setdefault(f.table, set()).add(f.position)
+                res.not_assumed.append(
+                    f"{f.table}: {label(c)}: sverify cannot read it ({_first_line(f.error)})"
+                )
+        for t, at in gone.items():
+            requires[t] = [c for i, c in enumerate(requires[t]) if i not in at]
+        # One entry per condition passed as `ensures`, in its order: a failure's
+        # position there is the test's index here.
+        tests = [tr for tr, cs in ensures if tr.status != "not_checked" for _ in cs]
+        skipped = {f.position: f.error for f in e.failures if f.side == "ensures"}
+        for i, err in skipped.items():
+            tests[i].skip(f"sverify cannot read its condition: {_first_line(err)}")
+        return bool(gone or skipped)
 
     def _read(self, report: Any, m: Relation, res: ModelResult, ensures: list) -> None:
         # `report.ensures` is in the order of the conditions given, each
@@ -741,6 +879,19 @@ class _Unreadable(Exception):
     pass
 
 
+def _unordered(sources: list[Relation]) -> str:
+    """Why a model reading `sources` by their relation names keeps its proved
+    tests in `dbt build`: no edge of dbt's graph leads from a source's tests
+    to it, so `dbt build --select +model` leaves them out, and a full build
+    does not order them first (#4530)."""
+    refs = ", ".join(r.ref for r in sources)
+    return (
+        f"it reads {refs} by relation name, without source(): dbt's graph has no edge from the "
+        "tests on it, so a build of the model alone does not run them, and its proofs assume "
+        "them; dbt build keeps running its tests"
+    )
+
+
 def _input_names(relations: Iterable[Relation]) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
     seed's name, `<model>_v<version>` for a versioned model's versions, a
@@ -788,18 +939,17 @@ def _rewrite(
     calls it (its alias with its column names, else its table name). A CTE
     named like an input is renamed, so the input's bare name reads the input
     and not the CTE (#3697). Changes `tree`."""
-    wanted = {}
+    wanted: dict[tuple[str, ...], str] = {}
     for rel, name in inputs.items():
-        t = sg.exp.to_table(rel, dialect=dialect)
-        wanted[_parts(t)] = name
+        parts = _parts(sg.exp.to_table(rel, dialect=dialect))
+        if wanted.setdefault(parts, name) != name:
+            # Two relations that differ in case only (two files `A.csv` and
+            # `a.csv`) would read as one input and share its guarantees.
+            raise _Unreadable(
+                f"two of its inputs, {rel} and another, differ only in letter case: sverify "
+                "reads them as one relation, so it cannot tell them apart"
+            )
     ctes = _cte_reads(tree)
-
-    def find(t: sg.exp.Table) -> str | None:
-        parts = _parts(t)
-        if parts in wanted:
-            return wanted[parts]
-        hits = [n for p, n in wanted.items() if p[-len(parts) :] == parts]
-        return hits[0] if len(hits) == 1 else None
 
     own_parts = _parts(sg.exp.to_table(own, dialect=dialect)) if own else None
     unknown = []
@@ -816,7 +966,13 @@ def _rewrite(
             )
         if id(t) in ctes:
             continue
-        name = find(t)
+        if modifiers := _modifiers(t):
+            raise _Unreadable(
+                f"it reads {t.sql(dialect)} with {modifiers}, which the rewrite to the input's "
+                "name would drop: sverify-dbt does not read it yet; select from a model or "
+                "source that does it"
+            )
+        name = wanted.get(_parts(t))
         if name is None and own_parts and _parts(t) == own_parts:
             raise _Unreadable(
                 "it reads its own table, `{{ this }}`: this compile rendered the "
@@ -848,6 +1004,44 @@ def _rewrite(
     return tree.sql(dialect)
 
 
+def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:
+    """The columns in the order of the table dbt builds. It creates an enforced contract's
+    table (an incremental model's first one too) with the contract's columns in the
+    contract's order and inserts the model's rows by name, so a schema test, or a model
+    that reads the table by position, sees that order. A view, or a table without a
+    contract, has its SELECT's order, and a model whose columns the contract does not
+    match stays as it is: the mismatch is a contract issue (#4526)."""
+    by_lower = {c.lower(): c for c in types}
+    declared = [c.lower() for c in m.columns]
+    if (
+        not m.contract
+        or m.materialized not in ("table", "incremental")
+        or sorted(declared) != sorted(by_lower)
+    ):
+        return types
+    return {by_lower[c]: types[by_lower[c]] for c in declared}
+
+
+#: What a table of a query says beside its name, schema and alias (sqlglot's
+#: `Table` arguments), in words.
+_MODIFIERS = {
+    "pivots": "PIVOT or UNPIVOT",
+    "when": "a historical read",
+    "version": "a historical read",
+    "system_time": "a historical read",
+    "sample": "TABLESAMPLE",
+}
+_PLAIN = {"this", "db", "catalog", "alias"}
+
+
+def _modifiers(t: sg.exp.Table) -> str:
+    """What the query asks of table `t` beyond reading it, which a table rebuilt from its
+    name and alias would lose (#4520): `UNPIVOT` turns one row into several, a historical
+    read or a sample reads other rows. Empty for a plain read."""
+    found = [k for k, v in t.args.items() if v and k not in _PLAIN]
+    return ", ".join(dict.fromkeys(_MODIFIERS.get(k, f"`{k}`") for k in found))
+
+
 def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]:
     """The tables of `tree` that read a CTE, by `id`, each with the CTE it
     reads: sqlglot's scopes resolve its name to the CTE. A CTE's own body
@@ -859,7 +1053,14 @@ def _cte_reads(tree: sg.exp.Expr) -> dict[int, tuple[sg.exp.Table, sg.exp.Expr]]
         raise _Unreadable(f"sverify-dbt cannot tell its CTEs apart: {_first_line(e)}") from e
     for scope in scopes:
         for t in scope.tables:
-            src = scope.sources.get(t.alias_or_name)
+            # Identifiers fold case as the engines do, as `_parts` and
+            # `_rename_ctes` do; sqlglot's own lookup is exact, and leaves a
+            # differently cased CTE name as an unresolved table in `sources`.
+            name = t.alias_or_name.lower()
+            src = next(
+                (s for k, s in scope.sources.items() if isinstance(s, Scope) and k.lower() == name),
+                None,
+            )
             if isinstance(src, Scope) and (cte := src.expression.parent) is not None:
                 out[id(t)] = (t, cte)
     return out
@@ -906,26 +1107,17 @@ _CLOCK_HINT = (
 
 
 def _refusal(e: BaseException) -> str:
-    """sverify's refusal of a model, in the user's terms: all of its message,
-    so the exit sverify names at its end stays."""
-    msg = " ".join(str(e).split()) or type(e).__name__
-    construct, hint = (e.construct, e.hint) if isinstance(e, UnsupportedError) else (None, None)
+    """sverify's refusal of a model, in the user's terms: why sverify refuses
+    it and what to do instead, from the refusal's fields (`why`, `hint`),
+    never its message's words (#4945). Another exception keeps all of its
+    message."""
+    if not isinstance(e, UnsupportedError):
+        return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
-    if hint and isinstance(e, UnsupportedError) and e.reads_clock:
-        msg = msg.removesuffix(" ".join(hint.split())) + _CLOCK_HINT
-    head, sep, tail = msg.partition(" is not supported")
-    if sep:
-        # The refusal names its construct (`UnsupportedError.construct`); what
-        # follows the sentence "… is not supported yet" is the lift's own hint.
-        what = (construct or head).strip()
-        if len(what) > 70:
-            what = what[:67] + "..."
-        hint = tail.removeprefix(" yet").lstrip("; ").strip()
-        if hint and not hint.startswith("("):
-            hint = f"({hint})"
-        return f"sverify cannot read {what} yet" + (f" {hint}" if hint else "")
-    return f"sverify cannot check it: {msg}"
+    hint = _CLOCK_HINT if e.reads_clock else e.hint
+    why = " ".join(e.why.split()) or type(e).__name__
+    return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
 
 
 _WHY = {

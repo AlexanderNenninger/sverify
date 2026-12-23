@@ -1,6 +1,7 @@
 import Sverify.Core.AllowedNear
 import Sverify.Analysis.Partition
 import Sverify.Analysis.Guards
+import Sverify.Analysis.AsofCredit
 
 /-!
 # What the analysis proves of the allowed results
@@ -75,8 +76,15 @@ checks), and aggregates whose measures are functions of their values
 def Rel.detPlan (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (K : TableCond) : Rel → Bool
   | .read _ | .values _ _ => true
-  | .filter r _ | .project r _ | .emit r _ | .orderBy r _
+  | .filter r _ | .project r _ | .orderBy r _
   | .unnest r _ => r.detPlan cat A F K
+  -- An as-of join's left numbering is a name only: none to choose where the
+  -- site is credited and its inputs leave none (`Rel.asofCredit`, #4675).
+  | .emit r m => r.detPlan cat A F K || match r with
+    | .filter (.emit (.project (.window (.join (.emit (.project (.window l [] _ [.rowNumber]) _) _)
+        rt _ _) [_] [_] [.rowNumber]) _) _) _ =>
+      Rel.asofCredit cat A F K r m && l.detPlan cat A F K && rt.detPlan cat A F K
+    | _ => false
   -- `DISTINCT` keeps any member of a class of rows (D31): none to choose
   -- without doubles.
   | .distinct r => r.detPlan cat A F K && (r.aeval cat A F .none).all AVal.noDoubles
@@ -94,6 +102,18 @@ def Rel.detPlan (cat : Catalog) (A : String → List AVal) (F : String → List 
       ms.all (Measure.detIn cat A F K r gs) &&
       gs.all (fun g => (g.abs (r.aeval cat A F .none)).noDoubles) &&
       ms.all (Measure.pickFixed cat A F r)
+
+/-- `Rel.detPlan` at an emit: its input's, or a credited as-of site over inputs
+without choices (`Rel.asofDet`, #4675). -/
+theorem Rel.detPlan_emit {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
+    {K : TableCond} (r : Rel) (m : List Nat) :
+    (Rel.emit r m).detPlan cat A F K =
+      (r.detPlan cat A F K || Rel.asofDet cat A F K (Rel.detPlan cat A F K) r m) := by
+  unfold Rel.asofDet
+  split
+  · rfl
+  · next hn =>
+    simp [Rel.detPlan]
 
 /-- Does `r`, which leaves no choice but the order of its rows (`Rel.detPlan`),
 leave none about that order either? Its root, under filters and projections, is
@@ -206,8 +226,18 @@ theorem Rel.allowed_perm_eval {cat : Catalog} (hcat : cat.WF) {A : String → Li
     (allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).filter _
   | .project r _, hwf, hd, _, ⟨i, hi, rfl⟩ =>
     (allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).map _
-  | .emit r _, hwf, hd, _, ⟨i, hi, rfl⟩ =>
-    (allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).map _
+  | .emit r m, hwf, hd, _, h => by
+    rw [detPlan_emit, Bool.or_eq_true] at hd
+    rcases hd with hd | hd
+    · obtain ⟨i, hi, rfl⟩ := h
+      exact (allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).map _
+    -- A credited as-of site, over inputs without choices (#4675).
+    obtain ⟨l, lsort, les, lm, rt, ty, on, c', kk, ps, em, cond, rfl, hc, hl, hr⟩ := Rel.asofDet_spec hd
+    have hlr := Rel.asofChain_wf hwf.1
+    have hs := Rel.sizeOf_lt_asofChain l lsort les lm rt ty on c' kk ps em cond m
+    exact Rel.asofCredit_perm_eval hcat hA hF hK hwf hc
+      (fun hx => allowed_perm_eval hcat hA hF hK hlr.1 hl hx)
+      (fun hy => allowed_perm_eval hcat hA hF hK hlr.2 hr hy) h
   | .cross a b, hwf, hd, _, ⟨x, y, hx, hy, h⟩ => by
     simp only [detPlan, Bool.and_eq_true] at hd
     exact h.trans (crossRows_perm (allowed_perm_eval hcat hA hF hK hwf.1 hd.1 hx)
@@ -301,6 +331,7 @@ theorem Rel.allowed_perm_eval {cat : Catalog} (hcat : cat.WF) {A : String → Li
     exact h.trans ((aggAllowed_eq (hms hp) hk ha ho).trans (aggregateEval_perm_of (hms .rfl) hp))
   | .unnest r _, hwf, hd, _, ⟨i, hi, h⟩ =>
     h.trans ((allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).flatMap_right _)
+termination_by r _ _ _ _ => sizeOf r
 
 /-! ## Determined up to the class (D48)
 
@@ -314,6 +345,19 @@ admits only those with a congruence lemma: `emit`, `ORDER BY`, `DISTINCT`,
 `UNION ALL`, a filter whose condition is `Expr.canonSafe`, and a projection of
 columns and literals (`Expr.classCongr`). Any other operator needs inputs
 determined exactly. -/
+
+/-- An emit whose input has a total order leaves no choice only where its
+input leaves none: no credited as-of site (`Rel.asofCredit`) has one, since
+its root is a filter over a window. -/
+theorem Rel.detPlan_of_emit_seqTotal {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {K : TableCond} {r : Rel} {m : List Nat}
+    (hs : r.seqTotal cat A F K = true) (hd : (Rel.emit r m).detPlan cat A F K = true) :
+    r.detPlan cat A F K = true := by
+  rw [detPlan_emit, Bool.or_eq_true] at hd
+  rcases hd with hd | hd
+  · exact hd
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, -⟩ := Rel.asofDet_spec hd
+    simp [seqTotal] at hs
 
 /-- **A plan without choices and with a total sort allows only `Rel.eval`'s
 rows in `Rel.eval`'s order** (`Rel.seqTotal`). -/
@@ -329,7 +373,7 @@ theorem Rel.allowed_eq_eval {cat : Catalog} (hcat : cat.WF) {A : String → List
   | .project r _, hwf, hd, hs, _, ⟨i, hi, rfl⟩ => by
     rw [allowed_eq_eval hcat hA hF hK (r := r) hwf.1 hd hs hi]; rfl
   | .emit r _, hwf, hd, hs, _, ⟨i, hi, rfl⟩ => by
-    rw [allowed_eq_eval hcat hA hF hK (r := r) hwf.1 hd hs hi]; rfl
+    rw [allowed_eq_eval hcat hA hF hK (r := r) hwf.1 (Rel.detPlan_of_emit_seqTotal hs hd) hs hi]; rfl
   | .orderBy r keys, hwf, hd, hs, _, ⟨i, hi, hpo, hsort⟩ => by
     have hp : _ := hpo.trans (allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi)
     exact Rel.orderBy_allowed_eq hcat hA hF hK hwf.1 hs hp hsort
@@ -361,7 +405,8 @@ def Rel.detClass (cat : Catalog) (A : String → List AVal) (F : String → List
   | .read _ | .values _ _ => true
   | .filter r c => r.detClass cat A F K && (r.detPlan cat A F K || c.canonSafe)
   | .project r es => r.detClass cat A F K && (r.detPlan cat A F K || es.all Expr.classCongr)
-  | .emit r _ | .orderBy r _ | .distinct r => r.detClass cat A F K
+  | .emit r m => r.detClass cat A F K || (Rel.emit r m).detPlan cat A F K
+  | .orderBy r _ | .distinct r => r.detClass cat A F K
   | .unionAll a b => a.detClass cat A F K && b.detClass cat A F K
   | .window r part sort fns => r.detPlan cat A F K && Rel.windowDetAt cat A F K r part sort fns
   | .aggregate r gs ms => r.detPlan cat A F K && ms.all (Measure.detIn cat A F K r gs)
@@ -376,7 +421,8 @@ theorem Rel.detClass_of_detPlan {cat : Catalog} {A : String → List AVal} {F : 
   | .filter r _, h | .project r _, h => by
     simp only [detPlan] at h
     simp [detClass, detClass_of_detPlan (r := r) h, h]
-  | .emit r _, h | .orderBy r _, h => by
+  | .emit _ _, h => by simp only [detClass, h, Bool.or_true]
+  | .orderBy r _, h => by
     simp only [detPlan] at h
     simp only [detClass]; exact detClass_of_detPlan (r := r) h
   | .distinct r, h => by
@@ -393,6 +439,18 @@ theorem Rel.detClass_of_detPlan {cat : Catalog} {A : String → List AVal} {F : 
     simp [detClass, h.1.1.1, h.1.1.2]
   | .fetch _ _ _, h | .cross _ _, h | .join _ _ _ _, h | .semi _ _ _ _, h | .unnest _ _, h => by
     simpa [detClass] using h
+
+/-- A credited as-of site determined, even only up to the class, has its
+inputs determined exactly: the numbering's window reads its input exactly. -/
+theorem Rel.asofChain_inputs_det {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {K : TableCond} {l : Rel} {lsort : List SortKey} {les : List Expr}
+    {lm : List Nat} {rt : Rel} {ty : JoinType} {on : Expr} {c : Nat} {kk : SortKey}
+    {ps : List Expr} {em : List Nat} {cond : Expr}
+    (h : (Rel.asofChain l lsort les lm rt ty on c kk ps em cond).detClass cat A F K = true) :
+    l.detPlan cat A F K = true ∧ rt.detPlan cat A F K = true := by
+  revert h
+  cases hl : l.detPlan cat A F K <;> cases hr : rt.detPlan cat A F K <;>
+    simp [Rel.detClass, Rel.detPlan, hl, hr]
 
 omit [Boxes.Ambient] in
 /-- **A map that reads its argument up to `c` carries a permutation up to
@@ -544,7 +602,9 @@ theorem Rel.allowed_canon_perm_eval {cat : Catalog} (hcat : cat.WF) {A : String 
       exact List.map_congr_left fun e he =>
         Expr.classCongr_canonV hxy (List.all_eq_true.mp hcs e he)
   | .emit r m, hwf, hd, _, ⟨i, hi, rfl⟩ => by
-    simp only [detClass] at hd
+    by_cases hdp : (Rel.emit r m).detPlan cat A F K = true
+    · exact (allowed_perm_eval hcat hA hF hK hwf hdp ⟨i, hi, rfl⟩).map _
+    replace hd : r.detClass cat A F K = true := by simpa [detClass, hdp] using hd
     have ih := allowed_canon_perm_eval hcat hA hF hK hwf.1 hd hi
     simp only [Rel.eval, List.map_map]
     refine perm_map_of_perm_map (c := Row.canon) (fun x y hxy => ?_) ih

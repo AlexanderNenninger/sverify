@@ -385,7 +385,9 @@ theorem WinFn.AllowedP.sim_same (H : S.Sim P u u' I I') {f : WinFn} (hf : f.tain
       · exact H.winSum hw m hsl
       · exfalso
         rcases hsl.1 with he | he <;> simp [he] at hw
-    · next ho => simpa [ho] using h
+    · next ho =>
+      simp only [ho, Bool.false_eq_true, ↓reduceIte] at h
+      exact h.imp id (H.extra m hm _ _)
   | _ => exact h
 
 theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) (pa : List Row)
@@ -396,7 +398,7 @@ theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) 
     split
     · obtain ⟨v, hv⟩ := H.measure m (hP m sort fr rfl) Impl.lean (fr.rows sort pb x pa)
       exact ⟨v, .inl hv⟩
-    · exact ⟨_, WinFn.allowed_valueIn pb x pa _⟩
+    · exact ⟨_, .inl (WinFn.allowed_valueIn pb x pa _)⟩
   | _ => exact ⟨_, rfl⟩
 
 omit [Boxes.Ambient] in

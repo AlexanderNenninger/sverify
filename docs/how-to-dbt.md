@@ -24,7 +24,7 @@ dbt compile --full-refresh
 sverify-dbt check .
 ```
 
-If `target/catalog.json` is missing, sverify-dbt takes types from each column's `data_type` in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model compiled without `--full-refresh` ([materializations](dbt-reference.md#materializations)).
+If `target/catalog.json` is missing, sverify-dbt takes types from each column's `data_type` in the YAML. It refuses a model whose inputs have no type. It also refuses an incremental model whose compiled SQL reads its own table, `{{ this }}`, as a compile after the model has run renders it without `--full-refresh`. An incremental model that does not read `{{ this }}` is checked as its full refresh, with a note ([materializations](dbt-reference.md#materializations)). Compile with `--full-refresh` whenever the project has run.
 
 The sample project [`examples/shop`](../dbt/examples/shop/README.md) covers each outcome. Its check prints, for five of its models:
 
@@ -50,7 +50,7 @@ orders_with_city (models/marts/orders_with_city.sql)
     unique(order_id)
 
 org_depth (models/marts/org_depth.sql)
-  refused: sverify cannot read WITH RECURSIVE yet (#320)
+  refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)
 
 subscription_arr (models/marts/subscription_arr.sql)
   proved before the model runs (dbt build may skip them):
@@ -126,8 +126,8 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 `--fail-on` sets what exits 1:
 
 - `contract`: a contract that does not match, an enforced constraint not proved, or a refused model whose enforced contract sverify could not check;
-- `unproved`: all of that, and any test not proved;
-- `refused`: all of that, and exit 3 for a refused model;
+- `unproved`: all of that, any test not proved, any test not checked on a model that is not refused, and any project-level test that was never checked;
+- `refused`: all of that, and exit 3 for a refused model, when nothing exits 1 first;
 - `never`: always 0.
 
 ## Map the verdicts to dbt tests

@@ -231,11 +231,11 @@ def test_the_and_or_hint_appears_once_and_only_for_the_users_and() -> None:
     t = ibis.table({"qty": "int64", "total": "int64"}, name="t")
     report = sv.verify(t.filter((t.qty != 0) & (t.total // t.qty > 1)))
     assert [h for h in report._hints if "AND or OR" in h] == [
-        "`total // qty` is inside an AND or OR you wrote (`&` or `|`), and DuckDB and Polars "
-        "evaluate both operands on every row, so a guard in the other operand does not keep it "
-        "from raising. Guard the operation itself with `ibis.cases((_.qty != 0, _.total // "
-        "_.qty))` (a boolean CASE is evaluated whole, as AND and OR are), or state the guard "
-        "as a precondition"
+        "`total // qty` is inside an AND or OR you wrote (`&` or `|`), and the proof evaluates "
+        "both operands on every row, as DuckDB and Polars do, so a guard in the other operand "
+        "does not keep it from raising. Guard the operation itself with "
+        "`ibis.cases((_.qty != 0, _.total // _.qty))` (a boolean CASE is evaluated whole, as "
+        "AND and OR are), or state the guard as a precondition"
     ]
 
 
@@ -314,6 +314,52 @@ def test_an_ibis_condition_on_a_missing_column_is_named_in_the_error() -> None:
         sv.verify(expr, ensures=[_.zz > 1])
     assert list(e.value.errors) == ["(_.zz > 1)"]
     assert "no column 'zz'" in str(e.value.errors["(_.zz > 1)"])
+
+
+def test_a_condition_error_names_the_side_and_table_of_each_failure() -> None:
+    """#4935 (ruling 495): the same text as a table's precondition and as a
+    postcondition, where only the result lacks the column: the failure is the
+    output's, at its position, and the message says so."""
+    with pytest.raises(sv.errors.ConditionError) as e:
+        sv.verify(
+            "SELECT x AS y FROM t",
+            tables={"t": ibis.schema({"x": "int64"})},
+            requires={"t": ["x > 0"]},
+            ensures=["y IS NOT NULL", "x > 0"],
+        )
+    ((side, table, position, label),) = [
+        (f.side, f.table, f.position, f.label) for f in e.value.failures
+    ]
+    assert (side, table, position, label) == ("ensures", None, 1, "x > 0")
+    assert "x > 0 (ensures): " in str(e.value) and "requires" not in str(e.value)
+    assert list(e.value.errors) == ["x > 0"]
+
+
+def test_two_failures_with_one_label_both_appear() -> None:
+    """Two unreadable conditions with one label, on two tables: `failures` has
+    both, each with its table, and `errors` keeps one per label."""
+    with pytest.raises(sv.errors.ConditionError) as e:
+        sv.verify(
+            "SELECT a.x FROM a JOIN b ON a.x = b.x",
+            tables={"a": ibis.schema({"x": "int64"}), "b": ibis.schema({"x": "int64"})},
+            requires={"a": ["x > 0", "zz > 0"], "b": ["zz > 0"]},
+        )
+    got = [(f.side, f.table, f.position) for f in e.value.failures]
+    assert got == [("requires", "a", 1), ("requires", "b", 0)]
+    assert list(e.value.errors) == ["zz > 0"]
+    assert "zz > 0 (requires on a)" in str(e.value) and "zz > 0 (requires on b)" in str(e.value)
+
+
+def test_a_key_is_one_entry_in_the_callers_list() -> None:
+    """A failure inside `sv.key` is at the key's own position, and an
+    observation in `ensures` counts as an entry (#4935)."""
+    with pytest.raises(sv.errors.ConditionError) as e:
+        sv.verify(
+            "SELECT x FROM t",
+            tables={"t": ibis.schema({"x": "int64"})},
+            ensures=[sv.equivalent(rows="multiset"), "x > 0", sv.key("zz")],
+        )
+    assert [(f.side, f.position) for f in e.value.failures] == [("ensures", 2)]
 
 
 def test_the_keys_of_condition_error_are_spelt_as_checked_condition_label() -> None:

@@ -46,10 +46,10 @@ from typing import Any
 
 import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
-from ibis.backends.sql.datatypes import PySparkType
 
 from sverify import _decimals
 from sverify.engines.plan import avg_digits, mod_digits, sum_digits
+from sverify.plan_json import Unsupported
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.profiles import DECIMAL_MOD_38
 from sverify.sql_lift import (
@@ -65,6 +65,7 @@ from sverify.sql_lift import (
     _overflow,
     fn,
     generated_elementary,
+    input_names,
     lift,
     literal,
     parse_schemas,
@@ -72,6 +73,7 @@ from sverify.sql_lift import (
     transform_up,
 )
 from sverify.sql_lift import RULES as SHARED
+from sverify_spark import SparkType
 
 #: The `Profile` fields the lift reads from `Profile.spark`, by the (group,
 #: option) of their row in `substrait-check --options`'s `choices.spark`.
@@ -199,14 +201,17 @@ RULES: Mapping[str, str] = {
     "WindowSpec": "spark-window-values",
     "IgnoreNulls": "spark-window-values",
     **dict.fromkeys(("Lag", "Lead", "NthValue", "FirstValue", "LastValue"), "spark-window-values"),
-    # The ranking functions of a DOUBLE; past 2^31 - 1 rows in a partition Spark
-    # raises where they have a value (spark-rank-row-counter)
-    **dict.fromkeys(("PercentRank", "CumeDist"), "spark-rank"),
+    # The ranking functions; past 2^31 - 1 rows in a partition Spark raises where
+    # they have a value (spark-rank-row-counter), and it types the INT ones
+    # (`INT_RANKS`) INT
+    **dict.fromkeys(
+        ("RowNumber", "Rank", "DenseRank", "Ntile", "PercentRank", "CumeDist"), "spark-rank"
+    ),
 }
 
-#: The ranking functions Spark types INT (spark-rank), refused (ruling 481
-#: amendment E): their reading, the shared function under a `CAST` to INT,
-#: waits for the checker to bound a rank by the table's rows (#4676).
+#: The ranking functions Spark types INT (spark-rank), read as the shared
+#: function under a `CAST` to INT (ruling 481 amendment F): the checker proves
+#: the cast under a row bound of at most 2^31 - 1 on the input (#4676).
 INT_RANKS = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Ntile)
 
 #: The functions read over a window that are not aggregates: Spark rejects the
@@ -308,7 +313,10 @@ def _check_windows(tree: Any) -> Any:
     """Refuse the window queries Spark rejects at analysis, where the shared
     rule builds a plan (spark-window-analysis, ruling 481 L4 and N6), a
     function over a window the lift does not read on Spark (`WINDOW_AGGREGATES`,
-    G2), and a RANGE frame with an offset (S1)."""
+    G2), and a RANGE frame with an offset (S1). Read the ranking functions
+    Spark types INT under a `CAST` to INT (ruling 481 amendment F): the cast
+    raises where Spark's counter does, past 2^31 - 1 rows."""
+    ints: dict[int, sge.Window] = {}
     for select in tree.find_all(sge.Select):
         named = {d.this.name: d for d in select.args.get("windows") or []}
         wins = [w for w in select.find_all(sge.Window) if w.arg_key != "windows"]
@@ -363,12 +371,7 @@ def _check_windows(tree: Any) -> Any:
                         f"{name} takes no window frame", "remove the ROWS or RANGE frame"
                     )
             if isinstance(f, INT_RANKS):
-                raise SqlUnsupported(
-                    f"{name} is an INT in Spark, which raises past 2^31 - 1 rows in a "
-                    "partition; it is read once the checker bounds a rank by the table's rows",
-                    issue=4676,
-                    construct=f"function {name.split('(')[0].lower()}",
-                )
+                ints[id(w)] = w
             spec = full.args.get("spec")
             if spec is None:
                 continue
@@ -389,6 +392,11 @@ def _check_windows(tree: Any) -> Any:
                     issue=ISSUE,
                     construct="WINDOW FRAME",
                 )
+    for w in ints.values():
+        # Wrapped in place, not copied, so a rank inside another window keeps its cast.
+        cast = sge.Cast(to=sge.DataType.build("INT"))
+        w.replace(cast)
+        cast.set("this", w)
     return tree
 
 
@@ -617,7 +625,11 @@ def _check_spark_rejects(tree: Any) -> Any:
     - after a NATURAL JOIN, an ORDER BY beside a HAVING whose key is not a
       grouped column or an output (UNRESOLVED_COLUMN or
       UNSUPPORTED_EXPR_FOR_OPERATOR: an aggregate or a key's expression, which
-      Spark reads without the HAVING)."""
+      Spark reads without the HAVING);
+    - `GROUP BY ALL` where an input column or an output alias is named `all`:
+      Spark groups by that column; where the names can't be read, the
+      refusal waits on #3499 (MISSING_AGGREGATION in the
+      golden file `column-resolution-aggregate`)."""
     schemas = parse_schemas()
     tables = {name.lower() for name in schemas}
     for node in tree.find_all(sge.In):
@@ -675,6 +687,22 @@ def _check_spark_rejects(tree: Any) -> Any:
                 ):
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
+        if group.args.get("all"):
+            inputs = input_names(tree, select)
+            if "all" in seen | (inputs or set()):
+                raise SqlUnsupported(
+                    "GROUP BY ALL where a column or an output alias is named all, "
+                    "which Spark reads as that column",
+                    hint="list the grouping keys, or rename the column",
+                    construct="GROUP BY",
+                )
+            if inputs is None:
+                raise SqlUnsupported(
+                    "GROUP BY ALL over a source whose column names the lift can't read, "
+                    "one of which Spark would group by if it were named all",
+                    issue=ISSUE,
+                    construct="GROUP BY",
+                )
         grouped = {k.name for k in keys if isinstance(k, sge.Column) and not k.table}
         if lateral and (group.args.get("all") or grouped & lateral):
             raise SqlUnsupported(
@@ -1118,14 +1146,6 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal()
 
 
-class _SparkType(PySparkType):
-    """Ibis's Spark types, with Spark's bare `DECIMAL`, a `DECIMAL(10, 0)`
-    (`DecimalType.USER_DEFAULT`), where Ibis reads `DECIMAL(38, 18)` (#4333)."""
-
-    default_decimal_precision = 10
-    default_decimal_scale = 0
-
-
 @functools.cache
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
@@ -1135,7 +1155,7 @@ def spark_sql() -> Surface:
         "Spark",
         spark_profile(),
         null_ordering="nulls_are_small",
-        types=_SparkType,
+        types=SparkType,
         catalog="spark_catalog",
         db="default",
         generated={"spark": "spark", "portable": "spark-reference"},
@@ -1168,8 +1188,21 @@ def spark_sql() -> Surface:
     )
 
 
+#: What a refusal of a zoned timestamp adds in Spark's SQL (`spark-type-names`).
+ZONED = (
+    "on Spark the type name TIMESTAMP is the one with a local time zone, and "
+    "TIMESTAMP_NTZ the one without a zone"
+)
+
+
 def lift_spark(query: str, schemas: Mapping[str, Any], semantics: str = "spark") -> Lifted:
     """Spark's SQL `query` lifted to a plan over the Ibis schemas `schemas`
     (by table name), under the profile `semantics` names (`"spark"` or
     `"portable"`)."""
-    return lift(query, schemas, semantics, surface=spark_sql())
+    try:
+        return lift(query, schemas, semantics, surface=spark_sql())
+    except Unsupported as e:
+        if e.issue == 1725:  # a timestamp with a time zone
+            e.args = (f"{e}; {ZONED}",)
+            e.hint = f"{e.hint}; {ZONED}" if e.hint else ZONED
+        raise

@@ -155,6 +155,61 @@ def test_other_comparisons_are_not_listed_as_list_orders(sql: str) -> None:
     assert _found_lists(sql) == []
 
 
+DECIMALS = {
+    "t": ibis.schema(
+        {
+            "a": "int64",
+            "i": "int32",
+            "d": "decimal(38,30)",
+            "e": "decimal(38,2)",
+            "f": "decimal(20,2)",
+        }
+    )
+}
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        "a = d",
+        "a = CAST(1 AS DECIMAL(38, 30))",
+        "d < 1000000000",
+        "d = e",
+        "e >= 0.125",
+        "a IS DISTINCT FROM d",
+        "d BETWEEN 0 AND a",
+        "CASE a WHEN d THEN TRUE END",
+        "nullif(a, d) = 1",
+    ],
+)
+def test_a_decimal_comparison_past_38_digits_is_listed(test: str) -> None:
+    """Ruling 516, amendments A and B (#4351): DuckDB casts both sides to a
+    `DECIMAL(38, s)` and raises on a value that does not fit; the plan
+    compares the exact values, under both semantics."""
+    for semantics in ("portable", "duckdb"):
+        found = lift(f"SELECT {test} AS c FROM t", DECIMALS, semantics).differences
+        assert [d.key for d in found] == ["decimal_compare_cast"]
+
+
+@pytest.mark.parametrize(
+    "test",
+    ["d < 5", "d = 0", "a = f", "i = f", "e = f", "f > 0.125", "d = d", "e = 5", "d = NULL",
+     "CAST(a AS DECIMAL(38, 30)) = d"],
+)  # fmt: skip
+def test_a_decimal_comparison_that_fits_lists_nothing(test: str) -> None:
+    for semantics in ("portable", "duckdb"):
+        assert lift(f"SELECT {test} AS c FROM t", DECIMALS, semantics).differences == ()
+
+
+def test_the_example_of_the_decimal_comparison_raises_in_duckdb() -> None:
+    import duckdb
+
+    with pytest.raises(duckdb.ConversionException, match="Could not cast"):
+        duckdb.connect().sql(
+            "SELECT x = CAST(1 AS DECIMAL(38, 30)) FROM (SELECT 1000000000 x)"
+        ).fetchall()
+
+
 def test_a_construct_is_listed_once() -> None:
     assert _found("SELECT corr(x, y) AS a, corr(x, y) AS b FROM t") == ["corr_degenerate"]
 

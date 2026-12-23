@@ -18,12 +18,13 @@ engine gives for the SQL as the front-end reads it.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 import duckdb
 import ibis
 import sverify as sv
-from sverify.profiles import ProfilePlugin, plugins
+from sverify.profiles import ProfilePlugin, dialect_tables, plugins
 
 from sverify_dbt.manifest import ProjectError
 
@@ -69,7 +70,7 @@ class Engine:
         self.semantics = plugin.engine
         self.types = plugin.sql.types
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         """Make `name` an input table of these column types; None when
         done, else why it cannot be, after `failure`."""
         raise NotImplementedError
@@ -86,6 +87,11 @@ class Engine:
             sverify.errors.UnsupportedError: sverify cannot read it.
         """
         raise NotImplementedError
+
+    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
+        """The column types of the table a model's `sql` builds, for the models
+        that read it (`create`): `types`, the ones `plan` gave, in its order."""
+        return types
 
     def columns(self, name: str) -> dict[str, str]:
         """The column types of the input table `name`."""
@@ -104,18 +110,33 @@ class Engine:
         raise NotImplementedError
 
 
+def _limits() -> dict[str, str]:
+    """DuckDB's settings for the memory budget, as sverify's own connections
+    take it (`SVERIFY_MEMORY_LIMIT`, `--memory-limit`): the limit, and where
+    to spill past it where `SVERIFY_TEMP_DIRECTORY` says (#4270)."""
+    limit = os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip()
+    if not limit:
+        return {}
+    spill = os.environ.get("SVERIFY_TEMP_DIRECTORY")
+    return {"memory_limit": limit, **({"temp_directory": spill} if spill else {})}
+
+
 class DuckDBEngine(Engine):
-    """DuckDB in process: a scratch database of empty tables."""
+    """DuckDB in process: a scratch database of empty tables, under the
+    memory budget. Running out of memory is the budget's error, never a
+    model DuckDB cannot read."""
 
     def __init__(self, plugin: ProfilePlugin):
         super().__init__(plugin)
-        self.con = duckdb.connect()
+        self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         cols = ", ".join(f"{_q(c)} {t}" for c, t in types.items())
         try:
             self.con.execute(f"CREATE TABLE {_q(name)} ({cols})")
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             return f"{failure}: {first_line(e)}"
         return None
@@ -131,11 +152,17 @@ class DuckDBEngine(Engine):
             )
         # No extension loads, so no URL scheme (httpfs, S3) can be read.
         con = duckdb.connect(
-            config={"autoload_known_extensions": False, "autoinstall_known_extensions": False}
+            config={
+                "autoload_known_extensions": False,
+                "autoinstall_known_extensions": False,
+                **_limits(),
+            }
         )
         try:
             con.execute("SET file_search_path = ?", [str(root)])
             rows = con.execute(f"DESCRIBE SELECT * FROM {path}").fetchall()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             return None, (
                 f"{r.ref} is read from {path}, whose columns DuckDB cannot read: "
@@ -148,6 +175,8 @@ class DuckDBEngine(Engine):
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
         try:
             out = self.con.execute(f"DESCRIBE {sql}").fetchall()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error as e:
             raise Unplannable(f"DuckDB cannot plan the compiled SQL: {first_line(e)}") from e
         return {row[0]: row[1] for row in out}
@@ -168,6 +197,8 @@ class DuckDBEngine(Engine):
         try:
             row = self.con.execute(f"SELECT typeof(CAST(NULL AS {t}))").fetchone()
             return str(row[0]) if row else t.upper()
+        except duckdb.OutOfMemoryException:
+            raise
         except duckdb.Error:
             return t.upper()
 
@@ -180,48 +211,42 @@ class LiftedEngine(Engine):
 
     def __init__(self, plugin: ProfilePlugin):
         super().__init__(plugin)
-        self.schemas: dict[str, ibis.Schema] = {}
+        self.tables: dict[str, ibis.Table] = {}
         self.lifted: dict[str, Any] = {}
         """Each model's SQL, lifted, by its text."""
 
-    def create(self, name: str, types: dict[str, str], failure: str) -> str | None:
-        if name in self.schemas:  # as DuckDB refuses a second CREATE TABLE
+    def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
+        if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
             return f"{failure}: another input is already named {name}"
         try:
-            self.schemas[name] = ibis.schema({c: self._dtype(c, t) for c, t in types.items()})
+            self.tables |= dialect_tables(self.dialect, {name: types})
         except ValueError as e:
             return f"{failure}: {first_line(e)}"
         return None
 
-    def _dtype(self, column: str, t: str) -> Any:
-        """The type name `t` as the dialect names it."""
-        try:
-            dtype = self.types.from_string(t)
-        except Exception as e:  # noqa: BLE001 - SQLGlot and Ibis raise several kinds
-            raise ValueError(
-                f"column {column} has type {t}, which {self.title} does not name"
-            ) from e
-        if dtype.is_unknown():
-            raise ValueError(f"column {column} has type {t}, which {self.title} does not name")
-        return dtype
-
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
-        tables = {n: ibis.table(self.schemas[n], name=n) for n in inputs}
+        tables = {n: self.tables[n] for n in inputs}
         expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
 
+    def built(self, sql: str, types: dict[str, str]) -> dict[str, Any]:
+        """The lift's own types, not their names read back."""
+        lifted = self.lifted[sql].schema()
+        return {c: lifted[c].copy(nullable=True) for c in types}
+
     def columns(self, name: str) -> dict[str, str]:
-        return {c: self.types.to_string(t) for c, t in self.schemas[name].items()}
+        return {c: self.types.to_string(t) for c, t in self.tables[name].schema().items()}
 
     def verify(self, sql: str, tables: dict[str, dict[str, str]], **kw: Any) -> Any:
         return sv.verify(self.lifted[sql], semantics=self.semantics, **kw)
 
     def type_name(self, t: str) -> str:
         try:
-            return self.types.to_string(self._dtype("", t))
+            [dtype] = dialect_tables(self.dialect, {"t": {"c": t}})["t"].schema().values()
         except ValueError:
             return t.upper()
+        return self.types.to_string(dtype)
 
     def proved_name(self, t: Any) -> str:
         return self.types.to_string(t)

@@ -106,7 +106,8 @@ def test_every_construct_entry_is_used(ledgers) -> None:
 def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) -> None:
     proj = load(shop)
     result = check(proj, counterexamples=0)
-    records = replay._records(proj, result, {})
+    ran = {uid: "pass" for uid in proj.tests} | {m.unique_id: "success" for m in result.models}
+    records = replay._records(proj, result, ran)
     tests = {k: r for k, r in records.items() if r.get("kind") != "constraint"}
     assert len(tests) == len(proj.tests)
     enforced = [c for m in result.models if m.enforced for c in m.constraints]
@@ -118,8 +119,15 @@ def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) ->
         if records[uid.split(".", 2)[-1]]["outcome"] == "proved"
     ]
     assert proved, "the shop proves some of its tests"
-    failed = replay._records(proj, result, {proved[0]: "fail"})
+    failed = replay._records(proj, result, ran | {proved[0]: "fail"})
     assert failed[proved[0].split(".", 2)[-1]].get("unsound") is True
+    # A proof beside a test dbt skipped, or has no result for, has no evidence (#4360, V18).
+    said = replay._records(proj, result, ran | {proved[0]: "skipped"})
+    assert said[proved[0].split(".", 2)[-1]]["unsound"] is True
+    gone = {k: v for k, v in ran.items() if k != proved[0]}
+    rec = replay._records(proj, result, gone)[proved[0].split(".", 2)[-1]]
+    assert rec["dbt"] == "not run" and rec["unsound"] is True
+    assert "no evidence it ran" in replay._unsound("k", rec)
     assert not any(r.get("unsound") for r in records.values())
     # A constraint it proves on a model whose build dbt fails is unsound too.
     held = [
@@ -131,7 +139,7 @@ def test_records_name_every_test_and_flag_a_proof_dbt_contradicts(shop: Path) ->
     ]
     assert held, "the shop proves a constraint of an enforced contract"
     model, label = held[0]
-    broken = replay._records(proj, result, {model: "error"}, {model: "Database Error: x"})
+    broken = replay._records(proj, result, ran | {model: "error"}, {model: "Database Error: x"})
     record = broken[f"{model.split('.', 2)[-1]}::{label}"]
     assert record.get("unsound") is True
     # A failed build ends in `error` however it failed; the message is what a maintainer reads.
@@ -177,6 +185,35 @@ def test_an_unsound_entry_fails_however_the_ledger_reads(monkeypatch, tmp_path) 
     fresh["results"]["t"].pop("unsound")
     assert replay.main(["dbt-utils", "--check"]) == 1  # the outcome changed: a warning
     assert source.name == "dbt-utils"
+
+
+def test_a_crashed_project_fails_the_replay_check(monkeypatch, tmp_path) -> None:
+    """#4360: a project that crashes leaves no records, so no loss shows in the
+    ledger; the replay exits 3 on it, which CI fails."""
+    fresh = {
+        "packages": [],
+        "results": {},
+        "unextracted": {
+            "p": "crashed: KeyError: 'x'",
+            "q": "dbt refuses the project: Parsing Error",
+        },
+    }
+    monkeypatch.setattr(replay, "run", lambda s: fresh)
+    monkeypatch.setattr(replay, "LEDGERS", tmp_path)
+    monkeypatch.setattr(replay, "closed_issues", lambda *a, **k: [])
+    assert replay.main(["dbt-utils", "--write"]) == 3
+    fresh["unextracted"].pop("p")
+    assert replay.main(["dbt-utils", "--check"]) == 0
+
+
+def test_a_build_with_no_run_results_is_refused(monkeypatch, tmp_path) -> None:
+    """#4360: a build that stops before running a node would record every test
+    as "not run", and no proof could be checked against dbt."""
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text("{}")
+    monkeypatch.setattr(replay, "_dbt", lambda *a, **k: "12:00:01  Compilation Error\n  boom\n")
+    with pytest.raises(replay.DbtRefused, match="no run results"):
+        replay._replay(tmp_path)
 
 
 def test_a_project_dbt_refuses_names_dbt_s_error_without_its_path(tmp_path) -> None:

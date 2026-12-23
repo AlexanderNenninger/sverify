@@ -74,6 +74,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Literal
 
+import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
@@ -301,9 +302,33 @@ def positional(lf: pl.LazyFrame) -> pl.LazyFrame:
     return lf.rename({c: col(i) for i, c in enumerate(lf.collect_schema().names())})
 
 
+def _widens(have: Any, want: Any) -> bool:
+    """Does `have` cast to `want` without changing a value: integers to 64
+    bits, single floats to doubles, a decimal to a greater precision at the
+    same scale, also as the elements of a list or the fields of a struct
+    (#4359, U36; #4492, Y27)."""
+    if have == want:
+        return True
+    if isinstance(have, pl.Decimal) and isinstance(want, pl.Decimal):
+        return have.scale == want.scale and have.precision <= want.precision
+    if want == pl.Int64:
+        return have.is_integer() and have not in (pl.UInt64, pl.Int128)
+    if want == pl.Float64:
+        return have == pl.Float32
+    if isinstance(have, pl.List) and isinstance(want, pl.List):
+        return _widens(have.inner, want.inner)
+    if isinstance(have, pl.Struct) and isinstance(want, pl.Struct):
+        hf, wf = have.fields, want.fields
+        return [f.name for f in hf] == [f.name for f in wf] and all(
+            _widens(h.dtype, w.dtype) for h, w in zip(hf, wf, strict=True)
+        )
+    return False
+
+
 def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
     """Load a table column as the model sees it: integers widened to 64 bits,
-    single floats to doubles, `-0.0` as `0.0`. Anything else that would change
+    single floats to doubles, a decimal to the plan's precision at the same
+    scale, `-0.0` as `0.0`. Anything else that would change
     values is refused."""
     if want == pl.Float64 and have in (pl.Float64, pl.Float32):
         return e.cast(pl.Float64)
@@ -317,6 +342,8 @@ def conform(e: pl.Expr, have: DType, want: DType, where: str) -> pl.Expr:
         return e.cast(want)
     if positional_type(have) == positional_type(want):
         return relabel(e, have, want)
+    if isinstance(have, (pl.List, pl.Decimal)) and _widens(have, want):
+        return e.cast(want)
     raise Unsupported(f"{where}: column has type {have}, the plan expects {want}")
 
 
@@ -617,6 +644,7 @@ class Measure:
             nan: x.is_nan().any() | y.is_nan().any(),
         }
         pairs, has_nan = pl.col(n), pl.col(nan)
+        spreads: tuple = ()
         if self.fn == "corr":
             aggs[name] = pl.corr(x, y)
             for side, z in (("x", x), ("y", y)):
@@ -634,6 +662,22 @@ class Measure:
                 for side in ("x", "y")
             ]
             result = shims.corr_degenerate_null(pl.col(name), pairs, flat[0], flat[1], has_nan)
+            # A spread or the product of the two outside the range where Polars's sums of
+            # squares stay normal doubles (ruling 520, #5191): its value is then not the
+            # correlation, and the reference's is a number.
+            sx, sy = (pl.col(f"{name}_max_{z}") - pl.col(f"{name}_min_{z}") for z in "xy")
+            lo, hi = _support.CORR_SPREAD_MIN, _support.CORR_SPREAD_MAX
+            inside = pl.all_horizontal((z >= lo) & (z <= hi) for z in (sx, sy, sx * sy))
+            outside = (pairs >= 2) & ~flat[0] & ~flat[1] & ~inside
+            spreads = (
+                (
+                    pl.col(fin) & outside,
+                    InfiniteAggregate,
+                    "corr of finite values whose spreads are outside the range "
+                    "sverify allows (about 3e-145 to 8e140 for a spread "
+                    "and for the product of both)",
+                ),
+            )
         else:
             aggs[name] = pl.cov(x, y, ddof=1 if self.fn == "cov_samp" else 0)
             result = shims.cov_guard(pl.col(name), pairs, self.fn == "cov_samp", has_nan)
@@ -641,6 +685,7 @@ class Measure:
             aggs,
             result,
             (
+                *spreads,
                 (pl.col(bad), DomainError, f"{self.fn} of an infinity would make a NaN"),
                 (
                     pl.col(fin) & result.is_infinite(),
@@ -1244,7 +1289,7 @@ class Translator:
                     raise Unsupported(
                         f"table {name} has {len(have)} columns, the plan {len(types)}"
                     )
-                lf = lf.select(names)
+                lf = lf.select(cs.by_name(*names))
             lf = positional(lf)
             have = list(lf.collect_schema().dtypes())
             types = [h if o else w for h, w, o in zip(have, types, opaque, strict=True)]
@@ -1256,10 +1301,11 @@ class Translator:
             )
             return lf, types
         if "virtualTable" in r:
-            return self.values(r["virtualTable"], len(types))
+            return self.values(r["virtualTable"], types)
         raise Unsupported(f"unsupported read {json.dumps(r)[:80]}")
 
-    def values(self, v: dict, arity: int) -> Frame:
+    def values(self, v: dict, declared: list[DType]) -> Frame:
+        arity = len(declared)
         if "values" in v:
             raise Unsupported("the deprecated VirtualTable.values encoding is not written by Lean")
         if arity == 0:
@@ -1282,11 +1328,19 @@ class Translator:
             t: DType = pl.Null
             for row in rows:
                 t = unify(t, row[i][1], f"virtual table column {i}")
-            dtypes.append(materialize(t))
-        data = {
-            col(i): pl.Series([row[i][0] for row in rows], dtype=pl.Int64 if dt in INTEGRAL else dt)
-            for i, dt in enumerate(dtypes)
-        }
+            # A column with no value to type it, empty or all NULL, takes its
+            # declared type (#4359, U30).
+            dtypes.append(materialize(declared[i] if t == pl.Null else t))
+
+        def series(i: int, dt: DType) -> pl.Series:
+            cells = [row[i][0] for row in rows]
+            if dt == pl.Time:
+                # A TIME literal counts microseconds and Polars's TIME
+                # nanoseconds (#4359, U32).
+                return pl.Series([None if c is None else c * 1000 for c in cells], dtype=pl.Int64)
+            return pl.Series(cells, dtype=pl.Int64 if dt in INTEGRAL else dt)
+
+        data = {col(i): series(i, dt) for i, dt in enumerate(dtypes)}
         lf = pl.LazyFrame(data).with_columns(
             [pl.col(col(i)).cast(dt) for i, dt in enumerate(dtypes)]
         )

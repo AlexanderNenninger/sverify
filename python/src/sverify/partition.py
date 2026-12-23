@@ -6,7 +6,7 @@ change in any release.
     import sverify.partition as sp
 
     s = sp.split(plan_json, sharded=["orders"])      # or NotShardable, saying why
-    result = sp.run_sharded(plan_json, shards, sharded=["orders"], broadcast={"customers": c})
+    result = sp.run_sharded(plan_json, shards, broadcast={"customers": c})
 
 A shard holds some of the rows of each sharded table (a Delta or Iceberg
 partition, a file, a worker's slice); every other table is broadcast, a copy
@@ -51,7 +51,7 @@ import math
 import struct
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from typing import Any, Literal, overload
 
@@ -518,7 +518,6 @@ def run_sharded(
     plan: str | dict,
     shards: Sequence[Mapping[str, pa.Table]],
     *,
-    sharded: Sequence[str],
     broadcast: Mapping[str, pa.Table] | None = None,
     keys: Mapping[str, Sequence[str]] | None = None,
     unique: Mapping[str, Sequence[Sequence[str]]] | None = None,
@@ -533,7 +532,6 @@ def run_sharded(
     plan: str | dict,
     shards: Sequence[Mapping[str, pa.Table]],
     *,
-    sharded: Sequence[str],
     broadcast: Mapping[str, pa.Table] | None = None,
     keys: Mapping[str, Sequence[str]] | None = None,
     unique: Mapping[str, Sequence[Sequence[str]]] | None = None,
@@ -547,7 +545,6 @@ def run_sharded(
     plan: str | dict,
     shards: Sequence[Mapping[str, pa.Table]],
     *,
-    sharded: Sequence[str],
     broadcast: Mapping[str, pa.Table] | None = None,
     keys: Mapping[str, Sequence[str]] | None = None,
     unique: Mapping[str, Sequence[Sequence[str]]] | None = None,
@@ -558,8 +555,8 @@ def run_sharded(
     """The plan's result on all the data, computed shard by shard on Polars.
     This is `sverify.engines.run_sharded`.
 
-    Each shard maps every table of `sharded` to its rows on that shard;
-    `broadcast` holds the other tables. The result equals the plan's on the
+    Each shard maps the split tables, the same ones on every shard, to its rows
+    on that shard; `broadcast` holds the other tables. The result equals the plan's on the
     concatenated shards, as a bag (row order is not kept). `SUM` and `AVG`
     of doubles round as the split makes them, so they are split only where
     `reproducible` accepts doubles within a tolerance: within the proved
@@ -571,9 +568,9 @@ def run_sharded(
 
     Args:
         plan: A Substrait JSON plan, as a string or parsed.
-        shards: One mapping per shard, from each table of `sharded` to its
-            rows on that shard.
-        sharded: The names of the tables split across shards.
+        shards: One mapping per shard, from each split table to its rows on
+            that shard. The tables are the mappings' keys, the same on every
+            shard.
         broadcast: The other tables the plan reads, each the same on every
             shard. Default: none.
         keys: Split keys, as a mapping from sharded table name to columns:
@@ -587,7 +584,9 @@ def run_sharded(
             `floats` decides the doubles: `"exact"` refuses `SUM` and `AVG`
             of doubles; `"plan"` splits them within the proved bound τ;
             `sv.within(...)` splits them and raises where a row's τ exceeds
-            the tolerance. Default None: exact.
+            the tolerance. The result is a bag with the other components at
+            their defaults, so a lens that asks for more (`rows="sequence"`,
+            say) is refused. Default None: exact.
         max_workers: The number of threads running shards in parallel.
             Default: `ThreadPoolExecutor`'s default.
         tolerance: Return a `Sharded`: the result, with the tolerance τ of
@@ -601,8 +600,8 @@ def run_sharded(
     Raises:
         ValueError: The plan's result would depend on how the rows are
             split (`sverify.errors.NotShardable`, a `ValueError`, saying
-            why); there are no shards; a shard's tables are not exactly
-            `sharded`; rows with equal split keys are on two shards; a
+            why); there are no shards; the shards' tables differ; `reproducible`
+            asks for more than a bag of rows; rows with equal split keys are on two shards; a
             `unique` column set has two equal rows; `keys` or `unique`
             name unknown columns; or a row's τ exceeds the tolerance
             `reproducible` states; a table differs from the schema the plan
@@ -616,11 +615,19 @@ def run_sharded(
     if run_tables is None:
         raise ImportError(f"run_sharded runs on {SHARD_ENGINE}: install sverify[{SHARD_ENGINE}]")
     floats = "exact" if reproducible is None else reproducible.floats
+    if reproducible is not None:
+        for f in fields(Lenses):
+            if f.name not in ("floats", "bound") and getattr(reproducible, f.name) != f.default:
+                raise ValueError(
+                    f"run_sharded returns a bag of rows and decides only `floats`: "
+                    f"{f.name}={getattr(reproducible, f.name)!r} is not kept"
+                )
 
     if not shards:
         raise ValueError("run_sharded needs at least one shard")
     from sverify._context import CONTEXT
 
+    sharded = list(shards[0])
     # A table split across shards gives each shard a subset of its rows, which
     # breaks a lower bound on them: the context's one row (`Knowledge.minRows`,
     # ruling 391, M7) is the same on every shard.
@@ -635,6 +642,15 @@ def run_sharded(
             raise ValueError("; ".join(bad) + ": refused before the run")
     order: FloatOrder = "exact" if floats == "exact" else "any"
     s = split(plan, sharded, keys=keys, unique=unique, float_order=order)
+    if (s.float_bounds or {}).get("filters_read_doubles") and (
+        not tolerance or isinstance(floats, Within)
+    ):
+        raise ValueError(
+            "run_sharded: a filter above the aggregate (HAVING) reads a split double, so "
+            "a group near its threshold may be kept here and dropped by Lean, which no "
+            "tolerance covers; pass floats='plan' with tolerance=True and read "
+            "Sharded.rows_exact"
+        )
     common = dict(broadcast or {})
     if keys:
         check_keys(shards, keys)
@@ -646,9 +662,8 @@ def run_sharded(
 
     # The checker writes both plans with their sorts stated (`Rel.writeSorts`);
     # the boundary every run crosses checks it (`writer_plan`, ruling 289 O1).
-    dialect = plugin.dialect() if plugin is not None and plugin.dialect is not None else None
     partial, combine = (
-        json.loads(writer_plan(json.dumps(p), dialect, stated=sorts_stated(p)))
+        json.loads(writer_plan(json.dumps(p), plugin, stated=sorts_stated(p)))
         for p in (s.partial, s.combine)
     )
 
@@ -673,7 +688,17 @@ def _check_within(sharded: Sharded, w: Within) -> None:
     for col, taus in sharded.tolerance.items():
         values = sharded.table.column(col).to_pylist()
         for i, (tau, v) in enumerate(zip(taus, values, strict=True)):
-            if v is None or tau == 0:
+            if tau == 0:
+                continue
+            if math.isinf(tau):
+                # No bound holds (NaN, an infinity, near overflow, more than
+                # 2³² values), whatever the value, NULL included.
+                raise ValueError(
+                    f"run_sharded: {col!r} in row {i} has no bound on its distance to "
+                    f"Lean's value, which {w} does not cover; pass floats='plan' and read "
+                    "Sharded.tolerance"
+                )
+            if v is None:
                 continue
             # The smallest magnitude Lean's value may have, for `rel` and
             # `ulps` (both scale with it).

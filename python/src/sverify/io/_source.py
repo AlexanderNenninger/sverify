@@ -20,7 +20,7 @@ import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -146,7 +146,11 @@ class Source(Pipeable, ABC):
       assumption, such as "rows are only ever appended, in order of `ts`":
       state it as `assumes`, and the refresh report repeats it.
       `refresh(audit=True)` reads the whole table again (`reread`) and
-      raises `AuditError` where the assumption broke.
+      raises `AuditError` where the assumption broke. A restarted job's
+      first audited refresh also compares the rows its sink stored with the
+      nodes' recomputation on the restored table, over the buckets a node
+      still maintains: a row that changed at or below the cursor shows
+      there. A row that arrived late into a final bucket is not found.
     - `kind="snapshot"` batches are the whole table. The source diffs each
       against the last, so the change is exact and nothing is assumed.
     - `kind="changes"` batches are rows added and removed, trusted as read.
@@ -232,6 +236,13 @@ class Source(Pipeable, ABC):
     """
 
     name: str = "table"
+    _forgets: ClassVar[bool] = True
+    """Whether rows can leave the source without a delete, so that a stored
+    node may hold rows no recompute gives back (#5137). A source's snapshots
+    and reported deletes say what left; a source that only appends doesn't.
+    True unless a kind says otherwise. A source without `restore` isn't asked:
+    a restart reads it whole and replaces the sink, on an upgrade as ever."""
+
     assumes: str | None = None
     credentials: tuple[Secret | Storage, ...] = ()
     """The secrets the source reads with, by name (#778)."""
@@ -303,8 +314,9 @@ class Source(Pipeable, ABC):
         credential, a signed URL or a token that grants access.
 
         The restored table is trusted to be the table the stored nodes were
-        computed from; `refresh(audit=True)` reads the whole table again on
-        later batches.
+        computed from. `refresh(audit=True)` reads the whole table again on
+        later batches, and compares the rows a restarted job's sink stored
+        with the recomputation (`AuditError`).
 
         Args:
             cursor: The cursor the sink recorded, as `read` returned it
@@ -633,6 +645,8 @@ class _Query(Source):
         assumes = f"rows only arrive with a greater {cursor_on}"
         super().__init__(name, schema=schema, assumes=assumes)
         self.fn, self.cursor_on = fn, cursor_on
+        self._unnamed = False
+        """Whether it was restored from a cursor without its column's name."""
 
     # The cursor names its column, `{"on": cursor_on, "value": greatest}`: a
     # job restarted on another column reads the whole table (#4320, H18).
@@ -665,9 +679,31 @@ class _Query(Source):
         return table.filter(pc.call_function("less_equal", [column, cursor["value"]]))
 
     def restore(self, cursor: Any) -> Any:
-        if not isinstance(cursor, dict) or cursor.get("on") != self.cursor_on:
+        if not isinstance(cursor, dict):
+            return self._restore_unnamed(cursor)
+        return self.reread(cursor) if cursor.get("on") == self.cursor_on else None
+
+    def _restore_unnamed(self, value: Any) -> Any:
+        """The table up to a cursor of 0.11 or earlier, a value without its
+        column's name, taken as `cursor_on`'s. A node of that release is
+        computed again, and its stored rows are compared with this table's
+        (`_check_forgotten`), which another column's value doesn't pass."""
+        try:
+            return self.reread({"on": self.cursor_on, "value": value})
+        except pa.ArrowException:  # a value of another type
             return None
-        return self.reread(cursor)
+
+    def _restored(self, version: int, cursor: Any) -> _State | None:
+        st = super()._restored(version, cursor)
+        if st is not None and not isinstance(st.cursor, dict):
+            # Go on from the rows it gave, not from the value: were it another
+            # column's, no later row might ever pass it.
+            value = None
+            if self.cursor_on in st.table.column_names:
+                value = pc.call_function("max", [st.table.column(self.cursor_on)]).as_py()
+            st.cursor = {"on": self.cursor_on, "value": st.cursor if value is None else value}
+            self._unnamed = True
+        return st
 
 
 def from_query(
@@ -686,9 +722,13 @@ def from_query(
     This assumes rows only arrive with a greater `cursor_on` than any read
     before; a late or corrected row is missed. The refresh report says so,
     and `refresh(audit=True)` catches it: it reads `fn(None)` up to the
-    cursor and compares. A row with a NULL `cursor_on` is refused: no
-    later read would return it. A sink records the cursor with its column,
-    so a job restarted with another `cursor_on` reads the whole table.
+    cursor and compares. After a restart, an audited refresh also compares
+    the rows the sink stored with the recomputation over the buckets the
+    node still maintains, which finds a row that arrived below the cursor
+    while the job was down; a late row in a final bucket is not found. A
+    row with a NULL `cursor_on` is refused: no later read would return it.
+    A sink records the cursor with its column, so a job restarted with
+    another `cursor_on` reads the whole table.
 
     Args:
         fn: Called with the last cursor, or None; returns the new rows (an
@@ -735,6 +775,8 @@ def from_query(
 
 
 class _Frame(Source):
+    _forgets = False  # each read is the whole table
+
     def __init__(self, fn: Callable[[], Any], name: str, schema: pa.Schema | None):
         super().__init__(name, schema=schema)
         self.fn = fn

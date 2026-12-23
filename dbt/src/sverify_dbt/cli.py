@@ -53,7 +53,7 @@ def _out_of_memory(e: BaseException) -> bool:
 
 def _render(result: CheckResult, fmt: str, code: int = 0) -> str:
     if fmt == "json":
-        return json.dumps(result.to_dict(code), indent=2)
+        return json.dumps(result.to_dict(code))
     if fmt == "github":
         return formats.github(result)
     if fmt == "sarif":
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return _fail(BUDGET, "memory_limit", e, args, msg)
         return _fail(ERROR, "error", e, args, f"error: {type(e).__name__}: {e}")
-    code = _exit_code(result, args.fail_on)
+    code = result._exit(args.fail_on)
     # Written before anything is printed, so a failed write is the one outcome (Q58).
     path = None
     if args.selectors:
@@ -221,33 +221,8 @@ def _fail(
             "file": args.project,
             "error": err,
         }
-        print(json.dumps(doc, indent=2))
+        print(json.dumps(doc))
     return code
-
-
-def _exit_code(result: CheckResult, fail_on: str) -> int:
-    """1 where something is not proved (`--fail-on`), else 3 where a model is
-    refused and `--fail-on refused` asks, else 0. A refused model's tests are
-    not checked, and its reason is the refusal; but a refused model with an
-    enforced contract fails the contract gate, since its contract is unchecked
-    (#1995)."""
-    if fail_on == "never":
-        return 0
-    failed = bool(result.contract_errors or result.unproved_constraints or result.refused_contracts)
-    if fail_on in ("unproved", "refused"):
-        failed = (
-            failed
-            or any(
-                m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
-                for m in result.models
-            )
-            or bool(result.project_tests)
-        )  # never checked (#3723)
-    if failed:
-        return NOT_PROVED
-    if fail_on == "refused" and any(m.refused for m in result.models):
-        return REFUSED
-    return 0
 
 
 def _suggest(args: argparse.Namespace) -> int:

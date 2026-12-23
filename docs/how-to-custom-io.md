@@ -127,7 +127,11 @@ except AuditError as e:
 # orders@v1→v2: the batches of source 'orders' do not match its table read again in full, so its assumption broke: lines are only appended; nothing was applied. ...
 ```
 
-Nothing was applied, so the node and its sinks keep the last state that passed. A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
+Nothing was applied, so the node and its sinks keep the last state that passed.
+
+An audited restart checks the stored rows too. A source that implements `restore` reads its table again as of the recorded cursor, so a row that arrived at or below the cursor while the job was down is in the restored table and not in the sink. The first `refresh(audit=True)` after a restart compares the rows the sink stored with the recomputation on the restored table, before any batch, and raises `AuditError` naming the source and its `assumes` where they differ. Nothing is written. Start the node on a new sink to read the sources again. The comparison covers the buckets a node with [retention](how-to-time-buckets.md) still maintains: a row that arrived late into a final bucket is not found. An unaudited restart resumes as before. Once per process and node, it costs one recomputation.
+
+A source with no metadata, such as this one, has its preconditions checked on the rows of every batch (`checked on data` in the report).
 
 ## Choosing a helper
 
@@ -207,9 +211,11 @@ print(restarted.refresh().writes[0])
 
 The restarted job computed the node from the restored table, at the version the sink recorded, and wrote nothing: the sink already held that state. `restore` returns None when the cursor's rows are gone, such as a truncated log. Then the job reads the whole table with `read(None)` and recomputes. The sink stores the cursor as plain text, readable by everyone who reads the table: never make a cursor a credential, a signed URL or a token. A cursor needs a JSON form; datetimes, dates, decimals, bytes and tuples are tagged and come back as they were.
 
+A recompute reads only what the sources still return. After a change of the node's plan, the sink is written from those rows, so rows that a `from_query` query or a source of your own has dropped since are gone from the sink too. To keep them, write the changed node to a new sink. Where a new version of sverify asks for the recompute, it first compares: if the sink holds a row the result lacks, the refresh raises a `ValueError` and writes nothing ([#5137](https://github.com/AlexanderNenninger/sverify/issues/5137)).
+
 A source without `restore` has its sink record a digest of its contents instead. If the restarted job's first read has the recorded digest, it resumes there and writes nothing. Otherwise its nodes are recomputed and written once more in full.
 
-Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
+Either way, a restarted job computes the node again from its sources: the sink's `contract()` only decides whether a write is skipped. After a skipped write the job doesn't know which rows the sink holds, since another job may have written them, so its next write sets `replace`, unless the sink keeps retired rows. To resume from the rows the sink holds instead, as `DeltaSink` and `IcebergSink` do, implement `source()` to read them and set `writes_atomically = True` on the class. That promises two things: every write commits its rows and its contract together, and nothing else writes the table. Sverify reads the contract before and after the rows and resumes only when the two agree, but it can't check the promises themselves. If either is false, the node's state is wrong and no error says so.
 
 ## Passing credentials
 
@@ -259,6 +265,7 @@ for use in stored.credentials():
 ## Fixing common errors
 
 - `AuditError` from `refresh(audit=True)`: the table no longer matches what the batches built, so the source's `assumes` broke. Nothing was applied. Read the source again from scratch, or change it to return `"snapshot"` batches, which assume nothing.
+- `AuditError` from the first `refresh(audit=True)` after a restart: the rows the sink stored differ from the recomputation on the restored table, so the source's `assumes` broke below the cursor, or the sink was changed outside sverify. Nothing was written. Start the node on a new sink.
 - A state written again after every restart: the sink keeps the default `contract()`, which lives only as long as the process. Read the contract back from the sink.
 - A restarted job that recomputes from the whole table: the source has no `restore`, or `restore` returned None for the recorded cursor.
 - `ConcurrentWriteError`: another process committed to the sink first. The next refresh writes the whole table.

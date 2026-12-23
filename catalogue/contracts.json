@@ -11,7 +11,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "Snowflake window functions need an ORDER BY: run it with engine='duckdb' (see the open coverage issues, https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition (_.value > _.m) reads m, which the plan computes; write it as sv.approx((_.value > _.m)), or run on an engine with a profile"
       },
       "spark": {
         "outcome": "refused",
@@ -208,11 +208,8 @@
   "control-decimal-sum": {
     "engines": {
       "duckdb": {
-        "causes": [
-          "row tested: agg.isum's overflow (#1985)"
-        ],
         "class": "exact",
-        "outcome": "tested"
+        "outcome": "proved"
       },
       "polars": {
         "class": "exact",
@@ -858,7 +855,9 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "robust only by the engine's facts (#1045)",
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's stat_algo (#5240)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -895,7 +894,8 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's stat_algo (#5240)"
         ],
         "class": "observed",
         "outcome": "tested"
@@ -1142,7 +1142,10 @@
       }
     },
     "pattern": "observation",
-    "proved": false
+    "proved": false,
+    "unproved": [
+      "(_.total.isnull() | (_.total >= 0))"
+    ]
   },
   "sum-within-rel": {
     "engines": {
@@ -1282,7 +1285,9 @@
       "spark": {
         "causes": [
           "no bound on the doubles (a SUM or AVG without sv.max_rows)",
-          "row tested: agg.var's float_overflow (#2544)"
+          "robust only by the engine's facts (#1045)",
+          "row tested: agg.var's float_overflow (#2544)",
+          "row tested: agg.var's stat_algo (#5240)"
         ],
         "class": "observed",
         "outcome": "tested"

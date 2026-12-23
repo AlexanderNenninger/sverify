@@ -11,26 +11,28 @@ a CI job or an agent.
     sverify refresh pipelines/orders.py:paid     # run a node, report what changed
     sverify explain may_be_false                 # what a [code] of check's output means
 
-`check` imports the file without running it: every contracted transform it
-applies is proved, a node's on its sources' schemas, and a proof that fails
+`check` imports the file, so its top-level code runs: every contracted
+transform it applies is proved, a node's on its sources' schemas, and a proof that fails
 is reported instead of raised. A `refresh()` in the file must sit under
 `if __name__ == "__main__":`; while sverify checks, it raises. The output
 starts with the contract in plain words: what the output guarantees, what
 each refresh checks on the data, and what is not proved, each finding with
 a code that `explain` expands.
 
-Every command takes `--format`: `text` (the default) or
-`json`, one document in the format of `sverify/schemas/cli.schema.json`
-that embeds each node's `Report.to_json()`; `check` also writes `github`
-(workflow commands that annotate a pull request's lines) and `sarif`
+Every command but `contract export` takes `--format`: `text` (the default) or
+`json`, one compact document per line (one line for one target), in the format of
+`sverify/schemas/cli.schema.json` that embeds each node's `Report.to_json()`; `check` also writes
+`github` (workflow commands that annotate a pull request's lines) and `sarif`
 (SARIF 2.1.0, for code scanning) and `junit` (JUnit XML). `github`, `sarif`
 and `junit` are also functions here, for a tool that builds its own findings.
 `--timeout` (default 30 s, `SVERIFY_TIMEOUT`;
-0 turns it off) bounds proof, planning and checking, never a refresh moving
-data; `--memory-limit` (`SVERIFY_MEMORY_LIMIT`, such as `2GB`) is DuckDB's
+0 turns it off; a dbt project has no default) bounds proof, planning and
+checking, never a refresh moving data; `--memory-limit`
+(`SVERIFY_MEMORY_LIMIT`, such as `2GB`) is DuckDB's
 `memory_limit`, past which it spills to a temporary directory
-(`SVERIFY_TEMP_DIRECTORY`). A breach of either stops the call before any
-sink commits.
+(`SVERIFY_TEMP_DIRECTORY`). A breach of either stops the call before the
+sink of the node being refreshed commits; in a group, the nodes before it
+stay committed.
 
 Exit codes (`ExitCode`), from the best to the worst, so that the worst of
 several runs is their `max`: 0 proved, or unproved postconditions checked
@@ -75,8 +77,8 @@ def summary(report: Report, sources: Collection[str] | None = None) -> dict[str,
 
 
 def discover(path: str | Path) -> Discovery:
-    """Import the Python file at `path` without running its pipelines, and
-    prove every contracted transform it applies, as `sverify check` does.
+    """Import the Python file at `path` and prove every contracted
+    transform it applies, as `sverify check` does.
 
     A transform applied to sources or nodes is proved on their schemas; one
     that is not proved, or whose precondition does not follow from the
@@ -94,8 +96,10 @@ def discover(path: str | Path) -> Discovery:
 
     Raises:
         FileNotFoundError: There is no file at `path`.
+        UsageError: `path` is not a `.py` file; `discover` reads no SQL
+            file or dbt project.
     """
-    return load(path)
+    return load(path, everywhere=False)
 
 
 __all__ = [

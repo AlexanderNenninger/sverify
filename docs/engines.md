@@ -8,8 +8,10 @@ DuckDB, Snowflake or Spark SQL.
 [Stability in 1.x](stability.md#engines) lists the engines, with each
 engine's profile, proof and extra.
 
-- `node.refresh(engine=...)`, `report.run(con, engine)` and
-  `sv.connect(engine=...)` pick the engine that runs a plan. A route says
+- `node.refresh(engine=...)` and `report.run(con, engine)` pick the engine
+  that runs a plan, and `sv.connect(engine=...)` opens a connection to an
+  engine that runs in your process, DuckDB or Polars. Spark runs through a
+  Spark session you pass in place of the engine's name. A route says
   how the proof reaches that engine
   ([Verifying: the two paths](verifying.md)).
 - `node.to_sql(dialect)`, `report.to_sql(dialect)` and
@@ -52,9 +54,8 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 - Sverify finds every installed engine through its plugin
   (`sverify.profiles.ProfilePlugin`). The plugin is registered in the
   entry-point group `sverify.profiles`. A package of your own adds an
-  engine ([Add an engine from outside](how-to-engine-from-outside.md)) or
-  a SQL dialect to read
-  ([Add a SQL dialect from outside](how-to-sql-dialect-plugin.md)).
+  engine, with a SQL dialect to read, a runtime or a profile
+  ([Build an engine plugin](build-an-engine-plugin.md)).
 - [Install](how-to-install.md#extras) lists the other extras by group.
 
 ## What each engine does

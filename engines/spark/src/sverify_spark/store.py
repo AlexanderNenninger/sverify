@@ -19,16 +19,32 @@ import contextlib
 import glob
 import json
 import os
+import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore
-from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, probed_footer_type
+from sverify.engines.parts import Backend, Lazy, Part, PartsRows, PartsStore, part_glob
+from sverify.profiles import MERGE_A, MERGE_B, WEIGHT, fresh, probed_footer_type
 from sverify_duckdb.scan import read_scan
 from sverify_duckdb.weighted import WeightedSQL
+
+
+def col(name: str) -> Any:
+    """`sverify_spark.dialect.col`, imported where used: the dialect imports the
+    SQL writers, which cannot load while sverify is loading this plugin."""
+    from sverify_spark.dialect import col as whole
+
+    return whole(name)
+
+
+def _quote(name: str) -> str:
+    from sverify_spark.dialect import SPARK
+
+    return SPARK.quote(name)
+
 
 #: The bytes of state one shuffle partition of a consolidation holds.
 PARTITION_BYTES = 128 * 2**20
@@ -37,10 +53,16 @@ PARTITION_BYTES = 128 * 2**20
 MAX_PARTITIONS = 4096
 
 
+def _literal(path: str) -> str:
+    """`path` as Hadoop's glob reads it literally: a state location named
+    with `[`, `*`, `?` or `{` is not a pattern (#4321)."""
+    return re.sub(r"([\\\[\]{}*?])", r"\\\1", path)
+
+
 def _files(directory: str) -> list[str]:
     """The data files Spark wrote in `directory`, without its markers and
     checksums."""
-    return sorted(glob.glob(os.path.join(directory, "part-*.parquet")))
+    return sorted(glob.glob(part_glob(directory, "part-*.parquet")))
 
 
 class SparkBackend(Backend):
@@ -59,6 +81,15 @@ class SparkBackend(Backend):
             "run on a local session"
         )
 
+    def parallelism(self) -> int:
+        """The session's parallelism. A Spark Connect client has no
+        `sparkContext` (#4321): its shuffle partitions stand in."""
+        from sverify_spark.scan import is_connect
+
+        if is_connect(self.spark):
+            return int(self.spark.conf.get("spark.sql.shuffle.partitions"))
+        return int(self.spark.sparkContext.defaultParallelism)
+
     def remove(self, path: str) -> None:
         if "://" not in path:
             return super().remove(path)
@@ -74,11 +105,9 @@ class SparkBackend(Backend):
         None where the driver cannot see the files."""
         if any("://" in p.path for p in parts):
             return None
-        size = sum(
-            os.path.getsize(f) for p in parts for f in glob.glob(os.path.join(p.path, "*.parquet"))
-        )
+        size = sum(os.path.getsize(f) for p in parts for f in glob.glob(part_glob(p.path)))
         wanted = -(-size // PARTITION_BYTES)
-        return int(min(MAX_PARTITIONS, max(self.spark.sparkContext.defaultParallelism, wanted)))
+        return int(min(MAX_PARTITIONS, max(self.parallelism(), wanted)))
 
     @contextlib.contextmanager
     def sized(self, parts: Sequence[Part]) -> Iterator[None]:
@@ -98,12 +127,11 @@ class SparkBackend(Backend):
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
-        out = frame.toDF(*schema.names).coalesce(self.spark.sparkContext.defaultParallelism)
+        out = frame.toDF(*schema.names).coalesce(self.parallelism())
         out.write.mode("overwrite").parquet(path)
 
     def write_files(self, frame: Any, schema: pa.Schema, directory: str) -> list[str]:
         from pyspark.sql import DataFrame
-        from pyspark.sql import functions as F
         from pyspark.sql.pandas.types import from_arrow_type
 
         from sverify_spark.scan import shares_filesystem
@@ -117,7 +145,7 @@ class SparkBackend(Backend):
         cols = []
         for n, f in zip(frame.columns, schema, strict=True):
             # The sink's own types: Spark's columns are 64-bit (`spark_type`).
-            c = F.col(f"`{n}`").cast(from_arrow_type(f.type))
+            c = col(n).cast(from_arrow_type(f.type))
             fid = (f.metadata or {}).get(b"PARQUET:field_id")
             meta = {} if fid is None else {"parquet.field.id": int(fid)}
             cols.append(c.alias(f.name, metadata=meta))
@@ -131,7 +159,7 @@ class SparkBackend(Backend):
             jvm = self.spark._jsparkSession
             jdf = jvm.createDataFrame(out._jdf.rdd(), jvm.parseDataType(struct.json()))
             out = DataFrame(jdf, self.spark)
-        out = out.coalesce(self.spark.sparkContext.defaultParallelism)
+        out = out.coalesce(self.parallelism())
         # Microsecond timestamps: Spark's default writes an instant as INT96,
         # which no Delta or Iceberg reader takes for it (`spark-parquet-writer`).
         from sverify_spark.engine import setting
@@ -143,19 +171,24 @@ class SparkBackend(Backend):
         return _files(directory)
 
     def read(self, parts: Sequence[Part], schema: pa.Schema) -> Any:
-        return self.spark.read.parquet(*[p.path for p in parts]).select(*schema.names)
+        return self.spark.read.parquet(*[_literal(p.path) for p in parts]).select(
+            *map(col, schema.names)
+        )
 
     def run(self, plan: str, schema: pa.Schema, a: Any, b: Any) -> Any:
-        from sverify.engines.plan import engine_plan, rename_tables
+        from sverify.engines.plan import engine_plan
         from sverify_spark import engine
 
-        names = {MERGE_A: "__sverify_a", MERGE_B: "__sverify_b"}
         # The checker's engine plan, with the shims Spark's writer relies on
         # (`Rel.aggShims`), as every other route to the writer takes (#2902).
         p = json.loads(engine_plan(plan, "spark"))
-        rename_tables(p, names)
-        tables = {names[MERGE_A]: Lazy(a, schema, self), names[MERGE_B]: Lazy(b, schema, self)}
-        return engine.run_df(p, tables, self.spark).toDF(*schema.names)
+        tables = {MERGE_A: Lazy(a, schema, self), MERGE_B: Lazy(b, schema, self)}
+        # Not `run_df`: a merge's guards raise whatever `spark.sql.ansi.enabled`
+        # says, so the store's session is not checked.
+        df = engine._start(
+            p, tables, self.spark, deterministic=False, finite=True, issue_free=False
+        )
+        return df.toDF(*schema.names)
 
     def arrow(self, frame: Any, schema: pa.Schema, *, merged: bool = False) -> pa.Table:
         return frame.toArrow().select(schema.names).cast(schema)
@@ -168,7 +201,7 @@ class SparkBackend(Backend):
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         from pyspark.sql import functions as F
 
-        df = self.spark.read.parquet(path)
+        df = self.spark.read.parquet(_literal(path))
         if not weighted:
             return df.count(), None, None
         r = df.agg(F.count(F.lit(1)), F.min(WEIGHT), F.max(WEIGHT)).first()
@@ -195,8 +228,9 @@ class SparkBackend(Backend):
         from pyspark.sql import functions as F
 
         # `sequence(1, w)` has w copies for w >= 1.
-        copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias("__copy")
-        return frame.select(*names, copies).drop("__copy")
+        tag = fresh("__copy", [*names, WEIGHT])
+        copies = F.explode(F.sequence(F.lit(1), F.col(WEIGHT))).alias(tag)
+        return frame.select(*map(col, names), copies).drop(tag)
 
     def filtered(
         self, left: Any, schema: pa.Schema, columns: Sequence[str], keys: Any, *, anti: bool
@@ -206,15 +240,15 @@ class SparkBackend(Backend):
         right = keys.toDF(*[f"__k{i}" for i in range(len(columns))])
         on = None
         for i, c in enumerate(columns):
-            cond = left[c].eqNullSafe(right[f"__k{i}"])
+            cond = left[_quote(c)].eqNullSafe(right[f"__k{i}"])
             on = cond if on is None else on & cond
         return left.join(right.dropDuplicates(), on, "left_anti" if anti else "left_semi")
 
     def split(self, frame: Any, column: str, cutoff: Any) -> tuple[int, Any]:
-        from pyspark.sql import functions as F
 
-        gone = frame.filter(F.col(column) <= cutoff).select(column).distinct().count()
-        return int(gone), frame.filter(F.col(column) > cutoff)
+        key = col(column)
+        gone = frame.filter(key <= cutoff).select(key).distinct().count()
+        return int(gone), frame.filter(key > cutoff)
 
     def duplicates(
         self, frame: Any, schema: pa.Schema, cols: Sequence[str], limit: int
@@ -223,11 +257,13 @@ class SparkBackend(Backend):
 
         # Spark's grouping makes NULLs one key, every NaN one value and `-0.0`
         # equal to `0.0` (`NormalizeFloatingNumbers`).
-        repeated = frame.groupBy(*cols).count().filter(F.col("count") > 1)
-        n = repeated.agg(F.sum(F.col("count") - 1)).first()[0]
+        count = fresh("__n", cols)
+        repeated = frame.groupBy(*map(col, cols)).agg(F.count(F.lit(1)).alias(count))
+        repeated = repeated.filter(F.col(count) > 1)
+        n = repeated.agg(F.sum(F.col(count) - 1)).first()[0]
         rows = schema.empty_table()
         if n and limit:
-            dup = self.filtered(frame, schema, cols, repeated.select(*cols), anti=False)
+            dup = self.filtered(frame, schema, cols, repeated.select(*map(col, cols)), anti=False)
             rows = self.arrow(dup.limit(limit), schema)
         return int(n or 0), rows
 

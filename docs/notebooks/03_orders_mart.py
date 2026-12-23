@@ -169,6 +169,11 @@ def _(mo):
     The ranges are half-open, so an order at the instant of a move gets the
     new city. The current row's NULL `valid_to` means "still valid". The
     catalogue lists both as pitfalls of this query.
+
+    The query doesn't require a customer's ranges to be disjoint. If two
+    ranges of one customer overlap, an order inside both matches both rows
+    and counts in two cities. The tests below still prove, since they don't
+    depend on it.
     """)
     return
 
@@ -257,8 +262,8 @@ def _(mo):
       `fill_null` for an empty sum).
     * `day` is never NULL because `order_ts` isn't.
 
-    The report assumes that each city's daily `SUM` fits 64 bits, since no
-    contract can bound how many orders a group holds. The job checks the
+    The report assumes that each city's daily `SUM` fits 64 bits, since the
+    contract doesn't bound how many orders a group holds. The job checks the
     sums while it runs. The hint names the bound and the row cap
     (`sv.max_rows`) that would prove it instead.
 
@@ -333,7 +338,7 @@ def _(ENSURES, MODEL_SQL, REQUIRES, history_t, orders_t, sv):
     def daily_city_revenue_sql(orders, history):
         return sv.sql(MODEL_SQL, tables={"orders": orders, "history": history})
 
-    sql_transform = daily_city_revenue_sql.verify(orders=orders_t, history=history_t)
+    sql_transform = daily_city_revenue_sql.verify(tables={"orders": orders_t, "history": history_t})
     assert sql_transform.verdict == sv.Verdict.PROVED_WITH_CHECKS
     print(sql_transform)
     return

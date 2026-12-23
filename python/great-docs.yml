@@ -247,6 +247,7 @@ reference:
       - engines.plan.delta_plans
       - engines.plan.read_tables
       - engines.plan.rename_tables
+      - engines.plan.widen_tables
       - engines.plan.engine_plan
       - engines.plan.function_names
       - engines.plan.quantile_fraction
@@ -318,7 +319,7 @@ reference:
       Engines from outside (`sverify.profiles`): a package registers a
       `ProfilePlugin` under the entry-point group `sverify.profiles`, and
       sverify finds its profile, runtime and dialect there. Outside the 1.x
-      promise; a plugin checks `PLUGIN_API`.
+      promise; a plugin states the `PLUGIN_API` it is built for.
     contents:
       - profiles.ProfilePlugin
       - profiles.Profile
@@ -327,7 +328,10 @@ reference:
       - profiles.SQLFrontEnd
       - profiles.Lifted
       - profiles.plugins
+      - profiles.installed
+      - profiles.dialect_tables
       - profiles.PLUGIN_API
+      - profiles.PLUGIN_API_OLDEST
       - profiles.Finite
       - profiles.probed_footer_type
       - engines.parts.PartsStore
@@ -336,6 +340,7 @@ reference:
       - engines.parts.PartsState
       - engines.parts.Part
       - engines.parts.Lazy
+      - engines.parts.part_glob
       - profiles.WEIGHT
       - profiles.fresh
       - profiles.MERGE_A
@@ -356,6 +361,8 @@ reference:
       - errors.PreconditionError
       - errors.PostconditionError
       - errors.ConditionError
+      - errors.ConditionFailure
+      - errors.ConditionTypeError
       - errors.SchemaError
       - errors.AuditError
       - errors.RouteError

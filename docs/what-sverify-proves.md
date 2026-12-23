@@ -11,17 +11,20 @@ every possible input, or says why it can't
   relations between columns hold on every input that meets the
   preconditions. Division by zero, overflow and bad casts are ruled out; the
   [runtime-error theorems](proved-theorems.md#runtime-errors) list what is
-  ruled out. Sverify checks the preconditions you state, and those it
+  ruled out, except the issues the plan assumes (an integer `SUM` that may
+  leave 64 bits, an operation on finite doubles that may overflow): the verdict
+  is then `proved_with_checks`, and each run checks `Report.assumed` on the
+  data ([verdicts](report.md)). Sverify checks the preconditions you state, and those it
   infers, on each batch before the run, or proves them from Delta and
   Iceberg metadata. It refuses a batch that breaks one before anything runs.
 - A route takes the proof to the engine. With `route="auto"`, sverify runs
-  the plan on DuckDB, Polars or Spark by one of four routes:
+  the plan on DuckDB, Polars or Spark by one of three routes:
 
   - `native`: the plan was proved under the engine's own profile.
   - `translated`: through the portable profile's translation.
   - `transfer`: a check that the engine's choices are within the proof's.
-  - `recheck`: the checker would prove the plan again under the engine's
-    profile; off for every engine for now, so it never applies ([`routes.recheck`](../python/src/sverify/routes.py); a native Polars run under `semantics="polars"` is [#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)).
+
+  A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 
   The route names the plan's class on that engine: exact, equal under
   lenses the postcondition states (a float tolerance is one such lens), or
@@ -61,8 +64,9 @@ The portable semantics raises where engines disagree on an answer
 ([the raise set](rejections.md)), so a proved plan runs alike on each
 engine. Among those cases are an operation on finite doubles that overflows
 to `±∞`, `power(-inf, 0.5)`, a `MEDIAN` between `-inf` and `+inf`, and a
-constant subexpression that raises. `AND` and `OR` evaluate both operands,
-as DuckDB and Polars do. A plan proved under the portable semantics creates no NaN
+constant subexpression that raises. The SQL and Ibis frontends read `p AND q` so that `q` runs only where `p` is not
+FALSE (`OR`: not TRUE), and `semantics="duckdb"` evaluates both operands
+([errors under `AND` and `OR`](portable-semantics.md#null)). A plan proved under the portable semantics creates no NaN
 and no `±∞` its inputs did not hold.
 
 `semantics="duckdb"`, `"polars"` and `"spark"` check a plan under what that

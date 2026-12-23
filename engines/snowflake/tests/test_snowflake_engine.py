@@ -166,6 +166,45 @@ def test_live_runs_agree_with_duckdb() -> None:
     assert differ == []
 
 
+class _Connection:
+    """A Snowflake connection's cursor, as far as the version check reads it."""
+
+    def __init__(self, version: str) -> None:
+        self.version, self.queries = version, []
+
+    def cursor(self) -> _Connection:
+        return self
+
+    def execute(self, sql: str) -> _Connection:
+        self.queries.append(sql)
+        return self
+
+    def fetchone(self) -> tuple[str]:
+        return (self.version,)
+
+
+def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
+    """`Runtime.run_version` (#4276): on a caller's connection each time; on
+    this package's, opened for the run and read once."""
+    import sverify_snowflake
+    from sverify import routes
+    from sverify_snowflake import engine
+
+    read = sverify_snowflake.SnowflakeRuntime.run_version
+    assert read is not None
+    caller = _Connection("1.0.0")
+    assert read(caller) == "1.0.0" and read(caller) == "1.0.0"
+    assert caller.queries == ["SELECT CURRENT_VERSION()"] * 2
+    own = _Connection(sverify_snowflake.VERSIONS[0])
+    monkeypatch.setattr(engine, "connection", lambda: own)
+    monkeypatch.setattr(sverify_snowflake, "_own_version", None)
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert own.queries == ["SELECT CURRENT_VERSION()"]
+    with pytest.raises(routes.EngineVersionError, match="snowflake 1.0.0 is outside the range"):
+        routes.check_version("snowflake", read(caller))
+
+
 @pytest.mark.parametrize(
     ("text", "value"),
     [
@@ -231,3 +270,115 @@ def test_other_errors_quoting_a_guards_text_are_not_fired_checks(text: str) -> N
     from sverify_snowflake import _fired_check
 
     assert _fired_check(_ConnectorError(text)) is None
+
+
+class _Cursor:
+    """A cursor that records what it runs and answers with one column."""
+
+    def __init__(self, kind: str = "FIXED", rows: Any = (), precision: int = 38, scale: int = 0):
+        from types import SimpleNamespace
+
+        from snowflake.connector.constants import FIELD_NAME_TO_ID
+
+        self.sql: list[str] = []
+        self.rows = [(v,) for v in rows]
+        self.description = [
+            SimpleNamespace(
+                name="v", type_code=FIELD_NAME_TO_ID[kind], precision=precision, scale=scale
+            )
+        ]
+
+    def cursor(self) -> _Cursor:
+        return self
+
+    def execute(self, sql: str) -> _Cursor:
+        self.sql.append(sql)
+        return self
+
+    def fetchall(self) -> list:
+        return self.rows
+
+
+def _result(kind: Any, sf: str, *rows: Any) -> pa.ChunkedArray:
+    from sverify_snowflake.engine import _arrow
+
+    return _arrow(_Cursor(sf, rows), [kind]).column("v")
+
+
+def test_a_result_has_the_types_of_the_plans_columns() -> None:
+    """#4359 U38, U39, #4492 Y18, Y28: Snowflake describes a decimal of scale 0 as it
+    does an integer, and an array's elements not at all."""
+    pytest.importorskip("snowflake.connector")
+    from sverify.sql.core import Dec, Lst
+
+    big = 10**37
+    assert _result(Dec(38, 0), "FIXED", big, None) == pa.chunked_array(
+        [pa.array([Decimal(big), None], pa.decimal128(38, 0))]
+    )
+    assert _result("int", "FIXED", 7, None).type == pa.int64()
+    # Neither a number of 17 digits nor a trailing zero passes through a double.
+    prices = _result(Lst(Dec(20, 3)), "ARRAY", "[12345678901234567.125, 1.5, undefined]")
+    assert prices.type == pa.list_(pa.decimal128(20, 3))
+    assert prices.to_pylist() == [[Decimal("12345678901234567.125"), Decimal("1.500"), None]]
+    for rows in ((), (None,), ("[]",), ("[undefined]",)):
+        assert _result(Lst("int"), "ARRAY", *rows).type == pa.list_(pa.int64()), rows
+    days = _result(Lst("date"), "ARRAY", '["0001-01-02"]')
+    assert days.to_pylist() == [[dt.date(1, 1, 2)]]
+    # A list whose elements the plan does not type keeps what its values say.
+    assert _result(Lst(None), "ARRAY", "[1]").type == pa.list_(pa.int64())
+
+
+def test_loading_quotes_names_as_the_written_sql_does() -> None:
+    """#4492 Y29: a double quote in a table's or a column's name is doubled."""
+    from sverify_snowflake.engine import load
+
+    cur: Any = _Cursor.__new__(_Cursor)
+    cur.sql = []
+    load(cur, 'a"b', pa.table({'c"d': [1]}))
+    assert cur.sql == [
+        'CREATE OR REPLACE TEMPORARY TABLE "a""b" ("c""d" NUMBER(38,0))',
+        'INSERT INTO "a""b" SELECT 1',
+    ]
+
+
+def test_early_years_are_written_with_four_digits() -> None:
+    """#4492 Y51: glibc's `%Y` writes year 1 as `1`."""
+    from sverify_snowflake.engine import literal
+
+    assert literal(dt.date(1, 2, 3), pa.date32()) == "CAST('0001-02-03' AS DATE)"
+    assert (
+        literal(dt.datetime(1, 2, 3), pa.timestamp("us"))
+        == "CAST('0001-02-03 00:00:00.000000' AS TIMESTAMP_NTZ(6))"
+    )
+
+
+def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
+    """#4492: the loader created `"a.b"` and the plan read `"a"."b"`."""
+    pytest.importorskip("snowflake.connector")
+    from sverify_snowflake import engine
+
+    names = {"names": ["k"], "struct": {"types": [{"i64": {}}]}}
+    read = {"read": {"baseSchema": names, "namedTable": {"names": ["a", "b"]}}}
+    plan = {"relations": [{"root": {"input": read, "names": ["k"]}}]}
+    cur = _Cursor("FIXED", [1])
+    out = engine.run(plan, {"a.b": pa.table({"k": [1]})}, cur)
+    assert out.column(0).to_pylist() == [1]
+    created, _, query = cur.sql
+    assert '"a.b"' in created and '"a.b"' in query and '"a"."b"' not in query
+    assert read["read"]["namedTable"]["names"] == ["a", "b"]  # the caller's plan is not renamed
+
+
+def test_the_version_error_names_only_versions_it_accepts() -> None:
+    """#4359 U65: the profile's three minors each have a floor of their own, and the
+    error named one interval over all of them."""
+    import re
+
+    from sverify import routes
+    from sverify_snowflake import VERSIONS
+
+    with pytest.raises(routes.EngineVersionError) as raised:
+        routes.check_version("snowflake", "1.0.0")
+    ranges = re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value))
+    assert [floor for floor, _ in ranges] == list(VERSIONS)
+    assert all(routes._in_range(floor, VERSIONS) for floor, _ in ranges)
+    assert not routes._in_range("10.41.1", VERSIONS)  # below its minor's floor

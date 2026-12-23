@@ -495,11 +495,15 @@ def test_batches_are_checked_without_reading_the_tables(monkeypatch):
     src = static_orders([(1, "ada", 5), (2, "bob", 7)])
     node = doubled(paid(src))
     node.refresh()
-    checked = spy_on(monkeypatch, "sverify.contracts.violation_counts", lambda t, *a: t.get_name())
+    checked = spy_on(
+        monkeypatch, "sverify.contracts.checked_counts", lambda t, *a: t.to_pyarrow().num_rows
+    )
     src.apply(Changes(inserts=[(3, "cy", 1)]))
     node.refresh()
-    # The preconditions are checked on the inserted rows, none on the tables.
-    assert set(checked) == {"orders$inserts"}
+    # The preconditions are checked on the inserted row, bound under the
+    # request's name for the table (ruling 482, amendment P, U1), none on
+    # the tables.
+    assert set(checked) == {1}
 
 
 names = st.sampled_from(["ada", "bob", None])
@@ -626,3 +630,55 @@ def test_a_reader_of_a_context_node_sees_each_runs_binding():
     jobs.refresh()
     assert len(got) == 2 and got[1] > got[0]
     assert rows(reader) == [(got[1],)]
+
+
+def test_checked_postconditions_run_on_the_transforms_check_engine(tmp_path, monkeypatch):
+    """#4502 Z30: `check_engine` names where the data checks run, also those of
+    a refresh; they ran on the pipeline's engine."""
+    from sverify import incremental
+
+    seen: list[str | None] = []
+    real = incremental.violations
+
+    def spy(table, cond, engine=None, *args, **kwargs):
+        seen.append(engine)
+        return real(table, cond, engine, *args, **kwargs)
+
+    monkeypatch.setattr(incremental, "violations", spy)
+
+    @sv.transform(ensures=[_.amount < 100], on_unproved="check", check_engine="polars")
+    def capped_on_polars(t):
+        return t.select(t.id, t.customer, t.amount)
+
+    src = static_orders([(1, "ada", 5)])
+    stored = capped_on_polars(src).write(DeltaSink(str(tmp_path / "p")))
+    stored.refresh()
+    assert seen and set(seen) == {"polars"}
+
+
+def test_a_nodes_internal_plan_reads_the_clock_as_the_verifier_does():
+    """#4502 Z27: `internal_plan` refused `ibis.now()`, which the verifier reads as
+    a column of the run's context."""
+    import ibis
+
+    src = StaticSource(pa.table({"id": pa.array([1], pa.int64())}), name="t")
+    node = src.pipe(lambda t: t.mutate(at=ibis.now()))
+    assert "sverify_context" in node.internal_plan
+
+
+def test_a_name_shared_by_two_nodes_of_a_refresh_is_not_looked_up_silently():
+    """#4502 Z46: `refresh["keep"]` returned the first of two nodes of that name."""
+
+    @sv.transform(requires={"t": [_.id > 0]}, ensures=[_.id > 0])
+    def keep(t):
+        return t.select(t.id)
+
+    def source(name):
+        return StaticSource(pa.table({"id": pa.array([1], pa.int64())}), name=name)
+
+    done = sv.group(keep(source("a")), keep(source("b"))).refresh()
+    assert [s.node for s in done.nodes] == ["keep", "keep"]
+    with pytest.raises(KeyError, match="names 2 nodes"):
+        done["keep"]
+    with pytest.raises(KeyError, match="nothing"):
+        done["nothing"]

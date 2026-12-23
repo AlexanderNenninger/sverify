@@ -39,6 +39,7 @@ resolve and that no page names the old place of the engine facts.
 | [notebooks/06_running_in_production.py](notebooks/06_running_in_production.py) | Running it in production: the command in CI, tests, credentials, lineage, late rows |
 | [notebooks/07_engines.py](notebooks/07_engines.py) | Engines: one proved plan on DuckDB, Polars and Spark, SQL for a warehouse, refusals and their exits |
 | [notebooks/08_dbt.py](notebooks/08_dbt.py) | Your dbt project: the tests sverify-dbt proves before the models run, a counterexample, `--selectors` |
+| [build-an-engine-plugin.md](build-an-engine-plugin.md) | A package that gives sverify an engine: its SQL dialect, a runtime behind a token, a profile and tests; the one page for plugins (on the site: Design) |
 
 The notebooks run on molab from the `published` branch, which follows the
 release on PyPI.
@@ -62,8 +63,6 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [how-to-table-formats.md](how-to-table-formats.md) | A complete job in outline, and Delta Lake and Iceberg sources and sinks | Getting started |
 | [how-to-custom-io.md](how-to-custom-io.md) | Sources and sinks of your own: `read(since)`, `write(change)`, the helpers, audits, exactly-once writes, restarts and credentials | Getting started |
 | [how-to-dbt.md](how-to-dbt.md) | Checking a dbt project's tests and contracts with sverify-dbt, and skipping the proved tests | dbt |
-| [how-to-engine-from-outside.md](how-to-engine-from-outside.md) | Adding an engine from a package outside the repository: the entry point, the plugin, the profile and the checks | Design |
-| [how-to-sql-dialect-plugin.md](how-to-sql-dialect-plugin.md) | Adding a SQL dialect from a package outside the repository: the front-end, its lift, its contract and its tests | Design |
 | [how-to-credentials.md](how-to-credentials.md) | Named secrets and what each node uses | Getting started |
 | [how-to-openlineage.md](how-to-openlineage.md) | Lineage events with the contract | Getting started |
 | [how-to-time-buckets.md](how-to-time-buckets.md) | Bounded state for late-arriving streams | Getting started |
@@ -131,6 +130,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [layers.md](layers.md) | The layers of the Python package |
 | [teaching.md](teaching.md) | How each feature is taught: its sentence, first contact, notebook and theorem; every refusal with its exit |
 | [build-performance.md](build-performance.md) | The Lean build's time and memory per module, how they are measured, and the budget CI checks |
+| [upgrading.d/](upgrading.d/README.md) | One migration-note fragment per PR; the release folds them into the upgrading notes |
 | [CHANGELOG.md](CHANGELOG.md) | What each release changed; the release folds [changelog.d/](changelog.d/README.md)'s fragments into it |
 
 ## Where each topic lives

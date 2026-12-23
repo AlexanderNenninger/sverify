@@ -37,9 +37,12 @@ is named in the report (`run_gate`) and `r` runs:
 * `near`: `r`'s verdict does not rest on doubles within a bound: an
   observation that coarsens `floats` (the plan's bound or a stated tolerance,
   #2105) or an `approx` postcondition, unless `r` and `s`
-  have no double and transfer to the reference at each built-in engine
-  (`Request.nearRoute`, `Rel.floatOpenSafeP_of_noDouble`). A
-  refinement at the reference says nothing at an engine's table (ruling 127).
+  have no double and no open measure (`Request.nearRoute`). Past it, each
+  engine runs `s` only where both transfer to the reference at its own table
+  (`Request.nearAt`, ruling 494 R3), and `r` otherwise: the report's
+  `run_engines`. Both together are `Rel.floatOpenSafeP_of_noDouble`'s
+  conditions at that table. A refinement at the reference says nothing at an
+  engine's table (ruling 127).
 * `closed`: `s` is closed where `r` is (`closedIn`): no measure decomposed.
 * `reads`, `functions`: `s` reads no option and calls no function `r` does
   not, so the transfer check and each engine's verdict for `r` hold for `s`
@@ -160,10 +163,14 @@ private def intKinds (t : String) : List Kind := match intTable.lookup t with
   | some (_, sch) => Parse.schemaKinds sch
   | none => []
 
-/-- Does `r` transfer to the reference at every built-in engine, past the
-options only doubles read? -/
-private def nearAll (r : Rel) : Bool :=
-  builtinEngines.all fun e => transferB r Profile.reference.table (e.table.refAt floatOnlyOptions)
+/-- **The `near` gate's per-table part** (ruling 494 R3): does `r` transfer to the reference
+at the table `t`, past the options only doubles read? `htr` of
+`Rel.floatOpenSafeP_of_noDouble` at `t`: each engine's run asks its own table. -/
+def Rel.nearAt (t : ProfileTable) (r : Rel) : Bool :=
+  transferB r Profile.reference.table (t.refAt floatOnlyOptions)
+
+/-- Does `r` transfer to the reference at every built-in engine (`Rel.nearAt`)? -/
+private def nearAll (r : Rel) : Bool := builtinEngines.all fun e => r.nearAt e.table
 
 -- Ruling 136's counterexample: every column an integer, and a double in the
 -- filter (`atan2(-(CAST(a AS DOUBLE)), -1.0) < 0`), where the sign of `-0.0`
@@ -182,8 +189,8 @@ private def nearAll (r : Rel) : Bool :=
 -- argument, #2439), and there Polars's table says `LEAST` (polars-list-order-2) and Spark's
 -- leaves the reference's `GREATEST` open.
 #guard (builtinEngines.filter fun e =>
-    !transferB (.aggregate (.read "t") [] [{ fn := .max, arg := .field 0 }])
-      Profile.reference.table (e.table.refAt floatOnlyOptions)).map (·.name) == ["polars", "spark"]
+    !(Rel.aggregate (.read "t") [] [{ fn := .max, arg := .field 0 }]).nearAt e.table).map (·.name)
+  == ["polars", "spark"]
 -- Ruling 169: an integer `BIT_AND` has no double but is not `closedB`
 -- (`AggFn.orderFree` leaves `.bit _` out), so the `near` gate keeps it as written.
 #guard
@@ -193,8 +200,8 @@ private def nearAll (r : Rel) : Bool :=
 -- `avg_int_result` (`FP64` at Polars and Spark), which changes its integer
 -- result, outside `floatOnlyOptions` by design.
 #guard (builtinEngines.filter fun e =>
-    !transferB (.aggregate (.read "t") [] [{ fn := .iavg, arg := .field 0 }])
-      Profile.reference.table (e.table.refAt floatOnlyOptions)).map (·.name) == ["duckdb", "polars", "spark"]
+    !(Rel.aggregate (.read "t") [] [{ fn := .iavg, arg := .field 0 }]).nearAt e.table).map (·.name)
+  == ["duckdb", "polars", "spark"]
 
 /-! ## The size hypothesis through the rewrites
 
@@ -434,29 +441,33 @@ def tableKinds (t : String) : List Kind := match R.tables.lookup t with
   | some (_, sch) => Parse.schemaKinds sch
   | none => []
 
-/-- Is `x` a plan `Rel.floatOpenSafeP_of_noDouble` covers at every built-in
-engine: no double, no open measure, and the transfer to the reference past
-the options only doubles read? The data is taken to have `tableKinds`. -/
-def nearProved (x : Rel) : Bool :=
-  !x.mayDouble R.cat R.tableKinds && x.closedB &&
-    builtinEngines.all fun e => transferB x Profile.reference.table (e.table.refAt floatOnlyOptions)
+/-- **The `near` gate's engine-free part**: is `x` free of doubles and open measures, the
+conditions of `Rel.floatOpenSafeP_of_noDouble` no engine's table changes? The data is taken
+to have `tableKinds`. The transfer, the condition at a table, is each engine's
+(`Request.nearAt`, ruling 494 R3). -/
+def nearFree (x : Rel) : Bool := !x.mayDouble R.cat R.tableKinds && x.closedB
 
-/-- Does the verdict on `r` rest on doubles within a bound: the observation
-coarsens `floats` (`floats="plan"` or a stated tolerance, `sv.within`, #2105)
-or a postcondition is `approx`, and `r` or its rewrite `s` is not a plan `nearProved` covers?
-
-The gate passes `r` and `s` where `Rel.floatOpenSafeP_of_noDouble` discharges
-the obligation (`hsafeE` of `Engine.contract_sound_runs_near`) at every
-built-in engine's table: neither has a double or an open measure, and each
-transfers to the reference past `floatOnlyOptions` (ruling 154). What stays
-open: plans with a double, and plans without one that read an option where an
-engine's table leaves the reference outside `floatOnlyOptions` (an integer
-`MIN`, `MAX` or `AVG` at every built-in engine), which the gate keeps as written. -/
-def nearRoute (r s : Rel) : Bool :=
+/-- Does the verdict rest on doubles within a bound: the observation coarsens `floats`
+(`floats="plan"` or a stated tolerance, `sv.within`, #2105) or a postcondition is
+`approx`? -/
+def nearAsked : Bool :=
   let obs := (R.input.getObjVal? "observation").toOption
-  (((obs.bind (·.getObjValAs? (Array String) "coarsens" |>.toOption)).getD #[]).contains "floats" ||
-    ((obs.bind (·.getObjValAs? (Array Bool) "approx" |>.toOption)).getD #[]).any id) &&
-    !(R.nearProved r && R.nearProved s)
+  ((obs.bind (·.getObjValAs? (Array String) "coarsens" |>.toOption)).getD #[]).contains "floats" ||
+    ((obs.bind (·.getObjValAs? (Array Bool) "approx" |>.toOption)).getD #[]).any id
+
+/-- The `near` gate, its engine-free part: the verdict rests on doubles within a bound
+(`nearAsked`) and `r` or its rewrite `s` has a double or an open measure (`nearFree`).
+Such a plan stays as written on every engine. -/
+def nearRoute (r s : Rel) : Bool := R.nearAsked && !(R.nearFree r && R.nearFree s)
+
+/-- **Does an engine with table `t` run the rewrite `s` of `r`** past the `near` gate (ruling
+494 R3)? Where the verdict rests on doubles within a bound, both transfer to the reference
+at `t` past `floatOnlyOptions` (`Rel.nearAt`), so `Rel.floatOpenSafeP_of_noDouble`
+discharges the obligation (`hsafeE` of `Engine.contract_sound_runs_near`) at that engine's
+table. What stays open on an engine: a plan without a double that reads an option where its
+table leaves the reference outside `floatOnlyOptions` (an integer `MIN` or `MAX` on Polars
+and Spark, an integer `AVG` everywhere), which that engine runs as written. -/
+def nearAt (t : ProfileTable) (r s : Rel) : Bool := !R.nearAsked || (r.nearAt t && s.nearAt t)
 
 /-- The rewrite of the plan `r` the gate looks at, and the rules applied:
 the whole plan under a `multiset` observation, which is `whole`, `r`
@@ -539,9 +550,11 @@ def _root_.Substrait.Rel.exactLoweringJson (r : Rel) (cat : Catalog) (A : String
 /-- The report's `run_plan` (the plan in the writer's JSON, or null),
 `run_rules` (the names of the rules that fired in it, empty where it is null),
 `run_gate` (the gate that kept the plan as written, or null),
-`run_unchecked` (the plan's per-expression marks, as `unchecked`) and
-`run_exact_lowering` (`Rel.exactLoweringJson`). -/
-def runPlanJson : Except String (List (String × Json)) :=
+`run_engines` (per table of `ts`, the checker's entries, whether its engine runs
+`run_plan` past the `near` gate, `Request.nearAt`, ruling 494 R3; null where
+`run_plan` is), `run_unchecked` (the plan's per-expression marks, as `unchecked`)
+and `run_exact_lowering` (`Rel.exactLoweringJson`). -/
+def runPlanJson (ts : List ProfileTable) : Except String (List (String × Json)) :=
   -- Each table's knowledge once: `R.kenv` would compute it again at each read (#2873).
   let K := memoKnowledge R.knowsTable R.know
   match R.transform, R.runPlanLogIn K with
@@ -560,18 +573,19 @@ def runPlanJson : Except String (List (String × Json)) :=
     -- the plan proved (#4260).
     match Write.writeReadBack (Write.planSchemas p) R.cat s.writeSorts p.names with
     | none => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
-        ("run_gate", RunGate.written.name), ("run_unchecked", .null),
+        ("run_gate", RunGate.written.name), ("run_engines", .null), ("run_unchecked", .null),
         ("run_exact_lowering", .null)]
     | some j =>
     .ok [("run_plan", j),
       ("run_rules", Lean.toJson (log.map (·.name))),
       ("run_gate", .null),
+      ("run_engines", Json.mkObj (ts.map fun t => (t.name, Lean.toJson (R.nearAt t p.root s)))),
       ("run_unchecked", if s.looseSub then s.marksJson (s.marks R.cat A F W R.caps false) else .null),
       ("run_exact_lowering", s.exactLoweringJson R.cat A F W)]
   | _, .error g => .ok [("run_plan", .null), ("run_rules", Json.arr #[]), ("run_gate", g.name),
-      ("run_unchecked", .null), ("run_exact_lowering", .null)]
+      ("run_engines", .null), ("run_unchecked", .null), ("run_exact_lowering", .null)]
   | none, .ok _ => .ok [("run_plan", .null), ("run_rules", Json.arr #[]),
-      ("run_gate", RunGate.noRewrite.name), ("run_unchecked", .null),
+      ("run_gate", RunGate.noRewrite.name), ("run_engines", .null), ("run_unchecked", .null),
       ("run_exact_lowering", .null)]
 
 /-- A precondition entry of a request, as its `"rewrite_reads"` names it

@@ -125,7 +125,8 @@ def generated_proofs() -> bool | None:
 
 def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
-    (#3705): `generated_proofs`, the binary's `sha256`, and its `source`:
+    (#3705): the `sverify` version that runs it (#4961), `generated_proofs`,
+    the binary's `sha256`, and its `source`:
     `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
     installed engine profile that names it, or `"bundled"`, in that order of
     precedence; and the host it runs on (#3794): its `platform` and `libm`
@@ -141,7 +142,10 @@ def checker_record() -> dict[str, Any]:
         sha256: str | None = _proof_cache.binary_hash(str(path))
     except OSError:
         sha256 = None
+    from sverify._meta import VERSION
+
     return {
+        "sverify": VERSION,
         "generated_proofs": generated_proofs(),
         "sha256": sha256,
         "source": source,
@@ -215,6 +219,15 @@ def _checker_file() -> Path:
     given by a checker of this protocol (`sverify._proof_cache`), so a hit
     needs no process."""
     return _checker_source()[0]
+
+
+def checker_build() -> _Build:
+    """The build of the checker in use, by a `stat` and no process; None where
+    there is no checker."""
+    try:
+        return _build(str(_checker_file()))
+    except FileNotFoundError:
+        return None
 
 
 def _checker_source() -> tuple[Path, str]:
@@ -310,6 +323,9 @@ class _Checker:
         self.proc: subprocess.Popen[bytes] | None = None
         self.build: _Build = None
         self.busy = threading.Event()
+        # Held over a memory sample and its kill, and to end a request: a
+        # sample then never outlives the request it was taken in.
+        self.sample = threading.Lock()
         self.over: int | None = None
         self.watchdog: threading.Thread | None = None
 
@@ -342,7 +358,7 @@ class _Checker:
                 if len(out) != m or len(err) != k:
                     raise RuntimeError("substrait-check --serve exited mid-answer")
             except BaseException as e:
-                self.busy.clear()
+                self._done()
                 self.close()
                 if self.over is not None and not isinstance(e, CheckerMemoryError):
                     raise CheckerMemoryError(
@@ -352,8 +368,15 @@ class _Checker:
                         cap,
                     ) from e
                 raise
-            self.busy.clear()
+            self._done()
+            if self.over is not None:  # stopped after it had answered
+                self.close()
         return code, out.decode(), err.decode()
+
+    def _done(self) -> None:
+        """The request is over: the watchdog acts on it no more."""
+        with self.sample:
+            self.busy.clear()
 
     def _watch(self) -> None:
         """Kill the process when a running request takes it past the cap."""
@@ -361,13 +384,14 @@ class _Checker:
         while True:
             self.busy.wait()
             time.sleep(0.1)
-            proc, cap = self.proc, memory_cap_mb() << 20
-            if not self.busy.is_set() or proc is None or cap <= 0:
-                continue
-            rss = _RSS(proc.pid)
-            if rss is not None and rss > cap and self.busy.is_set():
-                self.over = rss
-                proc.kill()
+            with self.sample:
+                proc, cap = self.proc, memory_cap_mb() << 20
+                if not self.busy.is_set() or proc is None or cap <= 0:
+                    continue
+                rss = _RSS(proc.pid)
+                if rss is not None and rss > cap:
+                    self.over = rss
+                    proc.kill()
 
     def close(self) -> None:
         if self.proc is not None:
@@ -477,7 +501,34 @@ def _options() -> dict:
             f"the checker at {checker_path()} is older than this sverify "
             f"(its --options answer has no {', '.join(missing)}); {_REBUILD}"
         )
+    if unversioned := _unversioned(found["profiles"]):
+        # An engine profile without versions would switch D70's check off (#4993).
+        raise CheckerVersionError(
+            f"the checker at {checker_path()} gives the engine profiles "
+            f"{', '.join(unversioned)} no versions their facts were probed at; {_REBUILD}"
+        )
     return found
+
+
+def _unversioned(profiles: Any) -> list[str]:
+    """The engine profiles of an `--options` answer whose `versions` is not a
+    nonempty list of version strings. A profile of no engine (`engine` null:
+    the reference, the core, Substrait's) has none, and needs none."""
+    if not isinstance(profiles, dict):
+        return ["(all: `profiles` is not an object)"]
+    return [
+        name
+        for name, p in profiles.items()
+        if not isinstance(p, dict)
+        or (
+            p.get("engine") is not None
+            and not (
+                isinstance(vs := p.get("versions"), list)
+                and vs
+                and all(isinstance(v, str) and v for v in vs)
+            )
+        )
+    ]
 
 
 def observations() -> dict[str, list[dict]]:

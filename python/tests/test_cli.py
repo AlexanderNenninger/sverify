@@ -5,6 +5,8 @@ limit."""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -127,7 +129,7 @@ def test_the_json_document(tmp_path, capsys):
     assert set(item) == {"name", "nodes", "status", "relaxations", "summary", "links", "report"}
     assert (item["name"], item["nodes"], item["status"]) == ("paid", ["p"], "not_proved")
     assert set(item["summary"]) == {"guarantees", "checks", "not_proved"}
-    assert item["report"]["format"] == 6 and item["report"]["proved"] is False
+    assert item["report"]["format"] == 7 and item["report"]["proved"] is False
 
 
 def test_one_node_of_a_file(tmp_path, capsys):
@@ -421,6 +423,34 @@ def test_the_time_budget_comes_from_the_environment(tmp_path, capsys, monkeypatc
     assert code == 0 and doc["budget"]["timeout"] == 0
 
 
+def _strict(text: str) -> list[dict]:
+    """The JSON documents of `text`, refusing `Infinity` and `NaN`, which JSON lacks."""
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is no JSON")
+
+    return [json.loads(line, parse_constant=refuse) for line in text.splitlines()]
+
+
+@pytest.mark.parametrize("source", ["flag", "environment"])
+def test_an_unbounded_time_budget_is_zero_in_the_json(tmp_path, capsys, monkeypatch, source):
+    """`--timeout inf` leaves the call unbounded, as `0` does: both write `0`,
+    for one target and for several (#4958)."""
+    flags = []
+    if source == "flag":
+        flags = ["--timeout", "inf"]
+    else:
+        monkeypatch.setenv("SVERIFY_TIMEOUT", "inf")
+    path = write(tmp_path, PROVED)
+    other = tmp_path / "other.py"
+    other.write_text(path.read_text())
+    for targets in ([path], [path, other]):
+        code, out = run(capsys, "check", *map(str, targets), *flags, "--format", "json")
+        docs = _strict(out)
+        assert code == 0 and len(docs) == len(targets)
+        assert {d["budget"]["timeout"] for d in docs} == {0}
+
+
 def test_refresh_runs_a_node(tmp_path, capsys):
     sink = tmp_path / "lake" / "paid"
     body = PROVED + f"\nstored = p.write(DeltaSink({str(sink)!r}))\n"
@@ -430,8 +460,57 @@ def test_refresh_runs_a_node(tmp_path, capsys):
     [node] = doc["nodes"]
     assert node["node"] == "paid"
     assert node["write"]["inserts"] == 2
+    assert node["credentials"] == []  # #4323 K53: listed, here none
     code, out = run(capsys, "refresh", f"{path}:stored", "--timeout", "0.000001")
     assert code == 5 and "budget exceeded" in out
+
+
+def test_a_failed_refresh_reports_the_nodes_it_wrote_first(tmp_path, capsys):
+    """#4323 K45: an upstream node's write stays, so the error's JSON lists it."""
+    first, second = tmp_path / "lake" / "paid", tmp_path / "lake" / "joined"
+    body = (
+        PROVED
+        + f"""
+stored = p.write(DeltaSink({str(first)!r}))
+bad = StaticSource(pa.table({{"id": [1, 1]}}), name="bad")
+
+
+@sv.transform(requires={{"bad": [sv.unique("id")]}})
+def joined(paid, bad):
+    return paid.semi_join(bad, "id")
+
+
+out = stored.pipe(joined, bad=bad).write(DeltaSink({str(second)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:out")
+    assert code != 0 and doc["error"] is not None, doc
+    assert [n["node"] for n in doc["nodes"]] == ["paid"]
+    assert doc["nodes"][0]["write"]["inserts"] == 2
+
+
+def test_a_source_errors_message_stays_out_of_the_refresh_json(tmp_path, capsys):
+    """#4323 K48: without --examples, a source's own exception shows its
+    type alone, since its message may quote the data."""
+    body = """
+class Leaky(Exception):
+    pass
+
+
+class Broken(StaticSource):
+    def snapshot(self, version=None):
+        raise Leaky("customer alice@example.com owes 42")
+
+
+broken = Broken(pa.table({"id": [1]}), name="broken")
+p = broken.pipe(sv.transform()(lambda broken: broken))
+"""
+    path = write(tmp_path, body)
+    code, doc = run_json(capsys, "refresh", f"{path}:p")
+    assert code != 0 and doc["error"]["type"] == "Leaky"
+    assert "alice" not in json.dumps(doc)
+    code, doc = run_json(capsys, "refresh", f"{path}:p", "--examples")
+    assert "alice@example.com" in doc["error"]["message"]
 
 
 def test_console_lineage_leaves_json_stdout_one_document(tmp_path, capsys):
@@ -451,6 +530,32 @@ def test_refresh_refuses_an_unproved_node(tmp_path, capsys):
     assert code == 1
     assert doc["error"]["type"] == "UnverifiedRunError"
     assert doc["error"]["code"] == "not_proved"
+
+
+def test_refresh_and_check_agree_on_an_unproved_fused_node(tmp_path, capsys):
+    """#4878 (ruling 492 A8): `paid` is fused into `later`, not written; the
+    refresh is refused as not proved, as `check` reports `paid`."""
+    sink = tmp_path / "lake" / "later"
+    body = (
+        NOT_PROVED
+        + f"""
+@sv.transform()
+def later(paid):
+    return paid.select(paid.id, paid.amount)
+
+
+stored = p.pipe(later).write(DeltaSink({str(sink)!r}))
+"""
+    )
+    path = write(tmp_path, body)
+    code, doc = run_json(capsys, "check", str(path))
+    assert code == 1 and any(i["status"] == "not_proved" for i in doc["items"])
+    code, doc = run_json(capsys, "refresh", f"{path}:stored")
+    assert code == 1
+    assert doc["error"]["type"] == "UnverifiedRunError"
+    assert doc["error"]["code"] == "not_proved"
+    assert "paid (fused into later" in doc["error"]["message"]
+    assert not sink.exists()
 
 
 MEMORY = """
@@ -478,23 +583,34 @@ stored = orders.pipe(ids).write(DeltaSink(SINK))
 @pytest.mark.slow
 def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
     """In a process of its own: the limit is the process's DuckDB's."""
-    sink = tmp_path / "lake" / "ids"
-    path = tmp_path / "big.py"
+    sink, breached = tmp_path / "lake" / "ids", tmp_path / "lake" / "breached"
+    path, small = tmp_path / "big.py", tmp_path / "small.py"
     path.write_text(MEMORY.replace("SINK", repr(str(sink))))
+    small.write_text(MEMORY.replace("SINK", repr(str(breached))))
     env = {**os.environ, "SVERIFY_TIMEOUT": "0", "SVERIFY_TEMP_DIRECTORY": str(tmp_path / "spill")}
-    argv = [sys.executable, "-m", "sverify.cli", "refresh", f"{path}:stored", "--format", "json"]
-    done = subprocess.run(
-        [*argv, "--memory-limit", "20MB"], capture_output=True, text=True, env=env
-    )
-    assert done.returncode == 5, done.stderr
-    doc = json.loads(done.stdout)
+
+    def refresh(file: Path, *extra: str, **env_: str) -> subprocess.Popen[str]:
+        argv = [sys.executable, "-m", "sverify.cli", "refresh", f"{file}:stored"]
+        return subprocess.Popen(
+            [*argv, "--format", "json", *extra],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**env, **env_},
+        )
+
+    # The breach and a run with room, at once: each writes a sink of its own.
+    over = refresh(small, "--memory-limit", "20MB", SVERIFY_TEMP_DIRECTORY=str(tmp_path / "over"))
+    room = refresh(path, SVERIFY_MEMORY_LIMIT="2GB")
+    (out, err), (room_out, room_err) = over.communicate(), room.communicate()
+    assert over.returncode == 5, err
+    doc = json.loads(out)
     assert doc["error"]["code"] == "memory_limit"
     assert doc["error"]["type"] == "MemoryLimitError"
-    assert not sink.exists()
-    env["SVERIFY_MEMORY_LIMIT"] = "2GB"
-    done = subprocess.run(argv, capture_output=True, text=True, env=env)
-    assert done.returncode == 0, done.stdout + done.stderr
+    assert not breached.exists()
+    assert room.returncode == 0, room_out + room_err
     assert sink.exists()
+    env["SVERIFY_MEMORY_LIMIT"] = "2GB"
     # A breach after an earlier commit leaves that commit as it was (M7).
     from deltalake import DeltaTable
 
@@ -531,6 +647,24 @@ def test_several_targets_exit_with_the_worst_and_skip_a_plain_module(tmp_path, c
     assert run(capsys, "check", proved, str(plain))[0] == 0
 
 
+def test_json_is_one_compact_document_per_line_for_any_number_of_targets(tmp_path, capsys):
+    """One target is one line, which is also the whole output as one document; a
+    failure before the loop is one line too (#4944)."""
+    proved = str(write(tmp_path, PROVED, "proved.py"))
+    other = str(write(tmp_path, NOT_PROVED, "other.py"))
+    for targets in ([proved], [proved, other]):
+        _, out = run(capsys, "check", *targets, "--format", "json")
+        assert len(out.splitlines()) == len(targets)
+        assert [json.loads(line)["command"] for line in out.splitlines()] == ["check"] * len(
+            targets
+        )
+    assert len(json.loads(run(capsys, "check", proved, "--format", "json")[1])) > 1
+    code, out = run(capsys, "check", str(tmp_path / "missing.py"), "--format", "json")
+    assert code == 2 and len(out.splitlines()) == 1
+    code, out = run(capsys, "check", proved, other, "--fix", "--format", "json")
+    assert code == 2 and len(out.splitlines()) == 1 and json.loads(out)["status"] == "usage"
+
+
 def test_several_targets_print_json_lines_and_one_sarif_run(tmp_path, capsys):
     proved = str(write(tmp_path, PROVED, "proved.py"))
     unproved = str(write(tmp_path, NOT_PROVED, "unproved.py"))
@@ -562,12 +696,51 @@ def test_fix_takes_one_target(tmp_path, capsys):
     assert run(capsys, "check", a, b, "--fix")[0] == 2
 
 
+def _dbt_is(monkeypatch, *, installed: bool) -> None:
+    """Make `sverify_dbt` look installed or not, to the one lookup that asks; every
+    other module is found as it is (a stub for all would break lazy imports)."""
+    import importlib.util
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(
+        "importlib.util.find_spec",
+        lambda name, *a, **k: (
+            (object() if installed else None) if name == "sverify_dbt" else real(name, *a, **k)
+        ),
+    )
+
+
 def test_a_dbt_project_needs_sverify_dbt(tmp_path, capsys, monkeypatch):
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("shutil.which", lambda _: None)
+    _dbt_is(monkeypatch, installed=False)
     code, doc = run_json(capsys, "check", str(tmp_path))
     assert code == 2
     assert "sverify-dbt" in doc["error"]["message"]
+
+
+def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
+    tmp_path, capsys, monkeypatch
+):
+    """A sverify-dbt of another release, or one that crashes, leaves no JSON that
+    agrees with its exit status: the project's own error document stands in its
+    place, and the other targets still run (#4957)."""
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    other = write(tmp_path, PROVED, "proved.py")
+    _dbt_is(monkeypatch, installed=True)  # core has no sverify-dbt
+    calls: list[list[str]] = []
+
+    def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 2, stdout="")
+
+    monkeypatch.setattr("subprocess.run", call)
+    code, out = run(capsys, "check", str(tmp_path), str(other), "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert calls[0][:3] == [sys.executable, "-m", "sverify_dbt.cli"]
+    # sverify-dbt's own usage error (argparse exits 2) stays a usage error, not an 8.
+    assert [d["status"] for d in docs] == ["usage", "proved"] and code == 2
+    assert docs[0]["error"]["code"] == "usage"
+    assert "exited 2 without a JSON document" in docs[0]["error"]["message"]
 
 
 def test_a_dbt_project_gets_the_flags_sverify_dbt_parses(tmp_path, capsys, monkeypatch):
@@ -576,12 +749,14 @@ def test_a_dbt_project_gets_the_flags_sverify_dbt_parses(tmp_path, capsys, monke
     would raise `SystemExit`."""
     sverify_dbt_cli = pytest.importorskip("sverify_dbt.cli")
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
-    monkeypatch.setattr("shutil.which", lambda _: "sverify-dbt")
     seen: list[list[str]] = []
 
     def call(argv: list[str], **_: object) -> subprocess.CompletedProcess:
         seen.append(argv)
-        return subprocess.CompletedProcess(argv, sverify_dbt_cli.main(argv[1:]), stdout="")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = sverify_dbt_cli.main(argv[3:])
+        return subprocess.CompletedProcess(argv, code, stdout=out.getvalue())
 
     monkeypatch.setattr("subprocess.run", call)
     for fmt in ("json", "github", "sarif"):
@@ -903,3 +1078,326 @@ def test_without_sigalrm_the_time_budget_raises_in_the_main_thread(monkeypatch):
     with pytest.raises(KeyboardInterrupt), Budget(60, on_hard_stop=hard_stop).armed():
         signal.raise_signal(signal.SIGINT)
     assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_a_target_that_exits_is_an_error_and_the_others_still_run(tmp_path, capsys):
+    """`raise SystemExit(0)` in one target ends neither the check nor its
+    output (#4274): that target is an error (exit 8)."""
+    stop = tmp_path / "stop.py"
+    stop.write_text("raise SystemExit(0)\n")
+    unproved = str(write(tmp_path, NOT_PROVED, "unproved.py"))
+    code, out = run(capsys, "check", str(stop), unproved, "--format", "json")
+    docs = [json.loads(line) for line in out.splitlines()]
+    assert [d["status"] for d in docs] == ["error", "not_proved"]
+    assert "SystemExit" in docs[0]["error"]["message"]
+    assert code == 8
+    assert run(capsys, "check", str(stop))[0] == 8
+
+
+def test_each_target_imports_its_own_neighbours(tmp_path, capsys):
+    """Two targets in two folders, each importing a module of the same name
+    from its folder (#4274): each is checked against its own."""
+    for folder, limit in (("a", 10), ("b", 20)):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "local_contract.py").write_text(f"LIMIT = {limit}\n")
+        (tmp_path / folder / "p.py").write_text(
+            "import sverify as sv\nfrom ibis import _\nfrom local_contract import LIMIT\n"
+            "@sv.transform(schemas={'orders': {'amount': 'int64'}}, ensures=[_.amount > LIMIT])\n"
+            "def paid(orders):\n    return orders.filter(orders.amount > 10)\n"
+        )
+    a, b = (str(tmp_path / f / "p.py") for f in "ab")
+    code, out = run(capsys, "check", a, b, "--format", "json")
+    assert [json.loads(line)["status"] for line in out.splitlines()] == ["proved", "not_proved"]
+    assert code == 1
+    assert "local_contract" not in sys.modules
+
+
+def test_a_neighbour_imported_lazily_resolves_until_its_target_is_checked(tmp_path):
+    """User code that runs after the import, while its target is checked (a
+    function condition, a sink under --against-sink or --fix), may import a
+    module from the target's folder; once the target is done it is gone
+    (#4274)."""
+    from sverify.cli import _discover
+
+    (tmp_path / "limits_helper.py").write_text("LIMIT = 10\n")
+    p = tmp_path / "p.py"
+    p.write_text("def limit():\n    from limits_helper import LIMIT\n    return LIMIT\n")
+    with _discover.neighbours(p):
+        d = _discover.load(p)
+        assert d.module is not None and d.module.limit() == 10
+    assert "limits_helper" not in sys.modules
+    assert str(tmp_path) not in sys.path
+
+
+# Output formats and exit codes of failed calls (#4502: R72, Z50-Z55, Z96, Z97, Z101, Z102).
+
+
+@pytest.mark.parametrize("fmt", ["sarif", "junit", "github"])
+def test_a_single_target_that_fails_early_prints_in_the_format(tmp_path, capsys, fmt):
+    """A usage error before the check (a missing file, a bad memory limit) is a
+    finding in the requested format, as with several targets (R72, Z52)."""
+    path = str(write(tmp_path, PROVED))
+    for argv in (["check", str(tmp_path / "missing.py")], ["check", path, "--memory-limit", "x"]):
+        code, out = run(capsys, *argv, "--format", fmt)
+        assert code == 2
+        if fmt == "sarif":
+            assert json.loads(out)["runs"][0]["results"][0]["level"] == "error"
+        elif fmt == "junit":
+            from xml.etree import ElementTree
+
+            assert ElementTree.fromstring(out).tag == "testsuites"
+        else:
+            assert out.startswith("::error")
+
+
+def test_a_memory_limit_error_is_a_usage_error_in_text_too(tmp_path, capsys):
+    path = str(write(tmp_path, PROVED))
+    code, out = run(capsys, "check", path, "--memory-limit", "x")
+    assert code == 2 and out.startswith("usage: ")
+
+
+@pytest.mark.parametrize("command", ["explain", "refresh"])
+def test_only_check_takes_the_ci_formats(tmp_path, capsys, command):
+    target = "may_be_false" if command == "explain" else f"{write(tmp_path, PROVED)}:p"
+    for fmt in ("github", "sarif", "junit"):
+        assert main([command, target, "--format", fmt]) == 2
+        assert capsys.readouterr().out == ""
+
+
+def test_an_argument_error_with_json_prints_json(capsys):
+    code, out = run(capsys, "check", "a.py", "--no-such-flag", "--format", "json")
+    doc = json.loads(out)
+    assert code == 2 and doc["exit"] == 2 and doc["status"] == "usage"
+    assert "--no-such-flag" in doc["error"]["message"]
+
+
+def test_a_pipelines_missing_data_file_is_an_error_not_a_usage_error(tmp_path, capsys):
+    path = write(tmp_path, "open('no-such-data.csv')\n")
+    code, doc = run_json(capsys, "check", str(path))
+    assert code == 8 and doc["error"]["code"] == "error"
+
+
+def test_a_transform_that_raised_has_no_timeout_finding(tmp_path, capsys):
+    body = """
+@sv.transform()
+def boom(orders):
+    return 1 / 0
+
+
+p = orders.pipe(boom)
+"""
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)), "--timeout", "0")
+    assert code == 8
+    assert "timeout" not in {f["code"] for f in doc["findings"]}
+    assert doc["items"] == []
+
+
+def test_a_refresh_stopped_by_an_unproved_upstream_node_exits_1(tmp_path, capsys):
+    first, sink = tmp_path / "lake" / "paid", tmp_path / "lake" / "later"
+    body = (
+        NOT_PROVED
+        + f"""
+@sv.transform()
+def later(paid):
+    return paid
+
+
+stored = p.write(DeltaSink({str(first)!r})).pipe(later).write(DeltaSink({str(sink)!r}))
+"""
+    )
+    code, doc = run_json(capsys, "refresh", f"{write(tmp_path, body)}:stored")
+    assert code == 1 and doc["error"]["code"] == "not_proved", doc
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "junit"])
+def test_what_a_pipeline_prints_does_not_reach_the_combined_output(tmp_path, capsys, fmt):
+    a = str(write(tmp_path, "print('hello from the pipeline')\n" + PROVED, "a.py"))
+    b = str(write(tmp_path, PROVED, "b.py"))
+    code, out = run(capsys, "check", a, b, "--format", fmt)
+    assert code == 0 and "hello" not in out
+    code, out = run(capsys, "check", a, "--format", fmt)
+    assert code == 0 and "hello" not in out
+
+
+# What a call takes, sees and leaves behind (#4502: Z21, Z47, Z53, Z65-Z68, Z94, Z99).
+
+
+def test_a_dbt_project_refuses_the_flags_it_cannot_honour(tmp_path, capsys, monkeypatch):
+    (tmp_path / "dbt_project.yml").write_text("name: x\n")
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("sverify-dbt ran"))
+    for flag in ("--fix", "--diff", "--against-sink", "--require-proved"):
+        code, doc = run_json(capsys, "check", str(tmp_path), flag)
+        assert code == 2 and flag in doc["error"]["message"], flag
+    code, doc = run_json(capsys, "check", f"{tmp_path}:model")
+    assert code == 2 and "dbt project" in doc["error"]["message"]
+
+
+@pytest.mark.parametrize("value", ["1.5GB", "512B", "512", "2 GB x"])
+def test_a_memory_limit_is_a_whole_number_with_a_unit(tmp_path, capsys, value):
+    """Spark's driver memory reads whole numbers of KB to TB; so does the CLI (Z68)."""
+    code, out = run(capsys, "explain", "may_be_false", "--memory-limit", value)
+    assert code == 2 and out.startswith("usage: ")
+    assert run(capsys, "explain", "may_be_false", "--memory-limit", "2GB")[0] == 0
+
+
+@pytest.mark.parametrize("value", ["nan", "-nan"])
+def test_a_timeout_must_be_a_number_of_seconds(capsys, value):
+    assert main(["explain", "may_be_false", "--timeout", value]) == 2
+    assert main(["explain", "may_be_false", "--timeout", "inf"]) == 0  # no limit
+
+
+def test_a_budget_of_no_finite_seconds_installs_nothing():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    for seconds in (float("nan"), float("inf")):
+        with Budget(seconds, lambda: None).armed():
+            pass
+        assert signal.getsignal(signal.SIGALRM) is before
+
+
+def test_a_finite_budget_is_refused_off_the_main_thread():
+    """The block would run with no deadline and no word of it: a budget that
+    asks for one is refused, and a budget of 0 runs anywhere (#4952)."""
+    import threading
+
+    from sverify.cli import budget
+
+    seen: list[str] = []
+
+    def run(timeout: float) -> None:
+        try:
+            with budget(timeout, default_timeout=0):
+                seen.append("ran")
+        except RuntimeError as e:
+            seen.append(str(e))
+
+    for timeout in (5, 0):
+        t = threading.Thread(target=run, args=(timeout,))
+        t.start()
+        t.join()
+    assert "needs the main thread" in seen[0] and seen[1:] == ["ran"]
+
+
+def test_an_inner_budget_leaves_the_outer_one_running():
+    import signal
+
+    from sverify.cli._limits import Budget
+
+    before = signal.getsignal(signal.SIGALRM)
+    outer = Budget(60, lambda: None)
+    with outer.armed():
+        handler = signal.getsignal(signal.SIGALRM)
+        with Budget(30, lambda: None).armed():
+            assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= 30
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+        with outer.armed():  # the same budget, entered again
+            pass
+        assert signal.getsignal(signal.SIGALRM) is handler
+        assert 30 < signal.getitimer(signal.ITIMER_REAL)[0] <= 60
+    assert signal.getsignal(signal.SIGALRM) is before
+    assert signal.getitimer(signal.ITIMER_REAL)[0] == 0
+
+
+def test_a_call_leaves_the_memory_limit_as_it_found_it(monkeypatch, capsys):
+    from sverify import _duckdb
+
+    monkeypatch.delenv("SVERIFY_MEMORY_LIMIT", raising=False)
+    was = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert main(["explain", "may_be_false", "--memory-limit", "1GB"]) == 0
+    assert "SVERIFY_MEMORY_LIMIT" not in os.environ
+    now = _duckdb.cursor().execute("SELECT current_setting('memory_limit')").fetchone()
+    assert now == was
+
+
+def test_collecting_is_seen_from_a_worker_thread():
+    """A pipeline that refreshes from a thread is as refused as one that does not (Z21)."""
+    import threading
+
+    from sverify._hooks import collecting, is_collecting
+
+    seen: list[bool] = []
+    run_in_thread = threading.Thread(target=lambda: seen.append(is_collecting()))
+    with collecting():
+        run_in_thread.start()
+        run_in_thread.join()
+    assert seen == [True] and not is_collecting()
+
+
+def test_a_thread_already_running_refreshes_while_another_thread_checks():
+    """A check in one thread does not refuse another thread's refresh (#4502)."""
+    import threading
+
+    from sverify._hooks import collecting, is_collecting
+
+    opened, asked = threading.Event(), threading.Event()
+    seen: list[bool] = []
+
+    def other() -> None:
+        opened.wait(10)
+        seen.append(is_collecting())
+        asked.set()
+
+    thread = threading.Thread(target=other)
+    thread.start()
+    with collecting():
+        assert is_collecting()
+        opened.set()
+        assert asked.wait(10)
+    thread.join()
+    assert seen == [False]
+
+
+@pytest.mark.parametrize("everywhere", [True, False])
+def test_a_checks_own_process_refuses_a_thread_that_was_already_running(everywhere):
+    """A file may hand its refresh to a pool that existed before the check, so
+    the `sverify` command refuses every thread (#4502)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from sverify._hooks import collecting, is_collecting
+
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(is_collecting).result()
+        with collecting(everywhere=everywhere):
+            assert pool.submit(is_collecting).result() is everywhere
+
+
+def test_a_keyword_only_parameter_is_checked_by_its_declared_schema(tmp_path, capsys):
+    body = """
+    @sv.transform(
+        ensures=[_.amount >= 0],
+        requires={"orders": [_.amount >= 0, _.amount < 2**62]},
+        schemas={"orders": {"id": "int64", "amount": "int64"}, "other": {"id": "int64"}},
+    )
+    def paid(orders, *, other):
+        return orders.filter(orders.amount > 10)
+    """
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 0, doc
+    [item] = doc["items"]
+    assert (item["name"], item["status"]) == ("paid", "proved")
+
+
+def test_a_transform_of_another_file_has_no_line_in_this_one(tmp_path, capsys):
+    (tmp_path / "helper.py").write_text(
+        textwrap.dedent(
+            """\
+            import sverify as sv
+            from ibis import _
+
+
+            @sv.transform(ensures=[_.amount > 20])
+            def paid(orders):
+                return orders.filter(orders.amount > 10)
+            """
+        )
+    )
+    body = "from helper import paid\n\np = orders.pipe(paid)\n"
+    code, doc = run_json(capsys, "check", str(write(tmp_path, body)))
+    assert code == 1
+    assert doc["findings"] and all(f["line"] is None for f in doc["findings"])
+    code, doc = run_json(capsys, "check", str(write(tmp_path, NOT_PROVED, "own.py")))
+    assert doc["findings"] and all(isinstance(f["line"], int) for f in doc["findings"])

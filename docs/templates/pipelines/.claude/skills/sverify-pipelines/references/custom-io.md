@@ -69,8 +69,9 @@ class Events(Source):
         self.log = log
 
     def read(self, since):
-        new = self.log[since or 0 :]
-        return Batch(table=pa.Table.from_pylist(new), cursor=len(self.log)) if new else None
+        end = len(self.log)  # once: a producer may append meanwhile
+        new = self.log[since or 0 : end]
+        return Batch(table=pa.Table.from_pylist(new), cursor=end) if new else None
 
     def restore(self, cursor):
         if cursor > len(self.log):
@@ -162,6 +163,7 @@ class JsonLines(Sink):
 
     def write(self, change):
         rows = change.table.to_pylist()
+        self.record.unlink(missing_ok=True)  # an interrupted write leaves no old contract
         self.path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         self.record.write_text(change.contract.to_json())
 

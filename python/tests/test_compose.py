@@ -1,6 +1,8 @@
 """Composing contracted transformations: a downstream precondition on an
 upstream result is proved from the upstream contract, never checked on data."""
 
+from datetime import datetime
+
 import ibis
 import pytest
 from ibis import _
@@ -9,7 +11,7 @@ import sverify as sv
 from _pipelines import bound_orders, spy_on
 from sverify.conditions import label
 from sverify.contracts import provenance
-from sverify.errors import CompositionError, PreconditionError
+from sverify.errors import CompositionError, PreconditionError, VerificationError
 from sverify_dev.examples import orders
 
 
@@ -63,6 +65,25 @@ def test_broken_link_names_both_sides():
     assert msg.endswith('or set `on_unproved="check"` to check it on the data')
 
 
+def test_a_link_the_lenses_undo_names_its_condition():
+    """`unique(id, ids)` on `collected` is proved by the key `id`, but rests
+    on the order of `ids`, which the observation ignores: the composition
+    fails and names it, where `report.unproved` was empty (ruling 496, #4936)."""
+
+    @sv.transform(ensures=[sv.unique("id")])
+    def collected(orders):
+        return orders.group_by("id").aggregate(ids=orders.amount.collect())
+
+    @sv.transform(requires={"collected": [sv.unique("id", "ids")]})
+    def keys(collected):
+        return collected.select("id")
+
+    with pytest.raises(CompositionError) as e:
+        keys(collected(orders))
+    assert "keys needs unique(id, ids) (" in str(e.value)
+    assert [c.label for c in e.value.report.unproved] == ["unique(id, ids)"]
+
+
 def test_obligation_may_follow_from_more_than_the_ensures():
     # `positive` needs `doubled > 0`, which `doubled` does not promise but
     # establishes from what `strictly_paid` guarantees.
@@ -81,8 +102,8 @@ def test_obligation_may_follow_from_more_than_the_ensures():
 def test_links_are_not_checked_on_data(monkeypatch):
     checked = spy_on(
         monkeypatch,
-        "sverify.contracts.violation_counts",
-        lambda t, conds, *a: [label(c) for c in conds],
+        "sverify.contracts.checked_counts",
+        lambda t, name, conds, *a: [label(c) for c in conds],
     )
     data = bound_orders([(1, "ada", 5), (2, "bob", 7)])
     result = doubled(paid(data))
@@ -245,6 +266,82 @@ def test_two_tables_of_one_name_are_refused():
     west = ibis.table({"id": "int64"}, name="orders", database="west")
     with pytest.raises(sv.errors.UnsupportedError, match="two tables named 'orders'"):
         sv.verify(east.union(west))
+
+
+def test_a_computed_timestamp_is_not_taken_to_lie_in_the_calendar():
+    """#4475 X7: the consumer's placeholder reads `x` as a table column, which
+    the checker takes to lie in 0001–9999; the producer has to prove it."""
+    t = ibis.table({"ts": "timestamp", "n": "int64"}, name="t")
+    bounded = {"t": [(_.n >= 0) & (_.n < 2**40)]}
+    later = t.ts + t.n.as_interval("s")
+    shift = sv.transform(requires=bounded)(lambda t: t.select(x=later))
+    year = sv.transform()(lambda s: s.select(y=s.x.year()))
+    assert sv.verify(t.select(y=later.year()), requires=bounded).verdict != "proved"
+    with pytest.raises(CompositionError, match=r"TIMESTAMP '9999-12-31 23:59:59.999999'") as e:
+        year(shift(t))
+    assert "For x: that is the portable profile's calendar, 0001–9999" in str(e.value)
+    same = sv.transform()(lambda t: t.select(x=t.ts))
+    year(same(t))  # a column read lies in the calendar by its type
+    # A producer whose bounds keep the timestamp in the calendar proves it.
+    early = {"t": [(_.n >= 0) & (_.n < 1000), _.ts < ibis.timestamp("9999-01-01")]}
+    kept = sv.transform(requires=early)(lambda t: t.select(x=later))
+    prov = provenance(year(kept(t)))
+    assert prov is not None and prov.unproved_links == []
+
+
+def test_a_timestamp_with_a_time_zone_composes_as_a_plain_one():
+    """#4475 X7 for `timestamp('UTC')`: the checker gives a timestamp with a
+    time zone no range by its type, so a link asks no calendar of it, and a
+    passed-through one composes proved. Before, the link's condition compared
+    it with a naive TIMESTAMP and could not be read (#1725)."""
+    t = ibis.table({"ts": "timestamp('UTC')", "n": "int64"}, name="t")
+    keep = sv.transform()(lambda s: s.filter(s.x.notnull()))
+    same = sv.transform()(lambda t: t.select(x=t.ts))
+    prov = provenance(keep(same(t)))
+    assert prov is not None and prov.unproved_links == []
+    # Without the obligation nothing more is proved: the year of a computed
+    # time-zoned timestamp is unproved directly and through a link alike.
+    # (Arithmetic on one is refused, #1725, so it is computed by a cast.)
+    u = ibis.table({"ts": "timestamp", "n": "int64"}, name="u")
+    bounded = {"u": [(_.n >= 0) & (_.n < 1000)]}
+    later = (u.ts + u.n.as_interval("s")).cast("timestamp('UTC')")
+    assert sv.verify(u.select(y=later.year()), requires=bounded).verdict != "proved"
+    shift = sv.transform(requires=bounded)(lambda u: u.select(x=later))
+    year = sv.transform()(lambda s: s.select(y=s.x.year()))
+    with pytest.raises(VerificationError, match="DATE_PART_year"):
+        year(shift(u))
+
+
+def test_a_computed_timestamp_is_checked_on_the_data_where_asked():
+    """Ruling 477 D1: under `on_unproved="check"` the calendar is checked on
+    the producer's rows, passing inside it and failing past 9999."""
+    shift = sv.transform(requires={"t": [(_.n >= 0) & (_.n < 10**6)]})(
+        lambda t: t.select(x=t.ts + t.n.as_interval("s"))
+    )
+    year = sv.transform(on_unproved="check")(lambda s: s.select(y=s.x.year()))
+
+    def rows(seconds):
+        con = sv.connect()
+        schema = ibis.schema({"ts": "timestamp", "n": "int64"})
+        con.create("t", schema, [(datetime(9999, 12, 31, 23, 0), seconds)])
+        return con.table("t")
+
+    year(shift(rows(60)))
+    with pytest.raises(PreconditionError, match="violate"):
+        year(shift(rows(7200)))
+
+
+def test_a_computed_timestamp_in_a_list_is_refused_until_it_can_be_stated():
+    """Ruling 477 C5: the checker grants a list's elements (and a struct's
+    fields) the calendar, and no condition states it of them yet; a
+    passed-through column composes."""
+    t = ibis.table({"ts": "timestamp", "s": "array<timestamp>"}, name="t")
+    computed = sv.transform()(lambda t: t.select(s=ibis.array([t.ts])))
+    passed = sv.transform()(lambda t: t.filter(t.ts.notnull()).select("s"))
+    read = sv.transform()(lambda u: u.select(y=u.s.length()))
+    with pytest.raises(CompositionError, match="cannot yet state that of nested values"):
+        read(computed(t))
+    read(passed(t))
 
 
 # -- a choice left open upstream (#4474) ---------------------------------------

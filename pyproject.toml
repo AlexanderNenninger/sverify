@@ -29,7 +29,7 @@ executor = { type = "virtualenv", location = ".venv" }
 NOTEBOOKS = "docs/notebooks"
 CATALOGUE_NOTEBOOK = "catalogue/backend_semantics.py"
 # What lint and fmt check, relative to python/, where ruff runs.
-LINT_PATHS = ". ../${NOTEBOOKS} ../engines/polars ../engines/spark ../engines/duckdb ../engines/fabric ../dbt"
+LINT_PATHS = ". ../${NOTEBOOKS} ../engines/polars ../engines/spark ../engines/duckdb ../engines/fabric ../engines/snowflake ../dbt"
 
 [tool.poe.groups.setup]
 heading = "Setup and everything"
@@ -83,6 +83,15 @@ lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.D
 help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = "lake build Sverify.DuckDB.LiftSearch Sverify.DuckDB.LiftCache Sverify.Spark.LiftSearch && lake lean python/scripts/lean/RegenLift.lean -- -M 8192"
 
+[tool.poe.groups.lean.tasks.regen-lean-tables]
+help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds); CI's `lean` job fails while they are stale"
+shell = """
+lake build substrait-check \\
+  && SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
+     SVERIFY_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
+     uv run --locked --project python python -m sverify_dev.lean_tables --write
+"""
+
 [tool.poe.groups.lean.tasks.regen-trusted-base]
 help = "docs/trusted-base.md's axioms column from #print axioms; after `lake -R -Kcheck_generated=true build`"
 cmd = "python -m sverify_dev.trusted_base --write"
@@ -134,6 +143,7 @@ sequence = [
     { cmd = "pyrefly check --python-interpreter-path ${POE_ROOT}/.venv/bin/python", cwd = "engines/spark" },
     { cmd = "pyrefly check --python-interpreter-path ${POE_ROOT}/.venv/bin/python", cwd = "engines/duckdb" },
     { cmd = "pyrefly check --python-interpreter-path ${POE_ROOT}/.venv/bin/python", cwd = "engines/fabric" },
+    { cmd = "pyrefly check --python-interpreter-path ${POE_ROOT}/.venv/bin/python", cwd = "engines/snowflake" },
 ]
 default_item_type = "cmd"
 
@@ -244,6 +254,10 @@ cwd = "python"
 [tool.poe.groups.python.tasks.check-dbt-replay-crash]
 help = "Whether a dbt replay's output shows a crash, as CI's dbt job checks it: `poe check-dbt-replay-crash replay.txt`"
 cmd = "python python/scripts/ci/dbt_replay_crashed.py"
+
+[tool.poe.groups.python.tasks.ci-base-checker]
+help = "Main's checker for CI's speed comparison, found as the checker job finds it (REPO and GH_TOKEN set): `poe ci-base-checker`"
+cmd = "bash python/scripts/ci/base_checker.sh"
 
 [tool.poe.groups.replay]
 heading = "Replays and fuzzing (CI or homelab)"

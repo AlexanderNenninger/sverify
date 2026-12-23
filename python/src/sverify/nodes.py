@@ -33,11 +33,13 @@ source versions.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 import warnings
-from collections.abc import Sequence
+import weakref
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -45,20 +47,29 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify import _duckdb, _engines, _hooks, _quarantine, _stages
+from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages
 from sverify._fired import fired_check
+from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport
+from sverify._retention import SPLIT, RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
-from sverify.conditions import Discharged, label
+from sverify._weighted import _call, arrow_of, total
+from sverify.conditions import (
+    ROWS_SHOWN,
+    ArrivesWithin,
+    AuditError,
+    Discharged,
+    TableCondition,
+    label,
+)
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import ENGINES, connect, plain_schema, written_plan
-from sverify.ibis_substrait import to_substrait_json
+from sverify.engine import connect, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     BatchRefresh,
     IncrementalView,
     Pipeline,
     ResumeRefused,
+    StaticSource,
     Stored,
     VersionedSource,
     _checked_text,
@@ -72,11 +83,11 @@ if TYPE_CHECKING:
     import pandas
     import polars
 
-    from sverify.contracts import ContractedTransform
+    from sverify.contracts import ContractedTransform, Provenance
     from sverify.io._common import SinkWrite
     from sverify.io._sink import Sink
-    from sverify.report import Report
-    from sverify.routes import Route, RouteKind
+    from sverify.report import Condition, Report
+    from sverify.routes import Evidence, Route, RouteKind
 
 #: One INFO line per node and per commit of a refresh, for a job's task log.
 _log = logging.getLogger("sverify")
@@ -181,7 +192,8 @@ class Node:
         The stage reads the sources and stored nodes upstream under their
         names, so a stored node's plan is that of the node it stores."""
         if self._plan is None:
-            self._plan = written_plan(to_substrait_json(self._query()._expr))
+            # The clock as a read of the context, as the verifier reads it (#4502 Z27).
+            self._plan = written_plan(plan_json_over({}, self._query()._expr))
         return self._plan
 
     @property
@@ -405,7 +417,12 @@ class Node:
         or `unverified=True` (`Report.run`), or its transform says
         `on_unproved="warn"`; its proof is taken to `engine`
         by a route (`sverify.routes.choose`), or the refresh is
-        refused. `StageRefresh.route` records it.
+        refused. `StageRefresh.route` records it. A node fused into a later
+        stage, one that is not written, is held to the same rule: storing it
+        or not changes no refusal. Where that stage is stored, a rerun must
+        reproduce the fused node's values exactly, as the stage's proof reads
+        them as one fixed table; writing the node to a sink of its own fixes
+        them.
 
         Each node is refreshed once per call, upstream first, against each
         source's latest version when the call starts, and every stored node
@@ -423,16 +440,18 @@ class Node:
             audit: Whether to compare every batch with recomputation before
                 applying it. Default False.
             route: `"auto"` (the default) chooses a route for each node
-                with a contract; `"native"`, `"translated"`, `"transfer"` or
-                `"recheck"` takes that one or refuses.
+                with a contract; `"native"`, `"translated"` or `"transfer"`
+                takes that one or refuses.
             unverified: Refresh nodes whose contract is not proved anyway;
                 their route is `"unverified"`, with what was not proved, and
                 an `UnverifiedRunWarning` says so. Default False: such a
                 node refuses the refresh, unless its transform says
                 `on_unproved="warn"`.
             reproducible: What a rerun must reproduce for every node
-                (`sv.equivalent(...)`), over each sink's own. Default
-                None: a stored node needs its sink's, another node nothing.
+                (`sv.equivalent(...)`), beside each sink's own: a stored
+                node meets both, and the refusal names the one it misses.
+                Default None: a stored node needs its sink's, another node
+                nothing.
             lineage: Where to send OpenLineage run events, one run per node
                 (`sverify.openlineage.Lineage`): a `Lineage`, or what
                 `Lineage(...)` takes (a file, `"console"`, a URL), or True
@@ -699,7 +718,7 @@ class Node:
         try:
             if self._stage is None:
                 with audited(audit):
-                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target)
+                    self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
                 out.started = self._stage.view.resumed or "computed"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
@@ -765,6 +784,28 @@ class _Derived(Node):
         self.transform = transform
 
 
+def _of_history(prov: Provenance, sink: Sink) -> dict[str, list[Condition]]:
+    """What a stage reading `sink` may assume of the tables its node read.
+    A sink that keeps the final buckets its node drops holds rows the
+    sources may have expired since, so a precondition about a whole table
+    (`max_rows`, `unique`) need not hold of the rows it keeps, and a stage
+    reading it proves nothing from one (ruling 468, U6). That is so of
+    every table the proof assumed something of, a contracted input's
+    placeholder too. A node can drop buckets only where a base table's
+    precondition is `arrives_within`, which `external` holds however deep
+    it is stated. A row-wise precondition held of every row when it
+    arrived."""
+    assumptions = prov.assumptions
+    if not getattr(sink, "keeps_retired", False) or not any(
+        isinstance(c, ArrivesWithin) for cs in prov.external.values() for c in cs
+    ):
+        return assumptions
+    return {
+        t: [c for c in cs if not isinstance(c, TableCondition) or isinstance(c, ArrivesWithin)]
+        for t, cs in assumptions.items()
+    }
+
+
 class _Stored(Node):
     """A node stored in a sink; downstream, a source whose contract is what
     the stored node's stage proved."""
@@ -778,7 +819,16 @@ class _Stored(Node):
             # Its sources' preconditions, and its runtime-checked
             # postconditions, are checked by its own stage, not by the
             # stages reading it.
-            _register(expr.op(), replace(prov, external={}, checked=[], policies={}))
+            _register(
+                expr.op(),
+                replace(
+                    prov,
+                    assumptions=_of_history(prov, sink),
+                    external={},
+                    checked=[],
+                    policies={},
+                ),
+            )
         super().__init__(sink.name, expr, [upstream])
         sink._node = self  # type: ignore[attr-defined]
         self.upstream, self.sink = upstream, sink
@@ -824,6 +874,232 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored) -> bool:
     return False
 
 
+def _dropped(view: IncrementalView, sink: Sink) -> bool:
+    """Whether an earlier release may have dropped final buckets of `view`
+    into `sink`, whose record doesn't say: by what the user declared, since
+    0.11 dropped some that this release keeps (#5136)."""
+    return sink.keeps_retired and view.lateness_on is not None
+
+
+def _refuse_over_final(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """Refuse to compute `view` again over a sink that may hold final buckets
+    (ruling 464): they may be the only copy of their history, as the source
+    can have expired their rows. The record decides (`Contract.retention`): it
+    names the last bucket final at the commit. A record written before that
+    field says nothing, so where the view drops final buckets it is refused
+    too."""
+    record = stored.retention
+    if record is not None and record.get("final_through") is None and record.get("expired") == 0:
+        return  # no bucket was final
+    if record is None and not _dropped(view, sink):
+        return  # the record predates the field, and the view kept every bucket
+    if record is not None and record["final_through"] is None:
+        holds = "may hold final buckets that an earlier release dropped into it"
+    elif record is not None:
+        holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
+    else:
+        holds = "has a record that predates the field naming its final buckets, so it may hold some"
+        if (certain := _certainly_final(view, stored)) is not None:
+            holds += f" (at least those starting at or before {certain})"
+    why = why.removeprefix("computed: ")
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
+        f"it ({why}). Computed from the source as it is now, the view would replace them, "
+        "and the source may no longer have their rows. Bring back the version of the "
+        "source the sink recorded, or write the node to a new sink and keep this one as "
+        "the record."
+    )
+
+
+def _expired_on_load(view: IncrementalView, sink: Sink, stored: Stored) -> None:
+    """`view` was built at the versions `stored` records. Resumed, it carries
+    on the record's count of expired rows. Computed again (`_mismatch`), it
+    is refused where the sources expired rows of its final buckets (ruling
+    464, amendment B): the recompute can't bring them back, and it would
+    replace those buckets in the sink with what is left. With no expiry the
+    recompute is complete and goes ahead."""
+    record = stored.retention
+    if view.resumed is None or not view.resumed.startswith("computed: "):
+        view.expired_rows = None if record is None else record.get("expired")
+        view.past_retention = record
+        spec = view.retention
+        if record is None and spec is not None and sink.keeps_retired:
+            # A record of 0.11 or earlier: its rows show some final buckets.
+            certain = _certainly_final(view, stored)
+            if certain is not None:
+                final = spec.start(certain).isoformat()
+                record = {"column": spec.column, "final_through": final}
+        view._floor_watermark(record)
+        return
+    if record is None:
+        if not _dropped(view, sink):
+            return
+        holds = (
+            "has a record that predates the field naming its final buckets, so the sources "
+            "may have expired rows of some"
+        )
+    else:
+        expired = record.get("expired")
+        if expired == 0:
+            return
+        count = "may have expired some" if expired is None else f"expired {expired}"
+        through = record["final_through"]
+        holds = (
+            f"holds final buckets of {record['column']}"
+            + ("" if through is None else f" through {through}")
+            + f", and the sources {count} of their rows"
+        )
+    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
+    upgrade = why.startswith(("sverify changed", "the engine changed"))
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} {holds}. The job would compute the view "
+        f"again ({why}), and replace those buckets with what the sources still hold. Write "
+        "the node to a new sink and keep this one as the record"
+        + (", or stay on the earlier version" if upgrade else "")
+        + "."
+    )
+
+
+def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` may hold final buckets that nothing tells of: a record
+    of 0.11 or earlier doesn't name them, and the `arrives_within` that had
+    them dropped is no longer declared (ruling 518, amendment G)."""
+    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+
+
+def _before_retention(stored: Stored) -> bool:
+    """Whether the record is from 0.11 or earlier, which names no final
+    buckets (`Contract.retention`)."""
+    release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
+    old = release is None or tuple(map(int, release.groups())) < (0, 12)
+    return old and stored.retention is None
+
+
+def _may_hold_final(sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` keeps retired rows and its record doesn't say which
+    final buckets it holds."""
+    return sink.keeps_retired and _before_retention(stored)
+
+
+def _outlives(source: Any) -> bool:
+    """Whether `source` is the same one in the next process: not a table in
+    memory, and not a source whose cursors don't last."""
+    return not isinstance(source, StaticSource) and getattr(source, "_durable", lambda: True)()
+
+
+def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """The record of `stored` was set aside (`why`): the node reads other
+    sources, as its last step does once its user splits it over the old sink,
+    or a source at a lower version than recorded, or one created again (#5247,
+    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept in the
+    sink alone: the final buckets of an `arrives_within`, or those a source
+    with a cursor has forgotten. A stored row that isn't in the result refuses
+    the refresh. Sources that don't outlive the process, such as a table in
+    memory, are numbered anew by each restart and may hold other rows: a node
+    over those alone is replaced, as by every restart. The result is of the
+    sources as they are now, so a row that new data changed since stops it too."""
+    if not _before_retention(stored):
+        return
+    if not any(map(_outlives, view.pipeline.sources.values())):
+        return
+    record = sink.contract()
+    if not sink.keeps_retired and not (record is not None and record.cursors):
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    reads = sorted(view.versions)
+    now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
+        f"result doesn't have (`rows` of this error has some), and {why}{now}. Nothing was "
+        "written: the old table may hold "
+        "rows that the source no longer has, such as final time buckets. (Data that arrived since "
+        "changes rows too.) Write this node to a new sink and keep the old one as the record. Or, "
+        "to go on at the same place, move the old table away and refresh again; delete it only "
+        "once you have compared the two, as its history goes with it",
+        missing.slice(0, ROWS_SHOWN),
+    )
+
+
+def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
+    """`view` was computed again over `stored`, and the sources may no longer
+    have what some stored rows came from: one forgot it (#5137, ruling 518,
+    amendment D), or expired it after an earlier version of the node dropped
+    the final bucket into the sink (`_hides_dropped`). A resume would have kept
+    the rows, and the recompute reads only what is left. Where another
+    release wrote the record, sverify may be the cause, so a stored row that
+    isn't in the result refuses the refresh; a row that a fix corrects looks
+    the same, and stops here too. Under one release the user asked for it:
+    the report says what a source that forgets has it rebuilt from."""
+    if view.resumed is None or not view.resumed.startswith("computed: "):
+        return
+    if view.context is not None:  # computed again on every run
+        return
+    from sverify import profiles
+
+    forgetful = sorted(
+        t
+        for t, src in view.pipeline.sources.items()
+        # The upgrade is a restart, and each restart reads a source without
+        # `restore` whole: its sink holds nothing the last one hadn't dropped.
+        if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
+    )
+    names = ", ".join(forgetful)
+    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
+        if forgetful:
+            view.resumed += (
+                f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
+                f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
+            )
+        return
+    if not forgetful and not _hides_dropped(view, sink, stored):
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
+    gone = (
+        f"{names} no longer returns the rows they came from"
+        if forgetful
+        else "an earlier version of the node had an `arrives_within` and dropped final time "
+        "buckets, whose rows the source has deleted since"
+    )
+    open_value = (
+        ""
+        if view.deterministic
+        else "; or the plan leaves a value open, such as a sum of doubles or a tie, and the "
+        "result has another of its values"
+    )
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the "
+        f"view computed again doesn't have (`rows` of this error has some). This version of "
+        f"sverify computes it again ({why}), and nothing was written. Either {gone}, and the "
+        f"sink has the only copy; or a fix since sverify {stored.sverify or '0.10 or earlier'} "
+        f"corrects them, which the upgrading page lists{open_value}. Write the node to a new "
+        "sink and keep this one as the record, or stay on the earlier version.",
+        missing.slice(0, ROWS_SHOWN),
+    )
+
+
+def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
+    """The start of the last stored bucket that is certainly final, from the
+    sink's rows alone: one starting at least the lateness and a bucket's width
+    before the latest stored bucket, as every row's time is at or after its
+    bucket's start. None where no stored bucket is. It can miss final buckets
+    (the watermark can run ahead of the rows the view keeps), so it names
+    buckets in a message and decides nothing."""
+    spec = view.retention
+    if spec is None or spec.column not in stored.table.column_names:
+        return None
+    column = stored.table.column(spec.column)
+    latest = _call("max", column).as_py()
+    if latest is None:
+        return None
+    final = latest - spec.lateness - spec.width
+    return final if _call("min", column).as_py() <= final else None
+
+
 class _Stage:
     """One incremental view and the pipeline around it: the state of a node."""
 
@@ -838,22 +1114,33 @@ class _Stage:
         engine: Any,
         sink: Sink | None,
         target: Sink | None = None,
+        audit: bool = False,
     ) -> _Stage:
         """The stage at `versions`, or resumed from what `sink` stored (at
         its versions; the caller refreshes it to `versions`). `target` holds
-        the rows an earlier run set aside."""
-        stored = sink._stored() if sink is not None else None
-        if stored is not None and (
-            set(stored.sources) != set(versions)
-            or any(stored.sources[t] > n for t, n in versions.items())
-            or (sink is not None and _recreated(sink, leaves, stored))
-        ):
-            stored = None
+        the rows an earlier run set aside. With `audit`, a resumed state is
+        compared with its recomputation (`AuditError`) before anything else."""
+        found = sink._stored() if sink is not None else None
+        if found is not None and sink is not None:
+            found = replace(found, keeps_retired=sink.keeps_retired)
+        stored = found
+        why: str | None = None
+        if stored is not None:
+            ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
+            if set(stored.sources) != set(versions):
+                why = f"it was stored from {', '.join(sorted(stored.sources))}"
+            elif ahead:
+                t = ahead[0]
+                why = f"it was stored from {t}@v{stored.sources[t]}, and {t} is at v{versions[t]}"
+            elif sink is not None and _recreated(sink, leaves, stored):
+                why = "a source table was dropped and created again"
+            if why is not None:
+                stored = None
         failed: str | None = None
         if stored is not None:
             try:
                 stage = _Stage._load(node, leaves, stored.sources, engine, stored, target=target)
-            except (Held, ResumeRefused):
+            except (Held, ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
                 # Computed again, and the report says why (#3750).
@@ -871,11 +1158,21 @@ class _Stage:
                 )
             else:
                 if sink is not None:
+                    _expired_on_load(stage.view, sink, stored)
+                    _check_forgotten(stage.view, sink, stored)
                     sink._attach(stage.view, stored)
+                if audit and (line := stage.view._compare_resumed()):
+                    stage.view.resumed = f"{stage.view.resumed}; {line}"
                 return stage
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
-        if failed is not None:
+        if found is not None and sink is not None:
+            _refuse_over_final(stage.view, sink, found, why or failed or "")
+            if why is not None:
+                _check_set_aside(stage.view, sink, found, why)
+        if failed is not None and found is not None:
             stage.view.resumed = failed
+            if sink is not None:
+                _check_forgotten(stage.view, sink, found)
         if sink is not None:
             sink._attach(stage.view)
         return stage
@@ -897,7 +1194,7 @@ class _Stage:
         is built again with them."""
         from sverify.io._common import _TableSource
 
-        con = connect(engine if engine in ENGINES else None)
+        con = connect(engine if engine in _engines.LOCAL else None)
         pipe = Pipeline(con)
         mapping = {}
         for leaf in leaves:
@@ -913,11 +1210,7 @@ class _Stage:
             _register(bound.op(), prov)
         _seed(pipe, target)
         name = node.name
-        taken = set(versions)
-        view_name, n = name, 1
-        while view_name in taken:
-            n += 1
-            view_name = f"{name}_{n}"
+        view_name = fresh(name, versions)
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
@@ -939,7 +1232,7 @@ class _Stage:
         return stage
 
     def use(self, engine: Any) -> None:
-        if engine in ENGINES:
+        if engine in _engines.LOCAL:
             self.pipe.con.engine = engine
         self.view.engine = engine
 
@@ -970,7 +1263,6 @@ def _implied(pipe: Pipeline, query: ir.Table) -> dict[str, str]:
     `Rel.need_eval`): the view's result is the same on the rows that pass
     it. Derived from the preconditions, which every refresh establishes,
     and the facts that hold at every version (`_STABLE_FACTS`)."""
-    from sverify.conditions import TableCondition
     from sverify.contracts import table_facts, verify
 
     requires: dict[str, list[Any]] = {}
@@ -1023,7 +1315,10 @@ class StageRefresh:
     full result (later batches: `report.postconditions`)."""
     route: Route | None = None
     """With `refresh(route=...)`: how the node's proof reached the engine,
-    with its class; None without a route or a contract."""
+    with its class; None without a route or a contract. Where nodes are
+    fused into the node's plan, the class is the worst over their proofs,
+    each step against the values it reads: no bound on the result against
+    the portable value of the whole pipeline."""
     transform: str | None = None
     """For a stored node, the transform that made it, where its name differs
     from the node's (the sink's): the entry is headed `daily_revenue →
@@ -1077,7 +1372,12 @@ class StageRefresh:
         if self.write is not None and self.write.mode == "overwrite":
             out.append("the sink overwrote its table")
         out += [f"retention off: {r.off}" for r in self.retention if r.off is not None]
-        return out
+        return out + self._unchecked()
+
+    def _unchecked(self) -> list[str]:
+        """What a summary says of rows an earlier release stored, which this
+        one keeps as they are (`RetentionReport.unchecked_since`)."""
+        return [r._unchecked for r in self.retention if r._unchecked is not None]
 
     def summary(self) -> str:
         """One line, for the log of a job that refreshes often, in one format
@@ -1134,7 +1434,7 @@ class StageRefresh:
             parts.append(_write_text(w))
             if w.mode == "overwrite":
                 parts.append("the sink overwrote its table")
-        return f"{self.heading}: " + ", ".join(parts)
+        return f"{self.heading}: " + ", ".join(parts + self._unchecked())
 
     def to_dict(self, *, examples: bool = False) -> dict[str, Any]:
         """The entry as JSON values (`Refresh.to_json`)."""
@@ -1166,6 +1466,7 @@ class StageRefresh:
                 "version": self.write.version,
                 "inserts": self.write.inserts,
                 "deletes": self.write.deletes,
+                "cause": self.write.cause,
             },
             "credentials": [c.to_dict() for c in self.credentials],
         }
@@ -1190,6 +1491,18 @@ class StageRefresh:
         return "\n".join(lines)
 
 
+def _refreshed(e: BaseException) -> Refresh | None:
+    """The nodes a refresh that raised `e` refreshed before it, if any wrote
+    or were held: they stay written (`Group.refresh`)."""
+    return getattr(e, "_sverify_refreshed", None)
+
+
+def _keep_refreshed(e: BaseException, done: list[StageRefresh]) -> None:
+    if done:
+        with contextlib.suppress(AttributeError):  # an exception that takes none
+            e._sverify_refreshed = Refresh(list(done))  # type: ignore[attr-defined]
+
+
 @dataclass
 class Refresh:
     """What a refresh did, node by node, upstream first: returned by
@@ -1205,10 +1518,16 @@ class Refresh:
     nodes: list[StageRefresh]
 
     def __getitem__(self, name: str) -> StageRefresh:
-        for s in self.nodes:
-            if s.node == name:
-                return s
-        raise KeyError(name)
+        found = [s for s in self.nodes if s.node == name]
+        if len(found) > 1:
+            # Nodes of one transform that no sink names share its name (#4502 Z46).
+            raise KeyError(
+                f"{name!r} names {len(found)} nodes of this refresh: read them in `nodes`, "
+                "or name each stored node's sink"
+            )
+        if not found:
+            raise KeyError(name)
+        return found[0]
 
     @property
     def writes(self) -> list[SinkWrite]:
@@ -1496,6 +1815,7 @@ class Group:
         runs = None
         if lineage is not None and lineage is not False:
             runs = _hooks.lineage().runs(lineage, order)
+        done: list[StageRefresh] = []
         try:
             chosen = _routes(order, engine, route, reproducible, unverified)
             if (planned := PLANNED.get()) is not None:
@@ -1508,7 +1828,6 @@ class Group:
                 for leaf in n._leaves():
                     if isinstance(leaf, _Source) and id(leaf) not in pins:
                         pins[id(leaf)] = leaf.source.latest()
-            done: list[StageRefresh] = []
             waiting: dict[int, str] = {}
             for n in order:
                 blocked = [leaf.name for leaf in n._leaves() if id(leaf) in waiting]
@@ -1538,7 +1857,9 @@ class Group:
             if runs is not None:
                 runs.fail(e)
             if (oom := _duckdb.memory_limit_error(e, "refresh")) is not None:
+                _keep_refreshed(oom, done)
                 raise oom from e
+            _keep_refreshed(e, done)
             raise
 
     def status(self) -> Status:
@@ -1684,11 +2005,77 @@ def _proof(node: Node) -> Report | None:
     return None if prov is None else prov.report
 
 
-def _warns(node: Node) -> bool:
-    """Whether the transform that made the node's result says
-    `on_unproved="warn"`: its refreshes run it unverified (#690)."""
-    prov = _lookup(node._query()._expr.op())
-    return prov is not None and getattr(prov.transform, "on_unproved", None) == "warn"
+def _chain(node: Node) -> list[Provenance]:
+    """The provenances whose reports a refresh of `node` checks: its own,
+    then those of the contracted nodes fused into its stage, transitively
+    (`Provenance.upstream`; ruling 492 A1). A stored node it reads is a stage
+    of its own, with its own chain."""
+    first = _lookup(node._query()._expr.op())
+    out: list[Provenance] = []
+    todo = [] if first is None else [first]
+    while todo:
+        prov = todo.pop(0)
+        if any(prov is p for p in out):
+            continue
+        out.append(prov)
+        todo += prov.upstream
+    return out
+
+
+def _route(
+    prov: Provenance,
+    name: str,
+    engine: Any,
+    route: RouteKind | Literal["auto"],
+    needed: Lenses | None,
+    unverified: bool,
+) -> Route:
+    """The route of one report of a stage to `engine`: refused unless proved,
+    or with `unverified`, or `on_unproved="warn"` on its transform (#690);
+    then the engine's version range (D70) and a route that takes the proof
+    to the engine. `name` names it in the refusal and the warning."""
+    from sverify import routes
+    from sverify.report import UnverifiedRunError
+
+    report = prov.report
+    e = routes.engine_name(engine)
+    warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
+    if (unverified or warns) and not routes.verified(report):
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
+        chosen = routes.unverified(report, engine)
+        why = " (on_unproved='warn')" if warns else ""
+        warnings.warn(
+            f"refreshing {name} on {e} unverified{why}: {chosen.why}",
+            routes.UnverifiedRunWarning,
+            stacklevel=6,
+        )
+        return chosen
+    try:
+        chosen = routes.choose(
+            report, engine, route, reproducible=needed, version=routes.run_version(engine)
+        )
+    except routes.EngineVersionError as err:
+        if not unverified:
+            raise
+        # A proved plan on a version outside the range (D70), as `Report.run`.
+        routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
+        chosen = routes.unverified(report, engine, str(err))
+        warnings.warn(
+            f"refreshing {name} on {e} unverified: {chosen.why}",
+            routes.UnverifiedRunWarning,
+            stacklevel=6,
+        )
+        return chosen
+    if chosen.refused:
+        refused = replace(chosen, why=f"{name}: {chosen.why}")
+        if not routes.verified(report):
+            reason = refused.why.replace(
+                "run(..., unverified=True) runs it anyway",
+                "refresh(unverified=True), or on_unproved='warn' on the transform, runs it anyway",
+            )
+            raise UnverifiedRunError(report, replace(refused, why=reason))
+        raise routes.RouteError(refused)
+    return chosen
 
 
 @_stages.staged("plan")
@@ -1701,65 +2088,292 @@ def _routes(
 ) -> dict[int, Route]:
     """Each node's route to `engine` (by `id`), checked before anything runs.
 
-    A node whose contract is not proved, or whose engine's version is outside
-    its profile's range (D70), is refused, or, with `unverified`, runs by the
-    route `"unverified"` with a warning. What a rerun must
-    reproduce (D20): a stored node's sink commits each epoch once,
-    so it needs the sink's `reproducible` (rows as a multiset, doubles
-    within the plan's bound, by default), or `reproducible` where the
-    refresh states one; another node needs `reproducible`, or nothing. The
-    engine's run-to-run variation must refine it, on every route."""
-    from sverify import routes
-    from sverify.report import UnverifiedRunError
+    Every report of a node's stage is checked: its own, and those of the
+    contracted nodes fused into it (`_chain`, ruling 492), so storing a node
+    or not changes no refusal. A report that is not proved, or whose
+    engine's version is outside its profile's range (D70), is refused, or,
+    with `unverified`, runs by the route `"unverified"` with a warning. What
+    a rerun must reproduce (D20): a stored node's sink commits each epoch
+    once, so it needs the sink's `reproducible` (rows as a multiset, doubles
+    within the plan's bound, by default), and `reproducible` too where the
+    refresh states one (ruling 499); another node needs `reproducible`, or
+    nothing. Where
+    a stage needs anything, a report fused into it must be reproduced
+    exactly, its rows as the stage asks: the stage's proof reads it as one
+    fixed table (ruling 492 B3). The engine's run-to-run variation must
+    refine it, on every route.
 
+    The stage's route is its own report's; where a fused report runs
+    unverified, the stage runs by `"unverified"` with that report's reason.
+    Its class is the worst over the chain's reports, and its evidence and
+    rerun evidence are "proved" only where every report's is (amendment B).
+    The record speaks of each step: each equals what the portable semantics
+    allows on the values it reads, up to the lenses. It is no bound on the
+    stage's result against the portable value of the whole pipeline."""
     out: dict[int, Route] = {}
-    e = routes.engine_name(engine)
-    for n in order:
-        report = _proof(n)
-        if report is None:
-            continue
-        name = _display(n)
-        needed = reproducible
-        if needed is None and isinstance(n, _Stored):
-            needed = getattr(n.sink, "reproducible", PLAN_BOUND)
-        warns = not unverified and _warns(n)
-        if (unverified or warns) and not routes.verified(report):
-            routes.refuse_unreproducible(report, e, needed, f"{name}: ")
-            chosen = routes.unverified(report, engine)
-            why = " (on_unproved='warn')" if warns else ""
-            warnings.warn(
-                f"refreshing {name} on {e} unverified{why}: {chosen.why}",
-                routes.UnverifiedRunWarning,
-                stacklevel=4,
-            )
-            out[id(n)] = chosen
-            continue
-        try:
-            chosen = routes.choose(report, engine, route, reproducible=needed)
-        except routes.EngineVersionError as err:
-            if not unverified:
-                raise
-            # A proved plan on a version outside the range (D70), as `Report.run`.
-            chosen = routes.unverified(report, engine, str(err))
-            warnings.warn(
-                f"refreshing {name} on {e} unverified: {chosen.why}",
-                routes.UnverifiedRunWarning,
-                stacklevel=4,
-            )
-            out[id(n)] = chosen
-            continue
-        if chosen.refused:
-            refused = replace(chosen, why=f"{name}: {chosen.why}")
-            if not routes.verified(report):
-                reason = refused.why.replace(
-                    "run(..., unverified=True) runs it anyway",
-                    "refresh(unverified=True), or on_unproved='warn' on the transform, "
-                    "runs it anyway",
-                )
-                raise UnverifiedRunError(report, replace(refused, why=reason))
-            raise routes.RouteError(refused)
-        out[id(n)] = chosen
+    with _engine_settings.read_once():
+        for n in order:
+            if (chosen := _stage_route(n, engine, route, reproducible, unverified)) is not None:
+                out[id(n)] = chosen
     return out
+
+
+def _stage_route(
+    n: Node,
+    engine: Any,
+    route: RouteKind | Literal["auto"],
+    reproducible: Lenses | None,
+    unverified: bool,
+) -> Route | None:
+    """The route of `n`'s stage (`_routes`): its own report's, with its
+    fused reports'; None for a stage with no contract."""
+    chain = _chain(n)
+    if not chain:
+        return None
+    from sverify import routes
+
+    stage = _display(n)
+    asks = _asks(n, reproducible)
+    tested = False
+    if not any(where for where, _ in asks):
+        needed = asks[0][1] if asks else None
+        own = _route(chain[0], stage, engine, route, needed, unverified)
+    else:
+        # Each requirement under its own name, then the route with neither:
+        # a refusal for another reason (not proved, the engine's version)
+        # names no requirement (ruling 499).
+        e = routes.engine_name(engine)
+        for where, ask in asks:
+            with _on_sink(where):
+                got = routes.refuse_unreproducible(
+                    chain[0].report,
+                    e,
+                    ask,
+                    f"{stage}{where}: ",
+                    checks_margins=True,  # the refresh does: `_check_margins`
+                )
+            tested = got == "tested" or tested
+        own = replace(
+            _route(chain[0], stage, engine, route, None, unverified),
+            reproducible=asks[0][1],  # the sink's, or the finer one
+            rerun_evidence="tested" if tested else "proved",
+        )
+    # A fused report is reproduced exactly, its rows as the stage asks: the
+    # stage's proof reads it as one fixed table (ruling 492 B3). The row
+    # orders are a chain, so the finer of the requirements' meets both.
+    exact = None
+    for _, ask in asks:
+        rows = Lenses(rows=ask.rows)
+        exact = rows if exact is None or rows.refines(exact) else exact
+    fused: list[tuple[str, Route]] = []
+    for prov in chain[1:]:
+        name = f"{prov.transform.name} (fused into {stage})"
+        r = _route(prov, name, engine, route, None, unverified)
+        if exact is not None:
+            tested = _reproduced(prov, name, engine, exact) != "proved" or tested
+        if r.taken == "unverified" and own.taken != "unverified":
+            own = replace(r, why=f"{name}: {r.why}")
+        fused.append((name, r))
+    # The stage's rerun evidence is "proved" only where its whole chain's is (B6).
+    if tested and own.rerun_evidence == "proved":
+        own = replace(own, rerun_evidence="tested")
+    if own.cls is None or not fused:
+        return own
+    from sverify import routes
+
+    e = routes.engine_name(engine)
+    return _with_chain(own, fused, [routes.verdict(p.report, e) for p in chain])
+
+
+_SINK_ASKS = ", as its sink's reproducible asks"
+
+
+def _asks(n: Node, reproducible: Lenses | None) -> list[tuple[str, Lenses]]:
+    """What a rerun of `n`'s stage must reproduce, each with who asks it
+    (ruling 499): a stored node meets its sink's `reproducible` and the
+    refresh's, both; another node the refresh's. Where one refines the
+    other the finer one alone is checked. Who asks is named (non-empty)
+    only where the refresh states a value beside a sink's."""
+    sink = getattr(n.sink, "reproducible", PLAN_BOUND) if isinstance(n, _Stored) else None
+    if sink is None or reproducible is None:
+        ask = sink if reproducible is None else reproducible
+        return [] if ask is None else [("", ask)]
+    both = [(_SINK_ASKS, sink), (", as refresh(reproducible=...) asks", reproducible)]
+    if sink.refines(reproducible):
+        return both[:1]
+    return both[1:] if reproducible.refines(sink) else both
+
+
+@contextlib.contextmanager
+def _on_sink(where: str) -> Iterator[None]:
+    """A refusal under a sink's `reproducible` says that the value goes on
+    the sink (ruling 499 A4)."""
+    from sverify import routes
+
+    try:
+        yield
+    except routes.RouteError as err:
+        if where != _SINK_ASKS:
+            raise
+        r = err.route
+        raise routes.RouteError(
+            replace(
+                r, why=f"{r.why}; state it on the sink, whose reproducible= a refresh only adds to"
+            )
+        ) from None
+
+
+def _with_chain(
+    own: Route,
+    fused: Sequence[tuple[str, Route]],
+    verdicts: Sequence[Mapping[str, Any] | None],
+) -> Route:
+    """The stage's route `own` with its fused reports' routes (ruling 492
+    amendments B and C): the worst class over the chain; `bound_proved`
+    where every report with a bound has it proved; the shims, facts and
+    warnings each once. The evidence is the checker's rule over the chain's
+    `verdicts`, as for one plan (`_evidence`). Where a fused report is observed, the coarsest
+    lenses over the chain and no bound: a fused report's bound is its own
+    plan's, and the steps after it read that value (D3)."""
+    from sverify.routes import CLASSES
+
+    routes = [own, *(r for _, r in fused if r.cls is not None)]
+    notes = [w for r in routes for w in r.warnings]
+    for name, r in fused:
+        if r.taken is not None and r.taken != own.taken:
+            notes.append(f"{name} takes the route {r.taken}")
+        if r.cls == "observed":
+            notes.append(
+                f"{name} is within its own plan's bound of the portable value; "
+                "the steps after it read that value"
+            )
+    shims = dict(zip(own.shims, own.shim_texts, strict=False))
+    for r in routes[1:]:
+        for shim, text in zip(r.shims, r.shim_texts, strict=False):
+            shims.setdefault(shim, text)
+    proved = [r.bound_proved for r in routes if r.bound_proved is not None]
+    out = replace(
+        own,
+        cls=max((r.cls for r in routes if r.cls), key=CLASSES.index),
+        evidence=own.evidence and _evidence([own, *(r for _, r in fused)], verdicts),
+        bound_proved=all(proved) if proved else None,
+        shims=tuple(shims),
+        shim_texts=tuple(shims.values()),
+        engine_facts=tuple(dict.fromkeys(f for r in routes for f in r.engine_facts)),
+        warnings=tuple(dict.fromkeys(notes)),
+    )
+    observed = [r.lenses for r in routes if r.cls == "observed" and r.lenses is not None]
+    if any(r.cls == "observed" for _, r in fused) and observed:
+        lenses = observed[0]
+        for other in observed[1:]:
+            lenses = _coarsest(lenses, other)
+        out = replace(out, lenses=replace(lenses, bound=None))
+    return out
+
+
+def _evidence(routes: Sequence[Route], verdicts: Sequence[Mapping[str, Any] | None]) -> Evidence:
+    """The evidence of a stage's chain, as the checker gives one plan's
+    (`engineJson` in `SubstraitLean/Realize.lean`, ruling 492 E3): "proved"
+    where some report reads an option and every report's route is "proved" or
+    its report has nothing left to prove (no rows, no option without a row,
+    no exception, nothing resting on a test); else "tested". A report reads
+    an option where it has rows, or where a dependency left its class by a
+    basis (`unreached`, not `kept`; ruling 511 B1). `routes` and
+    `verdicts` are the chain's, in order; a report without a verdict on the
+    engine is "tested"."""
+
+    def empty(v: Mapping[str, Any]) -> bool:
+        return not any(v.get(k) for k in ("rows", "without_row", "exceptions", "tested_because"))
+
+    def reads(v: Mapping[str, Any]) -> bool:
+        return bool(v.get("rows")) or any(u["kept"] is None for u in v.get("unreached", ()))
+
+    if any(v is None for v in verdicts):
+        return "tested"
+    vs = [v for v in verdicts if v is not None]
+    every = all(r.evidence == "proved" or empty(v) for r, v in zip(routes, vs, strict=True))
+    return "proved" if every and any(map(reads, vs)) else "tested"
+
+
+def _coarsest(a: Lenses, b: Lenses) -> Lenses:
+    """The coarsest of two lenses, component by component: what either
+    ignores. Doubles: the coarser tolerance where one refines the other,
+    else the plan's bound."""
+    from sverify.observation import _COMPONENTS, Within
+
+    fields: dict[str, Any] = {}
+    for name, levels in _COMPONENTS:
+        x, y = getattr(a, name), getattr(b, name)
+        if name != "floats":
+            fields[name] = max(x, y, key=levels.index)
+        elif x == y or y == "exact":
+            fields[name] = x
+        elif x == "exact":
+            fields[name] = y
+        elif isinstance(x, Within) and isinstance(y, Within) and (x.refines(y) or y.refines(x)):
+            fields[name] = y if x.refines(y) else x
+        else:
+            fields[name] = "plan"
+    return Lenses(**fields)
+
+
+def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evidence:
+    """The rerun evidence of a report fused into a stored stage, which a
+    rerun on `engine` must reproduce exactly (`exact`, ruling 492 B3), as
+    the checker decides it (`routes.reproducibility`); else a `RouteError`
+    that says what varies and how to fix it (B5)."""
+    from sverify import routes
+
+    e = routes.engine_name(engine)
+    got = routes._rerun(prov.report, e, exact)
+    if isinstance(got, str):
+        varies = [got]
+    else:
+        varies = [_varies(p) for p in got.get("problems", ())]
+        if not varies:
+            return "proved" if got.get("evidence") == "proved" else "tested"
+    t = prov.transform.name
+    why = (
+        f"{name}: a rerun must give the same {t}, exactly, as the stage reads it as one fixed "
+        f"table, and on {e} {'; '.join(varies)}; write {t} to a sink of its own "
+        f"(`.write(sink)`), whose table fixes its values. {SPLIT}"
+    )
+    raise routes.RouteError(
+        routes.Route(
+            e,
+            None,
+            prov.report.semantics,
+            why,
+            prov.report.deterministic,
+            cls="refused",
+            reproducible=exact,
+        )
+    )
+
+
+def _varies(p: Mapping[str, Any]) -> str:
+    """What varies between two runs, from a problem of the checker's rerun
+    check (`Realize.rerunCheck`), without the lenses that would accept it:
+    a fused node's are fixed."""
+    from sverify import observation, routes
+
+    code = p.get("code")
+    if code == "not_determined":
+        return "its result is not determined up to row order"
+    if code == "class_picks":
+        return "the zero or NaN its plan picks varies with the engine's order"
+    if code == "threshold":
+        return "it decides rows, their order or a rounding on a double the engine rounds"
+    where = routes._where(p.get("group"), p.get("option", ""))
+    if code == "rerun_missed":
+        return f"two runs agree on {where} only up to {observation.from_json(p['observed'])}"
+    if code == "rerun_open":
+        return f"a rerun may give another kind of value at {where} (NULL or NaN against a number)"
+    if code == "rerun_unknown":
+        return f"nothing states what two runs give at {where}"
+    if code in ("unbounded", "not_met"):
+        return f"{p['column']} varies between runs at {where}"
+    return f"{where}: {code}"
 
 
 def _made_by(n: Node) -> str | None:
@@ -1832,13 +2446,18 @@ def wants_node(args: Sequence[Any], kwargs: dict[str, Any]) -> bool:
     return any(isinstance(v, Node) or is_source(v) for v in [*args, *kwargs.values()])
 
 
+_SOURCE_NODES: weakref.WeakValueDictionary[int, _Source] = weakref.WeakValueDictionary()
+"""Each source's node, by the source's `id`: the node holds its source, so
+the `id` names that source for as long as the entry lives. Nothing is
+written on the source, which may be immutable (#4938)."""
+
+
 def _source_node(source: VersionedSource) -> _Source:
-    """The node of a source: one per source, so that every transform reading
-    it reads the same table."""
-    node = getattr(source, "_sverify_node", None)
+    """The node of a source: one per source while a node reads it, so that
+    every transform reading it reads the same table."""
+    node = _SOURCE_NODES.get(id(source))
     if node is None:
-        node = _Source(source)
-        source._sverify_node = node  # type: ignore[attr-defined]
+        node = _SOURCE_NODES[id(source)] = _Source(source)
     return node
 
 

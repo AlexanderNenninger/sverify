@@ -120,7 +120,7 @@ def test_sharded_equals_whole(sql: str, data):
     pairs = list(zip(rows, where, strict=True))
     shards = [{"r": arrow([row for row, k in pairs if k == i])} for i in range(4)]
     s_table = pa.table({"b": [b for b, _ in S_ROWS], "d": [d for _, d in S_ROWS]})
-    got = run_sharded(plan, shards, sharded=["r"], broadcast={"s": s_table})
+    got = run_sharded(plan, shards, broadcast={"s": s_table})
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -151,7 +151,7 @@ def test_split_keys(sql: str, mode: str, rows):
     s = split(plan, ["r"], keys={"r": ["b"]})
     assert (s.mode, s.proved) == (mode, True)
     shards = [{"r": arrow([row for row in rows if row[1] == i])} for i in range(4)]
-    got = run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]})
+    got = run_sharded(plan, shards, keys={"r": ["b"]})
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -165,7 +165,7 @@ def test_split_keys_are_checked_on_the_data():
     plan = plan_of("SELECT DISTINCT b, a FROM r")
     shards = [{"r": arrow([(1, 2, 0)])}, {"r": arrow([(1, 2, 0), (3, 1, 0)])}]
     with pytest.raises(ValueError, match=r"split key \(2,\) .* on shards 0 and 1"):
-        run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]})
+        run_sharded(plan, shards, keys={"r": ["b"]})
 
 
 def test_a_shard_with_its_columns_reordered_is_read_by_name():
@@ -173,7 +173,7 @@ def test_a_shard_with_its_columns_reordered_is_read_by_name():
     them by name too, also where the shard is as wide as the plan's table."""
     t = arrow([(1, 2, 3)])
     shard = {"r": t.select(["c", "b", "a"])}
-    got = run_sharded(plan_of("SELECT a, b FROM r"), [shard], sharded=["r"])
+    got = run_sharded(plan_of("SELECT a, b FROM r"), [shard])
     assert got.to_pylist() == [{"a": 1, "b": 2}]
 
 
@@ -191,7 +191,7 @@ def test_float_order_any(sql: str, data):
     assert not split(plan, ["r"], float_order="any").proved
     pairs = list(zip(rows, where, strict=True))
     shards = [{"r": arrow([row for row, k in pairs if k == i])} for i in range(4)]
-    got = run_sharded(plan, shards, sharded=["r"], reproducible=PLAN)
+    got = run_sharded(plan, shards, reproducible=PLAN)
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -219,7 +219,7 @@ def test_co_partitioned_joins(sql: str, rows, q_rows):
         {"r": arrow([x for x in rows if x[1] == i]), "q": q_arrow([y for y in q_rows if y[0] == i])}
         for i in range(4)
     ]
-    got = run_sharded(plan, shards, sharded=["r", "q"], keys=keys)
+    got = run_sharded(plan, shards, keys=keys)
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows, q_rows)
 
 
@@ -252,7 +252,7 @@ def test_windows_on_the_split_key(sql: str, rows):
     unique = {"r": [["a", "b"]]}
     assert split(plan, ["r"], keys={"r": ["b"]}, unique=unique).mode == "linear"
     shards = [{"r": arrow([x for x in rows if x[1] == i])} for i in range(4)]
-    got = run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]}, unique=unique)
+    got = run_sharded(plan, shards, keys={"r": ["b"]}, unique=unique)
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -260,7 +260,7 @@ def test_unique_is_checked_on_the_data():
     plan = plan_of(WINDOWS[0])
     shards = [{"r": arrow([(1, 2, 0), (1, 2, 5)])}]
     with pytest.raises(ValueError, match="two rows"):
-        run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]}, unique={"r": [["a", "b"]]})
+        run_sharded(plan, shards, keys={"r": ["b"]}, unique={"r": [["a", "b"]]})
 
 
 def test_broadcast_tables_are_not_split():
@@ -278,10 +278,10 @@ def test_partial_sum_may_overflow_where_the_total_does_not():
     assert reference(plan, rows) == canonical([(0,)])
     shards = [{"r": arrow(rows[:2])}, {"r": arrow(rows[2:])}]
     with pytest.raises(polars_engine.IntegerOverflow):
-        run_sharded(plan, shards, sharded=["r"])
+        run_sharded(plan, shards)
     # Interleaved, every partial sum fits.
     shards = [{"r": arrow(rows[::2])}, {"r": arrow(rows[1::2])}]
-    got = run_sharded(plan, shards, sharded=["r"])
+    got = run_sharded(plan, shards)
     assert got.to_pylist() == [{"s": 0}]
 
 
@@ -356,7 +356,7 @@ def test_integer_avg_splits_into_sum_and_count(name: str, data):
     pairs = list(zip(rows, where, strict=True))
     shards = [{"r": arrow([row for row, k in pairs if k == i])} for i in range(4)]
     s_rows = pa.table({"b": [b for b, _ in S_ROWS], "d": [d for _, d in S_ROWS]})
-    got = run_sharded(plan, shards, sharded=["r"], broadcast={"s": s_rows})
+    got = run_sharded(plan, shards, broadcast={"s": s_rows})
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -366,14 +366,14 @@ def test_integer_avg_truncates_the_whole_mean():
     plan = int_avg(r_table.aggregate(m=r_table.a.mean()))
     rows = [(-7, 0, 0), (-8, 0, 0), (5, 0, None)]
     shards = [{"r": arrow(rows[:1])}, {"r": arrow(rows[1:])}, {"r": arrow([])}]
-    got = run_sharded(plan, shards, sharded=["r"])
+    got = run_sharded(plan, shards)
     assert got.to_pylist() == [{"m": -3}]
     assert reference(plan, rows) == canonical([(-3,)])
     # A group without values is NULL, also when some shards have it.
     plan = int_avg(r_table.group_by("b").aggregate(m=r_table.c.mean()))
     rows = [(1, 0, None), (2, 0, None), (3, 1, 4)]
     shards = [{"r": arrow(rows[:1])}, {"r": arrow(rows[1:])}]
-    got = run_sharded(plan, shards, sharded=["r"])
+    got = run_sharded(plan, shards)
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == canonical([(0, None), (1, 4)])
 
 
@@ -386,7 +386,7 @@ def test_an_integer_avg_grouped_by_the_split_key_runs_per_shard():
     assert (s.mode, s.proved) == ("linear", True)
     rows = [(-7, 1, 0), (-8, 1, 0), (5, 1, None), (4, 2, 0), (3, 2, 0)]
     shards = [{"r": arrow(rows[:3])}, {"r": arrow(rows[3:])}]
-    got = run_sharded(plan, shards, sharded=["r"], keys={"r": ["b"]})
+    got = run_sharded(plan, shards, keys={"r": ["b"]})
     assert canonical(tuple(r.values()) for r in got.to_pylist()) == reference(plan, rows)
 
 
@@ -521,7 +521,7 @@ def test_sharded_doubles_within_the_reported_tolerance(sql: str, data):
     shards = [
         {"f": f_arrow([r for r, k in zip(rows, where, strict=True) if k == i])} for i in range(4)
     ]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN, tolerance=True)
+    got = run_sharded(plan, shards, reproducible=PLAN, tolerance=True)
     assert got.rows_exact
     grouped = "GROUP BY" in sql
     kept = [r for r in rows if "WHERE" not in sql or r[0] > 0]
@@ -553,7 +553,7 @@ def test_apriori_tolerance_bounds_the_split(data):
     shards = [
         {"f": f_arrow([r for r, k in zip(rows, where, strict=True) if k == i])} for i in range(4)
     ]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN).to_pylist()[0]
+    got = run_sharded(plan, shards, reproducible=PLAN).to_pylist()[0]
     bound = max(abs(x) for x in xs)
     s = lean_sum(xs)
     assert s is not None
@@ -566,10 +566,38 @@ def test_cancellation_is_within_the_tolerance():
     scales with `Σ|x|`, so it covers both."""
     plan = float_plan("SELECT SUM(x) AS s FROM f")
     shards = [{"f": f_arrow([(0, 1e16), (0, -1e16)])}, {"f": f_arrow([(0, 1.0)])}]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN, tolerance=True)
+    got = run_sharded(plan, shards, reproducible=PLAN, tolerance=True)
     assert got.table.to_pylist() == [{"s": 1.0}]
     assert lean_sum([1e16, 1.0, -1e16]) == 0.0
     assert 1.0 <= got.tolerance["s"][0] < 20.0
+
+
+def test_a_tolerance_covers_no_row_without_a_bound():
+    """#4319: a row whose split double has no bound (τ = ∞), NULL included,
+    is refused under any tolerance, `rel` too, where a non-finite value made
+    the allowed distance infinite."""
+    from sverify.observation import Within
+    from sverify.partition import Sharded, _check_within
+
+    for value in (None, math.inf, 1.0):
+        out = Sharded(pa.table({"s": [value]}), {"s": [math.inf]})
+        with pytest.raises(ValueError, match="'s' in row 0 has no bound on its distance"):
+            _check_within(out, Within(rel=1e-3))
+    _check_within(Sharded(pa.table({"s": [1.0]}), {"s": [1e-9]}), Within(rel=1e-3))
+
+
+def test_a_tolerance_refuses_a_having_on_a_split_double():
+    """#4319: with `HAVING` on a split double the kept groups may differ from
+    Lean's, which no tolerance on the values covers."""
+    plan = float_plan("SELECT g, SUM(x) AS s FROM f GROUP BY g HAVING SUM(x) > 1")
+    shards = [{"f": f_arrow([(0, 1.5), (1, 3.0)])}, {"f": f_arrow([(0, 1.0)])}]
+    loose = sv.equivalent(floats=sv.within(abs=100.0))
+    with pytest.raises(ValueError, match=r"a filter above the aggregate \(HAVING\)"):
+        run_sharded(plan, shards, reproducible=loose)
+    # The plan's own bound covers the values, not the rows: only `Sharded` can say so.
+    with pytest.raises(ValueError, match="tolerance=True and read"):
+        run_sharded(plan, shards, reproducible=PLAN)
+    assert not run_sharded(plan, shards, reproducible=PLAN, tolerance=True).rows_exact
 
 
 def test_no_bound_where_it_does_not_carry_over():
@@ -578,13 +606,13 @@ def test_no_bound_where_it_does_not_carry_over():
     NaN the lift's finish gives (#341), so its tolerance is 0."""
     plan = float_plan("SELECT g, SUM(x) * 2 AS s2 FROM f GROUP BY g HAVING SUM(x) > 1")
     shards = [{"f": f_arrow([(0, 1.5), (1, 3.0)])}, {"f": f_arrow([(0, 1.0)])}]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN, tolerance=True)
+    got = run_sharded(plan, shards, reproducible=PLAN, tolerance=True)
     assert not got.rows_exact
     assert got.tolerance["s2"] == [math.inf, math.inf]
     plan = float_plan("SELECT g, SUM(x) AS s FROM f GROUP BY g")
     # Near overflow, short of it: `1e308 + 1e308` would raise (#575).
     shards = [{"f": f_arrow([(0, math.nan), (1, 1e308), (2, 1.0)])}, {"f": f_arrow([(1, 7e307)])}]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN, tolerance=True)
+    got = run_sharded(plan, shards, reproducible=PLAN, tolerance=True)
     tau = {r["g"]: t for r, t in zip(got.table.to_pylist(), got.tolerance["s"], strict=True)}
     assert tau[0] == 0.0 and tau[1] == math.inf and math.isfinite(tau[2])
 
@@ -593,11 +621,10 @@ def test_tolerance_without_the_keys_in_the_output():
     """Without the grouping keys, each row gets the largest τ of any group."""
     plan = float_plan("SELECT SUM(x) AS s FROM f GROUP BY g")
     shards = [{"f": f_arrow([(0, 1.0), (1, 1e10)])}, {"f": f_arrow([(1, 1.0)])}]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN, tolerance=True)
+    got = run_sharded(plan, shards, reproducible=PLAN, tolerance=True)
     big = run_sharded(
         float_plan("SELECT g, SUM(x) AS s FROM f GROUP BY g"),
         shards,
-        sharded=["f"],
         reproducible=PLAN,
         tolerance=True,
     )
@@ -610,22 +637,22 @@ def test_a_stated_tolerance_is_checked_against_the_bound():
     plan = float_plan("SELECT SUM(x) AS s FROM f")
     shards = [{"f": f_arrow([(0, 1e16), (0, -1e16)])}, {"f": f_arrow([(0, 1.0)])}]
     loose = sv.equivalent(floats=sv.within(abs=100.0))
-    assert run_sharded(plan, shards, sharded=["f"], reproducible=loose).to_pylist() == [{"s": 1.0}]
+    assert run_sharded(plan, shards, reproducible=loose).to_pylist() == [{"s": 1.0}]
     tight = sv.equivalent(floats=sv.within(abs=1e-3))
     with pytest.raises(ValueError, match="does not cover"):
-        run_sharded(plan, shards, sharded=["f"], reproducible=tight)
+        run_sharded(plan, shards, reproducible=tight)
     # Exact doubles refuse the split, as without `reproducible`.
     with pytest.raises(NotShardable):
-        run_sharded(plan, shards, sharded=["f"], reproducible=sv.equivalent())
+        run_sharded(plan, shards, reproducible=sv.equivalent())
 
 
 def test_run_sharded_takes_reproducible_not_float_order():
     plan = float_plan("SELECT SUM(x) AS s FROM f")
     shards = [{"f": f_arrow([(0, 1.0)])}, {"f": f_arrow([(0, 2.0)])}]
-    got = run_sharded(plan, shards, sharded=["f"], reproducible=PLAN)
+    got = run_sharded(plan, shards, reproducible=PLAN)
     assert got.to_pylist() == [{"s": 3.0}]
     with pytest.raises(TypeError):
-        run_sharded(plan, shards, sharded=["f"], float_order="any")  # type: ignore[call-overload]
+        run_sharded(plan, shards, float_order="any")  # type: ignore[call-overload]
 
 
 def test_run_sharded_refuses_a_table_that_differs_from_the_plans_schema() -> None:
@@ -634,7 +661,7 @@ def test_run_sharded_refuses_a_table_that_differs_from_the_plans_schema() -> Non
     assert plan is not None
     shard = {"t": pa.table({"a": pa.array([1, 2**40], pa.int64())})}
     with pytest.raises(ValueError, match=r"column 'a' is declared int32"):
-        run_sharded(plan, [shard], sharded=["t"])
+        run_sharded(plan, [shard])
 
 
 def test_not_shardable_is_a_coded_sverify_error():
@@ -646,3 +673,28 @@ def test_not_shardable_is_a_coded_sverify_error():
     assert issubclass(NotShardable, errors.SverifyError)
     assert issubclass(NotShardable, ValueError)
     assert NotShardable.code == "not_shardable"
+
+
+def test_run_sharded_refuses_an_observation_it_cannot_keep() -> None:
+    """The result is a bag: a lens that asks for more is refused, not dropped (#4953)."""
+    plan = plan_of("SELECT a, b FROM r")
+    shards = [{"r": arrow([(1, 1, 1)])}, {"r": arrow([(2, 2, 2)])}]
+    with pytest.raises(ValueError, match="rows='sequence'"):
+        run_sharded(plan, shards, reproducible=sv.equivalent(rows="sequence"))
+    with pytest.raises(ValueError, match="zeros='canon'"):
+        run_sharded(plan, shards, reproducible=sv.equivalent(zeros="canon"))
+    assert len(run_sharded(plan, shards, reproducible=sv.equivalent())) == 2
+
+
+def test_run_sharded_refuses_shards_with_different_tables() -> None:
+    plan = plan_of("SELECT a, b FROM r")
+    shards = [{"r": arrow([(1, 1, 1)])}, {"r": arrow([(2, 2, 2)]), "q": arrow([(3, 3, 3)])}]
+    with pytest.raises(ValueError, match="shard 1 has tables"):
+        run_sharded(plan, shards)
+
+
+def test_run_sharded_refuses_a_split_context_table() -> None:
+    plan = plan_of("SELECT a, b FROM r")
+    shards = [{"sverify_context": arrow([(1, 1, 1)])}] * 2
+    with pytest.raises(ValueError, match="one row on every shard"):
+        run_sharded(plan, shards)

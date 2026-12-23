@@ -350,6 +350,11 @@ def test_constraints_compare_numbers_by_value():
     assert _same_sql("x >= 0.0", "x >= 0")
     assert _same_sql("(x IS NULL) OR (x > 1.50)", "x IS NULL OR x > 1.5")
     assert not _same_sql("x >= 0.5", "x >= 0")
+    assert _same_sql("x > '1.50'::decimal(12, 2)", "x > 1.5")
+    # A cast that can round is not the number it casts (#4354, T23).
+    assert not _same_sql("x > CAST('16777217' AS REAL)", "x > 16777217")
+    assert not _same_sql("x > CAST('0.125' AS DECIMAL(3, 2))", "x > 0.125")
+    assert not _same_sql("x > CAST('123.5' AS DECIMAL(3, 1))", "x > 123.5")
     # On a NOT NULL column Delta drops the `IS NULL` disjunct (#2377).
     assert _same_sql("(x IS NULL) OR (x >= 0)", "x >= 0", ["x"])
     assert not _same_sql("(x IS NULL) OR (x >= 0)", "x >= 0")

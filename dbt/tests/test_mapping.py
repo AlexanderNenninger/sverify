@@ -11,6 +11,7 @@ import sverify as sv
 from sverify_dbt import mapping
 from sverify_dbt.check import _parse, _rewrite, _Unreadable
 from sverify_dbt.manifest import Test
+from sverify_dbt.result import CheckResult
 
 
 def t(kind: str, column: str | None = "c", **kwargs) -> Test:
@@ -147,6 +148,67 @@ def test_a_ref_with_a_package_or_version_picks_that_relation() -> None:
     assert resolve("ref('dim')", ["model.a.dim"], rels) == "model.a.dim"
 
 
+def _suggestion_project() -> CheckResult:
+    """Two packages' models named `dim`, a versioned `dv2` and one model that reads all of
+    them, each needing a test (Q72)."""
+    from sverify_dbt.manifest import Relation
+    from sverify_dbt.result import ModelResult, NeededTest
+
+    def rel(uid: str, name: str, version: int | None = None, reads: list[str] | None = None):
+        kind = uid.split(".")[0]
+        return Relation(uid, kind, name, None, {}, version=version, depends_on=reads or [])
+
+    dim_mine, dim_other = "model.mine.dim", "model.other.dim"
+    versioned = "model.mine.dv.v2"
+    top = "model.mine.top"
+    relations = {
+        dim_mine: rel(dim_mine, "dim"),
+        dim_other: rel(dim_other, "dim"),
+        versioned: rel(versioned, "dv", 2),
+        top: rel(top, "top", reads=[dim_other, versioned]),
+        "model.mine.other_top": rel("model.mine.other_top", "other_top", reads=[dim_mine]),
+    }
+
+    def need(on: str) -> NeededTest:
+        return NeededTest(on=on, column="id", test="not_null", why=None, condition="")
+
+    models = [
+        ModelResult(
+            name="top", unique_id=top, path=None, ref="ref('top')",
+            needed=[need("ref('dim')"), need("ref('dv', v=2)")],
+        ),
+        ModelResult(
+            name="other_top", unique_id="model.mine.other_top", path=None, ref="ref('other_top')",
+            needed=[need("ref('dim')")],
+        ),
+    ]  # fmt: skip
+    return CheckResult(project="mine", root="/p", models=models, _relations=relations)
+
+
+def test_a_suggestion_goes_to_the_relation_the_model_reads() -> None:
+    """`ref('dim')` is `other`'s in `top` and `mine`'s in `other_top` (Q72)."""
+    found = {
+        (s.why[0].split()[0].rstrip(":"), s.relation.unique_id)
+        for s in _suggestion_project().suggestions()
+    }
+    assert found == {
+        ("top", "model.other.dim"),
+        ("top", "model.mine.dv.v2"),
+        ("other_top", "model.mine.dim"),
+    }
+
+
+def test_a_versioned_or_another_packages_relation_gets_a_comment_not_yaml() -> None:
+    import yaml
+
+    text = _suggestion_project().suggestions_yaml()
+    assert "# Not written as YAML: ref('dv', v=2) (package mine), column id, not_null" in text
+    assert "under version 2" in text
+    assert "in the package other" in text
+    data = yaml.safe_load(text)
+    assert [m["name"] for m in data["models"]] == ["dim"]  # only the project's own, unversioned
+
+
 def conds(test: Test, side: str = "ensures", **kw) -> list:
     return mapping.test_conditions(test, side=side, table_of=lambda _: None, **kw).conditions
 
@@ -155,7 +217,7 @@ def conds(test: Test, side: str = "ensures", **kw) -> list:
     ("test", "expected"),
     [
         (t("not_null"), "c IS NOT NULL"),
-        (t("accepted_values", values=["a", "it's"]), "c IS NULL OR (c IN ('a', 'it''s'))"),
+        (t("accepted_values", values=["a", "b c"]), "c IS NULL OR (c IN ('a', 'b c'))"),
         (t("accepted_values", values=[1, 2], quote=False), "c IS NULL OR (c IN (1, 2))"),
         (t("dbt_utils.accepted_range", min_value=0), "c IS NULL OR (c >= 0)"),
         (
@@ -168,7 +230,7 @@ def conds(test: Test, side: str = "ensures", **kw) -> list:
         ),
         (
             t("dbt_expectations.expect_column_values_to_be_in_set", value_set=["x"]),
-            "c IS NULL OR (c IN ('x'))",
+            "c IN ('x')",
         ),
         (
             t("dbt_expectations.expect_column_values_to_not_be_in_set", value_set=["x"]),
@@ -418,6 +480,7 @@ def test_relationships() -> None:
         "model.p.i",
         "oid",
         ["model.p.o", "model.p.i"],
+        parent="model.p.o",
     )
     names = {"model.p.o": "o"}
     got = mapping.test_conditions(test, side="requires", table_of=names.get)
@@ -524,6 +587,85 @@ def test_rewrite_refuses_a_table_function_before_duckdb_binds_it(source: str) ->
         )
 
 
+@pytest.mark.parametrize(
+    ("sql", "what"),
+    [
+        ("select id from orders unpivot (v for k in (a, b))", "PIVOT or UNPIVOT"),
+        ("select * from orders as o pivot (sum(a) for k in ('x', 'y'))", "PIVOT or UNPIVOT"),
+        ("select * from orders at (timestamp => '2020-01-01')", "a historical read"),
+        ("select * from orders tablesample (10 percent)", "TABLESAMPLE"),
+    ],
+)
+def test_rewrite_refuses_a_table_with_a_modifier_it_would_drop(sql: str, what: str) -> None:
+    """A table the rewrite rebuilds from its name and alias lost its `UNPIVOT`, historical
+    read or sample before the lift saw it: `unpivot` turned one row into several and a
+    uniqueness proof held on the one (#4520)."""
+    with pytest.raises(_Unreadable, match=what):
+        _rewrite(_parse(sql, "duckdb"), {'"db"."main"."orders"': "orders"}, dialect="duckdb")
+
+
+def test_contract_order_follows_the_declared_columns() -> None:
+    from sverify_dbt.check import _contract_order
+    from sverify_dbt.manifest import Relation
+
+    def rel(columns: list[str], contract: bool) -> Relation:
+        return Relation(
+            "model.p.m",
+            "model",
+            "m",
+            None,
+            dict.fromkeys(columns),  # type: ignore[arg-type]
+            contract=contract,
+            materialized="table",
+        )
+
+    types = {"a": "INTEGER", "b": "INTEGER"}
+    assert list(_contract_order(types, rel(["b", "a"], True))) == ["b", "a"]
+    assert list(_contract_order(types, rel(["b", "a"], False))) == ["a", "b"]  # no contract
+    assert list(_contract_order(types, rel(["b", "c"], True))) == ["a", "b"]  # a mismatch
+    # dbt-duckdb matches the contract's names case-insensitively: `B, A` is `b, a`.
+    assert list(_contract_order(types, rel(["B", "A"], True))) == ["b", "a"]
+
+
+def test_only_types_that_do_not_compare_make_a_type_error_a_rejection() -> None:
+    """`check_types`' `ConditionTypeError` is a refusal, by its type, not its words
+    (#4945); any other TypeError is a bug that a refusal would hide."""
+    import ibis
+    import pytest
+    import sverify as sv
+    from sverify.errors import ConditionTypeError
+
+    from sverify_dbt.check import _REJECTED
+
+    fk = sv.references("a", to=("u", "b"))
+    schemas = {"t": ibis.schema({"a": "int64"}), "u": ibis.schema({"b": "date"})}
+    with pytest.raises(ConditionTypeError, match="do not compare") as e:
+        fk.check_types("t", schemas)
+    assert isinstance(e.value, TypeError) and isinstance(e.value, _REJECTED)
+    assert not isinstance(TypeError("unsupported operand type(s)"), _REJECTED)
+
+
+def test_a_snapshots_yaml_columns_are_not_its_table() -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and `dbt_valid_to` to a
+    snapshot: with one column declared, a wildcard read of it was planned with one (#4527).
+    Only the catalog knows its columns."""
+    from sverify_dbt.manifest import Column, Relation
+
+    def snapshot(catalog: dict[str, str] | None) -> Relation:
+        return Relation(
+            "snapshot.p.snap",
+            "snapshot",
+            "snap",
+            None,
+            {"id": Column("id", "integer", [])},
+            catalog=catalog,
+        )
+
+    assert snapshot(None).declared_types() is None
+    full = {"id": "INTEGER", "dbt_scd_id": "VARCHAR"}
+    assert snapshot(full).declared_types() == full
+
+
 def test_rewrite_reads_a_series_function() -> None:
     tree = _parse("select i from range(3) t(i)", "duckdb")
     assert "range" in _rewrite(tree, {}, dialect="duckdb").lower()
@@ -557,6 +699,12 @@ def test_rewrite_keeps_an_inputs_column_aliases() -> None:
         (t("accepted_values", values="{{ var('statuses') }}"), "argument values"),
         (t("dbt_utils.not_accepted_values", values=["{{ var('x') }}"]), "argument values"),
         (t("dbt_utils.expression_is_true", None, expression="c > {{ var('lo') }}"), "Jinja"),
+        # dbt also renders a bare call of var, env_var, ref, source or doc,
+        # and comments (#4525).
+        (t("accepted_values", values=['var("ok")']), "argument values"),
+        (t("accepted_values", values=[" env_var('X') "]), "argument values"),
+        (t("dbt_utils.accepted_range", min_value="var('lo')"), "argument min_value"),
+        (t("accepted_values", values=["a{# b #}"]), "argument values"),
         # dbt iterates a string character by character.
         (t("accepted_values", values="paid"), "its values are no list"),
         (t("dbt_utils.not_accepted_values", values="paid"), "its values are no list"),
@@ -741,6 +889,7 @@ def _rel(field) -> Test:
         "model.p.i",
         "oid",
         ["model.p.o", "model.p.i"],
+        parent="model.p.o",
     )
 
 
@@ -785,8 +934,7 @@ def _thresholds(**config) -> Test:
         {"error_if": "> 10"},
         {"warn_if": ">= 5", "error_if": "> 100"},
         {"severity": "warn", "warn_if": "> 3"},
-        # `sum` of no failing rows is NULL, which no threshold meets.
-        {"fail_calc": "sum(n)", "error_if": "> 0"},
+        {"fail_calc": "count(1)", "error_if": "> 0"},
     ],
 )
 def test_a_test_with_thresholds_is_proved_by_its_strict_condition(config: dict) -> None:
@@ -804,7 +952,17 @@ def test_a_test_that_fails_with_no_failing_row_is_not_proved(config: dict) -> No
 
 
 @pytest.mark.parametrize(
-    "calc", ["coalesce(sum(n), 0)", "count(*) + 1", "count(a) + count(b)", "sum(n) * 2"]
+    "calc",
+    [
+        "coalesce(sum(n), 0)",
+        "count(*) + 1",
+        "count(a) + count(b)",
+        "sum(n) * 2",
+        # NULL over no failing rows, which dbt reports as an error (#4530 Q16).
+        "sum(n)",
+        # `b` need not be a column of the failing rows (#4530 Q17).
+        "count(b)",
+    ],
 )
 def test_a_fail_calc_it_cannot_evaluate_over_no_rows_is_not_proved(calc: str) -> None:
     """`coalesce(sum(n), 0)` is 0 over no failing rows, which `error_if: "< 5"`
@@ -818,6 +976,91 @@ def test_dbts_default_thresholds_are_strict() -> None:
     assert _thresholds().strict and conds(_thresholds()) == ["c IS NOT NULL"]
     # Under severity warn, error_if is never compared.
     assert _thresholds(severity="warn", error_if="< 5").strict
+
+
+@pytest.mark.parametrize(
+    ("test", "expected"),
+    [
+        # The join of dbt-expectations' set test fails a NULL (#4523).
+        (t("dbt_expectations.expect_column_values_to_be_in_set", value_set=["x"]), "c IN ('x')"),
+        # A NULL in an unquoted list makes `NOT IN` never TRUE, so
+        # accepted_values passes every row (#4524); a join, and the
+        # negative tests, drop it.
+        (
+            t("accepted_values", values=["a", "NULL"], quote=False),
+            "coalesce((c IN (a, NULL)), TRUE)",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_in_set",
+                value_set=["a", "NULL"],
+                quote_values=False,
+            ),
+            "c IN (a)",
+        ),
+        (
+            t("dbt_utils.not_accepted_values", values=["a", "NULL"], quote=False),
+            "c IS NULL OR (c NOT IN (a))",
+        ),
+        # A bound that a row can make NULL: dbt keeps the rows where no
+        # comparison is FALSE (#4524).
+        (
+            t("dbt_utils.accepted_range", min_value="floor_amt", max_value="cap"),
+            "coalesce((c >= floor_amt), TRUE) AND coalesce((c <= cap), TRUE)",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_between",
+                min_value="floor_amt",
+                max_value=9,
+            ),
+            "coalesce((c >= floor_amt AND c <= 9), TRUE)",
+        ),
+        (t("dbt_utils.accepted_range", min_value="'a'"), "c IS NULL OR (c >= 'a')"),
+    ],
+)
+def test_a_condition_passes_what_dbts_failure_query_does_not_find(
+    test: Test, expected: str
+) -> None:
+    assert conds(test) == [expected]
+
+
+def test_the_conditions_agree_with_the_failure_queries_on_nulls() -> None:
+    """Each condition is TRUE or NULL exactly where the macro's query finds
+    no failing row, over every NULL pattern of the column and its bounds."""
+    duckdb = pytest.importorskip("duckdb")
+    con = duckdb.connect()
+    con.execute(
+        "create table r as select * from (values (1, 0, 5), (1, NULL, 5), (1, 0, NULL), "
+        "(1, NULL, NULL), (NULL, 0, 5), (9, 0, 5), (9, NULL, 5), (-1, NULL, 5)) v(c, lo, hi)"
+    )
+    cases = [
+        (
+            t("dbt_utils.accepted_range", min_value="lo", max_value="hi"),
+            "not c >= lo or not c <= hi",
+        ),
+        (
+            t(
+                "dbt_expectations.expect_column_values_to_be_between",
+                min_value="lo",
+                max_value="hi",
+            ),
+            "not (1=1 and c >= lo and c <= hi)",
+        ),
+    ]
+    for test, failing in cases:
+        (cond,) = conds(test)
+        rows = lambda q: con.execute(f"select c, lo, hi from r where {q} order by all").fetchall()  # noqa: E731
+        assert rows(f"not coalesce({failing}, FALSE)") == rows(f"coalesce(({cond}), FALSE)")
+
+
+def test_a_quoted_column_is_compared_as_dbt_passes_it() -> None:
+    """dbt passes the macro `"c"`, quotes included, and the macro compares it
+    with the adapter's raw column names: the test fails where the unquoted
+    name would pass (#4529)."""
+    test = t("dbt_expectations.expect_column_to_exist", "c", column_name='"c"')
+    got = mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+    assert got.schema is not None and got.schema(["c"]) is not None
 
 
 def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:

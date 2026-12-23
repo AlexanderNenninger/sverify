@@ -395,7 +395,7 @@ theorem Rel.fetch_clustered_open :
   intro q cat
   refine ⟨⟨_, ⟨_, .refl _, .refl _, .of_sorted ?_⟩, rfl⟩,
     ⟨[[.int 2], [.int 1]], ⟨_, .refl _, .swap _ _ _, fun a b => b.le a,
-      ⟨Value.le_totalPre.flip, fun a b h₁ h₂ => Value.le_antisymm h₂ h₁⟩, ?_⟩, rfl⟩⟩
+      Value.le_validCmp.flip, ?_⟩, rfl⟩⟩
   · simp [sortLe, SortKey.le, SortKey.valLe, SortKey.nullRank, lexLe, natLe, SortKey.firstNulls,
       Value.le, Value.canonV, Value.leRaw_def, Value.leScalar]
   · simp [sortLeWith, SortKey.leWith, SortKey.valWith, lexLe, nullRankOf, natLe,

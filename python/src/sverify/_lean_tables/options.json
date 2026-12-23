@@ -1741,8 +1741,6 @@
     "evidence": "proved",
     "facts": [
      "duckdb-var-stddev",
-     "duckdb-covar",
-     "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
     "group": null,
@@ -1760,8 +1758,6 @@
     "rerun_evidence": "tested",
     "rerun_facts": [
      "duckdb-var-stddev",
-     "duckdb-covar",
-     "duckdb-corr",
      "duckdb-stat-arg-types"
     ],
     "rerun_issue": 3638,
@@ -2374,6 +2370,46 @@
     },
     "class": "approx",
     "deterministic": false,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-var-stddev",
+     "duckdb-covar",
+     "duckdb-corr",
+     "duckdb-stat-arg-types"
+    ],
+    "group": "agg.stat",
+    "issue": 5236,
+    "option": "stat_algo",
+    "q": {
+     "floats": {
+      "bound": "plan"
+     }
+    },
+    "rerun": {
+     "floats": {
+      "bound": "plan"
+     }
+    },
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-var-stddev",
+     "duckdb-covar",
+     "duckdb-corr",
+     "duckdb-stat-arg-types"
+    ],
+    "rerun_issue": 5236,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "WELFORD_CHAN"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "approx",
+    "deterministic": false,
     "evidence": "proved",
     "facts": [
      "duckdb-var-stddev",
@@ -2962,7 +2998,7 @@
     ],
     "group": "fp.mod",
     "issue": 2544,
-    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause.",
+    "note": "`%` of doubles floors the quotient, so the portable profile's truncating `fmod` has no exact form on Polars: refused under the portable semantics, and Polars's lowering refuses it (`Lowering.polars_no_fmod`: no lowered plan calls it). Under `semantics=\"polars\"` (`division_type: FLOOR`, D41) Polars computes `x - y * floor(x / y)` (`Profile.polars_fmod`), exactly where the divisor is one Polars holds at the frame's height (`Rel.polarsHeld`, polars-materialized-divisor, ruling 441); by any other divisor its `/` takes the reciprocal and the floor may differ by one: refused there, naming the cause. A zero remainder is `0.0` on Polars whatever the dividend's sign; the reported meaning is the portable semantics' zero, `-0.0` for a negative dividend or `-0.0`.",
     "option": "division_type",
     "q": {},
     "rerun": {},
@@ -3425,6 +3461,7 @@
     "facts": [
      "polars-var-std-streaming",
      "polars-cov",
+     "polars-cov-zero-sign",
      "polars-corr-2",
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
@@ -3446,6 +3483,7 @@
     "rerun_facts": [
      "polars-var-std-streaming",
      "polars-cov",
+     "polars-cov-zero-sign",
      "polars-corr-2",
      "polars-var-bound",
      "polars-corr-degenerate-ungrouped"
@@ -6280,13 +6318,15 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-var-stddev",
      "spark-covar",
+     "spark-covar-zero-sign",
      "spark-corr"
     ],
     "group": null,
+    "issue": 5240,
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -6302,11 +6342,11 @@
     "rerun_facts": [
      "spark-var-stddev",
      "spark-covar",
+     "spark-covar-zero-sign",
      "spark-corr"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 5240,
     "shim": null,
-    "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "4.3.0"
    },
    {
@@ -7472,13 +7512,14 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
     "group": "agg.var",
-    "note": "Welford's update with Chan's merge meets StatProps on finite values (FloatBounds.StdModel.core_var_chan); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
+    "issue": 5240,
+    "note": "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -7495,9 +7536,8 @@
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 5240,
     "shim": null,
-    "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "4.3.0"
    }
   ],
@@ -9940,11 +9980,38 @@
      "evidence": {
       "facts": [
        "duckdb-var-stddev",
-       "duckdb-covar",
-       "duckdb-corr",
        "duckdb-stat-arg-types"
       ],
       "proved": "FloatBounds.StdModel.core_var_chan"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": {
+       "bound": "plan"
+      },
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.stat",
+    "option": "stat_algo",
+    "row": {
+     "class": "approx",
+     "evidence": {
+      "issue": 5236,
+      "tested": [
+       "duckdb-var-stddev",
+       "duckdb-covar",
+       "duckdb-corr",
+       "duckdb-stat-arg-types"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -10645,6 +10712,7 @@
       "facts": [
        "polars-var-std-streaming",
        "polars-cov",
+       "polars-cov-zero-sign",
        "polars-corr-2",
        "polars-var-bound",
        "polars-corr-degenerate-ungrouped"
@@ -13812,12 +13880,13 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 5240,
+      "tested": [
        "spark-var-stddev",
        "spark-covar",
+       "spark-covar-zero-sign",
        "spark-corr"
-      ],
-      "proved": "FloatBounds.StdModel.core_var_chan"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13840,11 +13909,11 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 5240,
+      "tested": [
        "spark-var-stddev",
        "spark-var-pop-one-nan"
-      ],
-      "proved": "FloatBounds.StdModel.core_var_chan"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -14750,9 +14819,9 @@
   },
   "duckdb": {
    "engine": "duckdb",
+   "exact_runs": false,
    "executes": "",
    "missing": [],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "2.0.0",
@@ -14761,6 +14830,7 @@
   },
   "polars": {
    "engine": "polars",
+   "exact_runs": true,
    "executes": "streaming",
    "missing": [
     {
@@ -14794,7 +14864,6 @@
      "function": "ilike"
     }
    ],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "2.2.0"
@@ -14805,9 +14874,9 @@
   },
   "spark": {
    "engine": "spark",
+   "exact_runs": false,
    "executes": "batch",
    "missing": [],
-   "recheck_route": false,
    "unmodelled": [],
    "versions": [
     "4.3.0"

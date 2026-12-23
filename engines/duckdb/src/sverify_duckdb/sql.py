@@ -55,6 +55,33 @@ def _check_date_bin(query: str, tokens: Sequence[Any]) -> None:
             )
 
 
+#: DuckDB's functions whose first argument is a unit, a string.
+_UNIT_FUNCTIONS = frozenset(
+    {"date_trunc", "datetrunc", "date_diff", "datediff", "date_sub", "datesub", "date_part",
+     "datepart"}
+)  # fmt: skip
+
+
+def _check_date_units(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a unit of `date_trunc`, `date_diff`, `date_sub` or `date_part`
+    that is not a string: DuckDB reads `date_diff(t.unit, a, b)` as the unit
+    in the column, and SQLGlot as the unit the column's name spells (`s`, a
+    second), so the tree cannot tell them apart (#4351, L29, L30)."""
+    from sqlglot.tokens import TokenType
+
+    for tok, paren, unit in zip(tokens, tokens[1:], tokens[2:], strict=False):
+        if (
+            tok.text.lower() in _UNIT_FUNCTIONS
+            and paren.token_type == TokenType.L_PAREN
+            and unit.token_type != TokenType.STRING
+        ):
+            raise Unsupported(
+                f"{tok.text}'s unit must be a string constant, such as 'day'; a unit read from "
+                "a column is not supported",
+                construct=f"function {tok.text.lower()}",
+            )
+
+
 def _check_intervals(query: str, tokens: Sequence[Any]) -> None:
     """Refuse `INTERVAL '… ago'`, which negates the interval in DuckDB.
     SQLGlot drops the `ago` of a single unit (`'1 day ago'` reads as
@@ -103,11 +130,12 @@ DUCKDB_SQL = Surface(
     # An offset past the key's type widens the bound to the offset's
     # type (duckdb-range-offset-widens).
     range_offset_widens=True,
+    full_key_of_all=True,
     types=DuckDBType,
     catalog="memory",
     db="main",
     generated={"duckdb": "duckdb", "portable": "reference"},
-    checks=(_check_numbers, _check_intervals, _check_date_bin),
+    checks=(_check_numbers, _check_intervals, _check_date_bin, _check_date_units),
     rewrites=(_builtin_schemas,),
     known=_KNOWN,
     # One value per statement, the transaction's start

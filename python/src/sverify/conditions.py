@@ -17,16 +17,19 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from decimal import Context, Decimal, InvalidOperation
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import ibis
+import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
 from sverify import observation as _observation
 from sverify._duration import Duration, duration
-from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, SverifyError
+from sverify._unsupported import ROWS_ASIDE, ROWS_HELD, ConditionTypeError, SverifyError
 from sverify.counterexample import Counterexample
 from sverify.observation import Lenses
 
@@ -114,10 +117,12 @@ class TableCondition:
         return None
 
 
-def _positions(cols: Sequence[str], names: Sequence[str]) -> list[int]:
+def _positions(cols: Sequence[str], names: Sequence[str], what: str = "unique") -> list[int]:
+    """The positions of `cols` in `names`; `what` names the condition whose
+    columns they are, for the refusal."""
     missing = [c for c in cols if c not in names]
     if missing:
-        raise ValueError(f"unique() names unknown columns: {missing}")
+        raise ValueError(f"{what}() names unknown columns: {missing}")
     return [list(names).index(c) for c in cols]
 
 
@@ -177,6 +182,12 @@ class Unique(TableCondition):
                 rows=_duplicate_rows(inserts, new, self.cols, runtime=runtime),
             )
         return Discharged(t, self._label, ON_DATA)
+
+
+def ensures_keys(ensures: Sequence[object], names: Sequence[str]) -> list[list[int]]:
+    """The output positions of each key postcondition (`unique`), in order:
+    what the checker proves of them, for `verify` and an import alike."""
+    return [_positions(c.cols, names) for c in ensures if isinstance(c, Unique)]
 
 
 def unique(*cols: str) -> Unique:
@@ -309,19 +320,41 @@ _COMPARISON = re.compile(
 )
 
 
-def _meets(measure: float | None, comparison: str) -> bool:
+def _decimal(text: str) -> Decimal:
+    """`text`, a number `_COMPARISON` matched, as the decimal it writes."""
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
+def _double(text: str) -> float:
+    """`text`, a number `_COMPARISON` matched, as the double it rounds to."""
+    try:
+        return float(text)
+    except ValueError:
+        raise ValueError(f"threshold: {text!r} is not a number") from None
+
+
+def _meets(measure: float | None, comparison: str, exact: bool = False) -> bool:
     """Whether `measure` meets `comparison` ("< 10", "between 0 and 5", "!= 0"),
-    as SQL compares: a NULL measure meets none."""
+    as SQL compares: a NULL measure meets none. The comparison's numbers are
+    doubles, or with `exact` the decimals as written."""
     m = _COMPARISON.fullmatch(comparison)
     if m is None:
         raise ValueError(
             f"threshold: cannot read the comparison {comparison!r}; write an operator and a "
             "number (`< 10`, `>= 0.95`) or `[not] between a and b`"
         )
+    num: Callable[[str], Any] = _decimal if exact else _double
+    # Read the operands first: a NULL measure meets none, but a comparison
+    # that cannot be read is refused all the same (#4502 Z81).
+    k, lo, hi = (num(m[g] or "0") for g in ("k", "lo", "hi"))  # an absent group reads unused
     if measure is None:
         return False
+    if exact:
+        measure = Decimal(measure)  # type: ignore[assignment]
     if m["op"]:
-        k = float(m["k"])
         return {
             "==": measure == k,
             "=": measure == k,
@@ -332,7 +365,7 @@ def _meets(measure: float | None, comparison: str) -> bool:
             ">": measure > k,
             ">=": measure >= k,
         }[m["op"]]
-    inside = float(m["lo"]) <= measure <= float(m["hi"])
+    inside = lo <= measure <= hi
     return inside != bool(m["neg"])
 
 
@@ -387,7 +420,14 @@ def threshold(
     if not passes and not fails:
         raise ValueError("threshold: give the comparisons the check passes or fails on")
     for where, measure in (("when every row meets it", none_failing), ("on an empty table", empty)):
-        ok = all(_meets(measure, c) for c in passes) and not any(_meets(measure, c) for c in fails)
+        # The tool may compare its numbers as doubles or as written: both
+        # readings agree, or a rounded literal (`<= -1e-400`) could pass a
+        # check the measure fails (#4475 X34).
+        ok = all(
+            all(_meets(measure, c, exact) for c in passes)
+            and not any(_meets(measure, c, exact) for c in fails)
+            for exact in (False, True)
+        )
         if not ok:
             raise ValueError(
                 f"threshold: the check fails {where} (its measure is "
@@ -395,6 +435,19 @@ def threshold(
                 "prove it"
             )
     return Threshold(cond, passes, fails)
+
+
+def _value_kind(t: Any) -> Any:
+    """The kind of value a column of type `t` holds in the model
+    (`Value`): every integer width is one, a decimal one per scale. A
+    reference is value equality, so it holds only within one kind (#4475)."""
+    if t.is_integer():
+        return "int"
+    if t.is_decimal():
+        return ("decimal", t.scale)
+    if t.is_timestamp():
+        return "timestamp"
+    return t.copy(nullable=True)
 
 
 @dataclass(frozen=True)
@@ -443,22 +496,27 @@ class References(TableCondition):
             other = names(self.table)
         except KeyError:
             raise ValueError(f"references() names an unknown table: {self.table!r}") from None
-        return [_positions(self.cols, names(t)), self.table, _positions(self.others, other)]
+        return [
+            _positions(self.cols, names(t), "references"),
+            self.table,
+            _positions(self.others, other, "references"),
+        ]
 
     def check_types(self, t: str, schemas: Mapping[str, Any]) -> None:
         """Refuse a pair of columns that do not compare, on which the data
-        check's join would fail."""
-        import ibis.expr.datatypes as dt
+        check's join would fail (`ConditionTypeError`, a `TypeError`)."""
 
         if t not in schemas or self.table not in schemas:
             return
         for c, o in zip(self.cols, self.others, strict=True):
             a = schemas[t][c] if c in schemas[t].names else None
             b = schemas[self.table][o] if o in schemas[self.table].names else None
-            if a is not None and b is not None and not (dt.castable(a, b) or dt.castable(b, a)):
-                raise TypeError(
+            if a is not None and b is not None and _value_kind(a) != _value_kind(b):
+                raise ConditionTypeError(
                     f"{self._label} on {t}: {t}.{c} is {a} and {self.table}.{o} is {b}, "
-                    "which do not compare"
+                    "which do not compare: a reference holds between values of one kind "
+                    "(integers, or decimals of one scale, …); cast one column to the other's "
+                    "type first"
                 )
 
     def _ensured(self, out: dict, key: _KeyResult) -> Postcondition:
@@ -518,7 +576,17 @@ def references(
             raise TypeError(f"references(to=...) takes columns of one table, not of {tables}")
         table, others = tables[0], tuple(o for _, o in named)
     else:
-        table, other = to  # type: ignore[misc]
+        if not (
+            isinstance(to, list | tuple)
+            and len(to) == 2
+            and isinstance(to[0], str)
+            and (isinstance(to[1], str) or (isinstance(to[1], list | tuple) and to[1]))
+        ):
+            raise TypeError(
+                f"references(to=...) takes columns of one table (to=customers.id) or a pair "
+                f"(table name, column or columns), such as to=('customers', 'id'), not {to!r}"
+            )
+        table, other = to
         others = (other,) if isinstance(other, str) else tuple(other)
     if len(others) != len(cols):
         raise ValueError(
@@ -729,7 +797,7 @@ class RowsPer(TableCondition):
         return over
 
     def _plan_entry(self, t: str, names: Callable[[str], Sequence[str]]) -> Any:
-        return [_positions(self.cols, names(t)), self.n]
+        return [_positions(self.cols, names(t), "rows_per"), self.n]
 
     def _per_key(self) -> tuple[tuple[str, ...], int] | None:
         return self.cols, self.n
@@ -804,21 +872,37 @@ class NonOverlapping(TableCondition):
         by = f", by=[{', '.join(self.by)}]" if self.by else ""
         return f"non_overlapping({self.lo}, {self.hi}{by})"
 
-    def violations(self, table: ir.Table) -> int:
-        """How many rows break it: one query over the ranges ordered by start,
-        NULLs last, in each group (`by`, NULLs equal). A row is flagged when its
-        start is NULL, its end is before its start, or it has a next row and its
-        end is NULL or after that row's start. Zero flagged rows is exactly the
-        condition: sorted so, each end is at or before the next start, and each
-        start is at or before its end."""
+    def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
+        """The rows that break it, with no window (the producer writes none,
+        #60): a row whose start is NULL or whose end is before its start, and
+        a row whose range overlaps another row's in its group (`by`, NULLs
+        equal). The ranges are joined as distinct values, each with its
+        number of rows `m`: a row's partners are the rows of every range it
+        overlaps, itself among them where its range is not empty, so it
+        overlaps another row exactly where its partners outnumber that."""
         lo, hi = table[self.lo], table[self.hi]
-        w = ibis.window(
-            group_by=[table[c] for c in self.by],
-            order_by=[lo.asc(nulls_first=False), hi.asc(nulls_first=False)],
+        bad = table.filter(lo.isnull() | (hi < lo))
+        cols = [*self.by, self.lo, self.hi]
+        ranges = table.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
+        a = ranges.group_by(cols).aggregate(__sverify_m=ibis._.count())
+        other = {f"__sverify_b{i}": c for i, c in enumerate([*cols, "__sverify_m"])}
+        b = a.rename(other)
+        b_lo, b_hi, b_m = (b[f"__sverify_b{len(self.by) + i}"] for i in range(3))
+        apart = (a[self.hi].notnull() & (a[self.hi] <= b_lo)) | (
+            b_hi.notnull() & (b_hi <= a[self.lo])
         )
-        next_lo = lo.lead().over(w)
-        flagged = lo.isnull() | (hi < lo) | (next_lo.notnull() & (hi.isnull() | (hi > next_lo)))
-        return _count(table.filter(flagged).count())
+        on = [a[c].identical_to(b[f"__sverify_b{i}"]) for i, c in enumerate(self.by)] + [~apart]
+        partners = a.join(b, on).group_by([*cols, "__sverify_m"]).aggregate(__sverify_p=b_m.sum())
+        itself = (partners[self.hi].isnull() | (partners[self.hi] > partners[self.lo])).cast(
+            "int64"
+        )
+        overlapping = partners.filter(partners["__sverify_p"] > itself)
+        counts = ibis.union(
+            bad.aggregate(v=bad.count().cast("int64")),
+            overlapping.aggregate(v=overlapping["__sverify_m"].sum().cast("int64")),
+            distinct=False,
+        )
+        return counts.aggregate(v=counts.v.sum())
 
     def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         def before(a: dict, b: dict) -> bool:
@@ -864,7 +948,7 @@ class NonOverlapping(TableCondition):
         if missing:
             raise ValueError(f"non_overlapping() names unknown columns: {missing}")
         return {
-            "by": _positions(self.by, cols),
+            "by": _positions(self.by, cols, "non_overlapping"),
             "lo": list(cols).index(self.lo),
             "hi": list(cols).index(self.hi),
         }
@@ -948,31 +1032,109 @@ class Approx(_observation.Tolerant):
     def __call__(self, table: ir.Table) -> ir.BooleanValue:
         return _relax(resolve(self.cond, table), self.slack)
 
-    def slack(self, k: float) -> float:
+    def moves(self, schema: Any) -> bool:
+        """Whether the tolerance moves a bound of the condition over a table of
+        `schema`. A zero tolerance, or one below the doubles' spacing at each
+        number, leaves an exact comparison, which the routes treat as one
+        (#4475 X12); so does a condition it cannot read."""
+        try:
+            table = ibis.table(schema, name="t")
+            exact = _relax(resolve(self.cond, table), lambda k: 0.0)
+            return not self(table).equals(exact)
+        # Resolving fails on a column the schema lacks or a type Ibis refuses
+        # (an `IbisError`, `KeyError` or `TypeError`, by Ibis's version); exact is
+        # the stricter request, so that costs a proof at most, never gains one.
+        except Exception:  # noqa: BLE001 - not read: held as exact
+            return False
+
+    def slack(self, k: Any) -> Any:
         """How far a comparison with `k` moves: the largest of `abs`,
-        `rel · max(1, |k|)` and `ulps` units in the last place of `k`."""
-        out = 0.0
+        `rel · max(1, |k|)` and `ulps` units in the last place of `k`. In
+        doubles for a double `k`, else exact, from the tolerances as written."""
+        if isinstance(k, float):
+            num, out, size = float, 0.0, max(1.0, abs(k))
+        else:
+            num, out, size = _written, Fraction(0), max(Fraction(1), abs(Fraction(k)))
         if self.abs is not None:
-            out = max(out, self.abs)
+            out = max(out, num(self.abs))
         if self.rel is not None:
-            out = max(out, self.rel * max(1.0, abs(k)))
+            out = max(out, num(self.rel) * size)
         if self.ulps is not None:
-            out = max(out, self.ulps * math.ulp(k))
+            ulp = math.ulp(k)
+            out = max(out, self.ulps * (ulp if num is float else Fraction(ulp)))
         return out
 
 
-def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.BooleanValue:
-    """`expr` with each comparison against a number `k` moved outward by
-    `tolerance(k)`."""
-    import ibis.expr.operations as ops
+def _written(x: float) -> Fraction:
+    """A double as it is written: `0.29` is 29/100, not the double nearest to it."""
+    return Fraction(repr(float(x)))  # a NumPy double's own `repr` names its type
 
-    def slack(k: Any) -> float:
-        return tolerance(float(k))
+
+def _exact(x: Any, k: Any) -> Fraction | None:
+    """The number `k` to move exactly in a comparison of `x`, a column's
+    expression, with it; None where `x` is a double, and the bound is one too.
+    An integer or a decimal compares exactly with a whole number, a `Decimal`
+    and a double written without an exponent, which is a DECIMAL to DuckDB
+    (#4352, M16). With an exponent (`1e+16`) doubles compare, and an exact
+    bound is at most stricter."""
+    if isinstance(k, bool) or not isinstance(k, int | float | Decimal) or not math.isfinite(k):
+        return None
+    if not (x.dtype.is_decimal() or x.dtype.is_integer()):
+        return None
+    return _written(k) if isinstance(k, float) else Fraction(k)
+
+
+def _inside(x: Any, q: Fraction, up: bool, strict: bool) -> tuple[Any, bool]:
+    """The bound `q` on `x` as a literal, and whether the comparison stays
+    strict: `q` itself, or, where Ibis takes no literal of it beside `x`, the
+    nearest one that is at least `q` (`up`) or at most `q`, never a weaker
+    bound."""
+    places = 0 if x.dtype.is_integer() else x.dtype.scale or 0
+    n = q * 10**places
+    if n.denominator != 1 and x.dtype.is_decimal() and _written(float(q)) == q:
+        # Finer than the scale Ibis gives (an average has its column's there).
+        # Written without an exponent it compares as a DECIMAL. With one, as
+        # 1e-06, doubles compare, which tells it from every value of the
+        # column's scale.
+        return float(q), strict
+    units = math.ceil(n) if up else math.floor(n)
+    if x.dtype.is_integer() and strict and units == n:
+        units, strict = units + (1 if up else -1), False
+    if units % 10**places == 0 and abs(units // 10**places) < 2**63:
+        value: Any = units // 10**places
+    else:
+        # With its type: Ibis writes a bare `Decimal` as a DECIMAL(18, 3).
+        digits = max(len(str(abs(units))), places, 1)
+        exact = Decimal(units).scaleb(-places, Context(prec=80))
+        value = ibis.literal(exact, type=dt.Decimal(digits, places))
+    return value, strict and units == n
+
+
+def _relax(expr: ir.BooleanValue, tolerance: Callable[[Any], Any]) -> ir.BooleanValue:
+    """`expr` with each comparison against a number `k` moved outward by
+    `tolerance(k)`. Where the comparison is exact (`_exact`), so is the new
+    bound: `k ± d` in doubles rounds a `k` past 2⁵³, and moves even a zero
+    tolerance (#4475 X13, #5144)."""
+    import ibis.expr.operations as ops
 
     def number(node: Any) -> Any:
         if isinstance(node, ops.Literal) and node.dtype.is_numeric():
             return node.value
         return None
+
+    def moved(x: Any, k: Any, up: bool, strict: bool = False) -> tuple[Any, bool]:
+        """`k` moved down (a lower bound, `up`) or up, and whether the
+        comparison with it stays strict."""
+        if (q := _exact(x, k)) is not None:
+            d = Fraction(tolerance(q))
+            return _inside(x, q - d if up else q + d, up, strict)
+        # The comparison is of doubles, and so is the bound.
+        k = float(k) if isinstance(k, Decimal) else k
+        d = float(tolerance(float(k)))
+        return (k - d if up else k + d), strict
+
+    def between(x: Any, lo: Any, hi: Any) -> ir.BooleanValue:
+        return x.to_expr().between(moved(x, lo, up=True)[0], moved(x, hi, up=False)[0])
 
     def go(node: Any) -> ir.BooleanValue:
         if isinstance(node, ops.And):
@@ -982,7 +1144,7 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
         if isinstance(node, ops.Between):
             lo, hi = number(node.lower_bound), number(node.upper_bound)
             if lo is not None and hi is not None:
-                return node.arg.to_expr().between(lo - slack(lo), hi + slack(hi))
+                return between(node.arg, lo, hi)
         up = (ops.Less, ops.LessEqual)
         down = (ops.Greater, ops.GreaterEqual)
         if isinstance(node, (*up, *down, ops.Equals)):
@@ -990,16 +1152,16 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
             if k is None:
                 x, k, flipped = node.right, number(node.left), True
             if k is not None:
-                e = x.to_expr()
-                d = slack(k)
                 if isinstance(node, ops.Equals):
-                    return e.between(k - d, k + d)
-                # `k <= x` bounds `x` from below, as `x >= k` does.
-                bound_above = isinstance(node, up) != flipped
+                    return between(x, k, k)
+                e = x.to_expr()
                 strict = isinstance(node, (ops.Less, ops.Greater))
-                if bound_above:
-                    return e < k + d if strict else e <= k + d
-                return e > k - d if strict else e >= k - d
+                # `k <= x` bounds `x` from below, as `x >= k` does.
+                if isinstance(node, up) != flipped:
+                    bound, strict = moved(x, k, up=False, strict=strict)
+                    return e < bound if strict else e <= bound
+                bound, strict = moved(x, k, up=True, strict=strict)
+                return e > bound if strict else e >= bound
         what = (
             "it compares two columns"
             if isinstance(node, ops.Comparison)
@@ -1017,15 +1179,16 @@ def _relax(expr: ir.BooleanValue, tolerance: Callable[[float], float]) -> ir.Boo
 
 def approx(
     cond: Any,
-    rel: float | None = None,
     *,
     abs: float | None = None,  # noqa: A002 - the keyword of `within` and pytest.approx
+    rel: float | None = None,
     ulps: int | None = None,
 ) -> Approx:
     """A postcondition that holds up to rounding: every comparison of a column
     with a number `k` in `cond` is relaxed by the tolerance, with the
     keywords of `within`: the largest of `abs`, `rel · max(1, |k|)` and
     `ulps` units in the last place of `k`. With none of them, `rel=1e-6`.
+    Each tolerance is named, as in `within`: `approx(_.avg <= 100, rel=1e-4)`.
 
     `_.avg <= 100` may fail by the last bits after `AVG` of doubles rounds;
     `approx(_.avg <= 100)` is `_.avg <= 100.0001`, which the checker proves
@@ -1037,8 +1200,8 @@ def approx(
 
     Args:
         cond: An Ibis condition (`_.avg <= 100`) or a function of the table.
-        rel: The relative tolerance, `1e-6` when no tolerance is given.
         abs: The absolute tolerance.
+        rel: The relative tolerance, `1e-6` when no tolerance is given.
         ulps: The tolerance in units in the last place of `k`.
 
     Returns:
@@ -1046,12 +1209,12 @@ def approx(
 
     Raises:
         TypeError: `cond` is a SQL snippet.
-        ValueError: A tolerance is negative.
+        ValueError: A tolerance is negative or not finite.
     """
     if isinstance(cond, str):
         raise TypeError("approx takes an Ibis condition, not SQL; write the slack in the SQL")
-    if any(t is not None and t < 0 for t in (rel, abs, ulps)):
-        raise ValueError("approx's tolerances are 0 or more")
+    if any(t is not None and not (math.isfinite(t) and t >= 0) for t in (rel, abs, ulps)):
+        raise ValueError("approx's tolerances are finite numbers, 0 or more")
     if isinstance(cond, Deferred):
         _check_approx(cond)
     if rel is None and abs is None and ulps is None:
@@ -1180,7 +1343,8 @@ class Postcondition:
     and the condition is not `allowed` (ruling 377): why, one clause per
     measure, as "`quantile_cont(x)` may give another double between the two
     neighbours, and the proof covers one". The verdict covers every result the
-    portable semantics allows (`verdict_proved_sound` needs `closed`), so it is not proved."""
+    portable semantics allows (`verdict_proved_sound`), and this proof covers the
+    orders only, so it is not proved."""
     detail: str | None = None
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
@@ -1264,9 +1428,12 @@ class Postcondition:
 
     @property
     def why(self) -> str:
-        """Why it is not proved, in words: what the checker found the condition may
-        be on a row that meets the preconditions, and, where it may be NULL,
-        how to rule that out."""
+        """Why it does not hold, in words: what the checker found the condition
+        may be on a row that meets the preconditions, and, where it may be NULL,
+        how to rule that out; for one proved that rests on what the lenses
+        ignore, what that is (#4936)."""
+        if self.proved and self.ignores:
+            return _observation.why(self.ignores)
         if self._raises:
             return (
                 f"evaluating it may raise on a row the preconditions allow: "
@@ -1364,7 +1531,8 @@ class PreconditionError(SverifyError):
             the error is about several, an assumed `SUM` among them).
         condition: The condition as stated in `requires` (an Ibis deferred,
             a SQL string, a `unique` key, ...) or as inferred, an `Inferred`
-            whose text is its SQL; None as for `source`.
+            whose text is its SQL; None as for `source`, and where the
+            condition's check raised, which breaks no condition.
         rows: Up to `ROWS_SHOWN` (10) of the rows that break it, as an Arrow
             table with the input's columns; None where the condition is on
             the table as a whole (`max_rows`, `rows_per`) or the rows could
@@ -1398,6 +1566,10 @@ class PlannedCondition:
     """The condition's label, as the export wrote it."""
     plan: str
     """The plan, as protobuf JSON in Lean's form."""
+    _index: int | None = field(default=None, compare=False, repr=False)
+    """Its position among the `requires` plans of the request
+    `Report.from_substrait` checked, by which a run checks it (ruling 482,
+    amendment K, M1)."""
 
 
 #: What a declared text column holds (`Inferred.fact`).
@@ -1407,7 +1579,8 @@ TextFact = Literal["ascii", "plain", "upper_agreed", "lower_agreed"]
 class Inferred(str):
     """A bound inferred to rule out an overflow: a SQL condition on one
     column of an input table, labelled as the Ibis code that states it
-    (`(_.amount < 2**62)`). NULL passes, since only a value can overflow. It
+    (`(_.amount < 2**62)`). NULL passes, since only a value can overflow, in the
+    SQL and in the text (`_.amount.isnull() | (_.amount < 2**62)`). It
     is checked, proved and reported like a precondition the user wrote."""
 
     text: str
@@ -1439,8 +1612,11 @@ class Inferred(str):
 
 
 def label(cond: Condition) -> str:
-    """The text `cond` is reported under, also its key in
-    `ConditionError.errors`. A SQL string is its own label."""
+    """The text `cond` is named by, also its key in `ConditionError.errors`.
+    A SQL string is its own label. A `key` and a `threshold` stand for the
+    conditions `expand_keys` makes of them, and a report names those: the
+    `unique` and `IS NOT NULL` conditions of a key, the strict condition of a
+    threshold."""
     if isinstance(cond, Inferred | PlannedCondition):
         return cond.text
     if isinstance(cond, TableCondition):

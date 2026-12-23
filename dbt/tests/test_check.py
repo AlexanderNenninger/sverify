@@ -7,10 +7,12 @@ import json
 from pathlib import Path
 
 import pytest
+import sqlglot as sg
 import sverify
 import yaml
 
 import sverify_dbt
+from sverify_dbt.check import _rewrite, _Unreadable
 from sverify_dbt.cli import main
 from sverify_dbt.mapping import _RUNS
 
@@ -137,7 +139,7 @@ def test_contracts(result: sverify_dbt.CheckResult) -> None:
 def test_report_text(result: sverify_dbt.CheckResult) -> None:
     text = str(result)
     assert "proved before the model runs" in text
-    assert "refused: sverify cannot read WITH RECURSIVE yet" in text
+    assert "refused: sverify cannot check it: WITH RECURSIVE is not supported yet (#320)" in text
     assert text.endswith(result.summary())
     json.dumps(result.to_dict())
 
@@ -366,6 +368,78 @@ def test_a_decimal_sum_notes_the_type_sverify_and_duckdb_differ_on(make_project)
         in n
         for n in sums.notes
     )
+
+
+def test_an_enforced_contracts_columns_are_in_declaration_order(make_project) -> None:
+    """dbt creates a contracted table with the declared columns, in declaration order
+    (`b, a`), though the SELECT gives `a, b`: a schema test and a reader by position see
+    the table's order (#4526)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as a, null::int as b\n",
+            "models/n.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                config: {contract: {enforced: true}, materialized: table}
+                columns:
+                  - {name: b, data_type: integer}
+                  - {name: a, data_type: integer}
+        """,
+        }
+    )
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert list(result["m"].types) == ["b", "a"]
+
+
+def test_a_foreign_key_to_an_ephemeral_parent_is_listed_as_not_assumed(make_project) -> None:
+    """dbt inlines an ephemeral model, so a `relationships` test to it has no table to
+    refer to: the downstream model's report says the assumption is left out (#4530, Q47)."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/parent.sql": (
+                "{{ config(materialized='ephemeral') }}\n"
+                "select id from {{ source('raw', 'payments') }}\n"
+            ),
+            "models/child.sql": "select id from {{ source('raw', 'payments') }}\n",
+            "models/reader.sql": "select id from {{ ref('child') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: id
+                    data_tests:
+                      - relationships: {to: ref('parent'), field: id}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [not_null]}
+        """,
+        }
+    )
+    reader = sverify_dbt.check(root, counterexamples=0)["reader"]
+    assert any("is ephemeral" in n for n in reader.not_assumed)
+
+
+def test_a_column_named_in_another_case_is_the_models_column(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so the test is checked, not skipped as
+    naming no column (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [not_null]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    assert [(t.status, t.why) for t in res.tests] == [("proved", None)]
 
 
 def test_model_tests_are_inputs_downstream(make_project) -> None:
@@ -822,6 +896,44 @@ def test_an_unreadable_condition_is_dropped_and_the_rest_proved() -> None:
     assert [r.condition for r in report.ensures] == ["x IS NOT NULL"]
 
 
+def test_an_inputs_condition_stays_when_a_test_of_the_same_text_is_unreadable() -> None:
+    """#4935 (ruling 495, A4): `x > 0` on the input reads, the model's test
+    `x > 0` does not (the model renames `x`). Only the test is dropped; the
+    input's condition stays assumed."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from sverify_dbt.adapters import engine
+    from sverify_dbt.check import _Checker
+    from sverify_dbt.result import ModelResult, TestResult
+
+    bad, good = (
+        TestResult(test=None, name=None, label="x > 0", kind="test"),
+        TestResult(test=None, name=None, label="y not null", kind="test"),
+    )
+    res = ModelResult(name="m", unique_id="model.p.m", path=None, ref="m")
+    res.sql = "SELECT x AS y FROM t"
+    requires = {"t": ["x > 0"]}
+    report = _Checker._verify(
+        cast(
+            Any,
+            SimpleNamespace(
+                counterexamples=0,
+                engine=engine("duckdb"),
+                _drop=_Checker._drop,
+                _isolate=_Checker._isolate,
+            ),
+        ),
+        res,
+        {"t": {"x": "BIGINT"}},
+        requires,
+        [(bad, ["x > 0"]), (good, ["y IS NOT NULL"])],
+    )
+    assert bad.status == "not_checked" and "cannot read" in (bad.why or "")
+    assert requires == {"t": ["x > 0"]} and res.not_assumed == []
+    assert report is not None and [r.condition for r in report.ensures] == ["y IS NOT NULL"]
+
+
 def test_a_refusal_after_planning_is_isolated_to_its_test() -> None:
     """A refusal `ConditionError` does not name (the checker's) skips only the
     test whose conditions fail; the others are proved."""
@@ -994,6 +1106,29 @@ def test_a_seed_loaded_as_a_sources_table_is_not_a_second_input(make_project) ->
     assert statuses(res["by_source"]) == {"not_null(id)": "proved"}
     assert statuses(res["by_name"]) == {"not_null(id)": "proved"}
     assert "no ref or source" in (res["reads_snapshot"].refused or "")
+
+
+def test_a_snapshot_without_a_catalog_is_not_read_by_its_yaml_columns(make_project) -> None:
+    """dbt adds its own columns to a snapshot, so one `id` in the YAML is not its table:
+    a `select *` of it is refused, naming `dbt docs generate` (#4527)."""
+    root = make_project(
+        {
+            "snapshots/snap.sql": (
+                "{% snapshot snap %}{{ config(target_schema='main', unique_key='id', "
+                "strategy='check', check_cols='all') }} select 1 as id {% endsnapshot %}\n"
+            ),
+            "models/n.sql": "select count(*) as n from {{ ref('snap') }}\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: n
+                columns:
+                  - {name: n, data_tests: [not_null]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "is a snapshot" in (res["n"].refused or "")
 
 
 def test_a_quoted_column_is_read_unquoted(make_project) -> None:
@@ -1345,6 +1480,103 @@ def test_the_selector_selects_the_proved_tests_only(make_project) -> None:
     assert _selected(root) == {t.test for t in res.skippable}
 
 
+def _with_package(make_project, tmp_path: Path) -> Path:
+    """A project with a local package `pkg`, installed by `dbt deps`."""
+    import textwrap
+
+    from conftest import PROFILE, dbt
+
+    pkg = tmp_path / "pkg"
+    files = {
+        "dbt_project.yml": "name: pkg\nversion: '1.0'\nconfig-version: 2\n",
+        "seeds/t.csv": "id,extra\n1,2\n",
+        "seeds/_s.yml": """\
+        version: 2
+        seeds:
+          - name: t
+            columns:
+              - {name: id, data_type: integer}
+        """,
+        "models/m.sql": "select 1 as id\n",
+    }
+    for path, text in files.items():
+        (pkg / path).parent.mkdir(parents=True, exist_ok=True)
+        (pkg / path).write_text(textwrap.dedent(text))
+    # `make_project` compiles, which needs the package installed: install first.
+    root = tmp_path / "tiny"
+    root.mkdir()
+    (root / "packages.yml").write_text(f"packages:\n  - local: {pkg}\n")
+    (root / "dbt_project.yml").write_text(
+        "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\n"
+    )
+    (root / "profiles.yml").write_text(PROFILE.format(path=root / "tiny.duckdb"))
+    dbt(root, "deps")
+    return make_project(
+        {
+            "seeds/t.csv": "x,y\n1,2\n",
+            "seeds/_s.yml": "version: 2\nseeds:\n  - {name: t, config: {alias: t_root}}\n",
+            "models/root.sql": "select * from {{ ref('pkg', 't') }}\n",
+        }
+    )
+
+
+def test_a_packaged_seed_is_read_from_its_own_package(make_project, tmp_path: Path) -> None:
+    """A dependency's seed is typed from its own CSV, not the root project's
+    file of the same path (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    seed = project.relations["seed.pkg.t"]
+    assert seed.header == ["id", "extra"]
+    assert seed.path == "dbt_packages/pkg/seeds/t.csv"
+    assert seed.declared_types() is None  # `extra` has no type
+
+
+def test_a_packaged_model_names_its_file_in_the_package(make_project, tmp_path: Path) -> None:
+    """A finding on a dependency's model names the file under the project root (#4528)."""
+    from sverify_dbt.manifest import load
+
+    project = load(_with_package(make_project, tmp_path))
+    m = project.relations["model.pkg.m"]
+    assert m.path == "dbt_packages/pkg/models/m.sql"
+
+
+def test_the_selector_leaves_out_a_fqn_an_unproved_test_shares(make_project) -> None:
+    """Two tests named `quality` of different models have one fqn: the
+    selector does not name it when only one is proved (#4519)."""
+    root = make_project(
+        {
+            "models/a.sql": "select 1 as id\n",
+            "models/b.sql": "select null::int as id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: a
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+              - name: b
+                columns:
+                  - {name: id, data_tests: [{not_null: {name: quality}}]}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert len(res.skippable) == 1
+    res.write_selectors(root / "selectors.yml")
+    assert _selected(root) <= {t.test for t in res.skippable}
+
+
+def test_a_fqn_selects_across_packages_as_dbt_does() -> None:
+    """dbt's `fqn` method also matches a value without the package, so
+    `p.quality` selects another package's `p.quality` test too (#4519)."""
+    from sverify_dbt.result import _fqn_selects
+
+    assert _fqn_selects("p.quality", ["p", "quality"])
+    assert _fqn_selects("p.quality", ["other", "p", "quality"])
+    assert _fqn_selects("p.q", ["other", "p", "q", "extra"])
+    assert not _fqn_selects("p.q", ["p", "quality"])
+
+
 def _selected(root: Path) -> set[str]:
     """The unique ids of the nodes `selector:sverify_proved` selects."""
     runner = pytest.importorskip("dbt.cli.main").dbtRunner()
@@ -1464,10 +1696,26 @@ def test_only_a_clock_refusal_points_to_run_started_at(construct, clock) -> None
     from sverify_dbt.check import _refusal
 
     e = UnsupportedError(
-        f"{construct} is not supported; its own hint", construct=construct, hint="its own hint"
+        f"{construct} is not supported; its own hint",
+        construct=construct,
+        hint="its own hint",
+        why=f"{construct} is not supported",
     )
     got = _refusal(e)
     assert ("run_started_at" in got) is clock and ("its own hint" in got) is not clock
+
+
+def test_a_refusal_is_worded_from_its_fields_not_its_message() -> None:
+    """sverify-dbt words a refusal from `why` and `hint` (#4945): a message
+    that says something else is never read."""
+    from sverify.errors import UnsupportedError
+
+    from sverify_dbt.check import _refusal
+
+    e = UnsupportedError(
+        "function f is not supported yet; message words", why="the reason", hint="the exit"
+    )
+    assert _refusal(e) == "sverify cannot check it: the reason; the exit"
 
 
 #: A seed `ids` (typed, its `id` tested not_null) and a model `m` reading it,
@@ -1585,3 +1833,398 @@ def test_a_project_wide_hook_is_listed_once_and_no_operation(make_project) -> No
     assert not res.skippable
     assert sorted(h["node"] for h in res.to_dict()["hooks"]) == ["model.tiny.m", "model.tiny.other"]
     assert "    2 nodes, such as model.tiny." in str(res)
+
+
+def test_a_bare_function_call_in_a_test_argument_is_rendered_by_dbt(make_project) -> None:
+    """dbt renders `var("ok")` in a test's arguments without braces, so the
+    test reads `paid`, not the text (#4525): it is not proved as written."""
+    root = make_project(
+        {
+            "dbt_project.yml": (
+                "name: tiny\nversion: '1.0'\nconfig-version: 2\nprofile: tiny\nvars: {ok: paid}\n"
+            ),
+            "models/m.sql": "select 'var(\"ok\")' as c\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - name: c
+                    data_tests:
+                      - accepted_values:
+                          arguments: {values: ['var("ok")']}
+            """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)["m"]
+    (found,) = res.tests
+    assert found.status == "not_checked" and "is Jinja" in (found.why or "")
+
+
+def _contracted(
+    name: str, materialized: str, select: str, columns: str, tests: str = ""
+) -> dict[str, str]:
+    """A model with an enforced contract: `columns` and `tests` are YAML lines."""
+    fail = ", on_schema_change='fail'" if materialized == "incremental" else ""
+    return {
+        f"models/{name}.sql": f"{{{{ config(materialized='{materialized}'{fail}) }}}}\n{select}\n",
+        f"models/_{name}.yml": (
+            "version: 2\nmodels:\n"
+            f"  - name: {name}\n    config: {{contract: {{enforced: true}}}}\n"
+            f"    columns:\n{columns}{tests}"
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("materialized", "proved"),
+    [("table", "proved"), ("view", "proved"), ("incremental", "not_proved")],
+)
+def test_a_contract_constraint_proved_of_the_select_is_a_guarantee_of_the_built_table_only(
+    make_project, materialized: str, proved: str
+) -> None:
+    """An incremental run appends to the table it built before, whose rows the
+    SELECT's proof does not cover, and whose DDL may lack a constraint added
+    since (#4518, Q8). A table or a view is its SELECT."""
+    root = make_project(
+        {
+            **_contracted(
+                "m",
+                materialized,
+                "select 1 as id",
+                "      - name: id\n        data_type: integer\n"
+                "        constraints: [{type: not_null}]\n",
+            ),
+            "models/child.sql": "select id from {{ ref('m') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: id, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["child"]) == {"not_null(id)": proved}
+
+
+def test_a_view_contracts_unproved_not_null_is_no_key_for_downstream_uniqueness(
+    make_project,
+) -> None:
+    """A view enforces no constraint: `cents` may hold NULLs, which dbt's
+    `unique` lets repeat, so the child cannot read it as a strict key (#4518,
+    Q9). The contract of a table enforces its `not_null`."""
+    child = {
+        "models/child.sql": "select cents from {{ ref('m') }}\n",
+        "models/_child.yml": (
+            "version: 2\nmodels:\n  - name: child\n    columns:\n"
+            "      - {name: cents, data_tests: [unique]}\n"
+        ),
+    }
+    cols = (
+        "      - name: cents\n        data_type: integer\n"
+        "        constraints: [{type: not_null}]\n        data_tests: [unique]\n"
+    )
+    got = {}
+    for materialized in ("view", "table"):
+        root = make_project(
+            {
+                "models/_sources.yml": SOURCES,
+                **_contracted(
+                    "m", materialized, "select cents from {{ source('raw', 'payments') }}", cols
+                ),
+                **child,
+            }
+        )
+        got[materialized] = statuses(sverify_dbt.check(root, counterexamples=0)["child"])
+    assert got == {"view": {"unique(cents)": "not_proved"}, "table": {"unique(cents)": "proved"}}
+
+
+def _expectations(*tests: str) -> dict[str, str]:
+    """A dbt_expectations package whose generic tests, named `tests`, select no
+    row: what the package's tests are to dbt, which reads their arguments."""
+    macros = "".join(
+        f"{{% test {t}(model, column_list=none, value=none) %}}\n"
+        "select 1 where false\n{% endtest %}\n"
+        for t in tests
+    )
+    return {
+        "packages.yml": "packages:\n  - local: dbt_packages/dbt_expectations\n",
+        "dbt_packages/dbt_expectations/dbt_project.yml": (
+            "name: dbt_expectations\nversion: '0.10.0'\nconfig-version: 2\n"
+        ),
+        "dbt_packages/dbt_expectations/macros/t.sql": macros,
+    }
+
+
+def test_an_enforced_table_has_the_contracts_column_order(make_project) -> None:
+    """dbt creates a contracted table with the contract's columns in the
+    contract's order and inserts by name, so its position does not follow the
+    SELECT (#4526, Q21)."""
+    root = make_project(
+        {
+            **_expectations("expect_table_columns_to_match_ordered_list"),
+            **_contracted(
+                "m",
+                "table",
+                "select 1 as a, null::int as b",
+                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+                "    data_tests:\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [a, b]\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [b, a]\n",
+            ),
+            "models/child.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: x, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert [(t.label, t.status) for t in res["m"].tests] == [
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "not_proved"),
+        ("dbt_expectations.expect_table_columns_to_match_ordered_list", "proved"),
+    ]
+    assert statuses(res["child"]) == {"not_null(x)": "not_proved"}
+
+
+@pytest.mark.parametrize(
+    ("materialized", "as_select", "as_contract", "child"),
+    [("view", "proved", "not_proved", "proved"), ("table", "not_proved", "proved", "not_proved")],
+)
+def test_an_enforced_view_keeps_its_selects_column_order(
+    make_project, materialized: str, as_select: str, as_contract: str, child: str
+) -> None:
+    """dbt checks a contracted view's column names and types only: the view has the
+    SELECT's order, `a, b`, though the contract lists `b, a`; a table has the
+    contract's (#4526). The child reads by position, so its `x` is `a`, whose
+    `not_null` test carries over, under the view, and `b` under the table."""
+    root = make_project(
+        {
+            **_expectations("expect_table_columns_to_match_ordered_list"),
+            **_contracted(
+                "m",
+                materialized,
+                "select 1 as a, null::int as b",
+                "      - {name: b, data_type: integer}\n"
+                "      - {name: a, data_type: integer, data_tests: [not_null]}\n",
+                "    data_tests:\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [a, b]\n"
+                "      - dbt_expectations.expect_table_columns_to_match_ordered_list:\n"
+                "          column_list: [b, a]\n",
+            ),
+            "models/child.sql": "select x from {{ ref('m') }} as t(x, y)\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: x, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    ordered = [
+        t.status
+        for t in res["m"].tests
+        if t.label == "dbt_expectations.expect_table_columns_to_match_ordered_list"
+    ]
+    assert ordered == [as_select, as_contract]
+    assert statuses(res["child"]) == {"not_null(x)": child}
+
+
+@pytest.mark.parametrize("field", ["id", "ID", '"ID"'])
+def test_a_foreign_key_names_the_parents_column_in_any_case(make_project, field: str) -> None:
+    """DuckDB reads `ID` and `"ID"` as the parent's `id`, so the foreign key a reader
+    assumes is kept, not dropped as naming an unknown column (#4530, Q46)."""
+    root = make_project(
+        {
+            "models/parent.sql": "select 1 as id\n",
+            "models/child.sql": "select 1 as id\n",
+            "models/reader.sql": (
+                "select c.id from {{ ref('child') }} c join {{ ref('parent') }} p on c.id = p.id\n"
+            ),
+            "models/_models.yml": f"""\
+            version: 2
+            models:
+              - name: child
+                columns:
+                  - name: ID
+                    data_tests:
+                      - relationships: {{to: ref('parent'), field: '{field}'}}
+        """,
+        }
+    )
+    assert sverify_dbt.check(root, counterexamples=0)["reader"].not_assumed == []
+
+
+#: A project's own `table` materialization, which may build anything.
+_OVERRIDDEN_TABLE = (
+    "{% materialization table, adapter='duckdb' %}\n"
+    "  {{ return({'relations': []}) }}\n"
+    "{% endmaterialization %}\n"
+)
+
+
+def test_an_overridden_table_materialization_enforces_no_constraint(make_project) -> None:
+    """The project's `table` materialization may not create the contract's DDL,
+    so its `not_null` makes no strict key for a reader's `unique`."""
+    cols = (
+        "      - name: cents\n        data_type: integer\n"
+        "        constraints: [{type: not_null}]\n        data_tests: [unique]\n"
+    )
+    root = make_project(
+        {
+            "macros/table.sql": _OVERRIDDEN_TABLE,
+            "models/_sources.yml": SOURCES,
+            **_contracted("m", "table", "select cents from {{ source('raw', 'payments') }}", cols),
+            "models/child.sql": "select cents from {{ ref('m') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    columns:\n"
+                "      - {name: cents, data_tests: [unique]}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["child"]) == {"unique(cents)": "not_proved"}
+
+
+def test_an_overridden_table_materialization_leaves_the_column_order_unknown(make_project) -> None:
+    """Where the contract's column order is not the SELECT's, which one the
+    project's `table` materialization builds is unknown: the model is refused."""
+    root = make_project(
+        {
+            "macros/table.sql": _OVERRIDDEN_TABLE,
+            **_contracted(
+                "m",
+                "table",
+                "select 1 as a, 2 as b",
+                "      - {name: b, data_type: integer}\n      - {name: a, data_type: integer}\n",
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "is overridden by" in (res["m"].refused or "")
+
+
+def test_an_unchecked_test_is_never_skippable(make_project) -> None:
+    """Only a proved test that nothing blocks is skippable, in the object and in
+    its JSON, so a reader filtering on the flag cannot omit a test dbt must run
+    (#4940)."""
+    from sverify_dbt.result import TestResult
+
+    t = TestResult(test="test.p.id", name="id", label="not_null(id)", kind="test")
+    assert not t.skippable  # pending
+    t.skip("missing column")
+    assert t.status == "not_checked" and not t.skippable
+    t.status = "proved"
+    assert t.skippable
+    t.must_run = True
+    assert not t.skippable
+
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id\n",
+            "models/_models.yml": (
+                "version: 2\nmodels:\n  - name: m\n    columns:\n"
+                "      - {name: id, data_tests: [not_null, accepted_values: {values: [1]}]}\n"
+                "      - {name: ghost, data_tests: [not_null]}\n"
+            ),
+        }
+    )
+    got = sverify_dbt.check(root, counterexamples=0).to_dict()["items"][0]["tests"]
+    flags = {x["label"]: (x["status"], x["skippable"]) for x in got}
+    assert flags["not_null(ghost)"] == ("not_checked", False)
+    assert all(skip == (status == "proved") for status, skip in flags.values())
+    assert all("must_run" not in x for x in got)
+
+
+def test_a_snapshots_yaml_does_not_list_the_columns_dbt_adds(make_project) -> None:
+    """dbt adds `dbt_scd_id`, `dbt_updated_at`, `dbt_valid_from` and
+    `dbt_valid_to` (under configurable names) to a snapshot, so its YAML is
+    never its whole schema: a reader without catalog.json is refused, never
+    given the YAML's one column (#4527, Q22)."""
+    root = make_project(
+        {
+            **_expectations("expect_table_column_count_to_equal"),
+            "snapshots/snap.sql": (
+                "{% snapshot snap %}{{ config(target_schema='main', unique_key='id', "
+                "strategy='check', check_cols='all') }} select 1 as id {% endsnapshot %}\n"
+            ),
+            "snapshots/_snap.yml": (
+                "version: 2\nsnapshots:\n  - name: snap\n    columns:\n"
+                "      - {name: id, data_type: integer}\n"
+            ),
+            "models/child.sql": "select * from {{ ref('snap') }}\n",
+            "models/_child.yml": (
+                "version: 2\nmodels:\n  - name: child\n    data_tests:\n"
+                "      - dbt_expectations.expect_table_column_count_to_equal: {value: 1}\n"
+            ),
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert "dbt_scd_id" in (res["child"].refused or "")
+    assert statuses(res["child"]) == {
+        "dbt_expectations.expect_table_column_count_to_equal": "not_checked"
+    }
+
+
+def _rewritten(sql: str, inputs: dict[str, str]) -> str:
+    return _rewrite(sg.parse_one(sql, read="duckdb"), inputs, dialect="duckdb")
+
+
+def test_an_unqualified_read_is_no_qualified_input() -> None:
+    """A bare `t` reads the default schema's table, which no relation of the
+    model is: a unique suffix match must not bind it to `raw.t` (#4521)."""
+    inputs = {'"wh"."raw"."t"': "raw__t"}
+    with pytest.raises(_Unreadable, match="no ref or source"):
+        _rewritten('select b.id from "wh"."raw"."t" a cross join t b', inputs)
+
+
+def test_a_cte_is_read_whatever_the_case_of_its_name() -> None:
+    """DuckDB reads `t` as the CTE `T`; the input `t` must not replace it
+    (#4522)."""
+    sql = _rewritten(
+        'with T as (select id from "wh"."raw"."t") select id from t', {'"wh"."raw"."t"': "t"}
+    )
+    assert sql == 'WITH T__cte AS (SELECT id FROM "t") SELECT id FROM T__cte AS t'
+
+
+def test_a_key_names_its_columns_in_any_case(make_project) -> None:
+    """DuckDB reads `ID` as the model's `id`, so a `unique` on it is proved, and
+    the reader downstream gets the key it assumes (#4530, Q45)."""
+    root = make_project(
+        {
+            "models/m.sql": "select 1 as id, 2 as x\n",
+            "models/reader.sql": "select id, count(*) as n from {{ ref('m') }} group by id\n",
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: m
+                columns:
+                  - {name: ID, data_tests: [unique]}
+              - name: reader
+                columns:
+                  - {name: id, data_tests: [unique]}
+        """,
+        }
+    )
+    res = sverify_dbt.check(root, counterexamples=0)
+    assert statuses(res["m"]) == {"unique(ID)": "proved"}
+    assert statuses(res["reader"]) == {"unique(id)": "proved"}
+
+
+def test_a_suggestion_with_a_multiline_reason_stays_a_comment(make_project) -> None:
+    """A newline in a reason must not end its YAML comment (#4530, Q73)."""
+    from sverify_dbt.manifest import load
+    from sverify_dbt.result import Suggestion, suggestions_yaml
+
+    proj = load(make_project({"models/m.sql": "select 1 as id\n"}))
+    rel = next(r for r in proj.relations.values() if r.name == "m")
+    s = Suggestion(
+        relation=rel,
+        column="id",
+        test="accepted_range: {min_value: 0}",
+        why=["first line\nsecond: line\n  - x"],
+    )
+    for own in (None, set()):  # pasteable, and a comment that says where it would go
+        data = yaml.safe_load(suggestions_yaml([s], own))
+        assert data is None or isinstance(data, dict)

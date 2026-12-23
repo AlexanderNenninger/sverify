@@ -421,8 +421,8 @@ register_refusals(
         "RandomScalar": _NONDETERMINISTIC,
         "RandomUUID": _NONDETERMINISTIC,
         "RowID": "the row id is the engine's own, so it differs between engines",
-        "ScalarParameter": "bind it: pass params={param: value} to verify, which proves the "
-        "transform for that value (an unbound parameter as any value of its type is planned: "
-        "#354)",
+        "ScalarParameter": "in the query, pass params={param: value} to verify, which proves "
+        "the transform for that value; params= binds the query only, so in a condition write "
+        "the value itself (#354)",
     }
 )

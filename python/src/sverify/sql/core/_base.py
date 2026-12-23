@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import math
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
@@ -132,11 +135,12 @@ class WriterUnsupported(Unsupported):
     runs it."""
 
     def __init__(self, message: str, hint: str | None = None):
+        why = message
+        if not hint and "engine=" not in message and "#" not in message:
+            hint = "rewrite this step"
         if hint:
             message = f"{message}; {hint}"
-        elif "engine=" not in message and "#" not in message:
-            message = f"{message}; rewrite this step"
-        super().__init__(message, hint=hint)
+        super().__init__(message, hint=hint, why=why)
 
 
 # --------------------------------------------------------------------------
@@ -291,9 +295,31 @@ class Dialect:
     def refuse_plan(self, plan: dict) -> None:
         """Raise `ValueError` for a plan (Substrait JSON) this writer cannot write
         for its engine, which the route check reports before anything runs
-        (`sverify.routes`). A plan the writer cannot read is not refused here.
-        None by default; DuckDB's refuses a `DECIMAL(38, 38)` cast to a string
-        (ruling 405)."""
+        (`sverify.routes`, ruling 456 W1): a route that is not refused claims
+        the plan can be written. The default writes it and turns the writer's
+        `Unsupported` into the refusal (#4359). It refuses only what no run
+        could write: a refusal that depends on the report (its checks, its
+        ties, what its result observes) is `to_sql`'s. A plan the writer
+        cannot read is not refused here.
+
+        It writes a plain run's SQL first, which `to_sql` keeps for the run,
+        and where that fails the other runs': the same without ties, and
+        without checks, the rows as a multiset, with and without ties."""
+        try:
+            parse_plan(plan)
+        except Unsupported:
+            return
+        tie_free = functools.partial(to_sql, deterministic=True)
+        open_run = functools.partial(to_sql, guards=False, finite=False, rows="multiset")
+        refused: Unsupported | None = None
+        for write in (to_sql, tie_free, open_run, functools.partial(open_run, deterministic=True)):
+            try:
+                write(plan, self)
+            except Unsupported as e:
+                refused = e
+            else:
+                return
+        raise ValueError(str(refused)) from refused
 
     # Identifiers and types
 
@@ -333,6 +359,10 @@ class Dialect:
 
     def bool_lit(self, b: bool) -> str:
         return "TRUE" if b else "FALSE"
+
+    def ntile(self, n: int, over: str) -> str:
+        """`NTILE(n) over` for a positive constant `n` of 64 bits."""
+        return f"NTILE({n}) {over}"
 
     def int_lit(self, i: int) -> str:
         """A BIGINT constant; `i` is in the 64-bit range."""
@@ -1241,9 +1271,15 @@ class Dialect:
     def nan_through(self, v: str, over: str, body: str) -> str:
         """`body`, or NaN where a value of `v` is NaN, as in `varOf`: the
         NaN guard of DD-3 (`Stat.nanGuard_varStat`)."""
+        some = f"{self.nan_count(v, over)} > {self.int_lit(0)}"
+        return self.case_when(some, self.float_lit(math.nan), body)
+
+    def nan_count(self, v: str, over: str = "") -> str:
+        """The number of NaN values of `v` (in the frame `over`, for a window).
+        `nan_through` and a statistic's `agg_finite` check write the same text,
+        so an engine computes the aggregate once."""
         one = self.case_when(self.is_nan(v), self.int_lit(1), self.null("int"))
-        nans = f"COUNT({one}) {over}".rstrip()
-        return self.case_when(f"{nans} > {self.int_lit(0)}", self.float_lit(math.nan), body)
+        return f"COUNT({one}) {over}".rstrip()
 
     def clamp_stat(self, fn: str, x: str) -> str:
         """The clamp shims of D30: a variance or deviation at least `0`, a
@@ -2563,27 +2599,6 @@ def _const_literal(j: dict) -> Const:
     )
 
 
-def _arrow_cast(c: Const, ty: str) -> Const | None:
-    if ty.startswith("Timestamp("):
-        target = "precisionTimestamp"
-    elif ty in ("Float64", "Float32"):
-        target = "fp64"
-    elif ty == "Date32":
-        target = "date"
-    elif ty.startswith("Int"):
-        target = "i64"
-    elif ty == "Utf8":
-        target = "string"
-    else:
-        return None
-    if _keeps_decimal_text({target: {}}, c):
-        return None
-    try:
-        return _cast_const({target: {}}, c)
-    except Unsupported:
-        return None
-
-
 def _trunc(f: float) -> float:
     if math.isnan(f) or math.isinf(f):
         return f
@@ -2593,8 +2608,6 @@ def _trunc(f: float) -> float:
 def _fold_call(name: str, cs: list[Const]) -> Const | None:
     """`foldFn?`: a function the parser evaluates on constants."""
     match name, cs:
-        case "arrow_cast", [c, Const(tag="str", value=ty)]:
-            return _arrow_cast(c, ty)
         case "negate", [Const(tag="dec") as c]:
             return replace(c, value=-c.value)
         case "negate", [Const(tag="int") as c]:
@@ -3016,6 +3029,8 @@ class _Parser:
 
                 out_ty = _field(v, "outputType")
                 # Decimals (#27): `Parse.decimalCall`.
+                if (null := self.decimal_null(name, parsed, out_ty, cols)) is not None:
+                    return null
                 overflow = _option(v, "overflow", "ERROR")
                 if any(isinstance(lean_expr_kind(e, cols.lean), Dec) for e in parsed):
                     if overflow in ("SILENT", "SATURATE"):
@@ -3028,6 +3043,15 @@ class _Parser:
                     ):
                         raise Unsupported(
                             f"{name} of a DECIMAL and a double is not supported; cast one of them"
+                        )
+                    if name == "modulus" and (
+                        _option(v, "division_type", "TRUNCATE") != "TRUNCATE"
+                        or _div_by_zero_mode(v) != "ERROR"
+                    ):
+                        # `DecOp("mod")` is the truncated remainder and a zero divisor is an error.
+                        raise WriterUnsupported(
+                            "modulus of a DECIMAL with division_type FLOOR or "
+                            "on_division_by_zero NULL is not supported in SQL"
                         )
                     dec = self.decimal_call(name, parsed, _field(v, "outputType"), cols)
                     if dec is not None:
@@ -3931,6 +3955,30 @@ class _Parser:
                 return Distinct(Emit(inp, keys))
         return Aggregate(inp, tuple(groups), tuple(self.measure(m, cols) for m in measures))
 
+    def decimal_null(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Lit | None:
+        """The NULL that DECIMAL arithmetic on a NULL literal gives, typed as the
+        call declares it, or None where the literal decides nothing: another
+        operand may raise, by its own expression or in the cast to the sum's
+        scale that `decimalCall` checks past 38 digits (D56). A NULL literal has
+        no kind in `Expr.kind`, so `decimal_call` cannot type it."""
+        nulls = [e for e in args if isinstance(e, Lit) and e.value is None]
+        # A zero divisor beside a NULL dividend is `decimal_call`'s to check.
+        strict = name in ("add", "subtract", "multiply", "negate", "abs")
+        if not strict and not (name == "modulus" and len(nulls) == len(args)):
+            return None
+        if not nulls or not all(isinstance(e, (Lit, Field)) for e in args):
+            return None
+        out = _lean_type_kind(out_ty) if len(args) > 1 else nulls[0].kind
+        if not isinstance(out, Dec):
+            return None
+        if name in ("add", "subtract"):
+            for e in args:
+                k = lean_expr_kind(e, cols.lean)
+                p, sc = (k.p, k.s) if isinstance(k, Dec) else (19, 0)
+                if e not in nulls and p + out.s - sc > 38:
+                    return None
+        return Lit(None, out)
+
     def decimal_call(self, name: str, args: list[Expr], out_ty: Any, cols: _Cols) -> Expr | None:
         """`decimalCall`: a call with a `DECIMAL` argument (#27), or None where
         the integer path computes it (one scale, `COALESCE` and friends)."""
@@ -4297,9 +4345,11 @@ def register(
 ) -> None:
     """Add an area's `mkCall` cases, writer cases and the kinds of its
     operations (`UN_KINDS`, `BIN_KINDS`); each operation has one kind."""
-    for table, kinds_ in ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds)):
+    tables = ((UN_KINDS, un_kinds), (BIN_KINDS, bin_kinds))
+    for table, kinds_ in tables:  # all checked first: a refusal adds nothing
         if dup := table.keys() & kinds_.keys():
             raise ValueError(f"kinds registered twice: {sorted(dup)}")
+    for table, kinds_ in tables:
         table.update(kinds_)
     CALLS.append(call)
     EXPRS.append(expr)
@@ -5923,8 +5973,33 @@ class _Writer:
                     none = f"{n} <= {d.int_lit(1 if m.fn == 'covar_samp' else 0)}"
                 # Finite pairs whose result overflows (#575), kept without
                 # guards; an infinite side raises below.
-                stat = d.clamp_stat(m.fn, d.covar(m.fn, v))
-                value = self.agg_finite(d.case_when(none, d.null("float"), stat))
+                clean = f"({self.no_nan_count(x)} AND {self.no_nan_count(y)})"
+                engine = d.covar(m.fn, v)
+                value = self.agg_finite(
+                    d.case_when(none, d.null("float"), engine),
+                    nan_free=clean,
+                    result=d.case_when(none, d.null("float"), d.clamp_stat(m.fn, engine)),
+                )
+                if m.fn == "corr" and d.finite:
+                    # Where the reference has a number, an engine's NULL is the
+                    # statistic of finite values underflowing (#5117), which the clamp
+                    # would turn into `-1` (`GREATEST` skips NULL), and a spread or the
+                    # product of the two outside `[CORR_SPREAD_MIN, CORR_SPREAD_MAX]` has the
+                    # engine's own sums of squares lose their digits or overflow (ruling 520,
+                    # #5191): raise, as for NaN, from the data alone.
+                    sx, sy = (f"(MAX({z}) - MIN({z}))" for z in (x, y))
+                    lo, hi = (
+                        d.float_lit(_support.CORR_SPREAD_MIN),
+                        d.float_lit(_support.CORR_SPREAD_MAX),
+                    )
+                    inside = " AND ".join(
+                        f"({z} >= {lo} AND {z} <= {hi})" for z in (sx, sy, f"({sx} * {sy})")
+                    )
+                    value = d.case_when(
+                        f"(NOT {none} AND {clean} AND ({d.is_null(engine)} OR NOT ({inside})))",
+                        d.raise_("overflow to infinity", f"MIN({x})", "float", "infinite"),
+                        value,
+                    )
                 if not d.guards:
                     return value
 
@@ -5947,12 +6022,19 @@ class _Writer:
                         f"a DISTINCT {m.fn.upper()} of doubles on {d.name}: no shift by the "
                         "mean of distinct values yet (#1023)"
                     )
-                body = d.clamp_stat(m.fn, d.float_var(m.fn, shifted or v))
+                engine = d.float_var(m.fn, shifted or v)
                 none = f"{n} <= {d.int_lit(1 if sample else 0)}"
-                value = d.case_when(none, d.null("float"), d.var_nan(v, "", body))
-                # Finite values whose variance overflows (#575), kept without
-                # guards; an infinity raises below.
-                value = self.agg_finite(value)
+
+                def shape(x: str) -> str:
+                    return d.case_when(none, d.null("float"), d.var_nan(v, "", x))
+
+                # Finite values whose variance overflows (#575) or comes out
+                # NaN (#4863), kept without guards; an infinity raises below.
+                value = self.agg_finite(
+                    shape(engine),
+                    nan_free=self.no_nan_count(v),
+                    result=shape(d.clamp_stat(m.fn, engine)),
+                )
                 if not d.guards:
                     return value
                 # An infinity makes a deviation `∞ - ∞`, NaN, which no operation
@@ -6174,11 +6256,8 @@ class _Writer:
             elif f.fn == "ntile":
                 # The SQL standard's NTILE (`ntileOf`), as DuckDB, Spark and
                 # Snowflake compute it, in the same row order as ROW_NUMBER.
-                # A bare literal: Spark's NTILE takes an INT, and the count is
-                # a positive constant (`positive`).
-                if f.offset > 2**31 - 1:
-                    raise WriterUnsupported("NTILE of more than 2147483647 buckets")
-                sql = f"NTILE({int(f.offset)}) {over()}"
+                # A bare literal: the count is a positive constant (`positive`).
+                sql = d.ntile(int(f.offset), over())
             elif f.fn in ("percent_rank", "cume_dist"):
                 n = f"COUNT(*) {whole()}"
                 if f.fn == "percent_rank":
@@ -6404,9 +6483,17 @@ class _Writer:
         d = self.d
         sample = fn.endswith("_samp")
         name = ("STDDEV_" if fn.startswith("std") else "VAR_") + ("SAMP" if sample else "POP")
-        body = d.clamp_stat(fn, f"{name}({v}) {w}")
+        engine = f"{name}({v}) {w}"
         none = f"COUNT({v}) {w} <= {d.int_lit(1 if sample else 0)}"
-        value = self.agg_finite(d.case_when(none, d.null("float"), d.var_nan(v, w, body)))
+
+        def shape(x: str) -> str:
+            return d.case_when(none, d.null("float"), d.var_nan(v, w, x))
+
+        value = self.agg_finite(
+            shape(engine),
+            nan_free=self.no_nan_count(v, w),
+            result=shape(d.clamp_stat(fn, engine)),
+        )
         if not d.guards:
             return value
         # An infinity makes a deviation `∞ - ∞`, NaN, which no operation
@@ -6629,11 +6716,12 @@ class _Writer:
                         return low
                     return self.finite(low, unknown)
                 sql = f(sa, sb)
+                if op != "fmod" and not shrinks:
+                    # `fmod` is exact: it never overflows. The finite check is
+                    # `d.finite`'s, which `guards=False` keeps (#4359, U28).
+                    sql = self.finite(sql, unknown)
                 if not d.guards:
                     return sql
-                if op != "fmod" and not shrinks:
-                    # `fmod` is exact: it never overflows.
-                    sql = self.finite(sql, unknown)
                 if not _nan_ruled_out(op, a, b):
                     sql = self.domain(sa, self.nan_case(op, sa, sb), sql)
                 if op != "fdiv":
@@ -6754,6 +6842,14 @@ class _Writer:
                     )
                 return d.decimal_div(a, b, ka.s if isinstance(ka, Dec) else 0, k)
             case "mod", [a, b]:
+                # An integer literal at its own digits, as the types count it
+                # (D79): as a BIGINT, DuckDB computes the `%` in DOUBLE (#4359, U4).
+                a, b = (
+                    d.decimal_lit(x.value, Dec(len(str(abs(x.value))), 0))
+                    if isinstance(x, Lit) and x.kind == "int" and type(x.value) is int
+                    else s
+                    for x, s in zip(e.args, (a, b), strict=True)
+                )
                 return d.decimal_mod(a, b, k)
         raise WriterUnsupported(f"decimal {e.op} of {len(xs)} arguments")
 
@@ -7015,6 +7111,11 @@ class _Writer:
         flag = d.case_when(d.is_nan(v), d.int_lit(1), d.int_lit(0))
         return f"MAX({flag}){' ' + over if over else ''} = {d.int_lit(0)}"
 
+    def no_nan_count(self, v: str, over: str = "") -> str:
+        """`no_nan` by the count `Dialect.nan_through` takes, for a statistic."""
+        d = self.d
+        return f"{d.nan_count(v, over)} = {d.int_lit(0)}"
+
     def sum_checks(self, v: str, over: str = "") -> tuple[str, str, str]:
         """The aggregates a double `SUM` or `AVG` of `v` checks its value
         with (`float_total`), in the frame `over` for a window: the largest
@@ -7052,8 +7153,9 @@ class _Writer:
         infs: tuple[str, str] | None = None,
         dep: str | None = None,
         nan_free: str | None = None,
+        result: str | None = None,
     ) -> str:
-        """An aggregate's `value`, raising "overflow to infinity" where its
+        """A sum's or a statistic's `value`, raising "overflow to infinity" where its
         inputs do not explain it (`Shim.sumUnexplained`, #575, ruling 417):
         where an input is not finite, unless the value is what IEEE adds
         them to (`±∞` for that infinity alone, NaN for a NaN or both
@@ -7063,10 +7165,15 @@ class _Writer:
         that none is NaN (None: NaN is not checked). So a finite partial sum
         that overflows raises, whatever infinity the inputs hold beside it;
         an engine that adds the infinity first gives the portable profile's value
-        (one-sided, as F249)."""
+        (one-sided, as F249).
+
+        `result` is what is returned where nothing raises (None: `value`): a
+        statistic's clamped form, so that the check reads the engine's own
+        number, which a clamp would turn from `-∞` into `0` or `±1`."""
         d = self.d
+        result = value if result is None else result
         if not d.finite:
-            return value
+            return result
         pos, neg = infs or (d.bool_lit(False), d.bool_lit(False))
         clean = nan_free or d.bool_lit(True)
         inf, ninf = d.float_lit(math.inf), d.float_lit(-math.inf)
@@ -7079,7 +7186,7 @@ class _Writer:
         if nan_free is not None:
             cond = f"({cond} OR ({d.is_nan(value)} AND {nan_free} AND NOT ({pos} AND {neg})))"
         return d.case_when(
-            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), value
+            cond, d.raise_("overflow to infinity", dep or value, "float", "infinite"), result
         )
 
     def finite(self, sql: str, args: list[str]) -> str:
@@ -7347,10 +7454,77 @@ def to_sql(
         from sverify.sql import dialect_of
 
         dialect = dialect_of(dialect)
-    if isinstance(plan, str):
-        plan = json.loads(plan)
     if rows is None:
         rows = dialect.rows
+    from sverify._checker import checker_build
+
+    text = plan if isinstance(plan, str) else json.dumps(plan)
+    key = (
+        dialect,
+        hashlib.blake2b(text.encode(), digest_size=16).digest(),
+        deterministic,
+        guards,
+        json.dumps(unchecked),
+        finite,
+        rows,
+        PRUNE_COLUMNS,
+        checker_build(),
+    )
+    with _WRITTEN_LOCK:
+        if (sql := _WRITTEN.get(key)) is not None:
+            _WRITTEN.move_to_end(key)
+            return sql
+    sql = _write(
+        json.loads(text) if isinstance(plan, str) else plan,
+        dialect,
+        deterministic,
+        guards,
+        unchecked,
+        finite,
+        rows,
+    )
+    with _WRITTEN_LOCK:
+        _WRITTEN[key] = sql
+        if len(_WRITTEN) > WRITTEN_LIMIT:
+            _WRITTEN.popitem(last=False)
+    return sql
+
+
+#: The SQL `to_sql` wrote, least recently used first, by every input the
+#: writer reads (#4359): the dialect (a frozen dataclass, so its class and
+#: fields), a digest of the plan's text, each option, the `PRUNE_COLUMNS`
+#: switch, and the build of the checker, which answers for the plan's as-of
+#: joins and for the engine's NULLs (`asof_sites`, `keeps_nulls`,
+#: `observations`). The writer reads no environment variable itself. A route's
+#: dry run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: incremental view's delta plans once for every batch.
+_WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
+
+#: Guards `_WRITTEN`: a sharded run writes from several threads
+#: (`run_sharded`). The writing itself runs outside it.
+_WRITTEN_LOCK = threading.Lock()
+
+#: The most SQL texts `_WRITTEN` holds.
+WRITTEN_LIMIT = 256
+
+
+def forget_written() -> None:
+    """Drop the SQL `to_sql` kept: for a test that patches the writer or a
+    dialect's class, which no key can name."""
+    with _WRITTEN_LOCK:
+        _WRITTEN.clear()
+
+
+def _write(
+    plan: dict,
+    dialect: Dialect,
+    deterministic: bool,
+    guards: bool,
+    unchecked: dict | None,
+    finite: Finite,
+    rows: Literal["sequence", "multiset"],
+) -> str:
+    """`to_sql`'s writing, unmemoized."""
     if not guards:
         dialect = replace(dialect, guards=False)
     if finite is not True:

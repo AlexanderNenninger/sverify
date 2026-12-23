@@ -35,11 +35,14 @@ class TestResult:
     """Why it is not proved or not checked."""
     counterexample: str | None = None
     """Inputs meeting every test upstream on which the model breaks it."""
-    skippable: bool = True
-    """Whether `dbt build` may skip the test once it is proved: False for a
+    must_run: bool = False
+    """Whether `dbt build` must run the test though it is proved: True for a
     test of a model whose built table is not its SELECT's rows alone (an
     incremental model, or another materialization than a table or view),
-    and for every test of a project with a pre-hook or post-hook."""
+    for every test of a project with a pre-hook or post-hook, for a test
+    proved from tests that dbt may not run before it (an unordered
+    upstream), and for a test that stores its failures (`store_failures`),
+    which a skip would leave as the last run wrote them."""
     would_hold: dict[str, list[tuple[str | None, str]]] = field(default_factory=dict)
     """Tests on the inputs under which it would be proved: per input, the
     column and the test's YAML."""
@@ -51,8 +54,21 @@ class TestResult:
     of its kind in `sverify.DATASET_KINDS` (`aggregate_statistic`, ...), on
     which a tool leaves the test to dbt."""
 
+    @property
+    def skippable(self) -> bool:
+        """Whether `dbt build` may skip the test: it is proved, and nothing
+        blocks it."""
+        return self.status == "proved" and not self.must_run
+
     def skip(self, why: str) -> None:
         self.status, self.why = "not_checked", why
+
+
+def _test_dict(t: TestResult) -> dict[str, Any]:
+    """A test as the JSON writes it: what is derived (`skippable`) in place of
+    what it comes from (`must_run`), and no conditions."""
+    d = {k: v for k, v in asdict(t).items() if k not in ("conditions", "must_run")}
+    return d | {"skippable": t.skippable}
 
 
 @dataclass(kw_only=True)
@@ -154,11 +170,10 @@ class CheckResult:
         each model needs (`Report.needs`), and the tests on the inputs under
         which an unproved test would hold (`Postcondition.needs`).
         One per relation, column and test."""
-        by_ref = {r.ref: r for r in self._relations.values()}
         out: dict[tuple, Suggestion] = {}
 
-        def add(ref: str, column: str | None, test: str, why: str) -> None:
-            r = by_ref.get(ref)
+        def add(model: str, ref: str, column: str | None, test: str, why: str) -> None:
+            r = self._input(model, ref)
             if r is None:
                 return
             key = (r.unique_id, column, test)
@@ -170,6 +185,7 @@ class CheckResult:
         for m in self.models:
             for n in m.needed:
                 add(
+                    m.unique_id,
                     n.on,
                     n.column,
                     n.test,
@@ -178,8 +194,19 @@ class CheckResult:
             for t in m.tests + m.constraints:
                 for ref, tests in t.would_hold.items():
                     for column, test in tests:
-                        add(ref, column, test, f"{m.name}: proves {t.label}")
+                        add(m.unique_id, ref, column, test, f"{m.name}: proves {t.label}")
         return list(out.values())
+
+    def _input(self, model: str, ref: str) -> Relation | None:
+        """The relation `ref` writes in `model`, as the model's own inputs name it:
+        two packages' models of one name differ by unique id (Q72). A ref no input
+        has is the one relation of that text, if there is only one; never a guess."""
+        among = self._relations[model].depends_on if model in self._relations else []
+        for ids in (among, list(self._relations)):
+            found = [r for uid in ids if (r := self._relations.get(uid)) and r.ref == ref]
+            if found:
+                return found[0] if len({r.unique_id for r in found}) == 1 else None
+        return None
 
     def suggestions_yaml(self) -> str:
         """`suggestions` as a dbt properties file, with each test's reason as
@@ -188,7 +215,9 @@ class CheckResult:
         suggestions = self.suggestions()
         refused = [m.name for m in self.models if m.refused]
         if suggestions or not refused:
-            return suggestions_yaml(suggestions)
+            return suggestions_yaml(
+                suggestions, own={m.unique_id.split(".")[1] for m in self.models}
+            )
         read = len(self.models) - len(refused)
         what = (
             "every model was refused, so nothing was read"
@@ -211,14 +240,17 @@ class CheckResult:
 
     @property
     def proved_tests(self) -> list[TestResult]:
-        """The tests proved before any model runs: `dbt build` may skip them."""
+        """The tests proved before any model runs. Not all of them may be
+        skipped: an incremental model's incremental runs can still break its
+        proved tests. `skippable` and `write_selectors` hold the ones
+        `dbt build` may skip (#4270)."""
         return [t for m in self.models for t in m.tests if t.status == "proved"]
 
     @property
     def skippable(self) -> list[TestResult]:
         """The proved tests `dbt build` may skip (`proved` less an incremental
         model's tests that its incremental runs can still break)."""
-        return [t for t in self.proved_tests if t.skippable]
+        return [t for t in self.proved_tests if not t.must_run]
 
     @property
     def contract_errors(self) -> list[tuple[str, ContractIssue]]:
@@ -279,20 +311,50 @@ class CheckResult:
         lines.append(self.summary())
         return "\n".join(lines)
 
-    def to_dict(self, exit_code: int = 0) -> dict[str, Any]:
+    def _exit(self, fail_on: str = "contract") -> int:
+        """The exit `sverify-dbt check --fail-on fail_on` returns: 1 where
+        something is not proved, else 3 where a model is refused and
+        `fail_on="refused"` asks, else 0. A refused model's tests are not
+        checked, and its reason is the refusal; but a refused model with an
+        enforced contract fails the contract gate, since its contract is
+        unchecked (#1995)."""
+        if fail_on == "never":
+            return 0
+        failed = bool(self.contract_errors or self.unproved_constraints or self.refused_contracts)
+        if fail_on in ("unproved", "refused"):
+            failed = (
+                failed
+                or any(
+                    m.by_status("not_proved") or (not m.refused and m.by_status("not_checked"))
+                    for m in self.models
+                )
+                or bool(self.project_tests)
+            )  # never checked (#3723)
+        if failed:
+            return ExitCode.NOT_PROVED.value
+        if fail_on == "refused" and any(m.refused for m in self.models):
+            return ExitCode.UNSUPPORTED.value
+        return 0
+
+    def to_dict(self, exit_code: int | None = None) -> dict[str, Any]:
         """The result as JSON-ready data: the envelope of `sverify check
         --format json` (`cli.schema.json`), with each model as an item and
         the dbt project's own keys beside it. `exit_code` is the exit the
-        CLI returns."""
+        CLI returns: by default the one `sverify-dbt check` returns, which
+        fails on a contract that does not match, a constraint not proved and
+        an enforced contract left unchecked (#4270)."""
         from importlib.metadata import version
 
         from sverify_dbt import formats
 
+        if exit_code is None:
+            exit_code = self._exit()
+
         items = []
         for m in self.models:
             d = asdict(m)
-            for t in d["tests"] + d["constraints"]:
-                t.pop("conditions", None)
+            d["tests"] = [_test_dict(t) for t in m.tests]
+            d["constraints"] = [_test_dict(t) for t in m.constraints]
             d.pop("sql", None)
             items.append(_item(m) | d)
         return {
@@ -313,10 +375,7 @@ class CheckResult:
             "summary": self.summary(),
             "unit_tests": self.unit_tests,
             "hooks": [asdict(h) for h in self._hooks],
-            "project_tests": [
-                {k: v for k, v in asdict(t).items() if k != "conditions"}
-                for t in self.project_tests
-            ],
+            "project_tests": [_test_dict(t) for t in self.project_tests],
         }
 
     def selector(self, name: str = "sverify_proved") -> dict[str, Any]:
@@ -336,8 +395,14 @@ class CheckResult:
                 ]
             }
             if names
-            # dbt has no empty selector: select a name no node has.
-            else {"method": "fqn", "value": "sverify_dbt_nothing_proved"}
+            # dbt has no empty selector: select a test no node is named like,
+            # so a model of that name is left in the build (#4530).
+            else {
+                "intersection": [
+                    {"method": "resource_type", "value": "test"},
+                    {"method": "fqn", "value": "sverify_dbt_nothing_proved"},
+                ]
+            }
         )
         return {
             "name": name,
@@ -348,17 +413,22 @@ class CheckResult:
 
     def _selected_fqns(self) -> list[str]:
         """The skippable tests' full fqns, `package.dir.name`, as the
-        selector names them (#3722). dbt's `fqn` method matches a bare name
-        in any package and a value as a prefix, so each is qualified and the
-        selector keeps it among tests; a test whose fqn another test's
-        extends, or that holds a glob character, is left to dbt."""
-        fqns = {uid: ".".join(t.fqn or [t.name]) for uid, t in self._tests.items()}
+        selector names them (#3722). dbt's `fqn` method matches a value as a
+        prefix of a test's fqn, with or without its package, so each is
+        qualified and the selector keeps it among tests. A fqn is left to
+        dbt when it holds a glob character or when any test it would match,
+        its own twin included, is not skippable (#4519)."""
+        fqns = {uid: (t.fqn or [t.name]) for uid, t in self._tests.items()}
+        skippable = {t.test for t in self.skippable}
         out = set()
-        for t in self.skippable:
-            fqn = fqns.get(t.test or "")
-            if fqn is None or any(c in fqn for c in "*?[]"):
+        for uid in skippable:
+            parts = fqns.get(uid or "")
+            if parts is None:
                 continue
-            if not any(f.startswith(fqn + ".") for f in fqns.values()):
+            fqn = ".".join(parts)
+            if any(c in fqn for c in "*?[]"):
+                continue
+            if all(u in skippable for u, other in fqns.items() if _fqn_selects(fqn, other)):
                 out.add(fqn)
         return sorted(out)
 
@@ -388,6 +458,18 @@ class CheckResult:
         data["selectors"] = selectors
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         return path
+
+
+def _fqn_selects(value: str, fqn: list[str]) -> bool:
+    """Whether dbt's `fqn` method with `value` (no glob) selects a node with
+    `fqn`: `value` is a prefix of the dotted fqn, with or without the
+    package."""
+    want = value.split(".")
+    for parts in (fqn, fqn[1:]):
+        flat = [seg for part in parts for seg in part.split(".")]
+        if flat[: len(want)] == want:
+            return True
+    return False
 
 
 def _model_lines(m: ModelResult) -> list[str]:
@@ -475,10 +557,47 @@ class Suggestion:
     """What it lets sverify prove, or which runtime error it rules out, in words."""
 
 
-def suggestions_yaml(suggestions: list[Suggestion]) -> str:
-    """Suggestions as dbt YAML, grouped by relation and column."""
+def _pasteable(r: Relation, own: set[str] | None) -> bool:
+    """Whether a properties entry for `r` goes into this project's YAML as written: an
+    unversioned relation of the project itself. A version's column tests interact with
+    its `columns` block, and another package's relation is described in that package."""
+    return r.version is None and (own is None or r.unique_id.split(".")[1] in own)
+
+
+def _one_line(text: str) -> str:
+    """`text` on one line: a newline in a YAML comment would end it, and what
+    follows would be read as YAML (#4530, Q73)."""
+    return " ".join(text.split())
+
+
+def _comment(s: Suggestion) -> list[str]:
+    """A suggestion that cannot be pasted, as a comment: the relation with its version
+    or package, the column, the test and why, and where it would go."""
+    r = s.relation
+    package = r.unique_id.split(".")[1]
+    where = (
+        f"under version {r.version} in the YAML that describes it"
+        if r.version is not None
+        else f"in the package {package}"
+    )
+    on = f"column {s.column}" if s.column else "the relation"
+    return [
+        f"# Not written as YAML: {r.ref} (package {package}), {_one_line(on)}, {_one_line(s.test)}",
+        f"#   it would go {where}.",
+        *[f"#   {_one_line(why)}" for why in s.why],
+    ]
+
+
+def suggestions_yaml(suggestions: list[Suggestion], own: set[str] | None = None) -> str:
+    """Suggestions as dbt YAML, grouped by relation and column. `own` is the packages
+    whose YAML the project holds (default: all): the others' suggestions, and a
+    versioned model's, are comments that say where each would go."""
     if not suggestions:
         return "# sverify-dbt suggests no tests: nothing more is provable by adding one\n"
+    comments = [c for s in suggestions if not _pasteable(s.relation, own) for c in _comment(s)]
+    suggestions = [s for s in suggestions if _pasteable(s.relation, own)]
+    if not suggestions:
+        return "\n".join(comments) + "\n"
     groups: dict[str, dict[str, Any]] = {}
     for s in suggestions:
         r = s.relation
@@ -509,7 +628,7 @@ def suggestions_yaml(suggestions: list[Suggestion]) -> str:
         else:
             for g in gs:
                 lines += _relation_lines(g, "  ")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + comments) + "\n"
 
 
 def _scalar(text: str) -> str:
@@ -537,7 +656,7 @@ def _relation_lines(g: dict[str, Any], pad: str) -> list[str]:
 def _test_lines(tests: list[Suggestion], pad: str) -> list[str]:
     out = []
     for s in tests:
-        out += [f"{pad}# {why}" for why in s.why]
+        out += [f"{pad}# {_one_line(why)}" for why in s.why]
         out.append(f"{pad}- {s.test}")
     return out
 

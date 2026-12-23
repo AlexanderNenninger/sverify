@@ -28,7 +28,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._plan_read import column_names, objects, type_kind
-from sverify._scan import schema_mismatches
+from sverify._scan import _is_list, schema_mismatches
+from sverify.plan_json import is_utc
 
 _BITS = {"i8": 8, "i16": 16, "i32": 32, "i64": 64}
 _FLOATS = {"fp32": pa.float32(), "fp64": pa.float64()}
@@ -49,7 +50,8 @@ class Declared:
 
     def arrow(self, actual: pa.DataType) -> pa.DataType:
         """The Arrow type the plan reads. An integer, or a type that is not
-        compared, is `actual` (ranges are `int_range`'s)."""
+        compared (a struct, an opaque column), is `actual`
+        (ranges are `int_range`'s)."""
         if self.kind is None:
             return actual
         kind, payload = self.kind
@@ -69,6 +71,21 @@ class Declared:
             return pa.timestamp("ns" if payload == 9 else "us")
         if kind == "decimal" and isinstance(payload, tuple):
             return pa.decimal128(*payload)
+        if kind == "tod":
+            return pa.time64("ns" if payload == 9 else "us")
+        if kind == "instant":
+            # A UTC-zoned timestamp, under any spelling of UTC the column has.
+            zone = actual.tz if pa.types.is_timestamp(actual) and is_utc(actual.tz) else "UTC"
+            return pa.timestamp("ns" if payload == 9 else "us", zone)
+        if kind == "interval":
+            # Arrow has two types of a span of time; any other is not an interval.
+            span = pa.types.is_interval(actual) or pa.types.is_duration(actual)
+            return actual if span else pa.month_day_nano_interval()
+        if kind == "list":
+            # The element's type, read the same way, of a list column.
+            if not _is_list(actual):
+                return pa.list_(Declared("item", type_kind(payload), False).arrow(pa.null()))
+            return pa.list_(Declared("item", type_kind(payload), False).arrow(actual.value_type))
         return actual
 
 
@@ -87,6 +104,24 @@ def declared_columns(plan: object) -> dict[str, list[list[Declared]]]:
     return found
 
 
+def empty_inputs(plan: object) -> dict[str, pa.Table] | None:
+    """An empty table of the declared types for each named table of a plan;
+    None where a column's type is not known here (a struct, an opaque column,
+    a list of either)."""
+
+    def known(kind: tuple[str, object] | None) -> bool:
+        if kind is None or kind[0] in ("struct", "opaque"):
+            return False
+        return kind[0] != "list" or known(type_kind(kind[1]))
+
+    tables = {}
+    for name, (cols, *_) in declared_columns(plan).items():
+        if not all(known(c.kind) for c in cols):
+            return None
+        tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
+    return tables
+
+
 def _columns(base: dict) -> list[Declared]:
     out = []
     # A schema may name fewer columns than it types: the rest are unnamed.
@@ -95,6 +130,29 @@ def _columns(base: dict) -> list[Declared]:
         body = next(iter(t.values()), {}) if isinstance(t, dict) and t else {}
         required = isinstance(body, dict) and body.get("nullability") == "NULLABILITY_REQUIRED"
         out.append(Declared(name, type_kind(t), required))
+    return out
+
+
+def widened(table: pa.Table, declared: list[Declared]) -> pa.Table:
+    """`table` with each float32 column the plan declares fp64, and each integer
+    column the plan declares wider than it is, cast to the declared type: the
+    inputs `schema_mismatches` accepts by widening are read at the width the plan
+    was verified for, so no engine does the plan's arithmetic in the narrower
+    type (DuckDB adds two FLOAT columns as FLOAT)."""
+    out = table
+    for d in declared:
+        i = out.schema.get_field_index(d.name)
+        if i < 0:
+            continue
+        actual = out.schema.field(i).type
+        if d.kind and d.kind[0] == "float" and pa.types.is_float32(actual):
+            want = d.arrow(actual)
+        elif d.int_key and pa.types.is_integer(actual) and _BITS[d.int_key] > actual.bit_width:
+            want = getattr(pa, int_name(d.int_key))() if _fits(actual, d.int_key) else actual
+        else:
+            continue
+        if want != actual:
+            out = out.set_column(i, out.schema.field(i).with_type(want), out.column(i).cast(want))
     return out
 
 

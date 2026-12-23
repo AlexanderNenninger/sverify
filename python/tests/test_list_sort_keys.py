@@ -51,7 +51,7 @@ def write(report: Any, engine: str) -> None:
 @pytest.mark.parametrize("name", list(QUERIES))
 def test_a_sort_on_a_list_key_is_refused(name: str, engine: str) -> None:
     report = sv.verify(QUERIES[name], counterexamples=0)
-    with pytest.raises(sv.errors.UnsupportedError, match="#3004"):
+    with pytest.raises(sv.errors.RouteError, match="#3004"):
         write(report, engine)
 
 
@@ -102,7 +102,9 @@ def struct_table() -> pa.Table:
 @pytest.mark.parametrize("name", list(STRUCT_QUERIES))
 def test_polars_refuses_a_struct_key(name: str) -> None:
     """Polars sorts `{a: 1, b: NULL}` before `{a: 1, b: 2}`: the limit would keep
-    `nullfield`, where the reference keeps `plain` (#3098)."""
+    `nullfield`, where the reference keeps `plain` (#3098). The run refuses it: the
+    route has no answer over a struct column, whose type it can't build an empty
+    table of (`empty_inputs`, #4359)."""
     pytest.importorskip("sverify_polars")
     report = sv.verify(STRUCT_QUERIES[name], counterexamples=0)
     con = sv.connect()
@@ -132,7 +134,8 @@ def test_the_engines_semantics_does_not_prove_it(engine: str) -> None:
     """`semantics=engine` runs nothing, so the checker refuses the plan itself."""
     pytest.importorskip(f"sverify_{engine}")
     listed = sv.verify(QUERIES["limit"], semantics=engine, counterexamples=0).meaning
-    assert listed is not None and not listed.proved and "list_null_order" in listed.open
+    assert listed is not None and listed.verdict == sv.Verdict.UNPROVED
+    assert "list_null_order" in listed.open
     scalar = sv.verify(T.order_by(T.x).limit(1), semantics=engine, counterexamples=0).meaning
     assert scalar is not None and "list_null_order" not in scalar.open
 

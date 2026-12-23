@@ -2150,11 +2150,10 @@ def AggFn.infAgg : AggFn → Bool
   | .fsum | .avg | .var _ _ | .cov _ | .corr => true
   | _ => false
 
-/-- A finite double, or a pair of them; anything else is not a double. -/
+/-- `Value.finiteOrOther`, and of a pair of doubles, both. -/
 def finiteValue : Value → Bool
-  | .float c => isFiniteCode c
-  | .list [.float a, .float b] => isFiniteCode a && isFiniteCode b
-  | _ => true
+  | .list [.float a, .float b] => (Value.float a).finiteOrOther && (Value.float b).finiteOrOther
+  | v => v.finiteOrOther
 
 /-- Is the aggregate of these rows `±∞` though every value is finite? -/
 def Measure.makesInf (m : Measure) (grp : Relation) : Bool :=

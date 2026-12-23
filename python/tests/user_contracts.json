@@ -1366,7 +1366,7 @@
         "factory": {
           "ensures": "unproved: TRUE, FALSE or NULL",
           "requires": "proved",
-          "weaker": "unproved: TRUE (needs _.c.notnull())",
+          "weaker": "unproved: TRUE (needs \"c\" IS NOT NULL)",
           "data": "checked"
         }
       },
@@ -1652,7 +1652,7 @@
               "note": "required on a field of an array's items (#3135)"
             }
           ],
-          "kept": "refused: ConditionError: 6 condition(s) cannot be read: \"version\" >= 1: condition '\"version\" >= 1': column 'version' of 't': type !unknown(DataType(this=DType.USERDEFINED, kind=positiveInteger)) is not supported; cast the column to a supported type in the source query; only a column the query never reads is "
+          "kept": "refused: ConditionError: 7 condition(s) cannot be read: \"version\" >= 1 (requires on order): condition '\"version\" >= 1': gte of !string, int32 is not supported; write this step in Ibis"
         }
       }
     }

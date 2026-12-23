@@ -17,9 +17,9 @@ orders.apply(Changes(inserts=[(3, "cy", 50)], deletes=[(1, "ada", 30)]))  # now 
 
 ## Checking without running
 
-`check` checks a transform on input schemas without running it. A tool
+`verify` checks a transform on input schemas without running it. A tool
 that reads a contract's proof, such as an editor, a CI step or dbt, uses
-`check`. It returns the report without raising and reads no data, so
+`verify`. It returns the report without raising and reads no data, so
 `requires` is not checked on a bound table:
 
 ```python
@@ -28,9 +28,9 @@ def unit_price(orders):
     return orders.select(orders.id, unit=orders.amount // orders.qty)
 
 
-report = unit_price.verify(orders={"id": "int64", "amount": "int64", "qty": "int64"})
+report = unit_price.verify(tables={"orders": {"id": "int64", "amount": "int64", "qty": "int64"}})
 print(report.verdict == sv.Verdict.PROVED, [n.label for n in report.needs])
-# False ['(_.qty != 0)']
+# False ['_.qty.isnull() | (_.qty != 0)']
 print(report.ensures[0].message)
 # NOT proved: it may be FALSE or NULL on some rows
 print(report.route("duckdb").cls)
@@ -148,7 +148,7 @@ file that defines no contracted transform is skipped (exit 0, with a note in
 the text). So a glob or a pre-commit hook can pass every module. Alone, such
 a file is a usage error (exit 2).
 
-With `--format json` each target's document is one line (JSON Lines), and
+With `--format json` each target's document is one compact line, and one target is one line too, and
 with `--format sarif` the targets share one run. `--fix`, `--diff` and
 `--against-sink` take one target.
 
@@ -157,7 +157,9 @@ A `.sql` file holds one query, and a second statement is a usage error
 least one input table. `--schema FILE` gives the types of the tables it
 reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is
 written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in
-DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL.
+DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL. Among several targets,
+`--schema`, `--dialect` and `--semantics` apply to the `.sql` ones, and a
+batch without a `.sql` target rejects them.
 
 The verdict is the one `verify` gives with no contract: what the query
 computes and what it can raise, with the preconditions it needs. A table the
@@ -266,8 +268,10 @@ request has no token to upload with. The action imports the targets, which
 runs their top-level code, as `check` does ([The command line](#the-command-line)).
 For a fork, run it under `pull_request` and never under `pull_request_target`.
 
-The codes are snake case (`may_be_false`), as the report's `reason` and
-issue `kind` write them; `explain` reads kebab case too. The exit codes
+The codes are snake case (`may_be_false`). A report's `reason` writes
+them so; an issue's `kind` is prose ("division by zero"), and `explain`
+turns it into its code (`division_by_zero`). `explain` reads kebab case
+too. The exit codes
 (`sverify.cli.ExitCode`) run from the best to the worst, so the worst of
 several runs is their maximum:
 
@@ -289,7 +293,9 @@ JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md#bad-rows-qua
 of your data that otherwise stay out of CI artifacts and issues.
 
 `--timeout` bounds proof, planning and checking. Its default is 30 s, or
-`SVERIFY_TIMEOUT`, and 0 turns it off.
+`SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default
+timeout: `sverify check` hands it to sverify-dbt, which sets a limit only
+when you pass `--timeout`.
 
 A refresh moving data has no time limit. `--memory-limit` (or
 `SVERIFY_MEMORY_LIMIT`, such as `2GB`) bounds it. On DuckDB the limit is
@@ -313,7 +319,9 @@ commits. The command stops with the budget's exit code (5) and
 reports what was proved before it
 ([test_memory_limits.py](../python/tests/test_memory_limits.py)).
 
-`sverify.cli.discover(path)` does what `check` does from Python.
+`sverify.cli.discover(path)` does what `check` does for one Python file,
+from Python. It raises `UsageError` for a SQL file or a dbt project, and
+it has no multi-target form, `--require-proved` or output format.
 
 ## In pre-commit
 

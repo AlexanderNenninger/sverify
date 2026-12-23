@@ -222,6 +222,7 @@ def test_another_plan_overwrites_the_iceberg_sink(catalog):
     other = src.pipe(as_text).write(IcebergSink(catalog, "db.big"))
     w = other.refresh().writes[0]
     assert (w.mode, w.inserts, w.deletes) == ("overwrite", 2, 0)
+    assert w.cause == "the table holds another plan's rows"
     fields = catalog.load_table("db.big").schema().fields
     assert [(f.name, str(f.field_type), f.required) for f in fields] == [
         ("customer", "string", False),
@@ -317,7 +318,7 @@ def test_sink_writes_a_change_as_position_deletes(catalog):
     src.table().delete("id IN (1, 2, 3)")
     src.table().append(rows_table([(1, "c", 10), (2, "c", 20)]))
     w = view.refresh().writes[0]
-    assert (w.mode, w.inserts, w.deletes) == ("row_level", 2, 3)
+    assert (w.mode, w.inserts, w.deletes, w.cause) == ("row_level", 2, 3, None)
     out = catalog.load_table("db.amounts")
     # One data file of the two new rows and one delete file of three positions.
     assert written_entries(out) == {0: [2], 1: [3]}
@@ -514,8 +515,10 @@ def test_rows_another_writer_changed_are_replaced(catalog, restart):
         node = doubled(src).write(IcebergSink(catalog, "db.big"))
     w = node.refresh()["big"].write
     assert w is not None and w.mode == "overwrite"
+    assert w.cause == "another writer changed the table's rows"
     assert big_rows(catalog) == want
-    assert node.refresh()["big"].write.mode == "skipped"
+    skip = node.refresh()["big"].write
+    assert skip is not None and skip.mode == "skipped" and skip.cause is None
 
 
 @sv.transform(
@@ -839,6 +842,142 @@ def test_a_declared_schema_is_not_read_from_the_table_but_checked_against_it(cat
     wrong = IcebergSource(catalog, "db.orders", schema=declared)
     with pytest.raises(SchemaError, match="unexpected"):
         wrong.snapshot()
+
+
+def test_a_snapshot_of_an_earlier_write_carries_none_of_a_later_contract(catalog):
+    """#4308: one plan, written first with no requirement and then, after a
+    restart, with `x >= 0` required and ensured. The first snapshot holds
+    `x = -1`, so neither a read of it nor a rollback to it may claim `x >= 0`."""
+
+    def pick(src):
+        return src.select(src.id, src.x)
+
+    def source(xs, version):
+        rows = pa.table({"id": pa.array(range(len(xs)), pa.int64()), "x": pa.array(xs, pa.int64())})
+        return sv.incremental.StaticSource(rows, name="src", version=version)
+
+    source([-1], 1).pipe(sv.transform()(pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    strict = sv.transform(requires={"src": [_.x >= 0]}, ensures=[_.x >= 0])(pick)
+    source([2], 2).pipe(strict).write(IcebergSink(catalog, "db.out")).refresh()
+
+    def claims(snap):
+        return [f.condition for f in snap.facts if f.source == CONTRACT]
+
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" in claims(src.snapshot())
+    first = src.snapshot(1)
+    assert first.table.column("x").to_pylist() == [-1]
+    assert "x >= 0" not in claims(first)
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    rolled = src.snapshot()
+    assert rolled.table.column("x").to_pylist() == [-1]
+    assert "x >= 0" not in claims(rolled)
+
+
+def _pick(src):
+    return src.select(src.id, src.x)
+
+
+_STRICT = sv.transform(requires={"src": [_.x >= 0]}, ensures=[_.x >= 0])(_pick)
+
+
+def _source(xs, version, **kw):
+    rows = pa.table({"id": pa.array(range(len(xs)), pa.int64()), "x": pa.array(xs, pa.int64())})
+    return sv.incremental.StaticSource(rows, name="src", version=version, **kw)
+
+
+def _claims(snap):
+    return [f.condition for f in snap.facts if f.source == CONTRACT]
+
+
+def test_a_rollback_past_a_rewrite_under_other_conditions_claims_nothing(catalog):
+    """#4308: the same plan and source version, written again with negative
+    rows set aside and `x >= 0` ensured, overwrites at the same epoch. A
+    rollback to the first write's snapshot holds `x = -1`: the stronger
+    contract is not that write's record, though its plan and epoch match."""
+    _source([-1, 2], 1).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    kept = _source([-1, 2], 1, on_violation="quarantine")
+    kept.pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" in _claims(src.snapshot())
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    rolled = src.snapshot()
+    assert sorted(rolled.table.column("x").to_pylist()) == [-1, 2]
+    assert _claims(rolled) == []
+
+
+def test_an_earlier_write_keeps_its_own_contract(catalog):
+    """A snapshot's contract is its own write's, found in the table's earlier
+    metadata: a later write that ensures nothing leaves the first snapshot's
+    `x >= 0`, and a rollback to it brings that contract back."""
+    _source([1], 1).pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    _source([-1], 2).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    src = IcebergSource(catalog, "db.out")
+    assert "x >= 0" not in _claims(src.snapshot())
+    assert "x >= 0" in _claims(src.snapshot(1))
+    t = catalog.load_table("db.out")
+    t.manage_snapshots().rollback_to_snapshot(t.snapshots()[0].snapshot_id).commit()
+    assert "x >= 0" in _claims(src.snapshot())
+
+
+def test_a_sink_rolled_back_reads_its_own_writes_contract(catalog):
+    """#4320: a rollback of the sink's table leaves its properties at the
+    later write's contract; the sink reads the contract of the write the
+    current snapshot holds, by its digest, as the table as a source does."""
+    _source([1], 1).pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    _source([-1], 2).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    sink = IcebergSink(catalog, "db.out")
+    latest = sink.contract()
+    assert latest is not None and latest.sources == {"src": 2}
+    t = catalog.load_table("db.out")
+    first = min(s.sequence_number for s in t.snapshots() if s.summary.get("sverify.plan"))
+    s = next(s for s in t.snapshots() if s.sequence_number == first)
+    t.manage_snapshots().rollback_to_snapshot(s.snapshot_id).commit()
+    rolled = sink.contract()
+    assert rolled is not None and rolled.sources == {"src": 1}
+    assert "x >= 0" in rolled.checks.values()
+
+
+def test_a_replacement_records_its_write_on_the_append_only(catalog):
+    """#4320: a replacement deletes the rows, then appends the new ones; only
+    the append records the write, so the empty table between, rolled back
+    to, is no write of sverify's: the next refresh writes the rows again. It
+    names the plan, as every snapshot under a contract does."""
+    _source([1], 1).pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    node = _source([2], 2).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out"))
+    node.refresh()
+    t = catalog.load_table("db.out")
+    (empty,) = [s for s in t.snapshots() if s.summary.operation == Operation.DELETE]
+    assert empty.summary.get("sverify.plan") is not None
+    marks = ("sverify.epoch", "sverify.app", "sverify.contract-sha256")
+    assert [empty.summary.get(m) for m in marks] == [None] * 3
+    assert all(t.current_snapshot().summary.get(m) is not None for m in marks)
+    t.manage_snapshots().rollback_to_snapshot(empty.snapshot_id).commit()
+    assert catalog.load_table("db.out").scan().to_arrow().num_rows == 0
+    assert node.refresh().writes[0].mode == "overwrite"
+    assert catalog.load_table("db.out").scan().to_arrow().column("x").to_pylist() == [2]
+
+
+def test_a_write_whose_metadata_is_gone_claims_nothing(catalog):
+    """The metadata file that held a write's contract was deleted: no other
+    contract stands in for it, also one of the same plan and epoch."""
+    import os
+
+    kept = _source([-1, 2], 1, on_violation="quarantine")
+    kept.pipe(_STRICT).write(IcebergSink(catalog, "db.out")).refresh()
+    _source([-1, 2], 1).pipe(sv.transform()(_pick)).write(IcebergSink(catalog, "db.out")).refresh()
+    t = catalog.load_table("db.out")
+    t.append(pa.Table.from_pylist([{"id": 9, "x": 5}], schema=t.schema().as_arrow()))
+    t = catalog.load_table("db.out")
+    written = max(s.sequence_number for s in t.snapshots() if s.summary.get("sverify.plan"))
+    for e in t.metadata.metadata_log[1:]:
+        os.remove(e.metadata_file.removeprefix("file://"))
+    src = IcebergSource(catalog, "db.out")
+    snap = src.snapshot(written)
+    assert -1 in snap.table.column("x").to_pylist()
+    assert _claims(snap) == []
 
 
 def test_a_format_v1_table_is_refused(catalog):

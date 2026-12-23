@@ -3,6 +3,7 @@ EXISTS), `VALUES` in FROM, `UNPIVOT` and `ASOF` joins."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,6 +23,7 @@ from sverify.plan_json import (
     values_rel,
 )
 from sverify.sql_lift._base import _is_all, _Lift
+from sverify.sql_lift.casts import check_precision
 from sverify.sql_lift.surface import PARSE_SCHEMAS, _normalized, _shown, _sql
 from sverify.sql_lift.temporal import read_temporal
 from sverify.sql_lift.toolkit import (
@@ -35,7 +37,7 @@ from sverify.sql_lift.toolkit import (
     fn,
     register,
 )
-from sverify.sql_lift.windows import _numbered
+from sverify.sql_lift.windows import _numbered, _own
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:
@@ -144,12 +146,27 @@ def _encloses(node: sge.Expr, cte: sge.CTE) -> bool:
 def _declared_names(
     tree: sge.Expr, src: sge.Expr, seen: frozenset[int] = frozenset()
 ) -> list[tuple[str, bool]] | None:
+    """`_own_names`, renamed by `src`'s column list (`t AS s(x, y)`), which
+    may name only the first columns."""
+    return _renamed(_own_names(tree, src, seen), src.alias_column_names)
+
+
+def _renamed(
+    names: list[tuple[str, bool]] | None, listed: Sequence[str]
+) -> list[tuple[str, bool]] | None:
+    return None if names is None else [(n, True) for n in listed] + names[len(listed) :]
+
+
+def _own_names(
+    tree: sge.Expr, src: sge.Expr, seen: frozenset[int]
+) -> list[tuple[str, bool]] | None:
     """The column names `src` declares, each with whether its spelling is read
-    here: an input table's schema, or a CTE's or a subquery's selects
+    here: an input table's schema, a CTE's column list, or its or a subquery's selects
     (`_select_name`). None where the names can't be read at all
     (a `*`, an unknown table, a `WITH RECURSIVE`, a CTE read again on the way
     (`seen`), a CTE name in scope twice, or a CTE of the name out of scope
     that isn't the one being read: DuckDB takes the innermost in scope)."""
+    listed: Sequence[str] = ()
     if isinstance(src, sge.Subquery):
         inner = src.this
     elif isinstance(src, sge.Table) and not src.args.get("db"):
@@ -161,6 +178,7 @@ def _declared_names(
             return None
         if scope:
             inner, seen = scope[0].this, seen | {id(scope[0])}
+            listed = scope[0].alias_column_names
         elif any(all(n is not src for n in c.this.walk()) for c in ctes):
             return None  # a CTE of this name elsewhere, out of scope
         else:
@@ -176,7 +194,7 @@ def _declared_names(
         for e in inner.expressions
     ):
         return None
-    return [_select_name(tree, inner, e, seen) for e in inner.expressions]
+    return _renamed([_select_name(tree, inner, e, seen) for e in inner.expressions], listed)
 
 
 def _select_name(
@@ -250,10 +268,14 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
             cols.append((col, text))
         src = n.copy()
         src.set("pivots", None)
-        alias = p.args.get("alias") or src.args.get("alias")
-        src.set("alias", None)
+        own = src.args.get("alias")
+        alias = p.args.get("alias") or (own and sge.TableAlias(this=own.this))
+        # A column list renames the source's columns, not the output's (#4351).
+        renames = own if own is not None and own.columns else None
         if isinstance(src, sge.Subquery):
             src = src.this
+        else:
+            src.set("alias", renames)
         branches = []
         for col, text in cols:
             star = sge.Star(except_=[sge.column(c.name) for c, _ in cols])
@@ -262,7 +284,9 @@ def _unpivot(tree: sge.Expr) -> sge.Expr:
                 sge.alias_(sge.Literal.string(text), name),
                 sge.alias_(sge.column(col.name), value),
             ).from_(
-                sge.Subquery(this=src.copy(), alias=sge.TableAlias(this=sge.to_identifier("_u")))
+                sge.Subquery(
+                    this=src.copy(), alias=renames or sge.TableAlias(this=sge.to_identifier("_u"))
+                )
                 if not isinstance(src, sge.Table)
                 else src.copy()
             )
@@ -297,7 +321,7 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
     def node(n: sge.Expr) -> sge.Expr:
         if not isinstance(n, sge.Select):
             return n
-        explodes = [x for e in n.expressions for x in e.find_all(sge.Explode)]
+        explodes = _own(n.expressions, sge.Explode)
         if not explodes or not all(isinstance(x.this, sge.Array) for x in explodes):
             return n
         if any(x.args.get("expressions") for x in explodes):
@@ -334,7 +358,7 @@ def _unnest_columns(tree: sge.Expr) -> sge.Expr:
         branches = []
         for i in range(size):
             b = n.copy()
-            for x in list(b.find_all(sge.Explode)):
+            for x in _own(b.expressions, sge.Explode):
                 e = x.this.expressions[i].copy()
                 if not _bare_item(x):
                     # Read inside an expression, the element has the list's
@@ -460,6 +484,7 @@ def _constant(node: sge.Expr) -> int | datetime | None:
         return int(node.name)
     if isinstance(node, sge.Cast) and isinstance(node.this, sge.Literal) and node.this.is_string:
         kind = node.to.this
+        check_precision(node.to)
         if kind == sge.DataType.Type.DATE:
             v = read_temporal(node.this.name, dt.date, None)
             return datetime.combine(v, datetime.min.time())
@@ -499,12 +524,6 @@ def _series(tree: sge.Expr) -> sge.Expr:
                 f"FROM {name}(…) with joins is not supported yet",
                 hint="write SELECT … FROM first, or join the series in a subquery",
                 construct="FROM",
-            )
-        if n.args.get("sample"):
-            raise SqlUnsupported(
-                f"{name} with TABLESAMPLE is not supported",
-                hint="sample the input before sverify reads it; write this step in Ibis",
-                construct=f"function {name}",
             )
         start, end = _constant(series.args["start"]), _constant(series.args["end"])
         step_node = series.args.get("step")
@@ -603,20 +622,42 @@ JOIN_METHODS["ASOF"] = _asof
 
 def _group_all(tree: sge.Expr) -> sge.Expr:
     """`GROUP BY ALL` (#1991): DuckDB groups by the select items that hold no
-    aggregate; none left is one group for the whole input. A select item with
-    a window function is refused: DuckDB's reading of it is not probed."""
+    aggregate and read a column of the query; none left is one group for the
+    whole input. A constant is no key (#4351, L16: `SELECT 1, count(*)` keeps
+    its row on an empty input), and an item whose only columns are a
+    subquery's is refused, since a correlated one is a key. Only the SELECT's
+    own aggregates count: a subquery's `max` leaves its item a key. With no
+    key and no aggregate the engines differ (DuckDB keeps every row, Spark
+    makes one group), so that is refused. A select item with a window
+    function is refused: DuckDB's reading of it is not probed."""
     for sel in list(tree.find_all(sge.Select)):
         group = sel.args.get("group")
         if group is None or not group.args.get("all"):
             continue
-        keys: list[sge.Expression] = []
+        keys: list[sge.Expr] = []
+        aggregated = False
         for item in sel.expressions:
-            if item.find(sge.Window):
+            if _own([item], sge.Window):
                 raise SqlUnsupported(
                     "GROUP BY ALL with a window function in the SELECT", construct="GROUP BY ALL"
                 )
-            if not item.find(sge.AggFunc):
+            if any(isinstance(f, sge.AggFunc) for f in _own([item], sge.Expression)):
+                aggregated = True
+                continue
+            if isinstance(item, sge.Star) or _own([item], sge.Column):
                 keys.append(item.unalias().copy())
+            elif item.find(sge.Subquery):
+                raise SqlUnsupported(
+                    "GROUP BY ALL with a subquery in the SELECT",
+                    hint="write the grouping keys in GROUP BY instead",
+                    construct="GROUP BY ALL",
+                )
+        if not keys and not aggregated:
+            raise SqlUnsupported(
+                "GROUP BY ALL with neither a column nor an aggregate in the SELECT",
+                hint="drop GROUP BY ALL to keep every row, or add an aggregate such as count(*)",
+                construct="GROUP BY ALL",
+            )
         sel.set("group", sge.Group(expressions=keys) if keys else None)
     return tree
 
@@ -680,7 +721,7 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
             continue
         if not col.table:
             if inputs is None:
-                inputs = _input_names(tree, sel)
+                inputs = input_names(tree, sel)
             if inputs is not None and name not in inputs:
                 continue  # only the output column has the name
         why = (
@@ -695,10 +736,11 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
         )
 
 
-def _input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
-    """The column names of `sel`'s sources, lowercased: those an alias lists
-    (`range(3) t(i)`), else `_declared_names`, or None where a source's names
-    can't be read."""
+def input_names(tree: sge.Expr, sel: sge.Select) -> set[str] | None:
+    """The column names of `sel`'s sources in `tree`, lowercased: those an
+    alias lists (`range(3) t(i)`), else those an input table, a CTE or a
+    subquery declares (`_declared_names`). None where a source's names can't
+    be read, such as a `*` or a set operation."""
     src = sel.args.get("from_")
     sources = [src.this] if isinstance(src, sge.From) else []
     names: set[str] = set()

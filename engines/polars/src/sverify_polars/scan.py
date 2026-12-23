@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import polars as pl
+import polars.selectors as cs
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -73,15 +74,22 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     does not read alike."""
     if scan.where is not None:
         raise Unsupported(f"{scan.origin}: a `where` is DuckDB SQL, which Polars does not read")
+    if clash := sorted({_FILE, _POS, _HIT} & set(scan.schema.names)):
+        raise Unsupported(
+            f"{scan.origin}: the column {clash[0]!r} is a name the scan reads rows by; rename it"
+        )
     dtypes = pl.from_arrow(scan.schema.empty_table()).schema  # type: ignore[union-attr]
     if not scan.files:
         return pl.LazyFrame(schema=dtypes)
     deleted = scan.deleted_by_file()
     store = _Store(scan)
     names = {f: _renaming(f, store.footer(f), scan) for f in scan.files}
+    # Files read together agree on the physical type of each column they read:
+    # one `scan_parquet` of two types fails before the cast to the table's.
+    kinds = {f: tuple(str(store.footer(f).field(c).type) for c in names[f]) for f in scan.files}
     values, constant = scan.partition_values(), scan.partition_columns()
     pieces = []
-    for files in scan.runs(names.__getitem__):
+    for files in scan.runs(lambda f: (names[f], kinds[f])):
         here = dict(zip(constant, values.get(files[0], ()), strict=False))
         pieces.append(
             _read(files, names[files[0]], scan, store, dtypes, here, deleted.get(files[0]))
@@ -137,16 +145,23 @@ def _read(
     )
     if positions is not None:
         lf = lf.filter(~pl.col(_POS).is_in(positions)).drop(_POS)
-    lf = lf.select(*names).rename(names)
+    # With no column to read (all missing from the file, or all partition
+    # constants) a projection of literals alone has one row: the file's row
+    # numbers keep its height.
+    lf = (
+        lf.select(cs.by_name(*names)).rename(names)
+        if names
+        else lf.select(pl.int_range(pl.len()).alias(_FILE))
+    )
     # The partition values are literals keyed by the descriptor's own file string:
     # no match between it and the path Polars reports can fail silently.
-    return lf.select(
+    return lf.with_columns(
         pl.lit(files[0] if len(files) == 1 else None, dtype=pl.String).alias(_FILE),
         *(
             (
                 pl.lit(constants[c])
                 if c in constants
-                else pl.col(c)
+                else cs.by_name(c)
                 if c in names.values()
                 else pl.lit(None)
             )
@@ -154,7 +169,7 @@ def _read(
             .alias(c)
             for c in scan.schema.names
         ),
-    )
+    ).select(pl.col(_FILE), *(cs.by_name(c) for c in scan.schema.names))
 
 
 def _equality(
@@ -165,14 +180,17 @@ def _equality(
     delete = (
         pl.scan_parquet(e.file, storage_options=store.options)
         .rename(dict(zip(_physical(e, store.footer(e.file)), e.columns, strict=True)))
-        .select([pl.col(c).cast(dtypes[c]) for c in e.columns])
+        .select([cs.by_name(c).cast(dtypes[c]) for c in e.columns])
         .unique()
         .with_columns(pl.lit(True).alias(_HIT))
     )
+    # Selectors, not `on=` names: a name is read as a wildcard or a regex there.
+    keys = cs.by_name(*e.columns)
     joined = lf.join(
-        delete, on=list(e.columns), how="left", nulls_equal=True, maintain_order="left"
+        delete, left_on=keys, right_on=keys, how="left", nulls_equal=True, maintain_order="left"
     )
-    gone = pl.col(_FILE).is_in(list(e.applies_to)) & pl.col(_HIT).is_not_null()
+    # A run of several unaffected files has no file tag: NULL is not in the list.
+    gone = pl.col(_FILE).is_in(list(e.applies_to)).fill_null(False) & pl.col(_HIT).is_not_null()
     return joined.filter(~gone).drop(_HIT)
 
 

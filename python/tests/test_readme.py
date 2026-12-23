@@ -36,8 +36,6 @@ READMES = [
     ROOT / "docs" / "how-to-table-formats.md",
     ROOT / "docs" / "how-to-custom-io.md",
     ROOT / "docs" / "how-to-dbt.md",
-    ROOT / "docs" / "how-to-engine-from-outside.md",
-    ROOT / "docs" / "how-to-sql-dialect-plugin.md",
     ROOT / "docs" / "how-to-credentials.md",
     ROOT / "docs" / "how-to-openlineage.md",
     ROOT / "docs" / "how-to-time-buckets.md",
@@ -74,6 +72,8 @@ EXEMPT = {
     "docs/upgrading.md": "migration notes quote old APIs; the test_breaking_* files run them",
     "docs/landing.md": "the site's landing page: its snippets are excerpts, and its example "
     "is landing_example.py, which test_docs_pages runs",
+    "docs/build-an-engine-plugin.md": "its examples need its package installed: "
+    "test_engine_plugin_tutorial.py installs it and runs them",
     "docs/dbt-measurements.md": "its commands clone and build public dbt projects, on homelab "
     "or a GitHub runner (dbt/scripts/real_projects.py)",
 }

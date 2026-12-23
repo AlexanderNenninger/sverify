@@ -11,12 +11,9 @@ times of day, lists.
 
 from __future__ import annotations
 
-import functools
-import json
-from importlib import resources
 from typing import Any
 
-from sverify import _lean_tables, _plan_read, black_box
+from sverify import _plan_read, black_box
 from sverify._unsupported import (  # noqa: F401  (re-exported)
     DUCKDB_ONLY,
     MIN_MOD_GUARD,
@@ -32,25 +29,6 @@ def _engines() -> dict[str, Any]:
     from sverify import profiles
 
     return {e: p for e, p in profiles.plugins().items() if p.runtime or p.dialect}
-
-
-#: The guards the checker's parser reads beside the model's functions: `AND` and
-#: `OR` that run each operand only where the earlier ones leave the result open
-#: (`Expr.andG`, `Guard.lean`; `plan_json.logical` writes them).
-_GUARDS = frozenset({"sverify_and", "sverify_or"})
-
-
-@functools.cache
-def standard_names() -> frozenset[str]:
-    """The standard functions (ruling 409 R1-4): the model's (`Functions.lean`,
-    through the snapshot, and its guards), and Substrait's extensions'
-    (`_substrait_extensions.json`), less the black boxes. Each runs on every
-    engine unless it is an extra or its engine refuses it; any other name runs
-    only where an engine lists it."""
-    text = resources.files("sverify").joinpath("_substrait_extensions.json").read_text("utf-8")
-    model = {r["name"] for r in _lean_tables.export("functions")} | _GUARDS
-    names = model | set(json.loads(text)["functions"])
-    return frozenset(names - black_box.NAMES)
 
 
 #: The standard functions that some engines run and others don't (ruling 409
@@ -80,7 +58,7 @@ def _runs(name: str, engine: str, field: str) -> bool:
         return True
     if field == "window_functions":
         return name not in WINDOW_EXTRAS
-    return name in standard_names() and name not in EXTRAS
+    return name in black_box.standard_names() and name not in EXTRAS
 
 
 def _guard_message(call: dict) -> str | None:
@@ -231,3 +209,11 @@ def check(plan: Any, engine: str, err: type[Exception] = ValueError) -> None:
                     # A guard no engine lists is a function like any other.
                 if name is not None and not ok(name, engine):
                     raise err(refusal(_plan_read.base_name(name), engine, window))
+
+
+#: The range a `CORR`'s spreads (`MAX - MIN` of each side, and their product) must lie in
+#: for an engine's value to be the correlation (ruling 520, #5191): their squares'
+#: sums then stay normal doubles for up to 2**32 pairs (`S_xx` in `[s_x^2 / 2, n s_x^2]`,
+#: so `S_xx * S_yy` in `[2^-962, 2^1000]`). Outside it the written query raises.
+CORR_SPREAD_MIN = 2.0**-480
+CORR_SPREAD_MAX = 2.0**468

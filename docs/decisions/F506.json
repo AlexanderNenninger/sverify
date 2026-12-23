@@ -1,0 +1,13 @@
+{
+  "id": "F506",
+  "date": "2026-12-21",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#4953: `run_sharded` refuses an observation it cannot keep (`rows=\"sequence\"`, or any component other than the floats off its default) and loses the redundant `sharded=` parameter.",
+  "issues": [
+    4953
+  ],
+  "source": "fable-ruling-506-4953-run-sharded-refuses-what-it-cannot-keep.md",
+  "note": "Asked by the coordinator after a Codex review of public APIs; the claims were checked against main by read-only subagents and the defect lines by the advisor; nothing was run. The keyword `reproducible` is not renamed again."
+}

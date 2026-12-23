@@ -6,6 +6,7 @@ functions, case, aliases, precedence, `USING` and the export state."""
 from __future__ import annotations
 
 import functools
+import itertools
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -25,6 +26,7 @@ from sverify.plan_json import (
 from sverify.sql_lift.surface import (
     CONTEXT,
     PARSE_SCHEMAS,
+    USING_KEY,
     _category,
     _current,
     _from_context,
@@ -165,6 +167,14 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         tree = tree.this
     token = PARSE_SCHEMAS.set(schemas)
     try:
+        # Refused before any rewrite, the dialect's too, can drop it (#4351,
+        # L31, L32: a decorrelated subquery lost its USING SAMPLE).
+        if any(n.args.get("sample") for n in tree.walk()):
+            raise SqlUnsupported(
+                "SAMPLE is not supported yet",
+                hint="sample the input before sverify reads it, or write the step in Ibis",
+                construct="SAMPLE",
+            )
         # The dialect's rewrites first: they settle what a node means (Spark's
         # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
         for rewrite in s.rewrites:
@@ -178,11 +188,13 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
                 present = {type(n) for n in tree.walk()}
     finally:
         PARSE_SCHEMAS.reset(token)
-    if any(t.name.lower() == CONTEXT for t in tree.find_all(sge.Table)):
+    # A CTE of the name would capture the context's read (#4351, L2).
+    names = [t.name for t in tree.find_all(sge.Table)] + [c.alias for c in tree.find_all(sge.CTE)]
+    if any(n.lower() == CONTEXT for n in names):
         raise SqlUnsupported(
             f"{CONTEXT} is the name of the input sverify supplies for CURRENT_TIMESTAMP "
             "and CURRENT_DATE",
-            hint="give the table another name",
+            hint="give the table or CTE another name",
             construct="TABLE",
             sql=CONTEXT,
         )
@@ -202,9 +214,9 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         _check_case(s, tree, schemas)
     _resolve_tables(tree, schemas)
     _check_aliases(s, tree, schemas)
-    _check_using(tree, schemas)
+    _check_using(s, tree, schemas)
     _check_predicate_precedence(s, tree, query)
-    _check_export_state(tree)
+    _check_export_state(tree, query)
     _check_rejected(s, tree, schemas)
     catalog: dict[str, object] = {
         name: {col: _sql_type(s, t) for col, t in schema.items()}
@@ -212,6 +224,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     }
     _keep_case(tree)
     _name_unnest_columns(tree)
+    for c in tree.find_all(sge.Coalesce):
+        c.meta[_WRITTEN] = True
     try:
         tree = qualify(
             tree,
@@ -235,8 +249,56 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
+    _own_keys(s, tree)
     _decorrelate(tree, catalog, s.read)
     return tree
+
+
+#: The mark on a `COALESCE` the query writes, before `qualify` adds its own.
+_WRITTEN = "sverify_written"
+
+
+def _own_keys(s: Surface, tree: sge.Expr) -> None:
+    """Mark the key of USING and NATURAL joins, which `qualify` writes as the
+    `COALESCE` of every joined source's `k`, with the arguments the engines
+    read (`USING_KEY`). Along the joins an inner or LEFT one keeps the key, a
+    RIGHT one takes the right column, and a FULL one gives the COALESCE of the
+    key so far and the right column; after a FULL join DuckDB keeps every
+    source's (`Surface.full_key_of_all`). The values are those of the whole
+    COALESCE; the type is not where the columns' types differ (#4351)."""
+    for c in tree.find_all(sge.Coalesce):
+        columns = [c.this, *c.expressions]
+        if (
+            c.meta.get(_WRITTEN)
+            or not all(isinstance(k, sge.Column) and k.name == c.this.name for k in columns)
+            or len({k.table for k in columns}) != len(columns)
+        ):
+            continue
+        sides = _sides(c, c.this.table)
+        key, full = [0], False
+        for i, k in enumerate(columns[1:], 1):
+            side = sides.get(k.table, "FULL")
+            if side == "RIGHT":
+                key, full = [i], False
+            elif side == "FULL":
+                key, full = [*key, i], True
+        if not (full and s.full_key_of_all):
+            c.meta[USING_KEY] = key
+
+
+def _sides(node: sge.Expr, table: str) -> dict[str, str]:
+    """Each joined source's side (`"LEFT"`, `"RIGHT"`, `"FULL"` or `""`) in
+    the SELECT that binds `table` where `node` is: the nearest around it with
+    that source, which for a correlated subquery's key is an outer one."""
+    select = node.find_ancestor(sge.Select)
+    while select is not None:
+        joins = select.args.get("joins") or []
+        first = select.args.get("from_")
+        sides = {j.this.alias_or_name: (j.side or "").upper() for j in joins}
+        if table in sides or (first is not None and first.this.alias_or_name == table):
+            return sides
+        select = select.find_ancestor(sge.Select)
+    return {}
 
 
 def _decorrelate(tree: sge.Expression, catalog: Mapping[str, object], read: str) -> None:
@@ -820,16 +882,28 @@ def _check_rejected(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
                 )
 
 
-def _check_export_state(tree: Any) -> None:
+def _check_export_state(tree: Any, query: str) -> None:
     """DuckDB's `agg(x) EXPORT_STATE` gives the aggregate's state, which
     SQLGlot reads as the alias `EXPORT_STATE` of the aggregate's value
-    (docs/upstream/bugs/SG-9.json): refused."""
+    (docs/upstream/bugs/SG-9.json): refused. `agg(x) AS export_state` is an
+    ordinary alias; the tree doesn't keep the AS, the tokens do (#4351)."""
+
+    def bare() -> bool:
+        from sqlglot.tokens import TokenType
+
+        tokens = _tokens(query) or []
+        return any(
+            a.token_type == TokenType.R_PAREN and b.text.upper() == "EXPORT_STATE"
+            for a, b in itertools.pairwise(tokens)
+        )
+
     for a in tree.find_all(sge.Alias):
         name = a.args.get("alias")
         if (
             isinstance(name, sge.Identifier)
             and not name.quoted
             and name.name.upper() == "EXPORT_STATE"
+            and bare()
         ):
             raise Unsupported(
                 f"{_shown(a)}: EXPORT_STATE is not supported (SG-9); drop it to read the "
@@ -929,7 +1003,7 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
             )
 
 
-def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
+def _check_using(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
     """Refuse what `qualify` reads otherwise than the engines in a SELECT
     with a USING or NATURAL join, before it rewrites the join.
 
@@ -942,7 +1016,12 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
       `a JOIN b USING (k)`, `JOIN c USING (x)` could join on `a.x` or
       `b.x`. DuckDB and Spark refuse it, and `qualify` picks one. A source
       whose columns aren't known here (a function, a set operation) leaves
-      its SELECT's keys unchecked."""
+      its SELECT's keys unchecked.
+    - A USING, NATURAL, RIGHT or FULL join after a comma (#4351, L4 and
+      L5). The engines join it to the sources after the comma alone
+      (`a, (b RIGHT JOIN c …)`), and the lift and `qualify` to all before it.
+      An inner, LEFT, SEMI or ANTI join with ON gives the same rows either
+      way."""
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(sge.CTE)}
 
     def source(node: Any, seen: frozenset[str]) -> list[str] | None:
@@ -989,18 +1068,16 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
         if cols is None:
             return None
         out = [(c, first.this.alias_or_name) for c in cols]
-        group = 0  # `a, b JOIN c USING (k)` joins c to b alone
         for j in select.args.get("joins") or []:
             right = source(j.this, seen)
             if right is None:
                 return None
             using = j.args.get("using")
             natural = (j.method or "").upper() == "NATURAL"
-            comma = not (using or natural or j.args.get("on") or j.method or j.side or j.kind)
-            if comma:
-                group = len(out)
-            left = out[group:]
+            left = out
             low = [n.lower() for n, _ in left]
+            if s.case_sensitive and (using or natural):
+                _check_key_case(s, j, [n for n, _ in left], right)
             keys = (
                 [c.name for c in using]
                 if using
@@ -1029,6 +1106,23 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
 
     for node in tree.find_all(sge.Select):
         joins = node.args.get("joins") or []
+        comma = False
+        for j in joins:
+            if comma and (
+                j.args.get("using")
+                or (j.method or "").upper() == "NATURAL"
+                or (j.side or "").upper() in ("RIGHT", "FULL")
+            ):
+                raise SqlUnsupported(
+                    f"{_shown(j)} after a comma join is not supported yet",
+                    hint="write the comma join as CROSS JOIN and put the later join in "
+                    "parentheses, or write it with ON",
+                    construct="JOIN",
+                    sql=_shown(j),
+                )
+            comma = comma or not (
+                j.args.get("using") or j.args.get("on") or j.method or j.side or j.kind
+            )
         if not any(j.args.get("using") or (j.method or "").upper() == "NATURAL" for j in joins):
             continue
         for e in node.expressions:
@@ -1040,6 +1134,26 @@ def _check_using(tree: Any, schemas: Mapping[str, Any]) -> None:
                     construct="JOIN USING",
                 )
         columns(node, frozenset())
+
+
+def _check_key_case(s: Surface, j: sge.Join, left: list[str], right: list[str]) -> None:
+    """Refuse a USING or NATURAL join whose key the two sides spell in
+    different cases: the engine finds no common column (a NATURAL join is
+    then a cross join), and SQLGlot joins on the two (#4351, L44)."""
+    using = j.args.get("using")
+    if using:
+        bad = [c.name for c in using if c.name not in left or c.name not in right]
+    else:
+        folded = {n.lower() for n in left}
+        bad = [n for n in right if n not in left and n.lower() in folded]
+    if bad:
+        raise SqlUnsupported(
+            f"{_shown(j)}: {bad[0]} is not a column of both sides in this case, and "
+            f"{s.title} resolves names by their case here (C2)",
+            hint="write the join with ON, each column in its table's case",
+            construct="JOIN USING",
+            sql=_shown(j),
+        )
 
 
 def _star_chain_kept(joins: list[Any]) -> bool:

@@ -7,6 +7,7 @@ The plugin's tests run pytest inside pytest (pytester), on
 
 import math
 import warnings
+from decimal import Decimal
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -78,6 +79,15 @@ def test_sv_engine_runs_once_per_engine(pytester):
     result = pytester.runpytest_subprocess("-v", "--sv-engines=duckdb")
     result.stdout.fnmatch_lines(["*test_engine?duckdb? PASSED*"])
     result.assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize("names", [",", " "])
+def test_sv_engines_that_name_no_engine_are_refused(pytester, names):
+    """Z103: an empty parameter set would skip every `sv_engine` test."""
+    pytester.makepyfile("def test_engine(sv_engine):\n    pass\n")
+    result = pytester.runpytest_subprocess(f"--sv-engines={names}")
+    result.stderr.fnmatch_lines([f"*names no engine: {names!r}*"])
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
 
 
 def test_the_plugin_can_be_turned_off(pytester):
@@ -175,6 +185,126 @@ def test_the_helpers_take_an_observation_in_ensures():
     node = ids(source([(1,)], {"id": "!int64"}, name="t"))
     assert assert_contract(node, {"t": [(1,)]}, expected=[(1,)]) is not None
     assert_engines_agree(node, {"t": [(1,)]})
+
+
+def test_a_sequence_contract_compares_the_order():
+    """Under `rows="sequence"` the expected rows are compared in order, and the
+    difference names the row (ruling 500, #4939)."""
+
+    @sv.transform(requires={"t": [sv.unique("id")]}, ensures=[sv.equivalent(rows="sequence")])
+    def ordered(t):
+        return t.order_by("id")
+
+    node = ordered(source([], {"id": "!int64"}, name="t"))
+    assert_contract(node, {"t": [(2,), (1,)]}, expected=[(1,), (2,)])
+    with pytest.raises(AssertionError, match=r"row 0 of column id: 1 and 2"):
+        assert_contract(node, {"t": [(1,), (2,)]}, expected=[(2,), (1,)])
+
+
+def test_a_sequence_contract_whose_order_is_open_is_refused():
+    """A plan that does not fix its rows' order is not compared as a sequence
+    by a bag: the helper refuses it, as a run's route does (#4939)."""
+
+    @sv.transform(ensures=[sv.equivalent(rows="sequence")])
+    def unordered(t):
+        return t.select(t.id)
+
+    node = unordered(source([], {"id": "!int64"}, name="t"))
+    with pytest.raises(AssertionError, match="does not fix their order"):
+        assert_contract(node, {"t": [(1,), (2,)]}, expected=[(1,), (2,)])
+
+
+def test_an_exact_doubles_contract_compares_the_last_digit():
+    """`floats="exact"` compares doubles exactly; the fallback, with no
+    observation, rounds them to 12 digits (#4939)."""
+    above = math.nextafter(0.5, 1.0)
+
+    @sv.transform(ensures=[sv.equivalent(floats="exact")])
+    def exact(t):
+        return t.select(t.x)
+
+    @sv.transform()
+    def fallback(t):
+        return t.select(t.x)
+
+    data = {"t": [(0.5,)]}
+    with pytest.raises(AssertionError, match="column x"):
+        assert_contract(exact(source([], {"x": "!float64"}, name="t")), data, expected=[(above,)])
+    assert_contract(fallback(source([], {"x": "!float64"}, name="t")), data, expected=[(above,)])
+
+
+def test_a_contract_with_the_plans_bound_compares_within_it():
+    """Under `floats="plan"` an expected double within the plan's bound of the
+    output passes and one outside fails; between two engines the bound is
+    twice it (F281, #4939)."""
+
+    @sv.transform(
+        requires={"t": [_.x.between(-1000, 1000), sv.max_rows(1000)]},
+        ensures=[sv.equivalent(floats="plan", zeros="canon", elements="multiset")],
+    )
+    def means(t):  # a sum's additions round, so the plan has a bound
+        return t.group_by("k").aggregate(m=t.x.mean())
+
+    node = means(source([], {"k": "int64", "x": "float64"}, name="t"))
+    report = means.report
+    assert report is not None and report.lenses.bound is not None
+    bound = report.lenses.bound
+    assert bound.abs and bound.rel is None and bound.ulps is None
+    data = {"t": [(1, 0.25), (1, 0.75)]}  # exactly 0.5 on every engine
+    assert_contract(node, data, expected=[(1, 0.5 + bound.abs / 2)])
+    with pytest.raises(AssertionError, match="column m"):
+        assert_contract(node, data, expected=[(1, 0.5 + 4 * bound.abs)])
+    twice = testing._between_runs(report.lenses).bound
+    assert twice == type(bound)(abs=2 * bound.abs)
+
+
+@pytest.mark.parametrize(
+    ("got", "expected", "found"),
+    [
+        (pa.array([1]), [(1.5,)], "expected row 0 of column x is 1.5, which the output's type"),
+        (pa.array([1]), [("a",)], "expected row 0 of column x is 'a', which the output's type"),
+        (pa.array([1]), [(True,)], "expected row 0 of column x is True"),
+        (pa.array([1]), pa.table({"x": [1.0]}), "column x: types int64 and double"),
+        (
+            pa.array([Decimal("1.5")], pa.decimal128(10, 1)),
+            pa.table({"x": pa.array([Decimal("1.50")], pa.decimal128(10, 2))}),
+            "column x: scales 1 and 2",
+        ),
+        (pa.array([[1, 2]]), [([1, 2.5],)], "expected row 0 of column x is [1, 2.5]"),
+        (pa.array([0.5], pa.float32()), [(0.1,)], "row 0 of column x: 0.5 and 0.1"),
+    ],
+)
+def test_an_expected_value_is_never_cast_to_the_output(got, expected, found):
+    """Arrow would cast 1.5 to an integer 1 and rescale a decimal: the
+    difference is reported under the lens, and an Arrow table keeps its types."""
+    [line, *_] = testing._diff(pa.table({"x": got}), expected, sv.equivalent())
+    assert found in line
+
+
+def test_expected_rows_the_output_holds_are_equal():
+    got = pa.table(
+        {
+            "i": pa.array([1, None], pa.int32()),
+            "f": pa.array([0.5, math.nan], pa.float32()),
+            "d": pa.array([Decimal("1.50"), None], pa.decimal128(10, 2)),
+            "l": pa.array([[1.0], None], pa.list_(pa.float32())),
+            "s": [{"a": "x"}, None],
+            "m": pa.array([[("k", 1)], None], pa.map_(pa.string(), pa.int64())),
+        }
+    )
+    rows = [
+        (1, 0.5, Decimal("1.5"), (1.0,), {"a": "x"}, {"k": 1}),
+        (None, math.nan, None, None, None, None),
+    ]
+    assert testing._diff(got, rows, sv.equivalent()) == []
+
+
+def test_doubles_of_a_plan_without_a_bound_are_compared_exactly():
+    """And the failure says why, where the report has no bound to allow."""
+    got, lenses = pa.table({"x": [0.1 + 0.2]}), sv.equivalent(floats="plan")
+    assert lenses.bound is None
+    lines = testing._diff(got, [(0.3,)], lenses)
+    assert "row 0 of column x" in lines[0] and "no bound on the plan's doubles" in lines[1]
 
 
 def test_expected_rows_are_a_bag():

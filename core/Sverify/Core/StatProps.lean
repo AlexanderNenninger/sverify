@@ -144,6 +144,10 @@ instance (vs : List Value) : Decidable (allInts vs) :=
   else isFalse fun h' => h (List.all_eq_true.mpr fun w hw => by
     obtain ⟨i, rfl⟩ := h' w hw; rfl)
 
+/-! The three properties below read the result by its canonical code (`varStat`,
+`covStat` and `corrStat` pass it): a result of `-0.0`, which IEEE arithmetic gives where
+negative products underflow, meets them as `0.0` does (#4441, ruling 510). -/
+
 /-- The properties of `VAR_*` (`sqrt = false`) or `STDDEV_*` of the doubles
 `cs`, for a non-`NULL` result `c`: `≥ 0`, and within `varTol r` of
 `V = S / d` for every `r ≥ √(Q' S)`. -/
@@ -194,7 +198,7 @@ infinite. -/
 def varStat (sample sqrt : Bool) (vs : List Value) (v : Value) : Prop :=
   if vs = [] ∨ (sample = true ∧ vs.length = 1) then v = .null
   else if allInts vs ∧ fits ((floatsOf vs).map FloatCode.canon) = true then
-    ∃ c, v = .float c ∧ varProps sample sqrt ((floatsOf vs).map FloatCode.canon) c
+    ∃ c, v = .float c ∧ varProps sample sqrt ((floatsOf vs).map FloatCode.canon) (FloatCode.canon c)
   else if allInts vs ∧ nonFinite vs = none then True
   else v = (AggFn.var sample sqrt).apply vs
 
@@ -202,7 +206,7 @@ def varStat (sample sqrt : Bool) (vs : List Value) (v : Value) : Prop :=
 def covStat (t : StatTol) (sample : Bool) (vs : List Value) (v : Value) : Prop :=
   if (pairsOf vs).isEmpty = true ∨ (sample = true ∧ (pairsOf vs).length = 1) then v = .null
   else if fits ((pairsOf vs).map (·.1) ++ (pairsOf vs).map (·.2)) = true then
-    ∃ c, v = .float c ∧ covProps t sample (pairsOf vs) c
+    ∃ c, v = .float c ∧ covProps t sample (pairsOf vs) (FloatCode.canon c)
   else if nonFinite (pairCodes (pairsOf vs)) = none then True
   else v = (AggFn.cov sample).apply vs
 
@@ -213,7 +217,7 @@ def corrStat (t : StatTol) (vs : List Value) (v : Value) : Prop :=
       ((pairsOf vs).map (·.2)).all (· == ((pairsOf vs).map (·.2)).headD 0) = true then
     v = .null
   else if fits ((pairsOf vs).map (·.1) ++ (pairsOf vs).map (·.2)) = true then
-    ∃ c, v = .float c ∧ corrProps t (pairsOf vs) c
+    ∃ c, v = .float c ∧ corrProps t (pairsOf vs) (FloatCode.canon c)
   else if nonFinite (pairCodes (pairsOf vs)) = none then True
   else v = AggFn.corr.apply vs
 

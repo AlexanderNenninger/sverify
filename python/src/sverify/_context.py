@@ -30,6 +30,7 @@ from ibis.common.deferred import Deferred
 from sverify import _engines
 from sverify.ibis_substrait._base import _REFUSED
 from sverify.ibis_substrait._constructs import op_construct, op_label
+from sverify.ibis_substrait.numbers import exact_text
 from sverify.plan_json import ProducerUnsupported, Unsupported
 from sverify.profiles import SQL_DIALECT, lift_sql, sql_front_end
 from sverify.sql_lift.surface import CONTEXT, CONTEXT_WORDS, context_column, context_schema
@@ -169,8 +170,8 @@ class Stated:
         self._expr = expr
         self._columns = dict(columns)
         ctx = ibis.table({c: p.dtype for p, c in self._columns.items()}, name=CONTEXT)
-        sql = ibis.to_sql(ctx.select(c=self(ctx)), dialect="duckdb")
-        tree = sg.parse_one(sql, read="duckdb").expressions[0].this
+        # The label tells two conditions apart: a rounded number would not.
+        tree = exact_text(ctx.select(c=self(ctx))).expressions[0].this
         tree = tree.transform(
             lambda n: sg.exp.column(n.name) if isinstance(n, sg.exp.Column) else n
         )
@@ -315,7 +316,8 @@ def refuse_reads(unbound: Mapping[Any, str], requires: Any, ensures: Sequence[An
             f"{what} reads the unbound parameter "
             f"{shown(unbound[found[0]], found[0].dtype, bound=False)}: a condition across two "
             "inputs is not supported yet; state the parameter's own conditions under its key, "
-            "requires={param: [...]}, or bind it at verify (params=)"
+            "requires={param: [...]}, or write its value in this condition: params= binds the "
+            "query only"
         )
 
 

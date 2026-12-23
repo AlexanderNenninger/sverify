@@ -141,10 +141,10 @@ read it as DuckDB computes it, pass `semantics="duckdb"`. Where the two
 differ on a value, the lift (sverify's SQL reader) either refuses the
 construct or lists it in `report.dialect_differences`
 ([the list](portable-semantics.md#duckdb-sql-under-the-portable-semantics)). A
-refusal names a spelling with one meaning. For example, `CAST(x AS BIGINT)`
-of a double rounds on DuckDB and truncates in the portable semantics, so write
-`CAST(round(x) AS BIGINT)`. In the query above, `//` is integer division,
-and `/` would give a double.
+refusal names the spellings the lift reads. For example, DuckDB rounds
+`CAST(x AS INTEGER)` of a double half to even. The lift refuses it and names
+`CAST(round(x) AS INTEGER)` (halves away from zero), `floor` and `ceil`. In
+the query above, `//` is integer division, and `/` would give a double.
 
 ## 3. The preconditions a plan needs, declared and checked before the run
 
@@ -164,7 +164,7 @@ print(undeclared.verdict)
 # unproved
 print(undeclared)
 # Not proved:
-#   (_.total >= -9 * 10**18) and (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
+#   _.total.isnull() | (_.total >= -9 * 10**18) and _.qty.isnull() | (_.qty != 0) on orders, inferred from `total // qty` (overflow or division by zero otherwise): declare them in requires ...
 # ...
 ```
 
@@ -192,11 +192,12 @@ The other fix is a rewrite under which no row needs the precondition. Put
 `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred
 preconditions and checks them on the data, as it does declared ones.
 
-An `AND` or `OR` evaluates both operands, as DuckDB and Polars do
-([`AND` and `OR` raise eagerly](portable-semantics.md#null)). So
-`(qty != 0) & (total // qty > 1)` still needs the precondition. A guard on
-the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`, is
-proved without it.
+A guard before the operation in the same `AND` or `OR` counts too: sverify's
+frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so
+`(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a
+guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
+`semantics="duckdb"` evaluates both operands, and the guard no longer counts
+([errors under `AND` and `OR`](portable-semantics.md#null)).
 
 ## 4. The same plan on Polars, by a route
 
@@ -215,7 +216,7 @@ con.put("orders", pa.table({"id": [1, 2, 3], "qty": [4, 5, 2], "total": [100, 25
 print(declared.run(con, "polars", route="auto").to_pylist())
 # [{'id': 1, 'unit': 25}, {'id': 2, 'unit': 50}, {'id': 3, 'unit': 15}]
 print(declared.routes["polars"])
-# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact on polars's model ...
+# shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact, Rel.allowed_of_basisOn on polars's model ...
 ```
 
 SQL's `//` truncates under the portable semantics, and Polars's integer division
@@ -442,8 +443,8 @@ print(parity.semantics)
 # portable
 print(parity.verdict)
 # proved
-print(parity.meaning.proved, parity.meaning.open)
-# False ('division_type',)
+print(parity.meaning.verdict, parity.meaning.open)
+# unproved ('division_type',)
 print(parity.run(con, "polars", route="auto").column("odd").to_pylist())
 # [1, 0, 1, 0]
 print(parity.routes["polars"].taken)

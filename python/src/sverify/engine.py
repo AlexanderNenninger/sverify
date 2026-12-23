@@ -17,10 +17,10 @@ from __future__ import annotations
 import functools
 import json
 import threading
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any, Literal, cast
 
 import ibis
 import ibis.expr.operations as ops
@@ -183,6 +183,10 @@ class Connection:
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
+        # What a table format's metadata says about each table read from one
+        # (`contracts.register_facts`): the table's own, dropped with it, so
+        # a replacement never inherits them (#4475).
+        self._facts: dict[str, list[Any]] = {}
         self._arrow: MutableMapping[str, pa.Table] = _Arrow(self)
         # The tables in Ibis (`Runtime.ibis`), asked for on first need.
         self._ibis_tables: Any = _UNASKED
@@ -285,9 +289,12 @@ class Connection:
         return self._tables[name].schema
 
     def put(self, name: str, table: pa.Table | Native) -> None:
-        """Add or replace table `name`, as it is: no copy. The engines read
-        `-0.0` as `0.0` and every NaN as one, as the model has them. A DuckDB
-        connection registers the table with its Ibis backend.
+        """Add or replace table `name`. An Arrow table is held without a copy,
+        except that second and millisecond timestamp columns are cast to
+        microseconds; the cast also drops the schema's own metadata (each
+        field keeps its metadata). The engines read `-0.0` as `0.0` and every
+        NaN as one, as the model has them. A DuckDB connection registers the
+        table with its Ibis backend.
 
         Args:
             name: The table's name.
@@ -321,6 +328,7 @@ class Connection:
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
+        self._facts.pop(name, None)
         if self._tables.pop(name, None) is None:
             return
         if self._ibis_tables not in (_UNASKED, None):
@@ -432,10 +440,16 @@ def lift_sql_plan(
     whose name the query reads, in the argument order of every lift
     (`SQLFrontEnd.lift`). A string of `verify` is DuckDB's; `sverify.sql`
     reads other dialects through their front-ends (`ProfilePlugin.sql`)."""
+    return lift_sql(dialect, query, tables_read_of(query, schemas, dialect), semantics)
+
+
+def tables_read_of[T](query: str, tables: Mapping[str, T], dialect: str) -> dict[str, T]:
+    """The entries of `tables` whose name `query`, in `dialect`, may read: a
+    key matches by its last part and in any case, as `shop.main.Orders` does
+    in a query that reads `orders`."""
     _, front = sql_front_end(dialect)
     read = _names_read(query, front.read)
-    inputs = {n: s for n, s in schemas.items() if _name(n, front.read) in read}
-    return lift_sql(dialect, query, inputs, semantics)
+    return {n: t for n, t in tables.items() if _name(n, front.read) in read}
 
 
 def _names_read(sql: str, dialect: str) -> set[str]:
@@ -711,14 +725,16 @@ def engine_plan(plan_json: str, engine: str) -> str:
 
 def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     """The plan a writer or runner for `dialect` (a `Dialect`, an engine's
-    name, or None for an engine without SQL) takes, the one boundary every
+    name, an engine's `ProfilePlugin`, or None for no engine) takes, the one boundary every
     path to an engine crosses (ruling 482, F4): `run_plan`, `run_guard_free`,
     `run_sharded`, `sverify.engines.plan.to_sql`, `Node.to_sql` and
     `Report.to_sql`, the data checks through `run_plan`. It is the checker's
     engine plan (`engine_plan`) where the dialect sets `Dialect.engine_plan`
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
-    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606).
+    (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
+    engine without a `Dialect` refuses as its runner translates the plan,
+    which is what its route asked (`writer_refusal`).
 
     `stated`: the plan already states every sort key (the checker wrote it), so
     where no shim applies it is returned as it is, without a parse.
@@ -728,45 +744,81 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
             refuses it.
         ValueError: `dialect` names no dialect.
     """
+    from sverify.profiles import ProfilePlugin
+    from sverify.sql.core._base import WriterUnsupported
+
+    if isinstance(dialect, ProfilePlugin):
+        dialect = dialect.dialect() if dialect.dialect is not None else None
+    out, dialect = _engine_form(plan_json, dialect, stated=stated)
+    if dialect is not None and (
+        reason := _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+    ):
+        raise WriterUnsupported(
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
+    return out
+
+
+def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple[str, Any]:
+    """The plan a writer for `dialect` takes (`writer_plan`), before its
+    refusals, and the `Dialect` a name stands for."""
     if isinstance(dialect, str):
         from sverify.sql import dialect_of
 
         dialect = dialect_of(dialect)
     if getattr(dialect, "engine_plan", False) and _shims_open(dialect.name):
-        out = engine_plan(plan_json, dialect.name)
-    else:
-        out = plan_json if stated else stated_plan(plan_json)
-    if dialect is not None:
-        _refuse(dialect, out)
-    return out
+        return engine_plan(plan_json, dialect.name), dialect
+    return (plan_json if stated else stated_plan(plan_json)), dialect
 
 
-#: Each dialect's answer for a plan it was asked about, keyed by its
+def writer_refusal(plan_json: str, target: Any) -> str | None:
+    """Why `target`, a `Dialect` or an engine's `ProfilePlugin`, cannot run
+    `plan_json`, or None: what a route asks before anything runs (#4359). A
+    dialect is asked as `writer_plan` asks it, so the run that follows asks
+    nothing more; an engine without one through `Runtime.refuse_plan`, over
+    empty tables of the types the plan declares, where they are known."""
+    from sverify._run_schema import empty_inputs
+    from sverify.profiles import ProfilePlugin
+
+    dialect = target
+    if isinstance(target, ProfilePlugin):
+        if target.dialect is None:
+            refuse = getattr(target.runtime, "refuse_plan", None)
+            if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
+                return None
+            return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
+        dialect = target.dialect()
+    out, dialect = _engine_form(plan_json, dialect)
+    return _ask(type(dialect).refuse_plan, dialect.name, out, dialect.refuse_plan)
+
+
+#: Each engine's answer for a plan it was asked about, keyed by its
 #: `refuse_plan`, its name and the plan's bytes (ruling 482, F2): a run of the
-#: same plan again asks no parse. The reason, or None where it is written.
+#: plan the route checked, or of the same plan again, writes nothing more to
+#: ask. The reason, or None where it is written.
 _REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+_UNASKED: Any = object()
 
 
-def _refuse(dialect: Any, plan_json: str) -> None:
-    """`dialect`'s refusal of the plan it is to write, as the writer's."""
-    from sverify.sql.core._base import Dialect, WriterUnsupported
-
-    refuse = type(dialect).refuse_plan
-    if refuse is Dialect.refuse_plan:
-        return  # refuses nothing: no parse
-    key = (refuse, dialect.name, plan_json)
-    if key not in _REFUSALS:
-        if len(_REFUSALS) >= 256:
-            _REFUSALS.clear()
-        try:
-            dialect.refuse_plan(json.loads(plan_json))
-            _REFUSALS[key] = None
-        except ValueError as e:
-            _REFUSALS[key] = str(e) or f"{dialect.name} refuses the plan"
-    if (reason := _REFUSALS[key]) is not None:
-        raise WriterUnsupported(
-            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
-        )
+def _ask(key_fn: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
+    """The reason the engine refuses the plan it is to write or run (`refuse`,
+    a `Dialect.refuse_plan` or a `Runtime.refuse_plan`), or None: the one place
+    sverify asks it, for the route choice and for every path that writes
+    (#4359)."""
+    key = (key_fn, name, plan_json)
+    # Read in one step: another thread may clear the answers (`run_sharded`).
+    known = _REFUSALS.get(key, _UNASKED)
+    if known is not _UNASKED:
+        return known
+    try:
+        refuse(json.loads(plan_json))
+        reason = None
+    except ValueError as e:
+        reason = str(e) or f"{name} refuses the plan"
+    if len(_REFUSALS) >= 256:
+        _REFUSALS.clear()
+    _REFUSALS[key] = reason
+    return reason
 
 
 def write_sql(plan_json: str, dialect: Any, *, stated: bool = False, **options: Any) -> str:
@@ -809,42 +861,15 @@ def written_plan(plan_json: str) -> str:
     return check("--write")
 
 
-@overload
 def run_plan(
     con: Connection,
     plan: str,
     engine: Engine | Any = None,
     *,
-    keep: Literal[False] = False,
     finite: Finite = True,
     tie_free: bool = False,
     credentials: Mapping[str, Any] | None = None,
-) -> pa.Table: ...
-
-
-@overload
-def run_plan(
-    con: Connection,
-    plan: str,
-    engine: Engine | Any = None,
-    *,
-    keep: bool,
-    finite: Finite = True,
-    tie_free: bool = False,
-    credentials: Mapping[str, Any] | None = None,
-) -> Any: ...
-
-
-def run_plan(
-    con: Connection,
-    plan: str,
-    engine: Engine | Any = None,
-    *,
-    keep: bool = False,
-    finite: Finite = True,
-    tie_free: bool = False,
-    credentials: Mapping[str, Any] | None = None,
-) -> Any:
+) -> pa.Table:
     """Run a plan in Lean's written form on `engine` (default: the
     connection's), over the tables of `con`. `"spark"` runs it
     on the local Spark session (`sverify_spark.engine.session`), and a Spark
@@ -869,10 +894,6 @@ def run_plan(
         engine: `"duckdb"`, `"polars"`, `"spark"`, a Spark session, or
             the name or a session of an engine a plugin package registers.
             Default: the connection's engine.
-        keep: Leave the result in the engine, for an incremental view's
-            state: on DuckDB a `Resident` table, on Polars and Spark a lazy
-            handle that the state's merge writes, not a table to read.
-            Default: False.
         finite: On DuckDB, Polars and Spark, check that no operation on finite
             doubles gives `±∞` (`Issue.infinite`), the portable profile's
             precondition. Default: True; `Report.run` passes `"aggregates"` for
@@ -892,8 +913,7 @@ def run_plan(
             refresh always use.
 
     Returns:
-        The result as an Arrow table, with the plan's output names; with
-        `keep`, what `keep` says.
+        The result as an Arrow table, with the plan's output names.
 
     Raises:
         ValueError: `engine` is unknown, the checker rejects the plan, or
@@ -929,15 +949,15 @@ def run_plan(
             assert run(con, plan, engine).to_pylist() == [{"id": 1, "amount": 30}]
         ```
     """
-    return _run_plan(
+    out = _run_plan(
         con,
         plan,
         engine,
-        keep=keep,
         finite=finite,
         tie_free=tie_free,
         credentials=credentials,
     )
+    return cast(pa.Table, out)  # a `Resident` only with `keep`, the internal runner's
 
 
 #: The `Rel` kinds of Substrait's protobuf JSON.
@@ -1017,7 +1037,7 @@ def _run_plan(
             f"unknown engine {engine!r}; expected one of {ENGINES}"
         )
     _refuse_unbound_context(con, plan_json)
-    written = writer_plan(plan_json, plugin.dialect() if plugin.dialect is not None else None)
+    written = writer_plan(plan_json, plugin)
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
@@ -1094,9 +1114,7 @@ def run_guard_free(
             f"no theorem covers {engine}'s writer without its guards"
             + (f" ({theorem} is not its writer's)" if theorem and covers else "")
         )
-    plan_json = writer_plan(
-        plan_json, plugin.dialect() if plugin is not None and plugin.dialect is not None else None
-    )
+    plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runtime)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
@@ -1187,13 +1205,14 @@ def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
     it by its type (`ContractCheck.typeEnv`), so the read checks it, once per
-    column, naming the column, the count and one value."""
-    for f in table.schema:
-        r = _calendar_range(f.type)
+    column, naming the column, the count and one value. A list's elements and
+    a struct's fields are read so too (`typeEnv`'s nested types, #4475)."""
+    for name, column in _leaves(table):
+        r = _calendar_range(column.type)
         if r is None:
             continue
         phys, lo, hi, what = r
-        x = table.column(f.name).cast(phys)
+        x = column.cast(phys)
         mm = pc.call_function("min_max", [x]).as_py()
         if mm["min"] is None or (lo <= mm["min"] and mm["max"] <= hi):
             continue
@@ -1201,15 +1220,46 @@ def _check_calendar(table: pa.Table) -> None:
             "or", [pc.call_function("less", [x, lo]), pc.call_function("greater", [x, hi])]
         )
         count = pc.call_function("sum", [bad]).as_py()
-        example = table.column(f.name).filter(bad).cast(pa.string())[0].as_py()
-        raise _calendar_error(f.name, what, count, example)
+        example = column.filter(bad).cast(pa.string())[0].as_py()
+        raise _calendar_error(name, what, count, example)
 
 
-def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
+def _field(i: int) -> Any:
+    """`struct_field`'s options for field `i`."""
+    return pc.StructFieldOptions([i])  # type: ignore[attr-defined]
+
+
+def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
+    """Each column of `table`, and inside it each list's elements and each
+    struct's fields, by their path (`tags[]`, `period.start`), as flat arrays
+    whose NULLs stand for absent values. A map is a leaf: the checker assumes
+    nothing of its values (`typeEnv`)."""
+    todo = [(f.name, table.column(f.name)) for f in table.schema]
+    while todo:
+        name, x = todo.pop(0)  # in column order: an error names the first
+        t = x.type
+        if pa.types.is_map(t):
+            yield name, x
+        elif pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+            todo.append((f"{name}[]", pc.call_function("list_flatten", [x])))
+        elif pa.types.is_struct(t):
+            todo += [
+                (f"{name}.{t.field(i).name}", pc.call_function("struct_field", [x], _field(i)))
+                for i in range(t.num_fields)
+            ]
+        else:
+            yield name, x
+
+
+def _parquet_in_calendar(
+    files: tuple[str, ...], columns: list[str], nested: list[str] | None = None
+) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns` in the portable profile's calendar. Python's dates and datetimes span
-    exactly 0001 to 9999, so a statistic that reads as one is in range; one
-    that is missing, or does not read as one, sends the read to the rows."""
+    `columns`, and of the date and timestamp leaves inside each of the
+    `nested` columns, in the portable profile's calendar. Python's dates and
+    datetimes span exactly 0001 to 9999, so a statistic that reads as one is
+    in range; one that is missing, or does not read as one, sends the read to
+    the rows."""
     import datetime as dt
 
     import pyarrow.parquet as pq
@@ -1217,13 +1267,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     try:
         for path in files:
             meta = pq.ParquetFile(path).metadata
-            names = [meta.schema.column(i).name for i in range(meta.num_columns)]
+            schema = meta.schema
+            paths = [schema.column(i).path for i in range(meta.num_columns)]
+            leaves = [[paths.index(c)] if c in paths else [] for c in columns] + [
+                [
+                    i
+                    for i, p in enumerate(paths)
+                    if p.startswith(f"{c}.")
+                    and schema.column(i).logical_type.type in ("DATE", "TIMESTAMP")
+                ]
+                for c in nested or ()
+            ]
+            if not all(leaves):
+                return False
             for g in range(meta.num_row_groups):
                 group = meta.row_group(g)
-                for c in columns:
-                    if c not in names:
-                        return False
-                    stats = group.column(names.index(c)).statistics
+                for i in (i for found in leaves for i in found):
+                    stats = group.column(i).statistics
                     if stats is None or not stats.has_min_max:
                         return False
                     if not all(isinstance(v, dt.date) for v in (stats.min, stats.max)):
@@ -1231,6 +1291,23 @@ def _parquet_in_calendar(files: tuple[str, ...], columns: list[str]) -> bool:
     except Exception:  # noqa: BLE001 - statistics that do not read: check the rows
         return False
     return True
+
+
+def _holds_calendar(t: pa.DataType) -> bool:
+    """Whether a list's elements or a struct's fields in `t` are dates or
+    timestamps without a time zone, at any depth: the values `typeEnv` takes
+    to lie in the calendar (a map is a leaf, a time-zoned timestamp gets no
+    range)."""
+
+    def calendar(x: pa.DataType) -> bool:
+        tz = pa.types.is_timestamp(x) and x.tz is not None  # type: ignore[attr-defined]
+        return (_calendar_range(x) is not None and not tz) or _holds_calendar(x)
+
+    if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
+        return calendar(t.value_type)  # type: ignore[attr-defined]
+    if pa.types.is_struct(t):
+        return any(calendar(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
+    return False
 
 
 def _calendar_columns(
@@ -1245,6 +1322,14 @@ def _calendar_columns(
     table has none: `_check_calendar` read its rows."""
     if not isinstance(table, Native):
         return []
+    nested = [f.name for f in table.schema if _holds_calendar(f.type)]
+    if nested and not (isinstance(table, Scan) and _parquet_in_calendar(table.files, [], nested)):
+        raise UnsupportedError(
+            f"table {name!r} has dates or timestamps inside {', '.join(nested)} that the files' "
+            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32), and no "
+            "engine checks nested values where it reads them: put the table as an Arrow "
+            "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
+        )
     columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
     if not columns:
         return []

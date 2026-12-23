@@ -330,12 +330,28 @@ def _deleted(dt: DeltaTable, paths: dict[str, str]) -> pa.Table | None:
     if not _deletion_vectors(dt):
         return None
     dvs = pa.table(dt.deletion_vectors())
-    by_suffix = {"/" + unquote(p).lstrip("/"): local for p, local in paths.items()}
+    # A file by its whole path: an add action's path is relative to the table's
+    # root unless it is a URI. A suffix would match another file whose path ends
+    # alike, `a/x.parquet` and `x.parquet` (#4354, T2).
+    root = unquote(urlparse(dt.table_uri).path).rstrip("/")
+
+    def whole(p: str) -> str:
+        if urlparse(p).scheme:
+            return unquote(urlparse(p).path)
+        return f"{root}/{unquote(p).lstrip('/')}"
+
+    by_path = {whole(p): local for p, local in paths.items()}
     files, positions = [], []
     for uri, sel in zip(dvs.column("filepath"), dvs.column("selection_vector"), strict=True):
         path = unquote(urlparse(uri.as_py()).path)
-        local = next((v for k, v in by_suffix.items() if path.endswith(k)), None)
+        local = by_path.get(path)
         if local is None:
+            if not path.startswith(root + "/"):
+                # Skipping it would bring its deleted rows back.
+                raise ValueError(
+                    f"the deletion vector of {uri.as_py()!r} names a file outside the "
+                    f"table's root {dt.table_uri!r}: its rows can't be matched to a file"
+                )
             continue  # a file the scan does not read
         # A row beyond the selection vector's end is kept.
         gone = pc.call_function("indices_nonzero", [pc.call_function("invert", [sel.values])])
@@ -877,12 +893,17 @@ def _same_sql(a: str | None, b: str, not_null: Sequence[str] = ()) -> bool:
             isinstance(n, sg.exp.Cast)
             and isinstance(n.this, sg.exp.Literal)
             and n.this.is_string
-            and n.to.is_type(*sg.exp.DataType.REAL_TYPES)
+            and n.to.is_type("decimal")
         ):
+            # Only a cast that keeps the value is the number: one to a float
+            # type, or to a decimal too narrow for it, rounds (#4354, T23).
             try:
-                return sg.exp.Literal.number(str(Decimal(n.this.this).normalize()))
-            except ArithmeticError:
+                v = Decimal(n.this.this)
+                p, s = (int(e.sql()) for e in n.to.expressions)
+                exact = v == v.quantize(Decimal(1).scaleb(-s)) and v.adjusted() < p - s
+            except (ArithmeticError, ValueError):
                 return n
+            return sg.exp.Literal.number(str(v.normalize())) if exact else n
         if isinstance(n, sg.exp.Literal) and n.is_number:
             return sg.exp.Literal.number(str(Decimal(n.this).normalize()))
         return n

@@ -131,6 +131,7 @@ def test_the_plan_layer_is_its_own_module():
         "engine_plan",
         "read_tables",
         "rename_tables",
+        "widen_tables",
         # what an engine that reads the plan itself uses (ruling 403, J-W)
         "function_names",
         "quantile_fraction",
@@ -182,3 +183,12 @@ def test_the_plan_layer_always_writes_the_checks(opt_out):
     plan = written_plan(report.internal_plan)
     with pytest.raises(TypeError):
         to_sql(plan, "duckdb", **opt_out)
+
+
+def test_run_takes_no_keep():
+    """`run` returns a table; the engines' state handles stay internal (#4954)."""
+    import inspect
+
+    from sverify.engines import run
+
+    assert "keep" not in inspect.signature(run).parameters

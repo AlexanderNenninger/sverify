@@ -24,9 +24,15 @@ def generatedChecked : Bool := generated_checked%
 at startup (`sverify.engine.PROTOCOL`): bump both when the output of a mode
 changes shape (a JSON field added, renamed or dropped, a new mode), when sverify
 starts reading a new key or row of it, or when the plans the checker writes
-change (a shim added or dropped), so that a stale build fails with a clear
-message instead of a `KeyError` or a plan its writers misread (#3843). -/
-def protocol : Nat := 6
+change (a shim added or dropped), or when a proof is corrected so that a
+verdict changes (a check that proved too much, #4990), so that a stale build
+fails with a clear message instead of a `KeyError`, a plan its writers misread
+(#3843) or a verdict the fix withdrew. 7: a postcondition that may raise is not
+proved (#4469, ruling 475). 8: the report's `run_engines`, and `run_plan` gated
+per engine (#5007, ruling 494 R3). 9: an engine verdict's `unreached`, which a fused
+stage's evidence reads (#4930, ruling 511). 10: `assumed_check.covered` (#3811,
+ruling 512). -/
+def protocol : Nat := 10
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -140,17 +146,24 @@ def asofSites (plan : Plan) : IO UInt32 := do
 /-- A result value, printed by its column's kind: integers (unbounded in the
 model, so `MAX + 1` is a value) exactly, doubles as doubles, and the values
 in a list or struct by their own kinds (a decimal in a list with its scale,
-#628). A column of unknown kind falls back to `Value.render`. -/
-partial def renderCell : Kind → Value → String
-  | _, .float c => s!"{FloatCode.toFloat c}d"
+#628). A column of unknown kind falls back to `Value.render`. With `codes`, a
+double is its code, as `valueJson` writes it, so the text keeps every bit
+(`--rows-codes`). -/
+partial def renderCellWith (codes : Bool) : Kind → Value → String
+  | _, .float c => if codes then toString c else s!"{FloatCode.toFloat c}d"
   | _, .dec s i => decimalString s i
   | _, .int i | _, .ts i | _, .date i => toString i
-  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCell k)) ++ "]"
+  | .list k, .list vs => "[" ++ ", ".intercalate (vs.map (renderCellWith codes k)) ++ "]"
   | .struct ks, .struct vs =>
-    "[" ++ ", ".intercalate ((vs.zipIdx).map fun (v, i) => renderCell (ks.getD i .other) v) ++ "]"
+    "[" ++ ", ".intercalate
+      ((vs.zipIdx).map fun (v, i) => renderCellWith codes (ks.getD i .other) v) ++ "]"
   | _, v => v.render
 
+/-- `renderCellWith` with doubles as doubles, the checker's default text. -/
+def renderCell : Kind → Value → String := renderCellWith false
+
 #guard renderCell (.list (.dec 4 1)) (.list [.dec 1 10, .null, .dec 1 25]) == "[1.0, NULL, 2.5]"
+#guard renderCellWith true (.list .float) (.list [.float 7, .null]) == "[7, NULL]"
 #guard renderCell (.struct [.str, .dec 9 3]) (.struct [.str "a", .dec 3 1500]) == "[\"a\", 1.500]"
 
 /-- A value as JSON, doubles as their codes (`core/Sverify/Core/Float.lean`). -/
@@ -322,8 +335,9 @@ def assumed (may : Bool) (plan : Plan) : IO UInt32 := do
 /-- `spec`: evaluate with `Rel.eval`, the specification, in place of
 `Rel.evalFast` (equal by `Rel.evalFast_eq`; `--eval-spec`, for tests).
 `full := false` prints only the well-formedness verdict and the rows
-(`--rows`). -/
-def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32 := do
+(`--rows`); `codes` prints doubles as their codes (`--rows-codes`). -/
+def check (plan : Plan) (spec : Bool := false) (full : Bool := true) (codes : Bool := false) :
+    IO UInt32 := do
   let cat := plan.catalog
   if full then
     IO.println plan.root.render
@@ -346,7 +360,7 @@ def check (plan : Plan) (spec : Bool := false) (full : Bool := true) : IO UInt32
   -- where `Rel.kinds` calls it an integer (#96).
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let rows := (if spec then plan.root.eval cat else plan.root.evalFast cat).map fun row =>
-    let cells := row.zipIdx.map fun (v, i) => renderCell (kinds.getD i .other) v
+    let cells := row.zipIdx.map fun (v, i) => renderCellWith codes (kinds.getD i .other) v
     s!"({", ".intercalate cells})"
   IO.println s!"rows ({rows.length}):"
   for row in rows do
@@ -378,6 +392,16 @@ def evalChoices (plan : Plan) : IO UInt32 := do
   IO.println (Lean.Json.mkObj [("rows", out)]).compress
   return 0
 
+/-- Print `root`, `plan`'s plan rewritten, as Substrait JSON. A window measure whose filter
+the written plan cannot carry is refused, never written without it (ruling 353 N1): in every
+mode that writes a plan (#4441 W29). -/
+def printWritten (plan : Plan) (root : Rel) : IO UInt32 := do
+  if !root.windowFiltersWritable then
+    IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
+    return 1
+  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
+  return 0
+
 /-- `--write`: the plan in Lean's written form (the plan `Rel.eval` runs, as
 Substrait JSON). -/
 def write (plan : Plan) : IO UInt32 := do
@@ -388,19 +412,15 @@ def write (plan : Plan) : IO UInt32 := do
     return 1
   -- Arguments of nested calls become columns (`Parse.Plan.writtenRoot`), and
   -- every sort key states its placement (`Rel.writeSorts`, ruling 289 O1).
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.writtenRoot.writeSorts
-    plan.names).compress
-  return 0
+  printWritten plan plan.writtenRoot.writeSorts
 
 /-- `--write-sorts`: the plan with every sort key's NULL placement stated
 (`Rel.writeSorts`) and nothing else rewritten: no arguments bound to columns
 and no decimal gate (#27), so a plan a writer ran before is not refused
 (ruling 289 O1). `sverify.engine.stated_plan` asks it for a plan whose keys
 are not all stated. -/
-def writeSortsMode (plan : Plan) : IO UInt32 := do
-  IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog plan.root.writeSorts
-    plan.names).compress
-  return 0
+def writeSortsMode (plan : Plan) : IO UInt32 :=
+  printWritten plan plan.root.writeSorts
 
 /-- `--write-engine`: the plan an engine runs, for a request
 `{"engine": E, "plan": P}`: `P` with the aggregate shims of `E`'s table
@@ -416,15 +436,7 @@ def writeEngine (es : List EngineProfile) (input : String) : IO UInt32 := do
       let plan ← parsePlan (← j.getObjVal? "plan").compress
       return (plan, e) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
-  | .ok (plan, e) =>
-    let root := (plan.root.aggShims e.table plan.catalog).writeSorts
-    -- A window measure whose filter the written plan cannot carry is refused, never
-    -- written without it (ruling 353 N1).
-    if !root.windowFiltersWritable then
-      IO.eprintln "error: a window measure's filter cannot be written (ruling 353)"
-      return 1
-    IO.println (Write.writePlan (Write.planSchemas plan) plan.catalog root plan.names).compress
-    return 0
+  | .ok (plan, e) => printWritten plan (plan.root.aggShims e.table plan.catalog).writeSorts
 
 /-- A profile's comparison of lists, which its sorts use too (ruling 362). -/
 def listOrder : Read := ("agg.order", "list_null_order", [])
@@ -553,7 +565,7 @@ def underProfile (es : List EngineProfile) (j : Json) (report : Json) (proved : 
   let plan ← ContractCheck.parseJsonPlan tj
   let P := Profile.reference.table
   let S := Profile.substrait.table
-  let failures := plan.root.reads.eraseDups.filter fun p => !S.leAtB P p
+  let failures := (plan.root.reads ++ plan.root.ieeeReads).eraseDups.filter fun p => !P.carriesB S p
   -- A sort on a list reads nothing, yet compares by Substrait's order of lists (#3004).
   let failures := if listSortOpen S plan && !failures.contains listOrder then
     failures ++ [listOrder] else failures
@@ -577,15 +589,6 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .nonNull => Lean.Json.arr #["non_null"]
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
-
-/-- The calls of a plan's window measures, which `Rel.ctors` and
-`Rel.aggFns` leave out. -/
-def _root_.Substrait.Rel.windowCtors : Rel → List Functions.Ctor
-  | .read _ | .values _ _ => []
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .aggregate r _ _ => r.windowCtors
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowCtors ++ b.windowCtors
-  | .window r _ _ fns => r.windowCtors ++ (WinFn.aggs fns).flatMap fun m => .agg m.fn :: m.ctors
 
 /-- The black boxes a plan calls, by name, once each. -/
 def _root_.Substrait.Rel.blackBoxNames (r : Rel) : List String :=
@@ -642,7 +645,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
-      return (j, R, ← R.check, ← R.runPlanJson) : Except String _) with
+      return (j, R, ← R.check, ← R.runPlanJson (es.map (·.table))) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan) =>
     let P := Epsilon.Parsed.of R
@@ -692,15 +695,20 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
     -- Per engine, the plan's branch of D77 and why it stays on (ii) (#2987, ruling 342
     -- B3), only where the request asks (`"d77_branch": true`, the census): deciding it
     -- runs the approximate analysis again per engine, which a check doesn't need.
+    -- A column the native run carries: robust (ruling 478 E3) and free of issues of its own
+    -- (E4).
+    let carried := (R.postFree K).zipWith (fun f b => f && b)
+      ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
+        (o.getObjValAs? Bool "robust").toOption.getD false)
     let base := if (j.getObjValAs? Bool "d77_branch").toOption.getD false then
         base.setObjVal! "d77_branch"
           ((R.transform.map fun T => T.root.d77BranchJson R.cat K.cols K.facts
-            (K.windows R.cat) K.keys R.tableKinds
-            -- A column the native run carries: robust (ruling 478 E3) and free of
-            -- issues of its own (E4).
-            ((R.postFree K).zipWith (fun f b => f && b)
-              ((robust.getArr?.toOption.getD #[]).toList.map fun o =>
-                (o.getObjValAs? Bool "robust").toOption.getD false))).getD Lean.Json.null)
+            (K.windows R.cat) K.keys R.tableKinds carried).getD Lean.Json.null)
+      else base
+    -- The decision `Request.exactRoute` per engine, with the columns the run carries, only
+    -- where the request asks (`"exact_route": true`; ruling 478 amendment F, M5).
+    let base := if (j.getObjValAs? Bool "exact_route").toOption.getD false then
+        base.setObjVal! "exact_route" (R.exactRouteJson carried)
       else base
     -- The precondition entries the plan to run reads, only where the request
     -- names the entries to try (`"rewrite_reads"`, `Report.to_sql`, #3603).
@@ -826,6 +834,9 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
     (check · true),
   planMode "--rows" .check "the well-formedness verdict and the rows only (#825)"
     (check · false false),
+  planMode "--rows-codes" .diagnostics
+    "--rows with each double as its integer code, every bit kept; for sverify's tests only"
+    (check · false false true),
   planMode "--eval-choices" .check "the rows with every value the ties allow, as JSON"
     evalChoices,
   planMode "--write" .check "the plan Rel.eval runs, as Substrait JSON" write,

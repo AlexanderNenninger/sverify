@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import ibis
 import pytest
@@ -274,13 +275,19 @@ def test_the_engine_gate_fails_on_a_lost_agreement_or_a_new_disagreement() -> No
     rel = "results/a.sql.out"
     was = {rel: {"1": "agree", "2": "refused: x", "3": "disagree: 1 rows, golden 2"}}
     assert sr.engine_changes({rel: {"1": "agree", "2": "refused: y"}}, was) == []
-    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "3": "disagree: 1 rows, golden 2"}}, was) == []
+    assert sr.engine_changes({rel: {"3": "disagree: 1 rows, golden 2"}}, was) == [
+        "a:1: engine agree -> gone"
+    ]
+    assert sr.engine_changes({rel: {}}, {rel: {"2": "refused: x"}}) == []
     assert sr.engine_changes({rel: {"1": "refused: x"}}, was) == ["a:1: engine agree -> refused: x"]
-    assert sr.engine_changes({rel: {"4": "disagree: 0 rows, golden 1"}}, was) == [
+    assert sr.engine_changes({rel: {"1": "agree", "4": "disagree: 0 rows, golden 1"}}, was) == [
         "a:4: engine None -> disagree: 0 rows, golden 1"
     ]
-    assert sr.engine_changes({rel: {"5": "raises: E"}}, was) == ["a:5: engine None -> raises: E"]
-    assert sr.engine_changes({rel: {"6": "refused: z"}}, was) == []
+    assert sr.engine_changes({rel: {"1": "agree", "5": "raises: E"}}, was) == [
+        "a:5: engine None -> raises: E"
+    ]
+    assert sr.engine_changes({rel: {"1": "agree", "6": "refused: z"}}, was) == []
 
 
 def test_a_stored_engine_outcome_keeps_its_issue() -> None:
@@ -371,3 +378,29 @@ def test_a_setting_off_what_the_profile_or_the_lift_assumes_skips_the_queries() 
         "true",
     )
     assert sr._set_statement("SELECT 1") is None
+
+
+def test_a_query_spark_rejects_before_it_runs_disagrees_where_the_lift_reads_it(
+    tmp_path: Path,
+) -> None:
+    """#4667: Spark's analysis or parse error, beside a query the lift reads,
+    is a disagreement, since no data makes the two agree; an error at run time
+    that `RAISES` doesn't name is skipped (G4)."""
+
+    def golden(error: str) -> str:
+        cls, java = error.split(" ")
+        body = f'{{\n  "errorClass" : "{cls}",\n  "sqlState" : "42803"\n}}'
+        head = "-- !query\nSELECT 1 AS a\n-- !query schema\nstruct<>\n-- !query output\n"
+        return f"{head}{java}\n{body}\n"
+
+    rel = "results/a.sql.out"
+    (tmp_path / "results").mkdir()
+    cases = {
+        "MISSING_AGGREGATION org.apache.spark.sql.catalyst.ExtendedAnalysisException": "disagree",
+        "PARSE_SYNTAX_ERROR org.apache.spark.sql.catalyst.parser.ParseException": "disagree",
+        "INVALID_INDEX org.apache.spark.SparkArrayIndexOutOfBoundsException": "skipped",
+    }
+    for error, cls in cases.items():
+        (tmp_path / rel).write_text(golden(error))
+        [row] = sr.replay_file(tmp_path, rel)
+        assert row["cls"] == cls, row

@@ -58,11 +58,10 @@ theorem builtinEntries_honoursNulls :
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
 
--- The engines whose runs under their own profiles take the re-check route (#3811, ruling 419):
--- none until the route reads `Request.exactRoute` (#3811 step 3, ruling 478 G5); then Polars,
--- with `ContractCheck.verified_polars_runs_exact`.
-#guard builtinEntries.map (fun e => (e.name, e.recheckRoute)) ==
-  [("duckdb", false), ("polars", false), ("spark", false)]
+-- The engines whose exact runs a theorem covers (#3811, ruling 478 amendment H): Polars, by
+-- `ContractCheck.verified_polars_runs_exact`.
+#guard builtinEntries.map (fun e => (e.name, e.exactRuns)) ==
+  [("duckdb", false), ("polars", true), ("spark", false)]
 
 -- While DuckDB 2.0.1 is probed, the rendering of `round(x, d)` covers 1 to 22 digits and
 -- cites duckdb-round-digits-3, since 2.0.1's own call lets the exact product decide a midpoint.
@@ -71,6 +70,17 @@ theorem builtinEntries_honoursNulls :
     match r.construct, r.params with
     | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
     | _, _ => true
+
+-- An IEEE division carries a proof from DuckDB's table to DuckDB's alone (#5114): Polars may
+-- divide through a reciprocal, and Spark raises on a zero divisor.
+#guard letI := Boxes.Ambient.none
+  let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
+  builtinEntries.map (fun e => (e.engine.name,
+      (r.ieeeReads.filter (!(Profile.duckdb.table {}).carriesB e.engine.table ·)).map (·.2.1))) ==
+    [("duckdb", []), ("polars", ["rounding"]), ("spark", ["on_division_by_zero"])]
+#guard letI := Boxes.Ambient.none
+  builtinEntries.map (fun e => (e.engine.name, e.engine.table.dividesIeeeB)) ==
+    [("duckdb", true), ("polars", false), ("spark", false)]
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs

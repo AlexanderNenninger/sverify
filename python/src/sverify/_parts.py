@@ -50,6 +50,7 @@ import os
 import shutil
 import socket
 import tempfile
+import threading
 import uuid
 import weakref
 from abc import ABC, abstractmethod
@@ -61,6 +62,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from sverify._duckdb import in_process
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._weighted import WEIGHT
@@ -73,6 +75,8 @@ if TYPE_CHECKING:
 MAX_PARTS = 16
 
 _DIR: str | None = None
+#: Makes `_DIR` once, however many threads ask (`state_dir`).
+_DIR_LOCK = threading.Lock()
 
 #: The file each run directory's process holds locked for its whole life.
 _LOCK = ".lock"
@@ -133,9 +137,12 @@ def state_dir() -> str:
     removed at exit. The process holds a lock in it while it runs, so the
     next process on the host removes the run directories a crashed one
     left, where the system has `flock` (#3748); a URI is the engine's to create, and what a
-    crash leaves there stays."""
+    crash leaves there stays. A forked child makes a directory of its own
+    and leaves its parent's."""
     global _DIR
-    if _DIR is None:
+    with _DIR_LOCK:
+        if _DIR is not None:
+            return _DIR
         host = socket.gethostname().replace("-", "_")
         given = os.environ.get("SVERIFY_STATE_LOCATION", "").strip().rstrip("/")
         if given and "://" in given:
@@ -147,8 +154,19 @@ def state_dir() -> str:
         # a lock may be held only where it was taken (NFSv3, SMB, FUSE).
         _sweep(parent, f"{prefix}{host}-")
         _DIR = _run_dir(parent, f"{prefix}{host}-{os.getpid()}-")
-        atexit.register(shutil.rmtree, _DIR, ignore_errors=True)
-    return _DIR
+        atexit.register(in_process, os.getpid(), shutil.rmtree, _DIR, True)
+        return _DIR
+
+
+def _forked() -> None:
+    """In a forked child: a run directory of its own, and a lock that no
+    thread of the parent holds."""
+    global _DIR, _DIR_LOCK
+    _DIR, _DIR_LOCK = None, threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows
+    os.register_at_fork(after_in_child=_forked)
 
 
 def new_part_path() -> str:
@@ -166,6 +184,14 @@ def write_part(backend: Backend, frame: Any, schema: pa.Schema, *, merged: bool 
     except BaseException:
         backend.remove(path)
         raise
+
+
+def part_glob(path: str, files: str = "*.parquet") -> str:
+    """The pattern of a part's files in its directory `path`, a glob that
+    Python and DuckDB both read: the directory's own `[`, `*` and `?` are
+    escaped, so a state location named with them still finds its files
+    (#4321)."""
+    return os.path.join(glob.escape(path), files)
 
 
 class Backend(ABC):
@@ -288,7 +314,8 @@ def footers(files: list[str], weighted: bool) -> tuple[int, int | None, int | No
 
 
 class Part:
-    """A directory of Parquet files, deleted with its last holder.
+    """A directory of Parquet files, deleted with its last holder in the
+    process that made this object.
 
     Attributes:
         path: The directory.
@@ -303,13 +330,11 @@ class Part:
     def __init__(self, path: str, schema: pa.Schema, backend: Backend):
         self.path = path
         self.checked = False
-        weakref.finalize(self, backend.remove, path)
+        weakref.finalize(self, in_process, os.getpid(), backend.remove, path)
         weighted = WEIGHT in schema.names
         if "://" not in path:
             try:
-                self.rows, self.low, self.high = footers(
-                    glob.glob(os.path.join(path, "*.parquet")), weighted
-                )
+                self.rows, self.low, self.high = footers(glob.glob(part_glob(path)), weighted)
                 return
             except (OSError, ValueError, LookupError):
                 pass
@@ -326,6 +351,11 @@ class Lazy:
 
     def view(self, *_: Any) -> Any:
         return self.frame
+
+    def to_arrow(self) -> pa.Table:
+        """The rows collected, for a reader that takes Arrow (a retention
+        view's snapshot fallback, #4321)."""
+        return self.backend.arrow(self.frame, self.schema)
 
 
 class PartsState(Native):
@@ -496,6 +526,11 @@ class Expanded(Native):
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
 
+    def readable(self) -> bool:
+        """Whether its parts can still be read here: a Spark state on an
+        executor's disk is not, and DuckDB then does not attach it (#4321)."""
+        return self.state.readable()
+
     def attach(
         self, db: duckdb.DuckDBPyConnection, name: str, *, table: bool = False
     ) -> Callable[[], None]:
@@ -534,9 +569,7 @@ class Expanded(Native):
 
 def _globs(parts: Sequence[Part]) -> str:
     """The parts' Parquet files as DuckDB's `read_parquet` list."""
-    return ", ".join(
-        "'" + os.path.join(p.path, "*.parquet").replace("'", "''") + "'" for p in parts
-    )
+    return ", ".join("'" + part_glob(p.path).replace("'", "''") + "'" for p in parts)
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:

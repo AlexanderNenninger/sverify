@@ -56,7 +56,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -219,6 +219,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         test._hypothesis_internal_use_settings = settings(  # noqa: SLF001
             given, max_examples=max(min(given.max_examples, 3), round(given.max_examples * SCALE))
         )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_writes() -> Iterator[None]:
+    """A test that patches a dialect's method writes its own SQL: the SQL and
+    the refusals a test before it kept (`to_sql`'s and `writer_plan`'s, #4359)
+    are forgotten after each test."""
+    yield
+    from sverify import engine
+    from sverify.sql.core import _base
+
+    _base.forget_written()
+    engine._REFUSALS.clear()  # noqa: SLF001
 
 
 @pytest.fixture(autouse=True)

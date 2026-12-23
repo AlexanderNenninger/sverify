@@ -76,6 +76,17 @@ def test_the_summary_counts_the_proved_selector_only(tmp_path):
 
 
 @needs_repo
+def test_the_action_counts_a_selector_only_where_this_check_wrote_it():
+    """A selectors file left by an earlier check is not summarised after a
+    check that stopped before writing one (#4270)."""
+    step = (ROOT / "distribution" / "github-action" / "action.yml").read_text()
+    checked = step.index('sverify-dbt check "$target"')
+    added = step.index('selectors+=("$target/selectors.yml")')
+    assert checked < added
+    assert '[ "$target/selectors.yml" -nt "$parts/dbt-$n.started" ]' in step[checked:added]
+
+
+@needs_repo
 def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path, monkeypatch):
     """The check step's loop (Q60, Q61, Q62): `dbt` fails on one project, the next is
     still checked and the logs merge, the exit is 8; each compile writes to a directory
@@ -103,6 +114,8 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path,
     for project in ("bad", "good"):
         (tmp_path / project).mkdir()
         (tmp_path / project / "dbt_project.yml").touch()
+    (tmp_path / "good" / "target").mkdir()
+    (tmp_path / "good" / "target" / "catalog.json").write_text('{"nodes": {}}')
     env = {
         **os.environ,
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -132,3 +145,47 @@ def test_a_dbt_project_that_does_not_compile_fails_its_own_target_only(tmp_path,
     assert "--full-refresh" in compile_good
     target = compile_good.split("--target-path ")[1].split()[0]
     assert f"--target-path {target}" in check_good
+    # The catalog `dbt docs generate` wrote comes along: seeds take their types from it.
+    assert (__import__("pathlib").Path(target) / "catalog.json").read_text() == '{"nodes": {}}'
+
+
+@needs_repo
+@pytest.mark.parametrize(
+    ("version", "pin"),
+    [("", ""), ("latest", ""), ("0.11.0", "==0.11.0")],
+    ids=["empty on a branch", "latest", "a version"],
+)
+def test_the_install_steps_pin_what_the_version_input_names(tmp_path, version, pin):
+    """The three cases of `version:` (#4960): the default (a release tag's own
+    version, or empty on a branch), `latest`, and a number. Both the sverify
+    and the sverify-dbt install take it."""
+    import os
+    import stat
+    import subprocess
+
+    yaml = pytest.importorskip("yaml")
+    steps = yaml.safe_load((ROOT / "distribution/github-action/action.yml").read_text())["runs"][
+        "steps"
+    ]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "python").write_text('#!/bin/bash\necho "$@" >> "$CALLS"\n')
+    (bin_dir / "python").chmod(stat.S_IRWXU)
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "dbt_project.yml").touch()
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "CALLS": str(tmp_path / "calls.log"),
+        "VERSION": version,
+        "EXTRAS": "",
+        "SOURCE": "",
+        "TARGETS": "proj",
+        "DBT_ADAPTER": "dbt-duckdb",
+    }
+    for name in ("Install sverify", "Install sverify-dbt and dbt for a dbt project"):
+        (run,) = (s["run"] for s in steps if s.get("name") == name)
+        subprocess.run(["bash", "-eo", "pipefail", "-c", run], cwd=tmp_path, env=env, check=True)
+    calls = (tmp_path / "calls.log").read_text().splitlines()
+    assert calls[0] == f"-m pip install --quiet sverify{pin}"
+    assert calls[1].endswith(f"dbt-duckdb sverify-dbt{pin}")

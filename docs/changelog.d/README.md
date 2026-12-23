@@ -17,6 +17,9 @@ changelog.
 - **Links:** relative to `docs/`, where `CHANGELOG.md` is: `decisions.md#d76-…`
   for a page beside it, `../engines/duckdb/facts/….json` for a file outside
   `docs/`.
+- **Migration notes:** a breaking change also adds a fragment to
+  `docs/upgrading.d/` ([its README](../upgrading.d/README.md)), never an edit
+  of `docs/upgrading.md`.
 - **At release** (`.claude/skills/release-sverify/SKILL.md`): the fragments
   are appended in file-name order under the release's section of
   `CHANGELOG.md` and then deleted, in the version-bump PR.

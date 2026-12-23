@@ -1,11 +1,13 @@
 import Sverify.Analysis.AssumedCheck
 
 /-!
-# The check of the assumed issues is sound at expression sites (#4020)
+# The check of the assumed issues is sound at expression sites and `SUM`s (#4020, #3811)
 
 Where the check of an overflow to `±∞` passes, no such overflow occurs at an
 expression site of the plan: a filter, a projection, a join condition, or an
 aggregate's grouping expression, argument or filter (`assumedCheck_sound`).
+Where the check of a `SUM` passes, no aggregate's `SUM` of that argument leaves
+its type (`Rel.assumedSites_of_sumWraps`).
 
 * `Rel.ExprIssue`: the clauses of `Rel.HasIssue` an expression raises, through
   every operator. A window has none of its own; its input's count.
@@ -16,10 +18,15 @@ aggregate's grouping expression, argument or filter (`assumedCheck_sound`).
   on one of the site's rows (`Expr.assumedFlag_of_issue`).
 * `assumedCheck_sound`: that site's verdict is `1`, so a check whose values
   are never `1` rules the issue out.
+* `Measure.wide_sum`: the check's widened `SUM` adds the plan's own unscaled
+  integers. A decimal cast keeps them (`UnFn.apply`), whether or not they fit
+  its digits. So `Measure.sumOutE` holds on a group whose `SUM` leaves its
+  type (`Measure.sumSite`).
 
 Not proved here, and named: an aggregate's or a window's own `±∞`
-(`Measure.infCheck`, the frames) and the widths of the `SUM` sites
-(`Measure.wide`). For `SUM(x * y)`, the issue `(.infinite, x * y)` is both the
+(`Measure.infCheck`, the frames), a window's `SUM`, and a `SUM(DISTINCT x)` of
+anything but a decimal (`Rel.sumCovered`): the check sums an integer as a
+decimal, where `DISTINCT` might merge values the plan keeps apart. For `SUM(x * y)`, the issue `(.infinite, x * y)` is both the
 row's overflow and the sum's. `assumedCheck_sound` covers the row's, and the
 bridge `Rel.HasIssue.exprIssue` says nothing there, as `x * y` is a measure's
 argument.
@@ -191,6 +198,252 @@ theorem Rel.assumedSites_of_exprIssue {cat : Catalog} {p : Issue × Expr} (hp : 
       exact ⟨((if u then r.loose else r), f),
         by simp only [Rel.assumedSites, List.mem_append]; exact .inl (.inr hf), row, hrow, hft⟩
 
+/-! ## A `SUM`'s site
+
+`Measure.wide` casts the argument to a decimal, and a decimal cast keeps the
+unscaled integer (`UnFn.apply`), so the widened `SUM` is the plan's own, as a
+decimal of a known scale. -/
+
+omit [Boxes.Ambient] in
+/-- The widened argument is a decimal cast at the argument's scale. -/
+theorem Measure.wide_arg (m : Measure) :
+    ∃ p x, m.wide.arg = .un (.decimal p m.unscaledArg.1) x := by
+  unfold Measure.wide
+  split
+  · exact ⟨38, _, rfl⟩
+  next h =>
+    unfold Measure.widens Measure.sumDigits at h
+    unfold Measure.unscaledArg
+    split at h
+    next q hq =>
+      split at hq
+      next p sc x harg => exact ⟨p, x, by rw [harg]⟩
+      · cases hq
+    · simp at h
+
+/-- The widened argument has the argument's unscaled integer on every row. -/
+theorem Measure.wide_unscaled (m : Measure) (row : Row) :
+    (m.wide.arg.eval row).unscaled? = (m.arg.eval row).unscaled? := by
+  unfold Measure.wide
+  split
+  · simp only [Measure.unscaledArg]
+    split
+    next p sc x harg =>
+      rw [harg]
+      simp only [Expr.eval, UnFn.apply]
+    · simp only [Expr.eval, UnFn.apply]
+      cases m.arg.eval row <;> rfl
+  · rfl
+
+/-- A decimal measure's widened argument is the argument on every row. -/
+theorem Measure.wide_eval {m : Measure} (hd : m.sumDigits.isSome = true) (row : Row) :
+    m.wide.arg.eval row = m.arg.eval row := by
+  unfold Measure.wide
+  split
+  · unfold Measure.sumDigits at hd
+    simp only [Measure.unscaledArg]
+    split at hd
+    next p sc x harg =>
+      rw [harg]
+      simp only [Expr.eval, UnFn.apply]
+    · cases hd
+  · rfl
+
+theorem Measure.wide_kept (m : Measure) (rows : Relation) : m.wide.kept rows = m.kept rows := by
+  unfold Measure.wide; split <;> rfl
+
+omit [Boxes.Ambient] in
+theorem Measure.wide_fn (m : Measure) : m.wide.fn = m.fn := by
+  unfold Measure.wide; split <;> rfl
+
+omit [Boxes.Ambient] in
+theorem Measure.wide_distinct (m : Measure) : m.wide.distinct = m.distinct := by
+  unfold Measure.wide; split <;> rfl
+
+omit [Boxes.Ambient] in
+/-- `intSum` reads the unscaled integers alone, and a NULL adds nothing. -/
+theorem intSum_map_congr {f g : Row → Value} :
+    ∀ {l : Relation}, (∀ row ∈ l, (f row).unscaled? = (g row).unscaled?) →
+      intSum ((l.map f).filter (· != .null)) = intSum ((l.map g).filter (· != .null))
+  | [], _ => rfl
+  | row :: l, h => by
+    have key : ∀ (k : Row → Value), intSum (((row :: l).map k).filter (· != .null)) =
+        (k row).unscaled?.getD 0 + intSum ((l.map k).filter (· != .null)) := by
+      intro k
+      rw [List.map_cons]
+      by_cases hn : k row = .null
+      · simp [hn]
+      · rw [List.filter_cons_of_pos (by simpa using hn), intSum_cons]
+    rw [key f, key g, h row (List.mem_cons_self ..),
+      intSum_map_congr fun r hr => h r (List.mem_cons_of_mem _ hr)]
+
+/-- **The widened `SUM` adds the plan's own unscaled integers**: without
+`DISTINCT`, or for a decimal, whose values the widening keeps. -/
+theorem Measure.wide_sum {m : Measure} (h : m.distinct = false ∨ m.sumDigits.isSome = true)
+    (rows : Relation) : intSum (m.wide.inputs rows) = intSum (m.inputs rows) := by
+  rcases h with h | h
+  · simp only [Measure.inputs, m.wide_distinct, h, m.wide_kept, Bool.false_eq_true, ↓reduceIte]
+    exact intSum_map_congr fun row _ => m.wide_unscaled row
+  · simp only [Measure.inputs, m.wide_distinct, m.wide_kept, funext (Measure.wide_eval h)]
+
+/-- The widened `SUM` over at least one value is a decimal at the argument's
+scale. -/
+theorem Measure.wide_eval_sum {m : Measure} (hf : m.fn = .sum) {rows : Relation}
+    (hne : m.wide.inputs rows ≠ []) :
+    m.wide.eval rows = .dec m.unscaledArg.1 (intSum (m.wide.inputs rows)) := by
+  obtain ⟨p, x, harg⟩ := m.wide_arg
+  have hall : ∀ v ∈ m.wide.inputs rows, v.isDecOf m.unscaledArg.1 = true := by
+    intro v hv
+    obtain ⟨hn, row, -, he⟩ := Measure.mem_inputs hv
+    rw [harg] at he
+    simp only [Expr.eval, UnFn.apply] at he
+    split at he
+    · rw [← he]; simp [Value.isDecOf]
+    · exact absurd he.symm hn
+  have hw : m.wide.fn = .sum := m.wide_fn.trans hf
+  rw [Measure.eval_eq (by rw [hw]; rfl), hw]
+  cases hi : m.wide.inputs rows with
+  | nil => exact absurd hi hne
+  | cons v vs =>
+    rw [hi] at hall
+    show sumOf (v :: vs) = _
+    have hv := hall v (List.mem_cons_self ..)
+    cases v with
+    | dec t i =>
+      have ht : t = m.unscaledArg.1 := by simpa [Value.isDecOf] using hv
+      subst ht
+      simp only [sumOf, List.all_eq_true.mpr hall, ↓reduceIte]
+    | _ => simp [Value.isDecOf] at hv
+
+/-- **`Measure.sumOutE` holds where the sum leaves the type.** -/
+theorem Measure.sumOutE_isTrue {m : Measure} {i : Int} (h : m.sumOk i = false) {s : Expr}
+    {row : Row} (hs : s.eval row = .dec m.unscaledArg.1 i) :
+    ((m.sumOutE s).eval row).isTrue = true := by
+  have hout : i < (match m.sumDigits with | some _ => -m.sumMax | none => FloatCode.minI64) ∨
+      (match m.sumDigits with | some _ => m.sumMax | none => FloatCode.maxI64) < i := by
+    cases hq : m.sumDigits with
+    | some q =>
+      simp only
+      apply Classical.byContradiction
+      intro hc
+      rw [Measure.sumOk_of_le (m := m) (by omega) (by omega)] at h
+      cases h
+    | none =>
+      have hb : ¬(FloatCode.minI64 ≤ i ∧ i ≤ FloatCode.maxI64) := by
+        intro hc
+        have ht : inI64 i = true := by
+          unfold inI64 between
+          rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
+          exact hc
+        rw [show m.sumOk i = inI64 i by unfold Measure.sumOk; rw [hq]; rfl, ht] at h
+        cases h
+      simp only
+      omega
+  have key : ∀ a b : Bool, a = true ∨ b = true → (or3 (.bool a) (.bool b)).isTrue = true := by
+    intro a b; cases a <;> cases b <;> simp [or3, Value.isTrue]
+  unfold Measure.sumOutE
+  cases hq : m.sumDigits <;> simp only [hq] at hout ⊢ <;>
+    simp only [Expr.eval, hs, BinFn.apply, Value.numPair, ↓reduceIte] <;>
+    exact key _ _ (hout.imp decide_eq_true decide_eq_true)
+
+/-- A group's row of the aggregate: its keys, then its measures. -/
+theorem exists_row_of_mem_aggGroups {gs : List Expr} {ms : List Measure} {rows grp : Relation}
+    (h : grp ∈ aggGroups gs rows) :
+    ∃ k : Row, k.length = gs.length ∧ k ++ ms.map (·.eval grp) ∈ aggregateEval gs ms rows := by
+  unfold aggGroups at h
+  unfold aggregateEval
+  split at h
+  next hg =>
+    rw [ite_eq_left hg]
+    rw [List.mem_singleton.mp h]
+    exact ⟨[], by simp [List.isEmpty_iff.mp hg], by simp⟩
+  next hg =>
+    rw [ite_eq_right hg]
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp h
+    obtain ⟨row, -, hrow⟩ := List.mem_map.mp (canonReps_sub hk)
+    exact ⟨k, by rw [← hrow]; simp [groupKey], List.mem_map.mpr ⟨k, hk, rfl⟩⟩
+
+/-- **A group's `SUM` that leaves its type has a row of its site whose flag
+holds.** -/
+theorem Measure.sumSite {cat : Catalog} {r : Rel} {gs : List Expr} {m : Measure}
+    (hf : m.fn = .sum) (hd : m.distinct = false ∨ m.sumDigits.isSome = true) {grp : Relation}
+    (hg : grp ∈ aggGroups gs (r.eval cat)) (h : m.sumOk (intSum (m.inputs grp)) = false) :
+    ∃ row ∈ (Rel.aggregate r gs [m.wide]).eval cat,
+      ((m.sumOutE (.field gs.length)).eval row).isTrue = true := by
+  obtain ⟨k, hk, hrow⟩ := exists_row_of_mem_aggGroups (ms := [m.wide]) hg
+  have hsum := Measure.wide_sum hd grp
+  have hne : m.wide.inputs grp ≠ [] := by
+    intro hnil
+    have h0 : m.sumOk 0 = true :=
+      Measure.sumOk_of_le (by have := m.sumMax_nonneg; omega) m.sumMax_nonneg
+    rw [← hsum, hnil, show intSum [] = 0 from rfl, h0] at h
+    cases h
+  refine ⟨_, by simpa only [Rel.eval] using hrow, Measure.sumOutE_isTrue h ?_⟩
+  have hget : ∀ v : Value, (k ++ [v]).getD k.length .null = v := fun v => by
+    simp [List.getD_eq_getElem?_getD]
+  simp only [Expr.eval, List.map_cons, List.map_nil]
+  rw [← hk, hget, Measure.wide_eval_sum hf hne, hsum]
+
+/-- **A `SUM` that leaves its type has a site whose flag holds** on one of the
+site's rows, where the check covers it (`Rel.sumCovered`). -/
+theorem Rel.assumedSites_of_sumWraps {cat : Catalog} {e : Expr} {u : Bool} {r : Rel}
+    (hc : r.sumCovered e = true) (h : r.HasIssue cat u (.sumWraps, e)) :
+    ∃ s ∈ r.assumedSites cat (.sumWraps, e) u, ∃ row ∈ s.1.eval cat,
+      (s.2.eval row).isTrue = true := by
+  induction r generalizing u <;>
+    simp only [Rel.HasIssue, Rel.sumCovered, Bool.and_eq_true] at h hc
+  case filter ih =>
+    rcases h with h | ⟨_, _, hi⟩
+    · obtain ⟨s, hs, hrest⟩ := ih (u := true) hc h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · exact absurd rfl (Expr.issues_ne_sumWraps hi)
+  case project ih =>
+    rcases h with h | ⟨_, _, _, _, hi⟩
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · exact absurd rfl (Expr.issues_ne_sumWraps hi)
+  case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih =>
+    obtain ⟨s, hs, hrest⟩ := ih (u := _) hc h
+    exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+  case window ih =>
+    rcases h with h | ⟨m, hm, hf, hpe, _⟩ | ⟨_, _, hpe, _⟩ | ⟨_, _, hpe, _⟩
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc.1 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · have := List.all_eq_true.mp hc.2 m hm
+      simp only [Prod.mk.injEq, true_and] at hpe
+      simp [hf, hpe] at this
+    · simp at hpe
+    · simp at hpe
+  case cross iha ihb | unionAll iha ihb =>
+    rcases h with h | h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := _) hc.1 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := _) hc.2 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+  case join iha ihb | semi iha ihb =>
+    rcases h with h | h | ⟨_, _, _, _, hi⟩
+    · obtain ⟨s, hs, hrest⟩ := iha (u := true) hc.1 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := true) hc.2 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · exact absurd rfl (Expr.issues_ne_sumWraps hi)
+  case aggregate r gs ms ih =>
+    rcases h with h | ⟨_, _, _, _, hi⟩ | ⟨m, hm, hf, hpe, grp, hg, hs⟩ | ⟨_, _, hpe, _⟩ |
+      ⟨_, _, hpe, _⟩
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc.1 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · exact absurd rfl (Expr.issues_ne_sumWraps hi)
+    · have hcm := List.all_eq_true.mp hc.2 m hm
+      simp only [Prod.mk.injEq, true_and] at hpe
+      have hd : m.distinct = false ∨ m.sumDigits.isSome = true := by
+        simpa [hf, hpe] using hcm
+      refine ⟨(.aggregate r gs [m.wide], m.sumOutE (.field gs.length)), ?_, Measure.sumSite hf hd hg hs⟩
+      simp only [Rel.assumedSites, List.mem_append]
+      refine .inr (List.mem_flatMap.mpr ⟨m, hm, List.mem_append_left _ ?_⟩)
+      simp [hf, hpe]
+    · simp at hpe
+    · simp at hpe
+
 /-! ## The verdict -/
 
 omit [Boxes.Ambient] in
@@ -295,15 +548,12 @@ theorem exists_mem_zipIdx {α : Type} {p : α} :
     · obtain ⟨i, hi⟩ := exists_mem_zipIdx (n := n + 1) h
       exact ⟨i, by simp [List.zipIdx_cons, hi]⟩
 
-/-- **The check is sound at expression sites.** Where the check of the issues
-`ps` gives no `1`, no issue of `ps` that is an overflow to `±∞` occurs at an
-expression site of `r`. -/
-theorem assumedCheck_sound {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)} {q : Rel}
+/-- **A passing check has no site whose flag holds** on one of its rows. -/
+theorem assumedCheck_no_site {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)} {q : Rel}
     {idx : List Nat} (hq : assumedCheck cat r ps = some (q, idx))
-    (hpass : ∀ row ∈ q.eval cat, Value.int 1 ∉ row) {p : Issue × Expr} (hp : p ∈ ps)
-    (hinf : p.1 = .infinite) : ¬ r.ExprIssue cat false p := by
-  intro h
-  obtain ⟨s, hs, row, hrow, ht⟩ := Rel.assumedSites_of_exprIssue hinf h
+    (hpass : ∀ row ∈ q.eval cat, Value.int 1 ∉ row) {p : Issue × Expr} (hp : p ∈ ps) :
+    ¬ ∃ s ∈ r.assumedSites cat p false, ∃ row ∈ s.1.eval cat, (s.2.eval row).isTrue = true := by
+  rintro ⟨s, hs, row, hrow, ht⟩
   obtain ⟨i, hi⟩ := exists_mem_zipIdx (n := 0) hp
   have hmem : (s, i) ∈ ps.zipIdx.flatMap fun (p, i) => (r.assumedSites cat p false).map (·, i) :=
     List.mem_flatMap.mpr ⟨(p, i), hi, List.mem_map.mpr ⟨s, hs, rfl⟩⟩
@@ -327,13 +577,27 @@ theorem assumedCheck_sound {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)}
     obtain ⟨row', hrow', hsub⟩ := crossProd_sub hne _ hx [.int 1] (by simp)
     exact hpass row' hrow' (hsub _ (by simp))
 
-/-- **The check rules out an issue at an expression site**, stated on
-`Rel.HasIssue`: for an overflow to `±∞` whose expression is no measure's
-argument (`Rel.aggArgs`). -/
+/-- **The check is sound at expression sites.** Where the check of the issues
+`ps` gives no `1`, no issue of `ps` that is an overflow to `±∞` occurs at an
+expression site of `r`. -/
+theorem assumedCheck_sound {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)} {q : Rel}
+    {idx : List Nat} (hq : assumedCheck cat r ps = some (q, idx))
+    (hpass : ∀ row ∈ q.eval cat, Value.int 1 ∉ row) {p : Issue × Expr} (hp : p ∈ ps)
+    (hinf : p.1 = .infinite) : ¬ r.ExprIssue cat false p :=
+  fun h => assumedCheck_no_site hq hpass hp (Rel.assumedSites_of_exprIssue hinf h)
+
+/-- **The check rules out an issue it covers**, stated on `Rel.HasIssue`: an
+overflow to `±∞` whose expression is no measure's argument (`Rel.aggArgs`),
+or a `SUM` that leaves its type at an aggregate (`Rel.sumCovered`). -/
 theorem assumedCheck_sound_hasIssue {cat : Catalog} {r : Rel} {ps : List (Issue × Expr)} {q : Rel}
     {idx : List Nat} (hq : assumedCheck cat r ps = some (q, idx))
     (hpass : ∀ row ∈ q.eval cat, Value.int 1 ∉ row) {p : Issue × Expr} (hp : p ∈ ps)
-    (hinf : p.1 = .infinite) (harg : p.2 ∉ r.aggArgs) : ¬ r.HasIssue cat false p :=
-  fun h => assumedCheck_sound hq hpass hp hinf (h.exprIssue hinf harg)
+    (hcov : r.AssumedCovered p) : ¬ r.HasIssue cat false p := by
+  intro h
+  rcases hcov with ⟨hinf, harg⟩ | ⟨hsum, hc⟩
+  · exact assumedCheck_sound hq hpass hp hinf (h.exprIssue hinf harg)
+  · obtain ⟨i, e⟩ := p
+    cases hsum
+    exact assumedCheck_no_site hq hpass hp (Rel.assumedSites_of_sumWraps hc h)
 
 end Substrait

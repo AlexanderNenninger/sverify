@@ -24,21 +24,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.profiles import PLUGIN_API as _CORE_API
 from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setting
-
-# An engine built from main beside PyPI's sverify of the same version number
-# fails deep inside sverify (#1585): check the interface first.
-PLUGIN_API = 18
-
-if _CORE_API != PLUGIN_API:
-    from importlib.metadata import version
-
-    raise ImportError(
-        f"sverify-snowflake needs sverify's plugin interface {PLUGIN_API}, found "
-        f"{_CORE_API} in sverify {version('sverify')}: install the "
-        "sverify release this package was built for"
-    )
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
@@ -79,6 +65,12 @@ SETTINGS: tuple[Setting, ...] = (
         affects="how the written timestamp literals are read",
     ),
     Setting(
+        "TIME_INPUT_FORMAT",
+        ("auto",),
+        "refuse",
+        affects="how the written time literals are read",
+    ),
+    Setting(
         "QUOTED_IDENTIFIERS_IGNORE_CASE",
         (False,),
         "refuse",
@@ -109,6 +101,24 @@ def _run(
     return engine.run(plan_json, tables, session, deterministic=tie_free, finite=finite)
 
 
+_own_version: tuple[Any, str | None] | None = None
+"""This package's connection and the server version read on it."""
+
+
+def _run_version(session: Any) -> str | None:
+    """The server's version on the connection a run uses: `session`, or this
+    package's, opened here so the run reuses it, and read once (#4276)."""
+    global _own_version
+    from sverify_snowflake import engine
+
+    if session is not None:
+        return _server_version(session)
+    conn = engine.connection()
+    if _own_version is None or _own_version[0] is not conn:
+        _own_version = (conn, _server_version(conn))
+    return _own_version[1]
+
+
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     from sverify_snowflake import engine
 
@@ -131,7 +141,12 @@ def _version() -> str | None:
 
     if engine.connection.cache_info().currsize == 0:
         return None
-    row = engine.connection().cursor().execute("SELECT CURRENT_VERSION()").fetchone()
+    return _server_version(engine.connection())
+
+
+def _server_version(conn: Any) -> str | None:
+    """`CURRENT_VERSION()` on `conn`."""
+    row = conn.cursor().execute("SELECT CURRENT_VERSION()").fetchone()
     return str(row[0]) if row else None
 
 
@@ -157,6 +172,7 @@ class SnowflakeRuntime(Runtime[Any]):
     version = staticmethod(_version)
     restore = staticmethod(_restore)
     run = staticmethod(_run)
+    run_version = staticmethod(_run_version)
     session = staticmethod(_is_session)
     modules = ("snowflake.connector",)
     read_settings = staticmethod(_read_settings)
@@ -205,6 +221,7 @@ COVERAGE = (
 PROFILE = ProfilePlugin(
     "snowflake",
     title="Snowflake",
+    built_for=19,
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,
