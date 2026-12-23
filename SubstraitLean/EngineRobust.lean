@@ -127,13 +127,14 @@ def robust (es : List EngineProfile) (P : Epsilon.Parsed) : Except String Json :
   -- Per engine whose sums keep the sign, with what the measures' own theorems give of its
   -- columns. Not by proof where a function with a domain keeps its argument inside by a rule:
   -- that the engine's value is a number rests on it (#5204, ruling 521, J7).
-  let byProof := Thunk.mk fun _ =>
+  let byProof : Thunk (List (String × List Bool)) := Thunk.mk fun _ =>
     ((signKeptOn es).filter fun e => !Epsilon.domainsByRuleOn es P e).map fun e =>
       let own := Epsilon.ownCols es e I.cat I.A I.F I.T I.root
       (e, holds (cols (some e) fun i a => if own.getD i false then keptOf i a else Bound.top))
+  let provedOn (i : Nat) : List String :=
+    (byProof.get.filter (·.2.getD i false)).map (·.1)
   return toJson (out.zipIdx.map fun (b, i) => Json.mkObj [("robust", toJson b),
-    ("proved_on", toJson (if b then
-      byProof.get.filterMap fun (e, held) => if held.getD i false then some e else none else []))])
+    ("proved_on", toJson (if b then provedOn i else []))])
 
 /-- `"source_threshold"` issues of a `--contract` request (D52, ruling 104):
 where the plan carries a source mark, every row decision that reads a marked
