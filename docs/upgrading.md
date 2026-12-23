@@ -23,10 +23,13 @@ Sverify and sverify-dbt require `ibis-framework>=12.0.0,<13`: stay on Ibis 12
 The first refresh with 0.12 writes most sinks again. A sink's old rows stay in its
 table's history until you clean that history up. Note each sink's version, and don't
 run `VACUUM` on a Delta table or expire the snapshots of an Iceberg table until you
-have checked the first refresh.
+have checked the first refresh. A sink with `vacuum_retention` (Delta) or
+`snapshot_retention` (Iceberg) cleans up by itself: take the option off until then.
 
-Keep the engine's version and your nodes as they are during the upgrade, and change them
-afterwards. If two jobs may have refreshed one node at once, look for
+Keep the engine's version and your nodes as they are during the upgrade. Refresh once,
+check the result, and change them afterwards: a node that loses its `arrives_within` and
+is rewritten in the same step loses its final time buckets without a message
+([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)). If two jobs may have refreshed one node at once, look for
 [doubled rows](#tables-that-two-jobs-refreshed-at-once-may-hold-rows-twice) first.
 
 If rows are missing afterwards, copy the old version into a table of its own. For a
@@ -119,7 +122,8 @@ and Spark: "a rerun must give the same", then the fused transform's name. This h
 where the stored node does not use the sum, as one that filters on a count
 ([#5232](https://github.com/AlexanderNenninger/sverify/issues/5232)). 0.11 ran such
 nodes. Write the node with the sum to a sink of its own, whose table fixes its values:
-`orders.pipe(total).write(DeltaSink(...)).pipe(scaled).write(sink)`.
+`orders.pipe(total).write(DeltaSink(...)).pipe(scaled).write(sink)`. Write the last node to a
+new sink too, and [keep the old one](#split-a-node-0-12).
 
 A precondition on a node's result that does not follow from what that node
 proves raises `UnverifiedRunError` at the refresh, where it raised a plain
@@ -129,12 +133,49 @@ catches it; `except VerificationError` catches every unproved contract
 
 ### What the first refresh after the upgrade does
 
-Upgrade first, and change your nodes afterwards. The checks below compare the sink's
-rows with the new result, and two changes in the same step go around them: changing a
-node's output columns, and dropping and creating its source table again. The sink is
-then replaced, and the rows that only it held are lost. (A node that still declares
-its `arrives_within` stops in both cases.) A changed `cursor_on` can make the refresh
-stop although nothing is lost.
+Upgrade first, and change your nodes afterwards. The first refresh compares the sink's
+rows with the new result where the sink may hold the only copy of a row, and two changes
+in the same step go around that check:
+
+- changing a node's output columns;
+- removing a node's `arrives_within` and rewriting its query, in SQL or with a join
+  ([#5250](https://github.com/AlexanderNenninger/sverify/issues/5250)).
+
+The sink is then replaced without a message, and the rows that only it held are lost. (After
+the first, a node that still declares its `arrives_within` stops instead.) A changed
+`cursor_on` can make the refresh stop although nothing is lost.
+
+<a id="changed-sources-0-12"></a>
+The refresh also compares if a node reads other sources than its sink recorded: after you
+split a node, after you drop and create its source table again, or where a source is at a
+lower version than 0.11 recorded, such as the same table name in a new folder or an Iceberg
+table that was rolled back. If a stored row is missing from the new result, it raises a
+`ValueError`, writes nothing, and the sink keeps its rows. Data that arrived since the last
+refresh under 0.11 stops it too. If every row comes back, the sink is replaced. This
+applies to:
+
+- a `DeltaSink`;
+- any sink of a node over a source with a cursor, such as `from_query`, that sverify can
+  read back, as it can Delta and Iceberg tables;
+- a sink of your own with `keeps_retired = True` that sverify can read back (`source()`
+  and `writes_atomically = True`). Another one is replaced without the check.
+
+A node whose only source is a table in memory (`StaticSource`, `from_frame`) is computed
+again at every restart, so its sink is replaced without a stop.
+
+<a id="split-a-node-0-12"></a>
+Some sections below ask you to split a node, because 0.12 refuses it as it is:
+
+- Write the last of the two nodes to a new sink too, and keep the old sink until you have
+  checked the new one and the tables of the nodes that read it.
+- Look at [the nodes that read it](#nodes-downstream-0-12): they can lose older rows too.
+- Keep the old sink for good, as the record, if any source of the node has or had an
+  `arrives_within`, or forgets rows: `from_query`, `from_files`, or a source of your own
+  with `restore`. It may hold the only copy of some rows.
+- To go on at the same place instead, move the old table away and refresh again: the node
+  is written there from its sources. Before you delete the old table, compare
+  the new one with it, and the tables of the nodes that read it as well: its history goes
+  with it.
 
 Every node stored in a sink is computed again once, and its table written in
 full, because 0.12 corrects values that 0.11 may have stored. [Nodes that drop final
@@ -169,6 +210,14 @@ In both cases, write the node to a new sink, and keep the old one as the record 
 the earlier rows. The new sink starts with what the source still has. Until you have
 one, you can refresh that node with 0.11, in an environment of its own.
 
+<a id="nodes-downstream-0-12"></a>
+If you move a node to a new sink, the nodes that read it are computed again from it, and
+their sinks lose the rows that only the old one has, without a message. Keep the old
+table, and give those nodes new sinks too
+([#5249](https://github.com/AlexanderNenninger/sverify/issues/5249)). Only
+a Delta sink that 0.11 wrote and 0.12 has not refreshed yet, or such a sink of your own
+that keeps retired rows and can be read back, stops with an error instead.
+
 Changing a node's plan also reads its sources again, as it did in 0.11. The sink
 is written from what the sources return now, so it loses rows that a `from_query`
 query or a source of your own no longer returns. To keep them, write the changed
@@ -196,7 +245,7 @@ to find out beforehand: the refresh raises a `ValueError` and writes nothing.
   report and the sink's record say it (`unchecked_since`).
 - To get everything computed again, write the node to a new sink, and keep the old
   one as the record of the earlier buckets. The new sink starts with the buckets the
-  source still has.
+  source still has. Do the same for [the nodes that read it](#nodes-downstream-0-12).
 - The refresh raises a `ValueError`, writes nothing, and the sink keeps its rows
   where a fix is known to touch the node: its plan uses `abs`, a regular expression
   search, `log` with a base, or a variance, standard deviation, covariance or
@@ -277,11 +326,13 @@ or compares by a double that an earlier one computes and the engine rounds. For 
 an `AVG` or a statistic of doubles on a sink's default, that is the `RouteError`
 [above](#a-refresh-checks-the-contract-of-every-node-it-computes), which comes even if
 the later step doesn't decide by the double; otherwise it is an `UnsupportedError`. The
-same split into two nodes is the way out.
+same split into two nodes is the way out. Write the last node to a new
+sink too, and [keep the old one](#split-a-node-0-12).
 
 A node that resumes on final time buckets keeps the rows 0.11 stored in them. Its
 warning at each refresh says that their sums may be rounded and that a filter on one
-was not checked. To have every row computed again, write the node to a new sink.
+was not checked. To have every row computed again, write the node to a new sink, and
+look at [the nodes that read it](#nodes-downstream-0-12).
 
 With such a filter, a refresh runs one more query. It took 20 to 130 % of the time of
 the node's own query on 10 million rows on one laptop.
@@ -294,7 +345,7 @@ restarted ([#5217](https://github.com/AlexanderNenninger/sverify/issues/5217)). 
 concerns some nodes with a `SUM` or `AVG` of doubles; the query below finds the rows. The
 first refresh with 0.12 writes the table again and removes such rows, except for a node
 that resumes on final time buckets, which keeps its stored rows: write that one to a new
-sink.
+sink, and look at [the nodes that read it](#nodes-downstream-0-12).
 
 To find such rows before you upgrade, list the keys that occur more than once. For a
 node grouped by `region` and `day`:
@@ -330,7 +381,8 @@ checked before any node runs, so one refused node stops the refresh of the whole
 Decide on an exact value instead: sum decimals or integers, for example
 `_.amount.cast("decimal(18, 2)").sum()`, or store the aggregate in a node of its own and rank or
 filter what it stored. To sum the stored values again, state a bound on them in the first
-node's `ensures`, so that sverify can bound the new sum
+node's `ensures`, so that sverify can bound the new sum. Write the last node to a new
+sink too, and [keep the old one](#split-a-node-0-12)
 ([#5200](https://github.com/AlexanderNenninger/sverify/issues/5200), [#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)).
 
 ### A sign computed from a rounded double can be refused
@@ -399,7 +451,9 @@ of doubles that the shards split. Filter after the run, or pass `floats="plan"` 
 ### A sink follows an Iceberg source that is rolled back
 
 After a source table is rolled back, the next refresh rewrites the sink with the
-rows of the source's current snapshot, where it kept the newer ones. A
+rows of the source's current snapshot, where it kept the newer ones. The first
+refresh after the upgrade is the exception for a `DeltaSink` that 0.11 wrote: it compares
+first, and [stops if a stored row would be lost](#changed-sources-0-12). A
 `refresh(until=...)` to a version before the one the node holds raises a
 `ValueError` while the Iceberg table still has that newer version: use a new sink
 for the older state, or roll the table back
@@ -496,6 +550,12 @@ These are refused, where 0.11 gave a value DuckDB may not give:
 - On Spark, a `USING` or `NATURAL` join whose key the two sides spell in different
   cases. Write the join with `ON`.
 
+SQL that the engine itself rejects is refused, where 0.11 read it
+([#4667](https://github.com/AlexanderNenninger/sverify/issues/4667)): an `ORDER BY` position outside
+the select list, such as `ORDER BY 0`, and a `WITH` that defines a name twice. On Spark
+also `IN ()`, a literal past its type's range, a CTE that reads a later one, and
+`GROUP BY all` beside a column named `all`.
+
 `Report.dialect_differences` and the report's JSON may hold a new key,
 `decimal_compare_cast`, for a comparison of decimals too wide for one type. The
 verdict does not change. A reader that knows a fixed set of keys must accept it.
@@ -519,6 +579,13 @@ message says "casts to FLOAT (fp32) are not modelled; they round to 32 bits". Ca
 
 Change a script that tells these codes apart
 ([#4502](https://github.com/AlexanderNenninger/sverify/issues/4502)).
+
+### `sverify.cli.budget` needs the main thread
+
+`sverify.cli.budget` raises `RuntimeError` for a finite budget off the main thread. 0.11
+ran the block there without a deadline. Call it from the main thread, or give a budget
+of 0, which means no limit
+([#4952](https://github.com/AlexanderNenninger/sverify/issues/4952)).
 
 ### `--format json` prints one line per document
 
@@ -658,6 +725,13 @@ The changes are
 - A `Sink` subclass that defines `committed()` and not `contract()` is refused when
   the class is defined. Rename the method to `contract(self, version=None)`
   ([#4271](https://github.com/AlexanderNenninger/sverify/issues/4271)).
+- A sink of your own that can't be read back (no `source()`, or not `writes_atomically`)
+  is replaced once, at its next write, after each restart that finds its state already
+  stored. One with
+  `keeps_retired = True` still gets changes only, and warns where a rerun may give
+  another double. Implement `source()` and set `writes_atomically = True` to avoid both
+  ([#5217](https://github.com/AlexanderNenninger/sverify/issues/5217),
+  [#5222](https://github.com/AlexanderNenninger/sverify/issues/5222)).
 
 ### Settings of the secrets resolver are refused where they were ignored or misread
 
@@ -706,6 +780,17 @@ the columns so that the spreads and their product lie in that range: scaling by 
 positive number does not change a correlation
 ([#5191](https://github.com/AlexanderNenninger/sverify/issues/5191)).
 
+### Statistics on Spark, and covariance on DuckDB, are tested, not proved
+
+A report gives the engine's algorithm as `tested`, where 0.11 said `proved`, for
+`COVAR_SAMP`, `COVAR_POP` and `CORR` on DuckDB, and on Spark for these and for
+`VAR_SAMP`, `VAR_POP`, `STDDEV_SAMP` and `STDDEV_POP`. The proofs did not cover the
+calculation these engines run. No result changes. `proved_on` in `Report.epsilon` no
+longer lists the engine there. If you require a proved engine, run the plan on Polars,
+or a variance or standard deviation on DuckDB
+([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236),
+[#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
+
 ### `Report.unproved` and the report's JSON follow the verdict
 
 `report.unproved` now also lists a postcondition that is proved but rests on what the
@@ -715,6 +800,22 @@ writes such a postcondition as `fail`, where format 6 wrote `pass`. In your own 
 take `kind == "pass"` as "holds" and `ruleId == "lenses"` as the cause.
 `Report.from_json` reads both formats, and `Postcondition.proved` still says what the
 checker proved ([#4936](https://github.com/AlexanderNenninger/sverify/issues/4936)).
+
+In a report verified under an engine's semantics, `Meaning.proved` and
+`Meaning.with_checks` are one field, `Meaning.verdict`:
+
+```python
+# 0.11
+report.meaning.proved
+report.meaning.with_checks
+# 0.12
+report.meaning.verdict != sv.Verdict.UNPROVED
+report.meaning.verdict == sv.Verdict.PROVED_WITH_CHECKS
+```
+
+A condition on an unbound `ibis.param` is listed under `sverify_context`, where it was
+under `parameters` ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949),
+[#3949](https://github.com/AlexanderNenninger/sverify/issues/3949)).
 
 ### No route `recheck`
 
@@ -879,6 +980,7 @@ The tables below list the other fixes, by area.
 | DECIMAL cast of non-ASCII digits (#4599) | misread | it was proved equal to 12, where DuckDB raises |
 | Date and timestamp text DuckDB rejects (#4599) | misread | forms such as `'20240101'` were given a value |
 | A Spark decimal literal has the type Spark gives it (#4351) | misread | a literal with exactly 38 digits after the point, such as `0.` and 38 digits, was read as a `DOUBLE` |
+| `GROUP BY all` beside a column named `all`, on Spark (#4667) | misread | it was read as `GROUP BY ALL`, where Spark groups by the column |
 | Integer literals in `coalesce` and under two minus signs (#4351) | misread | `coalesce(100) + x` with a `TINYINT` `x` gave 200, where DuckDB raises |
 | The type of a `USING` key (#4351) | misread | it was the wider of the two, where DuckDB takes one column's |
 | Constant doubles cast to a decimal (#4351) | misread | 0.5 stayed 0.5 at scale 37, where DuckDB gives 0.4999… |
@@ -913,6 +1015,7 @@ The tables below list the other fixes, by area.
 | Five malformed plans (#4441) | misread | sverify read them as another plan, where it now refuses them |
 | Bounds cover subnormal results (#3958) | proof | an engine function's error bound was 0 there |
 | Rewritten plans read back (#4260) | misread | an emptied `UNION ALL` branch became integer, so a double `SUM` above it ran as integers |
+| A cast of a window's average reads its result type (#4439) | value | `CAST(AVG(d) OVER () AS BIGINT)` of a decimal gave 1.50000 for 1.5, where it should give 1 |
 
 #### Contracts and reports
 
@@ -978,15 +1081,17 @@ The tables below list the other fixes, by area.
 | A dialect's refusals hold wherever SQL is written (#4606, #4641) | value | `sverify.engines.plan.to_sql` and `to_sql(optimize=True)` wrote SQL for a plan the engine's dialect refuses |
 | An engine without a profile has no bound on its doubles (#4171) | proof | for a plugin that states a translation and no checker profile, a sum of doubles got a route of class `exact` |
 | A checked window over ties keeps one order (#4672) | proof | on DuckDB and Polars, the check of an assumed overflow could read ties in a different order than the run; no wrong result was found |
+| A node's SQL is its report's SQL (#4501) | value | under `semantics="duckdb"`, `Node.to_sql` wrote SQL that raised where DuckDB gives infinity, and SQL that read `sverify_context` without binding it |
 | `run_sharded` with a tolerance refuses a `HAVING` on a split double (#4319) | proof | the groups kept could differ, whatever the tolerance |
-| Spark negates a `DECIMAL(37, 37)` exactly (#5158) | value | `-x` and `abs(x)` came back without the last decimal place, so `-x` of `5E-37` gave `-1.0E-36`, or raised for values near 1 |
+| Spark negates a `DECIMAL(37, 37)` exactly (#4359, #5158) | value | `-x` and `abs(x)` came back without the last decimal place, so `-x` of `5E-37` gave `-1.0E-36`, or raised for values near 1 |
 | A correlation of very small or very large values raises (#5117, #5191) | value | with inputs bounded in `requires` the contract was proved, and `CORR` returned a wrong number, such as 0.8998 for 1.0 near 1e-81 or 0.0 for 1.0 at 1e77 on Spark and Polars, and -1.0 for -0.7776 near 1e-162 on DuckDB |
 | An order or a distinct count over a rounded double is refused (#5200) | value | `FIRST`, `LAST`, `collect` and `group_concat` ordered by a sum of doubles, `COUNT(DISTINCT ...)` and `MODE` of one, and a remainder computed from one could give a wrong value under a proved contract |
 | `HAVING` on a sum of sums of doubles is refused (#5214) | value | the check on the data covered the outer sum alone, so a group could be kept or dropped wrongly |
 | A rerun of a plan under `semantics="duckdb"` that ranks by a sum of doubles is refused (#5201) | proof | `reproducible=` accepted it, and a sink's default did too, though two runs could give different rows; the contract itself held |
 | The sign of a difference from a rounded double is refused (#5205) | value | `0.1 - AVG(x) >= 0` with `x` at most 0.1 was proved, and DuckDB and Polars could return -1.4e-17 |
-| A root or logarithm of a rounded double is refused where it may leave the domain (#5204) | value | `sqrt(0.1 - AVG(x))`, and `ln`, `log10`, `asin` or `acos` at the edge of their domain, gave NaN on DuckDB and NULL on Polars under a proved contract |
-| Arithmetic that overflows on the engine only is refused (#5230) | value | `AVG(x) * 1e10` near the largest double gave an infinity on DuckDB under a proved contract, and `(AVG(x) * k) * 0.0` a NaN |
+| A root or logarithm of a rounded double is refused where it may leave the domain (#5204) | value | `sqrt(0.1 - AVG(x))`, and `ln`, `log10`, `log`, `asin` or `acos` at the edge of their domain, gave NaN on DuckDB and NULL on Polars under a proved contract |
+| Arithmetic that may overflow on the engine alone is refused (#5204, #5230) | value | `AVG(x) * k` close to the largest double gave an infinity on DuckDB, and `AVG(x) * k * 0.0 + 1.0` a NaN, under a proved contract; Polars raised |
+| Spark's statistics and DuckDB's covariance and correlation are tested, not proved (#5236, #5240) | proof | the report said proved, but the proofs did not cover the calculation the engines run; no result was found wrong |
 
 #### Refreshes, sources and sinks
 
