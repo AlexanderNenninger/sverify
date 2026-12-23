@@ -301,6 +301,8 @@ def Profile.duckdb.obs : ObsTable := [
   -- known; the row returns to `proved` with the theorem about the one-rounding step.
   -- `VAR_*` and `STDDEV_*` (the option's own row and the `agg.var` row below) stay proved:
   -- their update matched the model's step bit for bit.
+  -- The option's own row stays proved: `obligations` gives each option a row of its own, and
+  -- the realizability check (`evidenced`) needs evidence at it, though no plan reads it.
   (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-stat-arg-types"] with
     rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
   (some "agg.stat", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"] with

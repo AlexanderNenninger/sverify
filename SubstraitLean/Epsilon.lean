@@ -298,10 +298,10 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
   else .chan
 
 -- Polars's `COVAR_*` and `CORR` are proved at `StatTol.sg` (`core_cov_polars`,
--- `core_corr_polars`, ruling 271, #1808). DuckDB's `COVAR_*` and `CORR` and Spark's
--- `VAR_*` and `STDDEV_*` are tested (ruling 522, #5236).
+-- `core_corr_polars`, ruling 271, #1808). DuckDB's `COVAR_*` and `CORR` (#5236)
+-- and all of Spark's statistics (#5240) are tested (ruling 522).
 #guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars"]
-#guard statsProvedOn "agg.stat" builtinEngines == ["polars", "spark"]
+#guard statsProvedOn "agg.stat" builtinEngines == ["polars"]
 #guard (statTolOn "agg.stat" builtinEngines).cov == 107
 #guard (statTolOn "agg.stat" (builtinEngines.filter (·.name != "polars"))).cov == 71
 

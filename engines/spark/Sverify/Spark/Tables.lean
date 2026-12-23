@@ -261,18 +261,21 @@ def Profile.spark.obs : ObsTable := [
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
     rerun := some { floats := .within "plan" } }).tracking 2544),
+  -- Spark's statistics are tested, not proved (ruling 522, amendment A, #5240).
+  -- The update matched on one thread, but `VAR_*` runs `m2 += delta * (delta - deltaN)`, not
+  -- the step of `core_var_chan` (28 of 300 groups match it, 300 of 300 Spark's own form), and the
+  -- merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`, is not `StdModel.chan` with a
+  -- lemma that it meets the merge spec.
   (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"] with
-    rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
+    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-covar", "spark-covar-zero-sign", "spark-corr"]).tracking 5240,
+    rerun := some { floats := .within "plan" } })),
   -- `var_pop` and `stddev_pop` of one NaN are NaN (spark-var-pop-one-nan): Spark's
   -- variance needs no NaN guard, where DuckDB's does (DD-3). The SQL writer reads
   -- this row (`Dialect.var_nan`): without a shim, it writes Spark's own `VAR_*`.
-  -- Tested, not proved (ruling 522, #5236): Spark's update `m2 += delta * (delta - deltaN)`
-  -- matches its replica bit for bit (300 of 300 groups), and the model's step
-  -- `d * (z - m')` in 34 of 300, so `core_var_chan` is not about what Spark runs.
   (some "agg.var", "stat_algo", ({ ObsRow.approxWithin "plan" ["spark-var-stddev", "spark-var-pop-one-nan"] with
-    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 5236,
+    evidence := (Evidence.ofIds ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 5240,
     rerun := some { floats := .within "plan" },
-    note := "Welford's update with Chan's merge, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }
+    note := "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257)." }
   )),
   -- `lo + (hi - lo) · w`, as Polars's: NaN with a `-∞` lower neighbour, `+∞` where `hi - lo` overflows (spark-quantile).
   (none, "quantile_interp", ObsRow.quantGuard "Spark's" "spark-quantile"),

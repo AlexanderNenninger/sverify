@@ -181,6 +181,18 @@
         }
       ],
       "notes": "shift-0 … shift-1e+12: {4, 7, 13, 16} + s for s in 0, 1e6, 1e8, 1e9, 1e12, y = 2x."
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5236, ruling 522 amendment A), pyspark 4.3.0, Linux x86-64, one partition",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_update_replica.py",
+          "note": "300 random groups of 3 to 40 pairs: Spark's own VAR_POP, COVAR_POP and CORR against replicas of the update in Python doubles"
+        }
+      ],
+      "notes": "CORR matches `ck / sqrt(xMk * yMk)` over the model-form states in 300 of 300 groups on one partition; the merge of partitions is not probed."
     }
   ],
   "issues": [

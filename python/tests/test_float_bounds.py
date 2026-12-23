@@ -425,7 +425,7 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
     reference's correctly rounded value (`epsilon_var_cr`,
     `epsilon_stddev_cr`, `epsilon_cov_cr`),
     proved on the engines whose algorithm a theorem covers (DuckDB's `VAR_*`
-    and Spark's `COVAR_*` by `core_var_chan`, Polars's `VAR_*` and `STDDEV_*` by
+    by `core_var_chan`, Polars's `VAR_*` and `STDDEV_*` by
     `core_var_polars`, its `COVAR_*` by `core_cov_polars`). `CORR` has no bound: a
     stated tolerance on it is refused, naming #918."""
     con = sv.connect()
@@ -449,11 +449,11 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
 
     for col in ("v", "s", "c"):
         assert proved._epsilon[col]["bounds"]["abs"]["value"] > 0
-    # DuckDB's `COVAR_*` and Spark's `VAR_*` and `STDDEV_*` are tested, not proved: the
-    # proofs are about another step than the engine's update (ruling 522, #5236).
+    # DuckDB's `COVAR_*` and all of Spark's statistics are tested, not proved: the proofs
+    # are about another step than the engine's (ruling 522, #5236 and #5240).
     for col in ("v", "s"):
         assert proved_on(engines, col) == ["duckdb", "polars"]
-    assert proved_on(engines, "c") == ["polars", "spark"]
+    assert proved_on(engines, "c") == ["polars"]
     corr = sv.verify(t.group_by("k").aggregate(c=t.x.corr(t.y)), requires=req)
     assert corr._epsilon is not None and corr._epsilon["c"]["unbounded"]
     assert "#918" in corr._epsilon["c"]["why"]
