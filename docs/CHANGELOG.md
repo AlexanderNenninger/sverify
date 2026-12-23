@@ -14,9 +14,9 @@ An engine adds doubles in an order of its own, so a `SUM`, an `AVG` or a statist
 - A difference computed from the value under a proved sign: `0.1 - avg_x >= 0` ([#5205](https://github.com/AlexanderNenninger/sverify/issues/5205)).
 - With `reproducible=` or a sink's default: a ranking, limit or grouping on the value ([#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)). The verdict was right, but two runs could return different rows.
 
-The first four cases hold for a plan verified under the portable semantics, `semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
-
 To keep such a plan, decide on an exact value: sum decimals or integers, for example `_.amount.cast("decimal(18, 2)").sum()`, or store the aggregate in a node of its own and rank or filter what it stored.
+
+The first four cases are about plans verified under the portable semantics; `semantics="polars"` and `semantics="spark"` count as portable here. A plan verified under `semantics="duckdb"` still runs on DuckDB, since its verdict is about DuckDB's own values, unless the run has `reproducible=` or writes a sink. A postcondition that the rounding can change is not proved under it.
 
 ### `corr` of very small or very large spreads
 
@@ -84,7 +84,10 @@ The upgrading page lists more than 130 further corrections of proofs and values 
 - On Spark, a proved query with a `FULL JOIN`, a constant column and an `ORDER BY` can fail with an internal Spark error (`PLAN_VALIDATION_FAILED_RULE_IN_BATCH`), and nothing is written. Set `spark.sql.lightweightPlanChangeValidation` to `false` on the Spark session to run it ([#5296](https://github.com/AlexanderNenninger/sverify/issues/5296)). 0.11.0 fails the same way.
 - If you change a quarantine condition and as many rows are set aside as before, the quarantine table keeps the old rows; the node's own table is right. Move the quarantine table away and refresh again ([#4314](https://github.com/AlexanderNenninger/sverify/issues/4314)). 0.11.0 has the same gap.
 - If another writer changes a stored table, `DeltaSource.contract()` and the pipeline template's catalog still show the guarantees from before. Refresh the node before you build the catalog ([#4318](https://github.com/AlexanderNenninger/sverify/issues/4318)). 0.11.0 has the same gap.
-- `verify` can prove integer arithmetic that overflows, where an operand is a `CASE` of literals whose last `THEN` is NULL, such as `CASE WHEN a < 0 THEN NULL ELSE 2147483647 END + a`. The same holds for a `CASE` with a branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for `coalesce(NULL, 2147483647)`; and for `greatest` or `least` of a literal and NULL, or of a literal and a `CASE` of NULLs. DuckDB stops the original SQL with an overflow error; sverify's own run returns the exact number or, in a few forms, stops too. Cast the literal to `BIGINT`, as in `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the expression, `verify` refuses the query after the cast. To keep the `INTEGER` and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal. A cast to `INTEGER` around the sum doesn't help ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+- `verify` can prove integer arithmetic that overflows, where one operand is built from literals and NULL ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)). DuckDB stops the original SQL with an overflow error; sverify's own run returns the exact number or, in a few forms, stops too.
+  - It concerns a `CASE` of literals whose last `THEN` is NULL, such as `CASE WHEN a < 0 THEN NULL ELSE 2147483647 END + a`; a `CASE` with a branch that is such a `CASE`, or a `CASE` of NULLs only; `nullif` of a literal; `coalesce(NULL, 2147483647)`; and `greatest` or `least` of a literal and NULL, or of a literal and a `CASE` of NULLs.
+  - To compute at 64 bits, cast the literal: `ELSE CAST(2147483647 AS BIGINT)`. With a `CASE` of NULLs in the expression, `verify` then refuses the query. A cast to `INTEGER` around the sum doesn't help.
+  - To keep the `INTEGER` and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal.
 
 ### The docs, docstrings and messages say "portable semantics"
 
@@ -1531,9 +1534,9 @@ report's `rows` counts the state per group too
 
 - In a Substrait plan of your own, the checker read a window sum over distinct
   values as a sum over all of them: the reader rebuilt the window's measure
-  without its invocation. It now refuses
-  a window function with `AGGREGATION_INVOCATION_DISTINCT`, and an unknown
-  invocation, as it refuses them in an aggregate.
+  without its invocation. It now refuses a window function with
+  `AGGREGATION_INVOCATION_DISTINCT`, and an unknown invocation, as it refuses
+  them in an aggregate.
 
 ### An expression over a window reads the window's result type
 

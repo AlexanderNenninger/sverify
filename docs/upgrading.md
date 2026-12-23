@@ -376,9 +376,6 @@ the engine rounds such a value and may decide otherwise. A plan that ran before 
 - `run_sharded` with `floats="plan"` for a plan with a `HAVING` on one, which raises
   `ValueError`, unless you pass `tolerance=True` and read `rows_exact`.
 
-The first two cases hold for a plan verified under the portable semantics,
-`semantics="polars"` and `semantics="spark"` included. A plan verified under `semantics="duckdb"` still runs on DuckDB, by a verdict about DuckDB's own values. A postcondition that the rounding can change is not proved there, and a run with `reproducible=`, or a sink, is refused.
-
 A refresh of a node whose plan is refused raises `RouteError` and leaves the stored table as it
 was; the table stops following its source until you change the node. The routes of a group are
 checked before any node runs, so one refused node stops the refresh of the whole group.
@@ -389,6 +386,12 @@ filter what it stored. To sum the stored values again, state a bound on them in 
 node's `ensures`, so that sverify can bound the new sum. Write the last node to a new
 sink too, and [keep the old one](#split-a-node-0-12)
 ([#5200](https://github.com/AlexanderNenninger/sverify/issues/5200), [#5201](https://github.com/AlexanderNenninger/sverify/issues/5201)).
+
+The first two cases are about plans verified under the portable semantics;
+`semantics="polars"` and `semantics="spark"` count as portable here. A plan verified
+under `semantics="duckdb"` still runs on DuckDB, since its verdict is about DuckDB's own
+values, unless the run has `reproducible=` or writes a sink. A postcondition that the
+rounding can change is not proved under it.
 
 ### A sign computed from a rounded double can be refused
 
@@ -585,17 +588,17 @@ for a list element, an unnested element, a column of `greatest` or `least`, and 
 that reads no column. Such a query is no longer proved unless a bound in `requires` rules
 the overflow out. State the bound, or cast the operand to BIGINT:
 `CAST(any_value(a) AS BIGINT) + 1` ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)).
-A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so `verify`
-can prove arithmetic on it that overflows. The same holds for a `CASE` with a branch that
-is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for
+A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so
+`verify` can prove arithmetic on it that overflows. The same holds for a `CASE` with a
+branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for
 `coalesce(NULL, 2147483647)`; and for `greatest` or `least` of a literal and NULL, or of
 a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run
 returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in
-`ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the
-expression, `verify` refuses the query after the cast.
-To keep the INTEGER and have the overflow reported, write the `CASE` with only literals
-and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help
-([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+`ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does;
+with a `CASE` of NULLs in the expression, `verify` refuses the query after the cast. To
+keep the INTEGER and have the overflow reported, write the `CASE` with only literals and
+NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the
+sum doesn't help ([#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 ### Three exit codes change
 
