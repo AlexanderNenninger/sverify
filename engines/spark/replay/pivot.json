@@ -15,7 +15,7 @@
    "line": 38,
    "query": "61bc6611a3b97e11",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
@@ -29,56 +29,56 @@
    "line": 66,
    "query": "801ac2c6fece14fb",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 81,
    "query": "cd9d2d2f8a5f4d60",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 95,
    "query": "d4ce6b37e09e739e",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 109,
    "query": "b0b3479471b0ad47",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 128,
    "query": "9301a59a091ee2f0",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 145,
    "query": "5299f3d8fd70279f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 162,
    "query": "bcb549ca21c79eb6",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 177,
    "query": "2c7a4656cdda4145",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
@@ -99,7 +99,7 @@
    "line": 230,
    "query": "cc9853022641ed09",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
@@ -113,28 +113,28 @@
    "line": 274,
    "query": "f9ddbba51232fa5d",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 299,
    "query": "98c466d9c874d6c0",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 316,
    "query": "0ef621f58b1a4ed4",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 333,
    "query": "5e34d51f891c9ba0",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
@@ -209,14 +209,14 @@
    "line": 567,
    "query": "1b43ead77e7e627f",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   },
   {
    "line": 582,
    "query": "40fb188ef1f70847",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "PIVOT",
    "issue": 3499
   }
  ]

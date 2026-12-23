@@ -912,8 +912,6 @@ def test_a_qualify_in_a_cte_keeps_its_filter_and_adds_no_column() -> None:
             "WITH q AS (SELECT id FROM orders GROUP BY ALL UNION (SELECT 99)) SELECT id FROM q",
             "GROUP BY ALL with UNION",
         ),
-        ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id)))", "double paren"),
-        ("SELECT id FROM orders GROUP BY GROUPING SETS ((id), ((id, qty)))", "double paren"),
         ("SELECT id FROM orders ORDER BY id WITH FILL", "WITH FILL"),
         ("SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY id LIMIT 1", "REPLACE or"),
         ("SELECT o.* REPLACE (0 - id AS id) FROM orders o ORDER BY id LIMIT 1", "REPLACE or"),

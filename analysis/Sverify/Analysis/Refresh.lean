@@ -32,7 +32,11 @@ What it assumes, and so what the theorems do not cover:
   `Tbl.rows p v` is the state of plan `p` at version `v`. A source that cannot
   restore (`from_frame`), whose versions count one process's reads (#965),
   and a source recreated with lower versions (`table_ids`, #516, #1025) are
-  outside this model; `RefreshSnapshot.lean` states the first.
+  outside this model; `RefreshSnapshot.lean` states the first. So is a source
+  with a cursor (`from_files`, `from_query`), though it can restore: it
+  numbers its own reads too, so two jobs may give one version to two reads
+  (#4315). It runs the protocol of `RefreshSnapshot.lean`, with the cursor as
+  the digest.
 * `Sink._commit` decides as `next` does. `python/tests/test_refresh_next.py`
   checks it case by case.
 -/

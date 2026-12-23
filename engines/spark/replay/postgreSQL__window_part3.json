@@ -15,14 +15,14 @@
    "line": 88,
    "query": "992a4a4ec4aafcf3",
    "cls": "refused",
-   "construct": "function range",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {
    "line": 118,
    "query": "347e92757acd2895",
    "cls": "refused",
-   "construct": "function range",
+   "construct": "TABLE ALIAS",
    "issue": 3499
   },
   {

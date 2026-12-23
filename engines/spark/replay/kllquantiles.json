@@ -144,21 +144,21 @@
    "line": 512,
    "query": "13a5ce47f6411137",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function kll_sketch_get_quantile_bigint",
    "issue": 3499
   },
   {
    "line": 531,
    "query": "34c68db17901527c",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function kll_sketch_get_quantile_float",
    "issue": 3499
   },
   {
    "line": 550,
    "query": "5a2e29d07059a672",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function kll_sketch_get_quantile_double",
    "issue": 3499
   },
   {

@@ -110,7 +110,7 @@ cd python && uv run python -m sverify_dev.slt --jobs 2
 ```
 
 <!-- slt:start -->
-Totals over 49219 queries of DuckDB's tests: 15271 agree, 33 disagree, 20853 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
+Totals over 49219 queries of DuckDB's tests: 15270 agree, 33 disagree, 20854 refused, 13062 skipped (1237 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
 
 | Area | Agree | Eval only | Disagree | Disagree side | Refused | Skipped | Files skipped | Refused by |
 |---|---:|---:|---:|---|---:|---:|---:|---|
@@ -214,7 +214,7 @@ Totals over 49219 queries of DuckDB's tests: 15271 agree, 33 disagree, 20853 ref
 | [types/blob](../replay/types__blob.json) | 0 | 0 | 0 |  | 46 | 5 | 0 | checker 25, lift 16 |
 | [types/date](../replay/types__date.json) | 59 | 0 | 0 |  | 144 | 6 | 0 | lift 125, checker 15 |
 | [types/decimal](../replay/types__decimal.json) | 1814 | 2 | 0 |  | 323 | 16 | 0 | lift 238, checker 85 |
-| [types/enum](../replay/types__enum.json) | 1 | 0 | 0 |  | 2 | 201 | 1 | tables 1, lift 1 |
+| [types/enum](../replay/types__enum.json) | 0 | 0 | 0 |  | 3 | 201 | 1 | lift 2, tables 1 |
 | [types/float](../replay/types__float.json) | 344 | 0 | 12 | both 12 | 196 | 65 | 0 | lift 166, checker 30 |
 | [types/geo](../replay/types__geo.json) | 0 | 0 | 0 |  | 263 | 141 | 7 | lift 137, tables 126 |
 | [types/hugeint](../replay/types__hugeint.json) | 3 | 0 | 0 |  | 205 | 132 | 0 | lift 205 |

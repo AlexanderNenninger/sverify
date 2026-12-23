@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/intersect-all.sql.out",
  "summary": {
-  "agree": 6,
+  "agree": 8,
   "disagree": 0,
-  "refused": 4,
+  "refused": 2,
   "skipped": 7
  },
  "agree_ambiguous": 0,
@@ -58,16 +58,12 @@
   {
    "line": 162,
    "query": "c66c40e7bb167ae7",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 181,
    "query": "41bf233e8248ccd2",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 215,

@@ -6,8 +6,8 @@ values summed in 16 lanes and folded (`vector_horizontal_sum`), pairwise over th
 remainder by a plain fold, then `main + rest`. Per input it compares the model's bits with
 Polars's, for the in-memory `Series.sum`, the streaming ungrouped `sum` and `mean` (one thread,
 the morsels of `POLARS_IDEAL_MORSEL_SIZE` added in turn to the running sum), and the streaming
-grouped `sum`. Run: `python sum_rounding.py`; it prints one line per case and the count of
-inputs whose bits differ (0 for each, or the line says which).
+grouped `sum` of one group. Run: `python sum_rounding.py`; it prints, per case, the count of inputs
+whose bits differ from the model (0 for each).
 """
 
 import os
@@ -54,11 +54,20 @@ def model(a):
     return main_sum + rest_sum
 
 
-def morsels(a, size):
+def morsel_sizes(n):
+    """Polars cuts a frame into `max(1, n // POLARS_IDEAL_MORSEL_SIZE)` equal morsels (the last
+    one shorter), not into morsels of that size."""
+    z = -(-n // max(1, n // 1000))
+    return [z] * (n // z) + ([n % z] if n % z else [])
+
+
+def morsels(a):
     """The streaming ungrouped sum on one thread: each morsel's kernel sum added in turn."""
     state = F(0.0)
-    for i in range(0, len(a), size):
-        state = state + model(a[i : i + size])
+    i = 0
+    for z in morsel_sizes(len(a)):
+        state = state + model(a[i : i + z])
+        i += z
     return state
 
 
@@ -67,18 +76,13 @@ def bits(x):
 
 
 def inputs(rng, n):
-    """A mixture that makes an addition's rounding visible: a wide range of magnitudes,
-    cancelling pairs, subnormals and the largest doubles."""
-    kinds = rng.integers(0, 5, n)
-    x = rng.standard_normal(n) * 10.0 ** rng.integers(-300, 300, n)
+    """A mixture that makes an addition's rounding visible and keeps the sum finite: magnitudes
+    over 40 orders, cancelling terms of 1e16, small integers and subnormals."""
+    kinds = rng.integers(0, 4, n)
+    x = rng.standard_normal(n) * 10.0 ** rng.integers(-20, 20, n)
     x[kinds == 1] = 1e16 * rng.choice([-1.0, 1.0], (kinds == 1).sum())
     x[kinds == 2] = rng.integers(-3, 4, (kinds == 2).sum()).astype(float)
     x[kinds == 3] = 5e-324 * rng.integers(-5, 6, (kinds == 3).sum())
-    x[kinds == 4] = (
-        1.7e308
-        * rng.choice([-1.0, 1.0], (kinds == 4).sum())
-        / rng.integers(1, 9, (kinds == 4).sum())
-    )
     return x
 
 
@@ -89,34 +93,30 @@ def run():
         "streaming sum": 0,
         "streaming mean": 0,
         "streaming grouped sum": 0,
-        "  (grouped, as a left-to-right fold)": 0,
     }
-    total = 0
-    for n in (1, 5, 127, 128, 129, 300, 1000, 1001, 4097, 20000):
+    total = finite = 0
+    for n in (1, 5, 127, 128, 129, 300, 1000, 1001, 2500, 4097, 20000):
         for _ in range(40):
             x = inputs(rng, n)
             total += 1
+            finite += bool(np.isfinite(model(list(x))))
             s = pl.Series("x", x)
             want = bits(model(list(x)))
             cases["in-memory sum"] += bits(s.sum()) != want
             lf = pl.LazyFrame({"x": x})
-            want_stream = bits(morsels(list(x), 1000))
+            want_stream = bits(morsels(list(x)))
             got = lf.select(pl.col("x").sum()).collect(engine="streaming")["x"][0]
             cases["streaming sum"] += bits(got) != want_stream
             gm = lf.select(pl.col("x").mean()).collect(engine="streaming")["x"][0]
             with np.errstate(all="ignore"):
-                cases["streaming mean"] += bits(gm) != bits(morsels(list(x), 1000) / F(n))
+                cases["streaming mean"] += bits(gm) != bits(morsels(list(x)) / F(n))
             g = (
                 lf.group_by(pl.lit(0).alias("k"))
                 .agg(pl.col("x").sum())
                 .collect(engine="streaming")["x"][0]
             )
             cases["streaming grouped sum"] += bits(g) != want_stream
-            fold = F(0.0)
-            for v in x:
-                fold = fold + F(v)
-            cases["  (grouped, as a left-to-right fold)"] += bits(g) != bits(fold)
-    print(f"Polars {pl.__version__}, {total} inputs per case")
+    print(f"Polars {pl.__version__}, {total} inputs per case, {finite} with a finite sum")
     for name, bad in cases.items():
         print(f"{name}: {bad} inputs differ from the model")
 

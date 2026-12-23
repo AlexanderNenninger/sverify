@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/postgreSQL/select.sql.out",
  "summary": {
-  "agree": 6,
+  "agree": 9,
   "disagree": 0,
-  "refused": 5,
+  "refused": 2,
   "skipped": 20
  },
  "agree_ambiguous": 0,
@@ -74,23 +74,17 @@
   {
    "line": 297,
    "query": "74b62d9cb020def9",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 305,
    "query": "6c474c22f1c7c1f1",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 313,
    "query": "d6c14b88300b7549",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 321,
