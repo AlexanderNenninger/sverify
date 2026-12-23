@@ -229,3 +229,46 @@ def test_a_schema_test_with_a_malformed_argument_skips_its_test(
     res = sverify_dbt.check(_project(make_project), counterexamples=0)
     [t] = res["p"].tests
     assert t.status == "not_checked" and "no integer" in (t.why or "")
+
+
+def _model_test(make_project, sql: str, test: str) -> tuple[sverify_dbt.CheckResult, Path]:
+    """The project with the model `sql` and one test of its column `n`."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/_models.yml": "version: 2\nmodels:\n  - name: p\n    columns:\n"
+            f"      - {{name: n, data_tests: [{test}]}}\n",
+            "models/p.sql": sql,
+        }
+    )
+    return sverify_dbt.check(root, counterexamples=0), root
+
+
+def test_a_join_on_a_limited_query_does_not_prove_not_null(make_project) -> None:
+    """#5329: the `limit` after the parentheses was dropped, so every row found
+    its partner and a `not_null` was proved that `dbt build` fails."""
+    source = "{{ source('raw', 'payments') }}"
+    res, _ = _model_test(
+        make_project,
+        f"select r.id as n from {source} l left join ((select id from {source}) limit 1) r"
+        " on l.id = r.id",
+        "not_null",
+    )
+    [model] = res.models
+    assert "after a query in parentheses" in (model.refused or "")
+    assert all(t.status != "proved" for t in model.tests)
+
+
+def test_a_deduplication_by_qualify_in_a_cte_proves_unique(make_project) -> None:
+    """#5335: dbt's usual deduplication keeps its filter, so its key is unique;
+    without it the model was read with every row."""
+    source = "{{ source('raw', 'payments') }}"
+    cte = f"with x as (select cents as n, id from {source} qualify row_number() over"
+    keyed, _ = _model_test(
+        make_project, f"{cte} (partition by cents order by id) = 1) select n from x", "unique"
+    )
+    other, _ = _model_test(
+        make_project, f"{cte} (partition by id order by cents) = 1) select n from x", "unique"
+    )
+    assert [t.status for t in keyed.models[0].tests] == ["proved"]
+    assert [t.status for t in other.models[0].tests] != ["proved"]
