@@ -2245,7 +2245,9 @@ class IncrementalView:
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`
         tables it reads, and recompute it. Refused where that takes a final
-        bucket's row that an earlier view dropped out of the sink (#5172)."""
+        bucket's row that an earlier view dropped out of the sink (#5172). A
+        sum of doubles that isn't exact may come out in other digits, and is
+        refused too, though the source still has its rows."""
         past, final = self.past_retention, None
         if past is not None and not self._retires():
             final = _retention.held_final(expanded(arrow_of(self.state)), past)

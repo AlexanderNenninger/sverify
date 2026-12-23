@@ -1098,15 +1098,21 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
     names = ", ".join(forgetful)
+    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
     if not forgetful and (ours or not _hides_dropped(view, sink, stored)):
         return
     missing = view._missing(stored.table)
     if missing is None or ours:
-        # The user's own change: the plan under one release, or the columns.
+        # The user's own change of the plan or the columns, or another engine.
         if not forgetful:
             return
-        gone = "" if missing is None else f", {missing.num_rows} of them not in the result"
+        gone = (
+            ""
+            if missing is None
+            else f", {missing.num_rows} of them not in the result (no longer returned, or computed "
+            "differently now)"
+        )
         says = (
             f"rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before{gone}, "
             f"{total(arrow_of(view.state))} after"
@@ -1114,15 +1120,15 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         view.resumed += f"; {says}"
         if missing is None or missing.num_rows:
             warnings.warn(
-                f"{view.name}: the sink {stored.location} is {says}. Rows it no longer returns "
-                "are gone from the sink; to keep them, write a changed node to a new one",
+                f"{view.name}: the sink {stored.location} is computed again ({why}) and {says}. "
+                f"Rows that {names} no longer returns are lost from it; to keep the old rows, "
+                "write the node to a new sink",
                 SverifyWarning,
                 stacklevel=2,
             )
         return
     if not missing.num_rows:
         return
-    why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     gone = (
         f"{names} no longer returns the rows they came from"
         if forgetful

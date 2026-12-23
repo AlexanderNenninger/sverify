@@ -1152,14 +1152,33 @@ def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path
     for held in ([1, 2, 3], [3, 4]):
         formats.ids(formats.query(held)).write(DeltaSink(out)).refresh()
     some = formats.sv.transform()(lambda events: events.filter(events.id > 0).select("id"))
-    with pytest.warns(SverifyWarning, match="to keep them, write a changed node to a new one"):
+    with pytest.warns(SverifyWarning, match=r"computed again \(the plan changed.*to a new sink"):
         report = some(formats.query([3, 4])).write(DeltaSink(out)).refresh()
     says = (
-        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result, "
-        "2 after"
+        "rebuilt from what events returns now: 4 row(s) before, 2 of them not in the result (no "
+        "longer returned, or computed differently now), 2 after"
     )
     assert says in str(report) and says in report.to_json()
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
+
+
+def test_the_warning_of_a_rebuilt_sink_names_an_engine_upgrade(tmp_path, monkeypatch) -> None:
+    """Nobody changed this node: no contract says that its plan leaves no
+    choice open, so another version of the engine computes it again."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify import profiles
+    from sverify.io import DeltaSink
+
+    out = str(tmp_path / "stored")
+
+    def some(events):
+        return events.filter(events.id > 0)
+
+    formats.query([1, 2, 3]).pipe(some).write(DeltaSink(out)).refresh()
+    real = profiles.runtime
+    monkeypatch.setattr(profiles, "runtime", lambda e: {**real(e), "engine_version": "99.0"})
+    with pytest.warns(SverifyWarning, match=r"computed again \(the engine changed.*→ 99.0"):
+        formats.query([3]).pipe(some).write(DeltaSink(out)).refresh()
 
 
 def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:
