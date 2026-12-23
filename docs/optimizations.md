@@ -667,7 +667,10 @@ on. A later bench with a median below 1 beyond the spread on DuckDB, Polars
 or Spark turns a rule off again. The other rules stay reachable through the
 request's `"rules"`. The four off rules were measured again for
 [#3840](https://github.com/AlexanderNenninger/sverify/issues/3840), with the
-median of 15 runs; that issue has both sides' spreads. Eager aggregation's row
+median of 15 runs; that issue has both sides' spreads. The filter the contract
+rules out was too, for
+[#5339](https://github.com/AlexanderNenninger/sverify/issues/5339), since it keeps
+its input under `FALSE`. Eager aggregation's row
 is its worst of six cases, one in ten line items matched over 2.5 × 10⁵
 groups, from the 15-run bench of
 [#3938](https://github.com/AlexanderNenninger/sverify/issues/3938), which has
@@ -676,7 +679,7 @@ all six with their interquartile ranges.
 | Rule | Default | Polars | DuckDB | Spark | Written SQL | Why |
 |---|---|---|---|---|---|---|
 | filter implied by the contract | on | 2.1× (±77 %) | 1.15× (±21 %) | 1.20× (±23 %) | 244 → 122 | gain |
-| filter the contract rules out | on | 2.3× (±42 %) | 1.9× (±29 %) | 15× (±129 %) | 238 → 175 | gain |
+| filter the contract rules out | on | 1.4× (±61 %) | 1.6× (±31 %) | 6.3× (±123 %) | 238 → 214 | gain |
 | left join under a filter rejecting NULLs | off | 0.74× (±71 %) | 1.09× (±33 %) | 1.09× (±37 %) | 385 → 386 | off: no gain beyond the spread; the engines already join inner |
 | left join on a foreign key | off | 0.95× (±35 %) | 0.82× (±42 %) | 0.97× (±68 %) | 365 → 366 | off: no gain beyond the spread |
 | DISTINCT on a key | on | 423× (±13 %) | 2.6× (±38 %) | 1.27× (±23 %) | 227 → 122 | gain |
