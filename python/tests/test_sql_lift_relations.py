@@ -761,6 +761,36 @@ def test_a_clause_after_a_query_in_parentheses_is_refused(query: str, clause: st
         lift(f"SELECT id FROM orders WHERE EXISTS ((SELECT id FROM orders) {clause})", SCHEMAS)
 
 
+_JOINED = "((SELECT id FROM orders) y JOIN customers c ON c.name = 'eu')"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"SELECT count(*) AS n FROM {_JOINED}",
+        f"SELECT count(*) AS n FROM ({_JOINED})",
+        "SELECT count(*) AS n FROM ((SELECT id FROM orders) y CROSS JOIN customers c)",
+        "SELECT count(*) AS n FROM ((SELECT id FROM orders) y LEFT JOIN customers c ON true)",
+        f"SELECT o.id FROM orders o JOIN {_JOINED} ON true",
+        f"SELECT o.id FROM {_JOINED}, orders o",
+        f"WITH q AS (SELECT count(*) AS n FROM {_JOINED}) SELECT n FROM q",
+        f"SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM {_JOINED})",
+        f"SELECT id FROM orders UNION ALL SELECT 1 FROM {_JOINED}",
+    ],
+)
+def test_a_join_in_parentheses_without_an_alias_is_refused(query: str) -> None:
+    """#5350: SQLGlot keeps the join on its first side, a subquery, and the lift
+    read that side alone."""
+    with pytest.raises(Refused, match="a join in parentheses"):
+        lift(query, SCHEMAS)
+
+
+@pytest.mark.parametrize("query", ["{} s", "({}) s", "orders o JOIN {} s ON true"])
+def test_a_join_in_parentheses_with_an_alias_is_read(query: str) -> None:
+    result = check(f"SELECT count(*) AS n FROM {query.format(_JOINED)}", TABLES)
+    assert result.ok, f"{result.stage}: {result.detail}"
+
+
 @pytest.mark.parametrize(
     "source",
     [
