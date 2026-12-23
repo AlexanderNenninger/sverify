@@ -316,6 +316,36 @@ def test_a_join_is_compared_by_its_key(tmp_path: Path, how: Any) -> None:
     assert held(out) == before
 
 
+@pytest.mark.parametrize("how", ["inner", "left"])
+def test_a_join_with_a_list_beside_its_key(tmp_path: Path, how: Any) -> None:
+    """Maintained by its deltas, and computed as a whole."""
+    facts, out = str(tmp_path / "facts"), tmp_path / "out"
+    lists = pa.array([[1, 2], [3]], pa.list_(pa.int64()))
+    write_deltalake(facts, pa.table({"par": pa.array([0, 1], pa.int64()), "l": lists}))
+    rows = Rows(1, 2, 3)
+
+    @sv.transform()
+    def joined(events: Any, facts: Any) -> Any:
+        return events.join(facts, events.par == facts.par, how=how).select("k", "par", "l")
+
+    def start() -> Any:
+        return joined(query(rows), DeltaSource(facts)).write(DeltaSink(str(out)))
+
+    def stored() -> Any:
+        return sorted(DeltaTable(str(out)).to_pyarrow_table().to_pylist(), key=lambda r: r["k"])
+
+    start().refresh()
+    rows.ks.append(4)
+    start().refresh()
+    before = stored()
+    assert [r["l"] for r in before] == [[3], [1, 2], [3], [1, 2]]
+    rows.purge(1)
+    rows.ks.append(5)
+    with pytest.raises(SinkKept):
+        start().refresh()
+    assert stored() == before
+
+
 def test_a_join_without_its_key_goes_on_and_says_so(tmp_path: Path) -> None:
     facts, out = str(tmp_path / "facts"), tmp_path / "out"
     write_deltalake(
