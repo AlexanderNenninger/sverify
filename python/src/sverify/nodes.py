@@ -867,7 +867,7 @@ def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored) -> str | Non
     if committed is None:
         return None
     for leaf in leaves:
-        at = getattr(leaf.source, "_cursor_at", None) if isinstance(leaf, _Source) else None
+        at = getattr(leaf.source, "_started_at", None) if isinstance(leaf, _Source) else None
         theirs = committed.cursors.get(leaf.name)
         if at is None or theirs is None:
             continue

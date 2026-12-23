@@ -539,9 +539,17 @@ class Source(Pipeable, ABC):
         if version == st.version:
             return st.cursor
         entry = st.log.at(version)
-        if entry is None:
-            return st.start if version == st.oldest else UNRECORDED
-        return entry.cursor
+        return UNRECORDED if entry is None else entry.cursor
+
+    def _started_at(self, version: int) -> Any:
+        """The cursor the source stood at when `version` was new, or
+        `UNRECORDED`: the one it was restored at, where it was. A batch without
+        rows moves the cursor and not the version, so `_cursor_at` may give a
+        later one."""
+        st = self._state
+        if st is not None and st.restored and version == st.oldest and not st.log.at(version):
+            return st.start
+        return self._cursor_at(version)
 
     @property
     def digest(self) -> str | None:

@@ -168,7 +168,7 @@ def test_two_first_writes_of_different_reads(tmp_path):
     qs.sees = {"a", "b"}
     commit = q.sink._commit
     q.sink._commit = lambda: (p.refresh(), commit())[1]
-    with pytest.raises(ConcurrentWriteError, match="The next refresh starts over"):
+    with pytest.raises(ConcurrentWriteError, match="the next refresh starts over"):
         q.refresh()
     assert held(tmp_path / "out") == [(1,)]
     q.sink._commit = commit
@@ -322,6 +322,6 @@ def test_an_empty_batch_is_no_other_job(tmp_path):
     source.sees = {"a", "e", "b"}
     entry = node.refresh().nodes[0]
     assert entry.write.mode == "merge" and entry.started is None
-    again = Shelf(shelf, "abe").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
+    again = Shelf({**shelf, "f": []}, "abef").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
     assert str(again.refresh().nodes[0].started).startswith("resumed from")
     assert held(tmp_path / "out") == [(1,), (2,)]

@@ -560,8 +560,9 @@ class Sink:
             self._written = None
             raise ConcurrentWriteError(
                 f"{self.location}: another job wrote the sink during this refresh, from another "
-                f"read of {', '.join(sorted(done.cursors))}. Nothing was written. The next refresh "
-                "starts over from the sink and reads on from there"
+                f"read of {', '.join(sorted(done.cursors))}. Nothing was written; "
+                "call refresh() again: the next refresh starts over from the sink and reads on "
+                "from there"
             )
         cause: str | None = None
         if done is not None and done.plan == contract.plan and not other:

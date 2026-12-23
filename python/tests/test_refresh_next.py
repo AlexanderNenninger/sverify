@@ -265,7 +265,7 @@ def test_a_clashing_cursor_takes_a_restart_in_place_of_the_write(version):
 
     sink._commit = raced  # type: ignore[method-assign]
     written = list(sink.modes)
-    with pytest.raises(ConcurrentWriteError, match="The next refresh starts over"):
+    with pytest.raises(ConcurrentWriteError, match="the next refresh starts over"):
         node.refresh()
     assert sink.modes == written
     sink._commit = commit  # type: ignore[method-assign]
