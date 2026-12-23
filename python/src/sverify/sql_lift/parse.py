@@ -221,9 +221,9 @@ def _check_ignored(tree: sge.Expr) -> None:
             if node.args.get("with_fill"):
                 refuse("ORDER BY … WITH FILL", node, "join the rows to fill in")
         elif (order := node.args.get("order")) is not None:
-            made = {n.lower() for e in node.expressions for n in _star_names(e)}
+            made = star_names(node)
             for o in order.expressions:
-                key = o.this
+                key = o.this.unnest()
                 if isinstance(key, sge.Column) and not key.table and key.name.lower() in made:
                     refuse(
                         f"ORDER BY {_shown(key)}, a column its * REPLACE or * RENAME makes,",
@@ -232,12 +232,17 @@ def _check_ignored(tree: sge.Expr) -> None:
                     )
 
 
-def _star_names(item: sge.Expr) -> Iterator[str]:
-    """The names a select item's `* REPLACE (…)` or `* RENAME (…)` gives."""
-    star = item.this if isinstance(item, sge.Column) else item
-    if isinstance(star, sge.Star):
-        for arg in ("replace", "rename"):
-            yield from (e.alias for e in star.args.get(arg) or [])
+def star_names(select: sge.Expr) -> set[str]:
+    """The names, lowercased, that a `* REPLACE (…)` or `* RENAME (…)` among
+    `select`'s items gives."""
+    stars = [e.this if isinstance(e, sge.Column) else e for e in select.expressions]
+    return {
+        made.alias.lower()
+        for star in stars
+        if isinstance(star, sge.Star)
+        for arg in ("replace", "rename")
+        for made in star.args.get(arg) or []
+    }
 
 
 def _position(key: sge.Expr) -> sge.Expr:
@@ -266,8 +271,10 @@ def _positions(tree: sge.Expr) -> None:
         order, group = query.args.get("order"), query.args.get("group")
         for o in order.expressions if order is not None else ():
             o.set("this", _position(o.this))
-        if group is not None and group.expressions:
-            group.set("expressions", [_position(k) for k in group.expressions])
+        # `(1)` alone in GROUPING SETS is a set of one key, which the lift reads.
+        for keys in group.find_all(sge.Group, sge.Cube, sge.Rollup, sge.Tuple) if group else ():
+            if keys.expressions:
+                keys.set("expressions", [_position(k) for k in keys.expressions])
 
 
 #: What may follow a whole sort or grouping key.
@@ -277,40 +284,82 @@ _AFTER_KEY = frozenset(
 )
 
 
-def _check_plus_position(s: Surface, tokens: Sequence[Any]) -> None:
-    """Refuse `ORDER BY +2`: DuckDB reads a constant, which sorts nothing, and
-    SQLGlot drops the plus, which leaves the position 2 (SG-12, #5336)."""
+def _check_plus_key(s: Surface, tokens: Sequence[Any]) -> None:
+    """Refuse a query's sort or grouping key `+2` or `+c`. SQLGlot drops the plus
+    (SG-12), which leaves the position 2, and the output column `c`; DuckDB
+    reads a constant, and the input's `c` (#5336). A window has no positions
+    and reads no output column."""
     from sqlglot.tokens import TokenType as T
 
-    wrap, lists = {T.L_PAREN, T.PLUS, T.DASH}, {T.ORDER_BY, T.GROUP_BY}
+    signs = {T.L_PAREN, T.PLUS, T.DASH}
     for i, token in enumerate(tokens):
         if token.token_type != T.PLUS:
             continue
-        end = i + 1
-        while end < len(tokens) and tokens[end].token_type in wrap:
-            end += 1
-        if end == len(tokens) or tokens[end].token_type != T.NUMBER:
-            continue
-        end += 1
+        first, last = i, i
+        while first and tokens[first - 1].token_type in signs:
+            first -= 1
+        while last + 1 < len(tokens) and tokens[last].token_type in signs:
+            last += 1
+        operand, signed = tokens[last], tokens[first:last]
+        number = operand.token_type == T.NUMBER
+        name = operand.token_type == T.IDENTIFIER or operand.text.isidentifier()
+        end = last + 1
         while end < len(tokens) and tokens[end].token_type == T.R_PAREN:
             end += 1
         if end < len(tokens) and tokens[end].text.upper() not in _AFTER_KEY:
             continue
-        start = i - 1
-        while start >= 0 and tokens[start].token_type in wrap:
-            start -= 1
-        depth = 0
-        while start >= 0 and tokens[start].token_type not in lists | {T.SELECT} and depth >= 0:
-            depth += {T.R_PAREN: 1, T.L_PAREN: -1}.get(tokens[start].token_type, 0)
-            start -= 1
-        whole = tokens[i - 1].token_type in wrap | lists | {T.COMMA} if i else False
-        if whole and depth == 0 and start >= 0 and tokens[start].token_type in lists:
+        clause = _key_clause(tokens, first)
+        minus = any(t.token_type == T.DASH for t in signed)
+        if (number and clause) or (name and not minus and clause == T.ORDER_BY):
             raise SqlUnsupported(
-                "a sort or grouping key +n is not read "
-                f"in {s.title} SQL: SQLGlot drops the plus and leaves a position (SG-12)",
-                hint="write the position without the +, or drop the key",
+                f"the sort or grouping key +{operand.text} is not read in {s.title} SQL: "
+                "SQLGlot drops the plus (SG-12)",
+                hint="write a position or an output column without the +, and an input column "
+                "with its table's name",
                 construct="unary +",
             )
+
+
+def _key_clause(tokens: Sequence[Any], start: int) -> Any | None:
+    """The ORDER BY or GROUP BY (a token type) of a query whose list a key that
+    starts at `start` stands in, also inside a grouping set; None elsewhere, as
+    in a call's arguments, a select item or a window."""
+    from sqlglot.tokens import TokenType as T
+
+    if not start or not (
+        tokens[start - 1].token_type in {T.ORDER_BY, T.GROUP_BY, T.COMMA}
+        # `CUBE (+1)`: its parenthesis counts as one of the key's.
+        or tokens[start - 1].text.upper() in _SETS
+    ):
+        return None
+    depth, clause = 0, None
+    for k in range(start - 1, -1, -1):
+        kind = tokens[k].token_type
+        if kind == T.R_PAREN:
+            depth += 1
+        elif depth:
+            depth -= kind == T.L_PAREN
+        elif clause is not None:
+            if kind == T.L_PAREN:
+                return None  # a window's or an aggregate's own ORDER BY
+            if kind in {T.SELECT, T.FROM, T.UNION, T.EXCEPT, T.INTERSECT}:
+                return clause
+        elif kind in {T.ORDER_BY, T.GROUP_BY}:
+            clause = kind
+        elif kind == T.L_PAREN:
+            before = tokens[k - 1] if k else None
+            grouping = before is not None and (
+                before.text.upper() in _SETS or before.token_type in {T.L_PAREN, T.COMMA}
+            )
+            if not grouping:
+                return None
+        elif kind == T.SELECT:
+            return None
+    return clause
+
+
+#: What opens a list of grouping keys in GROUP BY.
+_SETS = frozenset({"ROLLUP", "CUBE", "GROUPING SETS", "SETS"})
 
 
 def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperation:
@@ -330,7 +379,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     tokens = _tokens(query)
     if tokens is not None:
         _check_pipe(s, tokens)
-        _check_plus_position(s, tokens)
+        _check_plus_key(s, tokens)
         for check in s.checks:
             check(query, tokens)
     expanded = expand_table_shorthand(query, tokens)
