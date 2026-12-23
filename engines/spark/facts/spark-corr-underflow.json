@@ -22,10 +22,11 @@
   ],
   "settings": {},
   "description": [
-    "`corr` is NULL where a side's sum of squared deviations is 0 (spark-corr). Over the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) both sums are about 2e-400, which underflows to 0, so the result is NULL though neither side is constant. DuckDB and Polars give NaN there (duckdb-covar-zero-sign, polars-cov-zero-sign)."
+    "`corr` is NULL where a side's sum of squared deviations is 0 (spark-corr). Over the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) both sums are about 2e-400, which underflows to 0, so the result is NULL though neither side is constant. DuckDB and Polars give NaN there (duckdb-covar-zero-sign, polars-cov-zero-sign).",
+    "sverify's written `corr` raises there (\"overflow to infinity\") where the reference has a number (#5117)."
   ],
   "reference": "`corrOf` computes the moments exactly, so it is `-1.0` for these pairs and NULL only for a side whose values are all equal. `Stat.corrStat` allows a double there, NaN included, and no NULL, so Spark's result is outside what the model allows it.",
-  "status": "open",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {
@@ -57,5 +58,11 @@
       ],
       "notes": "Per-side loss follows the smaller spread, the product of the spreads decides the rest."
     }
+  ],
+  "issues": [
+    5117
+  ],
+  "prs": [
+    5160
   ]
 }

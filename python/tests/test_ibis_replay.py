@@ -74,6 +74,36 @@ def test_every_construct_entry_is_used(ledgers) -> None:
         assert ("issue" in c) != ("design" in c), c
 
 
+def test_write_keeps_a_stored_issue_or_design(tmp_path, monkeypatch) -> None:
+    """A re-recorded entry with the same outcome keeps the `issue` or
+    `design` written by hand, where its refusal's text names neither (#4828)."""
+    stored = {
+        "a": {"outcome": "refused", "construct": "x is not supported", "issue": 7},
+        "b": {"outcome": "refused", "construct": "y is not supported", "design": "by design"},
+        "c": {"outcome": "disagree", "reason": "rows differ", "issue": 8},
+        "d": {"outcome": "refused", "construct": "z is not supported", "issue": 9},
+    }
+    (tmp_path / "test_m.json").write_text(json.dumps({"results": stored}))
+    monkeypatch.setattr(replay, "LEDGERS", tmp_path)
+    monkeypatch.setattr(replay, "waits_on", lambda construct: {})
+
+    def rec(test: str, outcome: dict) -> dict:
+        return {"test": f"ibis/test_m.py::{test}", "passed": True, "replays": [outcome]}
+
+    fresh = replay.ledgers(
+        [
+            rec("a", {"outcome": "refused", "construct": "x is not supported, reworded"}),
+            rec("b", {"outcome": "refused", "construct": "y is not supported"}),
+            rec("c", {"outcome": "disagree", "reason": "rows differ"}),
+            rec("d", {"outcome": "agree"}),
+        ]
+    )["test_m"]["results"]
+    assert fresh["a"]["issue"] == 7
+    assert fresh["b"]["design"] == "by design"
+    assert fresh["c"]["issue"] == 8
+    assert "issue" not in fresh["d"]  # the outcome moved: the old reason no longer applies
+
+
 def test_normalize_keeps_the_issue_and_drops_the_numbers() -> None:
     assert replay.normalize("lambdas have no SQL form yet (#1234), 12 rows") == (
         "lambdas have no SQL form yet (#1234), N rows"

@@ -4502,6 +4502,20 @@ def _skip_nulls(arg: Expr) -> Expr:
     return Un("not", Un("is_null", arg))
 
 
+def _without_null_skip(m: Measure) -> tuple[Expr | None, bool]:
+    """`m`'s filter without the `NOT arg IS NULL` the checker's `nulls` and `collect` shims
+    add to it (`Measure.skipNulls`), and whether it had one. The writer evaluates the argument
+    once, where the rest of the filter holds, and skips its NULLs from the column."""
+    skip = _skip_nulls(m.arg)
+    match m.filter:
+        case Bin("and", rest, last) if last == skip:
+            return rest, True
+        case f if f == skip:
+            return None, True
+        case f:
+            return f, False
+
+
 def _option(f: dict, name: str, default: str) -> str:
     """`Parse.optionPref`: the first preference of option `name`, or `default`
     when the plan omits it."""
@@ -5720,6 +5734,8 @@ class _Writer:
         # A filter's column, where the engine's function keeps NULLs: written as
         # the aggregate's `FILTER` (ruling 347), since it would keep a mask's NULLs.
         f_cols: dict[int, str] = {}
+        # The measures whose `FILTER` skips their argument's NULLs.
+        skipping: set[int] = set()
         try:
             g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
             items = [f"{x} AS {c}" for x, c in zip(g_sql, g_cols, strict=True)]
@@ -5729,13 +5745,20 @@ class _Writer:
             for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
                 k = expr_kind(ms.arg, ks)
                 x = self.expr(ms.arg, ref, ks, k)
-                if ms.filter is not None:
-                    keep = d.is_true(self.expr(ms.filter, ref, ks, "bool"))
-                    if d.keeps_nulls(ms.fn):
+                kept, skips = ms.filter, False
+                if d.keeps_nulls(ms.fn):
+                    kept, skips = _without_null_skip(ms)
+                if kept is not None:
+                    # The argument and its checks only on the rows the filter keeps:
+                    # an engine evaluates a bare column on every row
+                    # (duckdb-filter-argument, spark-filter-argument).
+                    keep = d.is_true(self.expr(kept, ref, ks, "bool"))
+                    x = d.case_when(keep, x, d.null(k))
+                    if d.keeps_nulls(ms.fn) and not skips:
                         f_cols[j] = d.quote(f"f{j}")
                         items.append(f"{keep} AS {f_cols[j]}")
-                    else:
-                        x = d.case_when(keep, x, d.null(k))
+                if skips:
+                    skipping.add(j)
                 if x in column_of:
                     m_cols[j] = column_of[x]
                 else:
@@ -5832,6 +5855,8 @@ class _Writer:
                 if self.seq or ms.fn == "mode":
                     order.append(self.asc(self.ordinal(b)))
                 keep = {"keep": col(f_cols[k])} if k in f_cols else {}
+                if k in skipping:
+                    keep = {"keep": f"{v} IS NOT NULL"}
                 if ms.fn == "string_agg":
                     sql = d.string_agg(v, d.str_lit(ms.sep), order)
                 elif ms.fn == "collect":

@@ -1688,6 +1688,7 @@ def refresh_files(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    replay_ledger.pin_utc()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("areas", nargs="*", help="areas under test/sql (default: all)")
     parser.add_argument("--version", help="DuckDB version (default: uv.lock's)")

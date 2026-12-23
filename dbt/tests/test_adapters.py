@@ -129,6 +129,23 @@ def test_a_spark_project_is_checked_under_the_spark_profile(tmp_path: Path) -> N
     assert "UPPER(status)" in (res["shouted"].refused or "")
 
 
+def test_a_spark_model_in_pipe_syntax_is_refused(tmp_path: Path) -> None:
+    """#5276: SQLGlot's tree filters before the limit, and the model written
+    back from it has no `|>` left for the lift to refuse."""
+    root = _spark_project(tmp_path)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["nodes"]["model.shop.stg_orders"]["compiled_code"] = (
+        "from `raw`.`orders` |> order by id |> limit 1 |> where id > 1"
+        " |> select id, amount * 2 as doubled, status"
+    )
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    res = {m.name: m for m in sverify_dbt.check(root, counterexamples=0).models}
+    stg = res["stg_orders"]
+    assert "pipe syntax" in (stg.refused or "")
+    assert all(t.status != "proved" for t in stg.tests)
+
+
 def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     root = _spark_project(tmp_path)
     path = root / "target" / "manifest.json"
@@ -190,6 +207,72 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     }
     assert all("Spark's own profile leaves options open" in (t.why or "") for t in totals.tests)
     assert not result.skippable
+
+
+@pytest.mark.parametrize(
+    ("tail", "status"),
+    [
+        (
+            "sum(amount) as total from `raw`.`pay` group by g having sum(amount) > avg(amount)",
+            "not_proved",
+        ),
+        ("count(*) as n from `raw`.`pay` group by g", "proved"),
+    ],
+)
+def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
+    tmp_path: Path, tail: str, status: str
+) -> None:
+    """With the values bounded and the rows capped (a `dbt_expectations`
+    row count on the source), sverify's portable route
+    proves the test; Spark's own profile leaves the sum's order open, so a
+    model with `having sum(amount) > avg(amount)` is `not_proved` and runs under
+    `dbt build`. That keeps the margin check, which only `Report.run` makes,
+    out of a proof (#5215). The control counts rows: on Spark any double sum
+    leaves `sum_order` open, so a plain sum would be `not_proved` too."""
+    src, m = "source.shop.raw.pay", "model.shop.totals"
+    nodes = {
+        m: _node(
+            "model",
+            "totals",
+            relation_name="`analytics`.`totals`",
+            compiled_code=f"select g, {tail}",
+            depends_on={"nodes": [src]},
+            config={"materialized": "table"},
+        ),
+        "test.shop.g_nn": _test("g_nn", src, "not_null", "g"),
+        "test.shop.amount_range": _test(
+            "amount_range", src, "dbt_utils.accepted_range", "amount", min_value=0, max_value=1
+        ),
+        "test.shop.rows_max": _test(
+            "rows_max",
+            src,
+            "dbt_expectations.expect_table_row_count_to_be_between",
+            None,
+            max_value=100,
+        ),
+        "test.shop.total_g_nn": _test("total_g_nn", m, "not_null", "g"),
+    }
+    sources = {
+        src: _node(
+            "source",
+            "pay",
+            source_name="raw",
+            relation_name="`raw`.`pay`",
+            columns={"g": {"data_type": "bigint"}, "amount": {"data_type": "double"}},
+        )
+    }
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": nodes,
+        "sources": sources,
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    [totals] = sverify_dbt.check(tmp_path, counterexamples=0).models
+    [t] = totals.tests
+    why = (totals.refused, t.why)
+    assert (t.status, t.skippable) == (status, status == "proved"), why
+    assert t.reason == (None if status == "proved" else "profile_open"), why
 
 
 @pytest.mark.parametrize("adapter", ["snowflake", "databricks"])
