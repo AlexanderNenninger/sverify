@@ -297,10 +297,11 @@ def statTolOn (group : String) (es : List EngineProfile) : Stat.StatTol :=
   if es.any fun e => (e.table.allows group "stat_algo" []).contains "SCHUBERT_GERTZ" then .sg
   else .chan
 
--- Every engine's statistics are proved: Polars's `COVAR_*` and `CORR` at
--- `StatTol.sg` (`core_cov_polars`, `core_corr_polars`, ruling 271, #1808).
-#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars", "spark"]
-#guard statsProvedOn "agg.stat" builtinEngines == ["duckdb", "polars", "spark"]
+-- Polars's `COVAR_*` and `CORR` are proved at `StatTol.sg` (`core_cov_polars`,
+-- `core_corr_polars`, ruling 271, #1808). DuckDB's `COVAR_*` and `CORR` (#5236)
+-- and all of Spark's statistics (#5240) are tested (ruling 522).
+#guard statsProvedOn "agg.var" builtinEngines == ["duckdb", "polars"]
+#guard statsProvedOn "agg.stat" builtinEngines == ["polars"]
 #guard (statTolOn "agg.stat" builtinEngines).cov == 107
 #guard (statTolOn "agg.stat" (builtinEngines.filter (·.name != "polars"))).cov == 71
 
@@ -925,8 +926,9 @@ def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : List AVal :=
   (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
 
-/-- Is each column the reference's on `engine`, or a measure's own `SUM`, `AVG` or variance of
-such values, copied at most? What `engineEnv` says of these rests on the theorems of the
+/-- Is each column the reference's on `engine` by proof, or a measure's own `SUM`, `AVG` or variance of
+such values, copied at most, a variance only where a theorem covers the engine's
+(`statsProvedOn`)? What `engineEnv` says of these rests on the theorems of the
 measure alone, and of any other column on its steps as well (ruling 521, amendment J). -/
 def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
@@ -937,21 +939,32 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
   | .unionAll a b => (ownCols es engine cat A F T a).zipWith (· && ·) (ownCols es engine cat A F T b)
   | n@(.project r xs) =>
     let b := ownCols es engine cat A F T r
-    let zs := engineDesc.zeros es engine cat A F T n
+    let zs := exact n
     b ++ xs.zipIdx.map fun
       | (.field i, _) => b.getD i false
       | (_, i) => zs.getD (b.length + i) false
   | n@(.aggregate r gs ms) =>
-    let zs := engineDesc.zeros es engine cat A F T n
+    let zs := exact n
     gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
       zs.getD (gs.length + i) false || own r m
   | .window r _ _ fns => ownCols es engine cat A F T r ++ fns.map fun
     | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own r m
     | _ => false
-  | n => engineDesc.zeros es engine cat A F T n
+  | n => exact n
 where
+  /-- Is each column of the node the reference's on `engine`, by proof? An error of `0` that is
+  not proved, such as a black box's, is none. -/
+  exact (n : Rel) : List Bool :=
+    ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map exactP
+  /-- Is `e` over the rows of `r` the reference's on `engine`, by proof? -/
+  exactOn (r : Rel) (e : Expr) : Bool :=
+    match colEps es engine cat A F T r with
+    | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
+    | none => false
   own (r : Rel) (m : Measure) : Bool :=
-    (m.fn matches .fsum | .avg | .var _ _) && engineDesc.zeroOn es engine cat A F T r m.arg
+    ((m.fn matches .fsum | .avg) ||
+      (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
+        exactOn r m.arg
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -996,6 +1009,33 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 #guard least0 (.ifThen (.bin .lt gap (flt 0)) (.un .fneg gap) gap)
 #guard least0 (.ifThen (.un .isNull (.field 1)) (flt 0) (.field 1))
 #guard least0 (.bin .greatest gap (flt 0)) && least0 (.bin .least (.field 1) (.field 2))
+-- The sum, the mean and the variance as the measure's own column, engine by engine: no theorem
+-- is about Spark's variance (ruling 522, amendment A).
+#guard letI := Boxes.Ambient.none
+  (builtinEngines.map fun ep => (ep.name, ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
+    (fun _ => [AVal.top, { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }])
+    (fun _ => []) WindowKeys.none (.aggregate (.read "t") [.field 0]
+      ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
+  [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
+    ("spark", [true, true, true, false])]
+-- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
+-- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let owns (e : Expr) := builtinEngines.map fun ep =>
+    ((ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
+      (.project (.read "t") [.bin .fdiv e (.lit (.float (FloatCode.ofFloat 3)))])).getLastD false)
+  owns (.field 0) == [true, false, true] &&
+    owns (.un (.bbox "entropy") (.field 0)) == [false, false, false]
+-- Nor is the sum of a black box, or of a decimal cast to a double, a measure's own by proof.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let sums (e : Expr) := builtinEngines.map fun ep =>
+    ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
+      (.aggregate (.read "t") [] [{ fn := .fsum, arg := e }])
+  sums (.field 0) == [[true], [true], [true]] &&
+    sums (.un (.bbox "entropy") (.field 0)) == [[false], [false], [false]] &&
+    sums (.un (.dtof 2) (.field 0)) == [[false], [false], [false]]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
@@ -1270,14 +1310,92 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
         | _ => false
     | _ => !jumps cols x || argsExact || exact x
 
+/-- Does the description say that a double lies between two finite ones? -/
+def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
+  a.int.any fun b => b.lo.any (FloatCode.negInf < ·) && b.hi.any (· < FloatCode.posInf)
+
+/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
+def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
+  { a with int := a.int.map fun b =>
+      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
+        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
+
+/-- The part of an operand's size, one in this many, that `overflowRange` adds where the engine's
+value has no proved end. Not a bound: the additions of `n` values err by about `n · 2⁻⁵³` of
+their size, so by hand it covers a mean of up to `2⁴²` values, and no theorem says so. It is
+read only to refuse, and nothing is proved from it (ruling 521, U). -/
+def overflowSlack : Nat := 1024
+
+/-- What an overflow is asked of, for an operand the engine describes by `eng` and the reference
+by `ref`: the engine's range where it has finite ends. An `AVG` without a row cap, or a `SUM` or
+`AVG` of values past `2⁴⁰⁰` (`measureEps`), has none, and there every double of the reference's
+size and a little more (`overflowSlack`), up to the largest, of the sign the engine keeps. For the
+overflow alone: it says nothing of a domain, a sign or a bound, nor how small the engine's value
+may be. -/
+def overflowRange (eng ref : AVal) : AVal :=
+  let mag (x : Option Int) : Nat := (x.map fun c => (FloatCode.scaled c).natAbs).getD 0
+  let sized (b : Bound) : Bound :=
+    let size := max (mag b.lo) (mag b.hi)
+    let most : Int := size + size / overflowSlack + 1
+    let around : Bound := ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
+    around.meet (eng.int.getD Bound.top)
+  if eng.finiteEnds || !ref.finiteEnds then eng
+  else AVal.finitePart { ref with int := ref.int.map sized }
+
+/-- The issues the engine's own operands may raise in `e`: those of a function with a domain
+(`DoubleUse.partialIn`) whose argument the engine computes only near the reference's, and the
+overflows of an operation on such operands, inside an argument or not. Each operand is any
+value the engine may give it (`Expr.engineAbs` over `eenv`, `engineEnv`'s columns), and the
+rules are the contract checker's own (`mayIssue`, `mayInf`). `exact` says which operands are
+the reference's.
+
+An overflow is asked of `overflowRange` (ruling 521, S). Where neither side has finite ends the
+operation stays accepted, its operands read as finite, so a sign still decides a domain. `env`
+describes the reference's columns. What the engine may do past that range is #5230. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) :
+    Expr → List (Issue × Expr)
+  | .lit _ | .field _ => []
+  | .un f a =>
+    let aa := a.engineAbs recip eenv
+    let fa := aa.finitePart
+    let oa := overflowRange aa (a.absD env [])
+    engineIssues recip exact eenv env a ++
+      if exact a || UnFn.onDouble f != .partialIn then []
+      else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
+  | .bin f a b =>
+    let aa := a.engineAbs recip eenv
+    let ab := b.engineAbs recip eenv
+    let oa := overflowRange aa (a.absD env [])
+    -- How small a divisor may be is not known where the engine's has no end: left to #5230.
+    let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
+    -- An exact divisor is the reference's, whose zero the report lists.
+    let nz := exact b || ab.int.all (!·.has0)
+    engineIssues recip exact eenv env a ++ engineIssues recip exact eenv env b ++
+      if (exact a && exact b) || BinFn.onDouble f == .jumps then []
+      else ((if BinFn.onDouble f == .partialIn
+          then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
+        if oa.finiteEnds && ob.finiteEnds then Expr.mayInfBin f b oa ob else []).map
+          (·, .bin f a b)
+  | .ifThen c t e =>
+    -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
+    -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
+    let own := (c.calls recip).isEmpty
+    engineIssues recip exact eenv env c ++
+      engineIssues recip exact (if own then c.refine eenv else eenv) (c.refine env) t ++
+      engineIssues recip exact (if own then c.refineNeg eenv else eenv) (c.refineNeg env) e
+  | .hof _ l b =>
+    engineIssues recip exact eenv env l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) b
+
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the
 frame's height (`Rel.polarsHeldOver`; none for a window's functions): projections,
 measures' arguments and window functions' aggregates. `none` for the errors where
-`colEps` gives none. -/
+`colEps` gives none. Last, its input relation. -/
 def valueSites (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) :
-    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))) × List Bool)
+    Rel → List (List Expr × List Kind × List AVal × Option (List (Option (Rat × Bool))) ×
+      List Bool × Rel)
   | .read _ | .values _ _ => []
   | .filter r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
     valueSites es engine schemas cat A F T r
@@ -1292,17 +1410,48 @@ def valueSites (es : List EngineProfile) (engine : String) (schemas : Write.Sche
 where
   site (r : Rel) (xs : List Expr) (held : List Bool) :=
     (xs, (Write.relKinds schemas cat r).map Write.WKind.toKind, r.aeval cat A F T,
-      colEps es engine cat A F T r, held)
+      colEps es engine cat A F T r, held, r)
 
 /-- Does every value of the plan that a function that jumps computes come out the
-same on `engine` as on the reference (`jumpsExact`)? A site whose columns have no
-errors here (`colEps` gives none) passes only without such a function. -/
+same on `engine` as on the reference (`jumpsExact`), and every function with a domain
+have an argument inside it there too, unless the report lists the issue (`engineIssues`)?
+A site whose columns have no errors here (`colEps` gives none) passes only without a
+function that jumps. -/
 def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Schemas) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) : Bool :=
-  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs, held) =>
-    xs.all fun x => match cs with
-      | some cs => jumpsExact es engine kinds env cs x held
-      | none => !(subExprs x).any (jumps kinds)
+  (valueSites es engine schemas cat A F T r).all fun (xs, kinds, env, cs, held, i) =>
+    let exact (y : Expr) : Bool :=
+      cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
+    let eenv := engineEnv es engine cat A F T i
+    xs.all fun x =>
+      (match cs with
+        | some cs => jumpsExact es engine kinds env cs x held
+        | none => !(subExprs x).any (jumps kinds)) &&
+      -- An issue the engine's own operands add to those the report lists (#5204).
+      match engineIssues (divRecip es engine) exact eenv env x with
+      | [] => true
+      | new =>
+        -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
+        -- an issue it rules out isn't listed.
+        let listed := x.mayIssues (i.aeval cat A F T true) (i.facts cat F T)
+        new.all listed.contains
+
+/-- Does the plan call a function with a domain whose argument is neither the reference's on
+`engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument
+rests on the steps of `engineAbs`, not on the measure's theorems alone, so a route it accepts
+is tested there (ruling 521, amendments J and K). -/
+def domainsByRule (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
+    (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) :
+    Bool :=
+  (valueSites es engine schemas cat A F T r).any fun (xs, _, env, cs, held, i) =>
+    let own := ownCols es engine cat A F T i
+    let byRule (y : Expr) : Bool :=
+      !(cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)) &&
+        !(match y with | .field k => own.getD k false | _ => false)
+    xs.any fun x => (subExprs x).any fun
+      | .un f a => UnFn.onDouble f == .partialIn && byRule a
+      | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
+      | _ => false
 
 /-- Does a value of the plan floor a quotient that `engine` divides through the divisor's
 reciprocal (`reciprocal`), where `jumpsExact` fails? Polars's `%` and `//` of doubles floor
@@ -1311,7 +1460,7 @@ cause the refusal names (ruling 441). -/
 def floorsReciprocal (es : List EngineProfile) (engine : String) (schemas : Write.Schemas)
     (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (r : Rel) :
     Bool :=
-  (valueSites es engine schemas cat A F T r).any fun (xs, kinds, env, cs, held) =>
+  (valueSites es engine schemas cat A F T r).any fun (xs, kinds, env, cs, held, _) =>
     xs.any fun x => !(cs.any fun cs => jumpsExact es engine kinds env cs x held) &&
       (subExprs x).any fun
         | .un .ffloor (.bin .fdiv _ b) | .un .ffloor (.bin .fdivIeee _ b) =>
@@ -1479,6 +1628,13 @@ Where it may not, a route needs a shim or a precondition on the threshold. -/
 def rowsExactByEngine (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let some _ := P.I? | return Json.mkObj []
   return Json.mkObj <| es.map fun e => (e.name, toJson (rowsExactOn es P e.name))
+
+/-- `domainsByRule` of the parsed plan; false without one. -/
+def domainsByRuleOn (es : List EngineProfile) (P : Parsed) (engine : String) : Bool :=
+  match P.I? with
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    domainsByRule es engine (Write.planSchemas plan) cat A F T root
+  | none => false
 
 /-- Whether a value of the plan floors a quotient `engine` divides through the reciprocal
 (`floorsReciprocal`): the cause `Realize` names where `rowsExactByEngine` fails (ruling

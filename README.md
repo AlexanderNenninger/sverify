@@ -274,6 +274,9 @@ says where the project stands each week.
 [CONTRIBUTING.md](CONTRIBUTING.md) says what helps the project most:
 counterexamples, field reports from real projects, audits, engine facts and
 runs of the GitHub Action in your CI.
+Sverify takes these as issues. A substantial contribution starts with an issue
+that discusses the idea before any code, and small pull requests are closed
+([why](CONTRIBUTING.md#pull-requests)).
 
 ## License
 

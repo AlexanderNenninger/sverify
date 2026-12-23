@@ -286,6 +286,21 @@ the bound the checker proves on that column (`ε`, below).
   another integer on an engine that sums in another order. An engine where
   the double is exact runs the plan, and `route="auto"` picks one.
 
+  A function with a domain is refused where the engine's argument may leave it,
+  as in `sqrt(0.1 - AVG(x))` with `x` up to 0.1. So is an operation that may
+  overflow on the engine and not for the exact value, such as a mean times a
+  constant close to the largest double
+  ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
+
+  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`),
+  or of values past about 2.6e120, has no proved upper end. There an operation
+  is refused only where it would overflow with a value 0.1 % larger than the
+  exact range allows, which is a precaution and not a proof. Past that, or
+  where such a mean divides and comes out far too small, the operation may overflow on the engine although
+  the exact result is finite, and give an infinity, or a NaN where that
+  infinity meets a zero or an opposite infinity
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
   the threshold. Only `report.run` makes this check. The SQL of `to_sql`, the
@@ -663,8 +678,20 @@ Welford's update with Chan's merge in any tree, as DuckDB computes them:
 Rounding is monotone (`StdModel.Mono`), and doubles are multiples of
 `2⁻¹⁰⁷⁴` that round relatively (`Grid`). With them, Welford's new mean lies
 between the old one and the value. So the two differences that Welford's
-update multiplies have one sign. DuckDB's and Spark's `stat_algo` rows cite
-`core_var_chan` ([realizability](realizability.md)).
+update multiplies have one sign. DuckDB's `stat_algo` row for `VAR_*` and
+`STDDEV_*` cites `core_var_chan` ([realizability](realizability.md)).
+
+DuckDB's `COVAR_*` and `CORR` rows are tested, not proved
+([#5236](https://github.com/AlexanderNenninger/sverify/issues/5236)). The proofs
+are about an update that rounds the product and then the sum, and DuckDB 2.0.1
+rounds the covariance update once ([duckdb-covar](../engines/duckdb/facts/duckdb-covar.json)).
+No wrong result is known. The rows return to proved with the theorem about the
+step with one rounding.
+
+Spark's rows are tested too ([#5240](https://github.com/AlexanderNenninger/sverify/issues/5240)).
+Its variance update is `m2 += delta * (delta - deltaN)`, which matches the model's step
+`d * (z - m')` in 28 of 300 random groups, and the merge of its partitions is not one the
+theorem is about.
 
 Polars computes the same state with other kernels
 ([`SchubertGertz.lean`](../float-bounds/FloatBounds/SchubertGertz.lean)):

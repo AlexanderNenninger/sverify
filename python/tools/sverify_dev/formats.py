@@ -433,6 +433,55 @@ def _write_queried(out: Path) -> None:
             node(query(held)).write(DeltaSink(str(stored))).refresh()
 
 
+@sv.transform()
+def passed(stored):
+    """The last step of a chain, over the hours that another node stored."""
+    return stored.filter(stored.n > 0)
+
+
+def chain(folder: Path, inner: str) -> Any:
+    """`hourly` in the sink `inner`, and `passed` over it in `stored`."""
+    from sverify.io import DeltaSink, DeltaSource
+
+    hours = hourly(DeltaSource(str(folder / "samples"))).write(DeltaSink(str(folder / inner)))
+    return passed(hours).write(DeltaSink(str(folder / "stored")))
+
+
+def _write_chain(out: Path) -> None:
+    """Two stored nodes, the second over the first. The source deletes its
+    first two hours, which both sinks keep."""
+    from deltalake import DeltaTable, write_deltalake
+
+    folder = out / "restart" / "chain"
+    folder.mkdir(parents=True)
+    source, feed = str(folder / "samples"), {"delta.enableChangeDataFeed": "true"}
+    write_deltalake(source, samples(range(0, 300, 30)), configuration=feed)
+    stored = chain(folder, "inner")
+    stored.refresh()
+    write_deltalake(source, samples([305]), mode="append")
+    stored.refresh()
+    DeltaTable(source).delete(f"ts < '{START + timedelta(hours=2)}'")
+    stored.refresh()
+
+
+def _write_static(out: Path) -> None:
+    """`parity` over a table in memory that changed twice: its third version."""
+    from sverify.io import Changes, DeltaSink, StaticSource
+
+    stored = out / "restart" / "static" / "stored"
+    stored.parent.mkdir(parents=True)
+
+    def ids_of(*values: int) -> pa.Table:
+        return pa.table({"id": pa.array(values, pa.int64())})
+
+    source = StaticSource(ids_of(1, 2), name="events")
+    node = parity(source).write(DeltaSink(str(stored)))
+    node.refresh()
+    for value in (3, 4):
+        source.apply(Changes(inserts=ids_of(value)))
+        node.refresh()
+
+
 def _write_restart(out: Path) -> None:
     """Each node of `RESTART` on a Delta table: a first refresh, one after a
     sample that makes the first hours final, and one after the source deletes
@@ -493,6 +542,8 @@ def write(out: Path) -> None:
     _write_report(out)
     _write_quarantine(out)
     _write_restart(out)
+    _write_chain(out)
+    _write_static(out)
     _write_queried(out)
     _write_back(out)
     _write_plain(out)

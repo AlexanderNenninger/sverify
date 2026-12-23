@@ -278,9 +278,12 @@ engine's facts and not by a theorem (`"robust"`'s `"proved_on"`, #1045:
 Kahan sums, whose sign `TreeSum.sign` does not cover), or by the sign of a
 double computed from a measure (`Epsilon.ownCols`, #5205). A proved
 postcondition holds on every result the reference allows
-(`check_proved_allowed`), so no run rests on tests for its orders alone. -/
+(`check_proved_allowed`), so no run rests on tests for its orders alone.
+`"domain_by_rule"` where a root, a logarithm or another function with a domain reads a
+double the engine rounds, and its argument stays inside by a step no theorem covers
+(`byRule`, `Epsilon.domainsByRule`). -/
 def testedBecause (E : EngineProfile) (input : Json) (rep : ContractCheck.Report)
-    (robust : Json) : List String :=
+    (robust : Json) (byRule : Bool) : List String :=
   let obs := (input.getObjVal? "observation").toOption
   let floatsPlan := (obs.bind (·.getObjValAs? Bool "floats_plan" |>.toOption)).getD false
   let approxs : List Bool :=
@@ -292,7 +295,7 @@ def testedBecause (E : EngineProfile) (input : Json) (rep : ContractCheck.Report
     proved.getD i false && !approxs.getD i false &&
       (r.getObjValAs? Bool "robust").toOption.getD false &&
       !(((r.getObjValAs? (Array String) "proved_on").toOption.getD #[]).contains E.name)
-  if byFacts then ["robust_by_facts"] else []
+  (if byFacts then ["robust_by_facts"] else []) ++ if byRule then ["domain_by_rule"] else []
 
 /-- The verdict on an engine without a profile in this checker: no option has
 a row, so the translation's tests stand for the plan, where its doubles are
@@ -960,7 +963,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let ds := ds.filter fun d => !gone.any fun (g, _) => g.group == d.group && g.option == d.option
     let unreached := based.map fun (d, b) =>
       Json.mkObj (where_ d ++ [("basis", toJson b), ("kept", toJson (keptAt E d b))])
-    let because := testedBecause E input rep robust
+    let because := testedBecause E input rep robust (Epsilon.domainsByRuleOn es P E.name)
     let v := engineJson es E ds all (exact E.name)
       ((exceptionsOf E.name).filter fun (f, _) => called.contains f) (fun _ => floors E.name)
       (if gone.isEmpty then [] else [basisTheorem])
