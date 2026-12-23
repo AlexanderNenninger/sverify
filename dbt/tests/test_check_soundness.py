@@ -7,7 +7,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-import sqlglot as sg
 
 import sverify_dbt
 from sverify_dbt.check import _rewrite, _Unreadable
@@ -127,9 +126,33 @@ def test_a_column_type_that_differs_in_case_from_the_csv_is_not_applied(make_pro
 
 def test_inputs_that_differ_only_in_case_are_refused() -> None:
     """Q38: two files `A.csv` and `a.csv` are two relations, not one input."""
-    tree = sg.parse_one("select * from '../data/A.csv' a join '../data/a.csv' b", read="duckdb")
+    sql = "select * from '../data/A.csv' a join '../data/a.csv' b"
     with pytest.raises(_Unreadable, match="differ only in letter case"):
-        _rewrite(tree, {"'../data/A.csv'": "src_a", "'../data/a.csv'": "src_b"}, dialect="duckdb")
+        _rewrite(sql, {"'../data/A.csv'": "src_a", "'../data/a.csv'": "src_b"}, dialect="duckdb")
+
+
+@pytest.mark.parametrize(
+    ("column", "refused"),
+    [
+        ("timestamp '2024-01-10' + interval '1 day ago' as id", "ago"),  # SG-8
+        ("date_diff(unit, timestamp '2024-01-10', timestamp '2024-01-12') as id", "unit must be"),
+        ("date_trunc(unit, timestamp '2024-01-10') as id", "unit must be"),
+        ("1__2", "underscore"),  # SG-4
+        ("date_bin(interval '1 day', timestamp '2024-01-10') as id", "date_bin"),
+        ("sum(cents) export_state", "EXPORT_STATE"),  # SG-9
+    ],
+)
+def test_a_text_the_lift_refuses_is_refused_in_a_model(make_project, column, refused) -> None:
+    """#5295: SQLGlot's tree no longer shows what each of these says, so the
+    lift reads it in the text, which the rewrite to the inputs' names keeps. The
+    first was proved to be after 2024-01-10, where DuckDB gives the day before."""
+    root = _project(
+        make_project,
+        sql=f"select {column} from (select 'day' as unit, cents from "
+        "{{ source('raw', 'payments') }}) q",
+    )
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert refused in (model.refused or "")
 
 
 def test_the_empty_selector_selects_tests_only(make_project) -> None:

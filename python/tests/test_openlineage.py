@@ -544,18 +544,31 @@ def test_read_takes_json_lines_a_list_or_one_event(tmp_path):
         ol.read(tmp_path / "bad.json")
 
 
+@pytest.mark.parametrize(
+    ("statement", "query"),
+    [
+        ("CREATE TABLE d AS SELECT x FROM t", "SELECT x FROM t"),
+        ("create or replace view d as (select 1__2 from t)", "(select 1__2 from t)"),
+        (
+            "CREATE TABLE d(a) AS WITH q AS (SELECT x FROM t) SELECT x FROM q",
+            "WITH q AS (SELECT x FROM t) SELECT x FROM q",
+        ),
+        ("CREATE TABLE d AS FROM t SELECT x -- all", "FROM t SELECT x -- all"),
+    ],
+)
+def test_the_query_of_a_statement_is_its_text(statement, query):
+    """#5295: the lift's checks read the text, so it is no text of SQLGlot's."""
+    assert ol._select(statement, "duckdb") == (query, ["t"])
+
+
 def test_a_query_in_pipe_syntax_is_refused():
-    """#5276: the query of a `CREATE TABLE AS` is written back from SQLGlot's
-    tree, which has a pipe query's steps in another order: the statement goes on
-    as written, for the lift to refuse."""
+    """#5276: also of a `CREATE TABLE AS`, whose query goes on as written."""
     pipe = "FROM t |> SELECT x |> LIMIT 1 |> WHERE x > 1"
     for sql in (pipe, f"CREATE TABLE d AS {pipe}"):
         found = ol._select(sql, "spark")
         assert found is not None and "|>" in found[0]
         with pytest.raises(UnsupportedError, match="pipe syntax"):
             sv.verify(sv.sql(found[0], dialect="spark", tables={"t": ibis.table({"x": "int64"})}))
-    plain = ol._select("CREATE TABLE d AS SELECT x FROM t", "spark")
-    assert plain == ("SELECT x FROM t", ["t"])
 
 
 @pytest.mark.parametrize(
@@ -908,7 +921,7 @@ def test_a_dbt_duckdb_runs_models_and_tests_are_queries_and_prove():
     assert [u.name for u in big.inputs] == ["shop.main.orders"]
     assert big.output is not None and big.output.name == "shop.main.big_orders"
     # The view's `create view ... as (select ...)` is read for the select.
-    assert big.select.startswith("SELECT id, customer, amount FROM")
+    assert "select id, customer, amount from" in big.select
     assert sv.verify(big).verdict == "proved"
     assert sv.verify(spend).verdict in ("proved", "proved_with_checks")
 
