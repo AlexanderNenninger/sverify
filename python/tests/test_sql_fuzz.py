@@ -133,6 +133,13 @@ def test_a_shortened_query_keeps_its_sorts():
     assert not fuzz.settled(fuzz.tokens("SELECT a FROM (SELECT a FROM t LIMIT 1) ORDER BY a"))
     assert not fuzz.settled(fuzz.tokens("SELECT row_number() OVER (PARTITION BY a) FROM t"))
     assert fuzz.settled(fuzz.tokens("SELECT row_number() OVER (ORDER BY a) FROM t"))
+    named = "SELECT row_number() OVER w1 FROM t WINDOW w1 AS (PARTITION BY a{})"
+    assert not fuzz.settled(fuzz.tokens(named.format("")))
+    assert fuzz.settled(fuzz.tokens(named.format(" ORDER BY c")))
+    assert not fuzz.settled(fuzz.tokens("SELECT string_agg(b, ',') FROM t"))
+    assert fuzz.settled(fuzz.tokens("SELECT string_agg(b, ',' ORDER BY b) FROM t"))
+    assert not fuzz.settled(fuzz.tokens("SELECT DISTINCT ON (a) a, c FROM t"))
+    assert fuzz.settled(fuzz.tokens("SELECT DISTINCT ON (a) a, c FROM t ORDER BY a, c"))
     assert fuzz.renamed("SELECT r7.k3 AS o9 FROM t r7(k3)") == "SELECT r1.k1 AS o1 FROM t r1(k1)"
 
 

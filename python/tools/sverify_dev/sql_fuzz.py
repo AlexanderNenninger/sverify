@@ -513,8 +513,6 @@ class Grammar:
                 clauses += f" QUALIFY {self.window(scope, named)} {op} {self.pick([1, 2])}"
             if self.p(0.12):
                 distinct, below = "DISTINCT ", []
-            elif self.odd and self.p(0.2):
-                distinct = f"DISTINCT ON ({self.total(scope)[0]}) "
         listed = [
             f"{x} {self.pick(['AS ', 'AS ', ''])}{c}" if self.p(0.92) else f"{c}: {x}"
             for x, (c, _) in zip(items, outs, strict=True)
@@ -573,7 +571,11 @@ class Grammar:
             text = f"{self.pick(['TABLE', 'FROM'])} {name}" + self.tail(cols)
         else:
             text, cols, below = self.select(depth, outer, known, want)
-            text += self.tail(cols, below if self.p(0.4) else ())
+            tail = self.tail(cols, below if self.p(0.4) else ())
+            if tail and below and self.odd and text.startswith("SELECT ") and self.p(0.25):
+                # Which row it keeps is the sort's to say.
+                text = f"SELECT DISTINCT ON ({self.total(below)[0]}) {text[7:]}"
+            text += tail
         text = first + text
         while self.p(0.1) and (self.odd or not top):
             text = f"({text})" + (self.tail(cols) if self.odd else "")
@@ -784,31 +786,26 @@ def tokens(query: str) -> list[str]:
 
 
 def settled(words: Sequence[str]) -> bool:
-    """Has every `LIMIT`, `OFFSET` and window a sort before it in its parentheses?"""
-    levels = [False]
-    for i, w in enumerate(words):
+    """Has every `LIMIT`, `OFFSET`, `DISTINCT ON`, window and `string_agg` its sort, in
+    its own parentheses?"""
+    levels = [(False, False)]  # of each open parenthesis: needs a sort, has one
+    for i, w in enumerate([*words, ")"]):
+        needs, sorted_ = levels[-1]
         if w == "(":
-            levels.append(False)
-            continue
-        if w == ")":
-            window = i and not levels[-1] and _opens_window(words, i)
-            if len(levels) == 1 or window:
+            window = words[i - 1] == "OVER" or words[max(i - 3, 0)] == "WINDOW"
+            levels.append((i > 0 and (window or words[i - 1] == "string_agg"), False))
+        elif w == ")":
+            if needs and not sorted_:
                 return False
             levels.pop()
+            if not levels:
+                return i == len(words)
+        elif w == "DISTINCT" and words[i + 1 : i + 2] == ["ON"]:
+            levels[-1] = (True, sorted_)
         elif w.startswith("ORDER BY"):
-            levels[-1] = True
-        elif w in ("LIMIT", "OFFSET", "FETCH") and not levels[-1]:
+            levels[-1] = (needs, True)
+        elif w in ("LIMIT", "OFFSET", "FETCH") and not sorted_:
             return False
-    return True
-
-
-def _opens_window(words: Sequence[str], close: int) -> bool:
-    """Is the parenthesis that closes at `close` an `OVER (…)`?"""
-    depth = 0
-    for i in range(close, -1, -1):
-        depth += {")": 1, "(": -1}.get(words[i], 0)
-        if depth == 0:
-            return i > 0 and words[i - 1] == "OVER"
     return False
 
 
