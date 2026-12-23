@@ -820,13 +820,18 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
 /-- Does column `j` of `r` come from a measure that reads the reference's values on `engine`: its
 argument and what it decides by (`Measure.decides`), over the aggregate's input? The margin
 check bounds the additions of a `SUM` or `AVG` alone, so one over an engine's own sums is not
-covered (#5214). Through the operators `Rel.traceWin` follows; `false` for anything else. -/
+covered (#5214), except a `SUM` whose check reaches down to the innermost values
+(`Measure.nestOver`, #5223): then those are asked, and every level's measures and keys are row
+decisions of their own (`rowSites`). Through the operators `Rel.traceWin` follows, which are
+`Rel.nestSum`'s; `false` for anything else. -/
 def summedExact (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) : Rel → Nat → Bool
   | .aggregate r gs ms, j =>
     gs.length ≤ j && (ms[j - gs.length]?).any fun m =>
-      exactOver es engine (r.aeval cat A F T) (r.polarsHeldOver cat) (colEps es engine cat A F T r)
-        (m.arg :: Measure.decides m)
+      match m.arg, m.nestOver cat r with
+      | .field k, some _ => summedExact es engine cat A F T r k
+      | _, _ => exactOver es engine (r.aeval cat A F T) (r.polarsHeldOver cat)
+        (colEps es engine cat A F T r) (m.arg :: Measure.decides m)
   | .window r part sort fns, j =>
     let n := r.arity cat
     n ≤ j && (match fns[j - n]? with
@@ -1693,6 +1698,9 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       | none, .field k => if root then " " ++ plan.names.getD k "" else ""
       | _, _ => ""
     let what := if site.win then "row(s)" else "group(s)"
+    let per := if site.win then "partition" else "group"
+    -- A nest's bound has a weight for its count (`nestConditions`).
+    let size := if site.nested then "weight" else "count"
     -- Per engine whose sums `StdModel.margin_check` covers: the facts behind
     -- its order, and the message of a run whose check flags `{k}` groups.
     let engines := (es.filter fun e => ordersProved [e] && (!site.win || windowSumsBounded [e])).map fun e =>
@@ -1700,8 +1708,8 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       let factsTxt := if facts.isEmpty then "its sum_order row" else ", ".intercalate facts
       (e.name, Json.mkObj [("facts", toJson facts), ("message", toJson (
         "{k} " ++ what ++ " have " ++ col ++ " within its bound of the threshold" ++ atT ++
-        (if site.win then " (the bound per partition" else " (the bound per group") ++
-        " from its count and Σ|x|), or more than 2³² values: " ++ e.name ++
+        s!" (the bound per {per} from its {size} and Σ|x|), or " ++
+        (if site.nested then "a weight above 2³²: " else "more than 2³² values: ") ++ e.name ++
         "'s SUM adds in an order of its own (" ++ factsTxt ++ "), so " ++ e.name ++
         " may keep other groups than the portable semantics there. A group with no values has a NULL " ++
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++
@@ -1711,11 +1719,10 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       ("column", if root then toJson (plan.names.getD j "") else Json.null),
       ("threshold", match tf with | some f => toJson f | none => Json.null),
       ("label", toJson (col ++ " is farther than its bound from the threshold" ++ atT ++
-        (if site.win then " in every row, so the engine keeps the portable profile's rows (the bound " ++
-          "per partition from its count and Σ|x|)"
-        else " in every group with a value, so the engine keeps the portable profile's groups (the " ++
-          "bound per group from its count and Σ|x|)"))),
-      ("conditions", toJson marginConditions),
+        (if site.win then " in every row, so the engine keeps the portable profile's rows"
+        else " in every group with a value, so the engine keeps the portable profile's groups") ++
+        s!" (the bound per {per} from its {size} and Σ|x|)")),
+      ("conditions", toJson (if site.nested then nestConditions else marginConditions)),
       ("engines", Json.mkObj engines)]
 
 /-- A path of child indices over `Rel` nodes (`Rel.asofSitesAt`) as a path in
