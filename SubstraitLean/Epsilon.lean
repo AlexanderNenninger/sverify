@@ -926,16 +926,24 @@ def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     (F : String → List Fact) (T : WindowKeys) (r : Rel) : List AVal :=
   (engineDesc es engine cat A F T r).getD (r.aeval cat A F T)
 
-/-- Is each column the reference's on `engine` by proof, or a measure's own `SUM`, `AVG` or variance of
-such values, copied at most, a variance only where a theorem covers the engine's
-(`statsProvedOn`)? What `engineEnv` says of these rests on the theorems of the
-measure alone, and of any other column on its steps as well (ruling 521, amendment J). -/
+/-- Does what `engineEnv` says of each column's numbers on `engine` rest on theorems alone, value
+by value? It says nothing of which rows there are, nor how near the reference's column the
+values are (ruling 521, amendments J and X, #5255). It holds of a stored column, whose declared
+range every row meets, of a value that is the reference's function of its row by proof, and of a
+measure's own `SUM`, `AVG` or variance of such columns, a variance only where a theorem covers the
+engine's (`statsProvedOn`): the measure's theorem is about any list of values. Any other column
+rests on its steps as well. A column keeps it behind a condition that is exact by proof, or that
+leaves the column's range as it was, since what another condition narrows a range by may rest on
+a step (`x = z` for a computed `z`). -/
 def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List Bool
-  | .filter r _ | .orderBy r _ | .distinct r | .fetch r _ _ => ownCols es engine cat A F T r
+  | .orderBy r _ | .distinct r | .fetch r _ _ => ownCols es engine cat A F T r
+  | n@(.filter r c) => behind n r (exactOn r c) (ownCols es engine cat A F T r)
   | .emit r m => let b := ownCols es engine cat A F T r; m.map (b.getD · false)
-  | .cross a b | .join a b _ _ => ownCols es engine cat A F T a ++ ownCols es engine cat A F T b
-  | .semi a _ _ _ => ownCols es engine cat A F T a
+  | .cross a b => ownCols es engine cat A F T a ++ ownCols es engine cat A F T b
+  | n@(.join a b _ on) => behind n (.cross a b) (exactOn (.cross a b) on)
+      (ownCols es engine cat A F T a ++ ownCols es engine cat A F T b)
+  | n@(.semi a b _ on) => behind n a (exactOn (.cross a b) on) (ownCols es engine cat A F T a)
   | .unionAll a b => (ownCols es engine cat A F T a).zipWith (· && ·) (ownCols es engine cat A F T b)
   | n@(.project r xs) =>
     let b := ownCols es engine cat A F T r
@@ -944,11 +952,12 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
       | (.field i, _) => b.getD i false
       | (_, i) => zs.getD (b.length + i) false
   | n@(.aggregate r gs ms) =>
+    let b := ownCols es engine cat A F T r
     let zs := exact n
     gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
-      zs.getD (gs.length + i) false || own r m
-  | .window r _ _ fns => ownCols es engine cat A F T r ++ fns.map fun
-    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own r m
+      zs.getD (gs.length + i) false || own b r m
+  | .window r _ _ fns => let b := ownCols es engine cat A F T r; b ++ fns.map fun
+    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own b r m
     | _ => false
   | n => exact n
 where
@@ -961,10 +970,20 @@ where
     match colEps es engine cat A F T r with
     | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
     | none => false
-  own (r : Rel) (m : Measure) : Bool :=
+  /-- The columns of `r` behind a condition that makes them `n`'s. -/
+  behind (n r : Rel) (exactly : Bool) (own : List Bool) : List Bool :=
+    if exactly || !own.any id then own else
+      let old := engineEnv es engine cat A F T r
+      let new := engineEnv es engine cat A F T n
+      own.zipIdx.map fun (b, i) =>
+        b && (new.getD i AVal.top).int == (old.getD i AVal.top).int
+  /-- Is the measure's value over `r`, whose columns are `b`, its own? -/
+  own (b : List Bool) (r : Rel) (m : Measure) : Bool :=
     ((m.fn matches .fsum | .avg) ||
       (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
-        exactOn r m.arg
+        (exactOn r m.arg || match m.arg with
+          | .field i => b.getD i false
+          | _ => false)
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -1035,6 +1054,25 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
   sums (.field 0) == [[true], [true], [true]] &&
     sums (.un (.bbox "entropy") (.field 0)) == [[false], [false], [false]] &&
     sums (.un (.dtof 2) (.field 0)) == [[false], [false], [false]]
+-- Behind a condition that may keep other rows on the engines (`WHERE rn = 1`), the sum of a stored
+-- column stays a measure's own, and so does the sum of such sums, but not the sum of a product
+-- (#5255). A condition that takes a column's range from a computed one (`x = z`) keeps it only
+-- where the engine computes that one exactly by proof: a quotient, but not on Polars.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
+  let owns (r : Rel) := builtinEngines.map fun ep =>
+    (ownCols builtinEngines ep.name (fun _ => ⟨2, []⟩)
+      (fun _ => [{ int := some Bound.top, nk := some .float }, x]) (fun _ => []) WindowKeys.none
+      r).getLastD false
+  let sumOf (r : Rel) (e : Expr) : Rel := .aggregate r [] [{ fn := .fsum, arg := e }]
+  let first : Rel := .filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .eq (.field 2) (.lit (.int 1)))
+  let equal (e : Expr) : Rel := .filter (.project (.read "t") [e]) (.bin .eq (.field 0) (.field 2))
+  owns (sumOf first (.field 1)) == [true, true, true] &&
+    owns (sumOf first (.bin .fmul (.field 1) (.field 1))) == [false, false, false] &&
+    owns (sumOf (.aggregate first [.field 0] [{ fn := .fsum, arg := .field 1 }]) (.field 1)) ==
+      [true, true, true] &&
+    owns (sumOf (equal (.field 1)) (.field 0)) == [true, true, true] &&
+    owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, false, true]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
