@@ -505,6 +505,34 @@ def _check_unary_plus(query: str, tokens: Sequence[Any]) -> None:
         prev = t
 
 
+#: What stands before the `*` of a select list, and not before a product's.
+_BEFORE_STAR = frozenset({"SELECT", "DISTINCT", "ALL", "COMMA", "DOT"})
+
+
+def _check_select_list(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse a select list Spark rejects and SQLGlot reads (#5397): `EXCLUDE`,
+    `REPLACE`, `RENAME` or `ILIKE` after a `*`, an `EXCEPT` without parentheses,
+    and a comma before FROM (TRAILING_COMMA_IN_SELECT)."""
+    ends = [*tokens[1:], None, None]
+    for prev, t, after, then in zip([None, *tokens], tokens, ends, ends[1:], strict=False):
+        word = "" if after is None else after.text.upper()
+        if t.token_type.name == "COMMA" and word == "FROM":
+            raise SqlUnsupported(
+                "a comma before FROM, which Spark rejects",
+                hint="drop the comma",
+                construct="SELECT",
+            )
+        if t.token_type.name != "STAR" or prev is None or prev.token_type.name not in _BEFORE_STAR:
+            continue
+        bare = word == "EXCEPT" and then is not None and then.token_type.name == "VAR"
+        if bare or word in ("EXCLUDE", "REPLACE", "RENAME", "ILIKE"):
+            raise SqlUnsupported(
+                f"* {word}{' without parentheses' if bare else ''}, which Spark rejects",
+                hint="write * EXCEPT (…) to leave columns out, or name the columns",
+                construct=f"* {word}",
+            )
+
+
 #: The constructs that read a `TINYINT` or `SMALLINT`, where no literal stands
 #: beside it: the lift would type one at the narrow type as DuckDB does, where
 #: Spark widens it (`_plain`). `sum` returns a `BIGINT` (spark-sum-int), `count`
@@ -1311,7 +1339,12 @@ def spark_sql() -> Surface:
             _check_subqueries,
             _check_spark_rejects,
         ),
-        checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),
+        checks=(
+            _check_unary_plus,
+            _check_select_list,
+            _check_two_argument_log,
+            _check_literal_ranges,
+        ),
         # One value per query, fixed by the optimizer (spark-current-timestamp-per-query):
         # a `TIMESTAMP_LTZ` and a `DATE`.
         context={"now": dt.Timestamp(timezone="UTC"), "today": dt.date},
