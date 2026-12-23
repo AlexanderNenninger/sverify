@@ -15,7 +15,7 @@ from deltalake import DeltaTable, write_deltalake
 import sverify as sv
 from sverify._retention import SinkKept
 from sverify._unsupported import SverifyWarning
-from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource
+from sverify.io import Changes, DeltaSink, DeltaSource, Sink, StaticSource, from_query
 
 T0 = datetime(2026, 11, 3)
 CDF = {"delta.enableChangeDataFeed": "true"}
@@ -200,3 +200,32 @@ def test_a_sink_that_cannot_be_read_says_that_nothing_was_compared(tmp_path):
     with pytest.warns(SverifyWarning, match="can't be read back, so they weren't compared"):
         entry = _job(tmp_path, "new/inner", outer=Unread(held)).refresh()["outer"]
     assert "weren't compared" in str(entry.started)
+
+
+def test_a_node_computed_again_counts_what_its_own_source_forgot(tmp_path):
+    """Two nodes of one source, refreshed one by one: after a restart the
+    second one's record is of another read, so it is computed again, and the
+    rows purged since leave its sink. The report counts them (#5412)."""
+    ks = list(range(1, 11))
+
+    def job():
+        def since(c):
+            return pa.table({"k": pa.array([k for k in ks if c is None or k > c], pa.int64())})
+
+        source = from_query(since, cursor_on="k", name="events")
+        node = source.pipe(lambda e: e.select("k"))
+        return [node.write(DeltaSink(str(tmp_path / n))) for n in "ab"]
+
+    first, second = job()
+    first.refresh()
+    second.refresh()
+    ks.append(11)
+    second.refresh()
+    del ks[:5]
+    ks.append(12)
+    first, second = job()
+    first.refresh()
+    with pytest.warns(SverifyWarning, match="11 row.s. before, 5 of them not in the result"):
+        started = str(second.refresh().nodes[0].started)
+    assert "it was stored from another read of events" in started
+    assert "11 row(s) before, 5 of them not in the result" in started
