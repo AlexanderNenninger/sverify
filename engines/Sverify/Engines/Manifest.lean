@@ -50,7 +50,7 @@ deriving instance ToJson, FromJson for UnFn
 deriving instance ToJson, FromJson for BinFn
 deriving instance ToJson, FromJson for Value
 deriving instance ToJson, FromJson for Substrait.Expr
-deriving instance BEq for ProfileTable, Rendering
+deriving instance BEq for Rendering
 
 /-! ## The sections -/
 
@@ -79,6 +79,12 @@ structure Manifest.Header where
   source : Option Manifest.Source
   deriving ToJson, FromJson, BEq, Repr
 
+/-- The engine's choice table (`ProfileTable`), whose name and version the header states. -/
+structure Manifest.Table where
+  choices : List (Option String × String × Choice)
+  facts : List (String × List String)
+  deriving ToJson, FromJson, BEq
+
 /-- The rest of `EngineProfile`, beside its table and rows. -/
 structure Manifest.Traits where
   shims : List (String × ShimCost)
@@ -97,8 +103,8 @@ call's arguments, or not at all. `exact` and `onDbl` are the entry's (`UnEntry`)
 inductive Manifest.Form where
   | native (exact onDbl : Bool)
   | template (tmpl : Substrait.Expr) (exact onDbl : Bool)
-  /-- `reason` is empty where Lean states none. -/
-  | refused (reason : String)
+  /-- `reason` is none where Lean states none: Python's texts move here with #5012. -/
+  | refused (reason : Option String)
   deriving ToJson, FromJson, BEq
 
 /-- An engine's lowering, for every function whose parameters are finite, in the types' order
@@ -121,14 +127,18 @@ structure Manifest.Theorems where
   side : String
   deriving ToJson, FromJson, BEq, Repr
 
-/-- One engine, as its manifest states it. -/
+/-- One engine, as its manifest states it. The header and the lowering are always there. The
+other sections are there together, or not at all for an engine without a profile, whose manifest
+leaves them out: a section that is absent says so, and stands for no default. -/
 structure Manifest where
   header : Manifest.Header
-  table : ProfileTable
-  rows : ObsTable
-  profile : Manifest.Traits
   lowering : Manifest.LoweringTable
-  theorems : Manifest.Theorems
+  table : Option Manifest.Table := none
+  /-- The engine's observation rows as its entry states them. What reruns give is added where
+  they are read (`withReruns`, `Manifest.toRows`). -/
+  rows : Option ObsTable := none
+  profile : Option Manifest.Traits := none
+  theorems : Option Manifest.Theorems := none
   deriving ToJson, FromJson, BEq
 
 /-! ## From a build -/
@@ -146,8 +156,9 @@ elab "parameter_families% " t:ident : term => do
 
 namespace Manifest
 
-/-- The schema this checker prints and reads. -/
-def schema : Nat := 1
+/-- The schema this checker prints and reads: 0 until every section of the design is there and
+`lowering.families` is gone (#5013, #5014), so that 1 names one format. -/
+def schema : Nat := 0
 
 variable [Boxes.Ambient] in
 /-- The lowering `L` with its coverage and renderings, as the manifest states it. -/
@@ -156,11 +167,11 @@ def LoweringTable.of {p : Profile} (L : Lowering p) (coverage : List (String × 
   un := LoweringExport.unFns.map fun f => (f, match L.un f with
     | some e => if e.tmpl == .un f (.field 0) then .native e.exact e.onDbl
       else .template e.tmpl e.exact e.onDbl
-    | none => .refused "")
+    | none => .refused none)
   bin := LoweringExport.binFns.map fun f => (f, match L.bin f with
     | some e => if e.tmpl == .bin f (.field 0) (.field 1) then .native e.exact e.onDbl
       else .template e.tmpl e.exact e.onDbl
-    | none => .refused "")
+    | none => .refused none)
   families := (parameter_families% UnFn ++ parameter_families% BinFn).map fun c =>
     (c, ((coverage.find? (·.1 == c)).map (·.2.1)).getD "refused")
   renderings
@@ -179,36 +190,43 @@ def ofEntry (b : Build) (e : EngineEntry) (l : LoweringTable) (axioms : List Str
   { header := { schema, engine := r.name, versions := r.table.version :: r.alsoProbed,
                 model := b.model, toolchain := b.toolchain, generated_proofs := b.generatedProofs,
                 axioms, source := b.source }
-    table := r.table
-    rows := r.obs
-    profile := { shims := r.shims, executes := r.executes, missing := r.missing,
-                 sameLibm := r.sameLibm, exactRuns := r.exactRuns, elemUlps := r.elemUlps,
-                 reruns := r.reruns, «unmodelled» := e.«unmodelled» }
     lowering := l
-    theorems := { sound := reportedName e.soundName, side := reportedName e.sideName } }
+    table := some { choices := r.table.choices, facts := r.table.facts }
+    rows := some (letI := Boxes.Ambient.none; e.engine.obs)
+    profile := some { shims := r.shims, executes := r.executes, missing := r.missing,
+                      sameLibm := r.sameLibm, exactRuns := r.exactRuns, elemUlps := r.elemUlps,
+                      reruns := r.reruns, «unmodelled» := e.«unmodelled» }
+    theorems := some { sound := reportedName e.soundName, side := reportedName e.sideName } }
 
-/-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest. -/
-def toRows (m : Manifest) : EngineProfile where
-  table := m.table
-  obs := m.rows
-  shims := m.profile.shims
-  executes := m.profile.executes
-  alsoProbed := m.header.versions.drop 1
-  missing := m.profile.missing
-  sameLibm := m.profile.sameLibm
-  exactRuns := m.profile.exactRuns
-  elemUlps := m.profile.elemUlps
-  reruns := m.profile.reruns
+/-- The engine's rows as the reports read them (`EngineEntry.rows`), from its manifest: none for
+an engine without a profile. -/
+def toRows (m : Manifest) : Option EngineProfile := do
+  let t ← m.table
+  let p ← m.profile
+  return {
+    table := { name := m.header.engine, choices := t.choices, facts := t.facts,
+               version := m.header.versions.headD "" }
+    obs := withReruns (← m.rows)
+    shims := p.shims, executes := p.executes, alsoProbed := m.header.versions.drop 1,
+    missing := p.missing, sameLibm := p.sameLibm, exactRuns := p.exactRuns,
+    elemUlps := p.elemUlps, reruns := p.reruns }
 
 /-! ## Printing and reading -/
 
-/-- The seal of a manifest's contents: the SHA-256 of their canonical form, which is the JSON
-without whitespace and with its keys sorted, as `Json.compress` writes it. -/
-def sealOf (contents : Json) : String := Digest.sha256 contents.compress
+/-- The seal of a manifest's contents: the SHA-256 of their canonical form. That is what
+`Json.compress` writes of the parsed value, not the file's own bytes: no whitespace, the keys of
+every object in Lean's order of strings (by code point), and integers alone for numbers. -/
+def sealOf (j : Json) : String := Digest.sha256 j.compress
+
+/-- The manifest's sections, those that are absent left out. -/
+def contents (m : Manifest) : Json :=
+  match toJson m with
+  | .obj ss => .obj (ss.filter fun _ v => !v.isNull)
+  | j => j
 
 /-- The manifest's JSON, its seal in the header. -/
 def print (m : Manifest) : Json :=
-  let contents := toJson m
+  let contents := m.contents
   match contents.getObjVal? "header" with
   | .ok h => contents.setObjVal! "header" (h.setObjVal! "seal" (sealOf contents))
   | .error _ => contents
@@ -245,14 +263,15 @@ def read (text : String) : Except String Manifest := do
   let contents := j.setObjVal! "header" (.obj (hs.erase "seal"))
   let m : Manifest ← (fromJson? contents).mapError fun e =>
     (e.replace "Substrait.Manifest." "").replace "Substrait." ""
-  if let some why := diff? "" (toJson m) contents then throw why
+  if let some why := diff? "" m.contents contents then throw why
   let found := sealOf contents
   unless found == stated do
     throw s!"header.seal: {stated}, and the contents' is {found}: the file was changed after it was sealed"
-  unless m.table.name == m.header.engine do
-    throw s!"table.name: {m.table.name}, in the manifest of {m.header.engine}"
-  unless m.header.versions.head? == some m.table.version do
-    throw s!"header.versions: the first is not the table's version, {m.table.version}"
+  let sections := [("table", m.table.isSome), ("rows", m.rows.isSome),
+    ("profile", m.profile.isSome), ("theorems", m.theorems.isSome)]
+  if let some (k, _) := sections.find? (!·.2) then
+    if let some (k', _) := sections.find? (·.2) then
+      throw s!"{k}: missing: a manifest with {k'} has it too"
   return m
 
 /-- Printed and read back, `m` is itself. -/

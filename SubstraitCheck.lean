@@ -837,6 +837,16 @@ def entryRequest (input : String) : IO UInt32 := do
     | some o => IO.println o.compress; return 0
     | none => fail s!"no engine or function for {input.trimAscii.toString}"
 
+/-- `--check-manifest`: read an engine's manifest (`Manifest.read`) and print its engine, schema
+and seal, or why it is refused. -/
+def checkManifest (text : String) : IO UInt32 := do
+  match Manifest.read text with
+  | .ok m =>
+    IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
+      ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
+    return 0
+  | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
+
 /-- The modes that read an input: from the file named after the flag, or as a
 `--serve` request. The default check's flag is empty. -/
 def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
@@ -883,6 +893,8 @@ def modes (es : List EngineProfile) : List (Flag (String → IO UInt32)) := [
   { flag := "--entry", group := .tables, arg := "<request.json>",
     help := "one lowering table's entry, {\"engine\", \"fn\", \"params\"} in, its template as JSON out (null where there is none)",
     run := entryRequest },
+  { flag := "--check-manifest", group := .tables, arg := "<manifest.json>",
+    help := "whether an engine's manifest decodes and matches its seal (#5010)", run := checkManifest },
   { flag := "--law-break-selftest", group := .diagnostics, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }]
@@ -977,6 +989,24 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
     Flag (Unit → IO UInt32) :=
   { flag, group, help, run := fun _ => do IO.print (out ()); return 0 }
 
+/-- What a checker's package knows for `--manifest`: the sources its claims were proved against
+(`modelId`), and its engines' manifests as this build prints them. A package that adds an engine to
+`checkerMain` leaves it out until its own build prints one (#5017). -/
+structure ManifestSource where
+  model : Option String := none
+  manifests : Manifest.Build → List Manifest := fun _ => []
+
+/-- `--manifest ENGINE`: the engine's manifest on one line. -/
+def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
+  let ms := src.manifests
+    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+  match ms.find? (·.header.engine == engine) with
+  | some m => IO.println m.print.compress; return 0
+  | none =>
+    let names := ", ".intercalate (ms.map (·.header.engine))
+    IO.eprintln s!"error: --manifest: no manifest for {engine}; this checker prints: {names}"
+    return 2
+
 /-- The commands that take no file. -/
 def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
   let es := entries.map (·.rows)
@@ -1016,6 +1046,9 @@ def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
          IO.println s!"{c}\t{Rendering.label Lowering.sparkRenderings c how}"
        Rendering.exceptionLines Lowering.sparkRenderings |>.forM IO.println
        return 0 },
+   { flag := "--manifest", group := .tables, arg := "ENGINE",
+     help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
+     run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
    prints "--lowering-table" .tables
      "the DuckDB lowering's templates, Polars's under \"polars\" and Spark's under \"spark\", as JSON (#241, #271)" fun _ =>
      (((Lowering.duckdbTableJson.setObjVal! "polars" Lowering.polarsTableJson).setObjVal! "spark"
@@ -1072,7 +1105,8 @@ def usageError (msg : String) : IO UInt32 := do
 
 /-- The checker over the engines `entries`: `substrait-check`'s `main` with
 `builtinEntries`, or a package's own checker with its engine added. -/
-def checkerMain (entries : List EngineEntry) (args : List String) : IO UInt32 := do
+def checkerMain (entries : List EngineEntry) (args : List String) (src : ManifestSource := {}) :
+    IO UInt32 := do
   let es := entries.map (·.rows)
   let ms := modes es
   let cs := commands entries
@@ -1086,6 +1120,7 @@ def checkerMain (entries : List EngineEntry) (args : List String) : IO UInt32 :=
   match args with
   | [] => IO.eprint (helpPage ms cs); return 2
   | ["--help"] | ["-h"] => IO.print (helpPage ms cs); return 0
+  | ["--manifest", engine] => printManifest src engine
   | [arg] =>
     if let some c := cs.find? (·.flag == arg) then return ← c.run ()
     if let some m := ms.find? (·.flag == arg) then
