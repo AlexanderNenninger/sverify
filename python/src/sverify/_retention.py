@@ -298,6 +298,14 @@ def _bucket(
     return f, width, origin, naive
 
 
+SPLIT = (
+    "Then write this node to a new sink, if the one it has may hold rows that its source no "
+    "longer has"
+)
+"""What each message says that advises to split a node: the last step reads
+other sources then, so its sink is replaced (#5247)."""
+
+
 def unchecked(since: str, rounded: bool = False) -> str:
     """What the warning, the refresh report and the docs say of rows that an
     earlier release stored and this one keeps (ruling 518, amendment B); with

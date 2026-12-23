@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import RetentionReport, SinkKept
+from sverify._retention import SPLIT, RetentionReport, SinkKept
 from sverify._unsupported import CheckFired
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -69,6 +69,7 @@ from sverify.incremental import (
     IncrementalView,
     Pipeline,
     ResumeRefused,
+    StaticSource,
     Stored,
     VersionedSource,
     _checked_text,
@@ -963,14 +964,61 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether `sink` may hold final buckets that nothing tells of: a record
     of 0.11 or earlier doesn't name them, and the `arrives_within` that had
     them dropped is no longer declared (ruling 518, amendment G)."""
+    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+
+
+def _before_retention(stored: Stored) -> bool:
+    """Whether the record is from 0.11 or earlier, which names no final
+    buckets (`Contract.retention`)."""
     release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
     old = release is None or tuple(map(int, release.groups())) < (0, 12)
-    return (
-        old
-        and stored.retention is None
-        and sink.keeps_retired
-        and view.lateness_on is None
-        and view.could_drop
+    return old and stored.retention is None
+
+
+def _may_hold_final(sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` keeps retired rows and its record doesn't say which
+    final buckets it holds."""
+    return sink.keeps_retired and _before_retention(stored)
+
+
+def _outlives(source: Any) -> bool:
+    """Whether `source` is the same one in the next process: not a table in
+    memory, and not a source whose cursors don't last."""
+    return not isinstance(source, StaticSource) and getattr(source, "_durable", lambda: True)()
+
+
+def _check_set_aside(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """The record of `stored` was set aside (`why`): the node reads other
+    sources, as its last step does once its user splits it over the old sink,
+    or a source at a lower version than recorded, or one created again (#5247,
+    ruling 518, amendment H). Nothing tells then of rows that 0.11 kept in the
+    sink alone: the final buckets of an `arrives_within`, or those a source
+    with a cursor has forgotten. A stored row that isn't in the result refuses
+    the refresh. Sources that don't outlive the process, such as a table in
+    memory, are numbered anew by each restart and may hold other rows: a node
+    over those alone is replaced, as by every restart. The result is of the
+    sources as they are now, so a row that new data changed since stops it too."""
+    if not _before_retention(stored):
+        return
+    if not any(map(_outlives, view.pipeline.sources.values())):
+        return
+    record = sink.contract()
+    if not sink.keeps_retired and not (record is not None and record.cursors):
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    reads = sorted(view.versions)
+    now = "" if set(reads) == set(stored.sources) else f", where it now reads {', '.join(reads)}"
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
+        f"result doesn't have (`rows` of this error has some), and {why}{now}. Nothing was "
+        "written: the old table may hold "
+        "rows that the source no longer has, such as final time buckets. (Data that arrived since "
+        "changes rows too.) Write this node to a new sink and keep the old one as the record. Or, "
+        "to go on at the same place, move the old table away and refresh again; delete it only "
+        "once you have compared the two, as its history goes with it",
+        missing.slice(0, ROWS_SHOWN),
     )
 
 
@@ -1119,6 +1167,8 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
+            if why is not None:
+                _check_set_aside(stage.view, sink, found, why)
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:
@@ -2286,7 +2336,7 @@ def _reproduced(prov: Provenance, name: str, engine: Any, exact: Lenses) -> Evid
     why = (
         f"{name}: a rerun must give the same {t}, exactly, as the stage reads it as one fixed "
         f"table, and on {e} {'; '.join(varies)}; write {t} to a sink of its own "
-        "(`.write(sink)`), whose table fixes its values"
+        f"(`.write(sink)`), whose table fixes its values. {SPLIT}"
     )
     raise routes.RouteError(
         routes.Route(
