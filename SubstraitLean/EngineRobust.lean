@@ -183,7 +183,7 @@ def sourceIssues (es : List EngineProfile) (P : Epsilon.Parsed) : Except String 
   let keys := match R.transform with
     | some p =>
       let K := ContractCheck.Request.memoKnowledge R.knowsTable R.know
-      let derived := p.root.keys R.cat K.cols K.facts K.keys
+      let derived := R.derivedKeys K p
       let pdeps := Epsilon.Rel.markDeps R.cat p.root
       (R.keysIn K).filterMap fun (k, ok) =>
         if !ok || derived.any (fun k' => k'.all (k.contains ·) && k'.all fun c => !pdeps.getD c true)

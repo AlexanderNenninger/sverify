@@ -1,8 +1,8 @@
 """Lean's tables as the checker exports them, from the committed snapshot: one
-file per export (`options.json`, `functions.json`, `black-boxes.json`,
-`issues.json`), written by
-`python -m sverify_dev.lean_tables --write`, so no module calls the checker to
-read them and each reads only the export it needs (#3381).
+file per export (`options.json`, `functions.json`, `lowering-table.json`, …),
+written by `python -m sverify_dev.lean_tables --write`, so with the checker
+sverify ships no module starts it to read them, and each reads only the export
+it needs (#3381). `_checker.lean_table` reads them for the checker in use.
 
 Internal: not part of sverify's public API. It imports nothing of sverify's, so
 every layer can read it.
@@ -16,7 +16,7 @@ from importlib import resources
 from typing import Any
 
 #: The checker's export flags the snapshot holds, one file each.
-EXPORTS = ("options", "functions", "black-boxes", "issues")
+EXPORTS = ("options", "functions", "black-boxes", "issues", "lowering-table", "lift-table")
 
 
 @functools.cache

@@ -102,15 +102,15 @@ A profile's facts were probed under the engine's default settings, at a
 pinned version (DuckDB 2.0.0, Polars 2.2.0). Before a routed run, sverify
 reads the settings the plan runs under and compares them:
 
-- DuckDB: a change to one of these settings refuses the run with the
-  setting named (`sverify.errors.EngineSettingsError`) where the plan
-  relies on a choice that depends on it, and otherwise only warns
-  (`EngineSettingsWarning`, "this plan does not rely on it"). The
-  settings are `default_null_order`, `default_order`,
-  `integer_division`, `error_on_division_by_zero`,
-  `ieee_floating_point_ops`, `default_collation`,
-  `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` and
-  `disabled_optimizers`. `preserve_insertion_order` warns
+- DuckDB: a change to `ieee_floating_point_ops`, `default_collation`,
+  `scalar_subquery_error_on_multiple_rows`, `enable_optimizer` or
+  `disabled_optimizers` refuses every run
+  (`sverify.errors.EngineSettingsError`), and the message says how to
+  restore the setting. A change to `default_null_order`, `default_order`,
+  `integer_division` or `error_on_division_by_zero` refuses the run where
+  the plan relies on a choice that depends on it, and otherwise only warns
+  (`EngineSettingsWarning`, "this plan does not rely on it").
+  `preserve_insertion_order` warns
   (`EngineSettingsWarning`), and a plan that follows its input's row order
   refuses the run while it is off, because DuckDB then numbers the copied
   rows in any order. `TimeZone` and `Calendar` are not checked,

@@ -56,7 +56,7 @@ from importlib.metadata import entry_points
 from typing import Any, Literal, Protocol
 
 from sverify import _decimals, _engines, counterexample
-from sverify._checker import MAX_MAG, checker_path, decode_double, run_checker
+from sverify._checker import MAX_MAG, checker_build, checker_path, decode_double, run_checker
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
 from sverify._proposal import Confirmation, Proposal
 from sverify._unsupported import PluginConflictError, SverifyWarning
@@ -502,12 +502,12 @@ TIMEOUT = 60.0
 
 
 def _table(flag: str) -> Any:
-    """A checker table that takes no input (`--rules`), cached per checker."""
-    return _checker_table(str(checker_path()), flag)
+    """A checker table that takes no input (`--rules`), cached per checker build."""
+    return _checker_table(str(checker_path()), checker_build(), flag)
 
 
 @functools.cache
-def _checker_table(checker: str, flag: str) -> Any:
+def _checker_table(checker: str, build: Any, flag: str) -> Any:
     out = subprocess.run(
         [checker, flag], capture_output=True, text=True, check=True, timeout=60
     ).stdout

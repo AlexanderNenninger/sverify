@@ -1,0 +1,30 @@
+{
+  "id": "DD-27",
+  "project": "duckdb",
+  "kind": "bug",
+  "version": "2.0.0–2.0.1",
+  "status": "fixed upstream",
+  "status_note": "Reproduces on DuckDB 2.0.0 and 2.0.1 and not on 1.4.4 or the 2.1.0 nightly 2.1.0.dev2612211253. The 2.0.2 nightly 2.0.2.dev2612181210 still has it. The fix's pull request wasn't looked up, and three searches of DuckDB's issues found no report.",
+  "title": "LIMIT is lost over a LEFT JOIN whose right side the statistics prove empty",
+  "fixed_in": "2.1.0 (unreleased)",
+  "summary": "A `LIMIT n` without an `ORDER BY` or `OFFSET` over a `LEFT`, `RIGHT`, `FULL`, lateral or `ASOF LEFT` join (that one with the condition in its `ON`) returns every row where a condition on the join's optional side lies outside that column's stored minimum and maximum. The optimized plan has an `EMPTY_RESULT` for that side and no limit. With the `statistics_propagation` optimizer off, or `join_order` off, the limit is there. The limit is also lost with a `GROUP BY` or a window between it and the join, and when a view holds the join. `SEMI` and `ANTI` joins, `UNION ALL` and `LIMIT … OFFSET 0` keep it.",
+  "repro": "```sql\nCREATE TABLE a AS SELECT i AS k FROM range(5) r(i);\nCREATE TABLE b AS SELECT i AS k, i AS w FROM range(5) r(i);\nSELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.w < 0 LIMIT 2;              -- 5 rows\nSELECT a.k FROM a LEFT JOIN b ON a.k = b.k AND b.w < 0 ORDER BY a.k LIMIT 2;  -- 2 rows\n```",
+  "handling": "DuckDB's writer puts `OFFSET 0` after every `LIMIT` without an `ORDER BY` (`DuckDBDialect.bare_limit`), whatever it reads, since a table it reads may be a view with such a join. The guard can go once the oldest DuckDB sverify supports is 2.1.0, where the nightly keeps the limit; `test_duckdb_still_loses_a_bare_limit` fails on the first DuckDB that no longer needs it.",
+  "found_by": "a search with randomly composed SQL on the 0.12.0 release (#5341)",
+  "issues": [
+    5352
+  ],
+  "files": [
+    "engines/duckdb/src/sverify_duckdb/dialect.py",
+    "engines/duckdb/tests/test_duckdb_bare_limit.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-23",
+      "against": {
+        "duckdb": "2.0.1"
+      },
+      "note": "Also 2.0.0 (reproduces), 1.4.4 and 2.1.0.dev2612211253 (2 rows)."
+    }
+  ]
+}

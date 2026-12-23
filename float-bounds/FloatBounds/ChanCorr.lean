@@ -315,75 +315,29 @@ theorem StdModel.core_corr_chan {P : Plan} {s : WState} (hc : M.Computes P s) {P
   have hQy0 : 0 ≤ Qy := le_trans hSy0 hSyQ
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast List.length_pos_iff.mpr hne
   have hnN : (n : ℝ) ≤ 2 ^ 32 := by exact_mod_cast hN
-  have hdx : dupL (ps.map Prod.fst) = ps.map fun p => (p.1, p.1) := by
-    simp [dupL, List.map_map, Function.comp_def]
-  have hdy : dupL (ps.map Prod.snd) = ps.map fun p => (p.2, p.2) := by
-    simp [dupL, List.map_map, Function.comp_def]
   -- the witnesses
-  have r1 : √Qx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have r2 : √Qy * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have rs : √Sxx * √Syy ≤ R := hR _ (by simp) _ (by simp)
-  have rx : √Qx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
-  have ry : √Qy * √Syy ≤ R := hR _ (by simp) _ (by simp)
   have rxx : √Sxx * √Sxx ≤ R := hR _ (by simp) _ (by simp)
   have hSxx : √Sxx * √Sxx = Sxx := Real.mul_self_sqrt hSx0
   have hLR : L ≤ R := by linarith
   have hR0 : 0 ≤ R := le_trans (by positivity) rs
-  have hRQ : √Qx * √Qy ≤ Qx + Qy := by
-    have := Real.mul_self_sqrt hQx0; have := Real.mul_self_sqrt hQy0
-    nlinarith [sq_nonneg (√Qx - √Qy)]
-  have hnu0 : 0 ≤ (n : ℝ) * u := by positivity
-  have hnn : (n : ℝ) ≤ n ^ 2 := by nlinarith
-  have hntiny : 793 * n * u * tiny ≤ 2379 * n ^ 2 * u * tiny := by
-    have : 0 ≤ u * tiny := by positivity
-    nlinarith
   -- the three co-moments, each within `E`
-  have hEc : |s.c - comoment ps| ≤ E := by
-    have h := M.chanCov_rel hc hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
-      le_trans (hB p h).2 (by norm_num)⟩) hrep
-    rw [hdx, hdy, ← hps, Real.sqrt_mul hQx0, Real.sqrt_mul hQy0, Real.sqrt_mul hSx0,
-      Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 70 * n * u * (√Qx * √Syy + √Qy * √Sxx) ≤ 140 * n * u * R := by nlinarith
-    have a2 : 11 * n * u * (√Sxx * √Syy) ≤ 11 * n * u * R := by nlinarith
-    have a3 : 3961 * n ^ 2 * u ^ 2 * (√Qx * √Qy) ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    have : 0 ≤ (n : ℝ) * u * R := by positivity
-    linarith
-  have hEx : |vx.2.2 - Sxx| ≤ E := by
-    have hne' : Pv.vals ≠ [] := by rw [hv]; simpa using hne
-    have h := M.chanVar_rel hcx hne' (by rw [hv]; simpa using hN)
-      (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).1 (by norm_num))
-      (fun x h => by rw [hv] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).1)
-    rw [hv, hdx] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQx0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qx * √Sxx) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qx ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
-  have hEy : |vy.2.2 - Syy| ≤ E := by
-    have hne' : Pw.vals ≠ [] := by rw [hw]; simpa using hne
-    have h := M.chanVar_rel hcy hne' (by rw [hw]; simpa using hN)
-      (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-                     exact le_trans (hB p hp).2 (by norm_num))
-      (fun x h => by rw [hw] at h; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h; exact (hrep p hp).2)
-    rw [hw, hdy] at h
-    simp only [List.map_map, Function.comp_def, List.length_map] at h
-    rw [Real.sqrt_mul hQy0] at h
-    refine le_trans h ?_
-    rw [hEdef]; unfold corrErr
-    have a1 : 148 * n * u * (√Qy * √Syy) ≤ 447 * n * u * R := by nlinarith
-    have a2 : 3961 * n ^ 2 * u ^ 2 * Qy ≤ 11883 * n ^ 2 * u ^ 2 * (Qx + Qy) := by
-      have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 := by positivity
-      nlinarith
-    linarith
+  have hG : (0 : ℝ) ≤ 2 * n ^ 2 * u * tiny := by positivity
+  have side : ∀ {V : VPlan} {v : ℕ × ℝ × ℝ} {g : ℝ × ℝ → ℝ}, M.VComputes V v →
+      V.vals = ps.map g → (∀ p ∈ ps, |g p| ≤ 2 ^ 398 ∧ M.fl (g p) = g p) →
+      VarNear (ps.map g) v.2.2 := by
+    intro V v g hV hv hg
+    have hm : ∀ x ∈ V.vals, |x| ≤ 2 ^ 398 ∧ M.fl x = x := by
+      intro x hx; rw [hv] at hx; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx; exact hg p hp
+    have h := M.chanVar_rel hV (by rw [hv]; simpa using hne) (by rw [hv]; simpa using hN)
+      (fun x hx => le_trans (hm x hx).1 (by norm_num)) fun x hx => (hm x hx).2
+    rw [hv] at h
+    exact .of (G := 0) (by simpa using hG) (by simpa using h)
+  obtain ⟨hEc, hEx, hEy⟩ := corr_errs (k := 70) (by norm_num) hN hB hR
+    (.of (G := 0) hG (by simpa using M.chanCov_rel hc hne hN (fun p h =>
+      ⟨le_trans (hB p h).1 (by norm_num), le_trans (hB p h).2 (by norm_num)⟩) hrep))
+    (side hcx hv fun p hp => ⟨(hB p hp).1, (hrep p hp).1⟩)
+    (side hcy hw fun p hp => ⟨(hB p hp).2, (hrep p hp).2⟩)
   have hEu : 64 * u * L ≤ E := by
     rw [hEdef]; unfold corrErr
     have : 0 ≤ (n : ℝ) ^ 2 * u ^ 2 * (Qx + Qy) := by positivity
@@ -568,7 +522,7 @@ end FloatBounds
 end
 
 /-! The `stat_algo` theorems the core's DuckDB row names (`floatBoundsTheorems`
-in `SubstraitLean/EngineTables.lean`) are these. -/
+in `engines/Sverify/Engines/Tables.lean`) are these. -/
 open Lean in
 run_cmd do
   for thm in ["FloatBounds.StdModel.core_var_chan", "FloatBounds.StdModel.core_cov_chan",

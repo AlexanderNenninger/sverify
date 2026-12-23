@@ -17,42 +17,42 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from sverify._checker import checker_path, decode_double, run_checker
+from sverify._checker import decode_double, lean_table, run_checker, tables_at
 
 Json = Any
 
-_EXPORT: list[Mapping[str, Json]] = []
-
 
 def _export() -> Mapping[str, Json]:
-    """The checker's `--lowering-table`, read once."""
-    if not _EXPORT:
-        out = subprocess.run(
-            [str(checker_path()), "--lowering-table"], capture_output=True, text=True, check=True
-        ).stdout
-        _EXPORT.append(json.loads(out))
-    return _EXPORT[0]
+    """The checker's `--lowering-table`."""
+    return lean_table("lowering-table")
 
 
-@functools.cache
 def table(engine: str) -> Mapping[str, Json]:
     """An engine's templates by function (`"fdiv"`, `"fmath:sqrt"`,
     `"fit:silent:64"`, `"bit:bitwise_shift_left"`), by the export's key:
     DuckDB's at its `error_on_division_by_zero` setting (`"on"`,
     `sverify_duckdb.dialect`), `"polars"`'s (`sverify_polars.lowering`) or
     `"spark"`'s."""
+    return _templates(engine, tables_at())
+
+
+@functools.lru_cache(maxsize=16)
+def _templates(engine: str, at: object) -> Mapping[str, Json]:
     return {e["fn"]: e["template"] for e in _export()[engine]}
 
 
-@functools.cache
 def asks(engine: str) -> Mapping[tuple[str, str], str]:
     """What an engine's rendering of a function asks for (ruling 282's C8): the
     behaviour by function and option, from `--lowering-table`'s
     `"<engine>_asks"` (`Polars.asks`); empty for an engine without one."""
+    return _asked(engine, tables_at())
+
+
+@functools.lru_cache(maxsize=16)
+def _asked(engine: str, at: object) -> Mapping[tuple[str, str], str]:
     return {(a["fn"], a["option"]): a["behaviour"] for a in _export().get(f"{engine}_asks", [])}
 
 
@@ -196,7 +196,6 @@ def render(
     )
 
 
-@functools.cache
 def rendered(engine: str, construct: str) -> range | None:
     """The values of a family the engine's writer renders (ruling 314), from
     `--lowering-table`'s `"<engine>_renderings"` (`Lowering.duckdbRenderings`): for
