@@ -1,0 +1,180 @@
+import SubstraitLean.Epsilon
+import Sverify.Analysis.Taint
+
+/-!
+# What an engine's own values may raise (#5309, ruling 527)
+
+Under an engine's own verdict (`semantics="duckdb"`) the plan runs natively, on the engine's
+values. The report's issues are the reference's: `sqrt(0.1 - AVG(x))` with every `x` at most
+`0.1` raises nowhere there, and on DuckDB, whose mean of three `0.1`s is above `0.1`, it does.
+`ownIssues` lists what such values may raise beside the report's issues, at every position where
+a plan evaluates an expression (`raiseSites`).
+
+An operand none of the options without a basis can move (`Rel.taint`, ruling 384) is the
+reference's, and the report's issues cover it. Any other is judged by `engineIssues` on the
+engine's own description (`engineEnv`). That description speaks of the rounding of doubles and
+of the order of rows (`describedOptions`): where another option moves the operand there is none,
+and a function that may raise is listed.
+-/
+
+namespace Substrait.Epsilon
+
+variable [Boxes.Ambient]
+
+/-- A position of a plan where expressions are evaluated: the relation whose rows they read, the
+expressions, the measures computed over those rows, and what the position is. -/
+structure RaiseSite where
+  input : Rel
+  exprs : List Expr
+  measures : List Measure := []
+  what : String
+
+/-- **Every position where a plan evaluates an expression**, with the rows `Rel.mayIssues` reads
+there: a filter's and a join's condition over the loose input, and a projection, grouping key or
+measure below one (`u`) as well, since an engine may evaluate it before the condition. No case is
+left out, so a new operator doesn't compile until it is placed. Sort keys, partition keys and
+`FETCH` counts are columns and constants. -/
+def raiseSites : Bool → Rel → List RaiseSite
+  | _, .read _ | _, .values _ _ => []
+  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], [], "a filter's condition"⟩]
+  | u, .project r es =>
+    raiseSites u r ++ [⟨if u then r.loose else r, es, [], "a computed column"⟩]
+  | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
+    raiseSites u r
+  | u, .window r _ _ fns =>
+    raiseSites u r ++
+      [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, WinFn.aggs fns, "a window's aggregate"⟩]
+  | u, .cross a b | u, .unionAll a b => raiseSites u a ++ raiseSites u b
+  | _, .join a b _ on | _, .semi a b _ on =>
+    raiseSites true a ++ raiseSites true b ++
+      [⟨.cross a.loose b.loose, [on], [], "a join's condition"⟩]
+  | u, .aggregate r gs ms =>
+    raiseSites u r ++
+      [⟨if u then r.loose else r, gs, [], "a grouping key"⟩,
+        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, [], "an aggregate's argument"⟩,
+        ⟨r, [], ms, "an aggregate"⟩]
+
+/-- The options whose other choices `engineEnv` describes: how doubles are added, what an
+operation gives where the reference raises (the report lists that issue), and which rows come
+first. -/
+def describedOptions : List String :=
+  ["sum_order", "window_sum_algo", "stat_algo", "nan_creation", "float_overflow",
+    "on_domain_error", "on_division_by_zero", "overflow", "zero_sign", "round_zero_sign",
+    "null_order", "clustered", "tie_order", "tie_pick"]
+
+/-- May `f` raise on some argument? -/
+def unMayRaise (f : UnFn) : Bool := !(f.mayIssue AVal.top AVal.top).isEmpty
+
+/-- `unMayRaise` of a binary function. A sum, difference or product of finite doubles is a number
+or an infinity. -/
+def binMayRaise (f : BinFn) : Bool :=
+  !(f.mayIssue AVal.top.finitePart AVal.top.finitePart AVal.top false none).isEmpty
+
+/-- What a measure over the engine's own values of its argument may raise: an integer or decimal
+`SUM` past its type, and an aggregate of doubles past the largest one, asked of `overflowRange`
+as `engineIssues` asks an operation. -/
+def measureIssues (value : Expr → AVal) (sized : Expr → AVal) (exact : Expr → Bool) (rows : Nat)
+    (m : Measure) : List (Issue × Expr) :=
+  if exact m.arg then [] else
+    (if m.fn = .sum ∧ m.sumFits value (some rows) = false then [(.sumWraps, m.arg)] else []) ++
+      let (m', env) := match m.arg with
+        | .bin .pair x y =>
+          ({ m with arg := .bin .pair (.field 0) (.field 1) }, [sized x, sized y])
+        | x => ({ m with arg := .field 0 }, [sized x])
+      if m'.mayInf (m'.abs env [] false (some rows)) then [(.infinite, m.arg)] else []
+
+/-- What `ownIssues` finds: the issues, each with its position, and whether a function that may
+raise was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
+ruling 527, R7). -/
+structure OwnIssues where
+  issues : List (Issue × Expr × String)
+  byRule : Bool
+
+/-- **What the plan may raise on `engine`'s own values** where the options `X` move them, beside
+the issues of its exact ones. An operation that overflows to `±∞` is left out: that is the
+engine's value there and no raise (ruling 200 A4 (2)). -/
+def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
+  if X.isEmpty then ⟨[], false⟩ else
+  let S := TaintSources.ofReset X
+  let S' := TaintSources.ofReset (X.filter fun o => !describedOptions.contains o)
+  let recip := divRecip es engine
+  let found := (raiseSites false root).map fun s =>
+    let t := s.input.taint S cat
+    let t' := s.input.taint S' cat
+    let exact (y : Expr) : Bool := !t.rows && !y.tainted S t
+    if s.exprs.all exact && s.measures.all (exact ·.arg) then ([], false) else
+      let known (y : Expr) : Bool := !t'.rows && !y.tainted S' t'
+      let env := s.input.aeval cat A F T
+      let eenv := engineEnv es engine cat A F T s.input
+      let value (y : Expr) : AVal := if known y then y.engineAbs recip eenv else AVal.top
+      let sized (y : Expr) : AVal :=
+        if known y then overflowRange (value y) (y.absD env []) else AVal.top
+      let own := ownCols es engine cat A F T s.input
+      let byRule (y : Expr) : Bool :=
+        !exact y && !(match y with | .field k => own.getD k false | _ => false)
+      let issues := (s.exprs.flatMap fun x =>
+          (engineIssues recip exact eenv env true known x).filter (·.1 != .infinite)) ++
+        s.measures.flatMap (measureIssues value sized exact s.input.sumRows)
+      (issues.map fun (i, e) => (i, e, s.what),
+        s.exprs.any (fun x => (subExprs x).any fun
+          | .un f a => byRule a && unMayRaise f
+          | .bin f a b => (byRule a || byRule b) && binMayRaise f
+          | _ => false) ||
+        s.measures.any fun m => byRule m.arg && (m.fn == .sum || m.fn.infAgg))
+  ⟨(found.flatMap (·.1)).eraseDups, found.any (·.2)⟩
+
+/-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
+list, by its kind, expression, function and position, and `"raises_tested"`. -/
+def ownIssuesJson (es : List EngineProfile) (engine : String) (P : Parsed) (X : List String)
+    (report : Json) : List (String × Json) :=
+  match P.I? with
+  | none => [("raises", Json.arr #[]), ("raises_tested", toJson false)]
+  | some ⟨_, _, cat, A, F, _, root, T⟩ =>
+    let found := ownIssues es engine cat A F T X root
+    let listed : List (String × String) :=
+      ((report.getObjValAs? (Array Json) "issues").toOption.getD #[]).toList.map fun j =>
+        ((j.getObjValAs? String "kind").toOption.getD "", (j.getObjValAs? String "expr").toOption.getD "")
+    let call : Expr → Option Functions.Ctor
+      | .un f _ => some (.un f)
+      | .bin f _ _ => some (.bin f)
+      | _ => none
+    let rows := (found.issues.filter fun (i, e, _) => !listed.contains (i.name, e.render)).map
+      fun (i, e, what) => Json.mkObj [("kind", toJson i.name), ("expr", toJson e.render),
+        ("function", match (call e).bind Functions.rowOf with
+          | some r => toJson r.name
+          | none => Json.null),
+        ("at", toJson what)]
+    [("raises", Json.arr rows.toArray), ("raises_tested", toJson found.byRule)]
+
+/-! ## The plans of #5309
+
+`f(AVG(x))` over `x` in `[0, 0.1]`, at most 1,000 rows, on DuckDB, whose sums have an order of
+their own. -/
+
+private def tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
+private def unit01 : List AVal :=
+  Expr.refine [AVal.top, AVal.top] (.bin .and (.un .not (.bin .lt (.field 1) (.lit (.float 0))))
+    (.un .not (.bin .lt tenth (.field 1))))
+private def means (n : Nat := 1000) : Rel :=
+  .aggregate (.fetch (.read "t") 0 (some n)) [.field 0] [{ fn := .avg, arg := .field 1 }]
+private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :=
+  (ownIssues builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => unit01) (fun _ => [])
+    WindowKeys.none X r).issues.map (·.1)
+private def gap : Expr := .bin .fsub tenth (.field 1)
+
+#guard raisesOn (.project (means) [.un (.fmath .sqrt) gap]) == [.domain]
+#guard raisesOn (.project (means) [.un (.fmath .ln) gap]) == [.domain]
+#guard raisesOn (.project (means) [.bin .fdiv (.lit (.float (FloatCode.ofInt 1))) gap]) ==
+  [.divByZero]
+-- The clamp keeps the argument inside.
+#guard raisesOn (.project (means) [.un (.fmath .sqrt) (.bin .greatest gap (.lit (.float 0)))]) == []
+-- A filter's condition is asked too.
+#guard raisesOn (.filter (means) (.bin .lt (.un (.fmath .sqrt) gap) tenth)) == [.domain]
+-- Nothing moves the values: the report's issues are the plan's.
+#guard raisesOn (.project (means) [.un (.fmath .sqrt) gap]) [] == []
+-- An option the engine's description doesn't speak of leaves none.
+#guard raisesOn (.project (means) [.un (.fmath .sqrt) (.bin .greatest gap (.lit (.float 0)))])
+  ["sum_order", "rounding"] == [.domain]
+
+end Substrait.Epsilon
