@@ -51,8 +51,8 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import SPLIT, RetentionReport, SinkKept
-from sverify._unsupported import CheckFired
+from sverify._retention import SPLIT, RetentionReport, SinkKept, could_drop
+from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
     ROWS_SHOWN,
@@ -73,6 +73,7 @@ from sverify.incremental import (
     Stored,
     VersionedSource,
     _checked_text,
+    joined_report,
 )
 from sverify.io._credentials import CredentialUse
 from sverify.io._credentials import uses as credential_uses
@@ -254,7 +255,10 @@ class Node:
         The SQL reads the sources and stored nodes upstream by their names
         (`internal_plan`). A node whose contract is not proved is refused, as
         `refresh` refuses it; a node without a contract (a source, or a
-        plain function's result) has no proof to check.
+        plain function's result) has no proof to check. The SQL starts with a
+        comment for each threshold on a sum of doubles that a refresh checks
+        on the data, whichever step of the stage has it, as in
+        `Report.to_sql`.
 
         Args:
             dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -283,8 +287,15 @@ class Node:
         report = self.report
         if report is None:
             return write_sql(self.internal_plan, dialect)
+        # The last transform's report takes the doubles an earlier step computes for exact
+        # ones, so the thresholds on them are the whole stage's to name, as a refresh checks
+        # them (`IncrementalView._margins`).
+        checks = report._margin_checks
+        expr = self._query()._expr
+        if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
+            checks = joined_report(expr, prov.external, report.semantics)._margin_checks
         # As the report writes its own plan (#4501).
-        return report._written(self.internal_plan, dialect, stated=False)
+        return report._written(self.internal_plan, dialect, stated=False, checks=checks)
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -964,7 +975,9 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether `sink` may hold final buckets that nothing tells of: a record
     of 0.11 or earlier doesn't name them, and the `arrives_within` that had
     them dropped is no longer declared (ruling 518, amendment G)."""
-    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+    if not _may_hold_final(sink, stored) or view.lateness_on is not None:
+        return False
+    return could_drop(view.query, {t: view.con.schema(t) for t in view.tables})
 
 
 def _before_retention(stored: Stored) -> bool:
@@ -1046,17 +1059,29 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
     names = ", ".join(forgetful)
-    if stored.sverify == profiles.runtime(view.engine)["sverify"]:
-        if forgetful:
-            view.resumed += (
-                f"; rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before, "
-                f"{total(arrow_of(view.state))} after, and rows it no longer returns are gone"
-            )
-        return
-    if not forgetful and not _hides_dropped(view, sink, stored):
+    ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
+    if not forgetful and (ours or not _hides_dropped(view, sink, stored)):
         return
     missing = view._missing(stored.table)
-    if missing is None or not missing.num_rows:
+    if missing is None or ours:
+        # The user's own change: the plan under one release, or the columns.
+        if not forgetful:
+            return
+        gone = "" if missing is None else f", {missing.num_rows} of them not in the result"
+        says = (
+            f"rebuilt from what {names} returns now: {stored.table.num_rows} row(s) before{gone}, "
+            f"{total(arrow_of(view.state))} after"
+        )
+        view.resumed += f"; {says}"
+        if missing is None or missing.num_rows:
+            warnings.warn(
+                f"{view.name}: the sink {stored.location} is {says}. Rows it no longer returns "
+                "are gone from the sink; to keep them, write a changed node to a new one",
+                SverifyWarning,
+                stacklevel=2,
+            )
+        return
+    if not missing.num_rows:
         return
     why = view.resumed.removeprefix("computed: ").rsplit(" (stored at ", 1)[0]
     gone = (

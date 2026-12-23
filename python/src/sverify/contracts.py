@@ -90,7 +90,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _stages
+from sverify import _context, _engines, _hooks, _pipe, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
 from sverify._hooks import COLLECTING, Collected
@@ -1692,29 +1692,6 @@ def _confirm_suggestions(
     )
 
 
-def _output_types(transform: Transform, schemas: Mapping[str, ibis.Schema]) -> list[Any] | None:
-    """The types of a transformation's columns, to print a counterexample's
-    dates and timestamps as such (`Rel.eval` counts them in days and
-    microseconds); None where they cannot be had, which only plainer prints."""
-    try:
-        if not isinstance(transform, str):
-            return list(transform.schema().values())
-        import duckdb  # DuckDB's own types for the SQL, where it is installed
-
-        db = duckdb.connect()
-        for name, schema in schemas.items():
-            db.register(name, schema.to_pyarrow().empty_table())
-        kinds = [row[1].upper() for row in db.execute(f"DESCRIBE {transform}").fetchall()]
-        return [
-            ibis.dtype(
-                "date" if k == "DATE" else "timestamp" if k.startswith("TIMESTAMP") else "string"
-            )
-            for k in kinds
-        ]
-    except Exception:  # noqa: BLE001 - the types only improve the printing
-        return None
-
-
 def _as_arrow_gives(schemas: Mapping[str, ibis.Schema]) -> dict[str, ibis.Schema]:
     """The input schemas as a table made from them reads back: through Arrow
     (a `timestamp` is `timestamp(6)`), as DuckDB gave them before `verify`
@@ -2016,7 +1993,7 @@ def _prove_once(
     # lie below it.
     from sverify.routes import Printed
 
-    out = json.loads(stdout, parse_float=Printed)
+    out = _reply.contract(contract, json.loads(stdout, parse_float=Printed))
     # The checker labels its verdict with the profile it was checked under: the
     # reference's, or Substrait's (`underProfile`); an engine's own verdict
     # comes as `meaning`, under its name. Compared on receipt under every
@@ -2063,12 +2040,6 @@ def _prove_once(
     # what is searched: for `later`, where this proof searches none.
     missed: list[tuple[int, dict | Sequence[int]]] = []
 
-    @functools.cache
-    def output_types() -> list[Any] | None:
-        # Read on the first search only: a proof that searches none never
-        # pays for them (for SQL, DuckDB's `DESCRIBE`, #3588).
-        return _output_types(transform, schemas)
-
     def find(target: dict | Sequence[int], budget: int = counterexamples) -> Counterexample | None:
         if not budget:
             missed.append((len(checked), target))
@@ -2085,7 +2056,8 @@ def _prove_once(
                         "ensures": target,
                         "budget": budget,
                         "references": foreign_keys,
-                        "output_types": output_types(),
+                        # To print a date as one: `Rel.eval` counts days.
+                        "output_types": list(result.values()),
                         "rows": min_rows,
                         "limits": limits,
                         "shown": _context.column_types(schemas),
@@ -2102,7 +2074,7 @@ def _prove_once(
         row = next(key_results)
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
-        key_allowed[0] = bool(row.get("allowed"))
+        key_allowed[0] = row.get("allowed") is True
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2127,7 +2099,7 @@ def _prove_once(
             e = next(rows)
             p = next(ens_iter)
             rb = next(robust, None) or {}
-            holds_on_engines = bool(rb.get("robust")) if isinstance(rb, dict) else bool(rb)
+            holds_on_engines = _reply.is_yes(rb, "robust") or rb is True
             proved_on = tuple(rb.get("proved_on") or ()) if isinstance(rb, dict) else ()
             ties = bool(e.get("ties"))
             # It depends on how ties are ordered, which the search, on
@@ -2152,7 +2124,7 @@ def _prove_once(
                     needs=needs,
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
-                    allowed=bool(e.get("allowed")),
+                    allowed=e.get("allowed") is True,
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -3430,6 +3402,16 @@ def provenance(table: ir.Table) -> Provenance | None:
     return _lookup(table.op())
 
 
+def _fused(prov: Provenance) -> list[Provenance]:
+    """`prov` and every contract its expression computes from, transitively
+    (`Provenance.upstream`). A result read from a table (a stored node, a
+    view) is data, whatever chose it."""
+    chain = [prov]
+    for p in chain:
+        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    return chain
+
+
 def _is_base(op: Node) -> bool:
     return isinstance(op, ops.UnboundTable | ops.DatabaseTable)
 
@@ -3569,7 +3551,8 @@ class ViewContract:
     """The profile the transformation was verified under (`Report.semantics`)."""
     deterministic: bool = False
     """The report proves the result determined up to row order and the members of
-    a class (`Report.deterministic`): the model of each engine holds the same
+    a class (`Report.deterministic`), and no engine's own profile it was
+    verified under leaves an option open: the model of each engine holds the same
     rows of it (that it matches the engine rests on tests,
     `docs/trusted-base.md`). False where no single report speaks for the view."""
     rows: Literal["sequence", "multiset"] = "multiset"
@@ -3605,7 +3588,8 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         # The links are inside some contracted transform's provenance.
         found = [p for op in expr.op().find(lambda n: _lookup(n) is not None) if (p := _lookup(op))]
         report = (prov or found[0]).report
-        route = Route(engine, None, report.semantics, why, report.deterministic, cls="refused")
+        det = report._engine_deterministic
+        route = Route(engine, None, report.semantics, why, det, cls="refused")
         raise UnverifiedRunError(report, route)
     if per_key := [
         _label(c)
@@ -3626,7 +3610,11 @@ def view_contract(expr: ir.Table, engine: str = "any engine") -> ViewContract:
         proved_not_null(prov.report) if prov and prov.report._proved else [],
         {t: {lab: set(ps) for lab, ps in by.items()} for t, by in policies.items()},
         semantics=prov.report.semantics if prov else "portable",
-        deterministic=bool(prov and prov.report.deterministic and not prov.report._reference_only),
+        # The report's flag speaks of its contracted inputs too
+        # (`_with_upstream_choices`), its engine's open options of its own body.
+        deterministic=prov is not None
+        and prov.report.deterministic
+        and not any(p.report._own_open for p in _fused(prov)),
         rows=prov.report._rows if prov else "multiset",
         check_engine=prov.transform.check_engine if prov else None,
     )

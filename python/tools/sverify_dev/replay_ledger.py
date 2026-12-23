@@ -22,10 +22,22 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+def pin_utc() -> None:
+    """Run the rest of this process, and the processes and engines it starts, in
+    UTC. The ledgers are recorded in UTC, as CI runs: a machine in another zone
+    would read `TIMESTAMPTZ` values and `current_timestamp` in its own, and show
+    agreements as refusals. A replay calls it first in `main`; the tests that
+    cover other zones set their own."""
+    os.environ["TZ"] = "UTC"
+    time.tzset()
+
 
 #: Every outcome a replay gives, in the order its summaries list them. Each
 #: replay gives a subsequence: all give `agree`, `disagree`, `refused` and
