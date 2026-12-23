@@ -50,7 +50,8 @@
    "line": 113,
    "query": "20c03392fde73ade",
    "cls": "refused",
-   "construct": "JOIN"
+   "construct": "JOIN",
+   "design": "a join in parentheses the user gives an alias"
   },
   {
    "line": 129,

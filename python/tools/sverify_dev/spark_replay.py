@@ -110,6 +110,7 @@ DESIGNS: tuple[tuple[str, str], ...] = (
     ("with neither a column nor an aggregate", "GROUP BY ALL without a key; the hint drops it"),
     ("doesn't count every row", "a count of a `*` by its columns; the hint names them"),
     ("after a query in parentheses", "a clause the user writes inside the parentheses"),
+    ("starts with a query and has no alias", "a join in parentheses the user gives an alias"),
     ("integer overflows", "a constant cast that overflows; the checker refuses it before it runs"),
     ("Lean's model does not cover it", "a plan the checker refuses; the coverage issues track it"),
     ("which the engines reject", "SQL the engines reject; the lift refuses it, saying why"),
