@@ -79,7 +79,8 @@ def refusal(query, requires, engine):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_the_refusal_names_the_function_or_the_overflow(engine):
     """The checker gives one code for every cause of the threshold rule, so the words follow
-    what the plan calls over an aggregate; a sort or a cast keeps the general text."""
+    what the plan calls over an aggregate; a sort, a rounding or a rank keeps the general
+    text."""
     pytest.importorskip(f"sverify_{engine}")
     for name, called in {"sqrt": "sqrt of", "log": "log of", "acos": "acos of"}.items():
         text = refusal(MEAN.select("g", v=REFUSED[name]), TENTH, engine)
@@ -95,7 +96,11 @@ def test_the_refusal_names_the_function_or_the_overflow(engine):
     assert text.startswith("exp of") and "past the largest double" in text, text
     text = refusal(MEAN.select("g", v=1.0 / (0.1 - MEAN.a + 1e-17)), TENTH, engine)
     assert text.startswith("a division by") and "divisor away from 0" in text, text
-    for other in (MEAN.order_by("a").limit(1), MEAN.select("g", v=(MEAN.a * 3.0).round())):
+    for other in (
+        MEAN.order_by("a").limit(1),
+        MEAN.select("g", v=(MEAN.a * 3.0).round()),
+        MEAN.select("g", v=ibis.rank().over(order_by=MEAN.a) + 1),
+    ):
         text = refusal(other, TENTH, engine)
         assert text.startswith("a filter, grouping key or sort on a double"), text
 

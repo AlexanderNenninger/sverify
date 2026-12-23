@@ -773,7 +773,8 @@ _DIVISOR = (
 
 def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
     """The relations above an aggregate or a window function of `plan`, by kind, and what their
-    expressions call: base names, with `cast` for a cast to another type than a double."""
+    expressions call: base names, with `cast` for a cast to another type than a double and
+    `window` for a window function, which may rank by one."""
     fns = _plan_read.function_names(plan)
     kinds: set[str] = set()
     calls: set[str] = set()
@@ -792,6 +793,8 @@ def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
                     calls.add(_plan_read.base_name(fns.get(f, "?")))
                 elif "cast" in o and "fp64" not in o["cast"].get("type", {}):
                     calls.add("cast")
+                elif "windowFunction" in o:
+                    calls.add("window")
         return above or kind == "aggregate" or any("windowFunction" in o for o in found)
 
     for r in plan["relations"]:
