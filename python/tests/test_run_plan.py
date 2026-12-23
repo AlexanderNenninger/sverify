@@ -220,6 +220,8 @@ def test_a_ruled_out_filter_keeps_its_column_types():
         "SELECT s FROM t WHERE 1 = 2",
         "SELECT coalesce(s, i::VARCHAR) AS s FROM t WHERE FALSE",
         "SELECT s FROM t WHERE i > 1 AND i < 1",
+        "SELECT t.s FROM t, t AS u WHERE FALSE",
+        "SELECT t.s FROM t JOIN t AS u ON FALSE",
     ):
         out = sv.verify(query, tables=text).run(c)
         assert out.num_rows == 0 and out.schema.types == [pa.string()], query
