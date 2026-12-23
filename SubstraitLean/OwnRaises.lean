@@ -7,14 +7,16 @@ import Sverify.Analysis.Taint
 Under an engine's own verdict (`semantics="duckdb"`) the plan runs natively, on the engine's
 values. The report's issues are the reference's: `sqrt(0.1 - AVG(x))` with every `x` at most
 `0.1` raises nowhere there, and on DuckDB, whose mean of three `0.1`s is above `0.1`, it does.
-`ownIssues` lists what such values may raise beside the report's issues, at every position where
-a plan evaluates an expression (`raiseSites`).
+`ownIssues` lists what a function with a domain, or a division, may raise on such values beside
+the report's issues, at every position where a plan evaluates an expression (`raiseSites`). Not
+yet asked: a cast of a rounded double and the arithmetic on its result, a remainder by one, and a
+`SUM` or `AVG` of rounded values that leaves its type (ruling 527, R6).
 
 An operand none of the options without a basis can move (`Rel.taint`, ruling 384) is the
 reference's, and the report's issues cover it. Any other is judged by `engineIssues` on the
 engine's own description (`engineEnv`). That description speaks of the rounding of doubles and
 of the order of rows (`describedOptions`): where another option moves the operand there is none,
-and a function that may raise is listed.
+and a function with a domain is listed.
 -/
 
 namespace Substrait.Epsilon
@@ -22,11 +24,10 @@ namespace Substrait.Epsilon
 variable [Boxes.Ambient]
 
 /-- A position of a plan where expressions are evaluated: the relation whose rows they read, the
-expressions, the measures computed over those rows, and what the position is. -/
+expressions, and what the position is. -/
 structure RaiseSite where
   input : Rel
   exprs : List Expr
-  measures : List Measure := []
   what : String
 
 /-- **Every position where a plan evaluates an expression**, with the rows `Rel.mayIssues` reads
@@ -36,23 +37,22 @@ left out, so a new operator doesn't compile until it is placed. Sort keys, parti
 `FETCH` counts are columns and constants. -/
 def raiseSites : Bool → Rel → List RaiseSite
   | _, .read _ | _, .values _ _ => []
-  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], [], "a filter's condition"⟩]
+  | _, .filter r c => raiseSites true r ++ [⟨r.loose, [c], "a filter's condition"⟩]
   | u, .project r es =>
-    raiseSites u r ++ [⟨if u then r.loose else r, es, [], "a computed column"⟩]
+    raiseSites u r ++ [⟨if u then r.loose else r, es, "a computed column"⟩]
   | u, .emit r _ | u, .fetch r _ _ | u, .orderBy r _ | u, .distinct r | u, .unnest r _ =>
     raiseSites u r
   | u, .window r _ _ fns =>
     raiseSites u r ++
-      [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, WinFn.aggs fns, "a window's aggregate"⟩]
+      [⟨r, (WinFn.aggs fns).flatMap Measure.exprs, "a window's aggregate"⟩]
   | u, .cross a b | u, .unionAll a b => raiseSites u a ++ raiseSites u b
   | _, .join a b _ on | _, .semi a b _ on =>
     raiseSites true a ++ raiseSites true b ++
-      [⟨.cross a.loose b.loose, [on], [], "a join's condition"⟩]
+      [⟨.cross a.loose b.loose, [on], "a join's condition"⟩]
   | u, .aggregate r gs ms =>
     raiseSites u r ++
-      [⟨if u then r.loose else r, gs, [], "a grouping key"⟩,
-        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, [], "an aggregate's argument"⟩,
-        ⟨r, [], ms, "an aggregate"⟩]
+      [⟨if u then r.loose else r, gs, "a grouping key"⟩,
+        ⟨if u then r.loose else r, ms.flatMap Measure.exprs, "an aggregate's argument"⟩]
 
 /-- The options whose other choices `engineEnv` describes: how doubles are added, what an
 operation gives where the reference raises (the report lists that issue), and which rows come
@@ -62,29 +62,8 @@ def describedOptions : List String :=
     "on_domain_error", "on_division_by_zero", "overflow", "zero_sign", "round_zero_sign",
     "null_order", "clustered", "tie_order", "tie_pick"]
 
-/-- May `f` raise on some argument? -/
-def unMayRaise (f : UnFn) : Bool := !(f.mayIssue AVal.top AVal.top).isEmpty
-
-/-- `unMayRaise` of a binary function. A sum, difference or product of finite doubles is a number
-or an infinity. -/
-def binMayRaise (f : BinFn) : Bool :=
-  !(f.mayIssue AVal.top.finitePart AVal.top.finitePart AVal.top false none).isEmpty
-
-/-- What a measure over the engine's own values of its argument may raise: an integer or decimal
-`SUM` past its type, and an aggregate of doubles past the largest one, asked of `overflowRange`
-as `engineIssues` asks an operation. -/
-def measureIssues (value : Expr → AVal) (sized : Expr → AVal) (exact : Expr → Bool) (rows : Nat)
-    (m : Measure) : List (Issue × Expr) :=
-  if exact m.arg then [] else
-    (if m.fn = .sum ∧ m.sumFits value (some rows) = false then [(.sumWraps, m.arg)] else []) ++
-      let (m', env) := match m.arg with
-        | .bin .pair x y =>
-          ({ m with arg := .bin .pair (.field 0) (.field 1) }, [sized x, sized y])
-        | x => ({ m with arg := .field 0 }, [sized x])
-      if m'.mayInf (m'.abs env [] false (some rows)) then [(.infinite, m.arg)] else []
-
-/-- What `ownIssues` finds: the issues, each with its position, and whether a function that may
-raise was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
+/-- What `ownIssues` finds: the issues, each with its position, and whether a function with
+a domain was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
 ruling 527, R7). -/
 structure OwnIssues where
   issues : List (Issue × Expr × String)
@@ -103,25 +82,20 @@ def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
     let exact (y : Expr) : Bool := !t.rows && !y.tainted S t
-    if s.exprs.all exact && s.measures.all (exact ·.arg) then ([], false) else
+    if s.exprs.all exact then ([], false) else
       let known (y : Expr) : Bool := !t'.rows && !y.tainted S' t'
       let env := s.input.aeval cat A F T
       let eenv := engineEnv es engine cat A F T s.input
-      let value (y : Expr) : AVal := if known y then y.engineAbs recip eenv else AVal.top
-      let sized (y : Expr) : AVal :=
-        if known y then overflowRange (value y) (y.absD env []) else AVal.top
       let own := ownCols es engine cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
-      let issues := (s.exprs.flatMap fun x =>
-          (engineIssues recip exact eenv env true known x).filter (·.1 != .infinite)) ++
-        s.measures.flatMap (measureIssues value sized exact s.input.sumRows)
+      let issues := (s.exprs.flatMap (engineIssues recip exact eenv env true known)).filter
+        (·.1 != .infinite)
       (issues.map fun (i, e) => (i, e, s.what),
         s.exprs.any (fun x => (subExprs x).any fun
-          | .un f a => byRule a && unMayRaise f
-          | .bin f a b => (byRule a || byRule b) && binMayRaise f
-          | _ => false) ||
-        s.measures.any fun m => byRule m.arg && (m.fn == .sum || m.fn.infAgg))
+          | .un f a => UnFn.onDouble f == .partialIn && byRule a
+          | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
+          | _ => false)
   ⟨(found.flatMap (·.1)).eraseDups, found.any (·.2)⟩
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't

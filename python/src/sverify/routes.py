@@ -254,7 +254,9 @@ class Route:
     """`"proved"` where every option's class is proved in Lean, `"tested"`
     where one rests on anything else: a test, a probe, a row without
     evidence. None where no class applies (a refusal, an unverified run),
-    and for a `"native"` or `"transfer"` route, which records none.
+    and for a `"native"` or `"transfer"` route, which records none; but a native
+    route is `"tested"` where a function with a domain, such as `sqrt`, reads a
+    double the engine rounds, and no theorem says that its argument stays inside.
     It speaks of the options alone: the writer that prints the lowered plan
     (its joins, windows, row numbering and reused inputs) is tested on every
     route (`docs/trusted-base.md`, "What a proved engine run covers")."""
@@ -730,6 +732,10 @@ _THRESHOLD = (
 )
 
 
+#: Why a route is tested (the checker's `"tested_because"`): a function with a domain reads a
+#: double the engine rounds, kept inside by a step no theorem covers.
+BY_RULE = "domain_by_rule"
+
 #: The functions with a domain an engine's rounding may leave (`DoubleUse.partialIn` in
 #: `SubstraitLean/Epsilon.lean`), by their Substrait names, as the message writes them.
 _WITH_DOMAIN = {
@@ -751,9 +757,12 @@ _DOMAIN = (
     "{engine} rounds such a value in its own way, which may take the argument out of the "
     "function's domain or the result past the largest double, although the exact value stays "
     "inside; state bounds in `requires` that keep the argument clear of the edge, or clamp it, "
-    "as in `greatest(0.1 - m, 0)` under a sqrt. If the plan also filters, groups, sorts, rounds, "
-    "casts or compares by such a double, that may be the cause: do it on exact columns, such as "
-    "a sum of decimals or integers"
+    "as in `greatest(0.1 - m, 0)` under a sqrt"
+)
+#: What the refusal adds to `_DOMAIN`: the checker's code doesn't say which cause it was.
+_OR_DECIDES = (
+    ". If the plan also filters, groups, sorts, rounds, casts or compares by such a double, that "
+    "may be the cause: do it on exact columns, such as a sum of decimals or integers"
 )
 _OVERFLOW = (
     "arithmetic on a sum, mean or statistic of doubles may overflow on {engine}: {engine} rounds "
@@ -768,6 +777,15 @@ _DIVISOR = (
     "isn't 0 and the exact quotient stays below; state bounds in `requires` that keep the "
     "divisor away from 0 and the quotient below that"
 )
+
+
+def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
+    """What `engine`'s own values may raise at one call, in the words of the refusal on the
+    translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
+    if row["kind"] == "division by zero":
+        return _DIVISOR.format(engine=engine)
+    calls = _WITH_DOMAIN.get(row.get("function") or "", "a function with a domain")
+    return _DOMAIN.format(engine=engine, calls=calls)
 
 
 def _over_aggregates(plan: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -807,7 +825,7 @@ def _threshold(engine: str, report: Report) -> str:
     if report.internal_plan is not None:
         kinds, calls = _over_aggregates(json.loads(report.internal_plan))
         if partial := [shown for name, shown in _WITH_DOMAIN.items() if name in calls]:
-            return _DOMAIN.format(engine=engine, calls=" and ".join(partial))
+            return _DOMAIN.format(engine=engine, calls=" and ".join(partial)) + _OR_DECIDES
         if kinds == {"project"} and calls and calls <= {"add", "subtract", "multiply", "divide"}:
             return (_DIVISOR if "divide" in calls else _OVERFLOW).format(engine=engine)
     return _THRESHOLD.format(engine=engine)
@@ -1727,7 +1745,10 @@ def choose(
         if kind != "translated":
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
-            # outcome is one the proof covers.
+            # outcome is one the proof covers. A function kept inside its domain by a
+            # step no theorem covers is tested (ruling 527, R7).
+            because = (verdict(report, e) or {}).get("tested_because", ())
+            tested = kind == "native" and BY_RULE in because
             return Route(
                 e,
                 kind,
@@ -1736,6 +1757,7 @@ def choose(
                 det,
                 tuple(notes),
                 cls="exact",
+                evidence="tested" if tested else None,
                 reproducible=reproducible,
                 rerun_evidence=rerun_evidence,
                 unprobed_version=unprobed,

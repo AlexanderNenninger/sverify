@@ -466,8 +466,8 @@ without a basis unproves the conditions that read a column it can move
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model is never absorbed
 (`ProfileTable.unmodelled`). A sort on a key that may hold a list
 leaves them unproved too, where the table leaves the reference's order of lists
-(`listSortOpen`). `raises` adds what the engine's own values may raise, given the options that
-move them (`Epsilon.ownIssuesJson`, ruling 527). -/
+(`listSortOpen`). For a semantics a native run realizes, `raises` adds what the engine's own
+values may raise, given the options that move them (`Epsilon.ownIssuesJson`, ruling 527). -/
 def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (u : ProfileTable)
     (name : String) (report : Json) (raises : List String → List (String × Json) := fun _ => []) :
     Json := Id.run do
@@ -720,7 +720,10 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
       | none => base
     match underProfile es j (engines.foldl (fun r (k, v) => r.setObjVal! k v) base)
         (report.allProved && source.isEmpty) (fun e rep =>
-          profileMeaning R K e.table e.name rep (Epsilon.ownIssuesJson es e.name P · rep)) with
+          profileMeaning R K e.table e.name rep fun X =>
+            if ContractCheck.liftedSemantics.contains e.name then
+              Epsilon.ownIssuesJson es e.name P X rep
+            else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
       IO.println out.compress

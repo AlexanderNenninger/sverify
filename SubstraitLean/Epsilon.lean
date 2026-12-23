@@ -1373,27 +1373,20 @@ An overflow is asked of `overflowRange` (ruling 521, S). Where neither side has 
 operation stays accepted, its operands read as finite, so a sign still decides a domain. `env`
 describes the reference's columns. What the engine may do past that range is #5230.
 
-With `all`, for the engine's own verdict (`ownIssues`), every other function is asked as well: a
-cast of a double at the edge of its type, by `overflowRange`, and what integers, decimals and
-text made from one may raise. A plan verified under the reference needs none of these, since a
-function that jumps is refused there (`jumpsExact`). An operand that isn't `known`, whose value
-the engine makes in a way `engineAbs` doesn't describe, may be anything; and in a branch whose
-condition the engine may decide otherwise no operand is the reference's. -/
-def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (all : Bool := false)
+With `native`, for the engine's own verdict (`ownIssues`), no operand is the reference's in a
+branch whose condition the engine may decide otherwise; a plan verified under the reference is
+refused for such a condition (`jumpsExact`). An operand that isn't `known`, whose value the engine
+makes in a way `engineAbs` doesn't describe, may be anything. -/
+def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (native : Bool := false)
     (known : Expr → Bool := fun _ => true) : Expr → List (Issue × Expr)
   | .lit _ | .field _ => []
   | .un f a =>
     let aa := if known a then a.engineAbs recip eenv else AVal.top
     let fa := aa.finitePart
     let oa := if known a then overflowRange aa (a.absD env []) else aa
-    engineIssues recip exact eenv env all known a ++
-      if exact a then []
-      else if UnFn.onDouble f == .partialIn then
-        (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
-      else if all then
-        let x := if f matches .ftoi | .ftod _ then oa else aa
-        (f.mayIssue x (f.abs x)).map (·, .un f a)
-      else []
+    engineIssues recip exact eenv env native known a ++
+      if exact a || UnFn.onDouble f != .partialIn then []
+      else (f.mayIssue fa (f.abs fa) ++ if oa.finiteEnds then f.mayInf oa else []).map (·, .un f a)
   | .bin f a b =>
     let aa := if known a then a.engineAbs recip eenv else AVal.top
     let ab := if known b then b.engineAbs recip eenv else AVal.top
@@ -1402,14 +1395,8 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (
     let ob := if f matches .fdiv | .fdivIeee then ab else overflowRange ab (b.absD env [])
     -- An exact divisor is the reference's, whose zero the report lists.
     let nz := exact b || ab.int.all (!·.has0)
-    engineIssues recip exact eenv env all known a ++ engineIssues recip exact eenv env all known b ++
-      if exact a && exact b then []
-      else if BinFn.onDouble f == .jumps then
-        if !all then [] else
-          let dbl := f matches .fmod | .fatan2
-          let part (v : AVal) := if dbl then v.finitePart else v
-          let r := if known a && known b then (Expr.bin f a b).engineAbs recip eenv else AVal.top
-          (f.mayIssue (part aa) (part ab) r nz a.strBytes?).map (·, .bin f a b)
+    engineIssues recip exact eenv env native known a ++ engineIssues recip exact eenv env native known b ++
+      if (exact a && exact b) || BinFn.onDouble f == .jumps then []
       else ((if BinFn.onDouble f == .partialIn
           then f.mayIssue aa.finitePart ab.finitePart AVal.top nz none else []) ++
         if oa.finiteEnds && ob.finiteEnds then Expr.mayInfBin f b oa ob else []).map
@@ -1418,14 +1405,14 @@ def engineIssues (recip : Bool) (exact : Expr → Bool) (eenv env : List AVal) (
     -- `refine` reads the condition with the reference's functions, as `engineDesc.narrow` does.
     -- A condition the engine may decide otherwise is refused already (`jumpsExact`).
     let own := (c.calls recip).isEmpty && known c
-    let exact' := if all && !exact c then fun _ => false else exact
-    engineIssues recip exact eenv env all known c ++
-      engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env) all known t ++
-      engineIssues recip exact' (if own then c.refineNeg eenv else eenv) (c.refineNeg env) all known e
+    let exact' := if native && !exact c then fun _ => false else exact
+    engineIssues recip exact eenv env native known c ++
+      engineIssues recip exact' (if own then c.refine eenv else eenv) (c.refine env) native known t ++
+      engineIssues recip exact' (if own then c.refineNeg eenv else eenv) (c.refineNeg env) native known e
   | .hof _ l b =>
-    engineIssues recip exact eenv env all known l ++
-      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) all
-        (if all then fun _ => false else known) b
+    engineIssues recip exact eenv env native known l ++
+      engineIssues recip (fun _ => false) (AVal.top :: eenv) (AVal.top :: env) native
+        (if native then fun _ => false else known) b
 
 /-- Every expression that computes a value of the plan, with its input columns'
 kinds, description, errors on `engine` and the flags of the columns Polars holds at the

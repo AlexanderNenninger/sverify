@@ -329,6 +329,101 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
     assert not _verify("duckdb", ensures=[]).errors
 
 
+#: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over
+#: the mean `a`, how the report names the call, and the same with its argument clamped.
+ROUNDED = {
+    "sqrt": ("sqrt(0.1 - a)", "sqrt of", "sqrt(greatest(0.1 - a, 0))"),
+    "ln": ("ln(0.1 - a + 1e-18)", "ln of", "ln(greatest(0.1 - a, 1e-300))"),
+    "log with a base": (
+        "log(2, 0.1 - a + 1e-18)",
+        "log of",
+        "log(2, greatest(0.1 - a, 1e-300))",
+    ),
+    "acos": ("acos(a * 10)", "acos of", "acos(least(a * 10, 1))"),
+    "pow": ("pow(0.1 - a, 0.5)", "pow of", "pow(greatest(0.1 - a, 0), 0.5)"),
+    "divisor": (
+        "1.0 / (0.1 - a + 1.3877787807814457e-17)",
+        "a division by",
+        "1.0 / greatest(0.1 - a, 1e-300)",
+    ),
+}
+CAPPED = {"t": ["x >= 0", "x <= 0.1", sv.max_rows(1000)]}
+
+
+def _over_a_mean(what: str, rest: str = "") -> sv.Report:
+    sql = f"SELECT g, {what} AS q FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g) {rest}"
+    return sv.verify(sql, tables=TABLES, requires=CAPPED, semantics="duckdb", counterexamples=0)
+
+
+def _run(report: sv.Report, rows: pa.Table = ROWS) -> list[dict]:
+    con = sv.connect()
+    con.put("t", rows.cast(pa.schema([f.with_nullable(False) for f in rows.schema])))
+    return report.run(con, "duckdb").to_pylist()
+
+
+@pytest.mark.parametrize("name", ROUNDED)
+def test_a_domain_the_engines_rounding_may_leave_is_an_error(name):
+    """The exact argument stays in the domain and DuckDB's does not, so the run would raise
+    (ruling 527). Clamped, the plan is proved and runs on the same rows."""
+    what, call, clamped = ROUNDED[name]
+    report = _over_a_mean(what)
+    assert report.verdict == sv.Verdict.UNPROVED
+    [e] = report.errors
+    assert e.kind == "own_raise" and "in a computed column" in str(e) and call in str(e)
+    assert "duckdb rounds such a value in its own way" in str(e)
+    kept = _over_a_mean(clamped)
+    assert kept.verdict == sv.Verdict.PROVED and not kept.errors
+    assert len(_run(kept)) == 1
+
+
+def test_the_unproved_plans_do_raise_on_duckdb():
+    """The errors above are no false alarms: each of these runs stops on three rows of 0.1."""
+    con = sv.connect()
+    con.put("t", ROWS)
+    for name in ("sqrt", "ln", "acos", "divisor"):
+        with pytest.raises(Exception, match="domain error|division by zero"):
+            _over_a_mean(ROUNDED[name][0]).run(con, "duckdb", unverified=True)
+
+
+@pytest.mark.parametrize(
+    ("rest", "at"),
+    [
+        ("WHERE sqrt(0.1 - a) < 1", "a filter's condition"),
+        ("JOIN (SELECT 1 AS k) AS u ON sqrt(0.1 - a) < k", "a join's condition"),
+    ],
+)
+def test_a_domain_in_a_condition_is_an_error_too(rest, at):
+    report = _over_a_mean("a", rest)
+    assert any(e.kind == "own_raise" and f"in {at}" in str(e) for e in report.errors)
+
+
+def test_a_domain_kept_by_a_step_without_a_theorem_makes_the_native_route_tested():
+    """The clamp's argument is DuckDB's rounded double, so what keeps it in the domain is a step
+    of the engine's description (ruling 527, R7). The mean's own column rests on theorems."""
+    assert _over_a_mean("sqrt(greatest(0.1 - a, 0))").route("duckdb").evidence == "tested"
+    assert _over_a_mean("sqrt(a)").route("duckdb").evidence is None
+
+
+@pytest.mark.parametrize("what", ["a * 1e300", "a / 1e-300", "exp(a)", "pow(a, 2)", "a + 1e308"])
+def test_an_operation_past_the_largest_double_does_not_raise_on_duckdb(what):
+    """Why the checker leaves such an operation out of the own verdict's errors: DuckDB gives
+    infinity there, and the native run writes no check of its own (ruling 527, R4)."""
+    sql = f"SELECT g, {what} AS q FROM (SELECT g, AVG(x) AS a FROM t GROUP BY g)"
+    report = sv.verify(
+        sql,
+        tables=TABLES,
+        requires={"t": ["x >= 0", "x <= 1.7e308", sv.max_rows(4)]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert not [e for e in report.errors if e.kind == "own_raise"]
+    big = pa.table({"g": pa.array([1], pa.int32()), "x": [1.7e308]})
+    con = sv.connect()
+    con.put("t", big)
+    [row] = report.run(con, "duckdb", unverified=True).to_pylist()
+    assert row["q"] == float("inf")
+
+
 @needs_repo
 def test_one_definition_of_a_raise():
     """`_RAISES` is `Engine.refRaisesAt`'s list, and every other behaviour the
