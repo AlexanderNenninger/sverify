@@ -12,13 +12,13 @@ from sverify.sql import Unsupported
 
 
 def test_rows_are_functions_lean_writes() -> None:
-    """Each function a plugin lists (`ProfilePlugin.functions`, `refuses`) is
+    """Each function a plugin lists (`EnginePlugin.functions`, `refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every
     restricted one runs on DuckDB."""
-    from sverify import profiles
+    from sverify import _plugins
 
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
-    listed = {n for p in profiles.plugins().values() for n in (*p.functions, *p.refuses)}
+    listed = {n for p in _plugins.plugins().values() for n in (*p.functions, *p.refuses)}
     assert listed <= known, listed - known
     for name in _support.EXTRAS | black_box.NAMES:
         assert _support.supported(name, "duckdb"), name
@@ -26,10 +26,10 @@ def test_rows_are_functions_lean_writes() -> None:
 
 def _in_tree() -> dict:
     """The engines in the tree and the built-in Snowflake record."""
-    from sverify import profiles
+    from sverify import _plugins
 
     keep = ("duckdb", "polars", "spark", "snowflake")
-    return {e: p for e, p in profiles.plugins().items() if e in keep}
+    return {e: p for e, p in _plugins.plugins().items() if e in keep}
 
 
 def test_each_extra_is_one_an_engine_lists() -> None:
@@ -70,9 +70,9 @@ def test_a_plugins_list_changes_no_other_engine(
     or an extra, grants it to its own engine and changes nothing for the others."""
     import dataclasses
 
-    from sverify import profiles
+    from sverify import _plugins
 
-    found = profiles.plugins()
+    found = _plugins.plugins()
     names = black_box.standard_names() | black_box.NAMES
     before = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
               for e in found for n in names}  # fmt: skip
@@ -83,7 +83,7 @@ def test_a_plugins_list_changes_no_other_engine(
         window_functions=frozenset({listed}),
         refuses={},
     )
-    monkeypatch.setattr(profiles, "plugins", lambda: {**found, "fake": fake})
+    monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "fake": fake})
     after = {(n, e): (_support.supported(n, e), _support.window_supported(n, e))
              for e in found for n in names}  # fmt: skip
     assert after == before

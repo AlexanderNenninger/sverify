@@ -81,8 +81,8 @@ from sverify.engine import (
     run_checker,
     written_plan,
 )
+from sverify.engines import Lifted
 from sverify.errors import UnsupportedError
-from sverify.profiles import Lifted
 from sverify.report import Report, _finite
 from sverify.sql import core as sql_core
 from sverify.testing import duckdb_sql

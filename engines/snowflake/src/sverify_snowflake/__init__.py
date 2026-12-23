@@ -1,7 +1,7 @@
 """sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
 (`sverify_snowflake.dialect`) and the runner on a Snowflake connection
-(`sverify_snowflake.engine`), registered as the `ProfilePlugin` `PROFILE`
-under the entry-point group `sverify.profiles`.
+(`sverify_snowflake.engine`), registered as the `EnginePlugin` `PROFILE`
+under the entry-point group `sverify.engines`.
 
 The checker is `substrait-check-snowflake`, sverify's checker over the built-in
 profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
@@ -24,7 +24,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sverify.profiles import RANGE_GUARD, Profile, ProfilePlugin, Runtime, Setting
+from sverify.engines import EnginePlugin, Profile, Runtime, Setting
+from sverify.engines.plan import RANGE_GUARD
 
 __all__ = ["PROFILE", "SETTINGS", "TRANSLATION", "checker"]
 
@@ -165,7 +166,7 @@ TRANSLATION = (
 
 
 class SnowflakeRuntime(Runtime[Any]):
-    """Snowflake's runs (`sverify.profiles.Runtime`). Snowflake keeps no
+    """Snowflake's runs (`sverify.engines.Runtime`). Snowflake keeps no
     pipeline state: it leaves `merge` and the operations that group rows
     abstract, so `sverify._store.store_for` refuses a refresh on it by name."""
 
@@ -218,8 +219,8 @@ COVERAGE = (
 #: leaves it empty: a plan that reads the context is refused there (ruling
 #: 395), as Snowflake's functions are not stated never to be NULL (ruling 391,
 #: M5).
-PROFILE = ProfilePlugin(
-    "snowflake",
+PROFILE = EnginePlugin(
+    engine="snowflake",
     title="Snowflake",
     built_for=20,
     profile=Profile(

@@ -24,7 +24,7 @@ on:
       # interface they register through.
       - engines/*/pyproject.toml
       - engines/*/src/**
-      - python/src/sverify/profiles.py
+      - python/src/sverify/_plugins.py
       - python/scripts/release/check_packages.py
       - python/scripts/release/check_plain_wheel.py
       - python/scripts/release/set_version.py

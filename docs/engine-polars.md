@@ -19,7 +19,7 @@ Polars has no SQL dialect in sverify: it runs the plan itself and writes no SQL.
 pip install 'sverify[polars]'
 ```
 
-The extra installs `sverify-polars[run]`, which requires `polars>=2.2.0,<2.3` and `numpy>=2.5.4`. The package is released with sverify at the same version and registers its `ProfilePlugin` in the entry-point group `sverify.profiles`.
+The extra installs `sverify-polars[run]`, which requires `polars>=2.2.0,<2.3` and `numpy>=2.5.4`. The package is released with sverify at the same version and registers its `EnginePlugin` in the entry-point group `sverify.engines`.
 
 The engine is fixed to Polars 2.2, the minor its facts probe ([D70](decisions.md#d70-engine-versions-probed-in-range-out-of-range)). A run on an unprobed patch of 2.2 warns (`EngineVersionWarning`), and a run on another minor is refused (`EngineVersionError`). The [realizability table](realizability.md) names the probed patch.
 

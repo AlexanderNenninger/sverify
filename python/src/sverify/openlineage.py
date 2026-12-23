@@ -861,7 +861,7 @@ class Upstream:
 
     def _named_types(self) -> Any:
         """The `schema` facet for a query over the dataset
-        (`sverify.profiles.dialect_tables`): the type names as written, or
+        (`sverify.engines.dialect_tables`): the type names as written, or
         `schema` where a warehouse holds the dataset, whose names they are."""
         if self.namespace.partition("://")[0].lower() in _WAREHOUSES:
             return self.schema
@@ -1151,8 +1151,8 @@ class Query:
                 (the message names it and the dialects that are), the events
                 name no dialect, or an input has no `schema` facet.
         """
+        from sverify._plugins import _dialect_tables, sql_front_ends
         from sverify._unsupported import UnsupportedError
-        from sverify.profiles import _dialect_tables, sql_front_ends
 
         known = sorted(sql_front_ends())
         if self.dialect not in known:

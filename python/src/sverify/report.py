@@ -39,6 +39,7 @@ from sverify._checker import decode_double, run_checker
 from sverify._dialect import DialectDifference
 from sverify._lean_tables import issue_name
 from sverify._plan_read import objects
+from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
@@ -56,13 +57,12 @@ from sverify.engine import (
 )
 from sverify.observation import Lenses
 from sverify.plan_json import NATIVE_VERDICT
-from sverify.profiles import SQL_DIALECT
 from sverify.routes import RouteError
 
 if TYPE_CHECKING:
     from sverify._margin_input import Shared
+    from sverify._plugins import Finite, Reading
     from sverify._proposal import Proposal
-    from sverify.profiles import Finite, Reading
     from sverify.routes import Route, RouteKind
 from sverify.conditions import (
     DATA_CHECK,
@@ -91,7 +91,7 @@ from sverify.ibis_substrait.numbers import exact_decimals
 Semantics = str
 """The profile a check is under: sverify's portable semantics (the
 default), DuckDB's, whose SQL also means what DuckDB computes, or an
-installed engine's profile (`ProfilePlugin.profile`): Polars's or Spark's,
+installed engine's profile (`EnginePlugin.profile`): Polars's or Spark's,
 or Substrait's own, as its extension YAMLs state it.
 `sverify.contracts.semantics_names` lists them."""
 
@@ -488,9 +488,9 @@ def _rows_open(target: str) -> bool:
     """Whether the runner `target` leaves ties and a LIMIT's rows open
     (`Dialect.rows`: `"multiset"`), so that a check run as a statement of its
     own and the run each pick their own (ruling 463)."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    runner = profiles.find(target)
+    runner = _plugins.find(target)
     return runner is not None and _engines.rows(runner) == "multiset"
 
 
@@ -1410,7 +1410,7 @@ class Report:
         """
         import sqlglot as sg
 
-        from sverify.profiles import plugins
+        from sverify._plugins import plugins
 
         reads = "the plan reads CURRENT_TIMESTAMP or CURRENT_DATE"
         plugin = plugins().get(d.name)
@@ -1635,11 +1635,11 @@ class Report:
         the checker's rewrite or an as-of join's native form (the run's plan is
         not the plan as written), `streaming="require"` (the run would be two
         Polars plans), or a check without such an input (a window's, ruling 307)."""
-        from sverify import profiles
+        from sverify import _plugins
         from sverify._margin_input import share
         from sverify.sql.core import Unsupported
 
-        plugin = profiles.find(target)
+        plugin = _plugins.find(target)
         if (
             self._rows == "sequence"
             or reproducible is not None
@@ -1799,7 +1799,7 @@ class Report:
             chosen = routes.choose(self, d.name)
         else:
             # An engine without a profile, built in or installed
-            # (`sverify.profiles`), takes the reference's translation, with no
+            # (`sverify.engines`), takes the reference's translation, with no
             # class claimed.
             reason = None
             if not routes.verified(self):
@@ -2308,7 +2308,7 @@ class Report:
             result = report.run(con)  # refused if report.verdict is unproved
             ```
         """
-        from sverify import profiles, routes
+        from sverify import _plugins, routes
 
         internal = self._plan("run")
         # Checked once, before anything runs; the run inside the binding skips it.
@@ -2414,7 +2414,7 @@ class Report:
             exact = routes.with_exact_run(self, chosen, plan, checked=check_requires)
             if exact is not chosen and self._one_snapshot(con, plan):
                 chosen = self.routes[chosen.engine] = exact
-        plugin = profiles.find(target)
+        plugin = _plugins.find(target)
         if plugin is not None and plugin.runtime is not None and chosen is not None:
             chosen = self._record_reads(con, chosen, plugin.runtime, target, plan)
         fallbacks = plugin.runtime.fallbacks if plugin is not None and plugin.runtime else None
@@ -2776,11 +2776,11 @@ class Report:
         executor (`Runtime.fallbacks`: Polars's in-memory nodes of its
         streaming plan) in its route, and refuse it with
         `streaming="require"` if it has any."""
-        from sverify import profiles, routes
+        from sverify import _plugins, routes
         from sverify.engine import _as_read, read_tables
 
         assert self.internal_plan is not None
-        plugin = profiles.find(engine)
+        plugin = _plugins.find(engine)
         runtime = plugin.runtime if plugin is not None else None
         plan = json.loads(plan_text)
         tables = _as_read(con, read_tables(plan), runtime)
@@ -3884,11 +3884,11 @@ _LIFTED = ("portable", *NATIVE_VERDICT)
 def _profile_requests() -> frozenset[str]:
     """The profiles the checker is asked for by name (`"profile"` in a
     `--contract` request): every installed engine's that has one
-    (`ProfilePlugin.profile`) but the ones read through a lift (`_LIFTED`)."""
-    from sverify import profiles
+    (`EnginePlugin.profile`) but the ones read through a lift (`_LIFTED`)."""
+    from sverify import _plugins
 
     return frozenset(
-        e for e, p in profiles.plugins().items() if p.profile is not None and e not in _LIFTED
+        e for e, p in _plugins.plugins().items() if p.profile is not None and e not in _LIFTED
     )
 
 

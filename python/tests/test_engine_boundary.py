@@ -1,10 +1,10 @@
 """The core and the engines meet only at the plugin API (#3396, ruling 403).
 
 The core (`sverify`) imports no engine package (`sverify_*`): it stands on
-its own, with every engine behind its plugin (`sverify.profiles`). An engine
+its own, with every engine behind its plugin (`sverify.engines`). An engine
 package imports from the core only the public names: those in the `__all__`
 of the nine public modules (`docs/stability.md`), of the extension point,
-`sverify.profiles`, and of the toolkits an engine outside the tree uses too:
+`sverify.engines`, and of the toolkits an engine outside the tree uses too:
 the front-end's (`sverify.sql_lift`), the writer's (`sverify.sql.core`), the
 plan layer (`sverify.engines.plan`) and the parts store
 (`sverify.engines.parts`).
@@ -50,7 +50,6 @@ PUBLIC = (
     "sverify.cli",
     "sverify.odcs",
     "sverify.openlineage",
-    "sverify.profiles",
     *(
         TOOLKITS := (
             "sverify.sql_lift",
@@ -74,10 +73,14 @@ TOOLKIT_USE = {
     # One of them since #3824: `asof_joins`, a public name an engine that
     # translates a plan itself needs to run an as-of join as its own, as an
     # outside engine of that kind would (ruling 403 G-2(3); ruling 424).
-    "sverify.engines.plan": 10,
+    # Three since #5004: `RANGE_GUARD`, `MIN_MOD_GUARD` and `DECIMAL_MOD_38`,
+    # which `sverify.profiles` held.
+    "sverify.engines.plan": 13,
     # One of them since #4448: `part_glob`, a published name the stores need
-    # to match parts' files as the core does (ruling 403 G-2(3)).
-    "sverify.engines.parts": 7,
+    # to match parts' files as the core does (ruling 403 G-2(3)). Five since
+    # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
+    # which `sverify.profiles` held.
+    "sverify.engines.parts": 12,
 }
 
 #: The core's other names the engine packages import today, each used by one
@@ -183,7 +186,7 @@ def test_the_engines_import_only_the_public_api():
     )
     assert not new, (
         "an engine package imports a private name of the core; use the plugin API "
-        "(`sverify.profiles`), or move the name to the engine:\n" + "\n".join(new)
+        "(`sverify.engines`), or move the name to the engine:\n" + "\n".join(new)
     )
     gone = sorted(f"{m}.{n}" for m, n in PRIVATE - set(found))
     assert not gone, "no engine imports these any more; drop them from PRIVATE:\n" + "\n".join(gone)
@@ -228,8 +231,9 @@ def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
         # 4b-2: `engines.plan` reads plans lazily (PEP 562), so an engine that
         # imports it for the digits of a decimal loads no Ibis (789 → 147 ms).
         ("sverify.engines.plan", ("sverify.engine", "sverify.incremental", "ibis")),
-        # `WEIGHT` lives in `_meta`, so the plugin API loads no pyarrow.
-        ("sverify.profiles", ("pyarrow", "ibis", "sverify.engine")),
+        # `WEIGHT` lives in `_meta`, so the plugin types load no pyarrow.
+        ("sverify._plugins", ("pyarrow", "ibis", "sverify.engine")),
+        ("sverify.engines", ("ibis", "sverify.engine")),
     ],
 )
 def test_the_published_modules_import_light(module: str, unloaded: tuple[str, ...]) -> None:

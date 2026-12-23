@@ -1,4 +1,4 @@
-"""The engines sverify names come from the installed plugins (`sverify.profiles`,
+"""The engines sverify names come from the installed plugins (`sverify.engines`,
 #1189): sverify's own engines register theirs as a package from outside does,
 and nothing else names an engine. The types that name the profiles agree
 with the checker's (`--options`, `"profiles"`, #1166)."""
@@ -21,9 +21,9 @@ import pytest
 import sverify as sv
 from _default_engine import as_a_user
 from _repo import needs_repo
-from sverify import _engines, engines, profiles, routes
+from sverify import _engines, _plugins, engines, routes
 from sverify.contracts import semantics_names
-from sverify.profiles import ProfilePlugin
+from sverify.engines import EnginePlugin
 from sverify.routes import _options_json
 from sverify.sql import DIALECTS
 
@@ -49,10 +49,10 @@ OWN_CHECKER = {"snowflake"}
 def test_semantics_are_the_checker_s_profiles() -> None:
     """A plan is verified under any profile of the checker but the core: the
     reference (`"portable"` to the user), DuckDB's through its lift, and each
-    plugin's that has one (`ProfilePlugin.profile`, #1189)."""
+    plugin's that has one (`EnginePlugin.profile`, #1189)."""
     named = {"portable" if p == "reference" else p for p in _checker_profiles()}
     assert set(semantics_names()) - OWN_CHECKER == named - {"core"}
-    with_profile = {e for e, p in profiles.plugins().items() if p.profile is not None}
+    with_profile = {e for e, p in _plugins.plugins().items() if p.profile is not None}
     assert with_profile - OWN_CHECKER == set(_checker_profiles()) - {"core", "reference"}
 
 
@@ -77,7 +77,7 @@ def test_every_engine_a_plan_runs_on_has_a_translation() -> None:
 def test_sverify_registers_its_engines_in_its_metadata() -> None:
     """The built-in engines are entry points of sverify's own distribution:
     an installed wheel without them names no engine."""
-    eps = entry_points(group=profiles.GROUP)
+    eps = entry_points(group=_plugins.GROUP)
     ours = {ep.name for ep in eps if ep.value.startswith("sverify.")}
     assert ours == BUILTIN - PACKAGES
     # An engine package registers from its own distribution (#1189).
@@ -100,13 +100,13 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
 
         m.entry_points = lambda **kw: []
         import sverify as sv
-        from sverify import profiles
+        from sverify import _plugins
 
         with warnings.catch_warnings(record=True) as seen:
             warnings.simplefilter("always")
-            profiles.plugins()
-        assert [str(w.message) for w in seen] == [profiles.MISSING_BUILTINS], seen
-        assert "run `uv sync` in python/" in profiles.MISSING_BUILTINS
+            _plugins.plugins()
+        assert [str(w.message) for w in seen] == [_plugins.MISSING_BUILTINS], seen
+        assert "run `uv sync` in python/" in _plugins.MISSING_BUILTINS
         from sverify import routes
         from sverify.engines import ENGINES
         from sverify.sql import dialect_of
@@ -135,10 +135,10 @@ def test_without_the_entry_points_sverify_names_no_engine() -> None:
 
 
 @pytest.fixture
-def twin(install_plugins: Callable[..., None]) -> ProfilePlugin:
+def twin(install_plugins: Callable[..., None]) -> EnginePlugin:
     """An engine from outside, `twin`, beside sverify's own: DuckDB's runner
     and dialect under another name, with a setting of its own."""
-    duckdb = profiles.plugins()["duckdb"]
+    duckdb = _plugins.plugins()["duckdb"]
     assert duckdb.profile is not None and duckdb.runtime is not None
 
     class TwinRuntime(duckdb.runtime):  # type: ignore[name-defined, misc]
@@ -152,14 +152,14 @@ def twin(install_plugins: Callable[..., None]) -> ProfilePlugin:
         runtime=TwinRuntime,
         profile=replace(
             duckdb.profile,
-            settings=(profiles.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
+            settings=(_plugins.Setting("twin_mode", ("strict",), "refuse", affects="every value"),),
         ),
     )
     install_plugins(("twin", plugin))
     return plugin
 
 
-def test_an_engine_from_outside_runs_as_the_built_ins_do(twin: ProfilePlugin) -> None:
+def test_an_engine_from_outside_runs_as_the_built_ins_do(twin: EnginePlugin) -> None:
     """A plugin gets what sverify's own engines get, by the same path:
     `connect`, `run`, `to_sql`, its version and its settings check."""
     import pyarrow as pa
@@ -191,8 +191,8 @@ _NAME_TESTS = {
     "engine.py": 0,
     "_engine_settings.py": 0,
     "_engines.py": 0,
+    "_plugins.py": 0,
     "nodes.py": 0,
-    "profiles.py": 0,
     "report.py": 1,  # Polars's streaming check (#1166)
     "routes.py": 0,
     "sql/__init__.py": 0,
@@ -285,13 +285,13 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     variable is an error naming them and the variable, as is a variable that
     names no local engine. With none installed, running a plan is an error
     that names what to install (#1189, #1288). `verify` needs none."""
-    found = profiles.plugins()
+    found = _plugins.plugins()
     duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
     as_a_user(monkeypatch)
-    monkeypatch.setattr(profiles, "plugins", lambda: {"duckdb": duckdb})
+    monkeypatch.setattr(_plugins, "plugins", lambda: {"duckdb": duckdb})
     assert _engines.default() == "duckdb"
-    monkeypatch.setattr(profiles, "plugins", lambda: two)
+    monkeypatch.setattr(_plugins, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines.*\(duckdb, other\).*SVERIFY_ENGINE"):
         _engines.default()
     monkeypatch.setenv(_engines.ENGINE_VARIABLE, "other")
@@ -300,7 +300,7 @@ def test_the_default_engine_is_the_variable_s_or_the_only_one(
     with pytest.raises(ValueError, match=r"SVERIFY_ENGINE='acme' names no installed engine"):
         _engines.default()
     monkeypatch.delenv(_engines.ENGINE_VARIABLE)
-    monkeypatch.setattr(profiles, "plugins", lambda: {"substrait": found["substrait"]})
+    monkeypatch.setattr(_plugins, "plugins", lambda: {"substrait": found["substrait"]})
     no_engine = r"no engine that runs plans is installed.*sverify\[duckdb\]"
     with pytest.raises(ValueError, match=no_engine):
         _engines.default()
@@ -310,16 +310,16 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
     """`to_sql()` with no dialect raises where running the plan would: two
     local engines and no default. With none installed, it writes DuckDB's
     SQL (ruling 405, D1 and D2)."""
-    found = profiles.plugins()
+    found = _plugins.plugins()
     duckdb = found["duckdb"]
     two = {"duckdb": duckdb, "other": duckdb, "substrait": found["substrait"]}
     as_a_user(monkeypatch)
-    monkeypatch.setattr(profiles, "plugins", lambda: two)
+    monkeypatch.setattr(_plugins, "plugins", lambda: two)
     with pytest.raises(ValueError, match=r"several engines run plans here \(duckdb, other\)"):
         _engines.sql_dialect()
     assert _engines.condition_dialect() is duckdb.dialect  # `verify` needs no engine
     none = {"duckdb": replace(duckdb, runtime=None), "substrait": found["substrait"]}
-    monkeypatch.setattr(profiles, "plugins", lambda: none)
+    monkeypatch.setattr(_plugins, "plugins", lambda: none)
     assert _engines.sql_dialect() is found["duckdb"].dialect
 
 
@@ -359,7 +359,7 @@ def test_a_runner_that_reads_its_version_late_is_checked_before_the_run(monkeypa
     from sverify.io import StaticSource
     from sverify.routes import EngineVersionError, UnverifiedRunWarning
 
-    duckdb = profiles.plugins()["duckdb"]
+    duckdb = _plugins.plugins()["duckdb"]
     assert duckdb.runtime is not None and duckdb.runtime.run is not None
     asked: list[Any] = []
 
@@ -394,7 +394,7 @@ def test_a_runner_that_reads_no_version_is_refused_a_verified_run(monkeypatch) -
     from sverify.io import StaticSource
     from sverify.routes import EngineVersionError, UnverifiedRunWarning
 
-    duckdb = profiles.plugins()["duckdb"]
+    duckdb = _plugins.plugins()["duckdb"]
     assert duckdb.runtime is not None and duckdb.runtime.run_version is None
     monkeypatch.setattr(duckdb.runtime, "version", staticmethod(lambda: None))
     con = sv.connect("duckdb")

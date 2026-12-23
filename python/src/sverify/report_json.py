@@ -659,8 +659,8 @@ def to_json(report: Report) -> Json:
 def from_json(data: str | Mapping[str, Any]) -> Report:
     """`Report.from_json`: see there."""
     from sverify._dialect import DialectDifference
+    from sverify._plugins import Reading
     from sverify.conditions import Inferred
-    from sverify.profiles import Reading
     from sverify.report import Report, TiePlace, black_boxes_from_json
 
     d = json.loads(data) if isinstance(data, str) else data

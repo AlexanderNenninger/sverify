@@ -36,7 +36,7 @@ from sverify.observation import Lenses
 if TYPE_CHECKING:
     import pyarrow as pa
 
-    from sverify.profiles import Runtime
+    from sverify._plugins import Runtime
     from sverify.report import Condition, Needed, UnprovedReason
 
 

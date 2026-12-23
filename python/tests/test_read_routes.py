@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import profiles
+from sverify import _plugins
 from sverify._scan import Scan
 from sverify.engine import connect
 
@@ -34,7 +34,7 @@ def _con(tmp_path, *, where: str | None = None):
 
 
 def _route(engine: str):
-    plugin = profiles.find(engine)
+    plugin = _plugins.find(engine)
     assert plugin is not None and plugin.runtime is not None
     assert plugin.runtime.read_route is not None
     return plugin.runtime.read_route
@@ -148,7 +148,7 @@ def test_an_engine_without_read_route_is_never_reported_native(monkeypatch, tmp_
     so none is claimed native, and its tables are handed over as Arrow."""
     from sverify.engine import _as_read
 
-    plugin = profiles.find("polars")
+    plugin = _plugins.find("polars")
     assert plugin is not None and plugin.runtime is not None
     monkeypatch.setattr(plugin.runtime, "read_route", None)
     con = _con(tmp_path)

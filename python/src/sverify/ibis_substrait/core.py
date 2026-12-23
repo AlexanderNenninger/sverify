@@ -93,9 +93,9 @@ def _floors() -> bool:
     """Does the profile the plan is produced for floor integer `//` and `%`
     (`Profile.floor_division`, Polars's)? Then the producer writes them
     as that engine computes them."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    p = profiles.plugins().get(semantics())
+    p = _plugins.plugins().get(semantics())
     return p is not None and p.profile is not None and p.profile.floor_division
 
 

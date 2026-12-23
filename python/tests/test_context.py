@@ -260,15 +260,15 @@ def test_to_sql_refuses_a_dialect_without_the_one_value_fact(
 ) -> None:
     import dataclasses
 
-    from sverify import profiles
+    from sverify import _plugins
 
-    found = profiles.plugins()
+    found = _plugins.plugins()
     ours = found["duckdb"].profile
     assert ours is not None
     without = dataclasses.replace(
         found["duckdb"], profile=dataclasses.replace(ours, context_fact="")
     )
-    monkeypatch.setattr(profiles, "plugins", lambda: {**found, "duckdb": without})
+    monkeypatch.setattr(_plugins, "plugins", lambda: {**found, "duckdb": without})
     with pytest.raises(ValueError, match="no engine fact that gives them one value per statement"):
         _bind("select 1")
 
@@ -312,9 +312,9 @@ def test_each_plugins_never_null_row_matches_its_fact() -> None:
     """The dialect's `context_native` is the fact's statement that the
     functions are never NULL, at the types the lift reads: the two cannot
     drift."""
-    from sverify import profiles
+    from sverify import _plugins
 
-    for name, plugin in profiles.plugins().items():
+    for name, plugin in _plugins.plugins().items():
         native = plugin.dialect().context_native if plugin.dialect else {}
         if not native:
             continue
@@ -336,12 +336,12 @@ def test_each_plugins_never_null_row_matches_its_fact() -> None:
 
 
 def test_the_native_types_are_the_ones_the_sql_lift_reads() -> None:
-    from sverify import profiles
+    from sverify import _plugins
     from sverify_duckdb.sql import DUCKDB_SQL
 
     assert DUCKDB_SQL.context is not None
     read = _context.schema(DUCKDB_SQL.context).to_pyarrow()
-    native = profiles.plugins()["duckdb"].dialect().context_native  # type: ignore[misc]
+    native = _plugins.plugins()["duckdb"].dialect().context_native  # type: ignore[misc]
     assert {f.name: str(f.type) for f in read} == {c: t for c, (_, t) in native.items()}
 
 
@@ -540,14 +540,14 @@ def test_each_context_fact_is_its_surface_s() -> None:
     where the plugin names one, and cites that fact."""
     import inspect
 
-    from sverify import _engines, profiles
+    from sverify import _engines, _plugins
 
     surfaces = _surfaces()
     # An engine that reads no SQL (Snowflake, #3262) has no surface to check.
-    reads_sql = {e for e in _engines.CONTEXT if profiles.plugins()[e].sql is not None}
+    reads_sql = {e for e in _engines.CONTEXT if _plugins.plugins()[e].sql is not None}
     assert set(surfaces) >= reads_sql
     for engine, (surface, module) in surfaces.items():
-        profile = profiles.plugins()[engine].profile
+        profile = _plugins.plugins()[engine].profile
         fact = profile.context_fact if profile else ""
         assert (surface.context is not None) == bool(fact), engine
         if fact:

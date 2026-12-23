@@ -1109,7 +1109,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         return
     if view.context is not None:  # computed again on every run
         return
-    from sverify import profiles
+    from sverify import _plugins
 
     forgetful = sorted(
         t
@@ -1119,7 +1119,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
     )
     names = ", ".join(forgetful)
-    ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
+    ours = stored.sverify == _plugins.runtime(view.engine)["sverify"]
     if not forgetful and (ours or not _hides_dropped(view, sink, stored)):
         return
     missing = view._missing(stored.table)

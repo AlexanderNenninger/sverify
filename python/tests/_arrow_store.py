@@ -10,7 +10,7 @@ import pyarrow as pa
 
 from sverify._store import State
 from sverify._weighted import arrow_of
-from sverify.profiles import Runtime
+from sverify.engines import Runtime
 from sverify_duckdb.weighted import WeightedSQL, consolidated
 
 

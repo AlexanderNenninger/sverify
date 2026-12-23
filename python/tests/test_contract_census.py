@@ -93,9 +93,9 @@ def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(monkeypatch, ca
 
 
 def _writers() -> list[str]:
-    from sverify import profiles
+    from sverify import _plugins
 
-    return [e for e in cc.ENGINES if (p := profiles.find(e)) is not None and p.dialect]
+    return [e for e in cc.ENGINES if (p := _plugins.find(e)) is not None and p.dialect]
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)

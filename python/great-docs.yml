@@ -316,24 +316,24 @@ reference:
 
   - title: Plugin API
     desc: >
-      Engines from outside (`sverify.profiles`): a package registers a
-      `ProfilePlugin` under the entry-point group `sverify.profiles`, and
+      Engines from outside (`sverify.engines`): a package registers an
+      `EnginePlugin` under the entry-point group `sverify.engines`, and
       sverify finds its profile, runtime and dialect there. Outside the 1.x
       promise; a plugin states the `PLUGIN_API` it is built for.
     contents:
-      - profiles.ProfilePlugin
-      - profiles.Profile
-      - profiles.Runtime
-      - profiles.Setting
-      - profiles.SQLFrontEnd
-      - profiles.Lifted
-      - profiles.plugins
-      - profiles.installed
-      - profiles.dialect_tables
-      - profiles.PLUGIN_API
-      - profiles.PLUGIN_API_OLDEST
-      - profiles.Finite
-      - profiles.probed_footer_type
+      - engines.EnginePlugin
+      - engines.Profile
+      - engines.Runtime
+      - engines.Setting
+      - engines.SQLFrontEnd
+      - engines.Lifted
+      - engines.plugins
+      - engines.installed
+      - engines.dialect_tables
+      - engines.PLUGIN_API
+      - engines.PLUGIN_API_OLDEST
+      - engines.Finite
+      - engines.parts.probed_footer_type
       - engines.parts.PartsStore
       - engines.parts.PartsRows
       - engines.parts.Backend
@@ -341,13 +341,13 @@ reference:
       - engines.parts.Part
       - engines.parts.Lazy
       - engines.parts.part_glob
-      - profiles.WEIGHT
-      - profiles.fresh
-      - profiles.MERGE_A
-      - profiles.MERGE_B
-      - profiles.MIN_MOD_GUARD
-      - profiles.RANGE_GUARD
-      - profiles.DECIMAL_MOD_38
+      - engines.parts.WEIGHT
+      - engines.parts.fresh
+      - engines.parts.MERGE_A
+      - engines.parts.MERGE_B
+      - engines.plan.MIN_MOD_GUARD
+      - engines.plan.RANGE_GUARD
+      - engines.plan.DECIMAL_MOD_38
 
   - title: Errors
     desc: >
@@ -389,7 +389,7 @@ reference:
       - errors.InferredWarning
       - errors.EngineVersionWarning
       - errors.EngineSettingsWarning
-      - errors.ProfilePluginWarning
+      - errors.EnginePluginWarning
       - errors.SverifyDeprecationWarning
 
 # Agent skills for sverify users, written by hand and shipped in the wheel

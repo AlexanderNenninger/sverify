@@ -43,6 +43,7 @@ public is defined in `docs/stability.md`.
 """
 
 from sverify._dialect import DialectDifference
+from sverify._plugins import Reading
 from sverify._quarantine import QuarantineReport
 from sverify._retention import RetentionReport
 from sverify.conditions import (
@@ -64,7 +65,6 @@ from sverify.counterexample import Counterexample
 from sverify.incremental import BatchRefresh, SourceRefresh
 from sverify.nodes import Group, NodeStatus, Refresh, StageRefresh, Status
 from sverify.observation import Lenses, Within
-from sverify.profiles import Reading
 from sverify.report import ColumnFacts, Issue, Meaning, Needed, Rewrites
 from sverify.routes import Route
 from sverify.sql_model import SQLStep
