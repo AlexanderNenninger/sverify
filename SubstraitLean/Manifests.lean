@@ -52,7 +52,7 @@ def modelAt (version : String) : Option Manifest.Model :=
   if modelSources.isEmpty then none
   else some { hash := Digest.sha256 modelSources, sverify := version }
 
-open Lean Elab Term in
+open Lean Elab Term Meta in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among
 them where a build left the generated proofs unchecked. -/
 elab "axioms_of% " thm:ident : term => do

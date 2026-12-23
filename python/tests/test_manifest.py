@@ -131,17 +131,22 @@ def _keys(value: Any, path: str = "") -> set[str]:
 
 def test_the_formats_keys_are_as_pinned() -> None:
     """The keys are Lean's field names, so a renamed field is a change of format: it fails here,
-    and is answered with a new schema (`Manifest.schema`). Templates are left out: their keys
-    are the model's functions, which come and go with the model."""
+    and is answered with a new schema (`Manifest.schema`). Every field of a section is in every
+    manifest; below that, which kinds of evidence or choice appear depends on the engines' rows.
+    Templates are left out: their keys are the model's functions, which come and go with it."""
     manifests = [printed(e) for e in ENGINES]
     for m in manifests:
         for table in ("un", "bin"):
-            for _, form in m["lowering"][table]:
+            forms = [form for _, form in m["lowering"][table]]
+            for form in forms:
                 if "template" in form:
                     form["template"]["tmpl"] = None
-            m["lowering"][table] = [form for _, form in m["lowering"][table]]
-    found = sorted(set().union(*map(_keys, manifests)))
-    assert "\n".join(found) + "\n" == KEYS.read_text(encoding="utf-8")
+            m["lowering"][table] = forms
+    found = set().union(*map(_keys, manifests))
+    pinned = set(KEYS.read_text(encoding="utf-8").split())
+    assert found <= pinned, sorted(found - pinned)
+    fields = {k for k in pinned if k.count(".") <= 1}
+    assert fields <= found, sorted(fields - found)
 
 
 def test_a_manifest_without_one_of_its_sections_is_refused(tmp_path: Path) -> None:
