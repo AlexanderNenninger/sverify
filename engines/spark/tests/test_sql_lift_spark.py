@@ -8,15 +8,18 @@ compared with `Rel.eval`)."""
 
 from __future__ import annotations
 
+import datetime
 import itertools
 import json
 import math
+import re
 import struct
 import subprocess
 import sys
 from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -130,6 +133,8 @@ QUERIES = {
     "Or": "SELECT p OR a > 1 AS r FROM t",
     "Not": "SELECT NOT p AS r FROM t",
     "In": "SELECT a IN (1, 2, NULL) AS r, b IN ('x') AS s FROM t",
+    "Between": "SELECT a BETWEEN 1 AND c AS r, NOT a BETWEEN 2 AND 1 AS s, d BETWEEN e AND d AS u,"
+    " c BETWEEN NULL AND 1 AS v, c BETWEEN 9 AND NULL AS w FROM t",
     "Is": "SELECT a IS NULL AS r, b IS NOT NULL AS s, (a = c) IS NULL AS u FROM t",
     "EQ": "SELECT a = c AS r, b = 'x' AS s FROM t",
     "NEQ": "SELECT a <> c AS r FROM t",
@@ -1335,6 +1340,8 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         ("SELECT (SELECT max(k) FROM u) AS m FROM t", "in an expression"),
         ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
         ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
+        ("SELECT count(*) AS r FROM ((SELECT a FROM t) y, u) s", "a comma or a CROSS JOIN"),
+        ("SELECT p FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s(p)", "or of a join"),
         ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
         # The shared lift's refusals (#5329, #5350) hold here too.
         ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
@@ -1458,6 +1465,122 @@ def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
     assert _spark_rows(spark, query, tables) == [(want,)]
     with pytest.raises(Unsupported, match="doesn't count every row"):
         _lean_rows(query, tables)
+
+
+def _temporal_table() -> pa.Table:
+    """A DATE, a TIMESTAMP_NTZ and a TIMESTAMP column (`d`, `n`, `z`)."""
+    day = [
+        datetime.date(1, 1, 1),
+        datetime.date(1582, 10, 4),
+        datetime.date(1582, 10, 15),
+        datetime.date(1969, 12, 31),
+        datetime.date(2024, 2, 29),
+        datetime.date(9999, 12, 31),
+        None,
+        datetime.date(2024, 2, 29),
+    ]
+    at = [
+        datetime.datetime(1, 1, 1),
+        datetime.datetime(1582, 10, 4, 23, 59, 59, 999999),
+        datetime.datetime(1969, 12, 31, 23, 59, 59, 999999),
+        datetime.datetime(2024, 3, 10, 2, 30),
+        datetime.datetime(2024, 3, 10, 2, 30, 0, 1),
+        datetime.datetime(9999, 12, 31, 23, 59, 59, 999999),
+        None,
+        datetime.datetime(2024, 3, 10, 2, 30),
+    ]
+    return pa.table(
+        {
+            "id": pa.array(range(8), pa.int64()),
+            "g": pa.array([0, 0, 1, 1, 0, 1, 0, 1], pa.int64()),
+            "d": pa.array(day, pa.date32()),
+            "n": pa.array(at, pa.timestamp("us")),
+            "z": pa.array(at, pa.timestamp("us")).cast(pa.timestamp("us", tz="UTC")),
+        }
+    )
+
+
+def _counted(rows: list[tuple]) -> list[tuple]:
+    """`rows` in one order, a date as its day number and a timestamp as its
+    microseconds, which no Python float rounds."""
+    epoch = datetime.datetime(1970, 1, 1)
+
+    def count(v: Any) -> Any:
+        if isinstance(v, datetime.datetime):
+            return (v.replace(tzinfo=None) - epoch) // datetime.timedelta(microseconds=1)
+        return (v - epoch.date()).days if isinstance(v, datetime.date) else v
+
+    return sorted((tuple(count(v) for v in row) for row in rows), key=str)
+
+
+#: Queries over a temporal column `k`, and those the checker reads for an
+#: instant too (spark-temporal-order).
+TEMPORAL_QUERIES = [
+    "SELECT id, k FROM t",
+    "SELECT id, k IS NULL AS r FROM t WHERE k >= k",
+    "SELECT k AS r, count(*) AS c FROM t GROUP BY k",
+    "SELECT DISTINCT k AS r FROM t",
+    "SELECT k AS r FROM t UNION SELECT k FROM t",
+    "SELECT g, min(k) AS a, max(k) AS b, count(k) AS c FROM t GROUP BY g",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k = b.k",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k < b.k",
+    "SELECT a.id, b.id AS j, a.k <=> b.k AS r FROM t a JOIN t b ON a.g = b.g",
+    "SELECT a.id, b.id AS j FROM t a JOIN t b ON a.k BETWEEN b.k AND b.k",
+    "SELECT id, k IN (k) AS r FROM t",
+    "SELECT id, k FROM t ORDER BY k, id LIMIT 3",
+    "SELECT id, k FROM t ORDER BY k DESC, id LIMIT 3",
+    "SELECT id, row_number() OVER (PARTITION BY g ORDER BY k DESC, id) AS r FROM t",
+    "SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY g ORDER BY k DESC, id) AS r"
+    " FROM t) s WHERE r = 1",
+    "SELECT id, count(*) OVER (ORDER BY k) AS r FROM t",
+    "SELECT id, max(k) OVER (PARTITION BY g ORDER BY id) AS r FROM t",
+]
+ZONELESS_QUERIES = [
+    "SELECT id, lag(k) OVER (ORDER BY id) AS r FROM t",
+    "SELECT id, first_value(k) OVER (PARTITION BY g ORDER BY k DESC) AS r FROM t",
+    "SELECT id, CASE WHEN id > 3 THEN k END AS r FROM t",
+    "SELECT a.id, b.id AS j, coalesce(a.k, b.k) AS r FROM t a JOIN t b ON a.g = b.g",
+]
+
+
+@pytest.mark.parametrize(
+    ("column", "query"),
+    [(c, q) for c in "dnz" for q in TEMPORAL_QUERIES + (ZONELESS_QUERIES if c != "z" else [])],
+)
+def test_temporal_columns_are_sparks(spark, column: str, query: str) -> None:
+    """spark-temporal-order: the first and the last day, days around 1582 and
+    1970, two values a microsecond apart, a tie and a NULL."""
+    query = re.sub(r"\bk\b", column, query)
+    tables = {"t": _temporal_table()}
+    put_tables(tables, spark)
+    try:
+        # Through Arrow: PySpark's own rows round a far timestamp's microseconds.
+        want = [tuple(r.values()) for r in spark.sql(query).toArrow().to_pylist()]
+    finally:
+        put_tables({"t": TABLES["t"]}, spark)
+    assert _counted(_lean_rows(query, tables)) == _counted(want)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT d < n AS r FROM t",
+        "SELECT n = z AS r FROM t",
+        "SELECT d < '2024-01-01' AS r FROM t",
+        "SELECT coalesce(d, n) AS r FROM t",
+        "SELECT d FROM t UNION ALL SELECT n FROM t",
+        "SELECT d + 1 AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY d RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY n RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS r FROM t",
+        "SELECT count(*) OVER (ORDER BY z RANGE BETWEEN 0 PRECEDING AND CURRENT ROW) AS r FROM t",
+    ],
+)
+def test_temporal_values_beside_another_type_are_refused(query: str) -> None:
+    """Spark converts one of them, which waits for a fact (#3499), or rejects the
+    query: an integer RANGE offset over a timestamp."""
+    schema = ibis.Schema.from_pyarrow(_temporal_table().schema)
+    with pytest.raises(Unsupported):
+        lift_spark(query, {"t": schema})
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])

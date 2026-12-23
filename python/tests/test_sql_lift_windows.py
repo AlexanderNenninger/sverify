@@ -187,6 +187,15 @@ def test_the_generated_lift_is_duckdbs_with_nan_and_infinities(query):
     assert result.ok, f"{result.stage}: {result.detail}"
 
 
+def test_an_integer_range_offset_over_a_timestamp_is_refused():
+    """DuckDB has no `TIMESTAMP - INTEGER`; over a date the integer counts days."""
+    schema = {"t": ibis.schema({"d": "date", "ts": "timestamp(6)"})}
+    sql = "SELECT count(*) OVER (ORDER BY {} RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS n FROM t"
+    lift(sql.format("d"), schema)
+    with pytest.raises(Refused, match="frame offset 1 over a key of type timestamp"):
+        lift(sql.format("ts"), schema)
+
+
 def test_range_frame_bounds_overflow_as_in_duckdb():
     """DuckDB computes a RANGE frame's bounds in its integer key's type and
     raises where one leaves it (`sql_export/range_frames.test`); the plan

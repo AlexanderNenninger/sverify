@@ -227,6 +227,7 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
             )
         else:
             n = int(value.this)
+            _check_days(value, kind, key)
         if n == 0:
             return {"currentRow": {}}
         return {(side or "preceding").lower(): {"offset": str(n)}}
@@ -236,6 +237,20 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
         "upperBound": bound(spec.args.get("end"), spec.args.get("end_side"), start=False),
         "boundsType": f"BOUNDS_TYPE_{kind}",
     }
+
+
+def _check_days(value: sge.Literal, kind: str, key: Any) -> None:
+    """Refuse a RANGE frame's integer offset over a timestamp, which the engines
+    reject. Over a date it counts days, which only DuckDB's lift reads
+    (`Surface.range_offset_widens`): Spark's `date_add` waits for a fact."""
+    if kind != "RANGE" or key is None:
+        return
+    if key.is_timestamp() or (key.is_date() and not _current().range_offset_widens):
+        raise SqlUnsupported(
+            f"frame offset {value} over a key of type {key} is not supported",
+            hint="order the window by an integer key",
+            construct="WINDOW FRAME",
+        )
 
 
 def _interval_offset(lf: _Lift, value: sge.Interval, kind: str, key: Any) -> int:
