@@ -785,7 +785,7 @@ def test_a_clause_inside_the_parentheses_or_on_a_select_around_them_is_read() ->
         assert result.ok, result
 
 
-@pytest.mark.parametrize("arg", ["DISTINCT *", "* EXCLUDE (id)", "* REPLACE (NULL AS id)"])
+@pytest.mark.parametrize("arg", ["DISTINCT *", "* EXCLUDE (id)", "* REPLACE (NULL AS id)", "*, id"])
 @pytest.mark.parametrize("over", ["", " OVER ()"])
 def test_a_count_of_a_star_that_does_not_count_every_row_is_refused(arg: str, over: str) -> None:
     """#5329: they were read as `count(*)`. DuckDB rejects them."""

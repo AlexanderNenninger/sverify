@@ -1394,7 +1394,7 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     assert e.value.construct == "PIPE SYNTAX"
 
 
-@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2)])
+@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
 def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
     spark, arg: str, want: int
 ) -> None:
