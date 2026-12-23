@@ -181,3 +181,27 @@ def test_arithmetic_on_a_null_literal_runs(query, value):
     report = sv.verify(query, tables=NUMBERS)
     assert report.verdict == sv.Verdict.PROVED
     assert report.run(con, "duckdb").column("y").to_pylist() == [value]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "CASE WHEN b THEN 5000000000 ELSE 1 END",
+        "CASE WHEN b THEN NULL ELSE 5000000000 END",
+        "CASE WHEN a < 0 THEN a WHEN b THEN 1 ELSE 5000000000 END",
+        "CASE WHEN a < 0 THEN 1 ELSE CASE WHEN b THEN 5000000000 ELSE 2 END END",
+    ],
+)
+@pytest.mark.parametrize("aggregate", ["max", "min", "count"])
+def test_a_case_with_a_bigint_literal_is_64_bits_in_an_aggregate(case, aggregate):
+    """The written plan's `CASE` of literals counted as 8 bits, so the proved plan's run
+    checked the sum at the INTEGER's width and raised."""
+    query = f"SELECT {aggregate}({case} + a) AS y FROM t"
+    t = pa.table({"a": pa.array([5, None, 7], pa.int32()), "b": [True, False, False]})
+    con = sv.connect()
+    con.put("t", t)
+    raw = duckdb.connect()
+    raw.register("t", t)
+    report = sv.verify(query, tables={"t": {"a": "int32", "b": "boolean"}})
+    assert report.verdict == sv.Verdict.PROVED
+    assert report.run(con, "duckdb").column("y").to_pylist() == [raw.sql(query).fetchall()[0][0]]

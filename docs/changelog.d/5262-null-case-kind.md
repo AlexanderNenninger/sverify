@@ -7,3 +7,5 @@
 of such a `CASE` can also be computed with again: the run refused it, though
 the plan was proved
 ([#5261](https://github.com/AlexanderNenninger/sverify/issues/5261)).
+The run of a proved `max(CASE WHEN b THEN 5000000000 ELSE 1 END + a)` with an
+INTEGER `a` no longer raises "CAST to a 32-bit integer out of range".

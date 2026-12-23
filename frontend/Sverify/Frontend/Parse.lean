@@ -719,6 +719,18 @@ def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
   takes .ints [.null, .int 1] && takes .ints [] && takes .doubles [.null] &&
     !takes .ints [.int 1, .float 0] && !takes .ints [.null, .float 0] && !takes .int []
 
+/-- The widest literal among the branches of the `CASE` `j`, by its type, and 8
+without one. `Expr.bits` counts a literal as 8 bits, so `CASE WHEN b THEN
+5000000000 ELSE 1 END + a` would be 32-bit arithmetic for an INTEGER `a`. -/
+partial def branchBits (j : Json) : Nat :=
+  match field? j "literal", field? j "ifThen" with
+  | some l, _ => if (field? l "null").isSome then 8 else intBits l
+  | none, some c =>
+    let ifs := ((field? c "ifs").bind (·.getArr? |>.toOption)).getD #[]
+    (ifs.toList.filterMap (field? · "then") ++ (field? c "else").toList).foldl
+      (fun n b => max n (branchBits b)) 8
+  | none, none => 8
+
 /-- The width of an argument: a literal's own type, or the expression's. -/
 def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
   match field? j "literal", field? j "cast" with
@@ -735,7 +747,7 @@ def argBits (cols : List Nat) (j : Json) (e : Expr) : Nat :=
     match (field? j "scalarFunction").bind (field? · "outputType") with
     | some ty => if (narrowIntBits? ty).isSome
         then intBits ty else if e.readsField then e.bits cols else 64
-    | none => if e.readsField then e.bits cols else 64
+    | none => if e.readsField then max (e.bits cols) (branchBits j) else 64
 
 /-- Is the double `f` halfway between two adjacent singles? A value rounded
 to `f` and then to a single rounds twice there, and may land on the other
