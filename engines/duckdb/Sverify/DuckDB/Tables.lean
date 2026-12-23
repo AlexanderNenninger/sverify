@@ -300,7 +300,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- DuckDB 2.0.1 rounds the covariance update once (`duckdb-covar`). No wrong result is
   -- known; the row returns to `proved` with the theorem about the one-rounding step.
   -- (`duckdb-covar-zero-sign` is a fact at 2.0.1, where a tested row's facts are at the table's
-  -- 2.0.0, so the row's reruns cite it.)
+  -- 2.0.0, so the row does not cite it and the fact names no row.)
   -- `VAR_*` and `STDDEV_*` (the option's own row and the `agg.var` row below) stay proved:
   -- their update matched the model's step bit for bit.
   -- The option's own row stays proved: `obligations` gives each option a row of its own, and
@@ -309,7 +309,6 @@ def Profile.duckdb.obs : ObsTable := [
     rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
   (some "agg.stat", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"] with
     evidence := (Evidence.ofIds ["duckdb-var-stddev", "duckdb-covar", "duckdb-corr", "duckdb-stat-arg-types"]).tracking 5236,
-    rerunEvidence := (Evidence.ofIds ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"]).tracking 5236,
     rerun := some { floats := .within "plan" } })),
   -- `VAR_POP` and `STDDEV_POP` of one value are 0 on DuckDB, NaN included
   -- (DD-3), where the reference gives NaN; sverify's SQL returns NaN for a
