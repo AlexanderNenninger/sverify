@@ -125,6 +125,11 @@ QUERIES = {
     "GT": "SELECT c > 3 AS r FROM t",
     "GTE": "SELECT a >= c AS r FROM t",
     "Case": "SELECT CASE WHEN a > 1 THEN 'big' WHEN a IS NULL THEN 'none' ELSE b END AS r FROM t",
+    # Always NULL, it is VOID and takes the type it is used at (#5262).
+    "Case of NULLs": "SELECT CASE WHEN a > 1 THEN NULL END AS n,"
+    " coalesce(CASE WHEN a > 1 THEN NULL END, b) AS r,"
+    " coalesce(CASE WHEN a > 1 THEN NULL END, 7) + 1 AS s,"
+    " coalesce(coalesce(NULL, NULL), c) AS u FROM t",
     "If": "SELECT if(p, a, c) AS r FROM t",
     "Coalesce": "SELECT coalesce(a, c, 0) AS r FROM t",
     # `END` ends an operand: the `+` is binary (#4351, L61).
