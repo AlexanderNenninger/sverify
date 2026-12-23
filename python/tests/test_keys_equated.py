@@ -71,11 +71,12 @@ DEDUP = (
 )
 
 
-def _dedup(number, dialect="duckdb", requires=(), first="r = 1"):
+def _dedup(number, dialect="duckdb", requires=(), first="r = 1", semantics="portable"):
     sql = DEDUP[0].format(number=number.format(DEDUP[1])).replace("r = 1", first)
     return sv.verify(
         sql,
         dialect=dialect,
+        semantics=semantics,
         tables={"t": {"id": "int64", "n": "int64"}},
         requires={"t": list(requires)},
         ensures=[sv.unique("id")],
@@ -112,3 +113,14 @@ def test_a_number_that_may_not_fit_its_cast_is_no_key(dialect, number, requires)
     """Past the type the cast raises, and two such rows are both NULL in the model."""
     report = _dedup(number, dialect, requires)
     assert not report.ensures[0].proved, str(report)
+
+
+@pytest.mark.parametrize(("engine", "number"), [("spark", "{}"), ("duckdb", "CAST({} AS INT)")])
+def test_a_deduplication_is_unique_under_the_engines_own_profile(engine, number):
+    """As sverify-dbt verifies a model (`keys_sound_profile`)."""
+    pytest.importorskip(f"sverify_{engine}")
+    report = _dedup(number, engine, [sv.max_rows(1000)], semantics=engine)
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert report.meaning is not None and report.meaning.semantics == engine
+    assert report.meaning.verdict == sv.Verdict.PROVED and not report.meaning.open
+    assert not _dedup(number, engine, semantics=engine).ensures[0].proved
