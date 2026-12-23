@@ -377,6 +377,25 @@ def test_a_domain_the_engines_rounding_may_leave_is_an_error(name):
     assert len(_run(kept)) == 1
 
 
+def test_a_z_score_and_a_ratio_of_sums_keep_their_proof():
+    """Two everyday forms (#5309's census): a deviation divided by `NULLIF` of the standard
+    deviation, which DuckDB may compute otherwise, and a ratio under a filter on a date that the
+    engine computes."""
+    cols = {"g": "!int32", "x": "!float64", "d": "!date", "p": "!decimal(12, 2)"}
+    t = ibis.table(cols, name="t")
+    by = ibis.window(group_by=t.g)
+    score = t.mutate(m=t.x.mean().over(by), s=t.x.std(how="pop").over(by))
+    score = score.select(z=(score.x - score.m) / score.s.nullif(0.0))
+    day = ibis.date(2020, 1, 1)
+    late = t.filter(t.d < day + ibis.interval(months=1))
+    ratio = late.group_by("g").aggregate(a=late.p.sum(), b=late.p.sum())
+    ratio = ratio.select(q=ratio.a.cast("float64") / ratio.b.cast("float64"))
+    requires = {"t": [_.x.between(0, 100), _.p.between(1, 100), sv.max_rows(1000)]}
+    for query in (score, ratio):
+        report = sv.verify(query, requires=requires, semantics="duckdb", counterexamples=0)
+        assert not [e for e in report.errors if e.kind == "own_raise"], report.errors
+
+
 def test_the_unproved_plans_do_raise_on_duckdb():
     """The errors above are no false alarms: each of these runs stops on three rows of 0.1."""
     con = sv.connect()

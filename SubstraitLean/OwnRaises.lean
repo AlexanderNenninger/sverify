@@ -64,14 +64,32 @@ def describedOptions : List String :=
     "on_domain_error", "on_log_zero", "on_division_by_zero", "overflow", "zero_sign",
     "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
-/-- The conditions the rows of `r` passed, each with the relation it reads. -/
-def conditions : Rel → List (Rel × Expr)
-  | .read _ | .values _ _ => []
-  | .filter r c => (r, c) :: conditions r
-  | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r | .unnest r _
-  | .window r _ _ _ | .aggregate r _ _ => conditions r
-  | .cross a b | .unionAll a b => conditions a ++ conditions b
-  | .join a b _ on | .semi a b _ on => (.cross a b, on) :: (conditions a ++ conditions b)
+/-- `r` without the conditions the sources `S` can move, a call or a column of theirs: `engineEnv`
+narrows the rows by a condition as the reference computes it. More rows pass, so what holds of
+these holds of the engine's. -/
+def describedRows (S : TaintSources) (cat : Catalog) : Rel → Rel
+  | r@(.read _) | r@(.values _ _) => r
+  | .filter r c =>
+    if c.tainted S (r.taint S cat) then describedRows S cat r else .filter (describedRows S cat r) c
+  | .project r es => .project (describedRows S cat r) es
+  | .emit r m => .emit (describedRows S cat r) m
+  | .fetch r off cnt => .fetch (describedRows S cat r) off cnt
+  | .orderBy r keys => .orderBy (describedRows S cat r) keys
+  | .distinct r => .distinct (describedRows S cat r)
+  | .unnest r c => .unnest (describedRows S cat r) c
+  | .window r part sort fns => .window (describedRows S cat r) part sort fns
+  | .aggregate r gs ms => .aggregate (describedRows S cat r) gs ms
+  | .cross a b => .cross (describedRows S cat a) (describedRows S cat b)
+  | .unionAll a b => .unionAll (describedRows S cat a) (describedRows S cat b)
+  | .join a b ty on => .join (describedRows S cat a) (describedRows S cat b) ty (cond a b on)
+  | .semi a b anti on => .semi (describedRows S cat a) (describedRows S cat b) anti (cond a b on)
+where
+  cond (a b : Rel) (on : Expr) : Expr :=
+    if on.tainted S ((Rel.cross a b).taint S cat) then .lit (.bool true) else on
+
+/-- Any number of `a`'s kind, for a column the engine makes in a way `engineEnv` doesn't describe. -/
+def anyOfKind (a : AVal) : AVal :=
+  if a.nk.isSome then { null := true, int := some Bound.top, nk := a.nk } else AVal.top
 
 /-- The operand that decides whether a function with a domain raises: its argument, a quotient's
 divisor, and both of a power or a logarithm. `EXP` takes every double. -/
@@ -111,14 +129,13 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
   let found : List SiteIssues := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
-    -- `engineEnv` narrows the rows by a condition as the reference computes it.
-    let undescribed := (conditions s.input).any fun (r, c) => c.tainted S' (r.taint S' cat)
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact then {} else
-      let known (y : Expr) : Bool := !undescribed && !y.tainted S' t'
+      let known (y : Expr) : Bool := !y.ctors.any S'.call
       let env := s.input.aeval cat A F T
-      let eenv := engineEnv es E.name cat A F T s.input
+      let eenv := (engineEnv es E.name cat A F T (describedRows S' cat s.input)).zipIdx.map fun
+        | (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
       let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
@@ -191,6 +208,13 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float 
   (.ifThen (.bin .eq overMean (dbl 0)) (.lit .null) overMean)]) == []
 #guard raisesOn (.project means [.ifThen (.un .not (.bin .eq overMean (dbl 0)))
   (.bin .fdiv (dbl 1) overMean) (.lit .null)]) == []
+-- That holds of a column the engine's description doesn't speak of as well.
+#guard raisesOn (.project (.project means [.un .itof (.un .ftoi (.field 1))]) [.bin .fdiv (dbl 1)
+  (.ifThen (.bin .eq (.field 2) (dbl 0)) (.lit .null) (.field 2))]) ["sum_order", "float_to_int"] == []
+-- A condition it doesn't speak of leaves the others: `x > 0` here, beside a cast of `x`.
+#guard raisesOn (.project (.filter (.filter means (.bin .lt (dbl 0) (.field 1)))
+  (.bin .lt (.un .ftoi (.field 1)) (.lit (.int 5)))) [.bin .fdiv (dbl 1) (.field 1)])
+  ["sum_order", "float_to_int"] == []
 -- A filter's condition is asked too.
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.

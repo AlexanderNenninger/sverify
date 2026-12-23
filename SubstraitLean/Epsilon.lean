@@ -1438,10 +1438,9 @@ def engineValue (recip : Bool) (eenv : List AVal) (known : Expr → Bool) (ks : 
 where
   ofSides (f : BinFn) (a b : Expr) : AVal :=
     let side (x y : Expr) : AVal :=
-      if known x then described x
-      else if known y && (described y).nk.isSome then
-        { null := true, int := some Bound.top, nk := (described y).nk }
-      else AVal.top
+      let v := if known x then described x else AVal.top
+      let w := if known y then described y else AVal.top
+      if v.nk.isNone && w.nk.isSome then { null := true, int := some Bound.top, nk := w.nk } else v
     (Expr.bin f (.field 0) (.field 1)).engineAbs recip [side a b, side b a]
   described (x : Expr) : AVal :=
     if (x.calls recip).isEmpty then x.absD eenv [] ks else x.engineAbs recip eenv
