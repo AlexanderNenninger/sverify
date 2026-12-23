@@ -963,14 +963,37 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether `sink` may hold final buckets that nothing tells of: a record
     of 0.11 or earlier doesn't name them, and the `arrives_within` that had
     them dropped is no longer declared (ruling 518, amendment G)."""
+    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+
+
+def _may_hold_final(sink: Sink, stored: Stored) -> bool:
+    """Whether `sink` keeps retired rows and its record is from 0.11 or
+    earlier, which doesn't name the final buckets it holds."""
     release = re.match(r"(\d+)\.(\d+)", stored.sverify or "0.0")
     old = release is None or tuple(map(int, release.groups())) < (0, 12)
-    return (
-        old
-        and stored.retention is None
-        and sink.keeps_retired
-        and view.lateness_on is None
-        and view.could_drop
+    return old and stored.retention is None and sink.keeps_retired
+
+
+def _check_split(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
+    """`view` reads other sources than `stored` was computed from, as the last
+    step of a node does once its user splits it over the old sink (#5247). Then
+    nothing tells of an `arrives_within` that the old node had, and final
+    buckets may be in the sink alone: a stored row that isn't in the result
+    refuses the refresh. Only a table with a date or time column can hold
+    buckets of time."""
+    times = any(pa.types.is_temporal(t) for t in stored.table.schema.types)
+    if not times or not _may_hold_final(sink, stored):
+        return
+    missing = view._missing(stored.table)
+    if missing is None or not missing.num_rows:
+        return
+    raise SinkKept(
+        f"{view.name}: the sink {stored.location} holds {missing.num_rows} row(s) that the node's "
+        f"result doesn't have (`rows` of this error has some), and {why}, where the node now "
+        f"reads {', '.join(sorted(view.versions))}. Nothing was written. If the earlier node had "
+        "an `arrives_within`, the sink may have the only copy of final time buckets. Write this "
+        "node to a new sink and keep the old one as the record",
+        missing.slice(0, ROWS_SHOWN),
     )
 
 
@@ -1077,10 +1100,12 @@ class _Stage:
             found = replace(found, keeps_retired=sink.keeps_retired)
         stored = found
         why: str | None = None
+        others = False  # the record names other sources
         if stored is not None:
             ahead = [t for t, n in versions.items() if stored.sources.get(t, -1) > n]
             if set(stored.sources) != set(versions):
                 why = f"it was stored from {', '.join(sorted(stored.sources))}"
+                others = True
             elif ahead:
                 t = ahead[0]
                 why = f"it was stored from {t}@v{stored.sources[t]}, and {t} is at v{versions[t]}"
@@ -1119,6 +1144,8 @@ class _Stage:
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
         if found is not None and sink is not None:
             _refuse_over_final(stage.view, sink, found, why or failed or "")
+            if others and why is not None:
+                _check_split(stage.view, sink, found, why)
         if failed is not None and found is not None:
             stage.view.resumed = failed
             if sink is not None:

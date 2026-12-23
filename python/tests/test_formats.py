@@ -692,6 +692,38 @@ def test_final_buckets_of_an_earlier_release_are_kept_and_said_unchecked(version
     assert stored() == (rows, now)
 
 
+@sv.transform()
+def _passed(stored):
+    """The last step of a node that its user has split."""
+    return stored.filter(stored.n > 0)
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize(
+    ("name", "lost"), [("hourly", True), ("stopped", True), ("by_hour", False), ("totals", False)]
+)
+def test_a_split_node_does_not_replace_final_buckets(version, name, lost, tmp_path):
+    """The aggregate goes to a sink of its own, and the last step into the
+    sink of the earlier release (#5247). Where the source lost hours that the
+    sink holds, it is not replaced; where every row comes back, or the table
+    has no time in it, it is."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink
+
+    nodes = {**formats.RESTART, **formats.PLAIN, "stopped": formats.by_hour_bare}
+    folder, _job, stored = _restart(version, name, tmp_path, name="hourly")
+    before = stored()
+    inner = nodes[name](_source(folder)).write(DeltaSink(str(folder / "inner")))
+    node = _passed(inner).write(DeltaSink(str(folder / "stored")))
+    if not lost:
+        assert _entry(node).write.mode == "overwrite"
+        return
+    for _i in range(2):
+        with pytest.raises(ValueError, match="may have the only copy of final time buckets"):
+            node.refresh()
+        assert stored() == before
+
+
 @pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("minute", [180, 150])
 def test_an_expiry_after_the_resume_keeps_the_final_buckets(version, minute, tmp_path) -> None:
