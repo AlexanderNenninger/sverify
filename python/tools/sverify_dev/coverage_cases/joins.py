@@ -19,6 +19,12 @@ CASES: list[Case] = [
     case("joins", "left join", V, lambda: t.left_join(u, "name")),
     case("joins", "right join", V, lambda: t.right_join(u, "name")),
     case("joins", "outer join", V, lambda: t.outer_join(u, "name")),
+    case(
+        "joins",
+        "asof_join",
+        V,
+        lambda: t.asof_join(t.view(), "ts", predicates="name"),
+    ),
     case("joins", "semi join", V, lambda: t.semi_join(u, "name")),
     case("joins", "anti join", V, lambda: t.anti_join(u, "name")),
     case("joins", "isin subquery", V, lambda: t.filter(t.name.isin(u.name))),

@@ -16,7 +16,6 @@ from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
     anchor,
-    field_ref,
     if_then,
     literal,
     type_json,
@@ -169,22 +168,6 @@ def _own(nodes: Sequence[sge.Expression | None], kind: type[sge.Expression]) -> 
 def _explodes(parts: list[sge.Expression | None]) -> list[sge.Explode]:
     """The `UNNEST`s of the select list (SQLGlot's `Explode`)."""
     return _own(parts, sge.Explode)
-
-
-def _numbered(rel: Json, n: int) -> Json:
-    """`rel` (of `n` columns) with a column numbering its equal rows 1, 2, …:
-    `ROW_NUMBER() OVER (PARTITION BY` every column`)`. Equal rows are the
-    same, so which gets which number does not matter."""
-    fn = {
-        "functionReference": anchor("row_number"),
-        "partitions": [field_ref(i) for i in range(n)],
-        "sorts": [],
-        "arguments": [],
-        "lowerBound": {"unbounded": {}},
-        "upperBound": {"unbounded": {}},
-        "boundsType": "BOUNDS_TYPE_ROWS",
-    }
-    return {"project": {"input": rel, "expressions": [{"windowFunction": fn}]}}
 
 
 #: Ranking window functions: the Substrait name and the type (DuckDB's).
