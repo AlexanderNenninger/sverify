@@ -139,25 +139,23 @@ def test_a_date_in_a_sql_output_prints_as_a_date_too():
     assert str(report.unproved[0].counterexample).count("datetime.date(1970, 1, 1)") == 2
 
 
-def test_a_proved_sql_verify_reads_no_output_types(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The output's types only print a counterexample: a proof that searches
-    none never reads them, and a search reads them once (#3588)."""
-    from sverify import contracts
+def test_a_sql_counterexample_runs_no_sql(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its output's types are the lifted plan's: no engine is asked to describe the
+    user's SQL (#5279)."""
+    import duckdb
 
-    calls: list[object] = []
-    real = contracts._output_types
+    def refuse(*args: object, **kwargs: object) -> object:
+        raise AssertionError("verify opened a DuckDB connection")
 
-    def counted(*args: object) -> object:
-        calls.append(args[0])
-        return real(*args)  # pyrefly: ignore[bad-argument-type]
-
-    monkeypatch.setattr(contracts, "_output_types", counted)
-    tables = {"orders": {"id": "int64", "d": "date"}}
-    proved = sv.verify("select count(*) as n from orders", tables=tables, ensures=["n >= 0"])
-    assert proved.verdict == sv.Verdict.PROVED and calls == []
-    searched = ["d >= DATE '2024-06-01'", "id >= 0"]
-    report = sv.verify("select id, d from orders", tables=tables, ensures=searched)
-    assert len(report.unproved) == 2 and len(calls) == 1
+    monkeypatch.setattr(duckdb, "connect", refuse)
+    report = sv.verify(
+        "SELECT id, d, at FROM orders",
+        tables={"orders": {"id": "int64", "d": "date", "at": "timestamp"}},
+        ensures=["d >= DATE '2024-06-01'"],
+    )
+    text = str(report.unproved[0].counterexample)
+    assert text.count("datetime.date(1970, 1, 1)") == 2
+    assert text.count("datetime.datetime(1970, 1, 1") == 2
 
 
 def test_a_counterexample_meets_a_composite_foreign_key_on_one_row():

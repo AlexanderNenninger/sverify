@@ -9,14 +9,14 @@ public import FloatBounds.Kahan
 
 DuckDB computes `VAR_*`, `STDDEV_*` with Welford's update in each thread and
 Chan's merge of the threads' states (duckdb-var-stddev), modelled as
-`StdModel.vEval` of a `VPlan`. `chanVar_rel` bounds its co-moment. What
+`StdModel.vEval` of a `VPlan`, or any state of `VComputes`. `chanVar_rel` bounds its co-moment. What
 `StatProps` (`core/Sverify/Core/StatProps.lean`) also asks is that the variance
 is `≥ 0`, which Welford's update keeps only because rounding is monotone:
 the new mean lies between the old one and the value, so `(x − m)` and
 `(x − m')` have one sign. The standard model does not say rounding is
 monotone; IEEE 754's rounding to nearest is (`StdModel.Mono`).
 
-* `StdModel.vEval_nonneg`: with `Mono` and `Grid`, the co-moment of every
+* `StdModel.VComputes.nonneg`: with `Mono` and `Grid`, the co-moment of every
   plan is `≥ 0`;
 * `StdModel.core_var_chan`: `fl(M₂ / d)` is `≥ 0` and within `varTol` of
   `S / d`, the property `varOf_props` states of the reference's two-pass
@@ -118,9 +118,9 @@ def WNon (M : StdModel) (B : ℝ) (n : ℕ) (s : ℕ × ℝ × ℝ) : Prop :=
   s.1 = n ∧ 0 ≤ s.2.2 ∧ OnGrid s.2.1 ∧ M.fl s.2.1 = s.2.1 ∧ |s.2.1| ≤ B ∧ (n = 0 → s.2.1 = 0)
 
 /-- One step keeps the invariant. -/
-theorem StdModel.wStep_non (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 ^ 998) {n : ℕ}
+theorem StdModel.wStep_non {f : ℝ → ℝ} (hf : M.TermRound f) (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 ^ 998) {n : ℕ}
     {s : ℕ × ℝ × ℝ} (hs : WNon M B n s) {x : ℝ} (hxg : OnGrid x) (hxf : M.fl x = x)
-    (hxB : |x| ≤ B) : WNon M B (n + 1) (M.wStep s x) := by
+    (hxB : |x| ≤ B) : WNon M B (n + 1) (M.wStepBy f s x) := by
   obtain ⟨hn, h2, hmg, hmf, hmB, h0⟩ := hs
   obtain ⟨s1, m, S⟩ := s
   simp only at hn h2 hmg hmf hmB h0
@@ -129,8 +129,8 @@ theorem StdModel.wStep_non (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 
   · -- the first value: the mean is the value, the co-moment `0`
     have hm0 := h0 rfl
     subst hm0
-    have e : M.wStep (0, 0, S) x = (1, x, M.fl S) := by
-      simp [StdModel.wStep, hxf, M.zero]
+    have e : M.wStepBy f (0, 0, S) x = (1, x, M.fl S) := by
+      simp [StdModel.wStepBy, hxf, M.zero, hf.zero]
     rw [e]
     exact ⟨rfl, M.nonneg _ h2, hxg, hxf, hxB, fun h => absurd h (by omega)⟩
   · have hbig : |x - m| ≤ 2 ^ 1000 := by
@@ -142,12 +142,12 @@ theorem StdModel.wStep_non (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 
     have hm'g : OnGrid m' := hg.on_grid _
     have hm'f : M.fl m' = m' := M.idem _
     -- the two differences have one sign, so their product is `≥ 0`
-    have hprod : 0 ≤ M.fl (M.fl (x - m) * M.fl (x - m')) := by
+    have hprod : 0 ≤ f (M.fl (x - m) * M.fl (x - m')) := by
       rcases le_total m x with hmx | hxm
       · obtain ⟨-, h2'⟩ := hup hmx
-        exact M.nonneg _ (mul_nonneg (M.nonneg _ (by linarith)) (M.nonneg _ (by linarith)))
+        exact hf.nonneg (mul_nonneg (M.nonneg _ (by linarith)) (M.nonneg _ (by linarith)))
       · obtain ⟨h1', -⟩ := hdown hxm
-        exact M.nonneg _ (mul_nonneg_of_nonpos_of_nonpos (M.nonpos _ (by linarith))
+        exact hf.nonneg (mul_nonneg_of_nonpos_of_nonpos (M.nonpos _ (by linarith))
           (M.nonpos _ (by linarith)))
     have hm'B : |m'| ≤ B := by
       rcases le_total m x with hmx | hxm
@@ -157,31 +157,31 @@ theorem StdModel.wStep_non (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 
         rw [abs_le] at hmB hxB ⊢; constructor <;> linarith
     refine ⟨rfl, M.nonneg _ (by linarith), hm'g, hm'f, hm'B, fun h => absurd h (by omega)⟩
 
-theorem StdModel.foldl_wStep_non (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB : B ≤ 2 ^ 998) :
-    ∀ (xs : List ℝ) {n : ℕ} {s : ℕ × ℝ × ℝ}, WNon M B n s →
-      (∀ x ∈ xs, OnGrid x ∧ M.fl x = x ∧ |x| ≤ B) →
-      WNon M B (n + xs.length) (xs.foldl M.wStep s)
-  | [], _, _, hs, _ => by simpa using hs
-  | x :: xs, n, s, hs, hx => by
-    obtain ⟨hxg, hxf, hxB⟩ := hx x (by simp)
-    have := StdModel.foldl_wStep_non hg hmo hB xs (M.wStep_non hg hmo hB hs hxg hxf hxB)
-      (fun y hy => hx y (by simp [hy]))
-    simp only [List.foldl_cons, List.length_cons]
-    rwa [show n + (xs.length + 1) = n + 1 + xs.length by omega]
-
+variable {M} in
 /-- **Every plan's co-moment is `≥ 0`.** -/
-theorem StdModel.vEval_nonneg (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB0 : 0 ≤ B)
-    (hB : B ≤ 2 ^ 998) :
-    ∀ p : VPlan, (∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x ∧ |x| ≤ B) → 0 ≤ (M.vEval p).2.2
-  | .leaf xs, hx => by
-    have h0 : WNon M B 0 (0, 0, 0) :=
-      ⟨rfl, le_rfl, ⟨0, by simp⟩, M.zero, by simpa using hB0, fun _ => rfl⟩
-    simp only [StdModel.vEval, StdModel.wState]
-    exact (M.foldl_wStep_non hg hmo hB xs h0 (fun x h => hx x (by simpa [VPlan.vals] using h))).2.1
-  | .merge t s, hx => by
-    have ht := StdModel.vEval_nonneg hg hmo hB0 hB t (fun x h => hx x (by simp [VPlan.vals, h]))
-    have hs := StdModel.vEval_nonneg hg hmo hB0 hB s (fun x h => hx x (by simp [VPlan.vals, h]))
-    simp only [StdModel.vEval, StdModel.dMerge]
+theorem StdModel.VComputes.nonneg (hg : M.Grid) (hmo : M.Mono) {B : ℝ} (hB0 : 0 ≤ B)
+    (hB : B ≤ 2 ^ 998) {p : VPlan} {s : ℕ × ℝ × ℝ} (h : M.VComputes p s) :
+    (∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x ∧ |x| ≤ B) → 0 ≤ s.2.2 := by
+  have leaf : ∀ {p : VPlan} {s : ℕ × ℝ × ℝ}, M.VComputes p s → ∀ xs, p = .leaf xs →
+      (∀ x ∈ xs, OnGrid x ∧ M.fl x = x ∧ |x| ≤ B) → WNon M B xs.length s := by
+    intro p s h
+    induction h with
+    | nil =>
+      intro xs he _; cases he
+      exact ⟨rfl, le_rfl, ⟨0, by simp⟩, M.zero, by simpa using hB0, fun _ => rfl⟩
+    | @snoc ys s y f hf _ ih =>
+      intro xs he hx; cases he
+      obtain ⟨hyg, hyf, hyB⟩ := hx y (by simp)
+      simpa using M.wStep_non hf hg hmo hB (ih ys rfl fun x h => hx x (by simp [h])) hyg hyf hyB
+    | merge _ _ _ _ => intro xs he; cases he
+  induction h with
+  | nil => intro _; exact le_rfl
+  | snoc hf hs _ => exact fun hx => (leaf (.snoc hf hs) _ rfl hx).2.1
+  | merge _ _ iht ihs =>
+    intro hx
+    have ht := iht fun x h => hx x (by simp [VPlan.vals, h])
+    have hs := ihs fun x h => hx x (by simp [VPlan.vals, h])
+    simp only [StdModel.dMerge]
     split
     · exact hs
     split
@@ -276,18 +276,19 @@ theorem StdModel.var_of_rel {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length �
 /-- **DuckDB's `VAR_*`** (`varOf_props` of the reference, for DuckDB's
 algorithm): `fl(M₂ / d)` is `≥ 0` and within `varTol` of `S / d`, for every
 `r ≥ √(Q' S)` (`var_of_rel`, `chanVar_rel`). -/
-theorem StdModel.core_var_chan (hg : M.Grid) (hmo : M.Mono) (p : VPlan) (hne : p.vals ≠ [])
+theorem StdModel.core_var_chan (hg : M.Grid) (hmo : M.Mono) {p : VPlan} {s : ℕ × ℝ × ℝ}
+    (hc : M.VComputes p s) (hne : p.vals ≠ [])
     (hN : p.vals.length ≤ 2 ^ 32) (hB : ∀ x ∈ p.vals, |x| ≤ 2 ^ 398)
     (hx : ∀ x ∈ p.vals, OnGrid x ∧ M.fl x = x) {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ p.vals.length)
     {r : ℝ} (hr : √((p.vals.map fun x => (|x| + tiny) ^ 2).sum) * √(comoment (dupL p.vals)) ≤ r) :
-    0 ≤ M.fl ((M.vEval p).2.2 / d) ∧
-      |M.fl ((M.vEval p).2.2 / d) - comoment (dupL p.vals) / d|
+    0 ≤ M.fl (s.2.2 / d) ∧
+      |M.fl (s.2.2 / d) - comoment (dupL p.vals) / d|
         ≤ varTol p.vals.length d r (p.vals.map fun x => (|x| + tiny) ^ 2).sum := by
-  have hv0 : 0 ≤ (M.vEval p).2.2 :=
-    M.vEval_nonneg hg hmo (B := 2 ^ 398) (by positivity) (by norm_num) p
+  have hv0 : 0 ≤ s.2.2 :=
+    hc.nonneg hg hmo (B := 2 ^ 398) (by positivity) (by norm_num)
       (fun x h => ⟨(hx x h).1, (hx x h).2, hB x h⟩)
   refine ⟨M.nonneg _ (div_nonneg hv0 (by positivity)), M.var_of_rel hne hN hB ?_ hd1 hdn hr⟩
-  exact M.chanVar_rel p hne hN (fun x h => le_trans (hB x h) (by norm_num)) (fun x h => (hx x h).2)
+  exact M.chanVar_rel hc hne hN (fun x h => le_trans (hB x h) (by norm_num)) (fun x h => (hx x h).2)
 
 theorem sqrt_mul_le_pow {a b : ℝ} (ha' : a ≤ 2 ^ 830) (hb' : b ≤ 2 ^ 830) :
     √a * √b ≤ 2 ^ 830 := by
@@ -439,7 +440,8 @@ theorem StdModel.core_cov_of {ps : List (ℝ × ℝ)} {c k : ℝ} (hk0 : 0 ≤ k
 algorithm, `chanCov_rel`): `fl(C / d)` is within `covTol` of `C / d` for
 witnesses `r₁ ≥ √(Q'_x S_yy)`, `r₂ ≥ √(Q'_y S_xx)`, `r_s ≥ √(S_xx S_yy)`,
 `r_q ≥ √(Q'_x Q'_y)`. -/
-theorem StdModel.core_cov_chan (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.length ≤ 2 ^ 32)
+theorem StdModel.core_cov_chan {P : Plan} {s : WState} (hc : M.Computes P s) (hne : P.pairs ≠ [])
+    (hN : P.pairs.length ≤ 2 ^ 32)
     (hB : Bounded (2 ^ 398) P.pairs) (hrep : ∀ p ∈ P.pairs, M.fl p.1 = p.1 ∧ M.fl p.2 = p.2)
     {d : ℕ} (hd1 : 1 ≤ d) (hdn : d ≤ P.pairs.length) {r1 r2 rs rq : ℝ}
     (h1 : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
@@ -450,9 +452,9 @@ theorem StdModel.core_cov_chan (P : Plan) (hne : P.pairs ≠ []) (hN : P.pairs.l
       * √(comoment (P.pairs.map fun p => (p.2, p.2))) ≤ rs)
     (hq : √((P.pairs.map fun p => (|p.1| + tiny) ^ 2).sum)
       * √((P.pairs.map fun p => (|p.2| + tiny) ^ 2).sum) ≤ rq) :
-    |M.fl ((M.run P).c / d) - comoment P.pairs / d| ≤ covTol P.pairs.length d r1 r2 rs rq := by
+    |M.fl (s.c / d) - comoment P.pairs / d| ≤ covTol P.pairs.length d r1 r2 rs rq := by
   have h := M.core_cov_of (k := 70) (by norm_num) (by norm_num) hne hN hB
-    (M.chanCov_rel P hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
+    (M.chanCov_rel hc hne hN (fun p h => ⟨le_trans (hB p h).1 (by norm_num),
       le_trans (hB p h).2 (by norm_num)⟩) hrep) hd1 hdn h1 h2 hs hq
   have e : covTol P.pairs.length d r1 r2 rs rq = covTolK (70 + 1) P.pairs.length d r1 r2 rs rq := by
     unfold covTol; norm_num

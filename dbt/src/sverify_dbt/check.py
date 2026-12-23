@@ -629,6 +629,12 @@ class _Checker:
         proved = all(c.portable for c in report.ensures) and not report.needs
         return extra if proved and self._engine_open(report) is None else None
 
+    def _profile_open(self, report: Any) -> tuple[str, ...] | None:
+        """The options the engine's own profile leaves open on the model; None
+        where the report has no verdict under that profile."""
+        m = report.meaning
+        return None if m is None or m.semantics != self.engine.semantics else m.open
+
     def _engine_open(self, report: Any) -> str | None:
         """Why the engine's own profile leaves the model's tests unproved,
         though the portable route proves them; None when it does not. A test
@@ -641,15 +647,15 @@ class _Checker:
         Where it leaves one open, no test is proved."""
         if report.semantics == self.engine.semantics:
             return None
-        m = report.meaning
-        if m is None or m.semantics != self.engine.semantics:
+        opened = self._profile_open(report)
+        if opened is None:
             return (
                 f"it holds in sverify's portable semantics, but sverify gave no verdict under "
                 f"{self.engine.title}'s own profile"
             )
-        if not m.open:
+        if not opened:
             return None
-        opts = f" ({', '.join(m.open)})"
+        opts = f" ({', '.join(opened)})"
         return (
             f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
             f"leaves options open{opts} that the proof does not cover yet"
@@ -795,7 +801,10 @@ class _Checker:
         needed = report.needs
         res.needed = _needed(report, self, m)
         res.may_fail = [str(i) for i in report.errors]
-        res.deterministic = report.deterministic
+        # dbt runs the SQL on its own engine, whose profile may leave a value open
+        # (a double sum's order of additions) that the portable semantics fixes.
+        opened = self._profile_open(report)
+        res.deterministic = report.deterministic and opened is not None and not opened
         if not report.deterministic:
             res.notes.append(
                 "rows may tie in an ORDER BY of a window or ordered aggregate, so "

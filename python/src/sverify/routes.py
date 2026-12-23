@@ -67,7 +67,8 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
-from sverify import _plan_read
+from sverify import _plan_read, _reply
+from sverify._checker import checker_build
 from sverify._engines import translations
 from sverify._lean_tables import checker_engines
 from sverify._unsupported import SverifyError, SverifyWarning
@@ -613,21 +614,16 @@ def lean_transfer(source: str, target: str, depends: Sequence[Mapping[str, Any]]
     """The checker's own transfer check (`substrait-check --transfer`), which
     is authoritative: `{"ok": bool, "failures": [...]}`; None where the
     checker has none. A route reads the same check from the checker's
-    verdict on the engine (`"transfer"`)."""
+    verdict on the engine (`"transfer"`).
+
+    Raises:
+        CheckerVersionError: The answer is malformed (`_reply.transfer`).
+    """
     from sverify.engine import checker_path
 
     request = json.dumps({"from": source, "to": target, "depends": list(depends)}, sort_keys=True)
     out = _transfer(str(checker_path()), request)
-    try:
-        found = json.loads(out) if out is not None else None
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(found, dict) or "ok" not in found:
-        return None
-    failures = found.get("failures")
-    if failures is None:
-        failures = [found["failure"]] if found.get("failure") else []
-    return {"ok": bool(found["ok"]), "failures": failures}
+    return None if out is None else _reply.transfer(out)
 
 
 def _transfer(checker: str, request: str) -> str | None:
@@ -637,16 +633,17 @@ def _transfer(checker: str, request: str) -> str | None:
     import subprocess
 
     try:
-        return _answer(checker, request)
+        return _answer(checker, checker_build(), request)
     except (OSError, subprocess.SubprocessError):
         return None
 
 
 @functools.lru_cache(maxsize=512)
-def _answer(checker: str, request: str) -> str:
-    """The checker's answer: a function of the request and the checker
-    alone, so each is asked once per process (an export asks it per `shims`
-    mode, #862). Raises where the checker fails, which keeps it uncached."""
+def _answer(checker: str, build: Any, request: str) -> str:
+    """The checker's answer: a function of the request and the checker's
+    build alone, so each is asked once per process (an export asks it per
+    `shims` mode, #862), and again of a checker rebuilt in place (#3640).
+    Raises where the checker fails, which keeps it uncached."""
     import subprocess
 
     return subprocess.run(
@@ -1096,7 +1093,8 @@ def exact_route(report: Report, engine: str) -> bool:
     an explicit `true` is a yes (ruling 478 amendment H, R5)."""
     if report._contract is None:
         return False
-    got = _exact_request(json.dumps(report._contract, sort_keys=True)).get(engine)
+    contract = json.dumps(report._contract, sort_keys=True)
+    got = _exact_request(contract, checker_build()).get(engine)
     if not isinstance(got, dict) or got.get("route") is not True:
         return False
     cols = got.get("columns")
@@ -1104,8 +1102,9 @@ def exact_route(report: Report, engine: str) -> bool:
 
 
 @functools.lru_cache(maxsize=64)
-def _exact_request(contract: str) -> Mapping[str, Any]:
-    """The checker's `"exact_route"` answer for a report's contract, once per plan.
+def _exact_request(contract: str, build: Any) -> Mapping[str, Any]:
+    """The checker's `"exact_route"` answer for a report's contract, once per plan and
+    checker build.
     The run goes on where the call fails: no answer is a no, with a warning."""
     from sverify.engine import run_checker
 
@@ -1347,6 +1346,7 @@ def _rerun(report: Report, engine: str, required: Lenses) -> Mapping[str, Any] |
         out = _rerun_request(
             json.dumps(report._contract, sort_keys=True),
             json.dumps(required._checker_json(), sort_keys=True),
+            checker_build(),
         )
         got = ((out.get("engines") or {}).get(engine) or {}).get("rerun")
     if got is None:
@@ -1355,16 +1355,17 @@ def _rerun(report: Report, engine: str, required: Lenses) -> Mapping[str, Any] |
 
 
 @functools.lru_cache(maxsize=64)
-def _rerun_request(contract: str, lenses: str) -> Mapping[str, Any]:
+def _rerun_request(contract: str, lenses: str, build: Any) -> Mapping[str, Any]:
     """The checker's response to a report's contract with `lenses` as what a
-    rerun must reproduce (`"rerun_lenses"`), once per plan and lenses."""
+    rerun must reproduce (`"rerun_lenses"`), once per plan, lenses and checker
+    build."""
     from sverify.engine import checker_failed, run_checker
 
     request = {**json.loads(contract), "rerun_lenses": json.loads(lenses)}
     code, stdout, stderr = run_checker(("--contract",), json.dumps(request))
     if code not in (0, 4):
         raise checker_failed("--contract", stderr)
-    return json.loads(stdout, parse_float=Printed)
+    return _reply.contract(request, json.loads(stdout, parse_float=Printed))
 
 
 def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: Lenses) -> str:
