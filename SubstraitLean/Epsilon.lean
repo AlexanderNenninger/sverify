@@ -1609,7 +1609,8 @@ def engineKeptOver (es : List EngineProfile) (engine : String) (cat : Catalog)
 -- A mean without a row cap, of values from 0 to 1e300, times a constant. It keeps no check where
 -- three times the bound stays finite, and keeps it where only the exact mean's product does. The
 -- same for a mean of a mean, a mean plus another, and `exp` of a mean of values up to 200 or 400; a
--- divisor whose least size is not known keeps it.
+-- divisor whose least size is not known keeps it, and so does `exp` of a sum without a row cap,
+-- which has no finite ends.
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 1e300)⟩, nk := some .float }
   let kept (r : Rel) (e : Expr) : List (List String) := builtinEngines.map fun ep =>
@@ -1625,6 +1626,8 @@ def engineKeptOver (es : List EngineProfile) (engine : String) (cat : Catalog)
     kept a (.bin .fmul (.bin .fadd (.field 1) (.field 1)) (flt 1e7)) == none' &&
     kept a (.bin .fmul (.bin .fadd (.field 1) (.field 1)) (flt 5e7)) == mul &&
     kept a (.bin .fdiv (flt 1) (.field 1)) == (builtinEngines.map fun _ => ["divide"]) &&
+    kept (.aggregate (.read "t") [.field 0] [{ fn := .fsum, arg := .field 1 }])
+      (.un (.fmath .exp) (.field 1)) == (builtinEngines.map fun _ => ["exp"]) &&
     -- `exp` is finite up to 709.
     [(200, []), (400, ["exp"])].all fun ((hi, ops) : Float × List String) =>
       let y : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat hi)⟩, nk := some .float }
