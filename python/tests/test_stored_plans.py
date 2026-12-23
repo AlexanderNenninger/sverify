@@ -24,7 +24,7 @@ _LISTS = "673a102b6 (#4382): each element of a list cast narrowed"
 CHANGED: dict[str, dict[str, str]] = {
     "0.11.0": {
         "ibis:list_cast_to_narrower": _LISTS,
-        "ibis:regex_class_edge_dash": "1542bdff0 (#4656): an edge dash of a class is escaped, as from SQL",
+        "ibis:regex_class_edge_dash": "1542bdff0 (#4656): an edge dash of a class escaped",
         "ibis:substr": "9da973150 (#4352): no `negative_start` option",
         "sql:list-cast-to-narrower": _LISTS,
         "sql:select year(d + INTERVAL 1 DAY)": _DATES,
