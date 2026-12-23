@@ -6320,7 +6320,7 @@
     },
     "class": "approx",
     "deterministic": false,
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
      "spark-var-stddev",
      "spark-covar",
@@ -6328,6 +6328,7 @@
      "spark-corr"
     ],
     "group": null,
+    "issue": 5240,
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -6346,9 +6347,8 @@
      "spark-covar-zero-sign",
      "spark-corr"
     ],
-    "rerun_issue": 3638,
+    "rerun_issue": 5240,
     "shim": null,
-    "theorem": "FloatBounds.StdModel.core_var_chan",
     "version": "4.3.0"
    },
    {
@@ -7520,8 +7520,8 @@
      "spark-var-pop-one-nan"
     ],
     "group": "agg.var",
-    "issue": 5236,
-    "note": "Welford's update with Chan's merge, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for; a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
+    "issue": 5240,
+    "note": "Welford's update with a merge of partitions, in Spark's own form of the step (`delta * (delta - deltaN)`), is not the step `StatProps` is proved for (#5240); a NaN among the values gives NaN, one NaN included (spark-var-pop-one-nan), so the written plan carries no NaN guard; an infinity raises first (#257).",
     "option": "stat_algo",
     "q": {
      "floats": {
@@ -7538,7 +7538,7 @@
      "spark-var-stddev",
      "spark-var-pop-one-nan"
     ],
-    "rerun_issue": 5236,
+    "rerun_issue": 5240,
     "shim": null,
     "version": "4.3.0"
    }
@@ -13883,13 +13883,13 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "facts": [
+      "issue": 5240,
+      "tested": [
        "spark-var-stddev",
        "spark-covar",
        "spark-covar-zero-sign",
        "spark-corr"
-      ],
-      "proved": "FloatBounds.StdModel.core_var_chan"
+      ]
      },
      "q": {
       "decimals": "exact",
@@ -13912,7 +13912,7 @@
     "row": {
      "class": "approx",
      "evidence": {
-      "issue": 5236,
+      "issue": 5240,
       "tested": [
        "spark-var-stddev",
        "spark-var-pop-one-nan"
