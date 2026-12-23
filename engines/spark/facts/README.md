@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9123 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7553, design 1125, #1725 266, #27 98, #320 34, SG-12 30, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 795 of the 837 agreements on rows ([engine.json](../replay/engine.json)); refused 42.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 845 agree, 0 disagree, 9119 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7547, design 1126, #1725 267, #27 98, #320 34, SG-12 30, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 801 of the 841 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -171,7 +171,7 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 226, #1725 35, design 5 |
 | [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 197, design 87, #1725 24, #27 2, SG-12 1 |
 | [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 122, #1725 17 |
-| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 5 | 0 | 19 | 0 | #3499 18, #1725 1 |
+| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 9 | 0 | 15 | 0 | #3499 12, #1725 2, design 1 |
 | [using-join](../replay/using-join.json) | 11 | 0 | 29 | 0 | design 13, #3499 11, SG-15 5 |
 | [view-schema-binding](../replay/view-schema-binding.json) | 3 | 0 | 0 | 3 |  |
 | [view-schema-binding-config](../replay/view-schema-binding-config.json) | 1 | 0 | 0 | 11 |  |
