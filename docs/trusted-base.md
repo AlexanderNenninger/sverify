@@ -416,7 +416,14 @@ Sverify's words claim no more than these theorems give
     choice free of issues. No report sverify counts as determined has been
     found that shows this (ruling 480, amendments B and C; ruling 482,
     amendment R;
-    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). The
+    [#4641](https://github.com/AlexanderNenninger/sverify/issues/4641)). Both
+    exemptions speak of the portable semantics, also for a plan verified under
+    an engine's own (`semantics="duckdb"`). Where a filter, key or sort of such
+    a plan reads a double the engine's profile leaves open, such as a `LIMIT`
+    ordered by a sum of doubles, the check and the run may decide it
+    differently. An overflow in a value the run reads still raises; one in a
+    value nothing reads, on rows the check did not take, goes unseen
+    ([#5203](https://github.com/AlexanderNenninger/sverify/issues/5203)). The
     checker judges the check's plan by its structure, so a check above an open
     measure or a double group key that no site reads still holds a choice.
     Where none of the choices above names it, the run on an engine whose rows

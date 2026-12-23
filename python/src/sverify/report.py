@@ -1561,7 +1561,15 @@ class Report:
 
     def _open_margin_checks(self, target: str) -> list[tuple[dict[str, Any], list[str]]]:
         """The margin checks that run on `target` with open choices below their
-        sums (`open_choices`), each with them; none for a deterministic report."""
+        sums (`open_choices`), each with them; none for a deterministic report.
+
+        That holds under an engine's own verdict too, though the flag is the
+        portable semantics' (ruling 521 W1). A check's outcome backs two
+        things there: a statement about the portable rows, which that verdict
+        doesn't make, and the answer that a rerun gives the same rows. The
+        second needs every row decision exact on the engine (`_rows_exact`).
+        Where they are, the engine's rows are the portable ones and the flag
+        speaks for them; where not, the rerun check refuses."""
         from sverify.sql import parse_plan
         from sverify.sql.core import open_choices
 
@@ -2672,6 +2680,14 @@ class Report:
         argument, not a proof: every choice on which no assumed issue occurs
         gives the report's one result, so a check that passes on one such choice
         backs the run's (ruling 480, amendment B).
+
+        Both speak of the portable semantics, and this gate reads them under an
+        engine's own verdict too: the one exception to ruling 375 S5 (ruling
+        521 W2). Where a filter, key or sort reads a double that the engine's
+        profile leaves open, the check and the run may decide it differently.
+        A value the run reads is backed by the run's own guard, which raises.
+        What is left is an assumed issue in a value nothing reads, on rows the
+        run takes and the check did not.
 
         Otherwise the walk (`open_choices`) words them, and tells a window whose
         value is only a value, which warns, from a choice that changes a site's
