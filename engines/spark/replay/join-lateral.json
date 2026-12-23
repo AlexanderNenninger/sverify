@@ -15,140 +15,140 @@
    "line": 34,
    "query": "4898250afe8d98c3",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 43,
    "query": "d3f39b57ba25e665",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 54,
    "query": "2d607103a6c15ea0",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 65,
    "query": "5b9aa8fa17852eb9",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 76,
    "query": "74d7ab109af45959",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 85,
    "query": "d3ca55183adfed21",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 96,
    "query": "3c60c79de340c890",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 105,
    "query": "0c58a5dd7757ee05",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 116,
    "query": "b7e9ccf625bea40f",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 127,
    "query": "fbde922db078246a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 150,
    "query": "4ea5854f9d13ea42",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 158,
    "query": "0b808e6cf0a0c1ca",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 167,
    "query": "e65adf1b0ab7ad86",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 176,
    "query": "6254461003812057",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 199,
    "query": "ef5ba462e13cc0e3",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 218,
    "query": "08ea44bf85224795",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 227,
    "query": "d3ca55183adfed21",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 238,
    "query": "b5db76c455c5ffdf",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 249,
    "query": "c33c20462a5b97e9",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 260,
    "query": "11ac14663ec4e699",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -162,35 +162,35 @@
    "line": 277,
    "query": "3ea51ae85051f967",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 286,
    "query": "88032e3e7d5ecc2e",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 296,
    "query": "12eb5ab223993ecc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 305,
    "query": "95ec6bf07c2e3351",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 316,
    "query": "011f88f16389faf2",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -227,70 +227,70 @@
    "line": 420,
    "query": "a73c6b5e08dfc4b6",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 432,
    "query": "46b95cce8a3ac523",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 444,
    "query": "286b848bdef50039",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 455,
    "query": "d8dbc211988a472a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 464,
    "query": "c412508ad1eff18f",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 475,
    "query": "7916771151cc571d",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 497,
    "query": "415fed7ae276b361",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 519,
    "query": "f131c88152f4668a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 528,
    "query": "557b6078a075ed4a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 537,
    "query": "b8f85f8b9cfbd0c6",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -311,196 +311,196 @@
    "line": 576,
    "query": "d9b1965ee6a9e123",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 587,
    "query": "cbede60a8a8bbb8a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 598,
    "query": "e64804dbd96633c2",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 615,
    "query": "50ab3cee4cc40e19",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 624,
    "query": "3a3539704cf54d26",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 633,
    "query": "0dcc5ee7d39a0fcc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 642,
    "query": "4ba3617e9fde2c4d",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 651,
    "query": "c018b49befcb8385",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 659,
    "query": "ce3130c9f2cfa7b4",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 668,
    "query": "a0f5aff805c4bf69",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 677,
    "query": "a988add2cb57552c",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 686,
    "query": "12b618241deb8afd",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 695,
    "query": "395a0cb2ba9f75e0",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 704,
    "query": "28a1b0cdfbd0a842",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 712,
    "query": "c606ebbe32f788dc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 720,
    "query": "763925d7ee68813b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 729,
    "query": "4e484093a7ee5f80",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 738,
    "query": "6d44402315ac344b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 747,
    "query": "e26750f9d17b68cb",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 756,
    "query": "4221cbcffbc61451",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 765,
    "query": "705e8f090825bf13",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 777,
    "query": "afe8a26ee03e2428",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 785,
    "query": "77ede9fecac5b1bd",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 794,
    "query": "f7d71435602b643f",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 805,
    "query": "9e4b8ecfda89747d",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 817,
    "query": "326a68f4bc28f460",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 830,
    "query": "a1188a1bce5f8eaa",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 839,
    "query": "74fd10cc6a62ffdd",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -531,175 +531,175 @@
    "line": 895,
    "query": "88aab25f99126074",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 907,
    "query": "fea81f098deb9ecb",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 927,
    "query": "afb80c48a7227074",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 943,
    "query": "298a9b4ba17b41a8",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 958,
    "query": "132dbe22ab56266d",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 973,
    "query": "f61be7d71e715ded",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 988,
    "query": "8d11617a936f2200",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1004,
    "query": "d7fc449c4e894f62",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1021,
    "query": "841be267bae53137",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1041,
    "query": "04f4df165c843033",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1064,
    "query": "335b156e76b71fd0",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1087,
    "query": "ce77ffd5cba5dda9",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1106,
    "query": "31ff15c471d7acb3",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1121,
    "query": "8f48efea81c6f20b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1136,
    "query": "c39e5c7296fa60fb",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1150,
    "query": "910d48bdbffe868b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1164,
    "query": "47ecb139181752c3",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1182,
    "query": "fac6b2645aa92ec7",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1212,
    "query": "119a420944ab1e50",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1235,
    "query": "eff6cade57cdf9f6",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1254,
    "query": "038482fd13b4f79b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1287,
    "query": "323dac985f8403e1",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1314,
    "query": "8fa0f0e9b24c345a",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1338,
    "query": "9f9b90841cc24a50",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1355,
    "query": "4b29e43f7bcb973d",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -739,7 +739,7 @@
    "line": 1442,
    "query": "8180ff9b42d6a6fa",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -765,28 +765,28 @@
    "line": 1479,
    "query": "892ad3772da5a7e5",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1490,
    "query": "358e26e82dbf7ccc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1501,
    "query": "9dd88c0028120878",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1510,
    "query": "8bc5eea3d7219799",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -927,70 +927,70 @@
    "line": 1800,
    "query": "6d8ed8439500e0dc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1808,
    "query": "44fdc69868b5eff2",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1821,
    "query": "c0a4d6666d44e694",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1832,
    "query": "79c1953a4d698ac0",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1844,
    "query": "9903ab4b1cec0fad",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1860,
    "query": "13a3b69b5fb5ee27",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1881,
    "query": "501e69fc60b6c1f8",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1908,
    "query": "d08176710dfb47bf",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1919,
    "query": "6ceb60f5c6e1fe32",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 1930,
    "query": "da09979b031fdacc",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

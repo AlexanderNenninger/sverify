@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/postgreSQL/join.sql.out",
  "summary": {
-  "agree": 7,
+  "agree": 19,
   "disagree": 0,
-  "refused": 31,
+  "refused": 19,
   "skipped": 84
  },
  "agree_ambiguous": 0,
@@ -184,78 +184,64 @@
    "line": 2045,
    "query": "108540c25e14bae6",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 2058,
    "query": "dcc9362ad8fecd00",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 2072,
    "query": "81d48665e77f2005",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 2087,
    "query": "2bdd0c8986bdce82",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2099,
    "query": "794a169656b98684",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2112,
    "query": "2835f9db1cf0c3ab",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2126,
    "query": "a11c72f05e6feeeb",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2139,
    "query": "1d56a106cfe4ec35",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2155,
    "query": "034c4df444462863",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2173,
    "query": "62fe7204b493f451",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2191,
    "query": "f8de8b1a7b5709a7",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 2226,
@@ -281,49 +267,49 @@
    "line": 2273,
    "query": "0de28041e28833db",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2286,
    "query": "f77fc455a974f1a8",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2299,
    "query": "4d2a7b7265d42027",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2312,
    "query": "fa8583957f61bb92",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2325,
    "query": "5f3ea810060782e0",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2336,
    "query": "ed4e6ff7f7e47fea",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 2347,
    "query": "4755755fbc041825",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
@@ -410,9 +396,7 @@
   {
    "line": 2647,
    "query": "2ff891fd99768ba7",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2690,
@@ -460,22 +444,18 @@
    "line": 2826,
    "query": "6ca5870c0a6a5df9",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "ORDERED",
    "issue": 3499
   },
   {
    "line": 2844,
    "query": "102a2e2c1d297e97",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2866,
    "query": "f7872d3e798f3387",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2888,
@@ -486,9 +466,7 @@
   {
    "line": 2934,
    "query": "e4bcbe8a0c6a3563",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 2952,
@@ -600,9 +578,7 @@
   {
    "line": 3232,
    "query": "36b35e85aad01251",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 3244,
@@ -613,7 +589,7 @@
    "line": 3254,
    "query": "4bd028294f598517",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {

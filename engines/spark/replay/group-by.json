@@ -99,8 +99,8 @@
    "line": 176,
    "query": "aabc428805a421d5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "function count",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 193,
