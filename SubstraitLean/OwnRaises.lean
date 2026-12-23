@@ -97,7 +97,7 @@ def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
         s.exprs.any (fun x => (subExprs x).any fun
           | .un f a => UnFn.onDouble f == .partialIn && byRule a
           | .bin f a b => BinFn.onDouble f == .partialIn && (byRule a || byRule b)
-          | _ => false)
+          | _ => false))
   ⟨(found.flatMap (·.1)).eraseDups, found.any (·.2)⟩
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
