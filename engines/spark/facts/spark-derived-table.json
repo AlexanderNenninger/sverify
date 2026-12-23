@@ -21,7 +21,7 @@
     "A table name inside reads a CTE of that name in scope, the innermost first, else the input. Without LATERAL the query reads no column of a relation beside it: UNRESOLVED_COLUMN.WITH_SUGGESTION.",
     "Parentheses around a query, in FROM or as an operand of UNION, EXCEPT or INTERSECT, change nothing but where its ORDER BY and LIMIT apply. An ORDER BY, LIMIT or OFFSET after the parentheses applies to the rows of the query inside them, whose own LIMIT applies first."
   ],
-  "reference": "The same: the lift inlines the query, as it does a CTE's. On Spark the lift refuses a clause after the parentheses, which it doesn't read yet (#5329), and a column list of another length, or over a `*` whose columns it can't count.",
+  "reference": "The same: the lift inlines the query, as it does a CTE's. The lift refuses a clause after the parentheses in every dialect (#5329), and on Spark a column list of another length, or over a `*` whose columns it can't count.",
   "status": "no-finding",
   "evidence": "probe",
   "issues": [

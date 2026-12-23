@@ -649,23 +649,12 @@ def _width(tree: Any, query: Any, seen: tuple[Any, ...] = ()) -> int | None:
 def _check_subqueries(tree: Any) -> Any:
     """Read a subquery where it is a relation: a derived table, or an operand of a
     set operation (spark-derived-table). One in an expression waits for its
-    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse a
-    clause after its parentheses (`(SELECT …) LIMIT 1`), which the shared lift
-    drops (#5329), and what Spark rejects: a column list of another length than
-    the query's columns (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse what
+    Spark rejects: a column list of another length than the query's columns
+    (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    relations = sge.From | sge.Join | sge.SetOperation | sge.Subquery | sge.CTE
     for node in tree.find_all(sge.Subquery):
-        # A PIVOT has a refusal of its own.
-        after = [k for k, v in node.args.items() if v and k not in ("this", "alias", "pivots")]
-        if after:
-            raise SqlUnsupported(
-                f"a clause beside a query in parentheses ({after[0].rstrip('_').upper()}) is "
-                "not read in Spark SQL yet",
-                hint="put it after a SELECT of its own: SELECT * FROM (…) AS q, then the clause",
-                issue=5329,
-                construct="SUBQUERY",
-            )
-        relation = isinstance(node.parent, sge.From | sge.Join | sge.SetOperation | sge.Subquery)
-        if not relation or node.arg_key not in ("this", "expression"):
+        if not isinstance(node.parent, relations) or node.arg_key not in ("this", "expression"):
             raise SqlUnsupported(
                 f"the subquery ({node.this.sql(dialect='spark')}) in an expression is not "
                 "read in Spark SQL yet; join its query, as a CTE or in FROM",

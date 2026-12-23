@@ -21,6 +21,7 @@ from typing import Any
 
 import sqlglot as sg
 import sverify as sv
+from sqlglot.tokens import TokenType
 
 from sverify_dbt.adapters import CONDITIONS
 from sverify_dbt.manifest import Test, _norm, _unquoted
@@ -182,6 +183,10 @@ def _fragment(sql: Any, dialect: str) -> Any:
         tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:
         raise ValueError(f"{sql!r} does not parse as {dialect} SQL") from e
+    # SQLGlot drops a unary `+`, which casts a string in Spark (SG-12, #5295).
+    plus = sum(t.token_type == TokenType.PLUS for t in sg.tokenize(sql, read=dialect))
+    if plus != len(list(tree.find_all(sg.exp.Add))):
+        raise ValueError(f"a unary + in {sql!r}: sverify-dbt does not read it in {dialect} SQL")
     other = next((n for n in tree.walk() if not isinstance(n, _PORTABLE)), None)
     if other is not None:
         raise ValueError(

@@ -80,6 +80,8 @@ DOUBLE_QUERIES = {
     "Subquery with": "WITH q AS (SELECT 1 AS n) SELECT n FROM (WITH q AS (SELECT 2 AS n)"
     " SELECT n FROM q) s",
     "Subquery operand": "(SELECT a FROM t ORDER BY a DESC LIMIT 1) UNION ALL (SELECT k FROM u)",
+    "Subquery CTE": "WITH q AS ((SELECT a FROM t)) SELECT a FROM q",
+    "Subquery joined": "SELECT s.v FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k) s",
     "Subquery rank": "SELECT b, c FROM (SELECT b, c, row_number() OVER (PARTITION BY b"
     " ORDER BY a DESC) AS r FROM t) s WHERE r = 1",
     "EQ": "SELECT k, x = y AS r, x = x AS s FROM z",
@@ -1329,12 +1331,10 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
         ("SELECT a FROM t WHERE a IN (SELECT k FROM u)", "in an expression"),
         ("SELECT a FROM (t JOIN u ON t.a = u.k)", "a join in parentheses"),
         ("SELECT t.a FROM t JOIN u ON ((SELECT true))", "in an expression"),
-        # SQLGlot keeps the clause on the parentheses, which the shared lift skips (#5329).
-        ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "(LIMIT)"),
-        ("SELECT a FROM ((SELECT a FROM t) ORDER BY a DESC LIMIT 1) s", "beside a query"),
-        ("SELECT a FROM ((SELECT a FROM t ORDER BY a LIMIT 3) OFFSET 1) s", "(OFFSET)"),
-        ("SELECT a FROM t UNION ALL ((SELECT k FROM u) LIMIT 0)", "(LIMIT)"),
-        ("(SELECT a FROM t) LIMIT 1", "(LIMIT)"),
+        # The shared lift's refusals (#5329, #5350) hold here too.
+        ("SELECT a FROM ((SELECT a FROM t) LIMIT 1) s", "LIMIT after a query"),
+        ("SELECT a FROM t UNION ALL ((SELECT k FROM u) ORDER BY k LIMIT 1)", "after a query"),
+        ("SELECT count(*) AS n FROM ((SELECT a FROM t) y JOIN u ON y.a = u.k)", "a join in paren"),
         ("SELECT x FROM (SELECT * FROM u) s(x)", "names 1 columns of a query of 2"),
         ("SELECT x FROM (SELECT u.* FROM u) s(x, y)", "with a `*`"),
         ("WITH s(x) AS (SELECT t.*, 1 AS o FROM t) SELECT x FROM s", "with a `*`"),
@@ -1438,6 +1438,21 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     with pytest.raises(Unsupported, match="pipe syntax") as e:
         lift_spark(query, SCHEMAS)
     assert e.value.construct == "PIPE SYNTAX"
+
+
+@pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
+def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
+    spark, arg: str, want: int
+) -> None:
+    """#5329: Spark counts the rows, or the distinct rows, whose columns hold no
+    NULL; the lift read `count(*)`."""
+    tables = {
+        "t": pa.table({"a": pa.array([1, 2, 2, None]), "b": pa.array([1, 2, 2, 3])}),
+    }
+    query = f"SELECT count({arg}) AS n FROM t"
+    assert _spark_rows(spark, query, tables) == [(want,)]
+    with pytest.raises(Unsupported, match="doesn't count every row"):
+        _lean_rows(query, tables)
 
 
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])

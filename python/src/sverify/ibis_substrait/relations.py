@@ -166,6 +166,10 @@ def _decorrelated(op: Any) -> Any | None:
     for n, (sq, (f, agg)) in enumerate(found):
         if subqueries[sq]:
             raise _unlifted("inside an aggregate or a window")
+        if _window_functions(f.predicates):
+            # Ibis numbers the rows of one key, which the join below would
+            # read only after the window (`WHERE`, then `QUALIFY`).
+            raise _unlifted("with a window function in its filter")
         (metric,) = agg.metrics.values()
         reductions = _reductions([metric])
         if not reductions or any(type(r) not in _AS_SQL for r in reductions):
@@ -253,6 +257,8 @@ def _filter(op: Any) -> Json:
     # joins with `s` on `c`, which may refer to the outer row.
     if (plain := _decorrelated(op)) is not None:
         return rel(plain)
+    if any(_window_functions([p]) for p in op.predicates):
+        return _qualify(op)
     x = Exprs({op.parent: 0})
     n = len(op.parent.schema)
     conds: list[Json] = []
@@ -272,6 +278,19 @@ def _filter(op: Any) -> Json:
     if not conds:
         return input
     return {"filter": {"input": input, "condition": logical("and", conds)}}
+
+
+def _qualify(op: Any) -> Json:
+    """A filter with window functions in its predicates, as Ibis writes it
+    (`partition_predicates`): the predicates without one are the `WHERE`,
+    whatever their place, so the windows read only the rows they keep; the
+    others are the `QUALIFY`."""
+    over = [p for p in op.predicates if _window_functions([p])]
+    where = tuple(p for p in op.predicates if p not in over)
+    input = _filter(ops.Filter(op.parent, where)) if where else rel(op.parent)
+    windowed, _, y = _windowed(input, op.parent, _window_functions(over))
+    kept: Json = {"filter": {"input": windowed, "condition": logical("and", [y(p) for p in over])}}
+    return emit_rel(kept, list(range(len(op.parent.schema))))
 
 
 def _pivot_longer(op: Any) -> Any | None:
@@ -352,23 +371,28 @@ def _project(op: Any) -> Json:
     if not wins:
         x = Exprs({op.parent: 0})
         return select(input, len(op.parent.schema), [x(v) for v in values])
-    # Window functions first, in a projection of their own (the Lean parser
-    # reads them only as whole expressions), then the values over them. A
-    # partition or sort key that is an expression is projected before them (#1930).
-    width = len(op.parent.schema)
-    staged = _staged(op.parent, [k for w in wins for k in window_inputs(w)])
-    x = Exprs({op.parent: 0}, staged)
+    windowed, width, y = _windowed(input, op.parent, wins)
+    return project_rel(windowed, width, [y(v) for v in values])
+
+
+def _windowed(input: Json, parent: Any, wins: list[Any]) -> tuple[Json, int, Exprs]:
+    """`input`, with the rows of `parent`, and the window functions `wins`
+    appended to its columns: that relation, its width, and the writer of
+    values over it. The windows get a projection of their own (the Lean parser
+    reads them only as whole expressions), and a partition or sort key that is
+    an expression is projected before them (#1930)."""
+    width = len(parent.schema)
+    staged = _staged(parent, [k for w in wins for k in window_inputs(w)])
+    x = Exprs({parent: 0}, staged)
     windowed = {
         "project": {
-            "input": _stage(input, op.parent, staged),
+            "input": _stage(input, parent, staged),
             "expressions": [window(x, w) for w in wins],
         }
     }
     width += len(staged)
     cols = {w: width + i for i, w in enumerate(wins)}
-    y = Exprs({op.parent: 0}, cols)
-    exprs = [y(v) for v in values]
-    return project_rel(windowed, width + len(wins), exprs)
+    return windowed, width + len(wins), Exprs({parent: 0}, cols)
 
 
 def _count_distinct_rows(op: Any, x: Exprs) -> Json:
@@ -467,6 +491,8 @@ def _sort(op: Any) -> Json:
     extra: list[Json] = []
     keys: list[Json] = []
     for k in op.keys:
+        if isinstance(k.arg, ops.Alias):  # `topk()` sorts by its named count
+            k = k.copy(arg=k.arg.arg)
         if isinstance(k.arg, ops.Field) and k.arg.rel == op.parent:
             keys.append(_sort_key(x, k))
             continue

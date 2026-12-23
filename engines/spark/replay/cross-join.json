@@ -50,8 +50,7 @@
    "line": 113,
    "query": "20c03392fde73ade",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 5329
+   "construct": "JOIN"
   },
   {
    "line": 129,

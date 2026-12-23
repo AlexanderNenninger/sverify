@@ -248,6 +248,10 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print_axioms_of_module SubstraitLean.InputChecks
 -- The assumed check beside the run (#4641, T7).
 #print_axioms_of_module SubstraitLean.Assumed
+-- The margin check of a threshold on a double sum, and on a sum of sums (#929, #5223).
+#print axioms Substrait.margin_sum
+#print axioms Substrait.Nest.near
+#print axioms Substrait.margin_nest
 #print axioms Substrait.Rel.eval_writeSorts
 #print axioms Substrait.Rel.writeSorts_writeSorts
 #print axioms Substrait.Rel.AllowedI.writeSorts
@@ -334,7 +338,6 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Measure.mode_signed_zero_open
 #print axioms Substrait.Measure.allowed_eq_of_ties
 #print axioms Substrait.map_eq_of_perm_of_pairwise
-#print axioms Substrait.ContractCheck.check_keys_sound
 #print axioms Substrait.ContractCheck.check_issues_sound
 #print axioms Substrait.Rel.floatOpenSafeP_aggregate
 #print axioms Substrait.Engine.polars_sum_example

@@ -31,6 +31,9 @@ the check does not flag passes it (`margin_row`), and a group that passes it
 has every sum `Rel.AllowedP` allows on the reference's side of `t`
 (`margin_sum`, `margin_avg`). `tests/test_margin.py` runs the check against
 Python's arithmetic.
+
+A sum of double sums has the same check over its innermost values (`Rel.nestSum`), with a
+weight in the count's place (`margin_nest`).
 -/
 
 namespace Substrait
@@ -157,15 +160,74 @@ def marginCount (inner : Rel) (k s : Nat) (t : Expr) (avg : Bool) : Rel :=
   .aggregate (.filter (.project inner [marginDiff s t, marginExpr s avg]) (marginFlag k s)) []
     [{ fn := .count, arg := .lit (.int 1) }]
 
+/-! ### Sums of sums (#5223)
+
+A `SUM` over double sums is checked against the exact sum of the innermost values
+(`margin_nest` in `MarginSound`, ruling 524): the same margin, with a weight in the count's
+place. A plain sum's weight is its count, and a sum of values of weights `wᵢ` has the weight
+`Σ (wᵢ + 3)`. -/
+
+/-- A double `SUM` that adds each of its values once, in no order of its own: one a nest may
+hold at any level. -/
+def Measure.nests (m : Measure) : Bool :=
+  m.fn == .fsum && !m.distinct && m.filter.isNone && m.sort.isEmpty
+
+/-- The weight and the sum of magnitudes of a `SUM` over nested sums whose own are in the
+columns `n` and `n + 1`. -/
+def nestMeasures (n : Nat) : List Measure :=
+  [{ fn := .sum, arg := .bin .add (.field n) (.lit (.int 3)) }, { fn := .fsum, arg := .field (n + 1) }]
+
+/-- `r`, whose column `j` is a double `SUM`, with two more columns at its end: the sum's weight
+and the sum of its innermost values' magnitudes. Through the operators that pass a column on
+(emits, projections of fields, filters and sorts), and through a `SUM` over such a sum; `none`
+for every other operator. Its base adds a column (`Expr.exactArg`), whose values the caller
+asks to be exact (`Epsilon.summedExact`). -/
+def Rel.nestSum (cat : Catalog) : Rel → Nat → Option Rel
+  | .aggregate r gs ms, j => do
+    guard (gs.length ≤ j)
+    let m ← ms[j - gs.length]?
+    guard m.nests
+    match (match m.arg with | .field k => r.nestSum cat k | _ => none) with
+    | some r' => some (.aggregate r' gs (ms ++ nestMeasures (r.arity cat)))
+    | none =>
+      guard m.arg.exactArg
+      some (.aggregate r gs (ms ++ [{ fn := .count, arg := m.arg }, { fn := .fsum, arg := m.arg.fabs }]))
+  | .emit r m, j => do
+    let k ← m[j]?
+    let r' ← r.nestSum cat k
+    let n := r.arity cat
+    some (.emit r' (m ++ [n, n + 1]))
+  | .project r xs, j => do
+    let n := r.arity cat
+    let k ← if j < n then some j else match xs[j - n]? with
+      | some (.field k) => some k
+      | _ => none
+    let r' ← r.nestSum cat k
+    -- The two columns of `r'` come before the projected ones: put them last.
+    some (.emit (.project r' xs)
+      (List.range n ++ (List.range xs.length).map (n + 2 + ·) ++ [n, n + 1]))
+  | .filter r c, j => (r.nestSum cat j).map (.filter · c)
+  | .orderBy r keys, j => (r.nestSum cat j).map (.orderBy · keys)
+  | _, _ => none
+
+/-- The input a measure's nested sum is checked over: `r` with the weight and the magnitudes of
+the column the measure adds (`Rel.nestSum`), where the measure is a `SUM` over double sums. -/
+def Measure.nestOver (cat : Catalog) (r : Rel) (m : Measure) : Option Rel :=
+  match m.arg with
+  | .field k => if m.nests then r.nestSum cat k else none
+  | _ => none
+
 /-- A threshold filter the margin check covers (#929): the check, the
 filter input's column of the double aggregate (`col`), the threshold in the
-filter input's columns (`thr`, a constant or an exact column), and whether
-the aggregate is a window's (`win`, which needs `window_sum_algo` too). -/
+filter input's columns (`thr`, a constant or an exact column), whether
+the aggregate is a window's (`win`, which needs `window_sum_algo` too), and
+whether it adds double sums (`nested`, #5223). -/
 structure MarginSite where
   check : Rel
   col : Nat
   thr : Expr
   win : Bool
+  nested : Bool := false
 
 /-- The two sides of a comparison. -/
 def Expr.cmpSides : Expr → Option (Expr × Expr)
@@ -211,7 +273,7 @@ def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let sort' := if sort.isEmpty then part.map fun p => ({ col := p } : SortKey) else sort
   let w2 := Rel.window r part sort' [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
     .agg { fn := .fsum, arg := (Expr.field xi).fabs } s frame]
-  some ⟨marginCount w2 (n + 3) n (.field b) (m.fn == .avg), jx, y, true⟩
+  some ⟨marginCount w2 (n + 3) n (.field b) (m.fn == .avg), jx, y, true, false⟩
 
 /-- **The margin check of a threshold filter**: the count of the groups (or
 rows, for a window's aggregate) that fail it, a plan of one row and one
@@ -230,9 +292,11 @@ def Rel.marginSite (cat : Catalog) : Rel → Option MarginSite
     guard (gs.length ≤ j)
     let m ← ms[j - gs.length]?
     guard ((m.fn == .fsum || m.fn == .avg) && !m.distinct && m.filter.isNone && m.arg.exactArg)
-    let inner := Rel.aggregate r gs
-      [m, { fn := .count, arg := m.arg }, { fn := .fsum, arg := m.arg.fabs }]
-    some ⟨marginCount inner (gs.length + 3) gs.length t (m.fn == .avg), j, t, false⟩
+    let (inner, nested) := match m.nestOver cat r with
+      | some r' => (Rel.aggregate r' gs (m :: nestMeasures (r.arity cat)), true)
+      | none => (.aggregate r gs
+        [m, { fn := .count, arg := m.arg }, { fn := .fsum, arg := m.arg.fabs }], false)
+    some ⟨marginCount inner (gs.length + 3) gs.length t (m.fn == .avg), j, t, false, nested⟩
   | .filter i c => do
     let (x, y) ← c.cmpSides
     (marginWin cat i x y).orElse fun _ => marginWin cat i y x
@@ -246,6 +310,13 @@ def Rel.marginCheck (cat : Catalog) (r : Rel) : Option Rel := (r.marginSite cat)
 def marginConditions : List String :=
   [s!"|SUM(x) − t| > (8n + {marginConst false}) · 2⁻⁵³ · (SUM(|x|) + n · 2⁻¹⁰²²), computed in doubles",
    "n ≤ 2³² values", "n ≥ 1, or the group's sum is NULL and the filter drops it everywhere"]
+
+/-- `marginConditions` of a sum of sums, whose margin has a weight for its count (#5223). -/
+def nestConditions : List String :=
+  [s!"|SUM(s) − t| > (8w + {marginConst false}) · 2⁻⁵³ · (Σ|x| + w · 2⁻¹⁰²²), computed in doubles, " ++
+     "with x the innermost values",
+   "w, the weight: COUNT(x) of an innermost sum, and SUM(w + 3) at each level above it",
+   "w ≤ 2³²", "the group has a value, or its sum is NULL and the filter drops it everywhere"]
 
 /-- A double as a report prints it: an integer without its `.0`. -/
 def fmtDouble (f : Float) : String :=
@@ -319,6 +390,28 @@ private def finishSum : Expr :=
 #guard (Rel.filter guardedSum (.un .not (.bin .lt finishSum (Expr.dlit 1.0)))).marginCheck exCat |>.isSome
 #guard (Rel.filter guardedSum (.bin .lt (Expr.dlit 1.0)
   (.ifThen (.bin .lt (.field 1) (Expr.dlit 0.0)) (.field 1) (Expr.dlit 0.0)))).marginCheck exCat |>.isNone
+-- A sum of sums (#5223): the check over it is nested, through a projection and a filter too, at
+-- every level; one of means, of distinct sums, or over a join is checked as a plain sum, which
+-- `Epsilon.summedExact` refuses, since its values are not exact.
+private def perPair (f : AggFn := .fsum) : Rel :=
+  .aggregate (.read "orders") [.field 0, .field 1] [{ fn := f, arg := .field 1 }]
+private def total (r : Rel) (k : Nat := 2) (distinct : Bool := false) : Rel :=
+  .aggregate r [.field 0] [{ fn := .fsum, arg := .field k, distinct }]
+private def nestedCheck (r : Rel) (c : Expr := .bin .lt (Expr.dlit 10.0) (.field 1)) : Option Bool :=
+  ((Rel.filter r c).marginSite exCat).map (·.nested)
+#guard nestedCheck (total perPair) == some true
+#guard nestedCheck (total (.filter (.emit (.project perPair [.field 2]) [0, 3]) (.lit (.bool true))) 1) ==
+  some true
+#guard nestedCheck (total (total perPair) 1) == some true
+#guard nestedCheck (total (perPair .avg)) == some false
+#guard nestedCheck (total perPair 2 true) == none
+#guard nestedCheck (total (.cross perPair (.read "orders"))) == some false
+#guard nestedCheck (total (.read "orders") 1) == some false
+-- The added columns are the last two, and the others stay where they were.
+#guard (Rel.nestSum exCat (.project perPair [.field 2, .field 0]) 3).map (·.arity exCat) == some 7
+#guard match Rel.nestSum exCat (.project perPair [.field 2, .field 0]) 3 with
+  | some (.emit _ m) => m == [0, 1, 2, 5, 6, 3, 4]
+  | _ => false
 -- A check for each threshold filter, nested ones included.
 #guard ((Rel.project (having (.bin .lt (Expr.dlit 1.0) (.field 1))) []).marginChecks exCat).length == 1
 
