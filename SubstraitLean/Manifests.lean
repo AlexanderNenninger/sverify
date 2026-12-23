@@ -13,7 +13,7 @@ checks below print each one, read it back and compare: the value, and the rows t
 from it.
 
 `modelSources` says which sources of sverify a proof about an engine may rest on, and
-`modelId` is their hash, the manifest's `header.model`.
+`modelAt` is their hash beside sverify's version, the manifest's `header.model`.
 -/
 
 namespace Substrait
@@ -46,10 +46,11 @@ elab "model_sources%" : term => do
 /-- The sources of sverify's model and of its engines, by module (`model_sources%`). -/
 def modelSources : String := model_sources%
 
-/-- Which model a manifest's claims were made against: the SHA-256 of `modelSources`. None where
-the build could not list them. -/
-def modelId : Option String :=
-  if modelSources.isEmpty then none else some (Digest.sha256 modelSources)
+/-- Which model a manifest's claims were made against, for the sverify at `version`: the SHA-256 of
+`modelSources`. None where the build could not list them. -/
+def modelAt (version : String) : Option Manifest.Model :=
+  if modelSources.isEmpty then none
+  else some { hash := Digest.sha256 modelSources, sverify := version }
 
 open Lean Elab Term in
 /-- `axioms_of% thm`: the names of the axioms the theorem `thm` rests on, sorted. `sorryAx` is among

@@ -990,10 +990,10 @@ def prints (flag : String) (group : Group) (help : String) (out : Unit → Strin
   { flag, group, help, run := fun _ => do IO.print (out ()); return 0 }
 
 /-- What a checker's package knows for `--manifest`: the sources its claims were proved against
-(`modelId`), and its engines' manifests as this build prints them. A package that adds an engine to
+(`modelAt`), and its engines' manifests as this build prints them. A package that adds an engine to
 `checkerMain` leaves it out until its own build prints one (#5017). -/
 structure ManifestSource where
-  model : Option String := none
+  model : Option Manifest.Model := none
   manifests : Manifest.Build → List Manifest := fun _ => []
 
 /-- `--manifest ENGINE`: the engine's manifest on one line. -/
@@ -1007,8 +1007,14 @@ def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
     IO.eprintln s!"error: --manifest: no manifest for {engine}; this checker prints: {names}"
     return 2
 
+/-- `--model`: the sverify model this checker holds and the manifest schemas it reads, which sverify
+compares a manifest's header with before it passes the file on. -/
+def modelLine (src : ManifestSource) : String :=
+  (Lean.Json.mkObj [("model", Lean.toJson src.model),
+    ("schemas", Lean.toJson [Manifest.schema])]).compress ++ "\n"
+
 /-- The commands that take no file. -/
-def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
+def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (Flag (Unit → IO UInt32)) :=
   let es := entries.map (·.rows)
   [{ flag := "--serve", group := .serve,
      help := "answer requests for the modes above on stdin, one process for many plans",
@@ -1046,6 +1052,8 @@ def commands (entries : List EngineEntry) : List (Flag (Unit → IO UInt32)) :=
          IO.println s!"{c}\t{Rendering.label Lowering.sparkRenderings c how}"
        Rendering.exceptionLines Lowering.sparkRenderings |>.forM IO.println
        return 0 },
+   prints "--model" .tables "this checker's sverify model and the manifest schemas it reads, as JSON (#5010)"
+     fun _ => modelLine src,
    { flag := "--manifest", group := .tables, arg := "ENGINE",
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
@@ -1109,7 +1117,7 @@ def checkerMain (entries : List EngineEntry) (args : List String) (src : Manifes
     IO UInt32 := do
   let es := entries.map (·.rows)
   let ms := modes es
-  let cs := commands entries
+  let cs := commands entries src
   -- A mode on the file `path`, or one line naming it when it can't be read.
   let onFile := fun (flag path : String) => do
     match ← (IO.FS.readFile path).toBaseIO with

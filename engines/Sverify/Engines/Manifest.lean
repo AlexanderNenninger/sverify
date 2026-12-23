@@ -60,6 +60,13 @@ structure Manifest.Source where
   clean : Bool
   deriving ToJson, FromJson, BEq, Repr
 
+/-- Which sverify an engine's claims were made against: the hash of its Lean sources, which is
+compared, and its version, which a message names. -/
+structure Manifest.Model where
+  hash : String
+  sverify : String
+  deriving ToJson, FromJson, BEq, Repr
+
 /-- What the file is and which build printed it. Python reads this section alone. -/
 structure Manifest.Header where
   /-- The version of the manifest's schema (`Manifest.schema`). -/
@@ -67,9 +74,9 @@ structure Manifest.Header where
   engine : String
   /-- The engine versions the facts were probed at. -/
   versions : List String
-  /-- The sverify model the claims were made against (`Manifest.model`); none where the build
-  could not compute it. -/
-  model : Option String
+  /-- The sverify the claims were made against; none where the build could not say, or for a
+  manifest written by hand. -/
+  model : Option Manifest.Model
   /-- The Lean toolchain of the build; none for a manifest written by hand. -/
   toolchain : Option String
   /-- Did the build check the generated entries' proofs (`--build`)? -/
@@ -178,7 +185,7 @@ def LoweringTable.of {p : Profile} (L : Lowering p) (coverage : List (String × 
 
 /-- What a build knows of itself. -/
 structure Build where
-  model : Option String
+  model : Option Model
   toolchain : Option String
   generatedProofs : Bool
   source : Option Source := none
