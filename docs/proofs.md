@@ -573,6 +573,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Link.lean` | `NativeLink`, the trusted link to Lean's `Float` |
 | `Sum.lean` | Rounded sums and means in list order |
 | `Tree.lean` | Sums in any order the reference allows: their error, their sign (`TreeSum.sign`), and that a sum of values `≥ m ≥ 0` is `≥ m` (`TreeSum.bound`) and an average of values away from 0 isn't 0 (`TreeSum.avg_away`) |
+| `MeanSize.lean` | How large an engine's sum and mean can get with no cap on the rows, over any tree of additions that rounds to nearest: `3 · n · B` and `3 · B` for values of magnitude at most `B` (`FitSum.size`, `FitSum.mean_size`, ruling 532) |
 | `Kahan.lean` | Kahan's compensated sum |
 | `Core.lean` | The core's trusted sum and mean bounds, proved |
 | `Epsilon.lean` | The `epsilon` bounds `--contract` reports |
@@ -584,6 +585,7 @@ core trusts about doubles ([float error bounds](float-bounds.md)).
 | `Moments.lean` | Exact moments and the scale of the variance bounds |
 | `Variance.lean` | Variance, covariance and correlation bounds for any algorithm |
 | `FloatBridge/Codes.lean` | The bridge to the core (#1196): the core's rounding (`FloatCode.ofExact` after the nearest multiple of `2⁻¹⁰⁷⁴`) is a `StdModel` (`FloatBridge.model`), and on multiples of `2⁻¹⁰⁷⁴` it is `ofExact` (`model_fl_grid`) |
+| `FloatBridge/Nearest.lean` | The core's rounding goes to the nearest double, is monotone and stays on the multiples of `2⁻¹⁰⁷⁴` (`model_nearest`, `model_mono`, `model_grid`), so `FitSum.mean_size` holds of it (`mean_size`) |
 | `FloatBridge/Sums.lean` | The core's summation orders over the bridge (#1196): a `FloatSums` sum of finite doubles is finite and a `StdModel.TreeSum` of their values (`FloatSums.treeSum`), so it meets the core's `SumBound` (`FloatSums.sumBound`); a sum within `γₙ · Σ(|xᵢ| + 2⁻¹⁰²²)` over the reals meets `SumBoundRaw` (`sumBoundRaw_of_near`) |
 | `FloatBridge/Orders.lean` | The shapeless orders over the bridge (#1196, ruling 268): Kahan's sum on codes is `Rnd.kahan` step by step (`kahan_model`) and meets `SumOrder` under `COMPENSATED` (`KahanSums.sumOrder`); a sum with constant runs is a `StdModel.TreeSum` (`FloatSumsK.treeSum`) and meets it under `SCALED_CONSTANT` (`FloatSumsK.sumOrder`), for doubles' codes (`FloatCode.Dbl`) |
 | `Textbook.lean` | The textbook one-pass algorithm |

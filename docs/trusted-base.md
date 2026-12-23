@@ -717,6 +717,11 @@ Sverify's words claim no more than these theorems give
   (`Link.lean`) stays trusted. It states that Lean's `Float` rounds as
   IEEE 754 binary64 does, and that `exp` is the platform's `libm` within one
   ulp.
+  Some theorems ask more of the rounding than the standard model does: multiples of
+  `2⁻¹⁰⁷⁴` round relatively (`Grid`), rounding is monotone (`Mono`), and it goes to the
+  nearest double (`Nearest`). The core's own rounding is proved to meet all three
+  (`FloatBridge/Nearest.lean`). That an engine's does rests on its facts:
+  `duckdb-float-ieee`, `polars-fp-ieee` and `spark-double-arith`.
 - The models of the engines' own functions, and that each engine matches
   its profile. Each model comes from the engine's characterization facts
   (`engines/<engine>/facts/`, [how they are judged](../engines/README.md)):
