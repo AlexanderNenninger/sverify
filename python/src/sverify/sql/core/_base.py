@@ -1959,13 +1959,19 @@ def _lean_lit_kind(v: Any) -> LeanKind:
     return "str" if isinstance(v, str) else "int"
 
 
-def _lean_lit_kind2(a: Lit, b: Lit) -> LeanKind:
-    """`litKind₂`: the kind of a value that is one of two literals, `a`'s, or
-    `b`'s where `a` is a NULL, which has none (#5262)."""
-    c = b if a.value is None else a
-    if c.value is None or c.kind in (None, "interval"):
-        return _lean_lit_kind(c.value)
-    return Dec(38, c.kind.s) if isinstance(c.kind, Dec) else c.kind  # pyrefly: ignore
+def _branch_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
+    """The kind of a branch: a literal's by its own kind, as `litKind` tells a
+    date and a decimal from an integer."""
+    if not isinstance(e, Lit) or e.value is None or e.kind in (None, "interval"):
+        return lean_expr_kind(e, cols)
+    return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
+
+
+def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
+    """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
+    `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
+    k = _branch_kind(a, cols)
+    return _branch_kind(b, cols) if k == "other" else k
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2023,20 +2029,23 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             return UN_KINDS[op]
         case Un():
             return "bool"
-        case Bin(op="greatest" | "least", left=Lit() as a, right=Lit() as b):
-            return _lean_lit_kind2(b, a)
-        case Bin(op="add" | "sub" | "mul" | "greatest" | "least", left=a, right=b):
+        case Bin(op="greatest" | "least", left=a, right=b):
+            return _or_kind(b, a, cols) if isinstance(a, Lit) else _or_kind(a, b, cols)
+        case Bin(op="add" | "sub" | "mul", left=a, right=b):
             return lean_expr_kind(b if isinstance(a, Lit) else a, cols)
         case Bin(op=op) if op in BIN_KINDS:
             return BIN_KINDS[op]
         case Bin():
             return "bool"
         case If(then=Lit() as t, orelse=o):
-            return _lean_lit_kind2(t, o) if isinstance(o, Lit) else lean_expr_kind(o, cols)
+            return _or_kind(t, o, cols) if isinstance(o, Lit) else _or_kind(o, t, cols)
         case If(then=Un(op="raise"), orelse=o):
             return lean_expr_kind(o, cols)
         case If(then=t, orelse=o):
-            return _widest(lean_expr_kind(t, cols), lambda: lean_expr_kind(o, cols))
+            k = lean_expr_kind(t, cols)
+            if k == "other":
+                return _branch_kind(o, cols)
+            return _widest(k, lambda: lean_expr_kind(o, cols))
 
 
 def _widest(k: Any, other: Callable[[], Any]) -> Any:

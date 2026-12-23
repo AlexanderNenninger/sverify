@@ -122,6 +122,19 @@ MAX = 2147483647
         f"SELECT nullif({MAX}, a) + 1 AS y FROM t",
         f"SELECT {MAX} + coalesce(NULL, 1) AS y FROM t",
         f"SELECT {MAX} + greatest(1, NULL) AS y FROM t",
+        # A branch that is itself a CASE of NULLs.
+        *(
+            f"SELECT {sum_} AS y FROM t"
+            for case in (
+                f"CASE WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL END",
+                f"CASE WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL ELSE NULL END",
+                f"CASE WHEN a < 0 THEN NULL WHEN a > 1 THEN {MAX} WHEN a > 0 THEN NULL END",
+                f"CASE WHEN a < 1 THEN (CASE WHEN b THEN NULL END) ELSE {MAX} END",
+                f"coalesce(CASE WHEN b THEN NULL END, {MAX})",
+                f"greatest(CASE WHEN b THEN NULL END, {MAX})",
+            )
+            for sum_ in (f"{case} + a", f"a + {case}")
+        ),
     ],
 )
 def test_integer_arithmetic_overflows_at_its_declared_width(query, semantics):
@@ -190,6 +203,8 @@ def test_arithmetic_on_a_null_literal_runs(query, value):
         "CASE WHEN b THEN NULL ELSE 5000000000 END",
         "CASE WHEN a < 0 THEN a WHEN b THEN 1 ELSE 5000000000 END",
         "CASE WHEN a < 0 THEN 1 ELSE CASE WHEN b THEN 5000000000 ELSE 2 END END",
+        "CASE WHEN b THEN 5000000000 WHEN a > 0 THEN NULL END",
+        "coalesce(CASE WHEN b THEN NULL END, CAST(2147483647 AS BIGINT))",
     ],
 )
 @pytest.mark.parametrize("aggregate", ["max", "min", "count"])
