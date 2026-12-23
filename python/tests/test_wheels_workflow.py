@@ -76,6 +76,7 @@ def test_no_workflow_chains_assertions_on_one_line():
     assert not chained, "\n".join(chained)
 
 
+@needs_repo
 def test_the_wheels_snapshot_is_compared_before_any_test() -> None:
     """Ruling 529: with the shipped checker the writers read their templates from the wheel's
     snapshot, so a release gate compares it with that checker's own tables."""
