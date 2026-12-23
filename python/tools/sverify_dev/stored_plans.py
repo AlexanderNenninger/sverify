@@ -51,6 +51,7 @@ def ibis_plans() -> dict[str, ibis.Table]:
         name="customers",
     )
     n = ibis.table({"id": "!int64", "amount": "!int64"}, name="strict")
+    a = ibis.table({"id": "int64", "xs": "array<int64>"}, name="lists")
     w = ibis.window(group_by=o.name, order_by=o.id)
     running = ibis.cumulative_window(group_by=o.name, order_by=o.id)
     on = o.cid == c.id
@@ -100,6 +101,8 @@ def ibis_plans() -> dict[str, ibis.Table]:
         "abs": o.select(f=o.x.abs()),
         "regex_search": o.filter(o.name.re_search("1$")),
         "integer_division": o.select(q=o.amount // 3, r=o.amount % 3),
+        "list_cast_to_double": a.select("id", y=a.xs.cast("array<float64>")),
+        "list_cast_to_narrower": a.select("id", y=a.xs.cast("array<int32>")),
     }
 
 

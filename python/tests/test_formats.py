@@ -22,6 +22,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify._retention import could_drop
 from sverify._unsupported import SverifyWarning
 from sverify.io import Contract
 from sverify.io._common import CONTRACT_FORMAT
@@ -1007,7 +1008,8 @@ def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, t
     node = job(formats.PLAIN[name])
     started = _entry(node).started
     assert started.startswith("computed: sverify changed what this plan computes"), started
-    assert node._stage.view.could_drop
+    view = node._stage.view
+    assert could_drop(view.query, {t: view.con.schema(t) for t in view.tables})
     assert stored()[0] == before
     assert _entry(job(formats.PLAIN[name])).started.startswith("resumed from")
 

@@ -51,7 +51,7 @@ from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _s
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
-from sverify._retention import SPLIT, RetentionReport, SinkKept
+from sverify._retention import SPLIT, RetentionReport, SinkKept, could_drop
 from sverify._unsupported import CheckFired, SverifyWarning
 from sverify._weighted import _call, arrow_of, total
 from sverify.conditions import (
@@ -964,7 +964,9 @@ def _hides_dropped(view: IncrementalView, sink: Sink, stored: Stored) -> bool:
     """Whether `sink` may hold final buckets that nothing tells of: a record
     of 0.11 or earlier doesn't name them, and the `arrives_within` that had
     them dropped is no longer declared (ruling 518, amendment G)."""
-    return _may_hold_final(sink, stored) and view.lateness_on is None and view.could_drop
+    if not _may_hold_final(sink, stored) or view.lateness_on is not None:
+        return False
+    return could_drop(view.query, {t: view.con.schema(t) for t in view.tables})
 
 
 def _before_retention(stored: Stored) -> bool:

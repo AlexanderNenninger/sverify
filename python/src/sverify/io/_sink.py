@@ -16,7 +16,6 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-import ibis.expr.operations as ops
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -24,7 +23,14 @@ from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import ChangeLog, after, expanded, split, weighted
-from sverify.incremental import Snapshot, SourceBatch, Stored, VersionedSource, first_line
+from sverify.incremental import (
+    Snapshot,
+    SourceBatch,
+    Stored,
+    VersionedSource,
+    _sums_doubles,
+    first_line,
+)
 from sverify.io._common import (
     ConcurrentWriteError,
     Contract,
@@ -961,12 +967,10 @@ def _reruns_vary(view: IncrementalView) -> bool:
     """Whether two computations of `view`'s rows on one engine may differ: it
     leaves a choice open, or the engine adds doubles up in an order of its
     own, where the view's state doesn't finish them exactly."""
-    if not view.deterministic:
+    if not view.deterministic or isinstance(view.query, str):
         return True
-    if isinstance(view.query, str) or (view.linear is not None and view.linear.exact):
-        return isinstance(view.query, str)
-    sums: Any = view.query.op().find(ops.Reduction)
-    return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
+    exact = view.linear is not None and view.linear.exact
+    return not exact and _sums_doubles(view.query)
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -1413,9 +1413,6 @@ class IncrementalView:
         if it does."""
         self.retention_off: str | None = found if isinstance(found, str) else None
         """Why a view over a source with `arrives_within` keeps every bucket."""
-        self.could_drop = _retention.could_drop(query, {t: con.schema(t) for t in self.tables})
-        """Whether the view would drop time buckets if its sources had an
-        `arrives_within`, which an earlier version of the node may have had."""
         if self.retention is not None and self.context is not None:
             # Its sink is replaced on every run (D80), and a replacement from
             # a retired state would drop the final buckets (#4302).
@@ -1649,7 +1646,11 @@ class IncrementalView:
         past = self.past_retention
         if past is None or self._retires() or not delta.num_rows:
             return
-        taken = _retention.held_final(rows_of(positive(negated(delta))), past)
+        self._refuse_taken(_retention.held_final(rows_of(positive(negated(delta))), past), past)
+
+    def _refuse_taken(self, taken: pa.Table, past: Mapping[str, Any]) -> None:
+        """Refuse a change that takes the rows `taken` of the final buckets
+        `past` names out of the sink, if there are any."""
         if not taken.num_rows:
             return
         through = past["final_through"]
@@ -2233,7 +2234,11 @@ class IncrementalView:
 
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`
-        tables it reads, and recompute it."""
+        tables it reads, and recompute it. Refused where that takes a final
+        bucket's row that an earlier view dropped out of the sink (#5172)."""
+        past, final = self.past_retention, None
+        if past is not None and not self._retires():
+            final = _retention.held_final(expanded(arrow_of(self.state)), past)
         query = self.query
         if not isinstance(query, str):
             old = [op for op in query.op().find(ops.DatabaseTable) if op.name in changed]
@@ -2247,6 +2252,9 @@ class IncrementalView:
         self.groups = first[1] if first else self._groups_on({})
         self._set_schema(result.schema)
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
+        if past is not None and final is not None:
+            missing = self._missing(final)
+            self._refuse_taken(final if missing is None else missing, past)
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
