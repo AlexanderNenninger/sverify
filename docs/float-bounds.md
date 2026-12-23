@@ -303,7 +303,10 @@ the bound the checker proves on that column (`ε`, below).
   ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
   route lists that check (`Route.kept_checks`), and a run may stop on it with
   the verdict standing. The verdict and `Report.assumed` still speak of the
-  portable semantics.
+  portable semantics. A kept check writes every guard of its operation today,
+  so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
+  group, over 10 million rows in 100,000 groups, the run takes 1 % longer
+  (the PR that added it gives the measurements).
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of
