@@ -16,7 +16,6 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-import ibis.expr.operations as ops
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -30,6 +29,7 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
+    _sums_doubles,
     first_line,
     plan_digest,
 )
@@ -1017,12 +1017,10 @@ def _reruns_vary(view: IncrementalView) -> bool:
     """Whether two computations of `view`'s rows on one engine may differ: it
     leaves a choice open, or the engine adds doubles up in an order of its
     own, where the view's state doesn't finish them exactly."""
-    if not view.deterministic:
+    if not view.deterministic or isinstance(view.query, str):
         return True
-    if isinstance(view.query, str) or (view.linear is not None and view.linear.exact):
-        return isinstance(view.query, str)
-    sums: Any = view.query.op().find(ops.Reduction)
-    return any(v.dtype.is_floating() and not isinstance(v, ops.Min | ops.Max) for v in sums)
+    exact = view.linear is not None and view.linear.exact
+    return not exact and _sums_doubles(view.query)
 
 
 def _state_key(record: Contract | Stored) -> tuple:
@@ -1048,8 +1046,9 @@ def _cause(
         return "the table holds rows computed from another table of a source's name"
     if foreign:
         return "another writer changed the table's rows"
-    assert context
-    return "the view reads the context, which it recomputes on every run"
+    if context:
+        return "the view reads the context, which it recomputes on every run"
+    raise RuntimeError("a sink's rows are replaced for no reason `_commit` gives")
 
 
 def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool]:
