@@ -1797,11 +1797,11 @@ def _prove_once(
         text, found = plan_and_differences(sql_schemas, query, lift(query))
         differences.update(dict.fromkeys(replace(d, where=where) for d in found))
         out = json.loads(text)
-        # A plan the profile it is verified under refuses (`Profile.refuse`).
+        # A plan the profile it is verified under refuses (`Profile.refuse_plan`).
         from sverify import _plugins
 
-        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse:
-            p.profile.refuse(out)
+        if (p := _plugins.find(lift(query))) is not None and p.profile and p.profile.refuse_plan:
+            p.profile.refuse_plan(out)
         return out
 
     def table_ref(name: str, cond: Condition) -> Transform:

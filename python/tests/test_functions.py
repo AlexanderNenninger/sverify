@@ -11,7 +11,7 @@ import sqlglot.expressions as sge
 
 from _repo import needs_repo
 from sverify import _functions as fns
-from sverify import _lean_tables
+from sverify import _lean_tables, _support
 from sverify._engines import DIALECTS as SQL_DIALECTS
 from sverify.engine import checker_path
 from sverify.sql_lift import surface as lift_surface
@@ -243,8 +243,8 @@ def test_consumers_exist() -> None:
 
     names = {f.name for f in fns.FUNCTIONS}
     for d in map(dialect_of, SQL_DIALECTS):
-        assert set(d.spellings) | set(d.refusals) <= names, d.name
-        assert not set(d.spellings) & set(d.refusals), d.name
+        assert set(d.spellings) <= names, d.name
+        assert not [n for n in d.spellings if _support.reason(n, d.name)], d.name
     for f in fns.FUNCTIONS:
         assert not f.expr or f.sql, f.name
         assert all(isinstance(getattr(ops, n, None), type) for n in f.ibis), f.name

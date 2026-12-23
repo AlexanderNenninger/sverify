@@ -49,7 +49,7 @@ def _refuse_round_digits(plan: Any) -> None:
     """Refuse `round(x, d)` of a double at `1 ≤ d ≤ 22` under DuckDB's semantics:
     DuckDB 2.0.1 lets the exact product decide a midpoint there, and the profile
     states 2.0.0's formula (duckdb-round-digits-3, #2825). Any frontend's plan:
-    DuckDB's `Profile.refuse`."""
+    DuckDB's `Profile.refuse_plan`."""
     from sverify import _plan_read
     from sverify.engines.plan import function_names
     from sverify.sql.lowering import rendered
@@ -492,7 +492,7 @@ PLUGIN = EnginePlugin(
         context_fact="duckdb-current-timestamp-per-statement",
         translation="sverify's DuckDB lowering, proved for every plan, and its SQL writer",
         settings=SETTINGS,
-        refuse=_refuse_round_digits,
+        refuse_plan=_refuse_round_digits,
     ),
     dialect=_dialect,
     sql=SQLFrontEnd("duckdb", _lift, types=DuckDBType),
