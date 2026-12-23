@@ -434,7 +434,8 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
     proved on the engines whose algorithm a theorem covers (DuckDB's by
     `core_var_chan` and `core_cov_chan`, Polars's `VAR_*` and `STDDEV_*` by
     `core_var_polars`, its `COVAR_*` by `core_cov_polars`, Spark's by
-    `core_var_spark` and `core_cov_spark`). `CORR` has no bound: a stated tolerance on it is refused, naming #918."""
+    `core_var_spark` and `core_cov_spark`). `CORR` has no bound: a stated tolerance on it is
+    refused, naming #918."""
     con = sv.connect()
     con.put(
         "t", pa.table({"k": [1, 1, 2, 2], "x": [1.0, 2.0, 3.0, 5.0], "y": [2.0, 1.0, 0.5, 4.0]})
