@@ -260,7 +260,8 @@ release. Five of them are in `sverify.engines`:
 - `Dialect`'s SQL-writing methods and subclasses of it;
 - the members of `Native`, `Scan` and `EqualityDelete`, while the native
   scans move into the engine packages;
-- the plugin types (`EnginePlugin`, its parts and `PLUGIN_API`), which follow
+- the plugin types (`EnginePlugin`, its parts and `PLUGIN_API`), and
+  `plugins`, `installed` and `dialect_tables`, which read them. They follow
   the rule of the engine extension point below.
 
 `run` and `run_sharded` take a plan as a value a node or report holds
