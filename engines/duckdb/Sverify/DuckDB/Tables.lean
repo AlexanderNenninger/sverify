@@ -299,8 +299,10 @@ def Profile.duckdb.obs : ObsTable := [
   -- `core_corr_chan` are about a step that rounds the product and then the sum, and
   -- DuckDB 2.0.1 rounds the covariance update once (`duckdb-covar`). No wrong result is
   -- known; the row returns to `proved` with the theorem about the one-rounding step.
-  -- `VAR_*` and `STDDEV_*` (the `agg.var` row below) stay proved: their update matched
-  -- the model's step bit for bit.
+  -- `VAR_*` and `STDDEV_*` (the option's own row and the `agg.var` row below) stay proved:
+  -- their update matched the model's step bit for bit.
+  (none, "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-stat-arg-types"] with
+    rerun := some { floats := .within "plan" } }).proved "FloatBounds.StdModel.core_var_chan"),
   (some "agg.stat", "stat_algo", ({ ObsRow.approxWithin "plan" ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"] with
     evidence := (Evidence.ofIds ["duckdb-var-stddev", "duckdb-covar", "duckdb-covar-zero-sign", "duckdb-corr", "duckdb-stat-arg-types"]).tracking 5236,
     rerun := some { floats := .within "plan" } })),
