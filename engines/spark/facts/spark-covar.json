@@ -147,6 +147,18 @@
       "evidence": [
         {"file": "engines/spark/tests/test_spark_renderings.py", "note": "test_a_pair_with_a_null_part_is_left_out: cov and corr equal the reference where a side differs, or is infinite, only beside a NULL."}
       ]
+    },
+    {
+      "checked_at": "2026-12-23",
+      "method": "probe",
+      "checked_by": "side session of local_974f7865 (#5236, ruling 522 amendment A), pyspark 4.3.0, Linux x86-64, one partition",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/stat_update_replica.py",
+          "note": "300 random groups of 3 to 40 pairs: Spark's own VAR_POP, COVAR_POP and CORR against replicas of the update in Python doubles"
+        }
+      ],
+      "notes": "COVAR_POP matches the update `ck += dx * (y - newYAvg)`, the model's step with two roundings, in 300 of 300 groups on one partition; the merge of partitions is not probed."
     }
   ],
   "issues": [
