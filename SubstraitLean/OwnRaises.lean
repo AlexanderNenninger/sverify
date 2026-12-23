@@ -61,8 +61,8 @@ operation gives where the reference raises (the report lists that issue), and wh
 first. -/
 def describedOptions : List String :=
   ["sum_order", "window_sum_algo", "stat_algo", "nan_creation", "float_overflow",
-    "on_domain_error", "on_division_by_zero", "overflow", "zero_sign", "round_zero_sign",
-    "null_order", "clustered", "tie_order", "tie_pick"]
+    "on_domain_error", "on_log_zero", "on_division_by_zero", "overflow", "zero_sign",
+    "round_zero_sign", "null_order", "clustered", "tie_order", "tie_pick"]
 
 /-- What `ownIssues` finds: the issues, each with its position, and whether a function with
 a domain was cleared by a step of `engineAbs` that no theorem of a measure covers (`ownCols`;
