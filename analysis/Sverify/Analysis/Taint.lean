@@ -176,16 +176,10 @@ def Rel.taintedMeasures (cat : Catalog) : Rel → List Measure
 /-! ## The sources of a reset
 
 `u.refAt X` puts the reference's choices at the options `X`, at every
-group (`ProfileTable.refAt`). Its sources are the sites that read an option of
-`X`: a call or measure whose function's group has one, whatever the scope
-(ruling 384 S4), or a measure whose function interprets one; a sort whose
+group (`ProfileTable.refAt`). Its sources are the sites where that moves a value: a call or
+measure that `u` gives an extra behaviour at an option of `X` (`ExtraAt`), whatever the scope
+(ruling 384 S4; ruling 517 I), or a measure whose function interprets one; a sort whose
 `null_order` or `clustered` is one; a window's sliding sum. -/
-
-/-- The options of a call's function group. -/
-def Functions.Ctor.groupOptions (c : Ctor) : List String :=
-  match Functions.rowOf c with
-  | some r => (Functions.groups.lookup r.group).getD []
-  | none => []
 
 /-- The options `AggFn.AllowedChoice` interprets for `f` (`aggInterpreted`). -/
 def AggFn.interp : AggFn → List String
@@ -194,10 +188,12 @@ def AggFn.interp : AggFn → List String
   | .quantile true _ _ => ["quantile_interp"]
   | _ => []
 
-/-- The sites that read an option of `X`. -/
-def TaintSources.ofReset (X : List String) : TaintSources where
-  call c := c.groupOptions.any X.contains
-  measure m := ((Ctor.agg m.fn).groupOptions ++ m.fn.interp).any X.contains
+/-- The sites whose value the reset of `u` at `X` may move. A table that refuses a call at an
+option gives it nothing extra there, so the call is no source: that the refusal raises is the
+engine's to check (`EngineProfile.refusalsRaise`). -/
+def TaintSources.ofReset (u : ProfileTable) (X : List String) : TaintSources where
+  call c := X.any (extraAtB u c)
+  measure m := X.any (extraAtB u (.agg m.fn)) || m.fn.interp.any X.contains
   sort keys := (!keys.isEmpty && X.contains "null_order") ||
     (keys.any (·.clustered) && X.contains "clustered")
   winSum := X.contains "window_sum_algo"

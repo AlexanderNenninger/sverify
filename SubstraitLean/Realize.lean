@@ -98,10 +98,6 @@ def rowClass (E : EngineProfile) (d : Dep) (r : ObsRow) : RouteClass :=
     | .refines, some _ => .shim
     | .refines, none => .exact
 
-def _root_.Substrait.Evidence.facts : Evidence → List String
-  | .proved _ ids | .tested ids .. | .probed ids .. => ids
-  | .none => []
-
 def _root_.Substrait.Evidence.theorem? : Evidence → Option String
   | .proved thm _ => some thm
   | _ => none
@@ -157,14 +153,13 @@ example := @Rel.duckdb_marks_written
 
 def where_ (d : Dep) : List (String × Json) := [("group", toJson d.group), ("option", toJson d.option)]
 
-/-- The options where `E` allows a behaviour `P` does not, among `reads`, or supports none a
-read asks for (`"to"` is then what `E` gives unasked): a proof under `P` carries over to `E`
-where there are none (`ProfileTable.carriesB`, `transferB`). -/
+/-- The options where `E` allows a behaviour `P` does not, or supports none the plan asks for
+(`ProfileTable.refuses`; `"to"` is then what `E` gives unasked), among `reads`: a proof under
+`P` carries over to `E` where there are none (`transferB`). -/
 def transferFailures (P E : EngineProfile) (reads : List Read) : List Json :=
-  reads.eraseDups.filter (!P.table.carriesB E.table ·) |>.map fun (g, o, ps) =>
-    let to := E.table.allows g o ps
+  reads.eraseDups.filter (fun p => !E.table.withinB P.table p) |>.map fun (g, o, ps) =>
     Json.mkObj [("group", toJson g), ("option", toJson o), ("preferences", toJson ps),
-      ("from", toJson (P.table.allows g o ps)), ("to", toJson (if to.isEmpty then E.table.allows g o [] else to)),
+      ("from", toJson (P.table.allows g o ps)), ("to", toJson (E.table.allows g o (if E.table.refuses (g, o, ps) then [] else ps))),
       ("facts", toJson (E.obs.factsAt (some g) o))]
 
 /-- The profiles besides the reference that a plan may be verified under. -/
@@ -923,7 +918,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let some reads ← Epsilon.dependsReads P | return []
   let some plan := P.R.transform | return []
   let input := P.R.input
-  let all := plan.root.reads ++ plan.root.ieeeReads
+  let all := plan.root.reads
   let ds := deps reads
   -- The functions the plan calls, by name: those a named exception labels (ruling 369, K3).
   let called : List String := (plan.root.ctors ++ plan.root.aggCtors).filterMap fun c =>
@@ -956,7 +951,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- The dependencies the absorbers show the plan cannot reach (#4930, ruling 511), with
   -- their basis; the plan as written, as `Engine.nativeLost` reads it.
   let ab := plan.root.absorbers P.R.cat P.R.kenv.cols P.R.kenv.facts (P.R.kenv.windows P.R.cat)
-    P.R.tableKinds (ds.map (·.option))
+    P.R.tableKinds .anyByZero (ds.map (·.option))
   let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
   let profiled := es.map fun E =>
     let gone := based.filter fun (d, b) => (keptAt E d b).isNone

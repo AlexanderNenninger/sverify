@@ -67,16 +67,32 @@ fi
 # --build`, #3550): a build hook or lakefile that dropped
 # `-Kcheck_generated=true` would ship them as `sorry`. An editable install
 # builds them unchecked (python/hatch_build.py), so `--editable` skips this.
+# And the snapshot of Lean's tables in the wheel is what that checker prints
+# (ruling 529): the writers and the SQL lift read their templates from it, so a
+# stale file would give SQL that no proof covers.
 if [ -n "$wheel" ]; then
   # Without `SVERIFY_CHECKER`, so the wheel's own checker answers. The engine
   # wheels go along: sverify pins `sverify-duckdb` at its own version, which
   # PyPI has only after the release.
   env -u SVERIFY_CHECKER uv run --isolated --no-project ${python[@]+"${python[@]}"} --with "sverify @ $wheel" \
     ${engine_wheels[@]+"${engine_wheels[@]}"} python -c '
-import sys
-from sverify._checker import generated_proofs
+import json, subprocess, sys
+from importlib import resources
+from sverify import _lean_tables
+from sverify._checker import _checker_source, generated_proofs
 if not generated_proofs():
-    sys.exit("wheel_tests.sh: the wheel'"'"'s checker did not check the generated proofs (#3550)")'
+    sys.exit("wheel_tests.sh: the wheel'"'"'s checker did not check the generated proofs (#3550)")
+checker, source = _checker_source()
+if source != "bundled":
+    sys.exit(f"wheel_tests.sh: the checker is {source}, not the wheel'"'"'s own")
+files = {f.name.removesuffix(".json") for f in resources.files(_lean_tables).iterdir() if f.name.endswith(".json")}
+if files != set(_lean_tables.EXPORTS):
+    sys.exit(f"wheel_tests.sh: the snapshot holds {sorted(files)}, not {sorted(_lean_tables.EXPORTS)}")
+for flag in sorted(files):
+    out = subprocess.run([str(checker), f"--{flag}"], capture_output=True, check=True, timeout=300).stdout
+    if json.loads(out) != _lean_tables.export(flag):
+        sys.exit(f"wheel_tests.sh: {flag}.json in the wheel is not what its checker prints (ruling 529): run poe regen-lean-tables")
+print(f"the snapshot of {len(files)} tables is the wheel checker'"'"'s")'
 fi
 
 # Resolved (`/private/var` on macOS), so `--rootdir` matches the working directory.

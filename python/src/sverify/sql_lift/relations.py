@@ -16,9 +16,7 @@ from sverify.plan_json import (
     Json,
     SqlUnsupported,
     Unsupported,
-    anchor,
-    emit_rel,
-    field_ref,
+    asof_rel,
     literal,
     values_rel,
 )
@@ -35,10 +33,9 @@ from sverify.sql_lift.toolkit import (
     Column,
     E,
     Sub,
-    fn,
     register,
 )
-from sverify.sql_lift.windows import _numbered, _own
+from sverify.sql_lift.windows import _own
 
 
 def _scalar_subquery(lf: _Lift, node: sge.Subquery, sub: Sub, scope: list[Column]) -> E:
@@ -386,9 +383,7 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
     """`l ASOF [LEFT] JOIN r ON l.k = r.k AND l.t >= r.t` (#805): each left
     row with the one right row of the ON's equalities whose `r.t` is the
     greatest at or before `l.t` (`>=`, `>`; the least at or after for `<=`,
-    `<`). Written as `sverify.asof_join` writes it: the left rows numbered
-    (equal rows apart), the inner (left) join on the whole ON, ranked by
-    `ROW_NUMBER` per left row, latest first, and the first kept. Right rows
+    `<`), as `asof_rel` writes it. Right rows
     that tie on `r.t` leave the match to the engine: the plan is not
     deterministic, and a run that must be reproducible (`reproducible=`)
     refuses it as it does for `ROW_NUMBER`. That DuckDB's operator returns a
@@ -438,32 +433,9 @@ def _asof(lf: _Lift, rel: Json, scope: list[Column], join: sge.Join) -> tuple[Js
     number = Column(None, "\x00asof_row", dt.int64)
     joined_scope = scope + [number] + cols
     cond = lf.condition(on, joined_scope)
-    how = "JOIN_TYPE_LEFT" if side == "LEFT" else "JOIN_TYPE_INNER"
-    out: Json = {
-        "join": {"left": _numbered(rel, n), "right": right, "expression": cond, "type": how}
-    }
-    width = n + 1 + m
-    # The right side's time as a column, which the ranking sorts by.
-    t = lf.expr(right_time, joined_scope, Bound())
-    out = {"project": {"input": out, "expressions": [t.json]}}
-    rank = {
-        "functionReference": anchor("row_number"),
-        "partitions": [field_ref(i) for i in range(n + 1)],
-        "sorts": [
-            {
-                "expr": field_ref(width),
-                "direction": f"SORT_DIRECTION_{'DESC' if right_below else 'ASC'}_NULLS_LAST",
-            }
-        ],
-        "arguments": [],
-        "lowerBound": {"unbounded": {}},
-        "upperBound": {"unbounded": {}},
-        "boundsType": "BOUNDS_TYPE_ROWS",
-    }
-    out = {"project": {"input": out, "expressions": [{"windowFunction": rank}]}}
-    first = fn("equal", [field_ref(width + 1), literal(1, dt.int64)], dt.boolean)
-    out = {"filter": {"input": out, "condition": first}}
-    return emit_rel(out, [*range(n), *range(n + 1, width)]), scope + cols
+    time = lf.expr(right_time, joined_scope, Bound()).json
+    out = asof_rel(rel, n, right, m, cond, time, latest=right_below, outer=side == "LEFT")
+    return out, scope + cols
 
 
 #: The most rows a `range` or `generate_series` input is written as (#321).

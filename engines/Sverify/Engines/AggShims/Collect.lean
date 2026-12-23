@@ -41,7 +41,7 @@ theorem AggFn.collect_of_collectOpen {t : ProfileTable} {f : AggFn} (h : f.colle
 theorem AggExtra.refAt_collect {t : ProfileTable} {f : AggFn} {q : Option Nat} {vs : List Value}
     (hne : vs ≠ []) (hv : ∀ v ∈ vs, v ≠ .null) :
     AggExtra t f q vs → AggExtra (t.refAt collectOptions) f q vs := by
-  rintro ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ collectOptions := by
     simp only [collectOptions, List.mem_cons, List.not_mem_nil, or_false]
     rintro (rfl | rfl)
@@ -49,7 +49,7 @@ theorem AggExtra.refAt_collect {t : ProfileTable} {f : AggFn} {q : Option Nat} {
     · simp only [optionScope, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at hs
       obtain ⟨-, x, hx, rfl⟩ := hs
       exact hv _ hx rfl
-  exact ⟨r, hr, os, hos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 omit [Boxes.Ambient] in
 theorem collectOptions_not_interpreted : ∀ o ∈ collectOptions, o ∉ aggInterpreted := by

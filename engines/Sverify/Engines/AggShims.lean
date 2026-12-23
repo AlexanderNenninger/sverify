@@ -127,11 +127,11 @@ theorem Rel.covered_aggShimKinds (t : ProfileTable) (r : Rel) : r.Covered aggShi
 theorem CallExtra.refAt_aggOnly {t : ProfileTable} {os : List String} (hos : ∀ o ∈ os, AggOnly o)
     {c : Functions.Ctor} {args : List Value} (hc : ∀ f, c ≠ .agg f) :
     CallExtra t c args → CallExtra (t.refAt os) c args := by
-  rintro ⟨r, hr, gos, hgos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ os := fun hm => by
     obtain ⟨f, rfl⟩ := hos o hm c (optionApplies_of_scope hs)
     exact hc f rfl
-  exact ⟨r, hr, gos, hgos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 theorem Impl.Within.refAt_aggShimOptions {t : ProfileTable} {I : Impl} (h : I.Within t) :
     I.Within (t.refAt aggShimOptions) :=

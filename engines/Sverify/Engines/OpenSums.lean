@@ -118,10 +118,10 @@ theorem Functions.group_fsum {c : Ctor} {row : Functions.FnRow} (h : Functions.r
 theorem CallExtra.refSums {t : ProfileTable} {c : Functions.Ctor} {args : List Value}
     {q : Option Nat} (hc : c ≠ .agg .fsum ∧ c ≠ .agg .avg) (h : CallExtra t c args q) :
     CallExtra t.refSums c args q :=
-  let ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩ := h
-  ⟨r, hr, os, hos, o, ho, hi, ⟨b, by
+  let ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ := h
+  ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by
     rwa [ProfileTable.refSums_allows_of_ne fun he => (Functions.group_fsum hr he).elim hc.1 hc.2],
-    hn⟩, hs⟩
+    hn⟩⟩, hs⟩
 
 /-- `agg_nulls` is no double sum's option, so `refSums` keeps a `MeasureExtra`. -/
 theorem MeasureExtra.refSums {t : ProfileTable} {m : Measure} {rows : Relation} {I : Impl}

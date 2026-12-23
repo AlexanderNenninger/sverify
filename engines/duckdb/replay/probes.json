@@ -7473,6 +7473,24 @@
    "observed": "error InvalidInputException: Invalid Input Error: Division by zero in expression (10 // x). Use TRY(...) to return NULL for this expression, or SET error_on_division_by_zero=false to return NULL for all divisions by zero."
   },
   {
+   "construct": "exec-pushdown-intersect",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE t AS SELECT * FROM (VALUES (0), (5)) v(x)"
+   ],
+   "sql": "SELECT x FROM (SELECT 5 AS x INTERSECT SELECT x FROM t) q WHERE 10 // x > 1",
+   "observed": "error InvalidInputException: Invalid Input Error: Division by zero in expression (10 // x). Use TRY(...) to return NULL for this expression, or SET error_on_division_by_zero=false to return NULL for all divisions by zero."
+  },
+  {
+   "construct": "exec-pushdown-except",
+   "area": "execution",
+   "setup": [
+    "CREATE TABLE t AS SELECT 0 x"
+   ],
+   "sql": "SELECT x FROM (SELECT 5 AS x EXCEPT SELECT x FROM t) q WHERE 10 // x > 1",
+   "observed": "error InvalidInputException: Invalid Input Error: Division by zero in expression (10 // x). Use TRY(...) to return NULL for this expression, or SET error_on_division_by_zero=false to return NULL for all divisions by zero."
+  },
+  {
    "construct": "exec-and-value",
    "area": "execution",
    "setup": [

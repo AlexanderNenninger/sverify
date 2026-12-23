@@ -69,7 +69,7 @@ cwd = "float-bounds"
 # search path finds `Sverify.Engines.*` in `core/`'s build, the first one
 # with a `Sverify` directory (#1189).
 [tool.poe.groups.lean.tasks.regen-lowering]
-help = "Search for the DuckDB, Polars and Spark lowerings again and write them to engines/<engine>/Sverify/<Engine>/LoweringOn (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
+help = "Search for the DuckDB, Polars and Spark lowerings again and write them to engines/<engine>/Sverify/<Engine>/LoweringOn (a build only checks them), then run regen-lean-tables; Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = """
 lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.DuckDB.LoweringLemmas \
   Sverify.DuckDB.LoweringSchemas Sverify.DuckDB.Boxes Sverify.Polars.LoweringSchemas \
@@ -80,11 +80,11 @@ lake build Sverify.Engines.LoweringSearch Sverify.DuckDB.LoweringCache Sverify.D
 """
 
 [tool.poe.groups.lean.tasks.regen-lift]
-help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them); Lean capped at 8 GB, so run it on homelab (homelab-run)"
+help = "Search for the DuckDB and Spark SQL lifts again and write them to engines/duckdb/Sverify/DuckDB/Lift and engines/spark/Sverify/Spark/Lift (a build only checks them), then run regen-lean-tables; Lean capped at 8 GB, so run it on homelab (homelab-run)"
 shell = "lake build Sverify.DuckDB.LiftSearch Sverify.DuckDB.LiftCache Sverify.Spark.LiftSearch && lake lean python/scripts/lean/RegenLift.lean -- -M 8192"
 
 [tool.poe.groups.lean.tasks.regen-lean-tables]
-help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds); CI's `lean` job fails while they are stale"
+help = "Build substrait-check and write its tables to python/src/sverify/_lean_tables/ (options, functions, black boxes, issue kinds, the lowering and lift templates); CI's `lean` job fails while they are stale"
 shell = """
 lake build substrait-check \\
   && SVERIFY_PREBUILT_CHECKER="$PWD/.lake/build/bin/substrait-check" \\
