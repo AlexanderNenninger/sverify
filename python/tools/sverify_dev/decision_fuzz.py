@@ -564,6 +564,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     warnings.simplefilter("ignore")
     if args.replay:
         record = json.loads(args.replay.read_text())
+        if record["oracle"] == "empty":
+            raise SystemExit("a class without rows has no case to replay: run a search")
         kind, detail = outcome(record["case"])
         print(kind, detail)
         raise SystemExit(kind == record["oracle"])

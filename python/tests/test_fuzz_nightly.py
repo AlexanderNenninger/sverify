@@ -351,9 +351,17 @@ def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
     for i, found in enumerate(([known], [known, other], [other, known])):
         b = _batch(tmp_path / str(i), "core", 7, **{"core.json": json.dumps(found)})
         ledger, night = nightly.merge({}, [b], rules)
-        want = "#1" if found == [known] else None
-        assert [e["explained"] for e in ledger["entries"].values()] == [want]
-        assert f"unexplained: {int(want is None)}\n" in nightly.report(night, [])
+        shown = other if other in found else known
+        [entry] = ledger["entries"].values()
+        assert entry["explained"] == ("#1" if shown is known else None)
+        assert entry["example"] == shown
+        text = nightly.report(night, [])
+        assert f"unexplained: {int(shown is other)}\n" in text and ", 1 new, " in text
+        assert len(nightly.warnings(night)) == int(shown is other)
+
+
+T_ = "SELECT i AS x, s AS y FROM t WHERE b"
+U_ = "SELECT k AS x, v AS y FROM u WHERE TRUE"
 
 
 @pytest.mark.parametrize(
@@ -361,8 +369,20 @@ def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
     [
         ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
         ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
-        ("runtime", "SELECT x FROM (a INTERSECT b) AS q WHERE x = -x", "DuckDB raises E", True),
-        ("runtime", "SELECT x FROM (a UNION b) AS q WHERE x = -x", "DuckDB raises E", False),
+        *(
+            ("runtime", sql.replace("INPUTS", f"{T_} {op} {U_}"), "DuckDB raises E", why)
+            for op, sql, why in [
+                # The two the nightly found: a raising filter over the set operation.
+                ("INTERSECT", "SELECT COUNT(x) AS c FROM (INPUTS) AS q WHERE (x = (x // x))", True),
+                ("EXCEPT", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", True),
+                ("UNION", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", False),
+                # The raise is elsewhere: in the output, a sort, a group or a branch.
+                ("INTERSECT", "SELECT 10 // x AS y FROM (INPUTS) AS q WHERE x > 1", False),
+                ("INTERSECT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 ORDER BY 10 // x", False),
+                ("EXCEPT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 GROUP BY (- x)", False),
+                ("EXCEPT", "INPUTS AND 10 // k > 1", False),
+            ]
+        ),
     ],
 )
 def test_the_shipped_rules_explain_what_they_name(oracle, sql, detail, why):

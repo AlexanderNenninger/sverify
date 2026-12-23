@@ -22,7 +22,7 @@
     },
     {
       "kind": "core:runtime",
-      "shape": "\\b(INTERSECT|EXCEPT)\\b.* WHERE ",
+      "shape": "\\b(INTERSECT|EXCEPT)\\b.*\\) AS q WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- x\\)|\\bx (//|[-+*%]) |(//|[-+*%]) x\\b)",
       "class": "error",
       "detail": "^DuckDB raises ",
       "upstream": "DD-26"

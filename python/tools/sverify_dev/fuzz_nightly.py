@@ -462,7 +462,7 @@ def merge(
         batches.append(json.loads((d / "batch.json").read_text()))
         for f in findings(d):
             key = sig_id(f["sig"])
-            new = key not in entries
+            new = key not in ledger.get("entries", {})
             e = entries.setdefault(
                 key,
                 {
@@ -480,12 +480,29 @@ def merge(
             if f["seed"] not in e["seeds"]:
                 e["seeds"] = (e["seeds"] + [f["seed"]])[-5:]
             why = explanation(f["sig"], rules, f["example"].get("detail", ""))
-            # Of two findings with one signature, the unexplained one counts.
+            night.append({**f, "id": key, "new": new, "explained": why})
+            # Of two findings with one signature, the unexplained one counts, and is
+            # the one to reproduce.
+            if why is None and e.get("explained"):
+                e.update(example=f["example"], repro=f["repro"], suite=f["suite"])
             if key in tonight and tonight[key] is None:
                 why = None
             e["explained"] = tonight[key] = why
-            night.append({**f, "id": key, "new": new, "explained": why})
     return {"version": 1, "entries": dict(sorted(entries.items())), "last_batches": batches}, night
+
+
+def by_signature(night: list[dict], closed: Iterable[int] = ()) -> dict[str, dict]:
+    """The night's findings by id, one for each: the first without an explanation, if
+    there is one. A rule naming one of the `closed` issues explains nothing."""
+    closed_refs = {f"#{n}" for n in closed}
+    out: dict[str, dict] = {}
+    for f in night:
+        g: dict[str, Any] = {"explained": None, **f}
+        if g["explained"] in closed_refs:
+            g.update(explained=None, stale=g["explained"])
+        if g["id"] not in out or (out[g["id"]]["explained"] and not g["explained"]):
+            out[g["id"]] = g
+    return out
 
 
 def report(
@@ -499,13 +516,7 @@ def report(
     explains nothing. `caveats`: what makes the night incomplete (batches
     that left no record, a missing history), each a line under `incomplete`."""
     closed_refs = {f"#{n}" for n in closed}
-    by_id: dict[str, dict] = {}
-    for f in night:
-        g: dict[str, Any] = {"explained": None, **f}
-        if g["explained"] in closed_refs:
-            g.update(explained=None, stale=g["explained"])
-        if g["id"] not in by_id or not g["explained"]:
-            by_id[g["id"]] = g
+    by_id = by_signature(night, closed)
     lost = [b for b in batches if b["status"] != "ok"]
     new = [f for f in by_id.values() if f["new"]]
     unexplained = [f for f in by_id.values() if not f["explained"]]
@@ -587,15 +598,11 @@ def report(
 
 def warnings(night: list[dict], closed: Iterable[int] = ()) -> list[str]:
     """One GitHub annotation per unexplained signature of the night."""
-    closed_refs = {f"#{n}" for n in closed}
-    seen: dict[str, dict] = {}
-    for f in night:
-        seen.setdefault(f["id"], f)
     return [
         f"::warning title=Fuzz mismatch without an issue (#747)::{f['id']} "
         f"{' | '.join(f['sig'])[:200]}"
-        for f in seen.values()
-        if not f.get("explained") or f["explained"] in closed_refs
+        for f in by_signature(night, closed).values()
+        if not f["explained"]
     ]
 
 
