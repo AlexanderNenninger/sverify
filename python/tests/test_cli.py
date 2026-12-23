@@ -622,7 +622,8 @@ def test_a_duckdb_memory_breach_exits_5_and_writes_nothing(tmp_path):
     # bytecode), so the refresh computes again.
     newer = tmp_path / "newer.py"
     newer.write_text(path.read_text().replace('name="orders",', 'name="orders", version=2,'))
-    again = [sys.executable, "-m", "sverify.cli", "refresh", f"{newer}:stored", "--format", "json"]
+    again = [sys.executable, "-m", "sverify.cli", "refresh", f"{newer}:stored"]
+    again += ["--engine", "duckdb", "--format", "json"]
     done = subprocess.run(
         [*again, "--memory-limit", "20MB"], capture_output=True, text=True, env=env
     )

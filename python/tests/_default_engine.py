@@ -34,6 +34,7 @@ ENGINELESS = frozenset(
         "StaticSource.apply",
         "Scan.to_arrow",
         "Source.latest",
+        "Source.snapshot",
         "IcebergSource.changes",
         "IcebergSource.snapshot",
         "snapshot_diff",
