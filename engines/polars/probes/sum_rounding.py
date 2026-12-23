@@ -6,8 +6,8 @@ values summed in 16 lanes and folded (`vector_horizontal_sum`), pairwise over th
 remainder by a plain fold, then `main + rest`. Per input it compares the model's bits with
 Polars's, for the in-memory `Series.sum`, the streaming ungrouped `sum` and `mean` (one thread,
 the morsels of `POLARS_IDEAL_MORSEL_SIZE` added in turn to the running sum), and the streaming
-grouped `sum` of one group. Run: `python sum_rounding.py`; it prints one line per case and the count of
-inputs whose bits differ (0 for each, or the line says which).
+grouped `sum` of one group. Run: `python sum_rounding.py`; it prints, per case, the count of inputs
+whose bits differ from the model (0 for each).
 """
 
 import os
