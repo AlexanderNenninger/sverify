@@ -1292,6 +1292,22 @@ def test_a_windowed_sum_of_doubles_is_read() -> None:
     assert lifted.schema["s"].is_float64() and lifted.schema["v"].is_float64()
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        # SQLGlot filters before the limit, and groups by the constant 1 (SG-19).
+        "FROM t |> ORDER BY a |> LIMIT 1 |> WHERE a > 1",
+        "FROM t |> AGGREGATE max(c) AS m GROUP BY 1",
+        "FROM t |> SELECT a",
+    ],
+)
+def test_pipe_syntax_is_refused(query: str) -> None:
+    """#5276: SQLGlot folds the steps into one SELECT, in another order."""
+    with pytest.raises(Unsupported, match="pipe syntax") as e:
+        lift_spark(query, SCHEMAS)
+    assert e.value.construct == "PIPE SYNTAX"
+
+
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
 def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a
