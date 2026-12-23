@@ -18,6 +18,7 @@ public import FloatBounds.CovTwoPass
 public import FloatBounds.CoreKappa
 public import FloatBounds.Shard
 public import FloatBounds.Tree
+public import FloatBounds.MeanSize
 public import FloatBounds.Kahan
 public import FloatBounds.Epsilon
 public import FloatBounds.IntExact
