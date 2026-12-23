@@ -830,7 +830,7 @@ theorem pullMeasures_pulled {I : Impl} {n : Nat} {rows : Relation}
         · have hv : (Expr.mask c m.arg).eval row I = m.arg.eval row I := by
             simp only [Expr.mask, Expr.eval, hk c hf, ↓reduceIte]
           rw [← hv]
-          simp [Expr.eval, List.getD, hl row hrow, List.getElem?_append_right, Nat.add_assoc]
+          simp [Expr.eval, List.getD, hl row hrow, Nat.add_assoc]
     · have := pullMeasures_pulled (I := I) hl (pre ++ m.pulled) ms
       simpa [pullMeasures, pulledArgs, Nat.add_assoc] using this
 
@@ -1318,7 +1318,7 @@ theorem pullMeasures_refsLt {N : Nat} : ∀ {base : Nat} {ms : List Measure},
       cases hf : m.filter with
       | none =>
         simp only [hf, List.length_singleton] at hl ⊢
-        exact ⟨show base < N by omega, fun c hc => by simp [hf] at hc⟩
+        exact ⟨show base < N by omega, fun c hc => by simp at hc⟩
       | some c =>
         simp only [hf, List.length_cons, List.length_nil] at hl ⊢
         exact ⟨show base + 1 < N by omega, fun c hc => by
