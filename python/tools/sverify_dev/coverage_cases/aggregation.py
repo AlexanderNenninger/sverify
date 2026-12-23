@@ -98,6 +98,15 @@ CASES: list[Case] = [
             c=t.amount.cov(t.qty), r=t.amount.corr(t.qty, how="pop")
         ),
     ),
+    case(
+        "aggregation",
+        "first, last include_null",
+        V,
+        lambda: t.group_by("name").aggregate(
+            f=t.qty.first(order_by=t.ts, include_null=True),
+            l=t.qty.last(order_by=t.ts, include_null=True),
+        ),
+    ),
     case("aggregation", "collect", V, lambda: t.group_by("name").aggregate(xs=t.qty.collect())),
     case(
         "aggregation",
@@ -108,7 +117,7 @@ CASES: list[Case] = [
     case(
         "aggregation",
         "collect include_null",
-        R,
+        V,
         lambda: t.group_by("name").aggregate(xs=t.qty.collect(include_null=True)),
     ),
     case("aggregation", "scalar subquery", V, lambda: t.filter(t.qty > t.qty.mean())),
@@ -164,12 +173,19 @@ REFUSED: dict[str, dict[str, str]] = {
     "argmin, argmax": {"snowflake": "see the open coverage issues"},
     "collect": NO_LISTS_SNOWFLAKE,
     "collect ordered": NO_LISTS_SNOWFLAKE,
+    # It is a `flatten`, which only the DuckDB writer has.
+    "collect include_null": {
+        **NO_LISTS_SNOWFLAKE,
+        "polars": r"flatten\(\) .* runs on duckdb only",
+        "spark": r"flatten\(\) .* runs on duckdb only",
+    },
+    "first, last include_null": NO_LISTS_SNOWFLAKE,
     "unnest": NO_LISTS_SNOWFLAKE,
     # Snowflake's VAR_SAMP and STDDEV of doubles cancel catastrophically
     # (Snowflake behaviour recorded privately).
 }
 
-UNORDERED_LISTS = {"collect"}
+UNORDERED_LISTS = {"collect", "collect include_null"}
 
 # DuckDB's own QUANTILE_CONT may round its interpolation past the values,
 # which the written plan keeps between them (#53).

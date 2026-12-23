@@ -23,7 +23,7 @@ from ibis.expr.schema import Schema
 from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
-from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
+from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.windows import (
     _window_functions,
     window,
@@ -442,7 +442,7 @@ def _count_distinct_rows(op: Any, x: Exprs) -> Json:
 def _aggregate(op: Any) -> Json:
     if any(isinstance(m, ops.CountDistinctStar) for m in op.metrics.values()):
         return _count_distinct_rows(op, Exprs({op.parent: 0}))
-    metrics = [split_multi_quantiles(m) for m in op.metrics.values()]
+    metrics = [split_multi_quantiles(keep_nulls(m)) for m in op.metrics.values()]
     # Arithmetic over reductions (`a.sum() / b.sum()`, #67): each reduction
     # is a measure of its own, and a projection computes the metrics from them.
     reductions = _reductions(metrics)
@@ -611,7 +611,8 @@ def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link
         return rels.pop() if len(rels) == 1 else None
 
     order = ops.GreaterEqual | ops.Greater | ops.LessEqual | ops.Less
-    times = [p for p in link.predicates if isinstance(p, order)]
+    predicates = [c for p in link.predicates for c in _conjuncts(p)]
+    times = [p for p in predicates if isinstance(p, order)]
     if len(times) != 1:
         raise ProducerUnsupported(
             "asof_join needs exactly one of >=, >, <= and <, on the time",
@@ -633,7 +634,7 @@ def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link
         n,
         right,
         m,
-        chain("and", [x(p) for p in link.predicates]),
+        chain("and", [x(p) for p in predicates]),
         x(on.right if b else on.left),
         latest=latest,
         outer=True,
