@@ -7,6 +7,8 @@ a second. The test runs the check in a subprocess with a timeout, so a
 regression fails it rather than stalling the worker.
 """
 
+import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -45,3 +47,47 @@ def test_a_list_of_5000_literals_verifies():
     3,000 literals Python's JSON decoder raised `RecursionError` (#3370);
     the checker's time grew with the square of the list's length (#1902)."""
     subprocess.run([sys.executable, "-c", LONG], check=True, timeout=60)
+
+
+WIDE = textwrap.dedent(
+    """
+    import json
+    import time
+
+    import ibis
+    import sverify as sv
+
+    def seconds(n):
+        t = ibis.table({f"c{i}": "int64" for i in range(n)}, name="t")
+        start = time.perf_counter()
+        sv.verify(t.describe())
+        return time.perf_counter() - start
+
+    seconds(4)  # starts the checker and loads its tables outside the timing
+    print(json.dumps({n: seconds(n) for n in (30, 60, 120)}))
+    """
+)
+
+
+def test_describe_of_a_wide_named_table_grows_about_linearly():
+    """`describe()` makes one request with a measure per column. A named table
+    is read from the table's facts, and the checker once described its input
+    again for each column and each measure, so the time grew with the square
+    of the width: 3.4 s to 76 s at 100 columns between 0.11.0 and 0.12.0
+    (#5420). Doubling the width may take about twice as long, and a square
+    law takes four times; the bound is 3.2 times, and the widest takes under
+    20 s (it takes about 1 s when healthy). The proof cache is off, so a
+    second run doesn't hide the cost."""
+    env = {**os.environ, "SVERIFY_CACHE": "off"}
+    out = subprocess.run(
+        [sys.executable, "-c", WIDE],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env=env,
+    ).stdout
+    seconds = {int(n): s for n, s in json.loads(out.splitlines()[-1]).items()}
+    assert seconds[120] < 20, seconds
+    assert seconds[120] / seconds[60] < 3.2, seconds
+    assert seconds[60] / seconds[30] < 3.2, seconds
