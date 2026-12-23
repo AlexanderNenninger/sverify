@@ -699,22 +699,38 @@ def _passed(stored):
 
 
 @pytest.mark.parametrize("version", RESTARTS)
-@pytest.mark.parametrize("name", ["hourly", "stopped", "totals", "by_hour"])
-def test_a_split_node_does_not_replace_rows_only_its_sink_has(version, name, tmp_path):
+@pytest.mark.parametrize(
+    ("name", "arrived", "kept"),
+    [
+        ("hourly", False, True),
+        ("stopped", False, True),
+        ("by_hour", False, False),
+        ("totals", False, False),
+        ("totals", True, True),  # a stored total is another now, which looks the same
+    ],
+)
+def test_a_split_node_does_not_replace_rows_only_its_sink_has(
+    version, name, arrived, kept, tmp_path
+):
     """The aggregate goes to a sink of its own, and the last step into the
     sink of the earlier release (#5247). It is replaced only where every
-    stored row comes back, as for `by_hour`, whose source lost nothing."""
+    stored row comes back: the source lost nothing that the sink has, and
+    nothing arrived since."""
     formats = pytest.importorskip("sverify_dev.formats")
+    from deltalake import write_deltalake
+
     from sverify._retention import SinkKept
     from sverify.io import DeltaSink, DeltaSource
 
     nodes = {**formats.RESTART, **formats.PLAIN, "stopped": formats.by_hour_bare}
     folder, _job, stored = _restart(version, name, tmp_path, name="hourly")
     before = stored()
+    if arrived:
+        write_deltalake(str(folder / "samples"), formats.samples([306]), mode="append")
     inner = nodes[name](_source(folder)).write(DeltaSink(str(folder / "inner")))
     node = _passed(inner).write(DeltaSink(str(folder / "stored")))
-    if name == "by_hour":
-        assert _entry(node).write.mode == "overwrite"
+    if not kept:
+        assert node.refresh().nodes[-1].write.mode == "overwrite"
         assert stored()[0] == before[0]
         return
     for _i in range(2):
@@ -725,8 +741,7 @@ def test_a_split_node_does_not_replace_rows_only_its_sink_has(version, name, tmp
         assert stored() == before
     # The way on at the same place: the old table is moved, and stays readable.
     (folder / "stored").rename(folder / "stored_0_11")
-    write = _entry(node).write
-    assert write is not None and write.mode == "created"
+    assert node.refresh().nodes[-1].write.mode == "created"
     old = DeltaSource(str(folder / "stored_0_11"))
     assert sorted(map(str, old.snapshot().table.to_pylist())) == before[0]
     assert set(stored()[0]) != set(before[0])
