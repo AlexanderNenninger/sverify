@@ -45,7 +45,7 @@ ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.backend("
 def test_a_rejected_row_raises_nothing(request, engine, grouped: bool, arg: str) -> None:
     a = ARGS[arg]
     measures = {
-        **{fn: getattr(a, fn)(where=KEEP) for fn in ("sum", "max", "count")},
+        **{fn: getattr(a, fn)(where=KEEP) for fn in ("sum", "max", "count", "nunique")},
         **{fn: getattr(a, fn)(where=KEEP, order_by=T.o) for fn in ("first", "last")},
     }
     query = T.group_by("k").aggregate(**measures) if grouped else T.aggregate(**measures)
