@@ -719,6 +719,9 @@ class Node:
             if self._stage is None:
                 with audited(audit):
                     self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
+                for src in self._stage.pipe.sources.values():
+                    if hasattr(src, "_resumed"):
+                        src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
                 out.record_changes = {
                     f: list(v) for f, v in self._stage.view.record_changes.items()
@@ -2011,24 +2014,26 @@ def _continue_versions(node: _Stored) -> None:
     sink recorded, if they can restore their table there; else they number
     their versions above, so that its epochs keep growing and it writes
     exactly once. A source that cannot restore restores by the content
-    digest the sink recorded (#889)."""
+    digest the sink recorded (#889). Each keeps what came after that version
+    until the node has resumed, whatever other nodes commit first (#5356)."""
     from sverify.io._common import UNRECORDED
 
-    resumes = {}
+    resumes: dict[str, Any] = {}
     for leaf in node._leaves():
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
-        if (resume := getattr(src, "_resume_after", None)) is not None:
-            resumes[leaf.name] = resume
+        if hasattr(src, "_resume_after"):
+            resumes[leaf.name] = src
     committed = getattr(node.sink, "contract", None)
     contract = committed() if resumes and committed is not None else None
     if contract is None:
         return
     cursors = getattr(contract, "cursors", {})
     digests = getattr(contract, "digests", {})
-    for name, resume in resumes.items():
-        if name not in contract.sources:
+    for name, src in resumes.items():
+        if (version := contract.sources.get(name)) is None:
             continue
-        resume(contract.sources[name], cursors.get(name, UNRECORDED), digest=digests.get(name))
+        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        src._awaits(node, version)
 
 
 def _proof(node: Node) -> Report | None:

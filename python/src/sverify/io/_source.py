@@ -132,10 +132,11 @@ class _State:
     """Nothing but the schema was handed out yet: no version was read."""
     digest: tuple[int, str] | None = None
     """The version and `content_digest` of its table, once computed."""
-    committed: weakref.WeakKeyDictionary[object, int] = field(
+    committed: weakref.WeakKeyDictionary[object, tuple[int, int]] = field(
         default_factory=weakref.WeakKeyDictionary
     )
-    """Each reader's committed version, in a restored state (`consumed`)."""
+    """The version each reader committed before its latest one, and that one,
+    in a restored state (`consumed`)."""
 
 
 class Source(Pipeable, ABC):
@@ -441,15 +442,31 @@ class Source(Pipeable, ABC):
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version`: the log drops the batches every
         reader has read (`ChangeLog.consumed`). A source that a restarted job
-        restored stays one commit behind: the first node commits before the
-        next one resumes, at the version its own sink recorded, and the log
-        doesn't know that one yet."""
+        restored stays one version behind each reader: a node commits before
+        the next one resumes, at the version its own sink recorded, and the
+        log may not know that one yet (#5356)."""
         st = self._state
         if st is None:
             return
         if st.restored:
-            st.committed[reader], version = version, st.committed.get(reader, version)
+            before, now = st.committed.get(reader, (version, version))
+            if version != now:
+                before = now
+            st.committed[reader] = before, version
+            version = before
         st.log.consumed(reader, version)
+
+    def _awaits(self, node: object, version: int) -> None:
+        """`node` resumes at `version`, as its sink recorded: the log keeps
+        what came after it until the node has (`_resumed`), also over
+        refreshes in which it is held or fails."""
+        if self._state is not None:
+            self._state.log.readers[node] = version
+
+    def _resumed(self, node: object) -> None:
+        """`node` has its state: from here on its pipeline is the reader."""
+        if self._state is not None:
+            self._state.log.readers.pop(node, None)
 
     def _st(self) -> _State:
         """The state, reading the table the first time."""

@@ -194,7 +194,10 @@ def test_a_restored_source_still_drops_what_every_node_has_read(tmp_path):
         assert src._state is not None and len(src._state.log.entries) <= 2
 
 
-def test_a_job_that_refreshes_its_nodes_one_by_one_resumes_each(tmp_path):
+@pytest.mark.parametrize("again", [False, True])
+def test_a_job_that_refreshes_its_nodes_one_by_one_resumes_each(tmp_path, again):
+    """Also where the first one is refreshed `again`, with nothing new, before
+    the second one is."""
     log = [_entry(i) for i in range(3)]
 
     def job():
@@ -204,5 +207,45 @@ def test_a_job_that_refreshes_its_nodes_one_by_one_resumes_each(tmp_path):
     for node in job():
         node.refresh()
     log.append(_entry(3))
-    for node in job():
-        assert str(node.refresh().nodes[0].started).startswith("resumed from")
+    first, second = job()
+    assert str(first.refresh().nodes[0].started).startswith("resumed from")
+    if again:
+        first.refresh()
+    assert str(second.refresh().nodes[0].started).startswith("resumed from")
+    assert _ids(tmp_path / "n1") == [0, 1, 2, 3]
+
+
+def test_a_node_that_fails_first_still_resumes_later(tmp_path, monkeypatch):
+    """The other one commits twice before it does."""
+    from sverify import nodes as nodes_module
+
+    log = [_entry(i) for i in range(3)]
+
+    def job():
+        src = Log(log)
+        return src, [ids(src).write(DeltaSink(str(tmp_path / f"n{i}"))) for i in range(2)]
+
+    sv.group(*job()[1]).refresh()
+    src, nodes = job()
+    build = nodes_module._Stage.build
+
+    def failing(node, *args, **kw):
+        if node is nodes[1]:
+            raise OSError("down")
+        return build(node, *args, **kw)
+
+    monkeypatch.setattr(nodes_module._Stage, "build", staticmethod(failing))
+    for i in (3, 4, 5):
+        log.append(_entry(i))
+        with pytest.raises(OSError, match="down"):
+            sv.group(*nodes).refresh()
+    monkeypatch.setattr(nodes_module._Stage, "build", staticmethod(build))
+    log.append(_entry(6))
+    started = [n.started for n in sv.group(*nodes).refresh().nodes]
+    assert str(started[1]).startswith("resumed from"), started
+    assert _ids(tmp_path / "n1") == list(range(7))
+    # It is a reader like any other from then on: the log shrinks again.
+    for i in (7, 8):
+        log.append(_entry(i))
+        sv.group(*nodes).refresh()
+    assert src._state is not None and len(src._state.log.entries) <= 2
