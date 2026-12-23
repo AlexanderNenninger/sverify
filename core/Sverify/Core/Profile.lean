@@ -917,7 +917,7 @@ theorem Rel.evalI_mapExprs_at {p : Profile} {f : Expr → Expr} {P : Expr → Ro
     have ih := evalI_mapExprs_at hx (r := r) hR.1 h.1
     have h2 := h.2; rw [ih] at h2
     simp only [mapExprs, eval, ih]
-    exact aggregateEval_mapExpr_of_exact hR.2 h2
+    exact aggregateEval_mapExpr_of_exact (fun row hr e he => hx e row (hR.2 row hr e he)) h2
 
 /-- **A plan whose expressions are exact computes `Rel.eval`'s rows unless it
 raises.** `f` need only be exact on the expressions `Q` holds of, and `Q`
