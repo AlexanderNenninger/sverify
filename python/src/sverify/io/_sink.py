@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -552,9 +552,9 @@ class Sink:
             self._synced = _state_key(pending[1])
             self._seen = done.cursors
         rolled: list[str] = []
-        other = done is not None and bool(
-            other_tables(done, contract, _snapshot_sources(view), _gone(view, rolled))
-        )
+        at_cursor = _at_cursor(view, done, contract)
+        local = _snapshot_sources(view).keys() | at_cursor
+        other = done is not None and bool(other_tables(done, contract, local, _gone(view, rolled)))
         foreign = self._foreign()
         if done is not None and self._read_apart(done, contract.plan, contract.cursors):
             self._written = None
@@ -583,14 +583,17 @@ class Sink:
             self._written = None
             cause = _cause(done, contract, other, rolled, foreign, view.context is not None)
         elif done is not None and (
-            _at_or_after(done, contract) or _same_contents(view, done, contract)
+            _at_or_after(done, contract, at_cursor)
+            or _same_contents(view, done, contract, at_cursor)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
             # the same source versions (or the same contents of a source that
             # cannot restore); else (another writer is ahead, #517) the next
             # write replaces it.
-            same = done.sources == contract.sources or _same_contents(view, done, contract)
+            same = done.sources == contract.sources or _same_contents(
+                view, done, contract, at_cursor
+            )
             # Where this process neither wrote the commit nor resumed from it,
             # another job did, and its rows for the same state may differ.
             own = self._written is not None and self._synced == _state_key(done)
@@ -1072,34 +1075,45 @@ def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
     }
 
 
-def _same_cursor(done: Contract, contract: Contract, t: str) -> bool:
-    """Whether both records read source `t` up to the same cursor, which names
-    its contents (ruling 526, C1). A cursor of None names nothing."""
-    cursor = contract.cursors.get(t)
-    return cursor is not None and cursor == done.cursors.get(t)
+def _at_cursor(view: IncrementalView, done: Contract | None, contract: Contract) -> set[str]:
+    """The sources that this process read up to the cursor `done` records,
+    which names their contents whatever the versions are (ruling 526, C1). Not
+    one that couldn't restore its table at a cursor: rows before it may be
+    gone. A cursor of None names nothing."""
+    if done is None:
+        return set()
+    return {
+        t
+        for t, src in view.pipeline.sources.items()
+        if (cursor := contract.cursors.get(t)) is not None
+        and cursor == done.cursors.get(t)
+        and not getattr(src, "_unrestored", False)
+    }
 
 
-def _at_or_after(done: Contract, contract: Contract) -> bool:
+def _at_or_after(done: Contract, contract: Contract, same: Collection[str] = ()) -> bool:
     """Whether the record `done` is the state `contract` describes or a later
-    one: every source at the version this state read or later, or at its
-    cursor. The epoch, a
+    one: every source at the version this state read or later, or one of
+    `same` (`_at_cursor`). The epoch, a
     sum of versions, doesn't tell two states of several sources apart
     (#4321): `a@2, b@1` is neither `a@1, b@2` nor ahead of it."""
     return done.sources.keys() == contract.sources.keys() and all(
-        done.sources[t] >= n or _same_cursor(done, contract, t) for t, n in contract.sources.items()
+        done.sources[t] >= n or t in same for t, n in contract.sources.items()
     )
 
 
-def _same_contents(view: IncrementalView, done: Contract, contract: Contract) -> bool:
+def _same_contents(
+    view: IncrementalView, done: Contract, contract: Contract, same: Collection[str] = ()
+) -> bool:
     """Whether `done` names the state `contract` does: the same versions,
-    the same cursor of a source that has one, or for a source that cannot
-    restore, the same content digest."""
+    one of `same` (`_at_cursor`), or for a source that cannot restore, the
+    same content digest."""
     if done.sources.keys() != contract.sources.keys():
         return False
     snapshots = _snapshot_sources(view)
     return all(
         n == done.sources[t]
-        or _same_cursor(done, contract, t)
+        or t in same
         or (
             t in snapshots
             and contract.digests.get(t) is not None
@@ -1125,6 +1139,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
     from sverify.io._source import Source
 
     moved = False
+    at_cursor = _at_cursor(view, done, contract)
     versions = view.pipeline.versions
     for t, src in view.pipeline.sources.items():
         if not isinstance(src, Source):
@@ -1135,7 +1150,7 @@ def _align(view: IncrementalView, done: Contract, contract: Contract, *, kept: b
         digest = contract.digests.get(t)
         same = digest is not None and digest == done.digests.get(t)
         if src._durable():
-            same = _same_cursor(done, contract, t)
+            same = t in at_cursor
             if not same:  # the numbers are this process's (`Sink._read_apart`)
                 continue
         if same and (theirs == ours or not kept):

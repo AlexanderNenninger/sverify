@@ -10,6 +10,10 @@ application's commit followed it (`kept`), and the writer's pending write.
 The test sets the record and the flag on a sink and checks what `_commit`
 does: skip, replace the rows, or write the change (merge). A change to
 `next` or to `_commit` that makes them differ fails here.
+
+A source with a cursor (`from_files`, `from_query`) numbers its own reads, so
+it runs `RefreshSnap.next` (`RefreshSnapshot.lean`) with the cursor as the
+digest (#4315, ruling 526): the last tests have its cases.
 """
 
 from dataclasses import replace
@@ -19,7 +23,8 @@ import pytest
 from deltalake import DeltaTable, write_deltalake
 
 import sverify as sv
-from sverify.io import DeltaSource, Sink
+from sverify.errors import ConcurrentWriteError
+from sverify.io import Batch, DeltaSource, Sink, Source
 
 SCHEMA = pa.schema([("id", pa.int64()), ("amount", pa.int64())])
 CDF = {"delta.enableChangeDataFeed": "true"}
@@ -190,3 +195,82 @@ def test_a_lost_acknowledgement_of_the_first_write(tmp_path):
     assert sink.modes == ["replace"]
     append(src, [3])
     assert decide(node, sink) == "merge"
+
+
+class Shelf(Source):
+    """The ids it has been given so far; its cursor is their number."""
+
+    def __init__(self, ids):
+        super().__init__("orders", schema=SCHEMA)
+        self.ids = list(ids)
+
+    def rows(self, ids):
+        return pa.table({"id": ids, "amount": [5] * len(ids)}, schema=SCHEMA)
+
+    def read(self, since):
+        new = self.ids[since or 0 :]
+        return Batch(table=self.rows(new), cursor=len(self.ids)) if new else None
+
+    def restore(self, cursor):
+        return self.rows(self.ids[:cursor])
+
+
+# (case, the record's version and cursor, kept, `RefreshSnap.next`'s decision,
+# the version it takes). The writer wrote v1 at cursor 1, and has read v2 at 2.
+CURSORS = [
+    ("the same state (sameOf)", 2, 2, True, "skip", 2),
+    ("the same state at a higher number", 7, 2, True, "skip", 7),
+    ("the same state at a lower number", 1, 2, True, "skip", 2),
+    ("the same state, rows changed since", 2, 2, False, "replace", 2),
+    ("the writer's own record", 1, 1, True, "merge", 2),
+    ("the writer's own record, rows changed since", 1, 1, False, "replace", 2),
+]
+
+
+@pytest.mark.parametrize(
+    ("case", "version", "cursor", "kept", "want", "takes"),
+    CURSORS,
+    ids=lambda x: x if isinstance(x, str) else "",
+)
+def test_a_cursor_decides_as_the_digest(case, version, cursor, kept, want, takes):
+    source, sink = Shelf([1]), Scripted()
+    node = paid(source).write(sink)
+    node.refresh()
+    c1 = sink._last
+    assert c1 is not None and (c1.sources, c1.cursors) == ({"orders": 1}, {"orders": 1})
+    source.ids.append(2)
+    sink.record, sink.foreign = replace(at(c1, version), cursors={"orders": cursor}), not kept
+    assert decide(node, sink) == want, case
+    assert source._state is not None and source._state.version == takes
+
+
+@pytest.mark.parametrize("version", [1, 2, 7])
+def test_a_clashing_cursor_takes_a_restart_in_place_of_the_write(version):
+    """`clashOf`: the record is of another read. `next` would write above it;
+    `_commit` writes nothing, and the next refresh starts over at the record's
+    cursor, as a process that goes down and comes up does. That is the one
+    decision that differs, and a restart is a step of the model at any point."""
+    source, sink = Shelf([1]), Scripted()
+    node = paid(source).write(sink)
+    node.refresh()
+    c1 = sink._last
+    assert c1 is not None
+    source.ids += [2, 3]
+    clash = replace(at(c1, version), cursors={"orders": 2})
+    commit = sink._commit
+
+    def raced():
+        sink.record = clash
+        return commit()
+
+    sink._commit = raced  # type: ignore[method-assign]
+    written = list(sink.modes)
+    with pytest.raises(ConcurrentWriteError, match="The next refresh starts over"):
+        node.refresh()
+    assert sink.modes == written
+    sink._commit = commit  # type: ignore[method-assign]
+    entry = node.refresh().nodes[0]
+    assert "started over" in str(entry.started)
+    assert sink.modes[-1] == "replace"  # the sink can't be read back
+    assert sink._last is not None and sink._last.cursors == {"orders": 3}
+    assert sink._last.sources["orders"] > version

@@ -441,7 +441,9 @@ class Node:
                 memory, the engine of the nodes' state (as `Report.run`'s
                 None is its connection's).
             audit: Whether to compare every batch with recomputation before
-                applying it. Default False.
+                applying it. A restarted job's first audited refresh also
+                compares the rows its sink stored, except those in final
+                time buckets, and says so. Default False.
             route: `"auto"` (the default) chooses a route for each node
                 with a contract; `"native"`, `"translated"` or `"transfer"`
                 takes that one or refuses.

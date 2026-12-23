@@ -1897,7 +1897,17 @@ class IncrementalView:
         if self._differs(self.state, {}):
             raise AuditError(self._unmatched(at))
         self._uncompared = None
-        return "audit: matches recomputation"
+        return "audit: matches recomputation" + self._audit_leaves_out()
+
+    def _audit_leaves_out(self) -> str:
+        """What an audit of the stored rows says it didn't compare: the final
+        buckets, which only the sink holds (`_differs`)."""
+        past = self.past_retention
+        if past is None or not self._retires():
+            return ""
+        if past["final_through"] is not None:
+            return f"; final buckets through {past['final_through']} not compared"
+        return "" if past["expired"] == 0 else "; final buckets not compared"
 
     def _unmatched(self, at: str) -> str:
         """Why the rows stored at `at` differ from the recomputation, by cause:
