@@ -261,7 +261,7 @@ def Profile.spark.obs : ObsTable := [
   -- the plan's bound of each other (ruling 291).
   (none, "window_sum_algo", ({ ObsRow.approxWithin "plan" ["spark-window-agg"] with
     rerun := some { floats := .within "plan" } }).tracking 2544),
-  -- Spark's statistics are tested, not proved (ruling 522, amendment A, #5240).
+  -- Spark's statistics are tested, not proved (ruling 522, amendment A, #5240). The depth of its merges: spark-stat-merge-depth.
   -- The update matched on one thread, but `VAR_*` runs `m2 += delta * (delta - deltaN)`, not
   -- the step of `core_var_chan` (28 of 300 groups match it, 300 of 300 Spark's own form), and the
   -- merge of partitions, `ck.l + ck.r + dx * dyN * n1 * n2`, is not `StdModel.chan` with a
