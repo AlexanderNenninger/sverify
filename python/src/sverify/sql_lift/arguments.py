@@ -30,7 +30,8 @@ _READ = {
         "PercentileDisc Pow Right Split StartsWith Sub"
     ),
     "": "CumeDist DenseRank Null PercentRank Rank RowNumber",
-    "expressions": "Array Cube Grouping GroupingSets Rollup Tuple",
+    "expressions": "Cube Grouping GroupingSets Rollup Tuple",
+    "expressions value_constructor": "Array",
     "expressions this": "Anonymous AnonymousAggFunc ArrayConcat Bracket Explode Order",
     "by_name distinct expression kind limit offset on order side this with_": (
         "Except Intersect Union"

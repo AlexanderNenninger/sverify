@@ -406,12 +406,15 @@ def _grouping_sets(
     `b` and `t.b`, is refused where there are several sets: DuckDB counts two
     grouping columns, the lift one (#5338)."""
     keys: list[sge.Expression] = []
-    written = iter([] if group is None else group.meta.get(WRITTEN_KEYS) or [])
+    written = [] if group is None else group.meta.get(WRITTEN_KEYS)
+    unnamed = iter(written or [])
     names: list[set[str | None]] = []
 
     def index(e: sge.Expression) -> int:
         e = cast(sge.Expression, e.unnest())
-        name = next(written, None)
+        name = next(unnamed, None)
+        if name is None and written is not None:
+            raise RuntimeError("a grouping key has no written name")
         if (
             isinstance(e, sge.Literal)
             and not e.is_string
@@ -453,6 +456,8 @@ def _grouping_sets(
     for item in items:
         listed = sets_of(item)
         sets = [a + [k for k in b if k not in a] for a in sets for b in listed]
+    if next(unnamed, None) is not None:
+        raise RuntimeError("a written name has no grouping key")
     twice = next((i for i, n in enumerate(names) if len(n) > 1), None)
     if len(sets) > 1 and twice is not None:
         raise SqlUnsupported(

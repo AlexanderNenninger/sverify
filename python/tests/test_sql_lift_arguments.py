@@ -78,6 +78,14 @@ def test_what_the_guard_found_is_refused(query: str, says: str) -> None:
         lift(query, SCHEMAS)
 
 
+def test_a_list_of_one_scalar_subquery_is_read() -> None:
+    """SQLGlot flags it, to tell it from `ARRAY(SELECT …)`, the list of every row."""
+    result = check("SELECT [(SELECT a FROM u ORDER BY d LIMIT 1)] AS r", FORMS)
+    assert result.ok, result.detail
+    with pytest.raises(Refused):
+        lift("SELECT ARRAY(SELECT id FROM orders) AS r", SCHEMAS)
+
+
 #: L3's tables: a tie, a NULL in each column and no order.
 FORMS = {
     "t": pa.table(
