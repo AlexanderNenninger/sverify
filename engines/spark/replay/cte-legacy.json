@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte-legacy.sql.out",
  "summary": {
-  "agree": 2,
+  "agree": 7,
   "disagree": 0,
-  "refused": 11,
+  "refused": 6,
   "skipped": 11
  },
  "agree_ambiguous": 0,
@@ -19,9 +19,7 @@
   {
    "line": 14,
    "query": "d4ac27d930bd836a",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 25,
@@ -48,7 +46,7 @@
    "line": 58,
    "query": "b512a5e88dccb561",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {
@@ -72,23 +70,17 @@
   {
    "line": 137,
    "query": "d7a41e12fc943c52",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 149,
    "query": "f5c253e8afe980c0",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 163,
    "query": "b566e491a49c886c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 178,
@@ -140,9 +132,7 @@
   {
    "line": 303,
    "query": "d9ff60ba61901e8b",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 319,
@@ -154,15 +144,15 @@
    "line": 355,
    "query": "96fb975f078fbc5b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 389,
    "query": "faa4a726b325ee68",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   }
  ]
 }

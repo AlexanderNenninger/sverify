@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/table-aliases.sql.out",
  "summary": {
-  "agree": 2,
+  "agree": 6,
   "disagree": 0,
-  "refused": 11,
+  "refused": 7,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -45,43 +45,35 @@
   {
    "line": 96,
    "query": "9be7951a12edd3b2",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 104,
    "query": "f4d9d3b86f46d48a",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 112,
    "query": "ae68bfdd22d3d04f",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 120,
    "query": "e8843755e783378b",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 144,
    "query": "48be9c5b799b2798",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
    "line": 154,
    "query": "fb25065f3710c38a",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "JOIN",
    "issue": 3499
   },
   {
@@ -95,8 +87,8 @@
    "line": 187,
    "query": "a7b6eeaeeee7adb7",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   }
  ]
 }

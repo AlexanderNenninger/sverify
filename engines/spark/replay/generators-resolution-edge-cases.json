@@ -99,14 +99,14 @@
    "line": 172,
    "query": "8459ce0a67f625cf",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function explode",
    "issue": 3499
   },
   {
    "line": 181,
    "query": "03aa62ab8201df32",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function explode",
    "issue": 3499
   },
   {

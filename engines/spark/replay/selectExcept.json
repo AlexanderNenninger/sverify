@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/selectExcept.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 1,
   "disagree": 0,
-  "refused": 2,
+  "refused": 1,
   "skipped": 35
  },
  "agree_ambiguous": 0,
@@ -68,9 +68,7 @@
   {
    "line": 146,
    "query": "e8ce1f8f2d4b4f4d",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 154,
