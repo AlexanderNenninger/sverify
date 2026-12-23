@@ -1074,13 +1074,7 @@ def _check_forgotten(view: IncrementalView, sink: Sink, stored: Stored) -> None:
         return
     from sverify import profiles
 
-    forgetful = sorted(
-        t
-        for t, src in view.pipeline.sources.items()
-        # The upgrade is a restart, and each restart reads a source without
-        # `restore` whole: its sink holds nothing the last one hadn't dropped.
-        if getattr(src, "_forgets", True) and getattr(src, "_durable", lambda: True)()
-    )
+    forgetful = view._forgetful()
     names = ", ".join(forgetful)
     ours = stored.sverify == profiles.runtime(view.engine)["sverify"]
     if not forgetful and (ours or not _hides_dropped(view, sink, stored)):

@@ -76,6 +76,7 @@ import sqlglot as sg
 from sverify import (
     _context,
     _exact_sum,
+    _joins,
     _linear,
     _quarantine,
     _retention,
@@ -1481,6 +1482,11 @@ class IncrementalView:
         """The resumed state came from another engine and the plan leaves a
         value open: a recomputation here may differ within that openness, so
         no audit compares it."""
+        self._lost_from: str | None = None
+        """Where the stored rows are that a batch may only replace if the view
+        still gives them (`_lost_at`)."""
+        self._differing: pa.Table | None = None
+        """The rows by which they differ, once compared (`_unlike`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
         self.store: profiles.Runtime = store_for(self.engine)
@@ -1516,6 +1522,7 @@ class IncrementalView:
                 self.unchecked_since = resume.sverify or "0.11 or earlier"
             self._uncompared = resume.location
             self._open_engine = note is not None and not self.deterministic
+            self._lost_from = self._lost_at(resume.location)
         else:
             result, first = self._first_run()
         if resume is not None and reason is not None:
@@ -1920,6 +1927,114 @@ class IncrementalView:
             raise AuditError(self._unmatched(at))
         self._uncompared = None
         return "audit: matches recomputation"
+
+    def _lost_at(self, location: str) -> str | None:
+        """Where the rows are stored that this view compares before a batch
+        replaces them (`_refuse_lost`): it resumed from them over a source that
+        may have forgotten rows they came from (#5369, ruling 533). None where
+        it has nothing to compare, or can't; `resumed` says so then."""
+        if not self._forgetful():
+            return None
+        by_group = self.linear is not None or self.touched is not None or self.semi is not None
+        if self.fallback is None and not by_group and not _joins.joined(self.query):
+            return None  # each row comes from one input row, and none is replaced
+        why = None
+        if self._open_engine or not (self.deterministic or not _open_choices(self.plan)):
+            why = "the plan leaves a value open"
+        elif self.unchecked_since is not None:
+            why = f"sverify {self.unchecked_since} stored them"
+        if why is not None:
+            self.resumed = f"{self.resumed}; stored rows not compared, {why}"
+            return None
+        return location
+
+    def _forgetful(self) -> list[str]:
+        """The sources that may no longer return rows the stored ones came from."""
+        return sorted(t for t, src in self.pipeline.sources.items() if forgets(src))
+
+    def _unlike(self) -> pa.Table | None:
+        """The rows by which the stored state differs from the view on the
+        tables as they were restored: weight 1 for a row only the view gives,
+        -1 for one only the sink has. Compared once, before the first batch
+        that changes the view: later batches only add to it, so a key that
+        agreed stays right and one that differed stays unknown (ruling 533,
+        R7). None where nothing is compared (`_lost_at`)."""
+        if self._lost_from is None:
+            return None
+        if self._differing is None:
+            if self.linear is not None and self.groups is not None:
+                want = self._finished_from(self.groups)
+            else:
+                want = self._result_on({})
+            want = self._kept(want.rename_columns(self.schema.names).cast(self.schema))
+            rest = self._merge(weighted(want, 1), self.store.negated(self._kept(self.state)))
+            self._differing = arrow_of(rest)
+        return self._differing if self._differing.num_rows else None
+
+    def _refuse_lost(
+        self,
+        columns: Sequence[str] | None = None,
+        keys: pa.Table | None = None,
+        *,
+        times: tuple[str, Any, Any] | None = None,
+    ) -> None:
+        """Refuse a change that replaces stored rows which the view didn't
+        give before it: a source no longer returns the rows they came from,
+        and what is left would be written over them (#5369, ruling 533). The
+        change replaces the rows whose `columns` equal a row of `keys`, all
+        without them, and of those only the ones whose `times` column lies
+        between two values."""
+        rows = self._unlike()
+        if rows is None:
+            return
+        if keys is not None:
+            assert columns is not None
+            rows = arrow_of(self.store.with_keys(rows, columns, keys))
+        if times is not None:
+            column, lo, hi = times
+            c = rows.column(column)
+            inside = _call(
+                "and",
+                _call("greater_equal", c, pa.scalar(lo, c.type)),
+                _call("less_equal", c, pa.scalar(hi, c.type)),
+            )
+            rows = rows.filter(_call("coalesce", inside, pa.scalar(False)))
+        if not rows.num_rows:
+            return
+        stored = rows_of(positive(negated(rows)))
+        n = max(stored.num_rows, rows_of(positive(rows)).num_rows)
+        names = ", ".join(self._forgetful())
+        raise _retention.SinkKept(
+            f"{self.name}: the new rows change {n} row(s) stored at {self._lost_from} that the "
+            "view doesn't give on what its sources returned when this run started (`rows` of "
+            f"this error has some). Nothing was written. Either {names} no longer returns rows "
+            "that the stored ones came from, and the sink has the only copy; or rows below the "
+            "cursor, or the sink, were changed. Have the source return every row of a group, "
+            "partition or key that can still change, or declare `arrives_within` on it where "
+            "only recent time buckets change. A total over all time needs all its rows. Write "
+            "the node to a new sink to compute it from what is left, and keep this one as the "
+            "record.",
+            stored.slice(0, ROWS_SHOWN),
+        )
+
+    def _refuse_lost_joined(self, deltas: Mapping[str, pa.Table]) -> None:
+        """`_refuse_lost` for a join maintained by its deltas: of the stored
+        rows of each key that a change of either side has. A changed row that
+        finds no partner left gives no row, so the view's change can't tell."""
+        if self._unlike() is None:
+            return
+        found = _joins.sides_of(self.query)
+        if isinstance(found, str):
+            note = f"; stored rows differ from what the sources return now, not refused as {found}"
+            if note not in (self.resumed or ""):
+                self.resumed = f"{self.resumed}{note}"
+            return
+        for side in found:
+            schema = pa.schema([self.schema.field(c) for c in side.columns])
+            for part in self._run_deltas(side.deltas, deltas):
+                if part.num_rows:
+                    keys = part.select(range(len(schema))).rename_columns(schema.names)
+                    self._refuse_lost(side.columns, keys.cast(schema, safe=False))
 
     def _unmatched(self, at: str) -> str:
         """Why the rows stored at `at` differ from the recomputation, by cause:
@@ -2425,6 +2540,7 @@ class IncrementalView:
         if fr is not None and rows.column(fr.ts).null_count:
             fr = None  # a NULL time is in no frame: recompute the partitions
         if fr is None and spec.recompute is None:
+            self._refuse_lost()
             return self._diff(self._finished_on(new_tables)), 0, "diff"
         names = (self.name + "$in", self.name + "$keys", self.name + "$range")
         keys = None
@@ -2439,6 +2555,7 @@ class IncrementalView:
             except OverflowError:
                 # The frames reach past the calendar's first or last day: the
                 # range can't be written, so the whole view is recomputed.
+                self._refuse_lost()
                 return self._diff(self._finished_on(new_tables)), 0, "diff"
             frame = pa.table({c: pa.array([v], t.type) for c, v in zip(_FRAME, span, strict=True)})
         try:
@@ -2446,6 +2563,8 @@ class IncrementalView:
                 put_table(con, names[0], rows)
                 keys = _run(con, spec.keys, self.engine, rows=self.lens_rows)
                 put_table(con, names[1], keys)
+            near = None if fr is None else (fr.column, olo, ohi)
+            self._refuse_lost(spec.columns, keys, times=near)
             if fr is not None:
                 assert frame is not None
                 put_table(con, names[2], frame)
@@ -2501,6 +2620,12 @@ class IncrementalView:
             return None
         groups = self._groups_on(new_tables)
         assert groups is not None
+        return self._finished_from(groups), groups
+
+    def _finished_from(self, groups: State) -> pa.Table:
+        """The view's rows, finished from its whole state per group."""
+        spec = self.linear
+        assert spec is not None
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
         schema = self._result_on(empty).schema
@@ -2526,7 +2651,7 @@ class IncrementalView:
             out = _run(self.con, spec.finish, self.engine, rows=self.lens_rows)
         finally:
             self.con.drop(state)
-        return out.rename_columns(schema.names).cast(schema), groups
+        return out.rename_columns(schema.names).cast(schema)
 
     def _groups_on(self, new_tables: Mapping[str, pa.Table | Native]) -> State | None:
         """The state per group (`groups`, or the count per key of `semi`)
@@ -2607,6 +2732,7 @@ class IncrementalView:
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
             keys = contrib.select(spec.keys)
+            self._refuse_lost(spec.columns, keys)
             before = self._groups_of(full, keys)
             put_table(con, tables["old"], before)
             put_table(con, tables["contrib"], contrib)
@@ -3061,6 +3187,15 @@ class _RowCheck:
 def _label_at(request: dict, name: str, i: int) -> str:
     """The label of `request`'s `requires` plan `i`, on the table it reads as `name`."""
     return request["labels"]["requires"][i].removeprefix(f"{name}: ")
+
+
+def forgets(source: object) -> bool:
+    """Whether a stored node may hold rows that came from what `source` no
+    longer returns: rows can leave it without a delete (`Source._forgets`), and
+    it restores. A source without `restore` is read whole at each restart, so a
+    sink holds nothing that the last one hadn't dropped."""
+    durable = getattr(source, "_durable", None)
+    return getattr(source, "_forgets", True) and (durable is None or durable())
 
 
 class Pipeline:
@@ -4317,6 +4452,7 @@ class Pipeline:
             if rerun:
                 stale.add(v.name)
                 diffed[v.name] = v.cause or "it reads a view that is recomputed"
+                v._refuse_lost()
                 result, g = v._recomputed(new_tables)
                 if v._build_only:
                     # A recompute checked what only a build checks too
@@ -4339,6 +4475,7 @@ class Pipeline:
                 if g is not None:
                     groups[v.name] = g
             elif v.semi is not None:
+                v._refuse_lost_joined(deltas)
                 delta, g = v._semi_change(deltas)
                 if g is not None:
                     groups[v.name] = g
@@ -4349,6 +4486,7 @@ class Pipeline:
                 else:
                     (framed if how == "frames" else touched)[v.name] = n
             else:
+                v._refuse_lost_joined(deltas)
                 delta = v._delta(deltas)
             v._refuse_final(delta)
             deltas[v.name] = delta
