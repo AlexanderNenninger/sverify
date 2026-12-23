@@ -431,7 +431,8 @@ _NOT_IN_CLASS = set("[]\\-&~^")
 def class_edge_dashes(p: str) -> str:
     """`p` with each unescaped `-` that starts or ends a character class
     written `\\-`, as in `[a-z0-9-]`: a literal dash in RE2, Rust's regex and
-    Java's, and in the subset `simple_regex` reads (#3131)."""
+    Java's, and in the subset `simple_regex` reads (#3131). Rust reads `--` in
+    a class as a set difference, but `simple_regex` refuses those classes."""
     out: list[str] = []
     i, start = 0, None  # `start`: where the open class's items begin
     while i < len(p):
