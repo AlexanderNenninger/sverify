@@ -14,3 +14,7 @@ A `CASE`, `coalesce`, `greatest`, `least` or `nullif` that is always NULL takes
 the type it is used at, as DuckDB's does: `coalesce(CASE WHEN b THEN NULL END,
 name)` with a text column was refused, and beside a SMALLINT or TINYINT literal
 the sum was computed as an INTEGER.
+
+Over an expression that is always NULL, some forms are now refused as they are
+over a bare `NULL`: a minus, `first` and `list` with an `ORDER BY`, and
+`a IN (SELECT …)`; in Spark's dialect also an `ORDER BY`, a `max` or a window.
