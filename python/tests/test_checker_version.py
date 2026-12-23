@@ -48,7 +48,7 @@ def test_another_protocol_fails_clearly(
 def test_the_checker_answers_every_key_and_row_sverify_reads() -> None:
     """What the writers read of `--options` (`_checker.OPTIONS_KEYS`, and each
     table's `agg_nulls` row for `keeps_nulls`), against what the checker prints."""
-    table = engine.checker_table("--options")
+    table = _checker.lean_table("options")
     assert isinstance(table, dict)
     assert set(_checker.OPTIONS_KEYS) <= set(table)
     for name, rows in table["choices"].items():
@@ -69,16 +69,6 @@ def answering_checker(tmp_path: Path, options: dict) -> str:
     return str(path)
 
 
-@pytest.fixture
-def fresh_tables():
-    _checker._options.cache_clear()
-    _checker.keeps_nulls.cache_clear()
-    yield
-    _checker._options.cache_clear()
-    _checker.keeps_nulls.cache_clear()
-
-
-@pytest.mark.usefixtures("fresh_tables")
 def test_an_answer_without_a_key_sverify_reads_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -87,7 +77,6 @@ def test_an_answer_without_a_key_sverify_reads_is_refused(
         _checker.keeps_nulls("duckdb", "first")
 
 
-@pytest.mark.usefixtures("fresh_tables")
 def test_a_table_without_its_agg_nulls_row_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -120,7 +109,6 @@ def test_a_checker_from_before_the_may_raise_fix_is_refused(
         engine.checker_path()
 
 
-@pytest.mark.usefixtures("fresh_tables")
 @pytest.mark.parametrize(
     "profile",
     [
@@ -149,7 +137,6 @@ def test_an_engine_profile_without_versions_is_refused(
         engine.options_table()
 
 
-@pytest.mark.usefixtures("fresh_tables")
 def test_an_unversioned_profile_of_no_engine_is_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
