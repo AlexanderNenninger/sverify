@@ -186,6 +186,58 @@ def corrProps (t : StatTol) (ps : List (Int × Int)) (c : Int) : Prop :=
       sx * sy ≤ 2 ^ 1000 →
       absQ (val c) ≤ 1 + 3 * corrErr t ps.length R (Qx + Qy) / L + 8 * u
 
+omit [Boxes.Ambient] in
+/-- A side's co-moment is at most its `Q'`. -/
+theorem comoment_self_le_qsum (xs : List Rat) : comoment (xs.map fun x => (x, x)) ≤ qsum xs := by
+  have hsum : (xs.map fun x => x * x).sum ≤ (xs.map fun x => (absQ x + tiny) ^ 2).sum := by
+    induction xs with
+    | nil => exact Rat.le_refl
+    | cons x xs ih =>
+      have ht : 0 ≤ tiny := by unfold tiny; decide +kernel
+      have ha : 0 ≤ absQ x ∧ absQ x * absQ x = x * x := by unfold absQ; split <;> grind
+      have h1 := Rat.mul_nonneg ha.1 ht
+      have h2 := Rat.mul_nonneg ht ht
+      simp only [List.map_cons, List.sum_cons]
+      grind
+  have hsq : 0 ≤ xs.sum * xs.sum / (xs.length : Rat) := by
+    have hs : 0 ≤ xs.sum * xs.sum := by
+      rcases Rat.le_total (a := 0) (b := xs.sum) with h | h
+      · exact Rat.mul_nonneg h h
+      · have := Rat.mul_nonneg (a := -xs.sum) (b := -xs.sum) (by grind) (by grind)
+        grind
+    rw [Rat.div_def]
+    rcases Rat.le_iff_lt_or_eq.mp (Rat.natCast_nonneg (a := xs.length)) with hn | hn
+    · exact Rat.mul_nonneg hs (Rat.le_of_lt (Rat.inv_pos.mpr hn))
+    · rw [← hn]; simp
+  simp only [comoment, qsum, List.map_map, Function.comp_def, List.map_id', List.length_map]
+  grind
+
+omit [Boxes.Ambient] in
+/-- **`corrProps` doesn't depend on which side comes first** (#5198): the pairs with
+their sides exchanged have the same property. So `core_corr_chan`, whose update
+reads the new mean of the pair's second side, covers an engine that reads the
+first side's. The hypotheses of `corrProps` leave out `S_yy · S_yy ≤ R²`, which
+follows from `Q'_y · S_yy ≤ R²`. -/
+theorem corrProps_swap (t : StatTol) (ps : List (Int × Int)) (c : Int) :
+    corrProps t (ps.map Prod.swap) c ↔ corrProps t ps c := by
+  have key : ∀ ps : List (Int × Int), corrProps t ps c → corrProps t (ps.map Prod.swap) c := by
+    intro ps h
+    simp only [corrProps, List.map_map, Function.comp_def, Prod.fst_swap, Prod.snd_swap,
+      List.length_map] at h ⊢
+    intro R L hR hab hE hL hy hx hxy
+    have hle := comoment_self_le_qsum (ps.map fun p => val p.1)
+    simp only [List.map_map, Function.comp_def] at hle
+    have hpos : (0 : Rat) ≤ 1 / 2 ^ 500 := by decide +kernel
+    have hsx := Rat.le_trans hpos (Rat.le_trans hL hx)
+    have hmul := Rat.mul_le_mul_of_nonneg_right hle hsx
+    rw [Rat.add_comm (qsum _) (qsum _)] at hE ⊢
+    refine h R L hR ?_ hE hL hx hy (Rat.mul_comm _ _ ▸ hxy)
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hab ⊢
+    grind
+  refine ⟨fun h => ?_, key ps⟩
+  have := key _ h
+  rwa [List.map_map, Prod.swap_swap_eq, List.map_id] at this
+
 end Stat
 
 open Stat
@@ -381,9 +433,7 @@ theorem scaled_eq_of_devSq_zero (c : Int) :
       rcases Int.le_total 0 (scaled y - scaled c) with h | h
       · exact Int.mul_nonneg h h
       · rw [← Int.neg_mul_neg]; exact Int.mul_nonneg (by omega) (by omega)
-    have hs : devSq c (y :: cs) = (scaled y - scaled c) * (scaled y - scaled c) + devSq c cs := by
-      simp only [devSq, List.map_cons, List.foldr_cons]
-    rw [hs] at h
+    rw [devSq_cons] at h
     have h0 : (scaled y - scaled c) * (scaled y - scaled c) = 0 := by omega
     have hy : scaled y = scaled c := by
       rcases Int.mul_eq_zero.mp h0 with h' | h' <;> omega
@@ -399,9 +449,7 @@ theorem devSq_eq_zero_of_scaled (c : Int) :
   | y :: cs, h => by
     have ih := devSq_eq_zero_of_scaled c cs fun x hx => h x (List.mem_cons_of_mem _ hx)
     have hy := h y (List.mem_cons_self ..)
-    have hs : devSq c (y :: cs) = (scaled y - scaled c) * (scaled y - scaled c) + devSq c cs := by
-      simp only [devSq, List.map_cons, List.foldr_cons]
-    rw [hs, hy, ih]
+    rw [devSq_cons, hy, ih]
     simp
 
 omit [Boxes.Ambient] in

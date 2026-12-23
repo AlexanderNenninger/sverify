@@ -482,15 +482,17 @@ Where every option the plan reads has a basis, every result the engine's
 table allows is one the portable semantics allows (`Rel.allowed_of_basis` and
 `contract_sound_profile`,
 [ProfileReportCases.lean](../engines/Sverify/Engines/ProfileReportCases.lean)).
-An option with no basis leaves the postconditions unproved under the
-profile, and `Report.meaning.open` names it. An option whose scope is every
+An option with no basis leaves the postconditions it can reach unproved under
+the profile, and `Report.meaning.open` names it. An option whose scope is every
 call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
 `Report.meaning` (`sverify.types.Meaning`) has four fields:
 
 - `semantics`, the engine whose profile it is;
-- `verdict`, a `Verdict` as `Report.verdict` is: proved, proved with checks or
-  unproved;
+- `verdict`, a `Verdict`: proved or proved with checks where every option has a
+  basis and every postcondition holds under the profile, else unproved. A run
+  cites `Report.verdict`, which one open option leaves proved where no
+  postcondition reads what it can move;
 - `bases`, the basis of each option where the engine's table allows more;
 - `open`, the options with no basis.
 

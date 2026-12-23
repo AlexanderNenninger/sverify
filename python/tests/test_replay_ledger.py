@@ -128,3 +128,24 @@ def test_the_summary_table_has_a_column_per_outcome() -> None:
         "| File | Agree | Skipped | Refused by |",
         "|---|---:|---:|---|",
     ]
+
+
+def test_a_replay_pins_the_zone_to_utc(monkeypatch):
+    """The ledgers are recorded in UTC: `pin_utc` makes a machine in another zone read
+    `TIMESTAMPTZ` values as CI does, and a test that covers a zone sets its own."""
+    import time
+
+    import duckdb
+
+    def zone() -> str:
+        return duckdb.connect().sql("SELECT current_setting('TimeZone')").fetchall()[0][0]
+
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    try:
+        assert zone() == "Europe/Berlin"
+        rl.pin_utc()
+        assert zone() == "UTC"
+    finally:
+        monkeypatch.undo()
+        time.tzset()

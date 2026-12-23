@@ -1378,6 +1378,22 @@ def test_spark_skips_a_range_bound_no_row_is_left_for(spark) -> None:
             _lean_rows(q, tables)
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        # SQLGlot filters before the limit, and groups by the constant 1 (SG-19).
+        "FROM t |> ORDER BY a |> LIMIT 1 |> WHERE a > 1",
+        "FROM t |> AGGREGATE max(c) AS m GROUP BY 1",
+        "FROM t |> SELECT a",
+    ],
+)
+def test_pipe_syntax_is_refused(query: str) -> None:
+    """#5276: SQLGlot folds the steps into one SELECT, in another order."""
+    with pytest.raises(Unsupported, match="pipe syntax") as e:
+        lift_spark(query, SCHEMAS)
+    assert e.value.construct == "PIPE SYNTAX"
+
+
 @pytest.mark.parametrize("name", ["row_number", "rank", "dense_rank", "ntile"])
 def test_int_ranks_are_read_under_a_cast_to_int(name: str) -> None:
     """spark-rank: Spark types them INT and raises past 2^31 - 1 rows in a

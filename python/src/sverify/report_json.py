@@ -19,6 +19,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from sverify import _reply
 from sverify._lean_tables import export
 from sverify._meta import VERSION
 
@@ -675,6 +676,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
             f"the report's JSON has format {fmt}, which {wrote} and this version does not "
             f"read: verify the plan again with this version of sverify (format {FORMAT})"
         )
+    said = _reply.saved_verdict(d)
     inferred: dict[str, list[Any]] = {}
     for t, cs in (d.get("inferred") or {}).items():
         out = []
@@ -690,7 +692,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
     ties = d.get("ties") or {}
     rewrites = _rewrites(d, fmt)
     output = _output(d.get("output") or {}, d.get("not_null") or ())
-    return Report(
+    report = Report(
         requires={t: list(labs) for t, labs in (d.get("requires") or {}).items()},
         ensures=[checked(c) for c in d.get("ensures", [])],
         facts=_facts(d.get("facts") or {}, output, d.get("not_null") or ()),
@@ -745,6 +747,12 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _on_inferred=_on_inferred(d.get("on_inferred")),
         _inferred_from=inferred_from,
     )
+    if report._proved is not said:
+        raise ValueError(
+            f"the report's JSON says proved: {json.dumps(said)}, and what it lists adds up to "
+            f"{json.dumps(report._proved)}: the file was changed or cut after sverify wrote it"
+        )
+    return report
 
 
 def _rewrites(d: Mapping[str, Any], fmt: int) -> Json:
