@@ -120,10 +120,10 @@ def test_engine_plan_finds_an_aggregate_whatever_its_key_spelling(monkeypatch):
     assert '"aggregate"' not in escaped and json.loads(escaped) == json.loads(total)
     accented = json.dumps(json.loads(to_substrait_json(t.filter(t.s == "é"))))
     assert "\\u00e9" in accented
-    eng.engine_plan.cache_clear()
+    eng._engine_plan.cache_clear()
     try:
         eng.engine_plan(escaped, "duckdb")
         eng.engine_plan(accented, "duckdb")
     finally:
-        eng.engine_plan.cache_clear()
+        eng._engine_plan.cache_clear()
     assert asked == ["duckdb"]
