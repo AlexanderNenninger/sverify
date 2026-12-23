@@ -3,6 +3,7 @@ committed, B commits, then A writes. A's commit must fail, with an error
 naming the sink, and A's next refresh must recover. On DuckDB the sink
 commits the files DuckDB wrote (`_write_native`); on Polars it MERGEs."""
 
+import dataclasses
 import threading
 
 import pyarrow as pa
@@ -257,6 +258,38 @@ def test_a_writer_behind_the_record_does_not_write_over_it(jobs, monkeypatch, en
     assert w.mode == "skipped"
     assert ids(sink) == [1, 2, 3, 4]
     assert DeltaTable(sink).transaction_version("sverify:paid") == 3
+
+
+@pytest.mark.parametrize("other", [False, True])
+def test_a_conflict_skips_only_for_a_state_of_the_same_conditions(jobs, monkeypatch, other):
+    """#4319: B commits the state A is about to write, between A's read of the
+    record and its commit. A skips, unless the record's rows were kept by
+    other conditions: the plan and the versions alone don't tell."""
+    src, sink, a, b = jobs
+    a.refresh()
+    b.refresh()
+    append(src, [3])
+    original, reads = DeltaSink.contract, []
+
+    def contract(self, *args):
+        found = original(self, *args)
+        if self is not a.sink:
+            return found
+        reads.append(found)
+        if len(reads) == 1:
+            b.refresh()  # commits what A is about to write
+        elif other:
+            assert found is not None
+            return dataclasses.replace(found, conditions={"orders": {"id > 0": "quarantine"}})
+        return found
+
+    monkeypatch.setattr(DeltaSink, "contract", contract)
+    if other:
+        with pytest.raises(ConcurrentWriteError):
+            a.refresh()
+    else:
+        assert a.refresh().writes[0].mode == "skipped"
+    assert len(reads) >= 2 and ids(sink) == [1, 2, 3]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
