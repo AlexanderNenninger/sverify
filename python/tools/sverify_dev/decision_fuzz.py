@@ -47,8 +47,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import io
-
-ENGINES = ("duckdb", "polars")
+from sverify.engine import ENGINES
 
 SOURCE = {"id": "!int64", "x": "!float64"}
 ROWS = pa.schema([pa.field("id", pa.int64(), False), pa.field("x", pa.float64(), False)])
@@ -216,6 +215,11 @@ def draw_groups(rng: random.Random) -> str:
 
 
 def draw_tie(rng: random.Random) -> Case:
+    if rng.random() < 0.1:
+        # The guarded shape, which gives rows on `apart`: drawn alone it is so rare
+        # that a short batch would come out `empty` by chance.
+        guarded = {"inner": "sum", "value": "s", "decision": RELATIONS[rng.randrange(2)]}
+        return {"data": draw_groups(rng), **guarded, "order": rng.randrange(1000)}
     return {
         "data": draw_groups(rng),
         "inner": rng.choice(list(INNER)),
