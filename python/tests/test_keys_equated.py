@@ -63,3 +63,52 @@ def test_a_left_joins_right_copy_is_no_key():
         "LEFT JOIN customers c ON c.customer_id = p.customer_id"
     )
     assert _verify(sql, [sv.unique("customer_id")]).verdict == sv.Verdict.UNPROVED
+
+
+DEDUP = (
+    "WITH s AS (SELECT id, {number} AS r FROM t) SELECT id FROM s WHERE r = 1",
+    "row_number() OVER (PARTITION BY id ORDER BY n DESC)",
+)
+
+
+def _dedup(number, dialect="duckdb", requires=(), first="r = 1"):
+    sql = DEDUP[0].format(number=number.format(DEDUP[1])).replace("r = 1", first)
+    return sv.verify(
+        sql,
+        dialect=dialect,
+        tables={"t": {"id": "int64", "n": "int64"}},
+        requires={"t": list(requires)},
+        ensures=[sv.unique("id")],
+    )
+
+
+@pytest.mark.parametrize(
+    ("dialect", "number", "first"),
+    [
+        ("spark", "{}", "r = 1"),  # an INT on Spark: the lift casts it
+        ("duckdb", "{}", "r = 1"),
+        ("duckdb", "CAST({} AS BIGINT)", "r = 1"),
+        ("duckdb", "CAST({} AS INT)", "r = 1"),
+        ("duckdb", "CAST({} AS INT) - 1", "r = 0"),
+    ],
+)
+def test_a_deduplication_is_unique_under_a_cast_to_int(dialect, number, first):
+    """At most 1000 rows, so the number fits an INT and the cast keeps it (#5299)."""
+    report = _dedup(number, dialect, [sv.max_rows(1000)], first)
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+
+
+@pytest.mark.parametrize(
+    ("dialect", "number", "requires"),
+    [
+        ("spark", "{}", []),
+        ("spark", "{}", [sv.max_rows(2**31)]),
+        ("duckdb", "CAST({} AS INT)", []),
+        ("duckdb", "CAST({} AS INT)", [sv.max_rows(2**31)]),
+        ("duckdb", "CAST({} AS TINYINT)", [sv.max_rows(1000)]),
+    ],
+)
+def test_a_number_that_may_not_fit_its_cast_is_no_key(dialect, number, requires):
+    """Past the type the cast raises, and two such rows are both NULL in the model."""
+    report = _dedup(number, dialect, requires)
+    assert not report.ensures[0].proved, str(report)
