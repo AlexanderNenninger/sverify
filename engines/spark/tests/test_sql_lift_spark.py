@@ -1337,8 +1337,8 @@ def test_the_plan_raises_wherever_a_range_bound_raises_in_spark(
 ) -> None:
     """spark-range-offset-cast: on keys at either end of their type, the plan
     raises wherever Spark does, and where it gives rows, they are Spark's. It
-    raises on more: Spark skips an upper bound past the type where no row is
-    left to compare with it, as on the last of two neighbouring keys."""
+    raises on more only between neighbouring keys: Spark skips an upper bound
+    past the type where no row is left to compare with it."""
     # Cast in the query: Spark reads the Arrow column as a BIGINT (`put_tables`).
     narrow = {8: "TINYINT", 16: "SMALLINT", 32: "INT", 64: "BIGINT"}[bits]
     q = (
@@ -1356,6 +1356,7 @@ def test_the_plan_raises_wherever_a_range_bound_raises_in_spark(
         try:
             got = sorted(_lean_rows(q, tables))
         except LeanRaised:
+            assert want is None or 0 not in keys, keys
             continue
         assert got == want
 
