@@ -514,6 +514,10 @@ theorem contains_zero_ite {c : Bool} (h : (if c = true then [0] else ([] : List 
   cases c <;> simp_all
 
 omit [Boxes.Ambient] in
+theorem and_left_of {a b : Bool} (h : (a && b) = true) : a = true := by
+  cases a <;> cases b <;> simp_all
+
+omit [Boxes.Ambient] in
 /-- An aggregate's slot 0 is marked only by its own test: the measure slots
 are at least 1. -/
 theorem contains_zero_ite_append {c : Bool} {xs : List Nat}
