@@ -267,7 +267,8 @@ def schedule(seed: int, tmp: pathlib.Path, patch: pytest.MonkeyPatch) -> None:
         for n in done:
             at[n] = len(job.ks)
             fresh.discard(n)
-    job.right(*[n for n in names if at[n] == len(job.ks)])
+    if current := [n for n in names if at[n] == len(job.ks)]:
+        job.right(*current)
 
 
 @pytest.mark.parametrize("seed", [24, 32, 34, 133, 184])
