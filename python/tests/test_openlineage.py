@@ -558,6 +558,21 @@ def test_a_query_in_pipe_syntax_is_refused():
     assert plain == ("SELECT x FROM t", ["t"])
 
 
+@pytest.mark.parametrize("clause", ["ORDER BY x LIMIT 1", "OFFSET 2", "LIMIT 0"])
+@pytest.mark.parametrize("statement", ["{}", "CREATE TABLE d AS ({})"])
+def test_a_clause_after_a_statements_parentheses_reaches_the_lift(statement, clause):
+    """#5332: the parentheses came off with the clause after them, and the query
+    without it was proved."""
+    found = ol._select(statement.format(f"(SELECT x FROM t) {clause}"), "duckdb")
+    assert found is not None and clause.split()[0] in found[0] and found[1] == ["t"]
+    with pytest.raises(UnsupportedError, match="after a query in parentheses"):
+        sv.verify(found[0], tables={"t": {"x": "BIGINT"}}, on_inferred="ignore")
+    bare = ol._select(statement.format("((SELECT x FROM t))"), "duckdb")
+    assert bare is not None and sv.verify(
+        bare[0], tables={"t": {"x": "BIGINT"}}, on_inferred="ignore"
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "ibis_type"),
     [

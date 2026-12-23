@@ -564,9 +564,10 @@ def test_set_operations_keep_duckdbs_multiplicities(a, b):
 @pytest.mark.parametrize(
     ("sql", "expanded"),
     [
-        ("SELECT 1 EXCEPT ALL TABLE t", "SELECT 1 EXCEPT ALL (SELECT * FROM t)"),
-        ("(TABLE a EXCEPT ALL TABLE b)", "((SELECT * FROM a) EXCEPT ALL (SELECT * FROM b))"),
-        ('TABLE "my t"', '(SELECT * FROM "my t")'),
+        ("SELECT 1 EXCEPT ALL TABLE t", "SELECT 1 EXCEPT ALL SELECT * FROM t"),
+        ("(TABLE a EXCEPT ALL TABLE b)", "(SELECT * FROM a EXCEPT ALL SELECT * FROM b)"),
+        ('TABLE "my t"', 'SELECT * FROM "my t"'),
+        ("(TABLE t LIMIT 1)", "(SELECT * FROM t LIMIT 1)"),
         ("SELECT table_name FROM t", "SELECT table_name FROM t"),
     ],
 )
@@ -760,6 +761,20 @@ def test_a_clause_after_a_query_in_parentheses_is_refused(query: str, clause: st
         lift(f"SELECT id FROM orders WHERE EXISTS ((SELECT id FROM orders) {clause})", SCHEMAS)
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "((SELECT id, qty FROM orders) PIVOT (sum(qty) FOR id IN (1))) x",
+        "(((SELECT id, qty FROM orders) PIVOT (sum(qty) FOR id IN (1)))) x",
+        "((SELECT id, qty FROM orders) UNPIVOT (v FOR n IN (qty)) p JOIN customers c ON true) x",
+    ],
+)
+def test_a_pivot_inside_a_second_pair_of_parentheses_is_refused(source: str) -> None:
+    """#5329: the lift read the query without it."""
+    with pytest.raises(Refused):
+        lift(f"SELECT count(*) AS n FROM {source}", SCHEMAS)
+
+
 def test_a_clause_inside_the_parentheses_or_on_a_select_around_them_is_read() -> None:
     for query in (
         "SELECT id FROM (SELECT id FROM orders ORDER BY id LIMIT 1) s",
@@ -776,6 +791,93 @@ def test_a_count_of_a_star_that_does_not_count_every_row_is_refused(arg: str, ov
     """#5329: they were read as `count(*)`. DuckDB rejects them."""
     with pytest.raises(Refused, match=r"doesn't count every row"):
         lift(f"SELECT count({arg}){over} AS n FROM orders", SCHEMAS)
+
+
+_LATEST = "row_number() OVER (PARTITION BY customer ORDER BY amount DESC, id) = 1"
+_DEDUP = f"SELECT id, customer, amount FROM orders QUALIFY {_LATEST}"
+_ALIASED = (
+    "SELECT id, row_number() OVER (PARTITION BY customer ORDER BY amount DESC, id) AS r"
+    " FROM orders QUALIFY r = 1"
+)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"WITH x AS ({_DEDUP}) SELECT * FROM x",
+        f"WITH x AS ({_DEDUP}) SELECT count(*) AS n FROM x",
+        f"WITH x AS ({_ALIASED}) SELECT * FROM x",
+        f"WITH x AS (WITH y AS ({_DEDUP}) SELECT * FROM y) SELECT * FROM x",
+        f"WITH x AS ({_DEDUP}), y AS (SELECT id FROM x QUALIFY rank() OVER (ORDER BY id) = 1)"
+        " SELECT * FROM y",
+        f"SELECT * FROM ({_DEDUP})",
+        f"SELECT * FROM ({_DEDUP}) s",
+        f"SELECT * FROM ({_ALIASED}) s",
+        f"SELECT * FROM (SELECT * FROM ({_DEDUP}) p QUALIFY rank() OVER (ORDER BY id) = 1) q",
+        "SELECT * FROM (SELECT DISTINCT customer FROM orders QUALIFY"
+        " row_number() OVER (PARTITION BY customer ORDER BY id) <= 2) s",
+        f"SELECT * FROM (SELECT * FROM orders WHERE amount > 0 QUALIFY {_LATEST}) s",
+        "SELECT * FROM (SELECT customer, count(*) AS n FROM orders GROUP BY customer"
+        " QUALIFY row_number() OVER (ORDER BY count(*) DESC, customer) = 1) s",
+        f"SELECT * FROM ({_DEDUP} ORDER BY id LIMIT 1) s",
+        f"SELECT c.name, s.id FROM customers c JOIN ({_DEDUP}) s ON c.name = s.customer",
+        f"SELECT s.id FROM ({_DEDUP}) s LEFT JOIN customers c ON c.name = s.customer",
+        f"{_DEDUP} UNION ALL {_DEDUP}",
+        f"SELECT id, customer, amount FROM orders EXCEPT {_DEDUP}",
+        f"SELECT id FROM orders WHERE id IN (SELECT id FROM orders QUALIFY {_LATEST})",
+        "SELECT id FROM orders WHERE EXISTS (SELECT id FROM orders QUALIFY"
+        " row_number() OVER (ORDER BY id) = 99)",
+        # `TABLE t` with a clause of its own (#5340).
+        "SELECT * FROM (TABLE orders ORDER BY id DESC LIMIT 1) r",
+        "WITH q AS (TABLE orders LIMIT 0) SELECT * FROM q",
+        "SELECT id FROM orders UNION ALL (SELECT id FROM (TABLE orders LIMIT 0) o)",
+        "TABLE customers UNION ALL TABLE customers",
+        # A `VALUES` alias that names fewer columns (#5331).
+        "SELECT * FROM (VALUES (1, 2), (1, 3)) v(x)",
+        "SELECT count(*) AS n FROM (SELECT DISTINCT * FROM (VALUES (1, 2, 3), (1, 2, 4)) v(x)) q",
+        "SELECT x, col2 FROM (VALUES (1, 2, 3)) v(x, y)",
+        # Positions in parentheses (#5336).
+        "SELECT id, customer FROM orders ORDER BY (1) DESC LIMIT 1",
+        "SELECT id FROM orders UNION SELECT 99 ORDER BY ((1)) DESC LIMIT 1",
+        "SELECT customer, count(*) AS n FROM orders GROUP BY (1)",
+        "SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY 1 LIMIT 1",
+        "SELECT id FROM orders ORDER BY id +2 DESC LIMIT 1",
+    ],
+)
+def test_no_clause_of_a_nested_query_is_lost(query: str) -> None:
+    """#5335 and the issues above: each gave other rows than DuckDB, or stands
+    beside a form that did."""
+    result = check(query, TABLES)
+    assert result.ok, f"{result.stage}: {result.detail}"
+
+
+def test_a_qualify_in_a_cte_keeps_its_filter_and_adds_no_column() -> None:
+    lifted = lift(f"WITH x AS ({_DEDUP}) SELECT * FROM x", SCHEMAS)
+    assert list(lifted.schema) == ["id", "customer", "amount"]
+    assert '"filter"' in json.dumps(lifted.plan)
+
+
+@pytest.mark.parametrize(
+    ("query", "says"),
+    [
+        ("SELECT customer FROM orders GROUP BY customer WITH ROLLUP", "ROLLUP after"),
+        ("SELECT customer FROM orders GROUP BY customer WITH CUBE", "CUBE after"),
+        ("SELECT customer FROM orders GROUP BY customer WITH TOTALS", "TOTALS after"),
+        ("SELECT customer FROM orders GROUP BY DISTINCT customer", "GROUP BY DISTINCT"),
+        ("SELECT id FROM orders LIMIT 1 BY id", r"LIMIT … BY"),
+        ("SELECT id FROM orders ORDER BY id WITH FILL", "WITH FILL"),
+        ("SELECT * REPLACE (0 - id AS id) FROM orders ORDER BY id LIMIT 1", "REPLACE or"),
+        ("SELECT o.* REPLACE (0 - id AS id) FROM orders o ORDER BY id LIMIT 1", "REPLACE or"),
+        ("SELECT * RENAME (amount AS id) FROM orders ORDER BY id LIMIT 1", "RENAME makes"),
+        ("SELECT id, customer FROM orders ORDER BY +2, id", "drops the plus"),
+        ("SELECT id, customer FROM orders ORDER BY id, (+2) DESC", "drops the plus"),
+        ("SELECT id, customer FROM orders ORDER BY -(-2)", "write the position 2"),
+    ],
+)
+def test_what_the_lift_read_past_is_refused(query: str, says: str) -> None:
+    """#5329, #5336, #5337: words SQLGlot parses and the lift ignored."""
+    with pytest.raises(Refused, match=says):
+        lift(query, SCHEMAS)
 
 
 def test_a_column_qualified_by_schema_and_table_still_resolves():
