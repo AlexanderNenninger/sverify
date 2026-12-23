@@ -551,7 +551,7 @@
    "line": 1960,
    "query": "5472d6652307a6ac",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -565,7 +565,7 @@
    "line": 1988,
    "query": "5bdcaa1d211a60cd",
    "cls": "refused",
-   "construct": "GROUPING SETS",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -578,14 +578,14 @@
    "line": 2023,
    "query": "d624d0e215dd9eaa",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2037,
    "query": "88c608fcc1202826",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -606,8 +606,8 @@
    "line": 2087,
    "query": "245e2b4c8bc5a40b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "WINDOW",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 2122,
@@ -690,49 +690,49 @@
    "line": 2275,
    "query": "21fae7950b4ee959",
    "cls": "refused",
-   "construct": "CUBE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2293,
    "query": "62c825427668307d",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2306,
    "query": "74da9e9c34e04914",
    "cls": "refused",
-   "construct": "function exists",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2323,
    "query": "2cc4cab8a0be55e9",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2337,
    "query": "b1c25095b12564e3",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2351,
    "query": "4562605119c5bb64",
    "cls": "refused",
-   "construct": "CUBE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2364,
    "query": "c6f5c0903b983c9f",
    "cls": "refused",
-   "construct": "CUBE",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -753,21 +753,21 @@
    "line": 2419,
    "query": "3d138bc2922c06e3",
    "cls": "refused",
-   "construct": "GROUPING SETS",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2433,
    "query": "85872c157ceca825",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 2447,
    "query": "9de5387a4e620c10",
    "cls": "refused",
-   "construct": "ROLLUP",
+   "construct": "SUBQUERY",
    "issue": 3499
   }
  ]

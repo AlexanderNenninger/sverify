@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/having.sql.out",
  "summary": {
-  "agree": 6,
+  "agree": 7,
   "disagree": 0,
-  "refused": 40,
+  "refused": 39,
   "skipped": 3
  },
  "agree_ambiguous": 0,
@@ -31,9 +31,7 @@
   {
    "line": 56,
    "query": "09dbd5ff16e4cb03",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 64,
@@ -226,28 +224,28 @@
    "line": 296,
    "query": "dc7fd14603f61433",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 309,
    "query": "c1c51ab233b5ff5c",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 322,
    "query": "9246d02a28ebebbf",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 335,
    "query": "e38696595addda8f",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -303,21 +301,21 @@
    "line": 404,
    "query": "e6d987f7f1429586",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 412,
    "query": "6b54fddd70fdd091",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
    "line": 420,
    "query": "4f9df2efe3969779",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -336,7 +334,7 @@
    "line": 444,
    "query": "7dab8d6d94d1d98d",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   }
  ]

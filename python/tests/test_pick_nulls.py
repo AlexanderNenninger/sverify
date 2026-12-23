@@ -13,7 +13,6 @@ from _engines import PROFILED
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
-from sverify.plan_json import ProducerUnsupported
 
 T = ibis.table({"k": "int64", "x": "int64", "o": "int64"}, name="t")
 # Group 1 holds one value, 7, between NULLs at the first and last places by
@@ -26,6 +25,8 @@ GROUPED = {
     "first by o": T.x.first(order_by=T.o),
     "last by o": T.x.last(order_by=T.o),
     "first by o desc": T.x.first(order_by=T.o.desc()),
+    "first with NULLs": T.x.first(include_null=True, order_by=T.o),
+    "last with NULLs": T.x.last(include_null=True, order_by=T.o),
     "any_value": T.x.arbitrary(),
     "arg_min": T.x.argmin(T.o),
     "arg_max": T.x.argmax(T.o),
@@ -48,9 +49,3 @@ def test_a_null_at_the_picked_place_is_the_references(name, engine, target):
     con.create("t", T.schema(), ROWS)
     got = run_plan(con, written_plan(plan), target).to_pylist()
     assert sorted((tuple(r.values()) for r in got), key=repr) == lean
-
-
-@pytest.mark.parametrize("fn", ["first", "last"])
-def test_a_grouped_pick_that_keeps_nulls_is_refused(fn):
-    with pytest.raises(ProducerUnsupported, match=rf"{fn}\(include_null=True\)"):
-        to_substrait_json(T.group_by("k").aggregate(v=getattr(T.x, fn)(include_null=True)))

@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/predicate-functions.sql.out",
  "summary": {
-  "agree": 26,
+  "agree": 31,
   "disagree": 0,
-  "refused": 65,
+  "refused": 60,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -500,16 +500,12 @@
   {
    "line": 785,
    "query": "17eed183fa6698a6",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 793,
    "query": "7256d1be33101686",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 801,
@@ -529,7 +525,7 @@
    "line": 817,
    "query": "59f5f1a5b9fa806b",
    "cls": "refused",
-   "construct": "BETWEEN",
+   "construct": "function ts_or_ds_to_date",
    "issue": 3499
   },
   {
@@ -541,16 +537,12 @@
   {
    "line": 833,
    "query": "04b9d555ede04ab2",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 841,
    "query": "acfa8fee96fd214a",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 849,
@@ -570,7 +562,7 @@
    "line": 865,
    "query": "53852e2d3fd8d482",
    "cls": "refused",
-   "construct": "BETWEEN",
+   "construct": "function ts_or_ds_to_date",
    "issue": 3499
   },
   {
@@ -582,9 +574,7 @@
   {
    "line": 889,
    "query": "61e35db25440911c",
-   "cls": "refused",
-   "construct": "BETWEEN",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 897,

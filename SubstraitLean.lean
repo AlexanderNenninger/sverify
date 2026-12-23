@@ -118,6 +118,7 @@ import Sverify.Analysis.Refresh
 import Sverify.Analysis.LeftFk
 import Sverify.Analysis.RefreshSnapshot
 import SubstraitLean.Engine
+import SubstraitLean.Manifests
 import SubstraitLean.IssuesAll
 import SubstraitLean.ProvedOn
 import SubstraitLean.Statements

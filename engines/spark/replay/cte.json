@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/cte.sql.out",
  "summary": {
-  "agree": 4,
+  "agree": 8,
   "disagree": 0,
-  "refused": 27,
+  "refused": 23,
   "skipped": 16
  },
  "agree_ambiguous": 0,
@@ -116,15 +116,15 @@
    "line": 320,
    "query": "e6738aed9e1271c8",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 329,
    "query": "0fcd157e236b324a",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "NAME RESOLUTION",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 353,
@@ -149,9 +149,7 @@
   {
    "line": 411,
    "query": "4b605cbf784a2ffa",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 420,
@@ -171,15 +169,15 @@
    "line": 436,
    "query": "a9a7a779faf608cc",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "FROM",
+   "design": "a name the declared schemas lack"
   },
   {
    "line": 461,
    "query": "bd67c409ebd6f2f5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "DUPLICATE OUTPUT COLUMN",
+   "design": "an ambiguous output name the user renames"
   },
   {
    "line": 474,
@@ -203,16 +201,12 @@
   {
    "line": 506,
    "query": "fadb1577ef55b81c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 516,
    "query": "75365da153d700c9",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 526,
@@ -243,36 +237,34 @@
   {
    "line": 603,
    "query": "48f58ecbc7cbae04",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 620,
    "query": "3e10598830526e79",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function exists",
    "issue": 3499
   },
   {
    "line": 652,
    "query": "0f39c73f39330f79",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 678,
    "query": "7b2306a0591e0279",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {
    "line": 707,
    "query": "e7d14a4bc2057393",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "VALUES",
    "issue": 3499
   },
   {

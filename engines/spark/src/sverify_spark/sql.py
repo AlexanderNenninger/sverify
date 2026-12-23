@@ -118,7 +118,9 @@ ISSUE = 3499
 #: The constructs the lift reads in Spark's SQL, by SQLGlot node class, each
 #: with the Spark fact (`engines/spark/facts/`) that states what Spark computes.
 RULES: Mapping[str, str] = {
-    # Relations
+    # Relations; a `Subquery` as one, in FROM, a join or a set operation
+    # (`_check_subqueries`)
+    "Subquery": "spark-derived-table",
     "Where": "spark-kleene",
     "Having": "spark-kleene",
     "Group": "spark-null-keys",
@@ -139,6 +141,7 @@ RULES: Mapping[str, str] = {
     "Or": "spark-kleene",
     "Not": "spark-kleene",
     "In": "spark-kleene",
+    "Between": "spark-kleene",
     "Is": "spark-is-null",
     "EQ": "spark-nan-equality",
     "NEQ": "spark-nan-equality",
@@ -616,11 +619,96 @@ def _check_natural_having_order(select: Any, keys: Sequence[Any]) -> None:
         )
 
 
+def _width(tree: Any, query: Any, seen: tuple[Any, ...] = ()) -> int | None:
+    """The number of columns `query`, a part of `tree`, gives, a set operation's
+    its left side's; None where the lift can't tell. It counts a `*` only alone,
+    over one relation: a table, a derived table or a CTE that hides no table."""
+    while isinstance(query, sge.Subquery | sge.SetOperation):
+        if query.args.get("joins"):
+            return None
+        query = query.this
+    if not isinstance(query, sge.Select):
+        return None
+    if not query.is_star:
+        return len(query.expressions)
+    source = query.args.get("from_")
+    alone = len(query.expressions) == 1 and query.expressions[0] == sge.Star()
+    if source is None or not alone or query.args.get("joins") or query.args.get("laterals"):
+        return None
+    source = source.this
+    if source.alias_column_names:
+        return len(source.alias_column_names)
+    if isinstance(source, sge.Subquery):
+        return _width(tree, source, seen)
+    schema = parse_schemas().get(source.name)
+    ctes = [c for c in tree.find_all(sge.CTE) if c.alias == source.name]
+    if not ctes:
+        return None if schema is None else len(schema)
+    if schema is not None or len(ctes) > 1 or any(c is ctes[0] for c in seen):
+        return None
+    return len(ctes[0].alias_column_names) or _width(tree, ctes[0].this, (*seen, ctes[0]))
+
+
+def _check_subqueries(tree: Any) -> Any:
+    """Read a subquery where it is a relation: a derived table, or an operand of a
+    set operation (spark-derived-table). One in an expression waits for its
+    facts: `IN`'s NULLs, and a scalar one of no row or of several. Refuse what
+    Spark rejects: a column list of another length than the query's columns
+    (ASSIGNMENT_ARITY_MISMATCH), of a derived table or a CTE."""
+    relations = sge.From | sge.Join | sge.SetOperation | sge.Subquery | sge.CTE
+    for node in tree.find_all(sge.Subquery):
+        if not isinstance(node.parent, relations) or node.arg_key not in ("this", "expression"):
+            raise SqlUnsupported(
+                f"the subquery ({node.this.sql(dialect='spark')}) in an expression is not "
+                "read in Spark SQL yet; join its query, as a CTE or in FROM",
+                issue=ISSUE,
+                construct="SUBQUERY",
+            )
+        if not isinstance(node.this, sge.Query):
+            raise SqlUnsupported(
+                "a join in parentheses is not read in Spark SQL yet; write the joins "
+                "without them, or the inner one as a CTE",
+                issue=ISSUE,
+                construct="JOIN",
+            )
+        if any(j.text("kind") == "CROSS" for j in node.args.get("joins") or ()):
+            raise SqlUnsupported(
+                "a comma or a CROSS JOIN in parentheses that start with a query: SQLGlot "
+                "reads both alike, and Spark rejects the comma",
+                hint="write JOIN … ON true, or the inner join as a CTE",
+                construct="JOIN",
+            )
+    for node in tree.find_all(sge.Subquery, sge.CTE):
+        listed, width = node.alias_column_names, _width(tree, node.this)
+        if not listed:
+            continue
+        if width is None:
+            raise SqlUnsupported(
+                f"{node.alias}({', '.join(listed)}) names the columns of a query with a `*` or "
+                "of a join, which the lift can't count, and Spark rejects a list of another length",
+                hint="write the query's columns out",
+                issue=ISSUE,
+                construct="TABLE ALIAS",
+            )
+        if width is not None and len(listed) != width:
+            raise SqlUnsupported(
+                f"{node.alias}({', '.join(listed)}) names {len(listed)} columns of a query "
+                f"of {width}, which Spark rejects",
+                hint="name every column of the query, or none",
+                construct="TABLE ALIAS",
+            )
+    return tree
+
+
 def _check_spark_rejects(tree: Any) -> Any:
     """Refuse text Spark rejects when it analyses the query, which the shared
     rule reads (#4667):
 
     - `IN ()` with no values (INVALID_SQL_SYNTAX.EMPTY_IN_PREDICATE);
+    - `BETWEEN ASYMMETRIC`, and a predicate on another without parentheses,
+      `a IN (1) IS NULL` (PARSE_SYNTAX_ERROR). SQLGlot puts parentheses of its
+      own around a negated one, `a NOT IN (1) IS NULL`, and one before `=`,
+      which are read;
     - a CTE that reads a CTE defined after it in the same WITH
       (TABLE_OR_VIEW_NOT_FOUND: Spark binds every CTE, read or not), unless
       an input table has that name, which the CTE then reads;
@@ -644,6 +732,20 @@ def _check_spark_rejects(tree: Any) -> Any:
                 "IN () with no values, which Spark rejects",
                 hint="write at least one value, or drop the predicate",
                 construct="IN",
+            )
+    for node in tree.find_all(sge.Is, sge.In, sge.Between):
+        if isinstance(node, sge.Between) and node.args.get("symmetric") is False:
+            raise SqlUnsupported(
+                "BETWEEN ASYMMETRIC, which Spark rejects",
+                hint="drop ASYMMETRIC: BETWEEN means the same",
+                construct="BETWEEN",
+            )
+        if type(node.this).__name__ in LOOSE:
+            raise SqlUnsupported(
+                f"{node.sql(dialect='spark')}: a predicate on another without parentheses, "
+                "which Spark rejects",
+                hint="write the inner predicate in parentheses",
+                construct="PREDICATE",
             )
     for with_ in tree.find_all(sge.With):
         names = [c.alias.lower() for c in with_.expressions]
@@ -676,8 +778,9 @@ def _check_spark_rejects(tree: Any) -> Any:
                 hint="group by the columns' names",
                 construct="GROUP BY",
             )
+        inputs = input_names(tree, select)
         read = {t.name.lower() for t in select.find_all(sge.Table)}
-        columns = {
+        columns = inputs or {
             str(c).lower()
             for name, schema in schemas.items()
             if name.lower() in read
@@ -694,7 +797,6 @@ def _check_spark_rejects(tree: Any) -> Any:
                     lateral.add(e.alias)
                 seen.add(e.alias.lower())
         if group.args.get("all"):
-            inputs = input_names(tree, select)
             if "all" in seen | (inputs or set()):
                 raise SqlUnsupported(
                     "GROUP BY ALL where a column or an output alias is named all, "
@@ -745,7 +847,7 @@ def _plain(t: Any) -> bool:
 DOUBLES = frozenset(
     {
         *("Column", "Paren", "Alias", "Literal", "Add", "Sub", "Mul", "Div", "Mod", "Neg"),
-        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE"),
+        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "Between"),
         *("Avg", "Sum", "Min", "Max", "Count"),
         *("Group", "Distinct", "Union", "Intersect", "Except"),
         *("Case", "If", "Coalesce", "Is", "Not"),
@@ -754,10 +856,26 @@ DOUBLES = frozenset(
     }
 )
 
+#: The constructs that read a `DATE`, a `TIMESTAMP` or a `TIMESTAMP_NTZ` and
+#: give it back or compare two of one type (spark-temporal-order): a column, the
+#: comparisons, the keys, `min`, `max` and `count`, and the choices. Literals,
+#: casts and arithmetic wait for #3499's slices.
+TEMPORAL = frozenset(
+    {
+        *("Column", "Paren", "Alias", "Is", "Not"),
+        *("EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"),
+        *("Min", "Max", "Count"),
+        *("Group", "Distinct", "Union", "Intersect", "Except"),
+        *("Case", "If", "Coalesce"),
+    }
+)
+
 #: The comparisons, whose decimal operands Spark brings to a common type
 #: (spark-decimal-compare-scale), and the set operations, whose columns it brings
 #: to one.
-COMPARISONS = frozenset({"EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In"})
+COMPARISONS = frozenset(
+    {"EQ", "NEQ", "NullSafeEQ", "NullSafeNEQ", "LT", "LTE", "GT", "GTE", "In", "Between"}
+)
 SET_OPERATIONS = frozenset({"Union", "Intersect", "Except"})
 
 #: The constructs that read or give a `DECIMAL`, beside `COMPARISONS` and
@@ -869,7 +987,8 @@ def _decimal_values(construct: str, operands: Sequence[Any], result: Any) -> boo
 
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Spark's SQL at: values of plain types
-    (`_plain`), and doubles in the constructs of `DOUBLES` only. The generated
+    (`_plain`), doubles in the constructs of `DOUBLES` only, and dates and
+    timestamps in those of `TEMPORAL`. The generated
     table's `CAST(DOUBLE AS BIGINT)` and `CAST(BIGINT AS DOUBLE)`, `sum` of a
     `DOUBLE`, and `avg` of a `DOUBLE` or an integer (ruling 304); `sum` of an
     integer, `BIGINT` as Spark types it, with the partial sums that raise in
@@ -904,6 +1023,9 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return all(t.is_float64() or t.is_integer() for t in operands)
     if any(t.is_float64() for t in types):
         return construct in DOUBLES
+    if any(t.is_date() or t.is_timestamp() for t in types):
+        # Spark converts a string beside one, which waits for a fact.
+        return construct in TEMPORAL and not any(t.is_string() for t in types)
     return _plain(result)
 
 
@@ -1146,10 +1268,11 @@ def _wider(source: Any, target: Any) -> bool:
 def orders(t: Any) -> bool:
     """The types whose order a Spark fact states, for `<`, `min`, `max` and
     sort keys: integers, and doubles, NaN the largest and the two zeros equal
-    (spark-nan-order, spark-zero-order). Strings wait for spark-string-order
-    (#2629), booleans for a fact of their own. Decimals of one type by their
-    value (spark-decimal-compare-scale)."""
-    return t.is_integer() or t.is_float64() or t.is_decimal()
+    (spark-nan-order, spark-zero-order). Decimals of one type by their value
+    (spark-decimal-compare-scale). Dates by the day and timestamps by the
+    microsecond, one with a time zone by its instant (spark-temporal-order).
+    Strings wait for spark-string-order (#2629), booleans for a fact of their own."""
+    return t.is_integer() or t.is_float64() or t.is_decimal() or t.is_date() or t.is_timestamp()
 
 
 @functools.cache
@@ -1185,6 +1308,7 @@ def spark_sql() -> Surface:
             _comparison_chain,
             _literal_sort_names,
             _lazy_coalesce,
+            _check_subqueries,
             _check_spark_rejects,
         ),
         checks=(_check_unary_plus, _check_two_argument_log, _check_literal_ranges),

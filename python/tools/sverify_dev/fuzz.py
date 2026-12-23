@@ -215,6 +215,22 @@ LITERALS: dict[str, st.SearchStrategy[str]] = {
 
 
 @st.composite
+def literal_case(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 1) -> str:
+    """A `CASE` of literals and NULLs, some of them such a `CASE` again: no branch
+    has a column to take the type from (#5262). A nested one may be all NULLs."""
+    leaf = st.one_of(LITERALS[ty], st.just("NULL"), st.just("2147483647"))
+    branches = draw(st.lists(leaf, min_size=1, max_size=3))
+    if depth > 0:
+        if draw(st.booleans()):
+            nested = draw(literal_case(scope, ty, depth - 1))
+            branches.insert(draw(st.integers(0, len(branches))), f"({nested})")
+        branches.insert(draw(st.integers(0, len(branches))), draw(LITERALS[ty]))
+    last = [f"ELSE {branches.pop()}"] if len(branches) > 1 and draw(st.booleans()) else []
+    whens = [f"WHEN {draw(expr(scope, BOOL, 0))} THEN {b}" for b in branches]
+    return " ".join(["CASE", *whens, *last, "END"])
+
+
+@st.composite
 def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
     """A SQL expression of type `ty` over the columns in `scope`."""
     cols = [c for c, t in scope.items() if t == ty]
@@ -239,6 +255,10 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
             return f"abs({sub()})"
         case "case":
             return f"CASE WHEN {sub(BOOL)} THEN {sub()} ELSE {sub()} END"
+        case "literal_case":
+            # Beside a small literal or a column, where it overflows an INTEGER.
+            value = draw(literal_case(scope, ty))
+            return f"({value} + {draw(expr(scope, ty, 0))})" if draw(st.booleans()) else value
         case "coalesce":
             return f"COALESCE({sub()}, {sub()})"
         case "nullif":
@@ -282,7 +302,7 @@ def expr(draw: st.DrawFn, scope: Scope, ty: str, depth: int = 2) -> str:
 
 
 _KINDS = {
-    INT: ["arith", "neg", "abs", "case", "coalesce", "nullif", "length"],
+    INT: ["arith", "neg", "abs", "case", "literal_case", "coalesce", "nullif", "length"],
     DOUBLE: ["arith", "neg", "abs", "case", "coalesce", "cast_int"],
     STRING: ["unary_str", "concat", "substr", "case", "coalesce"],
     BOOL: ["cmp", "cmp", "logic", "not", "isnull", "in", "between", "like", "case"],

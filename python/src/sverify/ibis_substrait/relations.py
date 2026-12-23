@@ -23,7 +23,7 @@ from ibis.expr.schema import Schema
 from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
-from sverify.ibis_substrait.aggregates import measure, split_multi_quantiles
+from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.windows import (
     _window_functions,
     window,
@@ -33,6 +33,7 @@ from sverify.plan_json import (
     Json,
     ProducerUnsupported,
     Unsupported,
+    asof_rel,
     call,
     chain,
     distinct_rel,
@@ -40,6 +41,7 @@ from sverify.plan_json import (
     field_ref,
     literal,
     logical,
+    numbered_rel,
     project_rel,
     read_rel,
     select,
@@ -440,7 +442,7 @@ def _count_distinct_rows(op: Any, x: Exprs) -> Json:
 def _aggregate(op: Any) -> Json:
     if any(isinstance(m, ops.CountDistinctStar) for m in op.metrics.values()):
         return _count_distinct_rows(op, Exprs({op.parent: 0}))
-    metrics = [split_multi_quantiles(m) for m in op.metrics.values()]
+    metrics = [split_multi_quantiles(keep_nulls(m)) for m in op.metrics.values()]
     # Arithmetic over reductions (`a.sum() / b.sum()`, #67): each reduction
     # is a measure of its own, and a projection computes the metrics from them.
     reductions = _reductions(metrics)
@@ -573,6 +575,12 @@ def _join_chain(op: Any) -> Json:
             offsets[link.table] = width
             width += len(link.table.schema)
             continue
+        if link.how == "asof":
+            m = len(link.table.schema)
+            current = _asof(current, offsets, width, right, m, link)
+            offsets[link.table] = width
+            width += m
+            continue
         if link.how not in _JOIN_TYPES:
             raise ProducerUnsupported(f"{link.how} joins are not supported", construct="JOIN")
         x = Exprs({**offsets, link.table: width})
@@ -592,19 +600,45 @@ def _join_chain(op: Any) -> Json:
     return select(current, width, [x(v) for v in op.values.values()])
 
 
-def numbered(input: Json, width: int) -> Json:
-    """`input` with a column numbering the copies of each row from 1:
-    `ROW_NUMBER() OVER (PARTITION BY` every column`)`."""
-    win = {
-        "windowFunction": {
-            "functionReference": _anchor("row_number"),
-            "partitions": [field_ref(i) for i in range(width)],
-            "lowerBound": {"unbounded": {}},
-            "upperBound": {"unbounded": {}},
-            "boundsType": "BOUNDS_TYPE_ROWS",
-        }
-    }
-    return {"project": {"input": input, "expressions": [win]}}
+def _asof(left: Json, offsets: dict[Any, int], n: int, right: Json, m: int, link: Any) -> Json:
+    """The as-of link of a join chain: `ASOF LEFT JOIN`, as Ibis on DuckDB
+    writes it, with the plan the SQL lift gives that join. Ibis's `tolerance=`
+    is further joins and filters of its own, which arrive here as such."""
+
+    def side(e: Any) -> bool | None:
+        """Whether `e` reads the right table (False: the left ones)."""
+        rels = {f.rel == link.table for f in e.find(ops.Field, filter=ops.Value)}
+        return rels.pop() if len(rels) == 1 else None
+
+    order = ops.GreaterEqual | ops.Greater | ops.LessEqual | ops.Less
+    predicates = [c for p in link.predicates for c in _conjuncts(p)]
+    times = [p for p in predicates if isinstance(p, order)]
+    if len(times) != 1:
+        raise ProducerUnsupported(
+            "asof_join needs exactly one of >=, >, <= and <, on the time",
+            "pass the time's column or comparison as `on`, and the keys as `predicates`",
+            construct="ASOF JOIN",
+        )
+    (on,) = times
+    a, b = side(on.left), side(on.right)
+    if {a, b} != {True, False}:
+        raise ProducerUnsupported(
+            "asof_join needs its time comparison between the left and the right table",
+            construct="ASOF JOIN",
+        )
+    # Is the right table's time at or before the left's (keep the latest)?
+    latest = isinstance(on, ops.GreaterEqual | ops.Greater) == (b is True)
+    x = Exprs({**offsets, link.table: n + 1})
+    return asof_rel(
+        left,
+        n,
+        right,
+        m,
+        chain("and", [x(p) for p in predicates]),
+        x(on.right if b else on.left),
+        latest=latest,
+        outer=True,
+    )
 
 
 def _set_op(op: Any) -> Json:
@@ -630,7 +664,7 @@ def _set_op(op: Any) -> Json:
     n = len(op.schema)
     width = n if op.distinct else n + 1
     if not op.distinct:
-        left, right = numbered(left, n), numbered(right, n)
+        left, right = numbered_rel(left, n), numbered_rel(right, n)
     same = [call("is_not_distinct_from", [field_ref(i), field_ref(width + i)]) for i in range(n)]
     if not op.distinct:
         same.append(call("equal", [field_ref(n), field_ref(width + n)]))

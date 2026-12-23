@@ -55,25 +55,54 @@
   "26": "agree"
  },
  "results/cte-legacy.sql.out": {
+  "137": "agree",
+  "14": "agree",
+  "149": "agree",
+  "163": "agree",
   "2": "agree",
-  "232": "agree"
+  "232": "agree",
+  "303": "agree"
  },
  "results/cte-nested.sql.out": {
   "119": "agree",
+  "137": "agree",
+  "14": "agree",
+  "149": "agree",
+  "163": "agree",
   "2": "agree",
   "232": "agree",
   "272": "agree",
+  "288": "agree",
+  "304": "agree",
   "87": "agree"
  },
  "results/cte-nonlegacy.sql.out": {
+  "14": "agree",
+  "155": "agree",
+  "167": "agree",
+  "181": "agree",
   "2": "agree",
   "286": "agree",
-  "344": "agree"
+  "344": "agree",
+  "360": "agree",
+  "376": "agree"
+ },
+ "results/cte-with-multi-children-operators.sql.out": {
+  "116": "agree",
+  "129": "agree",
+  "139": "agree",
+  "248": "agree",
+  "261": "agree",
+  "271": "agree"
  },
  "results/cte.sql.out": {
   "166": "agree",
   "175": "agree",
   "272": "agree",
+  "411": "agree",
+  "506": "agree",
+  "516": "agree",
+  "603": "agree",
   "735": "agree"
  },
  "results/decimalArithmeticOperations.sql.out": {
@@ -96,11 +125,14 @@
   "116": "agree",
   "162": "agree",
   "173": "agree",
+  "184": "agree",
   "197": "agree",
   "209": "agree",
   "250": "agree",
   "264": "agree",
   "278": "agree",
+  "292": "agree",
+  "312": "agree",
   "338": "agree",
   "48": "agree",
   "61": "agree",
@@ -127,12 +159,14 @@
   "24": "agree",
   "33": "agree",
   "43": "agree",
-  "72": "agree"
+  "72": "agree",
+  "83": "agree"
  },
  "results/group-by-all.sql.out": {
   "100": "agree",
   "122": "agree",
   "133": "agree",
+  "146": "agree",
   "158": "agree",
   "167": "agree",
   "18": "agree",
@@ -143,6 +177,8 @@
  },
  "results/group-by-ordinal.sql.out": {
   "17": "agree",
+  "231": "agree",
+  "239": "agree",
   "247": "agree",
   "27": "agree",
   "35": "agree",
@@ -166,13 +202,16 @@
   "181": "agree",
   "189": "agree",
   "24": "agree",
-  "436": "agree"
+  "436": "agree",
+  "56": "agree"
  },
  "results/inner-join.sql.out": {
   "56": "agree"
  },
  "results/intersect-all.sql.out": {
   "146": "agree",
+  "162": "agree",
+  "181": "agree",
   "33": "agree",
   "47": "agree",
   "60": "agree",
@@ -196,8 +235,16 @@
   "59": "agree",
   "782": "agree"
  },
+ "results/name-precedence-in-order-by-and-having-with-conflicting-attributes.sql.out": {
+  "287": "agree"
+ },
  "results/natural-join.sql.out": {
   "108": "agree",
+  "137": "agree",
+  "147": "agree",
+  "187": "agree",
+  "216": "agree",
+  "236": "agree",
   "269": "agree",
   "50": "agree",
   "60": "agree",
@@ -253,6 +300,9 @@
  "results/order-by.sql.out": {
   "12": "agree",
   "28": "agree"
+ },
+ "results/outer-join.sql.out": {
+  "58": "agree"
  },
  "results/parse-query-correctness.sql.out": {
   "121": "agree",
@@ -318,11 +368,23 @@
   "536": "agree"
  },
  "results/postgreSQL/join.sql.out": {
+  "2087": "agree",
+  "2099": "agree",
+  "2112": "agree",
+  "2126": "agree",
+  "2139": "agree",
+  "2155": "agree",
+  "2173": "agree",
   "2226": "agree",
   "2238": "agree",
   "2249": "agree",
   "2261": "agree",
+  "2647": "agree",
+  "2844": "agree",
+  "2866": "agree",
+  "2934": "agree",
   "3222": "agree",
+  "3232": "agree",
   "3244": "agree",
   "3292": "agree"
  },
@@ -333,6 +395,9 @@
   "5087": "agree"
  },
  "results/postgreSQL/select.sql.out": {
+  "297": "agree",
+  "305": "agree",
+  "313": "agree",
   "370": "agree",
   "384": "agree",
   "398": "agree",
@@ -372,15 +437,22 @@
  },
  "results/postgreSQL/union.sql.out": {
   "102": "agree",
+  "356": "agree",
+  "364": "agree",
+  "372": "agree",
   "38": "agree",
+  "380": "agree",
   "47": "agree",
   "55": "agree",
   "64": "agree",
+  "718": "agree",
   "73": "agree",
   "83": "agree",
   "92": "agree"
  },
  "results/postgreSQL/with.sql.out": {
+  "1385": "agree",
+  "1465": "agree",
   "1615": "agree",
   "1633": "agree",
   "1657": "agree",
@@ -411,6 +483,11 @@
   "707": "agree",
   "731": "agree",
   "739": "agree",
+  "785": "agree",
+  "793": "agree",
+  "833": "agree",
+  "841": "agree",
+  "889": "agree",
   "897": "agree",
   "913": "agree",
   "921": "agree",
@@ -419,6 +496,9 @@
  "results/query_regex_column.sql.out": {
   "344": "agree",
   "368": "agree"
+ },
+ "results/selectExcept.sql.out": {
+  "146": "agree"
  },
  "results/sql-compatibility-functions.sql.out": {
   "18": "agree",
@@ -429,7 +509,11 @@
  },
  "results/table-aliases.sql.out": {
   "10": "agree",
-  "19": "agree"
+  "104": "agree",
+  "112": "agree",
+  "120": "agree",
+  "19": "agree",
+  "96": "agree"
  },
  "results/typeCoercion/native/caseWhenCoercion.sql.out": {
   "346": "agree",
@@ -944,18 +1028,36 @@
   "34": "agree",
   "58": "agree"
  },
+ "results/union-per-child-output-deduplication.sql.out": {
+  "109": "agree",
+  "124": "agree",
+  "139": "agree",
+  "34": "agree",
+  "49": "agree",
+  "64": "agree",
+  "79": "agree",
+  "94": "agree"
+ },
+ "results/union.sql.out": {
+  "26": "agree",
+  "70": "agree"
+ },
  "results/using-join.sql.out": {
   "126": "agree",
   "135": "agree",
   "153": "agree",
   "171": "agree",
   "182": "agree",
+  "215": "agree",
   "259": "agree",
   "27": "agree",
   "271": "agree",
+  "307": "agree",
   "355": "agree",
   "367": "agree",
-  "38": "agree"
+  "38": "agree",
+  "397": "agree",
+  "71": "agree"
  },
  "results/view-schema-binding-config.sql.out": {
   "246": "agree"

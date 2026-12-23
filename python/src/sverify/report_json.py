@@ -471,6 +471,8 @@ def route_json(r: Route) -> Json:
         "shims": list(r.shims),
         # Only where the route writes shims: what each does.
         **({"shim_texts": list(r.shim_texts)} if r.shim_texts else {}),
+        # #5230: only where the run keeps a check the reference leaves out.
+        **({"kept_checks": list(r.kept_checks)} if r.kept_checks else {}),
         "failures": [dict(f) for f in r.failures],
         "lenses": None if r.lenses is None else lenses_json(r.lenses),
         "bound_proved": r.bound_proved,
@@ -554,6 +556,7 @@ def route(d: Mapping[str, Any], fmt: int = FORMAT) -> Route:
         issues=tuple(d.get("issues", ())),
         theorem_facts=tuple(d.get("theorem_facts", ())),
         shims=tuple(d.get("shims", ())),
+        kept_checks=tuple(d.get("kept_checks", ())),
         shim_texts=(
             tuple(d["shim_texts"]) if "shim_texts" in d else _old_shim_texts(d.get("shims", ()))
         ),

@@ -109,7 +109,7 @@ TARGETS = [
         "collect with NULLs kept",
         "after",
         "Ibis collect include_null",
-        False,
+        True,
         ibis="collect include_null",
         issue=505,
     ),

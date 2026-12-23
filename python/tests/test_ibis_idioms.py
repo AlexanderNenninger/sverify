@@ -8,6 +8,8 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
+from sverify.engine import run_plan, written_plan
 from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import ProducerUnsupported
 
@@ -27,13 +29,13 @@ def ibis_on_duckdb(build, *tables: pa.Table) -> list[dict]:
     return ibis.duckdb.connect().to_pyarrow(build(*inputs)).to_pylist()
 
 
-def frontend(build, *tables: pa.Table) -> list[dict]:
+def frontend(build, *tables: pa.Table, engine: str = "duckdb") -> list[dict]:
     con = sv.connect()
     for i, t in enumerate(tables or (ROWS,)):
         con.put(f"t{i}", t)
     inputs = [con.table(f"t{i}") for i in range(len(tables or (ROWS,)))]
     report = sv.verify(build(*inputs), on_inferred="ignore")
-    return report.run(con, "duckdb", unverified=True).to_pylist()
+    return report.run(con, engine, unverified=True).to_pylist()
 
 
 def bag(rows: list[dict]) -> list[str]:
@@ -136,3 +138,260 @@ def test_topk_is_the_plan_of_its_sql():
     t = ibis.table(ibis.memtable(ROWS).schema(), name="t")
     named = t.group_by("k").aggregate(k_count=_.count()).order_by(ibis.desc("k_count")).limit(3)
     assert to_substrait_json(t.k.topk(3)) == to_substrait_json(named)
+
+
+#: Two left rows with one key and time, a NULL key and a NULL time; no two
+#: right rows with one key and time.
+TRADES = pa.table(
+    {"k": ["a", "a", "a", "b", None, "a", "b"], "t": [1, 5, 5, 3, 4, None, 9], "x": range(7)}
+)
+QUOTES = pa.table(
+    {"k": ["a", "a", None, "b", "b", "a"], "t": [1, 4, 4, 9, 2, None], "y": range(10, 16)}
+)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda x, q: x.asof_join(q, "t", predicates="k"),
+        lambda x, q: x.asof_join(q.filter(q.k == "a"), "t"),
+        lambda x, q: x.asof_join(q, x.t > q.t, predicates="k"),
+        lambda x, q: x.asof_join(q, x.t <= q.t, predicates="k"),
+        lambda x, q: x.asof_join(q, q.t > x.t, predicates="k", rname="{name}_q"),
+        lambda x, q: x.asof_join(q, x.t >= q.t + 1, predicates=[x.k == q.k]),
+        # A further condition leaves right rows out before the latest is picked.
+        lambda x, q: x.asof_join(q, x.t >= q.t, predicates=[x.k == q.k, q.y != 11]),
+        lambda x, q: x.asof_join(q, (x.t >= q.t) & (x.k == q.k)),
+        # Between other joins, and read on by the ones after it.
+        lambda x, q: x.asof_join(q, "t", predicates="k").left_join(q.view(), "k", rname="{name}_2"),
+        lambda x, q: x.inner_join(q.view(), "k").asof_join(
+            q, x.t >= q.t, predicates=x.k == q.k, rname="{name}_2"
+        ),
+    ],
+)
+def test_asof_join_gives_ibis_rows(build, engine):
+    if engine == "polars":
+        pytest.importorskip("sverify_polars")
+    got = frontend(build, TRADES, QUOTES, engine=engine)
+    assert bag(got) == bag(ibis_on_duckdb(build, TRADES, QUOTES))
+
+
+def test_an_asof_join_in_a_correlated_subquery_gives_ibis_rows():
+    def build(t, x, q):
+        joined = x.asof_join(q, "t", predicates="k")
+        return t.mutate(s=joined.filter(joined.k == t.a).y.sum().as_scalar())
+
+    keys = pa.table({"a": ["a", "b", "c", None]})
+    assert bag(frontend(build, keys, TRADES, QUOTES)) == bag(
+        ibis_on_duckdb(build, keys, TRADES, QUOTES)
+    )
+
+
+def test_asof_join_with_a_tolerance_repeats_left_rows_of_one_key_as_ibis_does():
+    """Ibis joins the matches back on the key and time, so the two trades at
+    5 give four rows (`sverify.asof_join` gives one per trade)."""
+
+    def build(x, q):
+        return x.asof_join(q, "t", predicates="k", tolerance=1)
+
+    got = frontend(build, TRADES, QUOTES)
+    assert bag(got) == bag(ibis_on_duckdb(build, TRADES, QUOTES))
+    assert (len(got), TRADES.num_rows) == (9, 7)
+
+
+X = ibis.table({"k": "string", "t": "int64", "x": "int64"}, name="x")
+Q = ibis.table({"k": "string", "t": "int64", "y": "int64"}, name="q")
+
+
+def test_asof_join_is_the_plan_of_its_sql():
+    sql = sv.sql(
+        "SELECT x.k, x.t, x.x, q.k AS k_right, q.t AS t_right, q.y "
+        "FROM x ASOF LEFT JOIN q ON x.t >= q.t AND x.k = q.k",
+        tables={"x": X, "q": Q},
+    )
+    ours = to_substrait_json(X.asof_join(Q, "t", predicates="k"))
+    assert written_plan(ours) == written_plan(to_substrait_json(sql))
+
+
+def test_an_asof_match_is_open_until_the_right_key_is_unique():
+    expr = X.asof_join(Q, "t", predicates="k")
+    assert not sv.verify(expr).deterministic
+    assert sv.verify(expr, requires={"q": [sv.unique("k", "t")]}).deterministic
+
+
+@pytest.mark.parametrize(
+    ("on", "keys", "match"),
+    [
+        (X.t == Q.t, "k", "needs exactly one of"),
+        (X.t >= Q.t, [X.x < Q.y], "needs exactly one of"),
+        (X.t + Q.y >= Q.t, "k", "between the left and the right table"),
+    ],
+)
+def test_asof_joins_duckdb_does_not_run_are_refused(on, keys, match):
+    with pytest.raises(ProducerUnsupported, match=match):
+        sv.verify(X.asof_join(Q, on, predicates=keys))
+    with pytest.raises(Exception):  # noqa: B017, PT011  (a Binder error)
+        ibis_on_duckdb(
+            lambda x, q: (
+                X.asof_join(Q, on, predicates=keys)
+                .op()
+                .replace({X.op(): x.op(), Q.op(): q.op()})
+                .to_expr()
+            ),
+            TRADES,
+            QUOTES,
+        )
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: t.group_by("k").aggregate(
+            f=_.v.first(order_by="o", include_null=True),
+            l=_.v.last(order_by=ibis.desc("o"), include_null=True),
+            c=_.v.collect(order_by="o", include_null=True),
+            # `where=` leaves some groups no row: NULL, not an empty list.
+            fw=_.v.first(order_by="o", include_null=True, where=_.o > 1),
+            cw=_.v.collect(order_by="o", include_null=True, where=_.o > 1),
+            n=_.v.collect(include_null=True).length(),
+            skipped=_.v.collect(order_by="o"),
+        ),
+        lambda t: t.filter(t.o > 9).aggregate(
+            f=_.v.last(include_null=True), c=_.v.collect(include_null=True)
+        ),
+        lambda t: t.group_by("o").aggregate(c=_.k.collect(order_by="v", include_null=True)),
+        lambda t: (
+            t.group_by("o")
+            .aggregate(c=_.v.collect(order_by="k"), n=_.count())
+            .aggregate(c=_.c.collect(order_by="n", include_null=True).flatten())
+        ),
+    ],
+)
+def test_aggregates_that_keep_nulls_give_ibis_rows(build):
+    assert bag(frontend(build)) == bag(ibis_on_duckdb(build))
+
+
+def test_distinct_values_kept_with_their_nulls_are_refused():
+    t = ibis.table({"v": "int64"}, name="t")
+    for keys in ((), "v"):
+        x = t.v.collect(distinct=True, include_null=True, order_by=keys)
+        with pytest.raises(ProducerUnsupported, match=r"collect\(distinct=True\)"):
+            sv.verify(t.aggregate(x=x))
+
+
+def test_a_decimal_kept_with_its_nulls_is_refused():
+    t = ibis.table({"d": "decimal(5, 2)"}, name="t")
+    for x in (t.d.first(include_null=True), t.d.collect(include_null=True)):
+        with pytest.raises(ProducerUnsupported, match="of a decimal"):
+            sv.verify(t.aggregate(x=x))
+
+
+def test_collect_with_its_nulls_over_a_window_names_a_join_that_works():
+    t = ibis.table({"k": "string", "o": "int64", "v": "int64"}, name="t")
+    x = t.v.collect(order_by="o", include_null=True)
+    with pytest.raises(ProducerUnsupported, match=r"over a window .* join the result back"):
+        sv.verify(t.mutate(x=x.over(group_by="k")))
+
+    def joined(t):
+        lists = t.group_by("k").aggregate(x=_.v.collect(order_by="o", include_null=True))
+        return t.join(lists, "k")
+
+    rows = bag(ibis_on_duckdb(joined))
+    assert bag(frontend(joined)) == rows
+    # The lists are the window's: each row of a key has its whole group.
+    whole = {k: [r["v"] for r in ROWS.to_pylist() if r["k"] == k] for k in "abc"}
+    assert rows == bag([{**r, "x": whole[r["k"]]} for r in ROWS.to_pylist() if r["k"]])
+
+
+INTS = pa.list_(pa.list_(pa.int64()))
+#: Lists of lists: NULL ones, empty ones, NULL and empty lists inside, NULL elements.
+NESTED = pa.table(
+    {
+        "i": range(8),
+        "two": pa.array(
+            [[[1], [2, None], []], [[1], None], [], None, [None], [[]], [[None]], [None, [3]]],
+            INTS,
+        ),
+        "text": pa.array(
+            [[["a", ""], None], [["é"]], None, [], [[None]], [[]], [None], [["b"], ["a"]]],
+            pa.list_(pa.list_(pa.string())),
+        ),
+        "three": pa.array(
+            [
+                [[[1, 2], [3]], [[4]]],
+                [[[1], None], None, []],
+                [None],
+                [],
+                None,
+                [[None], [[]]],
+                [[[None]], [[5]]],
+                [[]],
+            ],
+            pa.list_(INTS),
+        ),
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: t.select("i", x=t.two.flatten()),
+        lambda t: t.select("i", x=t.text.flatten()),
+        # One level a call: a list of lists of lists keeps its inner lists.
+        lambda t: t.select("i", x=t.three.flatten()),
+        lambda t: t.select("i", x=t.three.flatten().flatten()),
+        lambda t: t.select("i", n=t.two.flatten().length(), first=t.two.flatten()[0]),
+    ],
+    ids=["lists", "text", "one-level", "two-levels", "read"],
+)
+def test_flatten_gives_ibis_rows(build):
+    assert bag(frontend(build, NESTED)) == bag(ibis_on_duckdb(build, NESTED))
+
+
+MONEY = pa.table(
+    {
+        "g": [1, 1, 1, 1, 2],
+        "k": [1, 1, 2, 2, 3],
+        "m": pa.array(["1.25", None, "-3.10", "12345.67", None]).cast(pa.decimal128(9, 2)),
+        "two": pa.array(
+            [[["1.25", None], None, ["7.50"]], [], None, [[]], [["-0.01"]]],
+            pa.list_(pa.list_(pa.string())),
+        ).cast(pa.list_(pa.list_(pa.decimal128(9, 2)))),
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: (
+            t.group_by("g", "k")
+            .aggregate(c=_.m.collect(order_by="m"))
+            .group_by("g")
+            .aggregate(v=_.c.collect(order_by="k").flatten())
+        ),
+        lambda t: t.select("k", x=t.two.flatten()),
+    ],
+    ids=["collected", "read"],
+)
+def test_flatten_of_decimals_keeps_their_scale(build):
+    """No decimal is put in a list here, which is what `include_null` refuses."""
+    assert bag(frontend(build, MONEY)) == bag(ibis_on_duckdb(build, MONEY))
+
+
+@pytest.mark.parametrize("engine", [e for e in PROFILED if e != "duckdb"])
+def test_flatten_runs_on_duckdb_only(engine, target):
+    con = sv.connect()
+    con.put("t", NESTED)
+    t = con.table("t")
+    plan = written_plan(to_substrait_json(t.select("i", x=t.two.flatten())))
+    with pytest.raises(ValueError, match=r"flatten\(\) .* runs on duckdb only"):
+        run_plan(con, plan, target)
+
+
+def test_flatten_goes_one_level():
+    expected = [[[1, 2], [3], [4]], [[1], None], [], [], None, [None, []], [[None], [5]], []]
+    rows = ibis_on_duckdb(lambda t: t.select("i", x=t.three.flatten()).order_by("i"), NESTED)
+    assert [r["x"] for r in rows] == expected

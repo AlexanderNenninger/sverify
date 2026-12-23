@@ -403,7 +403,7 @@
    "line": 2345,
    "query": "91d67169dbefa3cc",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -417,7 +417,7 @@
    "line": 2361,
    "query": "06123756d0777766",
    "cls": "refused",
-   "construct": "VALUES",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

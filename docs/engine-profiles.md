@@ -309,6 +309,24 @@ reading of a lift entry and the writer's interpreter of the lowering
 (`sverify.sql.lowering`) are trusted too, as the sections above say;
 [the trusted base](trusted-base.md) lists every trusted part.
 
+### An engine's manifest
+
+`substrait-check --manifest ENGINE` prints everything the checker holds for a built-in engine as one
+line of JSON: its choice table and rows with their evidence, its shims, what reruns give, how each
+function is lowered, and the theorems its soundness rests on. `substrait-check --check-manifest FILE`
+reads such a file back, and says why where it refuses one. `Manifest`
+([`Manifest.lean`](../engines/Sverify/Engines/Manifest.lean)) is the format: each section is a Lean
+structure, with one key per field.
+
+The header names the engine and its versions, the schema, the build, and the sverify whose sources the
+claims were proved against (`substrait-check --model` prints the checker's own). Its seal is the
+SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no
+signature: whoever writes the file can compute it.
+
+Sverify doesn't load manifests yet, and the format is not final, so the schema is 0. An engine from
+outside will bring its manifest instead of a checker of its own
+([#4928](https://github.com/AlexanderNenninger/sverify/issues/4928)).
+
 ## Polars and Spark as profiles
 
 Each profile refines the loose core of
