@@ -2283,6 +2283,18 @@ The portable-semantics page now states what the SQL lift reads and refuses for c
 
 The Spark page states the double-to-decimal example, the `rows="sequence"` refusal and the decimal-division limits as the code has them. The tour's duplicate-payments rule now catches a pair in either id order. The notebooks' claims about Spark's division, casts and `POWER`, timestamp bounds, SCD joins, `max_rows`, Iceberg properties and `Report.verdict` match the checker. [How to export](how-to-export.md) lists every manifest key, says that `"annotate"` still wraps double operations, and says `upper` and `lower` are refused on ASCII text too. Part of [#4537](https://github.com/AlexanderNenninger/sverify/issues/4537).
 
+### An outside change of a sink no longer costs it its final time buckets
+
+If another writer changes rows of a `DeltaSink`, for example with an `UPDATE`, a `DELETE` or a
+`RESTORE`, a restarted job can't resume from it. It replaced the sink from the current source
+then, and lost final buckets whose rows the source had expired. It now raises a `ValueError` and
+writes nothing if the sink's last record names final buckets, or if a release before 0.12 wrote
+it and the node has an `arrives_within`. The table stays as the other writer left it. Write the
+node to a new sink, and keep the old table for its final buckets. The new sink starts from what
+the source holds, so delete rows from the source too if they must go for good. `OPTIMIZE` and
+changes of table properties don't stop a job
+([#4595](https://github.com/AlexanderNenninger/sverify/issues/4595)).
+
 ### `date_diff` with a computed unit is refused, not read as its first part
 
 The SQL lift read `date_diff('m' || s, a, b)` as a count of minutes, the unit `'m'`, whatever `s` held. A unit other than a constant is now refused, as `date_trunc` already refused one ([#4598](https://github.com/AlexanderNenninger/sverify/issues/4598)).
