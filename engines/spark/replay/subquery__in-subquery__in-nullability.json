@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/subquery/in-subquery/in-nullability.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 2,
   "disagree": 0,
-  "refused": 6,
+  "refused": 4,
   "skipped": 0
  },
  "agree_ambiguous": 0,
@@ -14,44 +14,36 @@
   {
    "line": 26,
    "query": "dd2c08562228538c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 34,
    "query": "147095d7013b3fe0",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY"
   },
   {
    "line": 42,
    "query": "8dfa57ce2ba05705",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 50,
    "query": "2584f7bafcc13f9a",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY"
   },
   {
    "line": 58,
    "query": "683fca078e956e7b",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY"
   },
   {
    "line": 66,
    "query": "d1957058ef4b85c5",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN SUBQUERY"
   }
  ]
 }

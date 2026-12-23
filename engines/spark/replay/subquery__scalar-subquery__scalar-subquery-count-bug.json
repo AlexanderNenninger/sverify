@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/subquery/scalar-subquery/scalar-subquery-count-bug.sql.out",
  "summary": {
-  "agree": 0,
+  "agree": 3,
   "disagree": 0,
-  "refused": 10,
+  "refused": 7,
   "skipped": 6
  },
  "agree_ambiguous": 0,
@@ -14,51 +14,42 @@
   {
    "line": 35,
    "query": "209d3bfa528a5868",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 50,
    "query": "cb1ef152e282d228",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 65,
    "query": "4e31bbe576104160",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 80,
    "query": "6aa55cb1ddf77767",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 99,
    "query": "7dbdfdb91b965e38",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 119,
    "query": "ed28b6a630d14814",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 134,
    "query": "2eeaa0e51bea3e93",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 157,
@@ -99,23 +90,19 @@
   {
    "line": 332,
    "query": "209d3bfa528a5868",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 347,
    "query": "cb1ef152e282d228",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 362,
    "query": "4e31bbe576104160",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   }
  ]
 }

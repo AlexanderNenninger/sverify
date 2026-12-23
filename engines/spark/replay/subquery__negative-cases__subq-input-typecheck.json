@@ -15,22 +15,21 @@
    "line": 52,
    "query": "0b9fd977f0fd0511",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "CORRELATED SUBQUERY"
   },
   {
    "line": 80,
    "query": "5e2e26a929a26410",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "SCALAR SUBQUERY",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 108,
    "query": "8b8ef371ecaa66fc",
    "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "construct": "IN",
+   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
   },
   {
    "line": 138,

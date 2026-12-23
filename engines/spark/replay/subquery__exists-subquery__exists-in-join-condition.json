@@ -15,323 +15,277 @@
    "line": 35,
    "query": "74b2b275950a4531",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 43,
    "query": "89c3cd671c75b3ab",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 51,
    "query": "8b3ba5078e0ddc09",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 59,
    "query": "d2813cbda64abe5c",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 67,
    "query": "2a78a0480d0c7026",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 77,
    "query": "1407af20c1965f93",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 87,
    "query": "cc7f116c8f3f4678",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 97,
    "query": "1a16a858f48371c5",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 107,
    "query": "b9ccbb9afb36e53d",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 117,
    "query": "3c61b29ad2c1023a",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 127,
    "query": "da84f4955353d8c5",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 137,
    "query": "0a53207975b3086f",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 147,
    "query": "b9ccbb9afb36e53d",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 157,
    "query": "3c61b29ad2c1023a",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 167,
    "query": "da84f4955353d8c5",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 177,
    "query": "0a53207975b3086f",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 187,
    "query": "8714fc19eef3e844",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 195,
    "query": "0d1d77adbd9ae88b",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 203,
    "query": "5516a38c1f808daa",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 211,
    "query": "e7e872dd020cbfc9",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 219,
    "query": "9df69dc6fc11a799",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 228,
    "query": "b199755e07f9cca4",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 238,
    "query": "3b59cc21f732f103",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 248,
    "query": "49f98e080639f10f",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 257,
    "query": "c19a988f6eedf442",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 269,
    "query": "81f59e92066e49c4",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 282,
    "query": "57b08df3bf1dd7fb",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 295,
    "query": "2ca9ac04db880fe4",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 307,
    "query": "ddd500abe508bdfb",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 318,
    "query": "99589ea9b3b0c9d5",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 331,
    "query": "f15bb13726d89041",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 343,
    "query": "04fc5fa00a520ca6",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 357,
    "query": "c8274f26cf0f67b4",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 368,
    "query": "797ceca1d2d6f02f",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 381,
    "query": "89b802f16990e5e4",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 392,
    "query": "52b0c79a1af7e723",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 405,
    "query": "6399f159248398aa",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 413,
    "query": "3c454b0560c38f86",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 421,
    "query": "6c4b6815abba8ab5",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 431,
    "query": "a6b25174da61f3b1",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 441,
    "query": "d787ac8ffc9f78a8",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 449,
    "query": "a64f27d8bb5dedbc",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 457,
    "query": "d98f706d46d2d20c",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 467,
    "query": "1da4ec88e41a2764",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 477,
    "query": "fb7772a37e769815",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   },
   {
    "line": 492,
    "query": "129f6a2b03e4afc0",
    "cls": "refused",
-   "construct": "function exists",
-   "issue": 3499
+   "construct": "EXISTS SUBQUERY"
   }
  ]
 }
