@@ -144,7 +144,7 @@ def test_the_formatter_marks_the_doubles():
 
     table = pa.table({"i": [1], "d": [0.5], "s": ["a"], "n": pa.array([None], pa.float64())})
     [row] = slt.Formatter().rows(table)
-    assert [type(v) for v in row] == [str, slt.Double, str, str]
+    assert [type(v) for v in row] == [str, slt.Double, slt.Text, str]
 
 
 def test_matches_hash():
