@@ -28,6 +28,8 @@ The first four cases are about plans verified under the portable semantics; `sem
 - On Polars, a plan that builds a list from other lists, as `ibis.array([t.a, t.b])` does, joined the inner lists into one, so `.length()` was wrong and a filter on it dropped rows ([#5126](https://github.com/AlexanderNenninger/sverify/issues/5126)). It now returns the right value.
 - A data check on your own Ibis table on DuckDB accepted rows that break a `Decimal` bound with more than three decimals, and the ODCS export published the rounded bound ([#5146](https://github.com/AlexanderNenninger/sverify/issues/5146)); a bound above about 1.4×10¹⁴ that ends in zeros was exported with an exponent that DuckDB reads as a double ([#5153](https://github.com/AlexanderNenninger/sverify/issues/5153)). Both now give the right value; publish these contracts again.
 - Pipe syntax in SQL (`FROM t |> LIMIT 1 |> WHERE x > 1`) was read with its steps in another order: a filter or an `ORDER BY` after a `LIMIT` ran before it, and `|> AGGREGATE … GROUP BY 1` grouped by the constant 1, so a proved plan could return wrong rows. Sverify now refuses pipe syntax, in dbt models and OpenLineage events too; write each step as a CTE instead ([#5276](https://github.com/AlexanderNenninger/sverify/issues/5276)).
+- An `ORDER BY`, `LIMIT` or `OFFSET` after a query in parentheses was dropped: `SELECT a FROM ((SELECT a FROM t) LIMIT 1) s` was proved and returned every row, in FROM, a join, a set operation, a CTE and `IN`. Sverify now refuses it; write the clause inside the parentheses ([#5329](https://github.com/AlexanderNenninger/sverify/issues/5329)).
+- In Spark SQL, `count(* EXCEPT (b))` and `count(DISTINCT *)` were read as `count(*)`, which counts the rows Spark leaves out for a NULL or as duplicates. Sverify now refuses both; name the columns, as in `count(*) FILTER (WHERE a IS NOT NULL)` ([#5329](https://github.com/AlexanderNenninger/sverify/issues/5329)).
 - On Spark, runs in several threads of one session that each have a table of the same name could read each other's rows, without a message and under a proved verdict ([#4499](https://github.com/AlexanderNenninger/sverify/issues/4499)). Each run now reads its own. Results that 0.11.0 computed that way may be wrong; compute them again.
 
 All of these were confirmed on 0.11.0.
@@ -3128,6 +3130,10 @@ the overflow ([#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)
 ### SQL lift: pipe syntax is refused
 
 The SQL lift refuses pipe syntax (`FROM t |> LIMIT 1 |> WHERE x > 1`) in every dialect, in a dbt model and in the SQL of an OpenLineage event too. It read Spark's with the steps in another order, so that query filtered before the limit and a verified plan could return other rows than Spark. Write each step as a CTE instead ([#5276](https://github.com/AlexanderNenninger/sverify/issues/5276)).
+
+### SQL lift: a clause after a query in parentheses is refused
+
+The SQL lift refuses an `ORDER BY`, `LIMIT`, `OFFSET` or other clause after a query in parentheses, `(SELECT …) LIMIT 1`, in every dialect. It read the query without the clause, so a verified plan could return other rows. Write the clause inside the parentheses, or select from the query: `SELECT * FROM (…) AS q LIMIT 1`. It also refuses `count(DISTINCT *)` and a `count` of a `*` with `EXCEPT`, `REPLACE` or `RENAME`, which it read as `count(*)` ([#5329](https://github.com/AlexanderNenninger/sverify/issues/5329)).
 
 ### The check action reads a dbt project's catalog again
 

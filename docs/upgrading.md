@@ -1057,6 +1057,8 @@ The tables below list the other fixes, by area.
 | A cast of a window's average reads its result type (#4439) | value | in a Substrait plan of your own, a cast of a decimal window average to an integer read the average at another scale, and could give a far too large value |
 | Narrow integer arithmetic overflows at its declared width (#5257) | proof | `any_value(a) + 1` with an INTEGER `a` was proved free of overflow and computed at 64 bits, where DuckDB raises past 2147483647 |
 | Pipe syntax is refused (#5276) | misread | `FROM t \|> ORDER BY x \|> LIMIT 1 \|> WHERE x > 1` was read with its steps in another order and filtered before the limit, so a proved plan could return other rows than Spark; write each step as a CTE |
+| A clause after a query in parentheses is refused (#5329) | misread | `SELECT a FROM ((SELECT a FROM t) LIMIT 1) s` was read without the `LIMIT`, `ORDER BY` or `OFFSET`, so a proved plan returned every row; write the clause inside the parentheses |
+| Spark's `count` of a changed or distinct `*` is refused (#5329) | misread | `count(* EXCEPT (b))` and `count(DISTINCT *)` were read as `count(*)`, which also counts rows Spark leaves out; name the columns, as in `count(*) FILTER (WHERE a IS NOT NULL)` |
 | Runs of one Spark session read their own tables (#4499) | value | runs in several threads that each had a table of the same name registered it under that name, and could read each other's rows; compute again what 0.11 computed that way |
 
 #### Contracts and reports
