@@ -1,4 +1,1251 @@
 {
+ "duckdb_families": [
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "d": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      },
+      "fn": "Substrait.UnFn.froundTo"
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.froundTo",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "fn": "Substrait.UnFn.dround",
+      "k": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.dround",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "from": 0,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 0
+     },
+     "to": 0
+    },
+    {
+     "from": 1,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 1
+     },
+     "to": 1
+    },
+    {
+     "from": 2,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 2
+     },
+     "to": 2
+    },
+    {
+     "from": 3,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 3
+     },
+     "to": 3
+    },
+    {
+     "from": 4,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 4
+     },
+     "to": 4
+    },
+    {
+     "from": 5,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 5
+     },
+     "to": 5
+    },
+    {
+     "from": 6,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 6
+     },
+     "to": 6
+    },
+    {
+     "from": 7,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 7
+     },
+     "to": 7
+    },
+    {
+     "from": 8,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 8
+     },
+     "to": 8
+    },
+    {
+     "from": 9,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 9
+     },
+     "to": 9
+    },
+    {
+     "from": 10,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 10
+     },
+     "to": 10
+    },
+    {
+     "from": 11,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 11
+     },
+     "to": 11
+    },
+    {
+     "from": 12,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 12
+     },
+     "to": 12
+    },
+    {
+     "from": 13,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 13
+     },
+     "to": 13
+    },
+    {
+     "from": 14,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 14
+     },
+     "to": 14
+    },
+    {
+     "from": 15,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 15
+     },
+     "to": 15
+    },
+    {
+     "from": 16,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 16
+     },
+     "to": 16
+    },
+    {
+     "from": 17,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 17
+     },
+     "to": 17
+    },
+    {
+     "from": 18,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 18
+     },
+     "to": 18
+    },
+    {
+     "from": 19,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 19
+     },
+     "to": 19
+    },
+    {
+     "from": 20,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 20
+     },
+     "to": 20
+    },
+    {
+     "from": 21,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 21
+     },
+     "to": 21
+    },
+    {
+     "from": 22,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 22
+     },
+     "to": 22
+    },
+    {
+     "from": 23,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 23
+     },
+     "to": 23
+    },
+    {
+     "from": 24,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 24
+     },
+     "to": 24
+    },
+    {
+     "from": 25,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 25
+     },
+     "to": 25
+    },
+    {
+     "from": 26,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 26
+     },
+     "to": 26
+    },
+    {
+     "from": 27,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 27
+     },
+     "to": 27
+    },
+    {
+     "from": 28,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 28
+     },
+     "to": 28
+    },
+    {
+     "from": 29,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 29
+     },
+     "to": 29
+    },
+    {
+     "from": 30,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 30
+     },
+     "to": 30
+    },
+    {
+     "from": 31,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 31
+     },
+     "to": 31
+    },
+    {
+     "from": 32,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 32
+     },
+     "to": 32
+    },
+    {
+     "from": 33,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 33
+     },
+     "to": 33
+    },
+    {
+     "from": 34,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 34
+     },
+     "to": 34
+    },
+    {
+     "from": 35,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 35
+     },
+     "to": 35
+    },
+    {
+     "from": 36,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "1000000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 36
+     },
+     "to": 36
+    },
+    {
+     "from": 37,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "10000000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 37
+     },
+     "to": 37
+    },
+    {
+     "from": 38,
+     "template": {
+      "args": [
+       {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "int": "100000000000000000000000000000000000000"
+           }
+          ],
+          "fn": "dmod"
+         }
+        ],
+        "fn": "dsub",
+        "renders": "trunc"
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": 38
+     },
+     "to": 38
+    }
+   ],
+   "fn": "Substrait.UnFn.dtrunc",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       },
+       {
+        "field": 1
+       }
+      ],
+      "fn": "Substrait.BinFn.substr",
+      "n": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.BinFn.substr",
+   "wrap": null
+  }
+ ],
  "duckdb_renderings": [
   {
    "construct": "BinFn.listFn",
@@ -5782,6 +7029,3291 @@
    "option": "rounding"
   }
  ],
+ "polars_families": [
+  {
+   "cases": [
+    {
+     "from": 0,
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "d": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      },
+      "fn": "Substrait.UnFn.froundTo"
+     },
+     "to": 22
+    }
+   ],
+   "fn": "Substrait.UnFn.froundTo",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "from": 0,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 0
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 0
+      }
+     },
+     "to": 0
+    },
+    {
+     "from": 1,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 1
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 1
+      }
+     },
+     "to": 1
+    },
+    {
+     "from": 2,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 2
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 2
+      }
+     },
+     "to": 2
+    },
+    {
+     "from": 3,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 3
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 3
+      }
+     },
+     "to": 3
+    },
+    {
+     "from": 4,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 4
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 4
+      }
+     },
+     "to": 4
+    },
+    {
+     "from": 5,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 5
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 5
+      }
+     },
+     "to": 5
+    },
+    {
+     "from": 6,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 6
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 6
+      }
+     },
+     "to": 6
+    },
+    {
+     "from": 7,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 7
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 7
+      }
+     },
+     "to": 7
+    },
+    {
+     "from": 8,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 8
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 8
+      }
+     },
+     "to": 8
+    },
+    {
+     "from": 9,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 9
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 9
+      }
+     },
+     "to": 9
+    },
+    {
+     "from": 10,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 10
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 10
+      }
+     },
+     "to": 10
+    },
+    {
+     "from": 11,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 11
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 11
+      }
+     },
+     "to": 11
+    },
+    {
+     "from": 12,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 12
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 12
+      }
+     },
+     "to": 12
+    },
+    {
+     "from": 13,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 13
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 13
+      }
+     },
+     "to": 13
+    },
+    {
+     "from": 14,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 14
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 14
+      }
+     },
+     "to": 14
+    },
+    {
+     "from": 15,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 15
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 15
+      }
+     },
+     "to": 15
+    },
+    {
+     "from": 16,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 16
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 16
+      }
+     },
+     "to": 16
+    },
+    {
+     "from": 17,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 17
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 17
+      }
+     },
+     "to": 17
+    },
+    {
+     "from": 18,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 18
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 18
+      }
+     },
+     "to": 18
+    },
+    {
+     "from": 19,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 19
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 19
+      }
+     },
+     "to": 19
+    },
+    {
+     "from": 20,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 20
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 20
+      }
+     },
+     "to": 20
+    },
+    {
+     "from": 21,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 21
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 21
+      }
+     },
+     "to": 21
+    },
+    {
+     "from": 22,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 22
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 22
+      }
+     },
+     "to": 22
+    },
+    {
+     "from": 23,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 23
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 23
+      }
+     },
+     "to": 23
+    },
+    {
+     "from": 24,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 24
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 24
+      }
+     },
+     "to": 24
+    },
+    {
+     "from": 25,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 25
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 25
+      }
+     },
+     "to": 25
+    },
+    {
+     "from": 26,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 26
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 26
+      }
+     },
+     "to": 26
+    },
+    {
+     "from": 27,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 27
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 27
+      }
+     },
+     "to": 27
+    },
+    {
+     "from": 28,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 28
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 28
+      }
+     },
+     "to": 28
+    },
+    {
+     "from": 29,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 29
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 29
+      }
+     },
+     "to": 29
+    },
+    {
+     "from": 30,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 30
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 30
+      }
+     },
+     "to": 30
+    },
+    {
+     "from": 31,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 31
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 31
+      }
+     },
+     "to": 31
+    },
+    {
+     "from": 32,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 32
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 32
+      }
+     },
+     "to": 32
+    },
+    {
+     "from": 33,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 33
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 33
+      }
+     },
+     "to": 33
+    },
+    {
+     "from": 34,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 34
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 34
+      }
+     },
+     "to": 34
+    },
+    {
+     "from": 35,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 35
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 35
+      }
+     },
+     "to": 35
+    },
+    {
+     "from": 36,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 36
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "500000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 36
+      }
+     },
+     "to": 36
+    },
+    {
+     "from": 37,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 37
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "5000000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 37
+      }
+     },
+     "to": 37
+    },
+    {
+     "from": 38,
+     "template": {
+      "else": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dadd"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 38
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "dadd"
+        },
+        {
+         "int": "0"
+        }
+       ],
+       "fn": "lt"
+      },
+      "then": {
+       "args": [
+        {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "50000000000000000000000000000000000000"
+          }
+         ],
+         "fn": "dsub"
+        }
+       ],
+       "fn": "Substrait.UnFn.dtrunc",
+       "k": 38
+      }
+     },
+     "to": 38
+    }
+   ],
+   "fn": "Substrait.UnFn.dround",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.dtrunc",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "absent": true,
+     "template": {
+      "else": {
+       "else": {
+        "else": {
+         "else": {
+          "null": true
+         },
+         "if": {
+          "args": [
+           {
+            "field": 1
+           }
+          ],
+          "fn": "isNum"
+         },
+         "then": {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "args": [
+             {
+              "field": 1
+             },
+             {
+              "int": "1"
+             }
+            ],
+            "fn": "dsub"
+           }
+          ],
+          "fn": "Substrait.BinFn.substr",
+          "n": null
+         }
+        },
+        "if": {
+         "args": [
+          {
+           "field": 1
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "eq"
+        },
+        "then": {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "Substrait.BinFn.substr",
+         "n": null
+        }
+       },
+       "if": {
+        "args": [
+         {
+          "field": 1
+         },
+         {
+          "int": "0"
+         }
+        ],
+        "fn": "lt"
+       },
+       "then": {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "field": 1
+         }
+        ],
+        "fn": "Substrait.BinFn.substr",
+        "n": null
+       }
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 0
+              }
+             ],
+             "fn": "Substrait.UnFn.length"
+            }
+           ],
+           "fn": "isNull"
+          }
+         ],
+         "fn": "not"
+        },
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "field": 1
+            },
+            {
+             "int": "-4294967296"
+            }
+           ],
+           "fn": "lt"
+          },
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 1
+              },
+              {
+               "int": "4294967296"
+              }
+             ],
+             "fn": "lt"
+            }
+           ],
+           "fn": "not"
+          }
+         ],
+         "fn": "or"
+        }
+       ],
+       "fn": "and"
+      },
+      "then": {
+       "args": [
+        {
+         "field": 1
+        }
+       ],
+       "fn": "raise",
+       "message": "substring offset or length out of range"
+      }
+     }
+    },
+    {
+     "from": 0,
+     "template": {
+      "else": {
+       "else": {
+        "else": {
+         "else": {
+          "null": true
+         },
+         "if": {
+          "args": [
+           {
+            "field": 1
+           }
+          ],
+          "fn": "isNum"
+         },
+         "then": {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "args": [
+             {
+              "field": 1
+             },
+             {
+              "int": "1"
+             }
+            ],
+            "fn": "dsub"
+           }
+          ],
+          "fn": "Substrait.BinFn.substr",
+          "n": 0
+         }
+        },
+        "if": {
+         "args": [
+          {
+           "field": 1
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "eq"
+        },
+        "then": {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "Substrait.BinFn.substr",
+         "n": 0
+        }
+       },
+       "if": {
+        "args": [
+         {
+          "field": 1
+         },
+         {
+          "int": "0"
+         }
+        ],
+        "fn": "lt"
+       },
+       "then": {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "field": 1
+         }
+        ],
+        "fn": "Substrait.BinFn.substr",
+        "n": 0
+       }
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 0
+              }
+             ],
+             "fn": "Substrait.UnFn.length"
+            }
+           ],
+           "fn": "isNull"
+          }
+         ],
+         "fn": "not"
+        },
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "field": 1
+            },
+            {
+             "int": "-4294967296"
+            }
+           ],
+           "fn": "lt"
+          },
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 1
+              },
+              {
+               "int": "4294967296"
+              }
+             ],
+             "fn": "lt"
+            }
+           ],
+           "fn": "not"
+          }
+         ],
+         "fn": "or"
+        }
+       ],
+       "fn": "and"
+      },
+      "then": {
+       "args": [
+        {
+         "field": 1
+        }
+       ],
+       "fn": "raise",
+       "message": "substring offset or length out of range"
+      }
+     },
+     "to": 0
+    },
+    {
+     "from": 1,
+     "template": {
+      "else": {
+       "else": {
+        "else": {
+         "else": {
+          "null": true
+         },
+         "if": {
+          "args": [
+           {
+            "field": 1
+           }
+          ],
+          "fn": "isNum"
+         },
+         "then": {
+          "args": [
+           {
+            "field": 0
+           },
+           {
+            "args": [
+             {
+              "field": 1
+             },
+             {
+              "int": "1"
+             }
+            ],
+            "fn": "dsub"
+           }
+          ],
+          "fn": "Substrait.BinFn.substr",
+          "n": {
+           "hole": {
+            "neg": false,
+            "plus": 0
+           }
+          }
+         }
+        },
+        "if": {
+         "args": [
+          {
+           "field": 1
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "eq"
+        },
+        "then": {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "Substrait.BinFn.substr",
+         "n": {
+          "hole": {
+           "neg": false,
+           "plus": -1
+          }
+         }
+        }
+       },
+       "if": {
+        "args": [
+         {
+          "field": 1
+         },
+         {
+          "int": "0"
+         }
+        ],
+        "fn": "lt"
+       },
+       "then": {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "field": 1
+         }
+        ],
+        "fn": "Substrait.BinFn.substr",
+        "n": {
+         "hole": {
+          "neg": false,
+          "plus": 0
+         }
+        }
+       }
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 0
+              }
+             ],
+             "fn": "Substrait.UnFn.length"
+            }
+           ],
+           "fn": "isNull"
+          }
+         ],
+         "fn": "not"
+        },
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "field": 1
+            },
+            {
+             "int": "-4294967296"
+            }
+           ],
+           "fn": "lt"
+          },
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 1
+              },
+              {
+               "int": "4294967296"
+              }
+             ],
+             "fn": "lt"
+            }
+           ],
+           "fn": "not"
+          }
+         ],
+         "fn": "or"
+        }
+       ],
+       "fn": "and"
+      },
+      "then": {
+       "args": [
+        {
+         "field": 1
+        }
+       ],
+       "fn": "raise",
+       "message": "substring offset or length out of range"
+      }
+     },
+     "to": 4294967295
+    }
+   ],
+   "fn": "Substrait.BinFn.substr",
+   "wrap": true
+  },
+  {
+   "cases": [
+    {
+     "absent": true,
+     "template": {
+      "else": {
+       "else": {
+        "else": {
+         "null": true
+        },
+        "if": {
+         "args": [
+          {
+           "field": 1
+          }
+         ],
+         "fn": "isNum"
+        },
+        "then": {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "int": "0"
+          }
+         ],
+         "fn": "Substrait.BinFn.substr",
+         "n": null
+        }
+       },
+       "if": {
+        "args": [
+         {
+          "args": [
+           {
+            "field": 1
+           },
+           {
+            "int": "1"
+           }
+          ],
+          "fn": "lt"
+         }
+        ],
+        "fn": "not"
+       },
+       "then": {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 1
+           },
+           {
+            "int": "1"
+           }
+          ],
+          "fn": "dsub"
+         }
+        ],
+        "fn": "Substrait.BinFn.substr",
+        "n": null
+       }
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 0
+              }
+             ],
+             "fn": "Substrait.UnFn.length"
+            }
+           ],
+           "fn": "isNull"
+          }
+         ],
+         "fn": "not"
+        },
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "field": 1
+            },
+            {
+             "int": "-4294967296"
+            }
+           ],
+           "fn": "lt"
+          },
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 1
+              },
+              {
+               "int": "4294967296"
+              }
+             ],
+             "fn": "lt"
+            }
+           ],
+           "fn": "not"
+          }
+         ],
+         "fn": "or"
+        }
+       ],
+       "fn": "and"
+      },
+      "then": {
+       "args": [
+        {
+         "field": 1
+        }
+       ],
+       "fn": "raise",
+       "message": "substring offset or length out of range"
+      }
+     }
+    },
+    {
+     "from": 0,
+     "template": {
+      "else": {
+       "else": {
+        "else": {
+         "else": {
+          "null": true
+         },
+         "if": {
+          "args": [
+           {
+            "field": 1
+           }
+          ],
+          "fn": "isNum"
+         },
+         "then": {
+          "args": [
+           {
+            "args": [
+             {
+              "args": [
+               {
+                "args": [
+                 {
+                  "str": "x"
+                 },
+                 {
+                  "else": {
+                   "else": {
+                    "args": [
+                     {
+                      "int": "1"
+                     },
+                     {
+                      "field": 1
+                     }
+                    ],
+                    "fn": "dsub"
+                   },
+                   "if": {
+                    "args": [
+                     {
+                      "args": [
+                       {
+                        "int": {
+                         "hole": {
+                          "neg": true,
+                          "plus": 1
+                         }
+                        }
+                       },
+                       {
+                        "field": 1
+                       }
+                      ],
+                      "fn": "lt"
+                     }
+                    ],
+                    "fn": "not"
+                   },
+                   "then": {
+                    "int": "0"
+                   }
+                  },
+                  "if": {
+                   "args": [
+                    {
+                     "args": [
+                      {
+                       "field": 1
+                      },
+                      {
+                       "int": "1"
+                      }
+                     ],
+                     "fn": "lt"
+                    }
+                   ],
+                   "fn": "not"
+                  },
+                  "then": {
+                   "int": "0"
+                  }
+                 }
+                ],
+                "fn": "Substrait.BinFn.strRepeat"
+               },
+               {
+                "field": 0
+               }
+              ],
+              "fn": "Substrait.BinFn.concat"
+             },
+             {
+              "int": "0"
+             }
+            ],
+            "fn": "Substrait.BinFn.substr",
+            "n": {
+             "hole": {
+              "neg": false,
+              "plus": 0
+             }
+            }
+           },
+           {
+            "else": {
+             "else": {
+              "args": [
+               {
+                "int": "1"
+               },
+               {
+                "field": 1
+               }
+              ],
+              "fn": "dsub"
+             },
+             "if": {
+              "args": [
+               {
+                "args": [
+                 {
+                  "int": {
+                   "hole": {
+                    "neg": true,
+                    "plus": 1
+                   }
+                  }
+                 },
+                 {
+                  "field": 1
+                 }
+                ],
+                "fn": "lt"
+               }
+              ],
+              "fn": "not"
+             },
+             "then": {
+              "int": "0"
+             }
+            },
+            "if": {
+             "args": [
+              {
+               "args": [
+                {
+                 "field": 1
+                },
+                {
+                 "int": "1"
+                }
+               ],
+               "fn": "lt"
+              }
+             ],
+             "fn": "not"
+            },
+            "then": {
+             "int": "0"
+            }
+           }
+          ],
+          "fn": "Substrait.BinFn.substr",
+          "n": null
+         }
+        },
+        "if": {
+         "args": [
+          {
+           "args": [
+            {
+             "int": {
+              "hole": {
+               "neg": true,
+               "plus": 1
+              }
+             }
+            },
+            {
+             "field": 1
+            }
+           ],
+           "fn": "lt"
+          }
+         ],
+         "fn": "not"
+        },
+        "then": {
+         "args": [
+          {
+           "field": 0
+          },
+          {
+           "field": 1
+          }
+         ],
+         "fn": "Substrait.BinFn.substr",
+         "n": 0
+        }
+       },
+       "if": {
+        "args": [
+         {
+          "args": [
+           {
+            "field": 1
+           },
+           {
+            "int": "1"
+           }
+          ],
+          "fn": "lt"
+         }
+        ],
+        "fn": "not"
+       },
+       "then": {
+        "args": [
+         {
+          "field": 0
+         },
+         {
+          "args": [
+           {
+            "field": 1
+           },
+           {
+            "int": "1"
+           }
+          ],
+          "fn": "dsub"
+         }
+        ],
+        "fn": "Substrait.BinFn.substr",
+        "n": {
+         "hole": {
+          "neg": false,
+          "plus": 0
+         }
+        }
+       }
+      },
+      "if": {
+       "args": [
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 0
+              }
+             ],
+             "fn": "Substrait.UnFn.length"
+            }
+           ],
+           "fn": "isNull"
+          }
+         ],
+         "fn": "not"
+        },
+        {
+         "args": [
+          {
+           "args": [
+            {
+             "field": 1
+            },
+            {
+             "int": "-4294967296"
+            }
+           ],
+           "fn": "lt"
+          },
+          {
+           "args": [
+            {
+             "args": [
+              {
+               "field": 1
+              },
+              {
+               "int": "4294967296"
+              }
+             ],
+             "fn": "lt"
+            }
+           ],
+           "fn": "not"
+          }
+         ],
+         "fn": "or"
+        }
+       ],
+       "fn": "and"
+      },
+      "then": {
+       "args": [
+        {
+         "field": 1
+        }
+       ],
+       "fn": "raise",
+       "message": "substring offset or length out of range"
+      }
+     },
+     "to": 2147483648
+    }
+   ],
+   "fn": "Substrait.BinFn.substr",
+   "wrap": false
+  }
+ ],
  "polars_renderings": [
   {
    "construct": "BinFn.greatest",
@@ -5912,7 +10444,6 @@
    "params": null
   }
  ],
- "polars_round_digits": 22,
  "spark": [
   {
    "arity": 1,
@@ -7515,6 +12046,99 @@
      "message": "domain error"
     }
    }
+  }
+ ],
+ "spark_families": [
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "d": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      },
+      "fn": "Substrait.UnFn.froundTo"
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.froundTo",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "fn": "Substrait.UnFn.dround",
+      "k": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.dround",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       }
+      ],
+      "fn": "Substrait.UnFn.dtrunc",
+      "k": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.UnFn.dtrunc",
+   "wrap": null
+  },
+  {
+   "cases": [
+    {
+     "template": {
+      "args": [
+       {
+        "field": 0
+       },
+       {
+        "field": 1
+       }
+      ],
+      "fn": "Substrait.BinFn.substr",
+      "n": {
+       "hole": {
+        "neg": false,
+        "plus": 0
+       }
+      }
+     }
+    }
+   ],
+   "fn": "Substrait.BinFn.substr",
+   "wrap": null
   }
  ],
  "spark_renderings": [
