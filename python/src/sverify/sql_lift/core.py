@@ -118,8 +118,6 @@ def _neg(lf: _Lift, node: sge.Neg, sub: Sub, scope: list[Column]) -> E:
     if isinstance(inner, sge.Literal) and not inner.is_string:
         return _number(inner.this, negative=True)
     a = sub(inner)
-    if a.type.is_null():
-        a = lf.to(a, dt.int64)  # DuckDB's `-NULL` is a BIGINT
     if not _numeric(a.type):
         raise SqlUnsupported(f"-{a.type} is not supported", construct="NEGATION")
     if a.literal and isinstance(inner.unnest(), sge.Literal | sge.Neg):
