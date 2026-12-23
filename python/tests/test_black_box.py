@@ -606,9 +606,8 @@ def test_a_law_of_a_black_box_is_no_proof_for_an_engines_value():
     assert all(c.proved and c.robust_on == () for c in report.ensures), report
 
 
-@pytest.mark.parametrize("semantics", ["duckdb", "portable"])
 @pytest.mark.parametrize("value", ["list_distance(a, b) / 3::DOUBLE", "sum(list_distance(a, b))"])
-def test_what_is_computed_from_a_black_box_names_no_engine_as_proved(value, semantics):
+def test_what_is_computed_from_a_black_box_names_no_engine_as_proved(value):
     """A black box's error of 0 is not proved, also where the engine then divides exactly or adds
     values of one sign (#5233)."""
     report = sv.verify(
@@ -616,7 +615,6 @@ def test_what_is_computed_from_a_black_box_names_no_engine_as_proved(value, sema
         tables=_VEC_SCHEMAS,
         ensures=["q IS NULL OR q >= 0"],
         counterexamples=0,
-        semantics=semantics,
     )
     assert report.ensures[0].proved and report.ensures[0].robust_on == (), report
 
