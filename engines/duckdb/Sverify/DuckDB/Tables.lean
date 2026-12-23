@@ -299,7 +299,8 @@ def Profile.duckdb.obs : ObsTable := [
   -- `core_corr_chan` are about a step that rounds the product and then the sum, and
   -- DuckDB 2.0.1 rounds the covariance update once (`duckdb-covar`). No wrong result is
   -- known; the row returns to `proved` with the theorem about the one-rounding step.
-  -- (`duckdb-covar-zero-sign` is a fact at 2.0.1, where a tested row's facts are at the table's 2.0.0.)
+  -- (`duckdb-covar-zero-sign` is a fact at 2.0.1, where a tested row's facts are at the table's
+  -- 2.0.0, so the row does not cite it and the fact names no row.)
   -- `VAR_*` and `STDDEV_*` (the option's own row and the `agg.var` row below) stay proved:
   -- their update matched the model's step bit for bit.
   -- The option's own row stays proved: `obligations` gives each option a row of its own, and
