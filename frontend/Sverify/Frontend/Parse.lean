@@ -284,6 +284,10 @@ def litKind : Value → Kind
   | .list (v :: _) => .list (litKind v)
   | .struct vs => .struct (vs.attach.map fun ⟨v, _⟩ => litKind v)
 
+/-- The kind of a value that is one of two literals: the first one's, or the
+second one's where the first is a NULL, which has none (#5262). -/
+def litKind₂ (v w : Value) : Kind := litKind (if v matches .null then w else v)
+
 /-- A black box's type as a kind (#325). -/
 def bbKind : BlackBox.Ty → Kind
   | .int => .int | .double => .float | .str => .str | .bool => .bool | .date => .date
@@ -376,16 +380,17 @@ def _root_.Substrait.Expr.kind (cols : List Kind) : Expr → Kind
     | k => k
   | .bin (.listFn .position) _ _ => .int
   -- One of the two values; a literal (`GREATEST(x, 0)`'s `0`) says less than
-  -- the other one.
+  -- the other one, and a NULL less than a literal.
   | .bin .greatest a b | .bin .least a b =>
-      match a with
-      | .lit _ => b.kind cols
-      | _ => a.kind cols
+      match a, b with
+      | .lit v, .lit w => litKind₂ w v
+      | .lit _, _ => b.kind cols
+      | _, _ => a.kind cols
   | .bin _ _ _ => .bool
   -- A literal branch (`NULLIF`'s `NULL`, `GREATEST(x, 0)`'s `0`) says less
-  -- than the other one.
+  -- than the other one, and a NULL less than a literal.
   | .ifThen _ (.lit v) e => match e with
-    | .lit _ => litKind v
+    | .lit w => litKind₂ v w
     | _ => e.kind cols
   -- Decimal branches of one scale may have other integer digits (the Ibis
   -- producer brings each to the common scale only): the widest (#2693).

@@ -3,6 +3,8 @@ whatever its value (#1934): `ibis.literal(0, "int64")` starts a 64-bit column, s
 later arithmetic on it is checked at 64 bits, and an `int8` literal still starts
 an 8-bit one."""
 
+from decimal import Decimal
+
 import duckdb
 import ibis
 import pyarrow as pa
@@ -112,6 +114,14 @@ MAX = 2147483647
         f"SELECT MAX(greatest(a, 0)) + {MAX} AS y FROM t",
         f"SELECT x + {MAX} AS y FROM (SELECT greatest(a, 0) AS x FROM t)",
         f"SELECT x + {MAX} AS y FROM (SELECT unnest(l) AS x FROM t)",
+        # A NULL and a literal: the literal's kind (#5262).
+        f"SELECT CASE WHEN a < 0 THEN NULL ELSE {MAX} END + a AS y FROM t",
+        f"SELECT CASE WHEN a < 0 THEN NULL WHEN a < 1 THEN NULL ELSE {MAX} END + 1 AS y FROM t",
+        f"SELECT CAST(CASE WHEN a < 0 THEN NULL ELSE {MAX} END + a AS INTEGER) AS y FROM t",
+        f"SELECT {MAX} + nullif(1, 0) AS y FROM t",
+        f"SELECT nullif({MAX}, a) + 1 AS y FROM t",
+        f"SELECT {MAX} + coalesce(NULL, 1) AS y FROM t",
+        f"SELECT {MAX} + greatest(1, NULL) AS y FROM t",
     ],
 )
 def test_integer_arithmetic_overflows_at_its_declared_width(query, semantics):
@@ -147,11 +157,25 @@ def test_integer_arithmetic_in_range_is_proved(query):
         ("SELECT CASE WHEN a < 0 THEN NULL ELSE 5 END + 1 AS y FROM t", 6),
         ("SELECT nullif(5, a) + 1 AS y FROM t", None),
         ("SELECT coalesce(NULL, 1) + 1 AS y FROM t", 2),
+        ("SELECT CASE WHEN a < 0 THEN NULL ELSE NULL END + 1 AS y FROM t", None),
+        *(
+            (f"SELECT {e} AS y FROM (SELECT CASE WHEN a < 0 THEN NULL ELSE {v} END AS x FROM t)", y)
+            for e, v, y in [
+                ("x + 1", "5", 6),
+                ("x / 2", "5", 2.5),
+                ("-x", "5", -5),
+                ("CAST(x AS VARCHAR)", "5", "5"),
+                ("x + 1", "CAST(0.5 AS DOUBLE)", 1.5),
+                ("x + 1", "1.5", Decimal("2.5")),
+                ("x || 'b'", "'a'", "ab"),
+                ("year(x)", "DATE '2024-01-01'", 2024),
+            ]
+        ),
     ],
 )
 def test_arithmetic_on_a_null_literal_runs(query, value):
-    """An operand that is NULL, or a `CASE` of a NULL and a literal, can still be written
-    and run beside a declared INTEGER."""
+    """A NULL operand has no kind, and a `CASE` of a NULL and a literal has the literal's
+    (#5261): each plan is proved, written and run."""
     con = sv.connect()
     t = {"a": pa.array([5], pa.int32()), "b": [True], "l": pa.array([[5]], pa.list_(pa.int32()))}
     con.put("t", pa.table(t))

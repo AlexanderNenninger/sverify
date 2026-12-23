@@ -272,7 +272,7 @@ def wkind (cols : List WKind) : Expr → WKind
       | _, kb, .lit _ => kb
       | ka, _, _ => ka
   | .ifThen _ (.lit v) e => match e with
-    | .lit _ => litWKind v
+    | .lit w => .ofKind (Parse.litKind₂ v w)
     | _ => wkind cols e
   -- Decimal branches of one scale: the widest, as `Expr.kind` has it (#2693).
   | .ifThen _ t e => match wkind cols t with
