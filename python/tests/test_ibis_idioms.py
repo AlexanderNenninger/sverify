@@ -341,6 +341,37 @@ def test_flatten_gives_ibis_rows(build):
     assert bag(frontend(build, NESTED)) == bag(ibis_on_duckdb(build, NESTED))
 
 
+MONEY = pa.table(
+    {
+        "g": [1, 1, 1, 1, 2],
+        "k": [1, 1, 2, 2, 3],
+        "m": pa.array(["1.25", None, "-3.10", "12345.67", None]).cast(pa.decimal128(9, 2)),
+        "two": pa.array(
+            [[["1.25", None], None, ["7.50"]], [], None, [[]], [["-0.01"]]],
+            pa.list_(pa.list_(pa.string())),
+        ).cast(pa.list_(pa.list_(pa.decimal128(9, 2)))),
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda t: (
+            t.group_by("g", "k")
+            .aggregate(c=_.m.collect(order_by="m"))
+            .group_by("g")
+            .aggregate(v=_.c.collect(order_by="k").flatten())
+        ),
+        lambda t: t.select("k", x=t.two.flatten()),
+    ],
+    ids=["collected", "read"],
+)
+def test_flatten_of_decimals_keeps_their_scale(build):
+    """No decimal is put in a list here, which is what `include_null` refuses."""
+    assert bag(frontend(build, MONEY)) == bag(ibis_on_duckdb(build, MONEY))
+
+
 @pytest.mark.parametrize("engine", [e for e in PROFILED if e != "duckdb"])
 def test_flatten_runs_on_duckdb_only(engine, target):
     con = sv.connect()
