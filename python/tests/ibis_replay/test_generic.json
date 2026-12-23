@@ -193,7 +193,7 @@
     },
     "test_filter_with_window_op[duckdb]": {
       "outcome": "refused",
-      "construct": "run: RouteError: refused on duckdb: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other",
+      "construct": "run: RouteError: refused on duckdb: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give ",
       "design": "a filter on a rounded double may keep other rows on an engine than the reference does (#568), and Ibis's test compares a mean with a constant; the message says how to compare exact columns instead"
     },
     "test_hash[duckdb-bigint]": {
