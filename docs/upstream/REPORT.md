@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 158 entries ([README](README.md)). 35 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 159 entries ([README](README.md)). 36 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -39,6 +39,7 @@ Sverify's upstream ledger holds 158 entries ([README](README.md)). 35 are bugs t
 | [IB-15](bugs/IB-15.json) | Ibis | Ibis's DuckDB SQL for `date - date` is a day count, typed as an interval, so comparing it with an interval fails | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-16](bugs/IB-16.json) | Ibis | Ibis's Polars backend gives each `ibis.now()` in a query a value of its own | ibis-framework 12.0.0, ibis main f836ea6e, polars 2.2.0 (2026-12-10) |
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
+| [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-20](bugs/DF-20.json) | DataFusion | The Substrait consumer has no `ListElement` reference | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -130,13 +131,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 8 | 24 |
 | Spark | 8 | 2 | 0 | 0 | 0 | 0 | 1 | 11 |
 | SQLGlot | 4 | 5 | 9 | 0 | 1 | 0 | 0 | 19 |
-| Ibis | 10 | 0 | 0 | 6 | 0 | 0 | 9 | 25 |
+| Ibis | 11 | 0 | 0 | 6 | 0 | 0 | 9 | 26 |
 | delta-rs | 1 | 0 | 2 | 2 | 0 | 0 | 1 | 6 |
 | pyiceberg | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 2 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 15 | 0 | 19 |
-| total | 35 | 21 | 30 | 21 | 12 | 15 | 24 | 158 |
+| total | 36 | 21 | 30 | 21 | 12 | 15 | 24 | 159 |
 
 The classes:
 
