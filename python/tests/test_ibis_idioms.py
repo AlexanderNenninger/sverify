@@ -2,6 +2,8 @@
 Ibis's own rows on DuckDB. The coverage cases (`sverify_dev.coverage_cases`)
 compare the same forms on every engine."""
 
+from typing import Any
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -395,3 +397,88 @@ def test_flatten_goes_one_level():
     expected = [[[1, 2], [3], [4]], [[1], None], [], [], None, [None, []], [[None], [5]], []]
     rows = ibis_on_duckdb(lambda t: t.select("i", x=t.three.flatten()).order_by("i"), NESTED)
     assert [r["x"] for r in rows] == expected
+
+
+def ts(text: str) -> Any:
+    return ibis.timestamp(text)
+
+
+def span(*bounds: Any) -> Any:
+    """The elements of a range; Ibis's own signature types only some calls."""
+    ibis_range: Any = ibis.range
+    return ibis_range(*bounds).unnest()
+
+
+SPINES = {
+    "numbers": lambda: span(10),
+    "stepped": lambda: span(2, 10, 3),
+    "down": lambda: span(5, 0, -2),
+    "no numbers": lambda: span(5, 0),
+    "step of 0": lambda: span(0, 5, 0),
+    "wide": lambda: span(-300, 300, 100),
+    "computed": lambda: span(3) + 100,
+    "days": lambda: span(ts("2024-02-27"), ts("2024-03-02"), ibis.interval(days=1)),
+    "days as dates": lambda: span(ts("2024-02-27"), ts("2024-03-02"), ibis.interval(days=1)).date(),
+    "days from a number": lambda: ibis.date("2024-02-27") + span(5).as_interval("D"),
+    "days back": lambda: span(ts("2024-03-02"), ts("2024-02-27"), ibis.interval(days=-1)),
+    "no days": lambda: span(ts("2024-03-02"), ts("2024-02-27"), ibis.interval(days=1)),
+    "hours": lambda: span(ts("2024-01-01 06:30"), ts("2024-01-02"), ibis.interval(hours=7)),
+    # Each month from the one before: 31 January, 29 February, 29 March.
+    "month ends": lambda: span(ts("2024-01-31"), ts("2024-06-01"), ibis.interval(months=1)),
+    "months back": lambda: span(ts("2024-05-31"), ts("2023-11-01"), ibis.interval(months=-1)),
+    "quarters": lambda: span(ts("2023-11-30"), ts("2025-01-01"), ibis.interval(quarters=1)),
+    "years": lambda: span(ts("2024-02-29"), ts("2029-01-01"), ibis.interval(years=1)),
+    "from a date": lambda: span(
+        ibis.date("2024-01-01").cast("timestamp"), ts("2024-01-04"), ibis.interval(days=1)
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", list(SPINES))
+def test_a_spine_gives_ibis_rows(name, engine, target):
+    spine = SPINES[name]().name("i").as_table()
+    if engine == "polars" and name in ("computed", "days from a number"):
+        # Ibis types a short range int8, which the Polars writer computes little of.
+        with pytest.raises(ValueError, match="Int8"):
+            run_plan(sv.connect(), written_plan(to_substrait_json(spine)), target)
+        return
+    got = run_plan(sv.connect(), written_plan(to_substrait_json(spine)), target).to_pylist()
+    assert bag(got) == bag(ibis.duckdb.connect().to_pyarrow(spine).to_pylist())
+
+
+def test_a_spine_fills_the_gaps_of_a_join():
+    def build(x):
+        days = span(1, 10).name("t").as_table()
+        return days.left_join(x, "t").group_by("t").aggregate(n=_.x.count()).order_by("t")
+
+    assert frontend(build, TRADES) == ibis_on_duckdb(build, TRADES)
+
+
+def test_a_spine_has_the_values_of_its_sql():
+    days = span(ts("2024-01-01"), ts("2024-02-01"), ibis.interval(days=1))
+    sql = sv.sql(
+        "SELECT d FROM range(TIMESTAMP '2024-01-01', TIMESTAMP '2024-02-01', INTERVAL 1 DAY) r(d)",
+        tables={},
+    )
+    con = sv.connect()
+    rows = [
+        run_plan(con, written_plan(to_substrait_json(e)), "duckdb").to_pylist()
+        for e in (days.name("d").as_table(), sql)
+    ]
+    assert rows[0] == rows[1] and len(rows[0]) == 31
+
+
+@pytest.mark.parametrize(
+    ("spine", "match"),
+    [
+        (lambda: span(20_000), "more than 10000 rows"),
+        (lambda: span(ts("2024-01-01").year()), "bounds that are not constants"),
+        (lambda: span(0, 5, ts("2024-01-01").day()), "a constant step"),
+        (lambda: span(3) + span(2), "only supported of one"),
+        (lambda: ibis.array([1, 2]).unnest(), "only supported of one"),
+    ],
+)
+def test_other_ranges_are_refused(spine, match):
+    with pytest.raises(ProducerUnsupported, match=match):
+        sv.verify(spine().name("i").as_table())

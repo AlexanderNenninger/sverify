@@ -7,8 +7,10 @@ ibis-substrait (Apache License 2.0); `__init__.py` notes the changes.
 
 from __future__ import annotations
 
+import calendar
 import functools
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 import ibis
@@ -24,12 +26,14 @@ from sverify import _decorrelation
 from sverify._plan_read import function_names
 from sverify.ibis_substrait._base import Exprs, _sort_key, register, register_rels, rel, same_type
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
+from sverify.ibis_substrait.temporal import _const_interval
 from sverify.ibis_substrait.windows import (
     _window_functions,
     window,
     window_inputs,
 )
 from sverify.plan_json import (
+    SERIES_ROWS,
     Json,
     ProducerUnsupported,
     Unsupported,
@@ -46,6 +50,7 @@ from sverify.plan_json import (
     read_rel,
     select,
     semantics,
+    series,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
@@ -704,7 +709,103 @@ def _memtable(op: Any) -> Json:
     return values_rel(op.schema, rows)
 
 
+def _bound(op: Any) -> Any:
+    """A constant bound of a range: an integer, or a timestamp without a zone
+    (a constant date cast to one too); None for anything else."""
+    if isinstance(op, ops.Cast) and op.to.is_timestamp() and op.arg.dtype.is_date():
+        day = op.arg.value if isinstance(op.arg, ops.Literal) else None
+        return None if day is None else datetime(day.year, day.month, day.day)
+    if not isinstance(op, ops.Literal) or getattr(op.dtype, "timezone", None) is not None:
+        return None
+    return op.value
+
+
+def _months_later(at: datetime, months: int) -> datetime:
+    """`at` plus `months`, on the month's last day where it has no such day."""
+    year, month = divmod(at.year * 12 + at.month - 1 + months, 12)
+    if not 1 <= year <= 9999:
+        raise OverflowError
+    day = min(at.day, calendar.monthrange(year, month + 1)[1])
+    return at.replace(year=year, month=month + 1, day=day)
+
+
+def _range_values(op: Any) -> list[Any]:
+    """The values of `ibis.range(start, stop, step)` of constants, as DuckDB's
+    `range` lists them: `stop` left out, months stepped one after another (31
+    January, 29 February, 29 March), and none for a step of 0."""
+
+    def refused(what: str, hint: str) -> ProducerUnsupported:
+        return ProducerUnsupported(what, hint, construct="function range", issue=60)
+
+    start, stop = _bound(op.start), _bound(op.stop)
+    if start is None or stop is None:
+        raise refused(
+            "ibis.range() with bounds that are not constants is not supported",
+            "write constant bounds: the relation's size cannot depend on the data",
+        )
+    advance: Callable[[Any], Any]
+    if isinstance(op, ops.TimestampRange):
+        step = _const_interval(op.step)
+        if step is None or all(step):
+            raise refused(
+                "ibis.range() of timestamps needs a constant step in one unit",
+                "write the step as ibis.interval(days=1), or in another single unit",
+            )
+        months, micros = step
+        forward = (months or micros) > 0
+        if months:
+            advance = functools.partial(_months_later, months=months)
+        else:
+            advance = lambda at: at + timedelta(microseconds=micros)  # noqa: E731
+    else:
+        by = _bound(op.step)
+        if by is None:
+            raise refused("ibis.range() needs a constant step", "write the step as a number")
+        months, micros, forward = 0, by, by > 0
+        advance = lambda at: at + by  # noqa: E731
+    if not (months or micros):
+        return []
+    values = series(start, stop, advance, forward=forward)
+    if values is None:
+        raise refused(
+            f"ibis.range() lists more than {SERIES_ROWS} rows, which is not supported",
+            "read a longer range from a table",
+        )
+    return values
+
+
+def _spine(op: Any, unnests: list[Any]) -> Json:
+    """`ibis.range(…).unnest().as_table()`, the usual number or date spine
+    (#321): the rows its constant bounds list, and the values over them."""
+    (unnest, *more) = unnests
+    if more or not isinstance(unnest.arg, ops.IntegerRange | ops.TimestampRange):
+        raise ProducerUnsupported(
+            "unnest() outside a table is only supported of one ibis.range()",
+            "put the values in a table (ibis.memtable), or cross join two ranges",
+            construct="function unnest",
+            issue=60,
+        )
+    t = unnest.dtype
+    schema = ibis.schema({"range": t})
+    if values := _range_values(unnest.arg):
+        rows = values_rel(schema, [[literal(v, t)] for v in values])
+    else:
+        rows = {
+            "filter": {
+                "input": values_rel(schema, [[literal(None, t)]]),
+                "condition": literal(False, dt.boolean),
+            }
+        }
+    x = Exprs({}, {unnest: 0})
+    return select(rows, 1, [x(v) for v in op.values.values()])
+
+
 def _dummy_table(op: Any) -> Json:
+    unnests: list[Any] = []
+    for v in op.values.values():
+        unnests += [u for u in v.find(ops.Unnest, filter=ops.Value) if u not in unnests]
+    if unnests:
+        return _spine(op, unnests)
     # `SELECT <values>` without FROM: one row of the values, as literals, or
     # computed over one row of no columns.
     x = Exprs({})
