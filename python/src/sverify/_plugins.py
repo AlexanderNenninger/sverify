@@ -927,10 +927,14 @@ class _Registry(dict[str, EnginePlugin]):
 
 @functools.cache
 def _old_group() -> dict[str, str]:
-    """The packages that register an engine under the group sverify no longer
-    reads, by the engine's name: read from the metadata, nothing is loaded.
-    Warns once per process, at the registry's first use."""
-    found = {ep.name.lower(): _dist(ep) for ep in entry_points(group=_OLD_GROUP)}
+    """The packages that register an engine only under the group sverify no
+    longer reads, by the engine's name: read from the metadata, nothing is
+    loaded. A package under both groups, for a release that also works with
+    0.12, is not among them. Warns once per process, at the registry's first
+    use."""
+    new = {ep.name.lower() for ep in entry_points(group=GROUP)}
+    old = entry_points(group=_OLD_GROUP)
+    found = {ep.name.lower(): _dist(ep) for ep in old if ep.name.lower() not in new}
     for name, dist in found.items():
         warnings.warn(f"{_moved(name, dist)}; it is skipped", EnginePluginWarning, stacklevel=3)
     return found

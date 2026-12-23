@@ -7,6 +7,7 @@ check and `semantics=` take it in. The Lean side, a checker over `builtinEntries
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from importlib.metadata import entry_points
 from importlib.util import find_spec
@@ -751,6 +752,32 @@ def test_an_engine_under_the_old_group_is_skipped_and_named(monkeypatch) -> None
         t = ibis.table({"x": "int64"}, name="t")
         with pytest.raises(EngineMissingError, match="under 'sverify.engines'"):
             sv.verify(t.select(t.x), semantics="acme")
+    finally:
+        _plugins._old_group.cache_clear()
+        _plugins.plugins.cache_clear()
+
+
+def test_a_package_under_both_groups_loads_without_a_warning(monkeypatch) -> None:
+    """#5004: a release that works with sverify 0.12 and 0.13 registers its
+    engine under both groups. It loads from the new one, and is not said to be
+    skipped."""
+
+    class Both:
+        name, value = "acme", "acme_pkg:PLUGIN"
+
+        def load(self) -> EnginePlugin:
+            return EnginePlugin(engine="acme", built_for=PLUGIN_API)
+
+    new = [*entry_points(group=_plugins.GROUP), Both()]
+    groups = {_plugins.GROUP: new, "sverify.profiles": [Both()]}
+    monkeypatch.setattr(_plugins, "entry_points", lambda group: groups[group])
+    _plugins._old_group.cache_clear()
+    _plugins.plugins.cache_clear()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", _plugins.EnginePluginWarning)
+            assert "acme" in _plugins.plugins()
+        assert _plugins.not_installed("acme") is None
     finally:
         _plugins._old_group.cache_clear()
         _plugins.plugins.cache_clear()
