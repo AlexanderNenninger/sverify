@@ -661,7 +661,7 @@
       "objects": {
         "Air_Quality": {
           "conditions": [
-            "NOT COALESCE((DataValue <= 0 OR DataValue >= 500), FALSE)"
+            "NOT COALESCE((DataValue <= 0 or DataValue >= 500), FALSE)"
           ],
           "unread": [],
           "round_trip": "same"

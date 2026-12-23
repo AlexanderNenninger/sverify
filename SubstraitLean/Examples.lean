@@ -338,7 +338,6 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Measure.mode_signed_zero_open
 #print axioms Substrait.Measure.allowed_eq_of_ties
 #print axioms Substrait.map_eq_of_perm_of_pairwise
-#print axioms Substrait.ContractCheck.check_keys_sound
 #print axioms Substrait.ContractCheck.check_issues_sound
 #print axioms Substrait.Rel.floatOpenSafeP_aggregate
 #print axioms Substrait.Engine.polars_sum_example
