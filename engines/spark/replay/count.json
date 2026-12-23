@@ -37,7 +37,7 @@
    "query": "0952562710f3f8aa",
    "cls": "refused",
    "construct": "function count",
-   "design": "outside the SQL lift's subset on every dialect; Ibis states it"
+   "design": "a count of a `*` by its columns; the hint names them"
   },
   {
    "line": 55,
