@@ -763,8 +763,11 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
           sort.all fun k => exactP (cs.getD k.col none)) cs ++
         fns.map fun _ => none
   | .project r xs => (colEps es engine cat A F T r).map fun cs =>
+      -- The input's description is bound once: inside the lambda every column would build it
+      -- again, in a time quadratic in the width of a table (as in `Rel.aeval`, #825).
+      let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
-      cs ++ xs.map fun x => exprEps es engine (r.aeval cat A F T) cs x held
+      cs ++ xs.map fun x => exprEps es engine env cs x held
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
@@ -840,6 +843,15 @@ def engineMeasure (tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool) (rows
   | .count | .sum | .min | .max | .pick _ | .mode | .quantile false _ _ | .var _ _ => v
   | _ => AVal.top
 
+/-- What `exprEps` reads of the rows of `r` on `engine`: their description, their columns' errors
+and which of them Polars holds (`Rel.polarsHeldOver`). A node binds it once, for all its
+expressions; `none` where `colEps` gives no errors. It is data, not a function of the expression:
+the compiler may build what a returned function has bound again at each call. -/
+def inputEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) :
+    Option (List AVal × List (Option (Rat × Bool)) × List Bool) :=
+  (colEps es engine cat A F T r).map fun cs => (r.aeval cat A F T, cs, r.polarsHeldOver cat)
+
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
@@ -882,18 +894,21 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
       let env := d.getD (ref r)
       let fs := r.facts cat F T
       let ne := aggNonEmpty gs (r.minRows fun _ => 0)
+      let own := if d.isNone then inputEps es engine cat A F T r else none
       let val (i : Nat) (x : Expr) : AVal :=
         if d.isNone && zs.getD i false then x.absD env fs else x.engineAbs (divRecip es engine) env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false then m.abs env fs ne r.maxRows
-        else engineMeasure trees (arg r d env m.arg) m ne r.maxRows
+        else engineMeasure trees (arg own fs env m.arg) m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T r
     let env := d.getD (ref r)
+    let fs := r.facts cat F T
+    let own := if d.isNone then inputEps es engine cat A F T r else none
     some <| env ++ fns.map fun
       | .agg m _ _ =>
         if (m.fn == .fsum || m.fn == .avg) && !windowSumsBounded es then AVal.top
-        else engineMeasure trees (arg r d env m.arg) m false r.maxRows
+        else engineMeasure trees (arg own fs env m.arg) m false r.maxRows
       | f => f.abs false env r.maxRows
 where
   /-- Are the engine's sums trees? -/
@@ -904,18 +919,20 @@ where
   zeros (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map
       (·.any (·.1 == 0))
+  /-- Is `e` the reference's on `engine` over the rows `own` tells of (`inputEps`)? -/
+  zeroIn (own : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (e : Expr) : Bool :=
+    own.any fun (env, cs, held) => (exprEps es engine env cs e held).any (·.1 == 0)
   /-- Is `e` over the rows of `r` the reference's on `engine`? -/
-  zeroOn (r : Rel) (e : Expr) : Bool :=
-    match colEps es engine cat A F T r with
-    | some cs => (exprEps es engine (ref r) cs e (r.polarsHeldOver cat)).any (·.1 == 0)
-    | none => false
+  zeroOn (r : Rel) (e : Expr) : Bool := zeroIn (inputEps es engine cat A F T r) e
   /-- The rows where the engine's value of `c` is TRUE, if it computes `c` as the reference does. -/
   narrow (env : List AVal) (c : Expr) : List AVal :=
     if (c.calls (divRecip es engine)).isEmpty then c.refine env else env
-  /-- The engine's value of a measure's argument over `r`, described by `env`. -/
-  arg (r : Rel) (d : Option (List AVal)) (env : List AVal) (e : Expr) : AVal :=
-    if d.isNone && zeroOn r e then e.absD env (r.facts cat F T)
-    else e.engineAbs (divRecip es engine) env
+  /-- The engine's value of a measure's argument over rows described by `env`: the reference's,
+  described with the facts `fs`, where `own`, the input where its columns are the reference's,
+  shows it so. -/
+  arg (own : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (fs : List Fact)
+      (env : List AVal) (e : Expr) : AVal :=
+    if zeroIn own e then e.absD env fs else e.engineAbs (divRecip es engine) env
   /-- Two inputs, described by `f`. -/
   both (x y : Option (List AVal)) (a b : Rel) (same : Bool)
       (f : List AVal → List AVal → List AVal) : Option (List AVal) :=
@@ -945,10 +962,13 @@ def ownCols (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Str
       | (_, i) => zs.getD (b.length + i) false
   | n@(.aggregate r gs ms) =>
     let zs := exact n
+    let inp := if zs.all id then none else inputEps es engine cat A F T r
     gs.zipIdx.map (fun (_, i) => zs.getD i false) ++ ms.zipIdx.map fun (m, i) =>
-      zs.getD (gs.length + i) false || own r m
-  | .window r _ _ fns => ownCols es engine cat A F T r ++ fns.map fun
-    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own r m
+      zs.getD (gs.length + i) false || own inp m
+  | .window r _ _ fns =>
+    let inp := inputEps es engine cat A F T r
+    ownCols es engine cat A F T r ++ fns.map fun
+    | .agg m _ _ => (m.fn == .fsum || m.fn == .avg) && windowSumsBounded es && own inp m
     | _ => false
   | n => exact n
 where
@@ -956,15 +976,14 @@ where
   not proved, such as a black box's, is none. -/
   exact (n : Rel) : List Bool :=
     ((colEps es engine cat A F T n).getD ((List.range (n.arity cat)).map fun _ => none)).map exactP
-  /-- Is `e` over the rows of `r` the reference's on `engine`, by proof? -/
-  exactOn (r : Rel) (e : Expr) : Bool :=
-    match colEps es engine cat A F T r with
-    | some cs => exactP (exprEps es engine (r.aeval cat A F T) cs e (r.polarsHeldOver cat))
-    | none => false
-  own (r : Rel) (m : Measure) : Bool :=
+  /-- Is `e` the reference's on `engine`, by proof, over the rows `inp` tells of (`inputEps`)? -/
+  exactIn (inp : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (e : Expr) : Bool :=
+    inp.any fun (env, cs, held) => exactP (exprEps es engine env cs e held)
+  /-- Is the measure's value over the rows `inp` tells of its own? -/
+  own (inp : Option (List AVal × List (Option (Rat × Bool)) × List Bool)) (m : Measure) : Bool :=
     ((m.fn matches .fsum | .avg) ||
       (m.fn matches .var _ _) && (statsProvedOn (statGroup m) es).contains engine) &&
-        exactOn r m.arg
+        exactIn inp m.arg
 
 /-! What the engines' own values keep over `SUM(x)`, `AVG(x)`, `VAR_POP(x)` and `COUNT(*)` per
 group (columns 1 to 4), for `x` in `[0, 0.1]` (#5205). -/
@@ -1167,7 +1186,8 @@ def rowSites (es : List EngineProfile) (engine : String) (cat : Catalog) (A : St
   | .window r part sort fns =>
       let decided := windowDecides part sort fns
       rowSites es engine cat A F T r ++ [((colEps es engine cat A F T r).any fun cs =>
-        decided.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e),
+        let env := r.aeval cat A F T
+        decided.all fun e => exactP (exprEps es engine env cs e),
         decided.any (Expr.markDep (Rel.markDeps cat r)),
         "a window's partition or sort key, or its aggregate's filter, sort key or DISTINCT")]
   | .cross a b | .unionAll a b => rowSites es engine cat A F T a ++ rowSites es engine cat A F T b
@@ -1423,6 +1443,10 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
     let exact (y : Expr) : Bool :=
       cs.any fun cs => (exprEps es engine env cs y held).any (·.1 == 0)
     let eenv := engineEnv es engine cat A F T i
+    -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`), built
+    -- only where the engine adds an issue.
+    let report : Thunk (List AVal × List Fact) :=
+      Thunk.mk fun _ => (i.aeval cat A F T true, i.facts cat F T)
     xs.all fun x =>
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
@@ -1431,9 +1455,8 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
       match engineIssues (divRecip es engine) exact eenv env x with
       | [] => true
       | new =>
-        -- The report's own description of the rows, with the size of a table (`Rel.mayIssues`):
-        -- an issue it rules out isn't listed.
-        let listed := x.mayIssues (i.aeval cat A F T true) (i.facts cat F T)
+        -- An issue the report's description rules out isn't listed.
+        let listed := x.mayIssues report.get.1 report.get.2
         new.all listed.contains
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
@@ -1878,11 +1901,12 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   let winCols := (winNames.zip wins).filterMap fun (name, w) => match w with
     | .bounded r m part sort =>
       let reads := m.arg :: part.map .field ++ sort.map (.field ·.col) ++ m.filter.toList
+      let env := r.aeval cat A F T
       let p := !hasFp32 tj && ordersProved es && (es.map (·.name)).all fun engine =>
         match colEps es engine cat A F T r with
-        | some cs => reads.all fun e => exactP (exprEps es engine (r.aeval cat A F T) cs e)
+        | some cs => reads.all fun e => exactP (exprEps es engine env cs e)
         | none => false
-      some (name, match measureEps (r.aeval cat A F T) m r.maxRows with
+      some (name, match measureEps env m r.maxRows with
         | some (e, rel) => boundJson e rel p
         | none => Json.mkObj [("abs", Json.null)])
     | .unbounded why => some (name, Json.mkObj [("abs", Json.null), ("why", toJson why)])
@@ -2124,7 +2148,9 @@ def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) : Rel → List (Expr × List Kind × List AVal)
   | .read _ | .values _ _ => []
   | .filter r c => (c, kinds r, r.aeval cat A F T) :: exprCtx schemas cat A F T r
-  | .project r es => es.map (·, kinds r, r.aeval cat A F T) ++ exprCtx schemas cat A F T r
+  | .project r es =>
+    let (ks, env) := (kinds r, r.aeval cat A F T)
+    es.map (·, ks, env) ++ exprCtx schemas cat A F T r
   | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _ | .distinct r | .unnest r _ =>
     exprCtx schemas cat A F T r
   | .cross a b | .unionAll a b => exprCtx schemas cat A F T a ++ exprCtx schemas cat A F T b
@@ -2132,7 +2158,8 @@ def exprCtx (schemas : Write.Schemas) (cat : Catalog) (A : String → List AVal)
     (on, kinds a ++ kinds b, a.aeval cat A F T ++ b.aeval cat A F T) ::
       (exprCtx schemas cat A F T a ++ exprCtx schemas cat A F T b)
   | .aggregate r gs ms =>
-    (gs ++ ms.flatMap fun m => m.arg :: m.filter.toList).map (·, kinds r, r.aeval cat A F T) ++
+    let (ks, env) := (kinds r, r.aeval cat A F T)
+    (gs ++ ms.flatMap fun m => m.arg :: m.filter.toList).map (·, ks, env) ++
       exprCtx schemas cat A F T r
 where kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
