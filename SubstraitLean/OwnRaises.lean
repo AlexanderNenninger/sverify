@@ -71,15 +71,15 @@ structure OwnIssues where
   issues : List (Issue × Expr × String)
   byRule : Bool
 
-/-- **What the plan may raise on `engine`'s own values** where the options `X` move them, beside
+/-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
 the issues of its exact ones. An operation that overflows to `±∞` is left out: that is the
 engine's value there and no raise (ruling 200 A4 (2)). -/
-def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
+def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : OwnIssues :=
   if X.isEmpty then ⟨[], false⟩ else
-  let S := TaintSources.ofReset X
-  let S' := TaintSources.ofReset (X.filter fun o => !describedOptions.contains o)
-  let recip := divRecip es engine
+  let S := TaintSources.ofReset E.table X
+  let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
+  let recip := divRecip es E.name
   let found : List (List (Issue × Expr × String) × Bool) := (raiseSites false root).map fun s =>
     let t := s.input.taint S cat
     let t' := s.input.taint S' cat
@@ -87,8 +87,8 @@ def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
     if s.exprs.all exact then ([], false) else
       let known (y : Expr) : Bool := !t'.rows && !y.tainted S' t'
       let env := s.input.aeval cat A F T
-      let eenv := engineEnv es engine cat A F T s.input
-      let own := ownCols es engine cat A F T s.input
+      let eenv := engineEnv es E.name cat A F T s.input
+      let own := ownCols es E.name cat A F T s.input
       let byRule (y : Expr) : Bool :=
         !exact y && !(match y with | .field k => own.getD k false | _ => false)
       let issues := (s.exprs.flatMap (engineIssues recip exact eenv env true known)).filter
@@ -102,12 +102,12 @@ def ownIssues (es : List EngineProfile) (engine : String) (cat : Catalog) (A : S
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
 list, by its kind, expression, function and position, and `"raises_tested"`. -/
-def ownIssuesJson (es : List EngineProfile) (engine : String) (P : Parsed) (X : List String)
+def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
   | none => [("raises", Json.arr #[]), ("raises_tested", toJson false)]
   | some ⟨_, _, cat, A, F, _, root, T⟩ =>
-    let found := ownIssues es engine cat A F T X root
+    let found := ownIssues es E cat A F T X root
     let listed : List (String × String) :=
       ((report.getObjValAs? (Array Json) "issues").toOption.getD #[]).toList.map fun j =>
         ((j.getObjValAs? String "kind").toOption.getD "", (j.getObjValAs? String "expr").toOption.getD "")
@@ -135,8 +135,9 @@ private def overMean : Expr := .bin .fsub (dbl 0.1) (.field 1)
 private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :=
   let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
   letI := Boxes.Ambient.none
-  (ownIssues builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
-    WindowKeys.none X r).issues.map (·.1)
+  (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
+    (ownIssues builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+      WindowKeys.none X r).issues.map (·.1)
 
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) == [.domain]
 #guard raisesOn (.project means [.un (.fmath .ln) overMean]) == [.domain]
@@ -148,8 +149,9 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) : List Issue :
 #guard raisesOn (.filter means (.bin .lt (.un (.fmath .sqrt) overMean) (dbl 0.1))) == [.domain]
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
--- An option the engine's description doesn't speak of leaves none.
-#guard raisesOn (.project means [.un (.fmath .sqrt) (.bin .greatest overMean (dbl 0))])
-  ["sum_order", "rounding"] == [.domain]
+-- A cast rounds on DuckDB and the engine's description doesn't say so: its value may be anything.
+private def rootOfCast : Rel := .project means [.un (.fmath .sqrt) (.un .itof (.un .ftoi (.field 1)))]
+#guard raisesOn rootOfCast == []
+#guard raisesOn rootOfCast ["sum_order", "float_to_int"] == [.domain]
 
 end Substrait.Epsilon

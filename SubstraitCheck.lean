@@ -733,7 +733,7 @@ def contract (es : List EngineProfile) (input : String) : IO UInt32 := do
         (report.allProved && source.isEmpty) (fun e rep =>
           profileMeaning R K e.table e.name rep fun X =>
             if ContractCheck.liftedSemantics.contains e.name then
-              Epsilon.ownIssuesJson es e.name P X rep
+              Epsilon.ownIssuesJson es e P X rep
             else []) with
     | .error e => IO.eprintln s!"error: {e}"; return 1
     | .ok (out, proved) =>
