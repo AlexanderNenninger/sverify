@@ -742,6 +742,10 @@ class Node:
             else:
                 self._stage.use(engine)
                 out.report = self._stage.refresh(versions, audit)
+            view = self._stage.view
+            if view.differs is not None:
+                out.started = "; ".join(s for s in (out.started, view.differs) if s)
+                view.differs = None
         except Held as h:
             out.held, out.held_error = _held_text(h, self._stage), h.error
             if self._stage is None:

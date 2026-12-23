@@ -126,11 +126,11 @@ def test_a_group_whose_rows_were_purged_is_kept(tmp_path: Path, source: Any, nod
 
 
 def test_the_error_has_the_stored_rows_and_its_message_none(tmp_path: Path) -> None:
-    rows, out = Rows(1, 2, 3, 4), DeltaSink(str(tmp_path / "out"))
-    query(rows).pipe(totals).write(out).refresh()
+    rows, out = Rows(1, 2, 3, 4), str(tmp_path / "out")
+    query(rows).pipe(totals).write(DeltaSink(out)).refresh()
     rows.ks[:] = [5]
     with pytest.raises(SinkKept) as e:
-        query(rows).pipe(totals).write(out).refresh()
+        query(rows).pipe(totals).write(DeltaSink(out)).refresh()
     assert e.value.rows is not None
     assert e.value.rows.to_pylist() == [{"par": 1, "s": 4, "n": 2}]
     assert "'s': 4" not in str(e.value)

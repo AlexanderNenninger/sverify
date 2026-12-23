@@ -1487,6 +1487,9 @@ class IncrementalView:
         still gives them (`_lost_at`)."""
         self._differing: pa.Table | None = None
         """The rows by which they differ, once compared (`_unlike`)."""
+        self.differs: str | None = None
+        """That they differ where no batch can be refused for it, until a
+        refresh report has said so (`_refuse_lost_joined`)."""
         self.stored: tuple[str, State] | None = None
         """Where the view's state was restored from, and that state."""
         self.store: profiles.Runtime = store_for(self.engine)
@@ -2028,9 +2031,10 @@ class IncrementalView:
             return
         found = _joins.sides_of(self.query)
         if isinstance(found, str):
-            note = f"; stored rows differ from what the sources return now, not refused as {found}"
-            if note not in (self.resumed or ""):
-                self.resumed = f"{self.resumed}{note}"
+            self.differs = (
+                f"stored rows differ from what the sources return now, not refused: {found}"
+            )
+            self._lost_from = None  # said once
             return
         for side in found:
             schema = pa.schema([self.schema.field(c) for c in side.columns])
