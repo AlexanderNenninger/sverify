@@ -370,6 +370,8 @@ def test_sorts_put_nulls_last_unless_told():
         ),
         ("SELECT * FROM (VALUES (1), (amount)) v(x)", "cannot resolve|computed"),
         ("SELECT id FROM orders POSITIONAL JOIN customers", "POSITIONAL JOIN"),
+        # DuckDB has no pipe syntax; SQLGlot reads it, in another order (SG-19).
+        ("FROM orders |> LIMIT 1 |> WHERE id > 1", "pipe syntax"),
         # What SQLGlot hangs on a table.
         ("FROM orders o1, orders o2 SELECT count(*)", "with joins"),
         ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "SAMPLE is not"),
