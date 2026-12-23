@@ -5,7 +5,7 @@ and `GROUPING` calls of a select, and the grouping sets of `ROLLUP`, `CUBE` and
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 import ibis.expr.datatypes as dt
@@ -16,7 +16,6 @@ from sverify.plan_json import (
     SqlUnsupported,
     Unsupported,
     anchor,
-    field_ref,
     if_then,
     literal,
     type_json,
@@ -169,22 +168,6 @@ def _own(nodes: Sequence[sge.Expression | None], kind: type[sge.Expression]) -> 
 def _explodes(parts: list[sge.Expression | None]) -> list[sge.Explode]:
     """The `UNNEST`s of the select list (SQLGlot's `Explode`)."""
     return _own(parts, sge.Explode)
-
-
-def _numbered(rel: Json, n: int) -> Json:
-    """`rel` (of `n` columns) with a column numbering its equal rows 1, 2, …:
-    `ROW_NUMBER() OVER (PARTITION BY` every column`)`. Equal rows are the
-    same, so which gets which number does not matter."""
-    fn = {
-        "functionReference": anchor("row_number"),
-        "partitions": [field_ref(i) for i in range(n)],
-        "sorts": [],
-        "arguments": [],
-        "lowerBound": {"unbounded": {}},
-        "upperBound": {"unbounded": {}},
-        "boundsType": "BOUNDS_TYPE_ROWS",
-    }
-    return {"project": {"input": rel, "expressions": [{"windowFunction": fn}]}}
 
 
 #: Ranking window functions: the Substrait name and the type (DuckDB's).
@@ -418,10 +401,20 @@ def _grouping_sets(
     several, and several of those listed give their cross product. A key
     that is an integer constant is a position in the select list `outputs`,
     as DuckDB reads it; `qualify` writes the alias of a constant so
-    (`GROUPING SETS ((k), ())` with `7 AS k` is `GROUPING SETS ((1), ())`)."""
+    (`GROUPING SETS ((k), ())` with `7 AS k` is `GROUPING SETS ((1), ())`).
+    Parentheses around a key say nothing (#5351). One key under two names, such as
+    `b` and `t.b`, is refused where there are several sets: DuckDB counts two
+    grouping columns, the lift one (#5338)."""
     keys: list[sge.Expression] = []
+    written = [] if group is None else group.meta.get(WRITTEN_KEYS)
+    unnamed = iter(written or [])
+    names: list[set[str | None]] = []
 
     def index(e: sge.Expression) -> int:
+        e = cast(sge.Expression, e.unnest())
+        name = next(unnamed, None)
+        if name is None and written is not None:
+            raise RuntimeError("a grouping key has no written name")
         if (
             isinstance(e, sge.Literal)
             and not e.is_string
@@ -431,12 +424,15 @@ def _grouping_sets(
             e = cast(sge.Expression, outputs[int(e.this) - 1].unalias())
         for i, k in enumerate(keys):
             if k == e:
+                names[i].add(name)
                 return i
         keys.append(e)
+        names.append({name})
         return len(keys) - 1
 
     def element(e: sge.Expression) -> list[int]:
-        # An element of ROLLUP or CUBE: a key, or a tuple of keys.
+        # An element of ROLLUP, CUBE or GROUPING SETS: a key, or a tuple of keys.
+        e = cast(sge.Expression, e.unnest())
         return [index(x) for x in e.expressions] if isinstance(e, sge.Tuple) else [index(e)]
 
     def sets_of(item: sge.Expression) -> list[list[int]]:
@@ -452,18 +448,39 @@ def _grouping_sets(
             ]
         if isinstance(item, sge.GroupingSets):
             return [s for x in item.expressions for s in sets_of(x)]
-        if isinstance(item, sge.Tuple):
-            return [[index(e) for e in item.expressions]]
-        if isinstance(item, sge.Paren):
-            return [[index(item.this)]]
-        return [[index(item)]]
+        return [element(item)]
 
     # SQLGlot lists ROLLUP, CUBE and GROUPING SETS with the keys.
     items = [] if group is None else group.expressions
     sets: list[list[int]] = [[]]
     for item in items:
-        sets = [a + [k for k in b if k not in a] for a in sets for b in sets_of(item)]
+        listed = sets_of(item)
+        sets = [a + [k for k in b if k not in a] for a in sets for b in listed]
+    if next(unnamed, None) is not None:
+        raise RuntimeError("a written name has no grouping key")
+    twice = next((i for i, n in enumerate(names) if len(n) > 1), None)
+    if len(sets) > 1 and twice is not None:
+        raise SqlUnsupported(
+            f"the grouping sets name {_shown(keys[twice])} in two ways: "
+            f"{', '.join(sorted(n for n in names[twice] if n))}",
+            hint="write the column in one way, under one name",
+            construct="GROUPING SETS",
+        )
     return keys, sets
+
+
+#: Where a `Group` keeps its keys as the query writes them, in `grouping_keys`'s order.
+WRITTEN_KEYS = "sverify_written_keys"
+
+
+def grouping_keys(group: sge.Expr) -> Iterator[sge.Expr]:
+    """The keys of a GROUP BY in the order `_grouping_sets` looks them up."""
+    for item in group.expressions:
+        if isinstance(item, sge.Rollup | sge.Cube | sge.GroupingSets):
+            yield from grouping_keys(item)
+        else:
+            inner = item.unnest()
+            yield from inner.expressions if isinstance(inner, sge.Tuple) else (inner,)
 
 
 def _grouping_value(node: sge.Grouping, keys: list[sge.Expression], s: list[int]) -> int:
@@ -471,7 +488,7 @@ def _grouping_value(node: sge.Grouping, keys: list[sge.Expression], s: list[int]
     first the highest, set where the set leaves the key out."""
     value = 0
     for a in node.expressions:
-        i = next((i for i, k in enumerate(keys) if k == a), None)
+        i = next((i for i, k in enumerate(keys) if k == a.unnest()), None)
         if i is None:
             raise SqlUnsupported(
                 f"{_shown(node)}: GROUPING of {_shown(a)}, which is not a key", construct="GROUPING"

@@ -462,7 +462,7 @@
    "line": 889,
    "query": "f69caba22d7d99d3",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "FILTER",
    "issue": 3499
   },
   {

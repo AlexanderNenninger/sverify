@@ -65,7 +65,7 @@ theorem Engine.sumCtx_reflAt : Engine.sumCtx.ReflAt Engine.sumObs :=
 creates no NaN, does not overflow and the group is not empty. -/
 theorem Engine.polars_sum_noExtra (q : Option Nat) :
     ¬AggExtra Engine.polars.table .fsum q [.float FloatCode.one] := by
-  rintro ⟨r, hr, os, hos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   rw [optionScope_sumDigits (by decide) q none] at hs
   have hg : (Functions.rowOf (.agg .fsum)).map (·.group) = some "agg.fsum" := by decide +kernel
   rw [hr] at hg

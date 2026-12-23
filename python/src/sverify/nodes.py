@@ -48,7 +48,7 @@ import ibis.expr.types as ir
 import pyarrow as pa
 
 from sverify import _duckdb, _engine_settings, _engines, _hooks, _quarantine, _stages
-from sverify._cursor import UNRECORDED, cursor_json
+from sverify._cursor import UNRECORDED
 from sverify._fired import fired_check
 from sverify._meta import fresh
 from sverify._quarantine import Held, Quarantined, QuarantineReport
@@ -743,6 +743,9 @@ class Node:
                 with audited(audit):
                     self._stage = _Stage.build(self, leaves, versions, engine, sink, target, audit)
                 self._stage.restarts = _restarts(leaves)
+                for src in self._stage.pipe.sources.values():
+                    if hasattr(src, "_resumed"):
+                        src._resumed(self)
                 out.started = self._stage.view.resumed or "computed"
                 if self._again:
                     out.started += "; started over, as another job wrote a sink of its source"
@@ -890,25 +893,28 @@ def _set_aside(
     if _recreated(sink, leaves, record):
         return "a source table was dropped and created again"
     if (t := _read_apart(sink, leaves, record)) is not None:
-        return f"it was started over, as another job wrote it from another read of {t}"
+        return f"it was stored from another read of {t}, by another job or an earlier run"
     return None
 
 
 def _read_apart(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) -> str | None:
-    """A source that had read up to another cursor at the version of the state
-    `sink` stored than the sink recorded: another job numbered that read, so
-    the stored state is none of this source's (#4315). None without one."""
+    """A restored source that had read something else at the version of the
+    state `sink` stored than the sink recorded: another job numbered that read,
+    or another node of this one, refreshed apart. So the stored state is none
+    of this source's (#4315, #5368). None without one, and for a version that
+    the source no longer keeps, whose read fails by itself."""
     committed = sink.contract()
     if committed is None:
         return None
     for leaf in leaves:
-        at = getattr(leaf.source, "_started_at", None) if isinstance(leaf, _Source) else None
-        theirs = committed.cursors.get(leaf.name)
-        if at is None or theirs is None:
-            continue
-        ours = cursor_json(at(stored.sources[leaf.name]))
-        if ours is not UNRECORDED and ours != theirs:
-            return leaf.name
+        source, name = leaf.source if isinstance(leaf, _Source) else None, leaf.name
+        otherwise = getattr(source, "_read_otherwise", None)
+        if otherwise is not None and otherwise(
+            stored.sources[name],
+            committed.cursors.get(name, UNRECORDED),
+            committed.digests.get(name),
+        ):
+            return name
     return None
 
 
@@ -953,6 +959,8 @@ def _refuse_over_final(
     field says nothing, so where the view drops final buckets it is refused
     too. With `foreign`, another writer changed the sink's rows since the
     record, perhaps on purpose, and no version of the source changes that."""
+    from sverify.io._source import Source
+
     record = stored.retention
     if record is not None and record.get("final_through") is None and record.get("expired") == 0:
         return  # no bucket was final
@@ -977,12 +985,14 @@ def _refuse_over_final(
             "good, delete them from the source too"
         )
     why = why.removeprefix("computed: ")
+    # A source with a cursor has no versions that a user could bring back.
+    cursors = all(isinstance(src, Source) for src in view.pipeline.sources.values())
+    back = "" if cursors else ", or bring back the version of the source the sink recorded"
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
         f"it ({why}). Computed from the source as it is now, the view would replace them, "
-        "and the source may no longer have their rows. Bring back the version of the "
-        "source the sink recorded, or write the node to a new sink and keep this one as "
-        "the record."
+        "and the source may no longer have their rows. Write the node to a new sink instead, "
+        f"and keep this one as the record{back}."
     )
 
 
@@ -2013,6 +2023,7 @@ class Group:
                 if runs is not None:
                     runs.start(n)
                 entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+                _repin(pins, order)
                 if runs is not None:
                     runs.complete(n, entry)
                 if entry.held is not None and n._stage is None:
@@ -2151,6 +2162,17 @@ def _pins(order: Sequence[Node]) -> dict[int, int]:
     return pins
 
 
+def _repin(pins: dict[int, int], order: Sequence[Node]) -> None:
+    """Follow a source that a node's commit numbered anew (`_align`: another
+    job recorded the same contents at a higher version, or others at this one).
+    The rows are the same, and it serves its latest number alone."""
+    for n in order:
+        for leaf in n._leaves():
+            if isinstance(leaf, _Source) and id(leaf) in pins:
+                state = getattr(leaf.source, "_state", None)
+                pins[id(leaf)] = getattr(state, "version", pins[id(leaf)])
+
+
 def _restarts(leaves: Sequence[Node]) -> dict[str, int]:
     """How often each source with a cursor among `leaves` started over."""
     return {
@@ -2245,14 +2267,15 @@ def _continue_versions(node: _Stored) -> None:
     sink recorded, if they can restore their table there; else they number
     their versions above, so that its epochs keep growing and it writes
     exactly once. A source that cannot restore restores by the content
-    digest the sink recorded (#889)."""
+    digest the sink recorded (#889). Each keeps what came after that version
+    until the node has resumed, whatever other nodes commit first (#5356)."""
     from sverify.io._common import UNRECORDED
 
-    resumes = {}
+    resumes: dict[str, Any] = {}
     for leaf in node._leaves():
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
-        if (resume := getattr(src, "_resume_after", None)) is not None:
-            resumes[leaf.name] = resume
+        if hasattr(src, "_resume_after"):
+            resumes[leaf.name] = src
     committed = getattr(node.sink, "contract", None)
     contract = committed() if resumes and committed is not None else None
     if resumes:
@@ -2261,10 +2284,12 @@ def _continue_versions(node: _Stored) -> None:
         return
     cursors = getattr(contract, "cursors", {})
     digests = getattr(contract, "digests", {})
-    for name, resume in resumes.items():
-        if name not in contract.sources:
+    for name, src in resumes.items():
+        if (version := contract.sources.get(name)) is None:
             continue
-        resume(contract.sources[name], cursors.get(name, UNRECORDED), digest=digests.get(name))
+        src._resume_after(version, cursors.get(name, UNRECORDED), digest=digests.get(name))
+        if hasattr(src, "_awaits"):  # not a stored node held in memory (`_Kept`)
+            src._awaits(node, version)
 
 
 def _proof(node: Node) -> Report | None:

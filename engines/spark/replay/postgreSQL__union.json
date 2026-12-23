@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/postgreSQL/union.sql.out",
  "summary": {
-  "agree": 8,
+  "agree": 13,
   "disagree": 0,
-  "refused": 28,
+  "refused": 23,
   "skipped": 32
  },
  "agree_ambiguous": 0,
@@ -111,7 +111,7 @@
    "line": 184,
    "query": "86fb9d5a4c5dd53d",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "UNION",
    "issue": 3499
   },
   {
@@ -195,30 +195,22 @@
   {
    "line": 356,
    "query": "e332b51670475037",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 364,
    "query": "5e4917ac688e94f1",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 372,
    "query": "a5247317ef1e265f",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 380,
    "query": "d5abe7f50b710a92",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 388,
@@ -404,15 +396,13 @@
   {
    "line": 718,
    "query": "4dd90e21df3edc29",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 731,
    "query": "c247d1e863cc8588",
    "cls": "refused",
-   "construct": "SUBQUERY",
+   "construct": "function range",
    "issue": 3499
   },
   {

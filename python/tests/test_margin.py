@@ -19,7 +19,7 @@ from ibis import _
 
 import sverify as sv
 from sverify import profiles
-from sverify.engine import written_plan
+from sverify.engine import run_plan, written_plan
 from sverify.errors import InferredWarning, PreconditionError
 
 ORDERS = ibis.table({"customer_id": "int64", "amount": "float64"}, name="orders")
@@ -463,6 +463,8 @@ def test_a_report_read_back_from_json_keeps_its_run_time_checks(having):
 NESTED = ibis.table({"r": "!int64", "g": "!int64", "x": "!float64"}, name="t")
 INNER = NESTED.group_by("r", "g").aggregate(s=NESTED.x.sum())
 SCALED = NESTED.mutate(y=NESTED.x * 2.0)
+MEANS = NESTED.group_by("r", "g").aggregate(s=NESTED.x.mean())
+JOINED = INNER.join(ibis.table({"r": "!int64"}, name="u"), "r")
 NESTED_REQUIRES = {"t": [_.x.between(-1e17, 1e17), sv.max_rows(1000)]}
 
 
@@ -478,16 +480,18 @@ def _nested_connection():
 @pytest.mark.parametrize(
     "query",
     [
-        INNER.group_by("g").aggregate(v=INNER.s.sum()),
         INNER.group_by("g").aggregate(v=INNER.s.mean()),
+        MEANS.group_by("g").aggregate(v=MEANS.s.sum()),
+        JOINED.group_by("g").aggregate(v=JOINED.s.sum()),
         INNER.mutate(v=INNER.s.sum().over(group_by=INNER.g)),
     ],
-    ids=["sum", "mean", "window"],
+    ids=["mean-of-sums", "sum-of-means", "join-between", "window"],
 )
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
-def test_a_threshold_on_a_sum_of_double_sums_is_refused(query, engine):
-    """The check bounds the outer additions alone: the engine's inner sum is 0 where the exact
-    one is 0.75, so it passed and the engine dropped the group."""
+def test_a_threshold_the_nested_check_does_not_cover_is_refused(query, engine):
+    """The check reaches the innermost values through sums of sums only (#5223). Over any other
+    value of the engine's own it would bound the outer additions alone, and pass where the
+    engine's inner sum is 0 and the exact one 0.75 (#5214)."""
     pytest.importorskip(f"sverify_{engine}")
     report = sv.verify(query.filter(query.v > 0.5).select("g"), requires=NESTED_REQUIRES)
     route = report.route(engine)
@@ -495,11 +499,12 @@ def test_a_threshold_on_a_sum_of_double_sums_is_refused(query, engine):
 
 
 def test_no_bound_is_proved_after_a_threshold_the_check_does_not_decide():
-    """#5219: a maximum is the same double on every engine, but after a threshold on a sum of
-    sums the engine may keep other groups. The bound counts as proved after the same threshold
-    on a plain sum, which the margin check decides."""
+    """#5219: a maximum is the same double on every engine, but after a threshold on a mean of
+    sums the engine may keep other groups. The bound counts as proved after a threshold that the
+    margin check decides, on a plain sum or a sum of sums."""
     inner = NESTED.group_by("r", "g").aggregate(s=NESTED.x.sum(), top=NESTED.x.max())
     nested = inner.group_by("g").aggregate(v=inner.s.sum(), top=inner.top.max())
+    means = inner.group_by("g").aggregate(v=inner.s.mean(), top=inner.top.max())
     plain = NESTED.group_by("g").aggregate(v=NESTED.x.sum(), top=NESTED.x.max())
 
     def proved(q):
@@ -507,7 +512,7 @@ def test_no_bound_is_proved_after_a_threshold_the_check_does_not_decide():
         assert eps is not None and eps["top"]["bounds"]["abs"]["value"] == 0
         return eps["top"]["bounds"]["abs"]["proved"]
 
-    assert proved(plain) and not proved(nested)
+    assert proved(plain) and proved(nested) and not proved(means)
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -593,3 +598,157 @@ def test_a_plan_without_a_threshold_says_nothing():
     t = ibis.table({"g": "!int64", "x": "!float64"}, name="t")
     report = sv.verify(t.group_by("g").aggregate(v=t.x.max()))
     assert "before it runs" not in str(report) and not report.to_sql("duckdb").startswith("--")
+
+
+# -- a sum of sums (#5223, ruling 524) ------------------------------------------------------
+
+LEAF = ibis.table({"a": "!int64", "b": "!int64", "c": "!int64", "x": "float64"}, name="t")
+ENGINES = ["duckdb", "polars", pytest.param("spark", marks=pytest.mark.slow)]
+
+
+def _levels(depth: int):
+    """`SUM(x)` by `(a, b, c)`, summed `depth - 1` times more, up to one row per `a`."""
+    keys = ["a", "b", "c"][:depth]
+    q = LEAF.group_by(*keys).aggregate(v=LEAF.x.sum())
+    while len(keys) > 1:
+        keys = keys[:-1]
+        q = q.group_by(*keys).aggregate(v=q.v.sum())
+    return q
+
+
+def _leaf_connection(rows):
+    schema = pa.schema(
+        [pa.field(k, pa.int64(), nullable=False) for k in "abc"] + [pa.field("x", pa.float64())]
+    )
+    con = sv.connect()
+    con.put("t", pa.table([list(c) for c in zip(*rows, strict=True)], schema=schema))
+    return con
+
+
+#: Quarters, which every order adds exactly; group `a = 2` has no value at all, and
+#: `(1, 2)` has a sum over an innermost group without one.
+LEAVES = [
+    (1, 1, 1, 0.25),
+    (1, 1, 1, -4.0),
+    (1, 1, 2, 7.5),
+    (1, 2, 1, None),
+    (1, 2, 2, 100.0),
+    (2, 1, 1, None),
+    (2, 2, 1, None),
+]
+LEAF_REQUIRES = {"t": [_.x.isnull() | _.x.between(-1e6, 1e6), sv.max_rows(1000)]}
+
+
+def _by_hand(a: int, depth: int) -> tuple[float | None, int, float | None]:
+    """The check's three columns for the group `a`, from the leaves: the sum, the weight (a
+    plain sum's count, and `Σ (w + 3)` a level up) and the sum of the magnitudes."""
+
+    def weigh(rows, level):
+        if level == depth:
+            return sum(x is not None for *_k, x in rows)
+        keys = dict.fromkeys(r[level] for r in rows)
+        return sum(weigh([r for r in rows if r[level] == k], level + 1) + 3 for k in keys)
+
+    rows = [r for r in LEAVES if r[0] == a]
+    xs = [r[3] for r in rows if r[3] is not None]
+    weight = weigh(rows, 1)
+    return (sum(xs), weight, sum(map(abs, xs))) if xs else (None, weight, None)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("depth", [1, 2, 3])
+def test_the_checks_columns_are_the_leaves_sum_weight_and_magnitudes(depth, engine):
+    pytest.importorskip(f"sverify_{engine}")
+    q = _levels(depth)
+    report = sv.verify(q.filter(q.v > 1000), requires=LEAF_REQUIRES, on_inferred="warn")
+    [chk] = report._margin_checks
+    assert ("weight" in " ".join(chk["conditions"])) is (depth > 1)
+    plan = json.loads(chk["plan"]) if isinstance(chk["plan"], str) else chk["plan"]
+    [root] = [r["root"] for r in plan["relations"] if "root" in r]
+    body = root["input"]["aggregate"]["input"]["filter"]["input"]["project"]["input"]
+    plan = {**plan, "relations": [{"root": {"input": body, "names": ["a", "v", "w", "m"]}}]}
+    got = run_plan(_leaf_connection(LEAVES), written_plan(json.dumps(plan)), engine).to_pylist()
+    columns = {r["a"]: (r["v"], r["w"], r["m"]) for r in got}
+    assert columns == {a: _by_hand(a, depth) for a in (1, 2)}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("depth", [2, 3])
+def test_a_threshold_far_from_a_sum_of_sums_runs(depth, engine):
+    """A group without any value has a NULL sum: not flagged, and dropped everywhere."""
+    pytest.importorskip(f"sverify_{engine}")
+    q = _levels(depth)
+    report = sv.verify(q.filter(q.v > 50).select("a"), requires=LEAF_REQUIRES)
+    assert not report.route(engine).refused
+    assert report.run(_leaf_connection(LEAVES), engine).to_pylist() == [{"a": 1}]
+    at = sv.verify(q.filter(q.v > 103.75).select("a"), requires=LEAF_REQUIRES)
+    with pytest.raises(PreconditionError, match="a weight above 2³²"):
+        at.run(_leaf_connection(LEAVES), engine)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_check_flags_a_sum_whose_inner_sums_round(engine):
+    """#5214's data: the inner sum is 0 on an engine and 0.75 exactly, and the threshold 0.5."""
+    pytest.importorskip(f"sverify_{engine}")
+    q = INNER.group_by("g").aggregate(v=INNER.s.sum())
+    report = sv.verify(q.filter(q.v > 0.5).select("g"), requires=NESTED_REQUIRES)
+    assert not report.route(engine).refused
+    with pytest.raises(PreconditionError, match=r"1 group\(s\)"):
+        report.run(_nested_connection(), engine)
+
+
+def test_a_threshold_on_the_inner_sums_needs_its_own_check():
+    """Each `HAVING` is a row decision of its own: both are checked, and either may refuse."""
+    inner = INNER.filter(INNER.s > 0.5)
+    q = inner.group_by("g").aggregate(v=inner.s.sum())
+    report = sv.verify(q.filter(q.v > -1e6).select("g"), requires=NESTED_REQUIRES)
+    assert len(report._margin_checks) == 2 and not report.route("duckdb").refused
+    with pytest.raises(PreconditionError):
+        report.run(_nested_connection(), "duckdb")
+    # A key the engine rounds keeps other groups, whatever the threshold.
+    by_sum = INNER.group_by("s").aggregate(v=INNER.s.sum())
+    keyed = sv.verify(by_sum.filter(by_sum.v > 1e6), requires=NESTED_REQUIRES)
+    assert keyed.route("duckdb").refused
+
+
+SQL_NEST = (
+    "SELECT g FROM (SELECT r, g, SUM(x) AS s FROM t GROUP BY r, g) GROUP BY g HAVING SUM(s) > 0.5"
+)
+SQL_TABLES = {"t": {"r": "BIGINT NOT NULL", "g": "BIGINT NOT NULL", "x": "DOUBLE NOT NULL"}}
+SQL_REQUIRES = {"t": ["x BETWEEN -1e17 AND 1e17", sv.max_rows(1000)]}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_having_on_subtotals_in_sql_runs(engine):
+    """The portable lift writes each `SUM` as one measure, so the check reaches the leaves."""
+    pytest.importorskip(f"sverify_{engine}")
+    report = sv.verify(SQL_NEST, tables=SQL_TABLES, requires=SQL_REQUIRES)
+    [chk] = report._margin_checks
+    assert "weight" in chk["label"] and not report.route(engine).refused
+    with pytest.raises(PreconditionError, match="a weight above 2³²"):
+        report.run(_nested_connection(), engine)
+
+
+def test_a_having_on_subtotals_under_duckdbs_semantics_claims_no_portable_rows():
+    """DuckDB's lift finishes each `SUM` with a `CASE` on its extremes (#341), which the nested
+    check does not read. The native run rests on DuckDB's own profile and needs no check to
+    clear the filter; a run that must reproduce is refused, since the sums round."""
+    report = sv.verify(SQL_NEST, tables=SQL_TABLES, requires=SQL_REQUIRES, semantics="duckdb")
+    assert report.route("duckdb").taken == "native"
+    assert report._rows_exact is not None and report._rows_exact["duckdb"] is False
+    assert not any("weight" in c["label"] for c in report._margin_checks)
+    assert report.route("duckdb", reproducible=sv.equivalent()).refused
+
+
+def test_a_nest_is_labelled_as_a_plain_sum():
+    """What the check clears has no stronger label than the same plan over one sum."""
+
+    def labels(q):
+        report = sv.verify(q.filter(q.v > 1e6), requires=LEAF_REQUIRES)
+        routed = report.route("duckdb")
+        return routed.cls, routed.evidence, routed.bound_proved
+
+    plain, nested = labels(_levels(1)), labels(_levels(2))
+    order = {None: 0, "tested": 1, "proved": 2}
+    assert plain[0] == nested[0]
+    assert order[nested[1]] <= order[plain[1]] and bool(nested[2]) <= bool(plain[2])

@@ -18,6 +18,7 @@ public import FloatBounds.CovTwoPass
 public import FloatBounds.CoreKappa
 public import FloatBounds.Shard
 public import FloatBounds.Tree
+public import FloatBounds.MeanSize
 public import FloatBounds.Kahan
 public import FloatBounds.Epsilon
 public import FloatBounds.IntExact
@@ -30,3 +31,5 @@ public import FloatBounds.CorrTwoPass
 public import FloatBounds.SchubertGertz
 public import FloatBounds.CovSG
 public import FloatBounds.CorrSG
+public import FloatBounds.SparkStats
+public import FloatBounds.SparkCov

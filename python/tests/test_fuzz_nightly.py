@@ -343,6 +343,66 @@ def test_the_rule_for_a_filter_copied_across_a_join_is_narrow():
     assert nightly.explanation(["core:rows:spark", nightly.shape(sql), "null"], rules) is None
 
 
+def test_a_rule_can_ask_for_the_findings_detail(tmp_path):
+    """Two findings of one signature: the one that no rule explains counts."""
+    rules = [{"kind": "core:rows:polars", "shape": "/", "detail": "Subnormal", "issue": 1}]
+    known = {"oracle": "rows:polars", "sql": "SELECT d / d FROM t", "detail": "Subnormal error"}
+    other = {**known, "detail": "Some other error"}
+    for i, found in enumerate(([known], [known, other], [other, known])):
+        b = _batch(tmp_path / str(i), "core", 7, **{"core.json": json.dumps(found)})
+        ledger, night = nightly.merge({}, [b], rules)
+        shown = other if other in found else known
+        [entry] = ledger["entries"].values()
+        assert entry["explained"] == ("#1" if shown is known else None)
+        assert entry["example"] == shown
+        text = nightly.report(night, [])
+        assert f"unexplained: {int(shown is other)}\n" in text and ", 1 new, " in text
+        assert len(nightly.warnings(night)) == int(shown is other)
+
+
+T_ = "SELECT i AS x, s AS y FROM t WHERE b"
+U_ = "SELECT k AS x, v AS y FROM u WHERE TRUE"
+
+
+@pytest.mark.parametrize(
+    ("oracle", "sql", "detail", "why"),
+    [
+        ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
+        ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
+        *(
+            ("runtime", sql.replace("INPUTS", f"{T_} {op} {U_}"), "DuckDB raises E", why)
+            for op, sql, why in [
+                # The two the nightly found: a raising filter over the set operation.
+                ("INTERSECT", "SELECT COUNT(x) AS c FROM (INPUTS) AS q WHERE (x = (x // x))", True),
+                ("EXCEPT", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", True),
+                ("UNION", "SELECT COUNT(x) AS c0 FROM (INPUTS) AS q WHERE (x = (- x))", False),
+                # The raise is elsewhere: in the output, a sort, a group or a branch.
+                ("INTERSECT", "SELECT 10 // x AS y FROM (INPUTS) AS q WHERE x > 1", False),
+                ("INTERSECT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 ORDER BY 10 // x", False),
+                ("EXCEPT", "SELECT x FROM (INPUTS) AS q WHERE x > 1 GROUP BY (- x)", False),
+                ("EXCEPT", "INPUTS AND 10 // k > 1", False),
+            ]
+        ),
+    ],
+)
+def test_the_shipped_rules_explain_what_they_name(oracle, sql, detail, why):
+    sig = nightly.signature(f"core:{oracle}", nightly.shape(sql), "error")
+    found = nightly.explanation(sig, nightly.load_rules(), detail)
+    assert (found is not None) == why
+
+
+def test_a_decisions_batch_has_findings_and_a_replay_of_its_own(tmp_path):
+    cmd, _ = nightly.command("decisions", 3, 60, tmp_path)
+    assert "sverify_dev.decision_fuzz" in cmd
+    empty = [{"oracle": "empty", "sql": "ties | every engine", "detail": "no plan gave rows"}]
+    b = _batch(tmp_path / "b", "decisions", 7, **{"core.json": json.dumps(empty)})
+    ledger, night = nightly.merge({}, [b])
+    [entry] = ledger["entries"].values()
+    assert entry["signature"][0] == "decisions:empty" and entry["explained"] is None
+    assert "decision_fuzz --replay" in entry["repro"]
+    assert len(nightly.warnings(night)) == 1
+
+
 @needs_repo
 def test_the_explanations_file_is_well_formed():
     assert nightly.rule_problems(nightly.load_rules()) == []

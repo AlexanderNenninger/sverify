@@ -39,6 +39,7 @@ SCHEMA = pa.schema(
 NEAR = [(1, 1, 1e16), (1, 1, -0.25), (1, 1, 1.0), (1, 1, -1e16)]
 FAR = [(1, 2, 5.0), (1, 3, 0.25)]
 REQUIRES = [_.x.between(-1e17, 1e17), sv.max_rows(1000)]
+SUMS = [_.s.between(-1e21, 1e21), sv.max_rows(1000)]
 
 
 def _kept(t: ibis.Table) -> ibis.Table:
@@ -61,6 +62,18 @@ def _by_row(t: ibis.Table) -> ibis.Table:
     return t.group_by(["r", "g"]).aggregate(s=t.x.sum()).filter(_.s > 0.5).drop("s")
 
 
+def _by_row_sums(t: ibis.Table) -> ibis.Table:
+    return t.group_by(["r", "g"]).aggregate(s=t.x.sum())
+
+
+def _nested(s: ibis.Table) -> ibis.Table:
+    return s.group_by("g").aggregate(v=s.s.sum()).filter(_.v > 0.5).select("g")
+
+
+def _sum_of_sums(t: ibis.Table) -> ibis.Table:
+    return _nested(_by_row_sums(t))
+
+
 def _positive_rows(t: ibis.Table) -> ibis.Table:
     return t.filter(t.r > 0)
 
@@ -75,10 +88,12 @@ SHAPES = {
     "distinct": [_distinct],
     "fused": [_by_row, _count],
     "over a fused step": [_positive_rows, _limit],
+    "sum of sums": [_sum_of_sums],
 }
 """Recompute and diff (twice), touched groups, a filter in a transform fused
-under the node's own, and a filter whose check reads a result that the node
-computes itself, which only the fused query's own report checks."""
+under the node's own, a filter whose check reads a result that the node
+computes itself, which only the fused query's own report checks, and a sum of
+double sums (#5223), whose check reaches the innermost values."""
 
 
 def _put(path, rows):
@@ -91,11 +106,13 @@ def _node(tmp_path, steps, **options):
     first, *rest = steps
     if first is _positive_rows:  # the next step's sum needs the bounds too
         options["ensures"] = REQUIRES
+    if first is _by_row_sums:
+        options["ensures"] = SUMS
     node = DeltaSource(str(tmp_path / "t"), name="t").pipe(
         sv.transform(requires=REQUIRES, **options)(first)
     )
     for step in rest:
-        bounds = REQUIRES if first is _positive_rows else []
+        bounds = {_positive_rows: REQUIRES, _by_row_sums: SUMS}.get(first, [])
         node = node.pipe(sv.transform(requires=bounds)(step))
     return node.write(DeltaSink(str(tmp_path / "out")))
 
@@ -123,6 +140,25 @@ def test_a_sum_near_the_threshold_stops_the_refresh(tmp_path, shape, engine):
     _put(str(tmp_path / "t"), [(1, 1, 1e6)])
     node.refresh(engine=engine)
     assert _groups(tmp_path) == [1, 2]
+
+
+def test_a_sum_of_sums_has_no_exact_state(tmp_path):
+    """With a state per group the outer sum would be exact over inner sums that the engine
+    rounds, and the check would be skipped (`_reads_exact`)."""
+    _put(str(tmp_path / "t"), FAR)
+    node = _node(tmp_path, [_sum_of_sums])
+    node.refresh()
+    assert node._stage is not None and node._stage.view.linear is None
+    assert node._stage.view.margins
+
+
+def test_a_sum_over_a_fused_steps_rounded_sums_is_refused(tmp_path):
+    """The stage reads the fused step as one fixed table, which rounded sums are not (ruling
+    492, B3): the refusal names the step and the sink that fixes it, and nothing is stored."""
+    _put(str(tmp_path / "t"), FAR)
+    with pytest.raises(RouteError, match="a rerun must give the same _by_row_sums, exactly"):
+        _node(tmp_path, [_by_row_sums, _nested]).refresh()
+    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("shape", SHAPES)

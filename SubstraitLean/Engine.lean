@@ -71,16 +71,34 @@ theorem builtinEntries_honoursNulls :
     | "UnFn.froundTo", some (lo, hi) => (lo, hi) == (1, 22) && r.facts.contains "duckdb-round-digits-3"
     | _, _ => true
 
--- An IEEE division carries a proof from DuckDB's table to DuckDB's alone (#5114): Polars may
--- divide through a reciprocal, and Spark raises on a zero divisor.
+-- IEEE division against each engine's table (ruling 517, #5114): the options it reads at which
+-- the engine may give another value than the model's, and those whose asked behaviour the table
+-- doesn't support. DuckDB's own division is the model's at every option, so its own verdicts
+-- stand. Polars may give another value at the rounding, through a reciprocal. Spark gives no
+-- other value: it raises on a zero divisor, so its table refuses `IEEE` there.
+#guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name,
+    ["rounding", "on_division_by_zero", "on_domain_error", "nan_creation", "float_overflow"].filter
+      (extraAtB e.engine.table (.bin .fdivIeee)),
+    (ctorReads (.bin .fdivIeee)).filter e.engine.table.refuses |>.map (·.2.1))) ==
+  [("duckdb", [], []), ("polars", ["rounding"], []), ("spark", [], ["on_division_by_zero"])]
+-- The reads each engine refuses, among those that ask for a behaviour (`askingReads`): no
+-- engine a NULL placement, and Spark the zero divisor's `IEEE`, where it raises
+-- (`EngineProfile.refusalsRaise`; ruling 517, amendments E and F).
+#guard letI := Boxes.Ambient.none; builtinEntries.map (fun e =>
+    (e.engine.name, askingReads.filter e.engine.table.refuses)) ==
+  [("duckdb", []), ("polars", []), ("spark", [("fp.div", "on_division_by_zero", ["IEEE"])])]
+-- DuckDB's table is within the reference's at every read of an IEEE division, and gives it no
+-- other value at any (`CallExtra`), so `semantics="duckdb"` keeps its proofs over one.
+#guard letI := Boxes.Ambient.none
+  (ctorReads (.bin .fdivIeee)).all fun p => !extraAtB (Profile.duckdb.table {}) (.bin .fdivIeee) p.2.1
 #guard letI := Boxes.Ambient.none
   let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
-  builtinEntries.map (fun e => (e.engine.name,
-      (r.ieeeReads.filter (!(Profile.duckdb.table {}).carriesB e.engine.table ·)).map (·.2.1))) ==
-    [("duckdb", []), ("polars", ["rounding"]), ("spark", ["on_division_by_zero"])]
+  transferB r Profile.reference.table (Profile.duckdb.table {})
+-- So a plan proved under DuckDB's table that divides doubles transfers to neither.
 #guard letI := Boxes.Ambient.none
-  builtinEntries.map (fun e => (e.engine.name, e.engine.table.dividesIeeeB)) ==
-    [("duckdb", true), ("polars", false), ("spark", false)]
+  let r : Rel := .project (.read "t") [.bin .fdivIeee (.field 0) (.field 1)]
+  (builtinEntries.filter fun e => transferB r (Profile.duckdb.table {}) e.engine.table).map
+    (·.engine.name) == ["duckdb"]
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs

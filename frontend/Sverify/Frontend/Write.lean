@@ -272,13 +272,16 @@ def wkind (cols : List WKind) : Expr → WKind
       | _, kb, .lit _ => kb
       | ka, _, _ => ka
   | .ifThen _ (.lit v) e => match e with
-    | .lit _ => litWKind v
-    | _ => wkind cols e
+    | .lit w => .ofKind (Parse.orKind (Parse.litKind v) (Parse.litKind w))
+    | _ => match wkind cols e with
+      | .other => litWKind v
+      | k => k
   -- Decimal branches of one scale: the widest, as `Expr.kind` has it (#2693).
   | .ifThen _ t e => match wkind cols t with
     | .dec p s => match wkind cols e with
       | .dec p' s' => if s == s' then .dec (max p p') s else .dec p s
       | _ => .dec p s
+    | .other => wkind cols e
     | k => k
   | e => .ofKind (e.kind (cols.map WKind.toKind))
 
@@ -1166,19 +1169,6 @@ def decimalAvgsOf (g : Nat) (ms : List Measure) (qs : List Expr) (m : List Nat) 
     | none => sm
   return (written, emit)
 
-/-- An empty `VALUES`'s schema where the parser recorded none, a filter a
-rewrite ruled out (`Rel.rule`, #4260): the kinds `hint` gives its columns, the
-kinds the relation it replaced had, where it gives every one. Otherwise the
-recorded schema, or the placeholder. A wrong guess is caught where the plan is
-read back (`Write.readsBack`). -/
-def valuesSchema (schemas : Schemas) (hint : List WKind) (n : Nat) (rows : Relation) : Json :=
-  let s := schemas (Parse.valuesKey n rows) n
-  if rows.isEmpty && hint.length == n && !hint.contains .other && s == placeholderSchema n then
-    obj [("names", Json.arr ((List.range n).map fun i => toJson s!"c{i}").toArray),
-         ("struct", obj [("types", Json.arr (hint.map (kindType ·.toKind)).toArray),
-                         ("nullability", "NULLABILITY_REQUIRED")])]
-  else s
-
 /-- Write a relation; `emit` is an output mapping to put on its `RelCommon`.
 Gives its column kinds (`relKinds`) too, so each node's kinds are computed
 once, from its inputs', and not again at every node above it (#2904). -/
@@ -1210,7 +1200,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
   | .values n rows, out =>
     -- The parsed `baseSchema`, and literals of its types: DataFusion checks
     -- the rows against the schema.
-    let s := valuesSchema schemas hint n rows
+    let s := schemas (Parse.valuesKey n rows) n
     let tys := (s.getObjVal? "struct" >>= (·.getObjValAs? (Array Json) "types")).toOption.getD #[]
     (withCommon "read" [
       ("baseSchema", s),
@@ -1250,8 +1240,7 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("offsetExpr", obj [("literal", writeValue (.int off))])] ++
       (cnt.map fun c => [("countExpr", obj [("literal", writeValue (.int c))])]).getD []) out, ks)
   -- A branch's bare `NULL`s take the other branch's column kinds: a FULL
-  -- JOIN's padding (#96), and so does an empty `VALUES` the parser left no
-  -- schema for, a filter a rewrite ruled out (#4260). Each branch's kinds are
+  -- JOIN's padding (#96). Each branch's kinds are
   -- needed before the other is written, so they come from `relKinds`. The
   -- parser takes the union's kinds from its first input, as written.
   | .unionAll a b, out =>
@@ -1338,8 +1327,8 @@ def planSchemas (p : Parse.Plan) : Schemas where
   declaresProjects := p.tables.any (·.1.startsWith "$project ")
 
 /-- `root` in the writer's JSON, where the parser reads it back as `root`
-(#4260). The writer guesses the kinds of what the parser never saw, such as an
-empty `VALUES` a rewrite left (`valuesSchema`), and the parser types each
+(#4260). The writer guesses the kinds of what the parser never saw, such as a
+bare `NULL` a rewrite left, and the parser types each
 function by its arguments' kinds, so a wrong guess would change what the plan
 computes: a double `SUM` read back as an integer one. A plan the checker built
 rather than parsed (a rewrite, a plan to run) is written through this. -/

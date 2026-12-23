@@ -10,9 +10,5 @@
  "3638": {
   "state": "open",
   "title": "Engines: prove what reruns give (D20), the rows' rerun claims (from #900)"
- },
- "5240": {
-  "state": "open",
-  "title": "Spark's VAR, COVAR and CORR need lemmas for its own step and merges"
  }
 }

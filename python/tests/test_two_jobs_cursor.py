@@ -236,7 +236,7 @@ def test_a_restart_over_two_sinks_of_different_reads(tmp_path):
     )
     first, second = both.refresh().nodes
     assert str(first.started).startswith("resumed from")
-    assert "started over, as another job wrote it from another read" in str(second.started)
+    assert "it was stored from another read of" in str(second.started)
     # One commit, which has the rows of c, that only its own record covered.
     assert DeltaTable(str(tmp_path / "beside")).version() == before + 1
     assert held(tmp_path / "out") == [(1,), (2,), (4,)]
@@ -374,3 +374,81 @@ def test_contents_decide_where_the_cursor_cannot_be_recorded(tmp_path):
     assert record.cursors == {} and set(record.digests) == {"events"}
     again = Unwritten(SHELF, "abc").pipe(keep).write(DeltaSink(str(tmp_path / "out")))
     assert str(again.refresh().nodes[0].started).startswith("resumed from")
+
+
+class Whole(Shelf):
+    """It can't restore: the digest of its contents is recorded."""
+
+    restore = Source.restore
+
+
+@pytest.mark.parametrize("source", [Shelf, Whole, Unwritten])
+@pytest.mark.parametrize("restarted", [False, True])
+def test_two_nodes_of_one_source_take_the_number_the_other_job_gave(tmp_path, source, restarted):
+    """P read b and c in two refreshes, Q both in one. Q's first node finds
+    its state in the sink under P's higher number, and takes it. The second
+    node reads the source under that number too."""
+
+    def job(sees):
+        shelf = source(SHELF, sees)
+        nodes = (
+            shelf.pipe(f).write(DeltaSink(str(tmp_path / n)))
+            for f, n in ((keep, "out"), (totals, "sums"))
+        )
+        return shelf, sv.group(*nodes)
+
+    ps, p = job("a")
+    qs, q = job("a")
+    p.refresh()
+    q.refresh()
+    for sees in ("ab", "abc"):
+        ps.sees = set(sees)
+        p.refresh()
+    if restarted:
+        qs, q = job("abc")
+    qs.sees = set("abc")
+    assert {w.mode for w in q.refresh().writes} == {"skipped"}
+    qs.sees = set("abcd")
+    q.refresh()
+    assert held(tmp_path / "out") == [(1,), (2,), (4,), (8,)]
+    assert held(tmp_path / "sums") == [(0, 14, 3), (1, 1, 1)]
+
+
+def test_a_node_resumes_after_the_run_numbered_its_source_anew(tmp_path):
+    """Q starts over. While it writes `out`, P records the same read there
+    under a higher number, and Q takes it. `hourly`, which resumes next, was
+    stored at the lower number: the source has read that version, and serves it."""
+
+    def job(sees):
+        source = Shelf(HOURS, sees, times)
+        first = source.pipe(lambda events: events.filter(events.ts.notnull()))
+        return (
+            source,
+            first.write(DeltaSink(str(tmp_path / "out"))),
+            source.pipe(hourly).write(DeltaSink(str(tmp_path / "hourly"))),
+        )
+
+    ps, p, p_hours = job("a")
+    qs, q, q_hours = job("a")
+    sv.group(p, p_hours).refresh()
+    both = sv.group(q, q_hours)
+    both.refresh()
+    ps.sees = set("ab")
+    sv.group(p, p_hours).refresh()  # both sinks at P's v2
+    commit = q.sink._commit  # type: ignore[attr-defined]
+
+    def raced():
+        for sees in ("abc", "abcd"):
+            ps.sees = set(sees)
+            p.refresh()  # `out` alone, at v3 and v4
+        q.sink._commit = commit  # type: ignore[attr-defined]
+        return commit()
+
+    qs.sees = set("abcd")  # Q starts over at P's v2, and reads c and d as v3
+    q.sink._commit = raced  # type: ignore[attr-defined]
+    both.refresh()
+    want = [(T0 + timedelta(hours=h), 1) for h in range(8)]
+    assert held(tmp_path / "hourly") == want
+    both.refresh()
+    assert held(tmp_path / "hourly") == want
+    assert [r[0] for r in held(tmp_path / "out")] == [w[0] for w in want]

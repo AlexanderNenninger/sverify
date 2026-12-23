@@ -7,7 +7,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-import sqlglot as sg
 
 import sverify_dbt
 from sverify_dbt.check import _rewrite, _Unreadable
@@ -127,9 +126,52 @@ def test_a_column_type_that_differs_in_case_from_the_csv_is_not_applied(make_pro
 
 def test_inputs_that_differ_only_in_case_are_refused() -> None:
     """Q38: two files `A.csv` and `a.csv` are two relations, not one input."""
-    tree = sg.parse_one("select * from '../data/A.csv' a join '../data/a.csv' b", read="duckdb")
+    sql = "select * from '../data/A.csv' a join '../data/a.csv' b"
     with pytest.raises(_Unreadable, match="differ only in letter case"):
-        _rewrite(tree, {"'../data/A.csv'": "src_a", "'../data/a.csv'": "src_b"}, dialect="duckdb")
+        _rewrite(sql, {"'../data/A.csv'": "src_a", "'../data/a.csv'": "src_b"}, dialect="duckdb")
+
+
+@pytest.mark.parametrize(
+    ("column", "refused"),
+    [
+        ("timestamp '2024-01-10' + interval '1 day ago' as id", "ago"),  # SG-8
+        ("date_diff(unit, timestamp '2024-01-10', timestamp '2024-01-12') as id", "unit must be"),
+        ("date_trunc(unit, timestamp '2024-01-10') as id", "unit must be"),
+        ("1__2", "underscore"),  # SG-4
+        ("date_bin(interval '1 day', timestamp '2024-01-10') as id", "date_bin"),
+        ("sum(cents) export_state", "EXPORT_STATE"),  # SG-9
+    ],
+)
+def test_a_text_the_lift_refuses_is_refused_in_a_model(make_project, column, refused) -> None:
+    """#5295: SQLGlot's tree no longer shows what each of these says, so the
+    lift reads it in the text, which the rewrite to the inputs' names keeps. The
+    first was proved to be after 2024-01-10, where DuckDB gives the day before."""
+    root = _project(
+        make_project,
+        sql=f"select {column} from (select 'day' as unit, cents from "
+        "{{ source('raw', 'payments') }}) q",
+    )
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert refused in (model.refused or "")
+
+
+def test_a_model_of_two_statements_runs_neither(make_project, tmp_path) -> None:
+    """DuckDB runs what follows the first `;` where sverify-dbt describes the
+    model's columns, so the model is refused before that."""
+    out = tmp_path / "written.csv"
+    sql = "select cents as id from {{ source('raw', 'payments') }}"
+    root = _project(make_project, sql=f"{sql}; copy (select 42 as x) to '{out}'")
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert "not one SELECT query" in (model.refused or "")
+    assert not out.exists()
+
+
+def test_a_model_of_another_statement_is_refused(make_project) -> None:
+    root = _project(
+        make_project, sql="pivot {{ source('raw', 'payments') }} on cents using sum(cents)"
+    )
+    [model] = sverify_dbt.check(root, counterexamples=0).models
+    assert "not a SELECT query" in (model.refused or "")
 
 
 def test_the_empty_selector_selects_tests_only(make_project) -> None:
@@ -304,3 +346,46 @@ def test_a_test_over_a_double_sum_whose_rows_depend_on_it_is_never_proved(
     else:
         assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False)
         assert not res.proved_tests and not res.skippable
+
+
+def _model_test(make_project, sql: str, test: str) -> tuple[sverify_dbt.CheckResult, Path]:
+    """The project with the model `sql` and one test of its column `n`."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/_models.yml": "version: 2\nmodels:\n  - name: p\n    columns:\n"
+            f"      - {{name: n, data_tests: [{test}]}}\n",
+            "models/p.sql": sql,
+        }
+    )
+    return sverify_dbt.check(root, counterexamples=0), root
+
+
+def test_a_join_on_a_limited_query_does_not_prove_not_null(make_project) -> None:
+    """#5329: the `limit` after the parentheses was dropped, so every row found
+    its partner and a `not_null` was proved that `dbt build` fails."""
+    source = "{{ source('raw', 'payments') }}"
+    res, _ = _model_test(
+        make_project,
+        f"select r.id as n from {source} l left join ((select id from {source}) limit 1) r"
+        " on l.id = r.id",
+        "not_null",
+    )
+    [model] = res.models
+    assert "after a query in parentheses" in (model.refused or "")
+    assert all(t.status != "proved" for t in model.tests)
+
+
+def test_a_deduplication_by_qualify_in_a_cte_proves_unique(make_project) -> None:
+    """#5335: dbt's usual deduplication keeps its filter, so its key is unique;
+    without it the model was read with every row."""
+    source = "{{ source('raw', 'payments') }}"
+    cte = f"with x as (select cents as n, id from {source} qualify row_number() over"
+    keyed, _ = _model_test(
+        make_project, f"{cte} (partition by cents order by id) = 1) select n from x", "unique"
+    )
+    other, _ = _model_test(
+        make_project, f"{cte} (partition by id order by cents) = 1) select n from x", "unique"
+    )
+    assert [t.status for t in keyed.models[0].tests] == ["proved"]
+    assert [t.status for t in other.models[0].tests] != ["proved"]

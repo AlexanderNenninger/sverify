@@ -22,7 +22,7 @@
    "line": 58,
    "query": "b05eb1b0c3b32bcf",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {
@@ -50,7 +50,7 @@
    "line": 90,
    "query": "79d58ee86340ee2b",
    "cls": "refused",
-   "construct": "LATERAL",
+   "construct": "SUBQUERY",
    "issue": 3499
   },
   {

@@ -310,15 +310,17 @@ theorem StdModel.wvar_tail {f : ℝ → ℝ} (hf : M.TermRound f) {q ΔS A' Dabs
   have hG7 : 0 ≤ u * G := mul_nonneg hu.le (le_trans (abs_nonneg _) hC)
   linarith
 
-/-- **Welford's update of the co-moment** (`y = x`): from a co-moment within
+/-- **An update of the co-moment** (`y = x`) by `fl(x − m̂) · e`, for any `e` within
+`8 u A' + u |D|` of `x − m'`: from a co-moment within
 `G` of `S`, the next is within
 `(1 + u) G + 17 u A' |D| + 7 u S' + 103 u² A'² + 3 u·tiny` of `S'`, with
 `D = x − m` and `S' = S + D (x − m')`, `m'` the new mean. -/
-theorem StdModel.wvar_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m mh x A S Ch G : ℝ}
+theorem StdModel.wvar_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m mh x e A S Ch G : ℝ}
     (hm : |m| * K ≤ A) (hAt : K * tiny ≤ A) (hAb : A ≤ 2 ^ 432) (hx : |x| ≤ 2 ^ 399)
     (hε : |mh - m| ≤ 6 * u * A) (hS : 0 ≤ S) (hSb : S ≤ 2 ^ 900) (hC : |Ch - S| ≤ G)
-    (hGb : G ≤ 2 ^ 900) :
-    |M.fl (Ch + f (M.fl (x - mh) * M.fl (x - M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1))))))
+    (hGb : G ≤ 2 ^ 900)
+    (he : |e - (x - (m + (x - m) / ((K : ℝ) + 1)))| ≤ 8 * u * (A + |x| + tiny) + u * |x - m|) :
+    |M.fl (Ch + f (M.fl (x - mh) * e))
         - (S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))))|
       ≤ (1 + u) * G + 17 * u * (A + |x| + tiny) * |x - m|
         + 7 * u * (S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))))
@@ -329,24 +331,23 @@ theorem StdModel.wvar_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1
   have hA0 : 0 ≤ A := le_trans (by positivity) hAt
   have hmA : |m| ≤ A := by
     have := mul_le_mul_of_nonneg_left hK1r (abs_nonneg m); linarith
-  obtain ⟨h1, h2⟩ := M.wmean_step hK1 hK hm hAt hAb hx hε
+  obtain ⟨h1, -⟩ := M.wmean_step hK1 hK hm hAt hAb hx hε
   -- names for the reals involved
   obtain ⟨A', hA'⟩ : ∃ A', A' = A + |x| + tiny := ⟨_, rfl⟩
-  rw [← hA'] at h1 h2 ⊢
+  rw [← hA'] at h1 he ⊢
   obtain ⟨D, hD⟩ : ∃ D, D = x - m := ⟨_, rfl⟩
-  rw [← hD] at h1 ⊢
+  rw [← hD] at h1 he ⊢
   obtain ⟨w, hw⟩ : ∃ w : ℝ, w = 1 / ((K : ℝ) + 1) := ⟨_, rfl⟩
   have hw0 : 0 < w := by rw [hw]; positivity
   have hw2 : w ≤ 1 / 2 := by rw [hw, div_le_div_iff₀ hk0 (by norm_num)]; linarith
   have hDk : D / ((K : ℝ) + 1) = D * w := by rw [hw]; ring
   have hxD : (x - m) / ((K : ℝ) + 1) = D * w := by rw [hD, hw]; ring
-  rw [hxD] at h2
+  rw [hDk] at he
   rw [hDk]
-  set mh' := M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1)))
   set d := M.fl (x - mh)
   -- `E = x − m' = D (1 − w)`
   have hE : x - (m + D * w) = D * (1 - w) := by rw [hD]; ring
-  rw [hE]
+  rw [hE] at he ⊢
   have h1w : 0 ≤ 1 - w := by linarith
   have hEabs : |D * (1 - w)| ≤ |D| := by
     rw [abs_mul, abs_of_nonneg h1w]; exact mul_le_of_le_one_right (abs_nonneg _) (by linarith)
@@ -355,39 +356,65 @@ theorem StdModel.wvar_step {f : ℝ → ℝ} (hf : M.TermRound f) {K : ℕ} (hK1
   have hA'0 : 0 ≤ A' := le_trans (abs_nonneg _) hDA
   have htA : tiny ≤ A' := by rw [hA']; linarith [abs_nonneg x]
   have hA'b : A' ≤ 2 ^ 433 := by rw [hA']; linarith
-  -- `ê = fl(x − mh')`
-  have hxmh' : |x - mh'| ≤ |D * (1 - w)| + 6 * u * A' := by
-    have : x - mh' = D * (1 - w) - (mh' - (m + D * w)) := by rw [hD]; ring
-    rw [this]; have := abs_sub (D * (1 - w)) (mh' - (m + D * w)); linarith
-  have r4 := M.err (x - mh') (by nlinarith)
-  have hβ : |M.fl (x - mh') - D * (1 - w)| ≤ 8 * u * A' + u * |D| := by
-    have e : M.fl (x - mh') - D * (1 - w) = (M.fl (x - mh') - (x - mh')) - (mh' - (m + D * w)) := by
-      rw [hD]; ring
-    rw [e]
-    have := abs_sub (M.fl (x - mh') - (x - mh')) (mh' - (m + D * w))
-    have a1 : u * |x - mh'| ≤ u * |D| + u * (6 * u * A') := by
-      have := mul_le_mul_of_nonneg_left (le_trans hxmh' (by linarith : |D * (1 - w)| + 6 * u * A'
-        ≤ |D| + 6 * u * A')) hu.le
-      linarith
-    have a2 : u * (6 * u * A') ≤ u * A' := by
-      have : 6 * u * A' ≤ A' := by nlinarith
-      exact mul_le_mul_of_nonneg_left this hu.le
-    have a3 : u * tiny ≤ u * A' := mul_le_mul_of_nonneg_left htA hu.le
-    linarith
   have hα : |d - D| ≤ 8 * u * A' + u * |D| := by
     have : 0 ≤ u * A' := by positivity
     linarith
   -- the product
-  have hprod := prod_dev hEabs hDA (α := d - D) (β := M.fl (x - mh') - D * (1 - w)) hα hβ
-  have e1 : (D + (d - D)) * (D * (1 - w) + (M.fl (x - mh') - D * (1 - w))) = d * M.fl (x - mh') := by
+  have hprod := prod_dev hEabs hDA (α := d - D) (β := e - D * (1 - w)) hα he
+  have e1 : (D + (d - D)) * (D * (1 - w) + (e - D * (1 - w))) = d * e := by
     ring
   rw [e1] at hprod
   have hdsq := dsq_facts D hw0 hw2
   have hDA2 : D ^ 2 ≤ A' ^ 2 := by rw [← sq_abs D]; exact pow_le_pow_left₀ (abs_nonneg _) hDA 2
-  have hpe : |d * M.fl (x - mh') - D * (D * (1 - w))|
+  have hpe : |d * e - D * (D * (1 - w))|
       ≤ 16 * u * A' * |D| + 4 * u * (D * (D * (1 - w))) + 81 * u ^ 2 * A' ^ 2 := by
     have := mul_le_mul_of_nonneg_left hdsq.2.1 (by positivity : (0 : ℝ) ≤ 2 * u); linarith
   exact M.wvar_tail hf hpe hdsq.1 (le_trans hdsq.2.2 hDA2) (abs_nonneg D) hDA hA'b htA hS hSb hC hGb
+
+/-- The sizes an update of the co-moment works with: `|E| ≤ |D| ≤ A'` for the exact deviations
+`D = x − m` and `E = x − m'`, and `A' ≤ 2⁴³³`. -/
+theorem wdev_facts {K : ℕ} (hK1 : 1 ≤ K) {m x A : ℝ} (hm : |m| * K ≤ A) (hAb : A ≤ 2 ^ 432)
+    (hx : |x| ≤ 2 ^ 399) :
+    |x - (m + (x - m) / ((K : ℝ) + 1))| ≤ |x - m| ∧ |x - m| ≤ A + |x| + tiny ∧
+      A + |x| + tiny ≤ 2 ^ 433 := by
+  obtain ⟨-, -, ht, ht1, -⟩ := fpFacts
+  have hK1r : (1 : ℝ) ≤ K := by exact_mod_cast hK1
+  have := mul_le_mul_of_nonneg_left hK1r (abs_nonneg m)
+  have := abs_sub x m
+  refine ⟨?_, by linarith, by linarith⟩
+  have h1 : 0 ≤ 1 - 1 / ((K : ℝ) + 1) := by
+    rw [sub_nonneg, div_le_one (by linarith)]; linarith
+  have h2 : 0 ≤ 1 / ((K : ℝ) + 1) := by positivity
+  rw [show x - (m + (x - m) / ((K : ℝ) + 1)) = (x - m) * (1 - 1 / ((K : ℝ) + 1)) by ring, abs_mul,
+    abs_of_nonneg h1]
+  exact mul_le_of_le_one_right (abs_nonneg _) (by linarith)
+
+/-- **DuckDB's second deviation**, `fl(x − m̂')`, against `x − m'`. -/
+theorem StdModel.wdev_step {K : ℕ} (hK1 : 1 ≤ K) (hK : K + 1 ≤ 2 ^ 32) {m mh x A : ℝ}
+    (hm : |m| * K ≤ A) (hAt : K * tiny ≤ A) (hAb : A ≤ 2 ^ 432) (hx : |x| ≤ 2 ^ 399)
+    (hε : |mh - m| ≤ 6 * u * A) :
+    |M.fl (x - M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1))))
+        - (x - (m + (x - m) / ((K : ℝ) + 1)))|
+      ≤ 8 * u * (A + |x| + tiny) + u * |x - m| := by
+  obtain ⟨hu, hu', ht, ht1, hmax⟩ := fpFacts
+  obtain ⟨-, h2⟩ := M.wmean_step hK1 hK hm hAt hAb hx hε
+  obtain ⟨hE, hD, hA'⟩ := wdev_facts hK1 hm hAb hx
+  have hA0 : 0 ≤ A := le_trans (by positivity) hAt
+  generalize M.fl (mh + M.fl (M.fl (x - mh) / ((K : ℝ) + 1))) = m' at h2 ⊢
+  generalize m + (x - m) / ((K : ℝ) + 1) = μ at h2 hE ⊢
+  have htA : tiny ≤ A + |x| + tiny := by linarith [abs_nonneg x]
+  generalize A + |x| + tiny = A' at h2 hD hA' htA ⊢
+  have hz : |x - m'| ≤ |x - m| + 6 * u * A' := by
+    rw [show x - m' = (x - μ) - (m' - μ) by ring]
+    have := abs_sub (x - μ) (m' - μ); linarith
+  have h6 : 6 * u * A' ≤ A' := by nlinarith
+  have r := M.err (x - m') (by linarith)
+  have a1 := mul_le_mul_of_nonneg_left hz hu.le
+  have a2 := mul_le_mul_of_nonneg_left h6 hu.le
+  have a3 := mul_le_mul_of_nonneg_left htA hu.le
+  rw [show M.fl (x - m') - (x - μ) = (M.fl (x - m') - (x - m')) - (m' - μ) by ring]
+  have := abs_sub (M.fl (x - m') - (x - m')) (m' - μ)
+  linarith
 
 /-- The sum of the deviations: `(Σ |D|)² ≤ 2 (n − 1) S` is kept by a step. -/
 theorem dsum_step {a b n S S' : ℝ} (hn : 1 ≤ n) (ha0 : 0 ≤ a) (_hb0 : 0 ≤ b) (hS0 : 0 ≤ S)
@@ -577,10 +604,23 @@ theorem winv_G_bound {K A Ds S : ℝ} (hK1 : 1 ≤ K) (hK : K ≤ 2 ^ 32) (hA0 :
   have := mul_le_mul c0 hsum h0 (by norm_num)
   linarith
 
-theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ} {x : ℝ}
+theorem mag_le_432 {xs : List ℝ} (hN : xs.length ≤ 2 ^ 32) (hB : ∀ x ∈ xs, |x| ≤ 2 ^ 399) :
+    mag xs ≤ 2 ^ 432 := by
+  obtain ⟨-, -, ht, ht1, -⟩ := fpFacts
+  have := mag_le_of_bound hB
+  have : (xs.length : ℝ) * (2 ^ 399 + tiny) ≤ 2 ^ 32 * (2 ^ 399 + 1) :=
+    mul_le_mul (by exact_mod_cast hN) (by linarith) (by positivity) (by norm_num)
+  linarith
+
+/-- An update of the invariant by any `e` near `x − m'` (`wvar_step`). -/
+theorem StdModel.wInv_snoc_of {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ} {x e : ℝ}
     (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
-    (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s) :
-    WInv (xs ++ [x]) (M.wStepBy f s x) := by
+    (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s)
+    (he : |e - (x - (mx (dupL xs) + (x - mx (dupL xs)) / ((xs.length : ℝ) + 1)))|
+      ≤ 8 * u * (mag xs + |x| + tiny) + u * |x - mx (dupL xs)|) :
+    WInv (xs ++ [x]) (s.1 + 1, M.fl (s.2.1 + M.fl (M.fl (x - s.2.1) / ((s.1 : ℝ) + 1))),
+      M.fl (s.2.2 + f (M.fl (x - s.2.1) * e))) := by
+
   obtain ⟨hu, hu', ht, ht1, -⟩ := fpFacts
   obtain ⟨hn, hmean, Ds, hDs0, hDs, hC⟩ := hs
   set K := xs.length with hK
@@ -593,11 +633,7 @@ theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ
   have hm : |m| * K ≤ A := abs_mx_dupL xs
   have hAt : K * tiny ≤ A := length_mul_tiny_le_mag xs
   have hA0 : 0 ≤ A := mag_nonneg xs
-  have hAb : A ≤ 2 ^ 432 := by
-    have := mag_le_of_bound hB
-    have : (K : ℝ) * (2 ^ 399 + tiny) ≤ 2 ^ 32 * (2 ^ 399 + 1) :=
-      mul_le_mul (by linarith) (by linarith) (by positivity) (by norm_num)
-    linarith
+  have hAb : A ≤ 2 ^ 432 := mag_le_432 (by omega) hB
   have hS0 : 0 ≤ S := comoment_dupL_nonneg xs
   have hS830 : S ≤ 2 ^ 830 := by
     have h1 := comoment_dupL_le xs
@@ -623,7 +659,7 @@ theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ
     nlinarith [h2]
   have hGb : G ≤ 2 ^ 900 := winv_G_bound hK1r (by linarith) hA0 hAb hDs0 hDsb hS0 hS830
   -- one step
-  have hst := M.wvar_step hf hK1 hN hm hAt hAb hx hmean hS0 hSb hC hGb
+  have hst := M.wvar_step hf hK1 hN hm hAt hAb hx hmean hS0 hSb hC hGb he
   have hme := (M.wmean_step hK1 hN hm hAt hAb hx hmean).2
   have hsnd : mx (dupL (xs ++ [x])) = m + (x - m) / ((K : ℝ) + 1) := by
     rw [dupL_append, show dupL [x] = [(x, x)] from rfl, mx_snoc, dupL_length]
@@ -642,16 +678,15 @@ theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ
   have hdsq := dsq_facts (x - m) hw0 hw2
   rw [← hΔe] at hdsq
   refine ⟨?_, ?_, Ds + |x - m|, by positivity, ?_, ?_⟩
-  · simp [StdModel.wStepBy, hn, hlen]
-  · simp only [StdModel.wStepBy, hn, hsnd, hmag]
+  · simp [hn, hlen]
+  · simp only [hn, hsnd, hmag]
     exact hme
   · rw [hlen, hcom]; push_cast
     have hh : S + |x - m| ^ 2 / 2 ≤ S + (x - m) * (x - (m + (x - m) / ((K : ℝ) + 1))) := by
       rw [sq_abs]; have := hdsq.2.1; linarith
     have := dsum_step (n := (K : ℝ)) hK1r hDs0 (abs_nonneg _) hS0 hDs hh
     simpa [sq_abs] using this
-  · simp only [StdModel.wStepBy, hn]
-    rw [hcom, hmag, hlen]; push_cast
+  · rw [hcom, hmag, hlen]; push_cast
     have hKu : ((K : ℝ) + 1) * u ≤ 1 / 2 ^ 21 := by
       calc ((K : ℝ) + 1) * u ≤ 2 ^ 32 * (1 / 2 ^ 53) := by gcongr
         _ = 1 / 2 ^ 21 := by norm_num
@@ -660,6 +695,17 @@ theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ
       (G := G) hK1r hKu hA0 (by linarith [abs_nonneg x]) hDs0 (abs_nonneg _) hS0
       (by linarith [hdsq.1]) le_rfl
     exact le_trans hst (by linarith)
+
+theorem StdModel.wInv_snoc {f : ℝ → ℝ} (hf : M.TermRound f) {xs : List ℝ} {x : ℝ}
+    (hne : xs ≠ []) (hN : xs.length + 1 ≤ 2 ^ 32)
+    (hB : ∀ y ∈ xs, |y| ≤ 2 ^ 399) (hx : |x| ≤ 2 ^ 399) {s : ℕ × ℝ × ℝ} (hs : WInv xs s) :
+    WInv (xs ++ [x]) (M.wStepBy f s x) := by
+  obtain ⟨hAt, hAb⟩ : (xs.length : ℝ) * tiny ≤ mag xs ∧ mag xs ≤ 2 ^ 432 :=
+    ⟨length_mul_tiny_le_mag xs, mag_le_432 (by omega) hB⟩
+  have he := M.wdev_step (List.length_pos_iff.mpr hne) hN (abs_mx_dupL xs) hAt hAb hx hs.2.1
+  refine M.wInv_snoc_of hf hne hN hB hx hs ?_
+  rw [hs.1]
+  exact he
 
 theorem StdModel.wInv_all {xs : List ℝ} (hne : xs ≠ []) (hN : xs.length ≤ 2 ^ 32)
     (hB : ∀ x ∈ xs, |x| ≤ 2 ^ 399) (hrep : ∀ x ∈ xs, M.fl x = x) : WInv xs (M.wState xs) := by

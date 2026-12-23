@@ -4,9 +4,9 @@
  "license": "Apache-2.0",
  "file": "results/group-by-ordinal.sql.out",
  "summary": {
-  "agree": 8,
+  "agree": 10,
   "disagree": 0,
-  "refused": 23,
+  "refused": 21,
   "skipped": 2
  },
  "agree_ambiguous": 0,
@@ -97,16 +97,12 @@
   {
    "line": 231,
    "query": "8f21e1e0a673656c",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 239,
    "query": "24fe20cd7fe1cdcd",
-   "cls": "refused",
-   "construct": "SUBQUERY",
-   "issue": 3499
+   "cls": "agree"
   },
   {
    "line": 247,

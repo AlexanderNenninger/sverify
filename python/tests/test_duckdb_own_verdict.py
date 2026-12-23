@@ -331,15 +331,14 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
 
 @needs_repo
 def test_one_definition_of_a_raise():
-    """`_RAISES` is `Engine.refRaisesAt`'s list, and every other behaviour the
+    """`_RAISES` is `behaviourRaises`'s list, and every other behaviour the
     core names returns a value: a new raising behaviour fails here until it
     is classified."""
     from sverify.contracts import _RAISES
 
-    engine = (ROOT / "engines/Sverify/Engines/Engine.lean").read_text()
-    listed = re.search(r"def refRaisesAt[^\n]*\n.*?\[([^\]]*)\]\.contains", engine, re.S)
-    assert listed and set(re.findall(r'"([A-Z_]+)"', listed.group(1))) == _RAISES
     options = (ROOT / "core/Sverify/Core/Options.lean").read_text()
+    raises = re.search(r"def behaviourRaises [^\n]*", options)
+    assert raises and set(re.findall(r'"([A-Z_]+)"', raises.group())) == _RAISES
     named = {
         b
         for lst in re.findall(r"core := \[([^\]]*)\]", options)

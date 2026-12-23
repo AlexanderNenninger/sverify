@@ -86,6 +86,11 @@ rounding is monotone. -/
 structure StdModel.Mono (M : StdModel) : Prop where
   mono : ∀ a b, a ≤ b → M.fl a ≤ M.fl b
 
+/-- What IEEE 754 rounding to nearest does beyond the standard model: no double (`M.fl d = d`) is
+nearer to an exact sum of doubles, a multiple of `2⁻¹⁰⁷⁴`, than the rounded one. -/
+structure StdModel.Nearest (M : StdModel) : Prop where
+  near : ∀ z d, OnGrid z → |z| ≤ maxFinite → M.fl d = d → |M.fl z - z| ≤ |d - z|
+
 theorem OnGrid.add {a b : ℝ} : OnGrid a → OnGrid b → OnGrid (a + b)
   | ⟨m, hm⟩, ⟨n, hn⟩ => ⟨m + n, by rw [hm, hn]; push_cast; ring⟩
 

@@ -105,7 +105,7 @@ type. A query enters the gate only where sverify's own Spark session, under
 one per golden file:
 
 <!-- replay:start -->
-Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagree, 9123 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7553, design 1125, #1725 266, #27 98, #320 34, SG-12 30, SG-15 17. 1 of the agreements rests on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 797 of the 837 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
+Totals over 16290 queries of Spark's `v4.3.0` golden files: 930 agree, 0 disagree, 9034 refused, 6326 skipped; skipped by reason: settings 4293, setup 1860, nondeterministic 120, ties 53; refused by what each waits on: #3499 7409, design 1173, #1725 267, #27 98, #320 39, SG-12 30, SG-15 18. 4 of the agreements rest on a cell whose text is ambiguous (a string `NULL`). Spark, running the lowered plan, gives the golden rows for 886 of the 926 agreements on rows ([engine.json](../replay/engine.json)); refused 40.
 
 | File | Agree | Disagree | Refused | Skipped | Refused by |
 |---|---:|---:|---:|---:|---|
@@ -116,31 +116,34 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [columnresolution-views](../replay/columnresolution-views.json) | 6 | 0 | 0 | 7 |  |
 | [comments](../replay/comments.json) | 9 | 0 | 0 | 0 |  |
 | [conditional-functions](../replay/conditional-functions.json) | 6 | 0 | 4 | 6 | #3499 4 |
-| [cte](../replay/cte.json) | 4 | 0 | 27 | 16 | #3499 17, design 10 |
+| [cte](../replay/cte.json) | 8 | 0 | 23 | 16 | design 14, #3499 9 |
 | [cte-command](../replay/cte-command.json) | 2 | 0 | 0 | 4 |  |
-| [cte-legacy](../replay/cte-legacy.json) | 2 | 0 | 11 | 11 | #3499 11 |
-| [cte-nested](../replay/cte-nested.json) | 5 | 0 | 17 | 2 | #3499 17 |
-| [cte-nonlegacy](../replay/cte-nonlegacy.json) | 3 | 0 | 13 | 8 | #3499 13 |
+| [cte-legacy](../replay/cte-legacy.json) | 7 | 0 | 6 | 11 | #3499 4, design 2 |
+| [cte-nested](../replay/cte-nested.json) | 11 | 0 | 11 | 2 | #3499 9, design 2 |
+| [cte-nonlegacy](../replay/cte-nonlegacy.json) | 9 | 0 | 7 | 8 | #3499 5, design 2 |
+| [cte-with-multi-children-operators](../replay/cte-with-multi-children-operators.json) | 6 | 0 | 8 | 0 | design 8 |
 | [decimalArithmeticOperations](../replay/decimalArithmeticOperations.json) | 9 | 0 | 15 | 26 | #27 7, #3499 7, SG-12 1 |
 | [double-quoted-identifiers](../replay/double-quoted-identifiers.json) | 2 | 0 | 6 | 8 | #3499 5, design 1 |
 | [double-quoted-identifiers-enabled](../replay/double-quoted-identifiers-enabled.json) | 1 | 0 | 3 | 12 | #3499 3 |
 | [except](../replay/except.json) | 5 | 0 | 2 | 2 | #3499 2 |
-| [except-all](../replay/except-all.json) | 14 | 0 | 5 | 0 | #3499 4, design 1 |
-| [group-by](../replay/group-by.json) | 7 | 0 | 9 | 79 | #3499 5, design 4 |
+| [except-all](../replay/except-all.json) | 17 | 0 | 2 | 0 | #3499 1, design 1 |
+| [group-by](../replay/group-by.json) | 7 | 0 | 9 | 79 | design 5, #3499 4 |
 | [group-by-alias](../replay/group-by-alias.json) | 5 | 0 | 20 | 9 | #3499 13, design 7 |
-| [group-by-all](../replay/group-by-all.json) | 10 | 0 | 18 | 0 | design 9, #3499 8, #27 1 |
-| [group-by-all-duckdb](../replay/group-by-all-duckdb.json) | 5 | 0 | 4 | 0 | #3499 3, design 1 |
-| [group-by-ordinal](../replay/group-by-ordinal.json) | 8 | 0 | 23 | 2 | #3499 15, design 8 |
-| [having](../replay/having.json) | 6 | 0 | 40 | 3 | #3499 35, design 5 |
+| [group-by-all](../replay/group-by-all.json) | 11 | 0 | 17 | 0 | design 9, #3499 7, #27 1 |
+| [group-by-all-duckdb](../replay/group-by-all-duckdb.json) | 6 | 0 | 3 | 0 | #3499 2, design 1 |
+| [group-by-ordinal](../replay/group-by-ordinal.json) | 10 | 0 | 21 | 2 | #3499 13, design 8 |
+| [having](../replay/having.json) | 7 | 0 | 39 | 3 | #3499 34, design 5 |
 | [inner-join](../replay/inner-join.json) | 1 | 0 | 0 | 0 |  |
-| [intersect-all](../replay/intersect-all.json) | 6 | 0 | 4 | 7 | #3499 3, design 1 |
+| [intersect-all](../replay/intersect-all.json) | 8 | 0 | 2 | 7 | #3499 1, design 1 |
 | [literals](../replay/literals.json) | 15 | 0 | 45 | 1 | #3499 23, design 13, SG-12 7, #1725 2 |
-| [natural-join](../replay/natural-join.json) | 8 | 0 | 21 | 1 | #3499 10, SG-15 8, design 3 |
+| [name-precedence-in-order-by-and-having-with-conflicting-attributes](../replay/name-precedence-in-order-by-and-having-with-conflicting-attributes.json) | 1 | 0 | 11 | 30 | design 11 |
+| [natural-join](../replay/natural-join.json) | 13 | 0 | 16 | 1 | SG-15 9, design 6, #3499 1 |
 | [operators](../replay/operators.json) | 13 | 0 | 57 | 7 | #3499 52, SG-12 4, design 1 |
 | [order-by](../replay/order-by.json) | 2 | 0 | 23 | 10 | #3499 19, design 4 |
 | [order-by-alias](../replay/order-by-alias.json) | 3 | 0 | 11 | 3 | #3499 8, design 3 |
 | [order-by-and-having-on-top-of-aggregate-with-join](../replay/order-by-and-having-on-top-of-aggregate-with-join.json) | 18 | 0 | 96 | 30 | design 96 |
 | [order-by-ordinal](../replay/order-by-ordinal.json) | 3 | 0 | 20 | 1 | design 18, #3499 2 |
+| [outer-join](../replay/outer-join.json) | 1 | 0 | 1 | 0 | #3499 1 |
 | [parse-query-correctness](../replay/parse-query-correctness.json) | 21 | 0 | 10 | 0 | design 10 |
 | [pipe-operators](../replay/pipe-operators.json) | 1 | 0 | 248 | 35 | design 219, #3499 29 |
 | [postgreSQL__boolean](../replay/postgreSQL__boolean.json) | 3 | 0 | 37 | 31 | #3499 37 |
@@ -148,21 +151,22 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [postgreSQL__comments](../replay/postgreSQL__comments.json) | 5 | 0 | 0 | 1 |  |
 | [postgreSQL__create_view](../replay/postgreSQL__create_view.json) | 2 | 0 | 0 | 2 |  |
 | [postgreSQL__int4](../replay/postgreSQL__int4.json) | 9 | 0 | 8 | 29 | #3499 8 |
-| [postgreSQL__join](../replay/postgreSQL__join.json) | 7 | 0 | 31 | 84 | #3499 25, design 6 |
+| [postgreSQL__join](../replay/postgreSQL__join.json) | 19 | 0 | 19 | 84 | design 10, #3499 9 |
 | [postgreSQL__numeric](../replay/postgreSQL__numeric.json) | 4 | 0 | 58 | 23 | #3499 53, design 4, #27 1 |
-| [postgreSQL__select](../replay/postgreSQL__select.json) | 6 | 0 | 5 | 20 | #3499 5 |
+| [postgreSQL__select](../replay/postgreSQL__select.json) | 9 | 0 | 2 | 20 | #3499 2 |
 | [postgreSQL__select_distinct](../replay/postgreSQL__select_distinct.json) | 12 | 0 | 0 | 5 |  |
 | [postgreSQL__select_having](../replay/postgreSQL__select_having.json) | 5 | 0 | 5 | 0 | #3499 3, design 2 |
 | [postgreSQL__select_implicit](../replay/postgreSQL__select_implicit.json) | 2 | 0 | 13 | 11 | design 7, #3499 6 |
 | [postgreSQL__strings](../replay/postgreSQL__strings.json) | 1 | 0 | 112 | 5 | #3499 112 |
 | [postgreSQL__text](../replay/postgreSQL__text.json) | 1 | 0 | 32 | 5 | #3499 31, design 1 |
-| [postgreSQL__union](../replay/postgreSQL__union.json) | 8 | 0 | 28 | 32 | #3499 28 |
-| [postgreSQL__with](../replay/postgreSQL__with.json) | 6 | 0 | 38 | 21 | #3499 22, #320 12, design 4 |
+| [postgreSQL__union](../replay/postgreSQL__union.json) | 13 | 0 | 23 | 32 | #3499 23 |
+| [postgreSQL__with](../replay/postgreSQL__with.json) | 8 | 0 | 36 | 21 | #3499 18, #320 13, design 5 |
 | [predicate-functions](../replay/predicate-functions.json) | 26 | 0 | 65 | 2 | #3499 56, design 9 |
 | [query_regex_column](../replay/query_regex_column.json) | 2 | 0 | 14 | 12 | design 14 |
+| [selectExcept](../replay/selectExcept.json) | 1 | 0 | 1 | 35 | #3499 1 |
 | [sql-compatibility-functions](../replay/sql-compatibility-functions.json) | 2 | 0 | 11 | 1 | #3499 11 |
 | [string-functions](../replay/string-functions.json) | 1 | 0 | 282 | 2 | #3499 278, design 4 |
-| [table-aliases](../replay/table-aliases.json) | 2 | 0 | 11 | 0 | #3499 7, design 4 |
+| [table-aliases](../replay/table-aliases.json) | 6 | 0 | 7 | 0 | design 5, #3499 2 |
 | [typeCoercion__native__caseWhenCoercion](../replay/typeCoercion__native__caseWhenCoercion.json) | 4 | 0 | 140 | 0 | #3499 123, #1725 17 |
 | [typeCoercion__native__decimalPrecision](../replay/typeCoercion__native__decimalPrecision.json) | 440 | 0 | 704 | 0 | #3499 556, #1725 80, #27 68 |
 | [typeCoercion__native__division](../replay/typeCoercion__native__division.json) | 4 | 0 | 140 | 0 | #3499 108, #27 16, #1725 16 |
@@ -171,8 +175,10 @@ Totals over 16290 queries of Spark's `v4.3.0` golden files: 841 agree, 0 disagre
 | [typeCoercion__native__inConversion](../replay/typeCoercion__native__inConversion.json) | 22 | 0 | 266 | 0 | #3499 226, #1725 35, design 5 |
 | [typeCoercion__native__promoteStrings](../replay/typeCoercion__native__promoteStrings.json) | 4 | 0 | 311 | 0 | #3499 197, design 87, #1725 24, #27 2, SG-12 1 |
 | [typeCoercion__native__widenSetOperationTypes](../replay/typeCoercion__native__widenSetOperationTypes.json) | 5 | 0 | 139 | 0 | #3499 122, #1725 17 |
-| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 5 | 0 | 19 | 0 | #3499 18, #1725 1 |
-| [using-join](../replay/using-join.json) | 11 | 0 | 29 | 0 | design 13, #3499 11, SG-15 5 |
+| [typeCoercion__native__windowFrameCoercion](../replay/typeCoercion__native__windowFrameCoercion.json) | 9 | 0 | 15 | 0 | #3499 12, #1725 2, design 1 |
+| [union](../replay/union.json) | 2 | 0 | 4 | 3 | #3499 3, design 1 |
+| [union-per-child-output-deduplication](../replay/union-per-child-output-deduplication.json) | 8 | 0 | 0 | 0 |  |
+| [using-join](../replay/using-join.json) | 15 | 0 | 25 | 0 | design 13, #3499 7, SG-15 5 |
 | [view-schema-binding](../replay/view-schema-binding.json) | 3 | 0 | 0 | 3 |  |
 | [view-schema-binding-config](../replay/view-schema-binding-config.json) | 1 | 0 | 0 | 11 |  |
 | [view-schema-evolution](../replay/view-schema-evolution.json) | 5 | 0 | 0 | 12 |  |
@@ -254,7 +260,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 137 facts, 97 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 link cases of Spark's tests.
+Of the 141 facts, 101 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -288,6 +294,7 @@ Of the 137 facts, 97 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [decimal-negate](spark-decimal-negate.json) | shimmed | fuzz | none | 7084 of 7084 |
 | [decimal-to-double](spark-decimal-to-double.json) | no-finding | probe | none | — |
 | [decimal-trunc-wide](spark-decimal-trunc-wide.json) | shimmed | probe | none | — |
+| [derived-table](spark-derived-table.json) | no-finding | probe | none | — |
 | [digests](spark-digests.json) | no-finding | probe | none | — |
 | [double-arith](spark-double-arith.json) | decided | fuzz | 3 cases | 3600 of 3600 |
 | [double-divide](spark-double-divide.json) | decided | fuzz | 7 cases | 1200 of 1200 |
@@ -363,6 +370,7 @@ Of the 137 facts, 97 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [sign](spark-sign.json) | no-finding | probe | none | — |
 | [sort-stability](spark-sort-stability.json) | no-finding | probe | none | — |
 | [sorted-pick-rendering](spark-sorted-pick-rendering.json) | shimmed | probe | none | — |
+| [stat-merge-depth](spark-stat-merge-depth.json) | decided | probe | none | — |
 | [string-agg](spark-string-agg.json) | no-finding | probe | none | — |
 | [string-order](spark-string-order.json) | no-finding | probe | none | — |
 | [string-plain](spark-string-plain.json) | no-finding | probe | 5 cases | — |
@@ -392,6 +400,8 @@ Of the 137 facts, 97 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 60 lin
 | [week-parts](spark-week-parts.json) | no-finding | probe | 10 cases | — |
 | [window-agg](spark-window-agg.json) | no-finding | probe | none | — |
 | [window-analysis](spark-window-analysis.json) | decided | probe | none | — |
+| [window-range](spark-window-range.json) | no-finding | probe | 1 cases | — |
+| [window-unread-argument](spark-window-unread-argument.json) | no-finding | probe | none | — |
 | [window-values](spark-window-values.json) | no-finding | probe | 7 cases | — |
 | [zero-order](spark-zero-order.json) | decided | fuzz | none | 5784 of 5784 |
 | [zero-sign](spark-zero-sign.json) | decided | fuzz | 2 cases | 7042 of 7042 |
