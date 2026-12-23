@@ -1120,7 +1120,7 @@ end FloatBounds
 end
 
 /-! The theorems the core's Spark rows name (`floatBoundsTheorems` in
-`SubstraitLean/EngineTables.lean`) are these. -/
+`engines/Sverify/Engines/Tables.lean`) are these. -/
 open Lean in
 run_cmd do
   for thm in ["FloatBounds.StdModel.core_var_spark", "FloatBounds.StdModel.epsilon_var_spark",

@@ -493,6 +493,22 @@ def test_a_threshold_on_a_sum_of_double_sums_is_refused(query, engine):
     assert route.refused and "sort on a double" in route.why
 
 
+def test_no_bound_is_proved_after_a_threshold_the_check_does_not_decide():
+    """#5219: a maximum is the same double on every engine, but after a threshold on a sum of
+    sums the engine may keep other groups. The bound counts as proved after the same threshold
+    on a plain sum, which the margin check decides."""
+    inner = NESTED.group_by("r", "g").aggregate(s=NESTED.x.sum(), top=NESTED.x.max())
+    nested = inner.group_by("g").aggregate(v=inner.s.sum(), top=inner.top.max())
+    plain = NESTED.group_by("g").aggregate(v=NESTED.x.sum(), top=NESTED.x.max())
+
+    def proved(q):
+        eps = sv.verify(q.filter(q.v > 0.5).select("g", "top"), requires=NESTED_REQUIRES)._epsilon
+        assert eps is not None and eps["top"]["bounds"]["abs"]["value"] == 0
+        return eps["top"]["bounds"]["abs"]["proved"]
+
+    assert proved(plain) and not proved(nested)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 def test_a_threshold_on_a_sum_of_exact_products_keeps_its_check(engine):
     """A product of stored values is one double on every engine, so the check stands: it flags

@@ -122,7 +122,13 @@ def ObsRow.fsumRounding (ids : List String) (note : String) : ObsRow :=
 /-- The options whose functions an engine computes row by row, or exactly
 whatever the order (integer sums, a placement a key fixes, a sorted
 quantile): every run gives the same result, as each row's facts were probed
-to give, where `rerun` is not set already. The others stay unknown. -/
+to give, where `rerun` is not set already. The others stay unknown.
+
+For `nan_creation` and `float_overflow` the statement is that two runs that finish
+agree. The order of a double `SUM`'s additions decides whether it overflows on the
+way, so one of the two may raise: on DuckDB, the sum of 1.7e308, 1.7e308 and -inf is
+-inf in 4 of its 6 orders and raises in 2 (ruling 521 O2). A run that raises returns
+and stores nothing. -/
 def rerunExact : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
    "rounding", "nan_creation", "float_overflow", "negative_start", "case_sensitivity",
