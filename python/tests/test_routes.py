@@ -163,6 +163,10 @@ def test_a_division_of_doubles_is_checked_at_its_options() -> None:
     assert spark.refused, spark
     [zero] = [f for f in spark.failures if f["option"] == "on_division_by_zero"]
     assert (zero["group"], zero["from"], zero["to"]) == ("fp.div", ["IEEE"], ["ERROR"])
+    # Spark's row for the option is native, for a division that asks for an error. So the
+    # refusal has to come from the routes: none carries this plan to Spark (#5114).
+    for route in ("auto", *routes.ROUTES):
+        assert routes.choose(ratio, "spark", route).refused, route
 
 
 def test_transfer_without_a_verdict_is_refused_with_the_reason(con) -> None:
