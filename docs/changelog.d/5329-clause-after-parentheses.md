@@ -1,0 +1,3 @@
+### SQL lift: a clause after a query in parentheses is refused
+
+The SQL lift refuses an `ORDER BY`, `LIMIT`, `OFFSET` or other clause after a query in parentheses, `(SELECT …) LIMIT 1`, in every dialect. It read the query without the clause, so a verified plan could return other rows. Write the clause inside the parentheses, or select from the query: `SELECT * FROM (…) AS q LIMIT 1`. It also refuses `count(DISTINCT *)` and a `count` of a `*` with `EXCEPT`, `REPLACE` or `RENAME`, which it read as `count(*)`; Spark counts other rows ([#5329](https://github.com/AlexanderNenninger/sverify/issues/5329)).

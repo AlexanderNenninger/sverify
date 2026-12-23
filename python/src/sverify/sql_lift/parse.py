@@ -150,6 +150,41 @@ def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
         )
 
 
+#: What the lift reads of a query in parentheses, SQLGlot's `Subquery`.
+_SUBQUERY_ARGS = frozenset({"this", "alias", "joins", "pivots", "sample", "with_"})
+
+
+def _check_dropped(tree: sge.Expr) -> None:
+    """Refuse the parts of a query SQLGlot keeps where the lift doesn't look, so
+    that it would read the query without them (#5329): a clause after a query in
+    parentheses, `(SELECT …) LIMIT 1`, and what `count` takes from a `*`,
+    `count(* EXCEPT (b))` or `count(DISTINCT *)`, which it read as `count(*)`."""
+    for node in tree.find_all(sge.Subquery, sge.Count):
+        if isinstance(node, sge.Subquery):
+            for arg, value in node.args.items():
+                if value and arg not in _SUBQUERY_ARGS:
+                    clause = {"order": "ORDER BY"}.get(arg, arg.rstrip("_").upper())
+                    raise SqlUnsupported(
+                        f"{clause} after a query in parentheses is not supported yet",
+                        hint=f"write the {clause} inside the parentheses, or select from the "
+                        f"query: SELECT * FROM (…) AS q {clause} …",
+                        construct="SUBQUERY",
+                    )
+            continue
+        star = node.this
+        distinct = isinstance(star, sge.Distinct)
+        if distinct:
+            star = next(iter(star.expressions), None)
+        if isinstance(star, sge.Star) and (distinct or any(star.args.values())):
+            raise SqlUnsupported(
+                f"{_shown(node)} is not supported yet; it doesn't count every row, as "
+                "count(*) does",
+                hint="name the columns: count(*) FILTER (WHERE a IS NOT NULL AND …), or "
+                "count(DISTINCT a)",
+                construct=_category(node),
+            )
+
+
 def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperation:
     """`query` parsed in the dialect being read (`reading`), at SQLGlot's
     strict error level, with every name resolved (`qualify`) against the
@@ -196,6 +231,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
                 hint="sample the input before sverify reads it, or write the step in Ibis",
                 construct="SAMPLE",
             )
+        _check_dropped(tree)
         # The dialect's rewrites first: they settle what a node means (Spark's
         # `CAST` arrives as SQLGlot's `TryCast`), so the rules judge the tree as read.
         for rewrite in s.rewrites:
