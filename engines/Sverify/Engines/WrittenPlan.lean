@@ -31,9 +31,9 @@ theorem CallExtra.refAt_of {t : ProfileTable} {os : List String} {c : Ctor} {arg
     (h : ∀ r, rowOf c = some r → ∀ gos, groups.lookup r.group = some gos →
       ∀ o ∈ gos, o ∈ os → optionScope o c args = false) :
     CallExtra t c args → CallExtra (t.refAt os) c args := by
-  rintro ⟨r, hr, gos, hgos, o, ho, hi, ⟨b, hb, hn⟩, hs⟩
+  rintro ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   have hno : o ∉ os := fun hm => by simp [h r hr gos hgos o ho hm] at hs
-  exact ⟨r, hr, gos, hgos, o, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩, hs⟩
+  exact ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
 
 /-- **Functions within `t` are within `t.refAt os`**, where no option of
 `os` a call's group lists is in scope for the call. -/
@@ -328,7 +328,7 @@ def Engine.LoweredPlan (u : ProfileTable) (cat : Catalog) (A : String → List A
   r.WF cat ∧ r.looseSubI = true ∧ (r.mayIssuesA cat A F T true false).all (·.1.assumed) = true ∧
     (r.mapExprs f).WF cat ∧
     ((r.mapExprs f).untransferredA (u.refSorts.refAt aggShimOptions)).all (fun o =>
-      (((r.mapExprs f).absorbersA cat A F T tk
+      (((r.mapExprs f).absorbersA cat A F T tk (u.refSorts.refAt aggShimOptions)
         ((r.mapExprs f).untransferredA (u.refSorts.refAt aggShimOptions))).basis o).isSome) = true
 
 /-- `Engine.LoweredPlan`, decided: the checker evaluates it on the plan and the lowered
@@ -341,7 +341,7 @@ def Engine.loweredPlanB (u : ProfileTable) (cat : Catalog) (A : String → List 
   r.checkWF cat && r.looseSubI && (r.mayIssuesA cat A F T true false).all (·.1.assumed) &&
     r'.checkWF cat &&
     -- The absorbers once, outside the per-option test.
-    (let a := r'.absorbersA cat A F T tk os; os.all fun o => (a.basis o).isSome)
+    (let a := r'.absorbersA cat A F T tk (u.refSorts.refAt aggShimOptions) os; os.all fun o => (a.basis o).isSome)
 
 theorem Engine.loweredPlanB_iff {u : ProfileTable} {cat : Catalog} {A : String → List AVal}
     {F : String → List Fact} {T : WindowKeys} {tk : String → List Kind} {f : Expr → Expr}

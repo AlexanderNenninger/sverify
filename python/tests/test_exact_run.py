@@ -52,8 +52,8 @@ def test_a_plan_on_the_exact_route_names_the_theorem(con) -> None:
 
 
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
-    """Polars divides by a constant through its reciprocal, which the model's IEEE
-    division doesn't hold, so no theorem may cover such a run (#5114, ruling 517
+    """Polars divides by a constant through its reciprocal, so its table is not
+    within the reference's at the division's rounding (#5114, ruling 517
     H). The same plan without the division is on the route."""
 
     def polars(expr: str) -> tuple[bool, str]:

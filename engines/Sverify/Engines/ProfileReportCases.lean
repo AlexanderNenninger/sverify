@@ -134,10 +134,9 @@ theorem BinFn.issue_of_scope {o : String} (ho : o ∈ issueOptions) {f : BinFn} 
   cases v <;> cases w <;> simp only [optionScope] at h <;> try (simp at h; done)
   rename_i a b
   simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-  rcases h with (h | ⟨rfl, hb⟩) | ⟨⟨rfl, -⟩, hb⟩
+  rcases h with (h | ⟨rfl, hb⟩) | ⟨⟨rfl | rfl, -⟩, hb⟩
   · exact nanCase_issue h hi
-  · simp [BinFn.issue, hb] at hi
-  · simp [BinFn.issue, hb] at hi
+  all_goals simp [BinFn.issue, hb] at hi
 
 /-- **A call in an issue option's scope is an issue**: where `os` holds issue
 options only, every call in their scope adds an issue to `e.issues`. -/
@@ -255,7 +254,7 @@ reports, on every order. -/
 theorem Rel.hasIssueAll_of_hitsAll {cat : Catalog} {os : List String}
     (hos : ∀ o ∈ os, o ∈ issueOptions) :
     ∀ (u : Bool) {r : Rel}, r.closedB = true → r.looseSub = true → r.distinctFree = true →
-      r.issueAbsorbs os = true → r.HitsAll cat os → ∃ p, r.HasIssueAll cat u p
+      r.issueAbsorbs os = true → r.HitsAll cat (InScope os) → ∃ p, r.HasIssueAll cat u p
   | _, .read _, _, _, _, _, h | _, .values _ _, _, _, _, _, h => h.elim
   | _, .distinct _, _, _, hd, _, _ => by simp [Rel.distinctFree] at hd
   | _, .unnest _ _, _, hl, _, _, _ => by simp [Rel.looseSub] at hl
@@ -334,7 +333,7 @@ theorem Rel.not_hitsAll_of_noIssues {cat : Catalog} (hcat : cat.WF) {A : String 
     {os : List String} (hos : ∀ o ∈ os, o ∈ issueOptions) {r : Rel} (hwf : r.WF cat)
     (hsm : r.SmallAll cat) (hc : r.closedB = true) (hl : r.looseSub = true)
     (hd : r.distinctFree = true) (hab : r.issueAbsorbs os = true)
-    (hm : r.mayIssues cat A F T false = []) : ¬r.HitsAll cat os := fun h => by
+    (hm : r.mayIssues cat A F T false = []) : ¬r.HitsAll cat (InScope os) := fun h => by
   obtain ⟨p, hp⟩ := Rel.hasIssueAll_of_hitsAll hos false hc hl hd hab h
   have := Rel.mayIssues_sound_all hcat hA hF hT hwf hsm p hp
   rw [hm] at this; exact absurd this (List.not_mem_nil)
@@ -417,7 +416,7 @@ theorem Measure.not_inScope_of_noDouble {os : List String} (hos : ∀ o ∈ os, 
 option's scope, on any reference result of its inputs. -/
 theorem Rel.not_hitsAll_of_noDouble {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
     (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ doubleOptions) :
-    ∀ {r : Rel}, r.mayDouble cat tk = false → ¬r.HitsAll cat os
+    ∀ {r : Rel}, r.mayDouble cat tk = false → ¬r.HitsAll cat (InScope os)
   | .read _, _, h | .values _ _, _, h => h.elim
   | .filter r c, hd, h => by
     simp only [Rel.mayDouble, Bool.or_eq_false_iff] at hd
@@ -526,7 +525,7 @@ theorem Expr.not_hits_of_noList {os : List String} (hos : ∀ o ∈ os, o ∈ li
 in a list option's scope, on any reference result of its inputs. -/
 theorem Rel.not_hitsAll_of_noList {cat : Catalog} {tk : String → List Kind} (hcat : cat.WF)
     (hk : cat.HasKinds tk) {os : List String} (hos : ∀ o ∈ os, o ∈ listOptions) :
-    ∀ {r : Rel}, r.mayList cat tk = false → ¬r.HitsAll cat os
+    ∀ {r : Rel}, r.mayList cat tk = false → ¬r.HitsAll cat (InScope os)
   | .read _, _, h | .values _ _, _, h => h.elim
   | .filter r c, hd, h => by
     simp only [Rel.mayList, Bool.or_eq_false_iff] at hd
@@ -671,7 +670,7 @@ theorem Rel.not_hitsAll_of_nonEmpty {cat : Catalog} (hcat : cat.WF) {A : String 
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {os : List String} (hos : ∀ o ∈ os, o = "empty_group_aggregates") :
     ∀ {r : Rel}, r.WF cat → r.closedB = true → r.nonEmptyAbsorbs cat A F T = true →
-      ¬r.HitsAll cat os
+      ¬r.HitsAll cat (InScope os)
   | .read _, _, _, _, h | .values _ _, _, _, _, h => h.elim
   | .filter r _, hwf, hc, hn, h => by
     rcases h with h | ⟨_, -, _, -, hh⟩
@@ -738,93 +737,93 @@ theorem Rel.not_hitsAll_of_nonEmpty {cat : Catalog} (hcat : cat.WF) {A : String 
 
 /-! ## Unreached options, together -/
 
-/-- Calls in the scope of `os ++ os'` are in one or the other's. -/
-theorem Expr.hits_append {os os' : List String} :
-    ∀ {e : Expr} {row : Row}, e.Hits (InScope (os ++ os')) row →
-      e.Hits (InScope os) row ∨ e.Hits (InScope os') row
+/-- An expression that makes a call one of two properties covers makes one of the one or of the
+other. -/
+theorem Expr.hits_or {bad p p' : CallPred} (hb : ∀ {c args q}, bad c args q → p c args q ∨ p' c args q) :
+    ∀ {e : Expr} {row : Row}, e.Hits bad row → e.Hits p row ∨ e.Hits p' row
   | .lit _, _, h | .field _, _, h => h.elim
   | .un f a, row, h => by
-    rcases h with h | ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
-    · exact (hits_append h).imp .inl .inl
-    · rcases List.mem_append.mp hoo with hoo | hoo
-      · exact .inl (.inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩)
-      · exact .inr (.inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩)
+    rcases h with h | h
+    · exact (hits_or hb h).imp .inl .inl
+    · exact (hb h).imp .inr .inr
   | .bin f a b, row, h => by
-    rcases h with h | h | ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
-    · exact (hits_append h).imp .inl .inl
-    · exact (hits_append h).imp (.inr ∘ .inl) (.inr ∘ .inl)
-    · rcases List.mem_append.mp hoo with hoo | hoo
-      · exact .inl (.inr (.inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩))
-      · exact .inr (.inr (.inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩))
+    rcases h with h | h | h
+    · exact (hits_or hb h).imp .inl .inl
+    · exact (hits_or hb h).imp (.inr ∘ .inl) (.inr ∘ .inl)
+    · exact (hb h).imp (.inr ∘ .inr) (.inr ∘ .inr)
   | .ifThen c t e, row, h => by
     simp only [Expr.Hits] at h ⊢
     rcases h with h | h
-    · exact (hits_append h).imp .inl .inl
+    · exact (hits_or hb h).imp .inl .inl
     · split at h
-      · next hc => simp only [hc, ↓reduceIte]; exact (hits_append h).imp .inr .inr
-      · next hc => simp only [hc, Bool.false_eq_true, ↓reduceIte]; exact (hits_append h).imp .inr .inr
+      · next hc => simp only [hc, ↓reduceIte]; exact (hits_or hb h).imp .inr .inr
+      · next hc => simp only [hc, Bool.false_eq_true, ↓reduceIte]; exact (hits_or hb h).imp .inr .inr
   | .hof _ l b, row, h => by
     simp only [Expr.Hits] at h ⊢
     rcases h with h | ⟨x, hx, h⟩
-    · exact (hits_append h).imp .inl .inl
-    · exact (hits_append h).imp (fun h => .inr ⟨x, hx, h⟩) (fun h => .inr ⟨x, hx, h⟩)
+    · exact (hits_or hb h).imp .inl .inl
+    · exact (hits_or hb h).imp (fun h => .inr ⟨x, hx, h⟩) (fun h => .inr ⟨x, hx, h⟩)
 
-theorem InScope.append {os os' : List String} {c : Ctor} {args : List Value} {q : Option Nat}
-    (h : InScope (os ++ os') c args q) : InScope os c args q ∨ InScope os' c args q := by
-  obtain ⟨r, hr, gos, hg, o, ho, hoo, hs⟩ := h
-  rcases List.mem_append.mp hoo with hoo | hoo
-  · exact .inl ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
-  · exact .inr ⟨r, hr, gos, hg, o, ho, hoo, hs⟩
-
-/-- **Unreached by parts**: a plan unreached at `os` and at `os'` is unreached at both,
-toward any table `vt`. -/
-theorem Rel.not_hitsAllI_append {vt : ProfileTable} {cat : Catalog} {os os' : List String} :
-    ∀ {r : Rel}, ¬r.HitsAllI vt cat os → ¬r.HitsAllI vt cat os' →
-      ¬r.HitsAllI vt cat (os ++ os')
-  | .read _, _, _, h | .values _ _, _, _, h => h.elim
-  | .filter r _, h1, h2, h | .project r _, h1, h2, h => by
-    rcases h with h | ⟨i, hi, rest⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · first
-      | (obtain ⟨row, hrow, hh⟩ := rest
-         rcases Expr.hits_append hh with hh | hh
-         · exact h1 (.inr ⟨i, hi, row, hrow, hh⟩)
-         · exact h2 (.inr ⟨i, hi, row, hrow, hh⟩))
-      | (obtain ⟨row, hrow, e, he, hh⟩ := rest
-         rcases Expr.hits_append hh with hh | hh
-         · exact h1 (.inr ⟨i, hi, row, hrow, e, he, hh⟩)
-         · exact h2 (.inr ⟨i, hi, row, hrow, e, he, hh⟩))
-  | .emit r _, h1, h2, h | .fetch r _ _, h1, h2, h | .orderBy r _, h1, h2, h
-  | .distinct r, h1, h2, h | .unnest r _, h1, h2, h => not_hitsAllI_append (r := r) h1 h2 h
-  | .cross a b, h1, h2, h | .unionAll a b, h1, h2, h => by
+/-- `Expr.hits_or` over a plan. -/
+theorem Rel.hitsAllI_or {vt : ProfileTable} {cat : Catalog} {bad p p' : CallPred}
+    (hb : ∀ {c args q}, bad c args q → p c args q ∨ p' c args q) :
+    ∀ {r : Rel}, r.HitsAllI vt cat bad → r.HitsAllI vt cat p ∨ r.HitsAllI vt cat p'
+  | .read _, h | .values _ _, h => h.elim
+  | .filter r _, h => by
+    rcases h with h | ⟨i, hi, row, hrow, hh⟩
+    · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
+    · exact (Expr.hits_or hb hh).imp (fun hh => .inr ⟨i, hi, row, hrow, hh⟩)
+        (fun hh => .inr ⟨i, hi, row, hrow, hh⟩)
+  | .project r _, h => by
+    rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
+    · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
+    · exact (Expr.hits_or hb hh).imp (fun hh => .inr ⟨i, hi, row, hrow, e, he, hh⟩)
+        (fun hh => .inr ⟨i, hi, row, hrow, e, he, hh⟩)
+  | .emit r _, h | .fetch r _ _, h | .orderBy r _, h | .distinct r, h | .unnest r _, h =>
+    hitsAllI_or hb (r := r) h
+  | .cross a b, h | .unionAll a b, h => by
     rcases h with h | h
-    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr h')) (fun h' => h2 (.inr h')) h
-  | .join a b _ _, h1, h2, h | .semi a b _ _, h1, h2, h => by
+    · exact (hitsAllI_or hb (r := a) h).imp .inl .inl
+    · exact (hitsAllI_or hb (r := b) h).imp .inr .inr
+  | .join a b _ _, h | .semi a b _ _, h => by
     rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
-    · exact not_hitsAllI_append (r := a) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · exact not_hitsAllI_append (r := b) (fun h' => h1 (.inr (.inl h'))) (fun h' => h2 (.inr (.inl h'))) h
-    · rcases Expr.hits_append hh with hh | hh
-      · exact h1 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
-      · exact h2 (.inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
-  | .window r _ _ _, h1, h2, h => by
+    · exact (hitsAllI_or hb (r := a) h).imp .inl .inl
+    · exact (hitsAllI_or hb (r := b) h).imp (.inr ∘ .inl) (.inr ∘ .inl)
+    · exact (Expr.hits_or hb hh).imp
+        (fun hh => .inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
+        (fun hh => .inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
+  | .window r _ _ _, h => by
     rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · rcases InScope.append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
-      · exact h2 (.inr ⟨i, hi, m, hm, s, hs, hh⟩)
-  | .aggregate r _ _, h1, h2, h => by
-    rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, hg, hh⟩⟩
-    · exact not_hitsAllI_append (r := r) (fun h' => h1 (.inl h')) (fun h' => h2 (.inl h')) h
-    · rcases Expr.hits_append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
-      · exact h2 (.inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
-    · rcases InScope.append hh with hh | hh
-      · exact h1 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
-      · exact h2 (.inr ⟨i, hi, .inr ⟨m, hm, s, hg, hh⟩⟩)
+    · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
+    · exact (hb hh).imp (fun hh => .inr ⟨i, hi, m, hm, s, hs, hh⟩)
+        (fun hh => .inr ⟨i, hi, m, hm, s, hs, hh⟩)
+  | .aggregate r _ _, h => by
+    rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, hs, hh⟩⟩
+    · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
+    · exact (Expr.hits_or hb hh).imp (fun hh => .inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
+        (fun hh => .inr ⟨i, hi, .inl ⟨row, hrow, e, he, hh⟩⟩)
+    · exact (hb hh).imp (fun hh => .inr ⟨i, hi, .inr ⟨m, hm, s, hs, hh⟩⟩)
+        (fun hh => .inr ⟨i, hi, .inr ⟨m, hm, s, hs, hh⟩⟩)
 
-theorem Rel.not_hitsAll_append {cat : Catalog} {os os' : List String} {r : Rel}
-    (h1 : ¬r.HitsAll cat os) (h2 : ¬r.HitsAll cat os') : ¬r.HitsAll cat (os ++ os') :=
+/-- A plan with no call in the scope of `os` has none that `u` moves there. -/
+theorem Rel.not_hitsAllI_extra {vt : ProfileTable} {cat : Catalog} (u : ProfileTable)
+    {os : List String} {r : Rel} (h : ¬r.HitsAllI vt cat (InScope os)) :
+    ¬r.HitsAllI vt cat (ExtraIn u os) := fun hh =>
+  h ((Rel.hitsAllI_or (fun hc => .inl hc.inScope) hh).elim id id)
+
+theorem Rel.not_hitsAllI_append {vt : ProfileTable} {cat : Catalog} {u : ProfileTable}
+    {os os' : List String} {r : Rel} (h1 : ¬r.HitsAllI vt cat (ExtraIn u os))
+    (h2 : ¬r.HitsAllI vt cat (ExtraIn u os')) : ¬r.HitsAllI vt cat (ExtraIn u (os ++ os')) := fun h =>
+  (Rel.hitsAllI_or (fun ⟨o, hoo, hx⟩ =>
+    (List.mem_append.mp hoo).imp (fun ho => ⟨o, ho, hx⟩) (fun ho => ⟨o, ho, hx⟩)) h).elim h1 h2
+
+theorem Rel.not_hitsAll_extra {cat : Catalog} (u : ProfileTable) {os : List String} {r : Rel}
+    (h : ¬r.HitsAll cat (InScope os)) : ¬r.HitsAll cat (ExtraIn u os) :=
+  mt (Rel.hitsAllI_reference r).mpr (Rel.not_hitsAllI_extra u (mt (Rel.hitsAllI_reference r).mp h))
+
+theorem Rel.not_hitsAll_append {cat : Catalog} {u : ProfileTable} {os os' : List String} {r : Rel}
+    (h1 : ¬r.HitsAll cat (ExtraIn u os)) (h2 : ¬r.HitsAll cat (ExtraIn u os')) :
+    ¬r.HitsAll cat (ExtraIn u (os ++ os')) :=
   mt (Rel.hitsAllI_reference r).mpr <| Rel.not_hitsAllI_append
     (mt (Rel.hitsAllI_reference r).mp h1) (mt (Rel.hitsAllI_reference r).mp h2)
 
@@ -851,7 +850,7 @@ theorem Expr.not_hits_nil : ∀ {e : Expr} {row : Row}, ¬e.Hits (InScope []) ro
     · exact not_hits_nil h
     · exact not_hits_nil h
 
-theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}, ¬r.HitsAllI vt cat []
+theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}, ¬r.HitsAllI vt cat (InScope [])
   | .read _, h | .values _ _, h => h.elim
   | .filter r _, h => by
     rcases h with h | ⟨_, -, _, -, hh⟩
@@ -882,19 +881,21 @@ theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}
     · exact Expr.not_hits_nil hh
     · exact List.not_mem_nil ho
 
-theorem Rel.not_hitsAll_nil {cat : Catalog} {r : Rel} : ¬r.HitsAll cat [] :=
+theorem Rel.not_hitsAll_nil {cat : Catalog} {r : Rel} : ¬r.HitsAll cat (InScope []) :=
   mt (Rel.hitsAllI_reference r).mpr Rel.not_hitsAllI_nil
 
 /-! ## The decision -/
 
-/-- The options `r` reads at which `u` allows a behaviour the reference does not. -/
+/-- The options `r` reads at which `u` allows a behaviour the reference does not, or refuses
+the read (`ProfileTable.withinB`). -/
 def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
-  ((r.reads.filter fun p => !u.leAtB Profile.reference.table p).map (·.2.1)).eraseDups
+  ((r.reads.filter fun p => !u.withinB Profile.reference.table p).map (·.2.1)).eraseDups
 
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
 none (A1), whether no double occurs (A2), whether no aggregate group of an
 empty-group option is empty ((c)), whether no list or struct occurs
-(ruling 310 (1)), and whether every divisor is a nonzero constant (ruling 458). -/
+(ruling 310 (1)), and whether every divisor is a nonzero constant where
+the engine's table gives a zero one an extra behaviour (ruling 458). -/
 structure Absorbers where
   issues : Bool
   noDouble : Bool
@@ -905,13 +906,13 @@ structure Absorbers where
 /-- Each absorber's analysis runs only where `os` holds an option it absorbs:
 `&&` stops at the first `false`. -/
 def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
-    (T : WindowKeys) (tk : String → List Kind) (os : List String) : Absorbers where
+    (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String) : Absorbers where
   issues := os.any (· ∈ issueOptions) && r.mayIssues cat A F T false == [] && r.closedB &&
     r.looseSub && r.distinctFree && r.issueAbsorbs (os.filter (· ∈ issueOptions))
   noDouble := os.any (· ∈ doubleOptions) && !r.mayDouble cat tk
   nonEmpty := os.contains "empty_group_aggregates" && r.closedB && r.nonEmptyAbsorbs cat A F T
   noList := os.any (· ∈ listOptions) && !r.mayList cat tk
-  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero
+  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
 
 /-- **Each option's basis** (ruling 309, S5): the absorber that leaves it
 unreached, or `none` where none does. -/
@@ -939,6 +940,44 @@ def Absorbers.byNoList (a : Absorbers) (os : List String) : List String :=
 def Absorbers.byNonzeroDiv (a : Absorbers) (os : List String) : List String :=
   if a.nonzeroDiv then os.filter (· == "on_division_by_zero") else []
 
+omit [Boxes.Ambient] in
+/-- A basis stays where only the nonzero-divisor absorber may come to hold. -/
+theorem Absorbers.basis_nonzeroDiv {a : Absorbers} {z : Bool} (hz : a.nonzeroDiv = true → z = true)
+    {o : String} (h : (a.basis o).isSome = true) :
+    (({ a with nonzeroDiv := z } : Absorbers).basis o).isSome = true := by
+  unfold Absorbers.basis at h ⊢
+  split
+  · rfl
+  · next h1 =>
+    rw [ite_eq_right h1] at h
+    split
+    · rfl
+    · next h2 =>
+      rw [ite_eq_right h2] at h
+      split
+      · rfl
+      · next h3 =>
+        rw [ite_eq_right h3] at h
+        split
+        · rfl
+        · next h4 =>
+          rw [ite_eq_right h4] at h
+          split at h
+          · next h5 =>
+            simp only [Bool.and_eq_true] at h5
+            simp [hz h5.1, h5.2]
+          · simp at h
+
+/-- The reset table keeps each option's basis: it gives no divisor an extra behaviour that `u`
+does not. -/
+theorem Rel.basis_refAt {r : Rel} {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
+    {T : WindowKeys} {tk : String → List Kind} {u : ProfileTable} {X os : List String} {o : String}
+    (h : ((r.absorbers cat A F T tk u os).basis o).isSome = true) :
+    ((r.absorbers cat A F T tk (u.refAt X) os).basis o).isSome = true :=
+  Absorbers.basis_nonzeroDiv (a := r.absorbers cat A F T tk u os) (fun hz => by
+    simp only [Rel.absorbers, Bool.and_eq_true] at hz ⊢
+    exact ⟨hz.1, Rel.divisorsNonzero_mono (fun _ => extraAtB_of_refAt) hz.2⟩) h
+
 /-- **The decision is sound, for the absorbers of any options `os`**: where
 every option `r` reads that `u` moves off the reference is one of `os` with a
 basis, or one of `extra`, issue options no call of `r` is in the scope of, the
@@ -952,11 +991,11 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {extra : List String}
-    (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat extra) {os : List String}
+    (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat (InScope extra)) {os : List String}
     (hb : ∀ o ∈ r.untransferred u,
-      (o ∈ os ∧ ((r.absorbers cat A F T tk os).basis o).isSome = true) ∨ o ∈ extra)
+      (o ∈ os ∧ ((r.absorbers cat A F T tk u os).basis o).isSome = true) ∨ o ∈ extra)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out := by
-  let a := r.absorbers cat A F T tk os
+  let a := r.absorbers cat A F T tk u os
   let osI := a.byIssues os
   let osD := a.byNoDouble os
   let osE := a.byNonEmpty os
@@ -989,11 +1028,11 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
   have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) →
       u.LeAt Profile.reference.table p :=
     fun p hp hn => by
-      by_cases hle : u.leAtB Profile.reference.table p = true
-      · exact ProfileTable.leAt_of_leAtB hle
+      by_cases hle : u.withinB Profile.reference.table p = true
+      · exact ProfileTable.leAt_of_withinB hle
       · exact absurd (hsub _ (List.mem_eraseDups.mpr (List.mem_map.mpr
           ⟨p, List.mem_filter.mpr ⟨hp, by simpa using hle⟩, rfl⟩))) hn
-  have hnI : ¬r.HitsAll cat osI := by
+  have hnI : ¬r.HitsAll cat (InScope osI) := by
     by_cases hi : a.issues = true
     · simp only [a, Rel.absorbers, Bool.and_eq_true, beq_iff_eq] at hi
       obtain ⟨⟨⟨⟨⟨hany, hm⟩, hc⟩, hl'⟩, hd⟩, hab⟩ := hi
@@ -1004,7 +1043,7 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         hwf hsm hc hl' hd hab hm
     · have : osI = [] := by simp [osI, Absorbers.byIssues, hi]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnD : ¬r.HitsAll cat osD := by
+  have hnD : ¬r.HitsAll cat (InScope osD) := by
     by_cases hd : a.noDouble = true
     · have hosD : osD = os.filter (· ∈ doubleOptions) := by simp [osD, Absorbers.byNoDouble, hd]
       rw [hosD]
@@ -1012,7 +1051,7 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         (by simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.not_eq_true'] at hd; exact hd.2)
     · have : osD = [] := by simp [osD, Absorbers.byNoDouble, hd]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnE : ¬r.HitsAll cat osE := by
+  have hnE : ¬r.HitsAll cat (InScope osE) := by
     by_cases he : a.nonEmpty = true
     · have hosE : osE = os.filter (· == "empty_group_aggregates") := by
         simp only [osE, Absorbers.byNonEmpty, he, ↓reduceIte]
@@ -1022,7 +1061,7 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf he.1.2 he.2
     · have : osE = [] := by simp [osE, Absorbers.byNonEmpty, he]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnL : ¬r.HitsAll cat osL := by
+  have hnL : ¬r.HitsAll cat (InScope osL) := by
     by_cases hd : a.noList = true
     · have hosL : osL = os.filter (· ∈ listOptions) := by simp [osL, Absorbers.byNoList, hd]
       rw [hosL]
@@ -1030,15 +1069,16 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         (by simp only [a, Rel.absorbers, Bool.and_eq_true, Bool.not_eq_true'] at hd; exact hd.2)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hd]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnZ : ¬r.HitsAll cat osZ := by
+  have hnZ : ¬r.HitsAll cat (ExtraIn u osZ) := by
     by_cases hz : a.nonzeroDiv = true
     · simp only [a, Rel.absorbers, Bool.and_eq_true] at hz
       exact Rel.not_hitsAll_of_divisorsNonzero
         (fun o ho => by simp [osZ, Absorbers.byNonzeroDiv, a, Rel.absorbers, hz] at ho; exact ho.2.2) hz.2
     · have : osZ = [] := by simp [osZ, Absorbers.byNonzeroDiv, hz]
-      rw [this]; exact Rel.not_hitsAll_nil
-  exact Rel.allowed_of_unreached hos hl (Rel.not_hitsAll_append hnI (Rel.not_hitsAll_append hnD
-    (Rel.not_hitsAll_append hnE (Rel.not_hitsAll_append hnL (Rel.not_hitsAll_append hnZ hnX))))) h
+      rw [this]; exact Rel.not_hitsAll_extra u Rel.not_hitsAll_nil
+  exact Rel.allowed_of_unreached hos hl (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnI) (Rel.not_hitsAll_append
+    (Rel.not_hitsAll_extra u hnD) (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnE) (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnL)
+      (Rel.not_hitsAll_append hnZ (Rel.not_hitsAll_extra u hnX)))))) h
 
 /-- **The decision is sound, with more issue options unreached**: where every
 option `r` reads that `u` moves off the reference has a basis or is one of
@@ -1051,9 +1091,9 @@ theorem Rel.allowed_of_basisWith {cat : Catalog} (hcat : cat.WF) {A : String →
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {extra : List String}
-    (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat extra)
+    (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat (InScope extra))
     (hb : (r.untransferred u).all (fun o =>
-      ((r.absorbers cat A F T tk (r.untransferred u)).basis o).isSome || extra.contains o) = true)
+      ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome || extra.contains o) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out :=
   Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm hext hnX (fun o ho => by
     have hs := List.all_eq_true.mp hb o ho
@@ -1068,7 +1108,7 @@ theorem Rel.allowed_of_basis {cat : Catalog} (hcat : cat.WF) {A : String → Lis
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk (r.untransferred u)).basis o).isSome) = true)
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out :=
   Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := []) (by simp) Rel.not_hitsAll_nil
     (by simpa using hb) h
@@ -1102,7 +1142,7 @@ theorem contract_sound_profile {cat : Catalog} (hcat : cat.WF) {S : String → L
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
     (hb : (T.untransferred u).all (fun o =>
-      ((T.absorbers cat A F T' tk (T.untransferred u)).basis o).isSome) = true)
+      ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome) = true)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true :=
@@ -1123,7 +1163,7 @@ theorem keys_sound_profile {cat : Catalog} (hcat : cat.WF) {A : String → List 
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : (r.untransferred u).all (fun o =>
-      ((r.absorbers cat A F T' tk (r.untransferred u)).basis o).isSome) = true)
+      ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K, KeyOn k out :=
   fun k hkey => Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
@@ -1137,7 +1177,7 @@ example {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String �
     {T' : WindowKeys} (hT' : T'.SoundAll cat) {tk : String → List Kind} (hk : cat.HasKinds tk)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     (hb : (r.untransferred u).all (fun o =>
-      ((r.absorbers cat A F T' tk (r.untransferred u)).basis o).isSome) = true)
+      ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : ∀ k ∈ r.keys cat A F K, KeyOn k out := by
   have := keys_sound_profile hcat hA hF hK hT' hk hwf hsm hc (caps := fun _ => none)
     (by simp) hb h
@@ -1152,10 +1192,134 @@ with one the reset allows on the columns `Rel.taint` leaves clean
 is a result the reference allows (`Rel.allowed_of_basisOn`). A condition that
 reads only clean columns keeps the reference's proof. -/
 
+/-! ### The reference answers every read of a plan (ruling 517 F) -/
+
+/-- The reference refuses no read of `l`. -/
+abbrev Answered (l : List Read) : Prop := ∀ p ∈ l, Profile.reference.table.refuses p = false
+
 omit [Boxes.Ambient] in
-theorem ProfileTable.leAtB_self (t : ProfileTable) (p : Read) : t.leAtB t p = true := by
-  simp only [leAtB, List.all_eq_true, List.any_eq_true]
-  exact fun b hb => ⟨b, hb, by simp [behaviourLe]⟩
+theorem Answered.append {l l' : List Read} (h : Answered l) (h' : Answered l') :
+    Answered (l ++ l') := fun p hp => (List.mem_append.mp hp).elim (h p) (h' p)
+
+omit [Boxes.Ambient] in
+theorem Answered.flatMap {α : Type} {l : List α} {f : α → List Read}
+    (h : ∀ x, Answered (f x)) : Answered (l.flatMap f) := fun p hp => by
+  obtain ⟨x, -, hp⟩ := List.mem_flatMap.mp hp
+  exact h x p hp
+
+omit [Boxes.Ambient] in
+theorem Answered.nil : Answered [] := fun _ h => absurd h List.not_mem_nil
+
+omit [Boxes.Ambient] in
+/-- The reference has an answer at every option of a function's group but
+`time_interval_months`, which applies to no call (`optionApplies`). -/
+theorem Functions.rows_answered : (Functions.all ++ Functions.casts).all (fun row =>
+    ((Functions.groups.lookup row.group).getD []).all fun o => o == "time_interval_months" ||
+      !Profile.reference.table.refuses (row.group, o, [])) = true := by
+  decide +kernel
+
+omit [Boxes.Ambient] in
+theorem ctorReads_answered (c : Ctor) : Answered (ctorReads c) := by
+  intro p hp
+  unfold ctorReads at hp
+  split at hp
+  · rename_i r hr
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hp
+    obtain ⟨hmem, happ⟩ := List.mem_filter.mp ho
+    by_cases ha : c.asks o = []
+    · have hrow := List.all_eq_true.mp (List.all_eq_true.mp Functions.rows_answered r
+        (List.mem_of_find?_eq_some hr)) o hmem
+      simp only [Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hrow
+      rcases hrow with rfl | h
+      · simp [optionApplies] at happ
+      · rw [ha]; exact h
+    · obtain ⟨rfl, ho'⟩ := Functions.Ctor.asks_ne_nil ha
+      have hg : (Functions.rowOf (.bin .fdivIeee)).map (·.group) = some "fp.div" := by decide +kernel
+      rw [hr, Option.map_some, Option.some.injEq] at hg
+      rw [hg]
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at ho'
+      rcases ho' with rfl | rfl | rfl | rfl <;> decide +kernel
+  · simp at hp
+
+omit [Boxes.Ambient] in
+theorem Expr.reads_answered (e : Expr) : Answered e.reads := Answered.flatMap ctorReads_answered
+
+omit [Boxes.Ambient] in
+theorem AggFn.reads_answered (f : AggFn) : Answered f.reads := by
+  refine (ctorReads_answered _).append ?_
+  have h : Answered [("agg.fsum", "sum_order", []), ("agg.var", "stat_algo", []),
+      ("agg.stat", "stat_algo", []), ("agg.quant", "quantile_interp", [])] := by decide +kernel
+  intro p hp
+  refine h p ?_
+  clear h
+  cases f with
+  | quantile cont _ _ => cases cont <;> simp_all
+  | _ => simp_all
+
+omit [Boxes.Ambient] in
+theorem sortReads_answered (keys : List SortKey) : Answered (sortReads keys) := by
+  refine Answered.append (fun p hp => ?_) ?_
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.mp hp
+    have h : ∀ ps ∈ [[], ["NULLS_FIRST"], ["NULLS_LAST"]],
+        Profile.reference.table.refuses ("rel.sort", "null_order", ps) = false := by decide +kernel
+    exact h _ k.nullPrefs_mem
+  · split
+    · have h : Answered [("rel.sort", "clustered", [])] := by decide +kernel
+      exact h
+    · exact Answered.nil
+
+omit [Boxes.Ambient] in
+theorem keyReads_answered : Answered keyReads := by decide +kernel
+
+omit [Boxes.Ambient] in
+theorem Measure.reads_answered (m : Measure) : Answered m.reads := by
+  refine ((Expr.reads_answered _).append ?_).append ((AggFn.reads_answered _).append ?_)
+  · cases m.filter with
+    | none => exact Answered.nil
+    | some c => exact Expr.reads_answered c
+  · unfold Measure.sortReads
+    split
+    · exact sortReads_answered m.sort
+    · exact Answered.nil
+
+omit [Boxes.Ambient] in
+theorem WinFn.reads_answered (f : WinFn) : Answered f.reads := by
+  cases f with
+  | agg m _ _ =>
+    refine (Measure.reads_answered m).append ?_
+    split
+    · have h : Answered [("win.agg", "window_sum_algo", [])] := by decide +kernel
+      exact h
+    · exact Answered.nil
+  | _ => exact Answered.nil
+
+omit [Boxes.Ambient] in
+/-- **The reference refuses no read of a plan.** -/
+theorem Rel.reads_answered : ∀ r : Rel, Answered r.reads
+  | .read _ | .values _ _ => Answered.nil
+  | .filter r c => (Rel.reads_answered r).append (Expr.reads_answered c)
+  | .project r _ => (Rel.reads_answered r).append (Answered.flatMap Expr.reads_answered)
+  | .emit r _ | .fetch r _ _ | .unnest r _ => Rel.reads_answered r
+  | .window r part sort fns => by
+    simp only [Rel.reads, windowReads]
+    refine (Rel.reads_answered r).append
+      (((Answered.flatMap WinFn.reads_answered).append (sortReads_answered sort)).append ?_)
+    split
+    · exact Answered.nil
+    · exact keyReads_answered
+  | .distinct r => (Rel.reads_answered r).append keyReads_answered
+  | .orderBy r keys => (Rel.reads_answered r).append (sortReads_answered keys)
+  | .cross a b | .unionAll a b => (Rel.reads_answered a).append (Rel.reads_answered b)
+  | .join a b _ on | .semi a b _ on =>
+    (((Rel.reads_answered a).append (Rel.reads_answered b)).append
+      (Expr.reads_answered on)).append keyReads_answered
+  | .aggregate r gs ms => by
+    simp only [Rel.reads]
+    refine (((Rel.reads_answered r).append (Answered.flatMap Expr.reads_answered)).append
+      (Answered.flatMap Measure.reads_answered)).append ?_
+    split
+    · exact Answered.nil
+    · exact keyReads_answered
 
 omit [Boxes.Ambient] in
 /-- The reset moves off the reference only options outside `X` that `u` moves. -/
@@ -1163,31 +1327,28 @@ theorem Rel.untransferred_refAt {u : ProfileTable} {X : List String} {r : Rel} {
     (h : o ∈ r.untransferred (u.refAt X)) : o ∉ X ∧ o ∈ r.untransferred u := by
   obtain ⟨p, hpf, rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp h)
   obtain ⟨hp, hle⟩ := List.mem_filter.mp hpf
-  have hle' : (u.refAt X).leAtB Profile.reference.table p = false := by simpa using hle
+  have hle' : (u.refAt X).withinB Profile.reference.table p = false := by simpa using hle
   have hx : p.2.1 ∉ X := fun hm => by
-    have : (u.refAt X).leAtB Profile.reference.table p =
-        Profile.reference.table.leAtB Profile.reference.table p := by
-      simp only [ProfileTable.leAtB, ProfileTable.refAt_allows_of_mem hm]
-    rw [this, ProfileTable.leAtB_self] at hle'
+    rw [ProfileTable.withinB_congr (ProfileTable.refAt_allows_of_mem hm _ _),
+      ProfileTable.withinB_self (Rel.reads_answered r p hp)] at hle'
     exact Bool.noConfusion hle'
-  have heq : (u.refAt X).leAtB Profile.reference.table p = u.leAtB Profile.reference.table p := by
-    simp only [ProfileTable.leAtB, ProfileTable.refAt_allows_of_not_mem hx]
+  rw [ProfileTable.withinB_congr (ProfileTable.refAt_allows_of_not_mem hx _ _)] at hle'
   exact ⟨hx, List.mem_eraseDups.mpr (List.mem_map.mpr
-    ⟨p, List.mem_filter.mpr ⟨hp, by simp [← heq, hle']⟩, rfl⟩)⟩
+    ⟨p, List.mem_filter.mpr ⟨hp, by simp [hle']⟩, rfl⟩)⟩
 
 /-- The options to reset for the options `X₀` without a basis: `X₀`, and each
 tainted measure's interpreted options (`Rel.resetTotal` asks for them). Each
 round adds one of the three options `aggInterpreted` or none. -/
-def Rel.resetOptions (r : Rel) (cat : Catalog) (X₀ : List String) : List String :=
+def Rel.resetOptions (r : Rel) (cat : Catalog) (u : ProfileTable) (X₀ : List String) : List String :=
   let step (X : List String) : List String :=
-    (X ++ (r.taintedMeasures (.ofReset X) cat).flatMap (·.fn.interp)).eraseDups
+    (X ++ (r.taintedMeasures (.ofReset u X) cat).flatMap (·.fn.interp)).eraseDups
   step (step (step X₀))
 
 /-- The decidable side of the reset (ruling 384 C3): the table allows every
 sort key a NULL placement, and each tainted measure's interpreted options are
 reset. -/
 def Rel.resetTotal (r : Rel) (cat : Catalog) (u : ProfileTable) (X : List String) : Bool :=
-  u.nullsTotal && (r.taintedMeasures (.ofReset X) cat).all fun m => m.fn.interp.all X.contains
+  u.nullsTotal && (r.taintedMeasures (.ofReset u X) cat).all fun m => m.fn.interp.all X.contains
 
 /-- **Each result the engine's table allows agrees with one the reference
 allows** on the columns the reset `X` leaves clean (ruling 384 S1), where every
@@ -1200,19 +1361,19 @@ theorem Rel.allowed_of_reset {cat : Catalog} (hcat : cat.WF) {A : String → Lis
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
-      o ∈ X ∨ ((r.absorbers cat A F T tk (r.untransferred u)).basis o).isSome = true)
-    (htot : r.resetTotal cat u X = true) (hrows : (r.taint (.ofReset X) cat).rows = false)
+      o ∈ X ∨ ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome = true)
+    (htot : r.resetTotal cat u X = true) (hrows : (r.taint (.ofReset u X) cat).rows = false)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∃ out', r.Allowed cat out' ∧
-      RowsSim (r.taint (.ofReset X) cat).cols (r.taint (.ofReset X) cat).order out out' := by
+      RowsSim (r.taint (.ofReset u X) cat).cols (r.taint (.ofReset u X) cat).order out out' := by
   simp only [Rel.resetTotal, Bool.and_eq_true, List.all_eq_true] at htot
   obtain ⟨I, hI, ho⟩ := h
   obtain ⟨out', ho', hs⟩ := Rel.taint_sim hcat (TaintSources.ofReset_sim htot.1 X I) hwf hrows
     (fun m hm o ho => by simpa using htot.2 m hm o ho) ho
   refine ⟨out', Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm (extra := []) (by simp)
-    Rel.not_hitsAll_nil (os := r.untransferred u) (fun o ho => ?_) ⟨I.reset X, hI.reset X, ho'⟩, hs⟩
+    Rel.not_hitsAll_nil (os := r.untransferred u) (fun o ho => ?_) ⟨I.reset u X, hI.reset X, ho'⟩, hs⟩
   obtain ⟨hx, hou⟩ := Rel.untransferred_refAt ho
-  exact .inl ⟨hou, (hb o hou).resolve_left hx⟩
+  exact .inl ⟨hou, Rel.basis_refAt ((hb o hou).resolve_left hx)⟩
 
 /-- Rows related under a taint agree on a clean expression. -/
 theorem ColsAgree.eval_eq {t : Taint} {x y : Row} (h : ColsAgree t.cols x y) {e : Expr}
@@ -1243,10 +1404,10 @@ theorem contract_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {S : String
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
     {X : List String}
     (hb : ∀ o ∈ T.untransferred u,
-      o ∈ X ∨ ((T.absorbers cat A F T' tk (T.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome = true)
     (htot : T.resetTotal cat u X = true)
-    (hclean : ∀ j ∈ mp, (T.taint (.ofReset X) cat).cleanFor (postExpr (T.arity cat) es j).cols = true)
-    (hrows : (T.taint (.ofReset X) cat).rows = false)
+    (hclean : ∀ j ∈ mp, (T.taint (.ofReset u X) cat).cleanFor (postExpr (T.arity cat) es j).cols = true)
+    (hrows : (T.taint (.ofReset u X) cat).rows = false)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true := by
@@ -1281,17 +1442,17 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
-      o ∈ X ∨ ((r.absorbers cat A F T' tk (r.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome = true)
     (htot : r.resetTotal cat u X = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K,
-      (r.taint (.ofReset X) cat).cleanFor k = true → KeyOn k out := by
+      (r.taint (.ofReset u X) cat).cleanFor k = true → KeyOn k out := by
   intro k hkey hck
   simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hck
   obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_reset hcat hA hF hT' hk hwf hsm hb htot hck.1 h
   have hk' := Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
     (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc ht'))
-  have hkey : ∀ {x y : Row}, ColsAgree (r.taint (.ofReset X) cat).cols x y → keyOf k x = keyOf k y :=
+  have hkey : ∀ {x y : Row}, ColsAgree (r.taint (.ofReset u X) cat).cols x y → keyOf k x = keyOf k y :=
     fun hxy => by
       simp only [keyOf]
       exact List.map_congr_left fun c hc' => by

@@ -5,9 +5,12 @@ below a window is checked (W28)."""
 import json
 
 import ibis
+import pyarrow as pa
 import pytest
 
+from sverify._checker import run_checker
 from sverify._lean_eval import inline_tables, lean_assumed, lean_values
+from sverify.engine import connect, put_table, substrait_json
 from sverify.ibis_substrait import to_substrait
 from sverify.testing import LeanRaised
 
@@ -50,3 +53,35 @@ def test_a_negative_zero_does_not_hide_an_aggregate_overflow(zero):
     missed the overflow of `1.7e308 + 1.7e308`, which it reported beside `+0.0`."""
     rows = [(1, 1.7e308), (1, 1.7e308), (1, zero)]
     assert lean_assumed(plan(T.aggregate(s=T.x.sum()), rows)) is not None
+
+
+@pytest.mark.parametrize("mode", ["ERROR", "IEEE"])
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("on_domain_error", "NAN"), ("nan_creation", "NAN"), ("float_overflow", "INFINITY")],
+)
+def test_a_plan_cannot_state_ieees_value_on_a_division(mode, option, value):
+    """#5114: the portable table answers these for the constructor of IEEE
+    division alone. A plan that states one on a `divide` is refused, as before."""
+    con = connect()
+    put_table(con, "t", pa.table({"x": [1.0], "y": [2.0]}))
+    lifted = json.loads(substrait_json(con, "SELECT x / y AS q FROM t", semantics="duckdb"))
+    lifted = inline_tables(lifted, {"t": [(1.0, 2.0)]})
+    zero = {"name": "on_division_by_zero", "preference": [mode]}
+
+    def divisions(node):
+        if isinstance(node, dict):
+            if any(o.get("name") == zero["name"] for o in node.get("options") or ()):
+                yield node
+            node = list(node.values())
+        if isinstance(node, list):
+            for child in node:
+                yield from divisions(child)
+
+    [divide] = divisions(lifted)
+    assert divide["options"] == [{**zero, "preference": ["IEEE"]}]
+    divide["options"] = [zero]
+    assert run_checker(("--rows",), json.dumps(lifted))[0] == 0
+    divide["options"] = [zero, {"name": option, "preference": [value]}]
+    code, _, err = run_checker(("--rows",), json.dumps(lifted))
+    assert code != 0 and option in err

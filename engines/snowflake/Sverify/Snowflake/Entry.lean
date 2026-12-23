@@ -25,6 +25,26 @@ def snowflake : EngineEntry :=
 
 #check_engine_profiles [snowflake]
 
+-- The near gate at Snowflake's own table (`Rel.nearAt`, ruling 494 R3), over the plans
+-- `SubstraitLean/RunPlan.lean` checks the built-in engines on. A `GROUP BY` on an integer key
+-- and an integer comparison transfer. An integer `MAX` does not, since the table leaves
+-- `list_null_order` loose, nor does an integer `AVG`, whose `avg_int_result` it leaves open.
+#guard
+  let near (r : Rel) := r.nearAt Profile.snowflake.table
+  near (.aggregate (.read "t") [.field 0] [{ fn := .count, arg := .field 0 }]) &&
+    near (.filter (.read "t") (.bin .lt (.field 0) (.lit (.int 1)))) &&
+    !near (.aggregate (.read "t") [] [{ fn := .max, arg := .field 0 }]) &&
+    !near (.aggregate (.read "t") [] [{ fn := .iavg, arg := .field 0 }])
+
+-- IEEE division against Snowflake's table, as `SubstraitLean/Engine.lean` checks the built-in
+-- engines (ruling 517 G): no other value at the options the division asks at or at its
+-- rounding, and a refusal at the zero divisor, where Snowflake raises.
+#guard letI := Boxes.Ambient.none
+  (["rounding", "on_division_by_zero", "on_domain_error", "nan_creation", "float_overflow"].filter
+      (extraAtB Profile.snowflake.table (.bin .fdivIeee)),
+    (ctorReads (.bin .fdivIeee)).filter Profile.snowflake.table.refuses |>.map (·.2.1)) ==
+  ([], ["on_division_by_zero"])
+
 /-- The engines `substrait-check-snowflake` runs over. -/
 def snowflakeEntries : List EngineEntry := builtinEntries ++ [snowflake]
 

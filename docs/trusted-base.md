@@ -846,14 +846,22 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
-     The claim is not true of Polars at an IEEE division, the `/` that
-     `semantics="duckdb"` writes. The model gives such a call IEEE's quotient on
-     every engine, and Polars may divide through the divisor's reciprocal, which
-     can be off in the last bits. No route rests on the claim there. The transfer
-     check refuses the plan (`Rel.ieeeReads` in `transferFailures`), the exact
-     route leaves it out (`Engine.exactRouteB`), and under the portable semantics
-     its class on Polars counts the rounding (`Epsilon.dependsReads`). The model's
-     own fix is [#5114](https://github.com/AlexanderNenninger/sverify/issues/5114).
+     The claim speaks of a result the engine returned, and says nothing of a
+     run that raises. A call may ask for a behaviour the engine doesn't have:
+     an IEEE division asks for `±∞` or NaN by a zero, and Spark raises there.
+     The build checks that an engine whose table lacks such a behaviour raises
+     instead (`EngineProfile.refusalsRaise`), and the transfer check refuses
+     the plan (`ProfileTable.withinB`). A verdict under an engine's own
+     profile rests on that check too: where the table refuses a call at an
+     option, the call gives nothing extra there (`ExtraAt`), so it moves no
+     column (`TaintSources.ofReset`).
+
+     Where engines can differ is itself a statement: the options of each
+     function's group in the function table (`Functions.groups`), and the
+     behaviours constructors ask for (`Functions.Ctor.asks`). A difference at
+     an option a group doesn't list is checked by nothing. Every constructor
+     has a row there, or a reason to read no option
+     (`Functions.Ctor.covered`).
 
      On branch (i) the claim is `Engine.RunsWritten`. The result is one the
      table allows for the plan the checker writes, lowered, with the
