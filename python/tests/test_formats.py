@@ -999,6 +999,68 @@ def test_each_shape_that_dropped_buckets_is_compared(version, name, tmp_path) ->
 
 
 @pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("how", ["sql", "join"])
+def test_a_rewritten_node_without_its_arrives_within_is_compared(version, how, tmp_path) -> None:
+    """#5250: three changes in the step of the upgrade. The new query says
+    nothing of the buckets that the old one dropped into the sink."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    sv = formats.sv
+    _, job, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    text = (
+        "SELECT host, date_trunc('hour', ts) AS bucket, count(*) AS n, sum(cpu) AS cpu "
+        "FROM samples GROUP BY 1, 2"
+    )
+
+    @sv.transform(requires={"samples": formats._SAMPLES[1:]})
+    def in_sql(samples):
+        return sv.sql(text, tables={"samples": samples})
+
+    @sv.transform(requires={"samples": formats._SAMPLES[1:]})
+    def with_a_join(samples):
+        hosts = samples.select("host").distinct()
+        return formats.by_hour(samples.semi_join(hosts, "host"))
+
+    node = {"sql": in_sql, "join": with_a_join}[how]
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="may have had an `arrives_within`"):
+            job(node).refresh()
+        assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("name", ["prefixed", "recent"])
+def test_a_plan_that_only_sverify_reads_anew_is_replaced(version, name, tmp_path) -> None:
+    """Ruling 525 R4's proviso: the user changed nothing, the plan has another
+    form than 0.11 stored, and every stored row comes back."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    _, job, stored = _restart(version, name, tmp_path)
+    before = stored()[0]
+    started = _entry(job(formats.REREAD[name])).started
+    assert started.startswith("computed: the plan changed"), started
+    assert stored()[0] == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
+@pytest.mark.parametrize("made", ["StaticSource", "from_frame"])
+def test_a_node_pointed_at_a_table_in_memory_stops_once(version, made, tmp_path) -> None:
+    """#5252: its record names a Delta table, so nothing starts over there."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    from sverify.io import DeltaSink, StaticSource, from_frame
+
+    folder, _, stored = _restart(version, "hourly", tmp_path)
+    before = stored()
+    table = formats.samples([305])
+    if made == "StaticSource":
+        source = formats.hourly(StaticSource(table, name="samples"))
+    else:
+        source = formats.hourly(from_frame(lambda: table, name="samples"))
+    with pytest.raises(SinkKept):
+        source.write(DeltaSink(str(folder / "stored"))).refresh()
+    assert stored() == before
+
+
+@pytest.mark.parametrize("version", RESTARTS)
 @pytest.mark.parametrize("name", ["by_hour", "by_day", "by_quarter", "by_hour_busy"])
 def test_a_node_by_a_bucket_that_dropped_none_is_computed_again(version, name, tmp_path) -> None:
     """Every stored row comes back, so the upgrade replaces the sink."""
@@ -1162,23 +1224,20 @@ def test_a_changed_plan_over_a_query_says_what_the_sink_is_rebuilt_from(tmp_path
     assert sorted(DeltaTable(out).to_pyarrow_table()["id"].to_pylist()) == [3, 4]
 
 
-def test_the_warning_of_a_rebuilt_sink_names_an_engine_upgrade(tmp_path, monkeypatch) -> None:
-    """Nobody changed this node: no contract says that its plan leaves no
-    choice open, so another version of the engine computes it again."""
+def test_the_warning_of_a_rebuilt_sink_says_why(tmp_path) -> None:
+    """Nobody changed this node: a condition without a stable text computes it
+    again at each restart."""
     formats = pytest.importorskip("sverify_dev.formats")
-    from sverify import profiles
     from sverify.io import DeltaSink
 
     out = str(tmp_path / "stored")
-
-    def some(events):
-        return events.filter(events.id > 0)
-
-    formats.query([1, 2, 3]).pipe(some).write(DeltaSink(out)).refresh()
-    real = profiles.runtime
-    monkeypatch.setattr(profiles, "runtime", lambda e: {**real(e), "engine_version": "99.0"})
-    with pytest.warns(SverifyWarning, match=r"computed again \(the engine changed.*→ 99.0"):
-        formats.query([3]).pipe(some).write(DeltaSink(out)).refresh()
+    rule = {"events": [lambda t: t.id < 100]}
+    some = formats.sv.transform(requires=rule, on_violation="quarantine")(
+        lambda events: events.select("id")
+    )
+    some(formats.query([1, 2, 3])).write(DeltaSink(out)).refresh()
+    with pytest.warns(SverifyWarning, match=r"computed again \(a condition that sets rows aside"):
+        some(formats.query([3])).write(DeltaSink(out)).refresh()
 
 
 def test_a_node_that_keeps_every_bucket_records_that_it_dropped_none(tmp_path) -> None:

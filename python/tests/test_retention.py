@@ -1156,6 +1156,39 @@ def test_a_restart_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path,
     assert _sink_state(out)[0] == kept[0]
 
 
+@pytest.mark.parametrize("change", ["late row", "expiry"])
+def test_no_row_is_added_to_a_final_bucket_after_a_view_stops_dropping(tmp_path, change):
+    """#5172: a filter leaves the full hour 0 out, so the sink has no row for
+    it. What is left of the hour would pass the filter, and stand for it."""
+    path, out = str(tmp_path / "samples"), str(tmp_path / "rollup")
+    write_deltalake(path, samples([("a", m, 1) for m in range(0, 300, 10)]), configuration=CDF)
+    late = sv.arrives_within("ts", timedelta(hours=2))
+
+    def few(samples):
+        hours = samples.group_by(["host", samples.ts.truncate("h").name("bucket")])
+        return hours.aggregate(n=samples.count()).filter(_.n < 4)
+
+    def start(requires):
+        node = sv.transform(requires={"samples": requires})(few)
+        return DeltaSource(path, name="samples").pipe(node).write(DeltaSink(out))
+
+    start([late]).refresh()
+    write_deltalake(path, samples([("a", 300, 1)]), mode="append")
+    start([late]).refresh()
+    node = start([])
+    node.refresh()
+    kept = _sink_state(out)
+    assert [r[1] for r in kept[0]] == [T0 + timedelta(hours=5)]
+    if change == "expiry":
+        DeltaTable(path).delete(f"ts < '{T0 + timedelta(minutes=40)}'")
+    else:
+        write_deltalake(path, samples([("b", 5, 1)]), mode="append")
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="would add 1 row.s. of final buckets of bucket"):
+            node.refresh()
+        assert _sink_state(out) == kept
+
+
 @pytest.mark.parametrize("since", [0, 90])
 def test_a_schema_change_after_a_view_stops_dropping_keeps_the_final_buckets(tmp_path, since):
     """#5172: a node without a contract is planned again when its source loses

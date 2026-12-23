@@ -348,6 +348,24 @@ def by_hour_busy(samples):
     return counts.filter(counts.n > 1)
 
 
+@sv.transform()
+def prefixed(samples):  # `substr`, whose plan had another form in 0.11 (#4352)
+    return samples.select("ts", "cpu", rack=samples.host.substr(0, 1))
+
+
+@sv.transform(requires={"samples": _SAMPLES[1:]})
+def recent(samples):  # a DATE less an INTERVAL, in SQL (#4334)
+    return sv.sql(
+        "SELECT host, ts, cpu FROM samples "
+        "WHERE CAST(ts AS DATE) > CAST(ts AS DATE) - INTERVAL 7 DAY",
+        tables={"samples": samples},
+    )
+
+
+#: Nodes that drop no bucket, whose plan a later release reads in another
+#: form, with the same rows.
+REREAD = {"prefixed": prefixed, "recent": recent}
+
 #: Nodes by a time bucket that never had an `arrives_within`.
 PLAIN = {
     "by_hour": by_hour_bare,
@@ -504,7 +522,7 @@ def _write_restart(out: Path) -> None:
 
 
 def _write_plain(out: Path) -> None:
-    """Each node of `PLAIN` on a Delta table that loses and gains samples; and
+    """Each node of `PLAIN` and `REREAD` on a Delta table that loses and gains samples; and
     `by_hour` in `stopped` and `stopped_half`, whose `arrives_within` its user
     removed after the source had expired two hours, or one and a half, that
     the sink still holds."""
@@ -513,7 +531,7 @@ def _write_plain(out: Path) -> None:
     from sverify.io import DeltaSink, DeltaSource
 
     expired = {"stopped": 120, "stopped_half": 90}
-    for name, node in {**PLAIN, **dict.fromkeys(expired, by_hour_late)}.items():
+    for name, node in {**PLAIN, **REREAD, **dict.fromkeys(expired, by_hour_late)}.items():
         folder = out / "restart" / name
         folder.mkdir(parents=True)
         source, stored = str(folder / "samples"), str(folder / "stored")

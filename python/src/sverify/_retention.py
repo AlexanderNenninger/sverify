@@ -298,9 +298,15 @@ def _bucket(
     return f, width, origin, naive
 
 
+READERS = (
+    "The nodes that read it are then computed again from its new table: one that would lose "
+    "stored rows stops, and needs a new sink too"
+)
+"""What each message adds that advises to move a node to a new sink (#5249)."""
+
 SPLIT = (
     "Then write this node to a new sink, if the one it has may hold rows that its source no "
-    "longer has"
+    f"longer has. {READERS}"
 )
 """What each message says that advises to split a node: the last step reads
 other sources then, so its sink is replaced (#5247)."""

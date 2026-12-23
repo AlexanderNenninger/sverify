@@ -1638,31 +1638,37 @@ class IncrementalView:
         return self.fallback is not None and self.touched is None
 
     def _refuse_final(self, delta: pa.Table) -> None:
-        """Refuse a change that takes a row out of a final bucket that an
-        earlier view dropped into the sink (`past_retention`), where this
-        view keeps every bucket (#5169). The sources may have expired the
-        bucket's rows, so an expiry would delete the only copy, and a row
-        computed from what is left would replace the full one."""
+        """Refuse a change that adds, deletes or replaces a row of a final
+        bucket that an earlier view dropped into the sink (`past_retention`),
+        where this view keeps every bucket (#5169, #5172, ruling 525 R6). The
+        sources may have expired the bucket's rows, so an expiry would delete
+        the only copy, and a row computed from what is left would replace the
+        full one, or stand for a group that a filter had left out. Where the
+        record can't say which buckets are final, an addition passes."""
         past = self.past_retention
         if past is None or self._retires() or not delta.num_rows:
             return
-        self._refuse_taken(_retention.held_final(rows_of(positive(negated(delta))), past), past)
+        taken = _retention.held_final(rows_of(positive(negated(delta))), past)
+        self._refuse_changed(taken, past, "delete or replace")
+        if past["final_through"] is not None:
+            added = _retention.held_final(rows_of(positive(delta)), past)
+            self._refuse_changed(added, past, "add")
 
-    def _refuse_taken(self, taken: pa.Table, past: Mapping[str, Any]) -> None:
-        """Refuse a change that takes the rows `taken` of the final buckets
-        `past` names out of the sink, if there are any."""
-        if not taken.num_rows:
+    def _refuse_changed(self, rows: pa.Table, past: Mapping[str, Any], how: str) -> None:
+        """Refuse a change that would `how` the `rows` of the final buckets
+        that `past` names, if there are any."""
+        if not rows.num_rows:
             return
         through = past["final_through"]
         raise _retention.SinkKept(
-            f"{self.name}: a change of its sources would delete or replace {taken.num_rows} row(s) "
+            f"{self.name}: a change of its sources would {how} {rows.num_rows} row(s) "
             f"of final buckets of {past['column']}"
             + ("" if through is None else f" (through {through})")
             + " in the sink. An earlier version of the node dropped those buckets from its state, "
             "so the sources may have expired their rows and the sink may have the only copy. "
             "Nothing was written. Go back to a node that drops its final buckets, or write this "
             "one to a new sink and keep the old one as the record.",
-            taken.slice(0, ROWS_SHOWN),
+            rows.slice(0, ROWS_SHOWN),
         )
 
     @property
@@ -2266,7 +2272,12 @@ class IncrementalView:
         self.state = self._merge(self.store.weighted(result), keep=self.store.keep)
         if past is not None and final is not None:
             missing = self._missing(final)
-            self._refuse_taken(final if missing is None else missing, past)
+            self._refuse_changed(final if missing is None else missing, past, "delete or replace")
+            if past["final_through"] is not None and missing is not None:
+                now = _retention.held_final(expanded(arrow_of(self.state)), past)
+                old = weighted(final.select(self.schema.names).cast(self.schema), -1)
+                more = expanded(positive(arrow_of(self._merge(weighted(now, 1), old))))
+                self._refuse_changed(more, past, "add")
         self._record(None)
         self._publish()
         self.table = self.con.table(self.name)
