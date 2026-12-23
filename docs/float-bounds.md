@@ -292,14 +292,16 @@ the bound the checker proves on that column (`ε`, below).
   constant close to the largest double
   ([#5204](https://github.com/AlexanderNenninger/sverify/issues/5204)).
 
-  One corner stays open. An engine's `AVG` without a row cap (`sv.max_rows`),
-  or of values past about 2.6e120, has no proved upper end. There an operation
-  is refused only where it would overflow with a value 0.1 % larger than the
-  exact range allows, which is a precaution and not a proof. Past that, or
-  where such a mean divides and comes out far too small, the operation may overflow on the engine although
-  the exact result is finite, and give an infinity, or a NaN where that
-  infinity meets a zero or an opposite infinity
-  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
+  One corner stays a precaution. An engine's `AVG` without a row cap
+  (`sv.max_rows`), or of values past about 2.6e120, has no proved upper end.
+  There an operation is refused only where it would overflow with a value
+  0.1 % larger than the exact range allows. Past that, the operation may
+  overflow on the engine although the exact result is finite, and give an
+  infinity, or a NaN where that infinity meets a zero or an opposite infinity.
+  Where neither that range nor the engine's own one shows the result finite,
+  the run keeps the operation's check against an infinity, so it raises
+  ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)). The
+  verdict and `Report.assumed` still speak of the portable semantics.
 
   A `HAVING` on a `SUM` or `AVG` of doubles runs with a check on the data:
   `report.run` refuses the batch where a group's sum lies within its bound of

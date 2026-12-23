@@ -105,6 +105,27 @@ def test_the_refusal_names_the_function_or_the_overflow(engine):
         assert text.startswith("a filter, grouping key or sort on a double"), text
 
 
+def marked(report, engine=None):
+    """The slots of the root the engine's run leaves unchecked (`Report._marks_of`)."""
+    from sverify.engine import written_plan
+
+    plan = written_plan(report.internal_plan)
+    return set(report._marks_of(plan, engine or "").get("slots", ()))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_engine_keeps_the_check_where_it_is_not_shown_finite(engine):
+    """The marks say that the product is finite for the reference's mean. On an engine whose
+    mean may lie above it, without a range that shows the product finite, the check stays
+    written (#5230); the reference's own run, and a product the range shows finite, go without."""
+    edge = sv.verify(MEAN.select("g", v=SCALED), requires={"t": [_.x.between(1, EDGE)]})
+    assert marked(edge) - marked(edge, engine)
+    assert marked(edge, engine) <= marked(edge)
+    plain = sv.verify(MEAN.select("g", v=MEAN.a * 100.0), requires={"t": [_.x.between(0, 1)]})
+    assert marked(plain)
+    assert marked(plain, engine) == marked(plain)
+
+
 #: Just below the largest double over 1e100: by 0.01 %, and by one part in 1e15.
 NEAR, AT = 1.7975e208, 1.797693134862315e208
 
