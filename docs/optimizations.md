@@ -555,8 +555,8 @@ the rewrite only where the gate below lets it
 - Filters implied by CHECK constraints. If `Expr.absD`
   shows the condition certainly TRUE on the input's abstract rows
   (`AVal.certainlyTrue`, as for a postcondition), `filter r c` is `r`. If it
-  shows the condition never TRUE (`tt = false`), the filter is an empty
-  `VALUES`. Either rewrite applies only where evaluating the condition raises
+  shows the condition never TRUE (`tt = false`), the condition becomes `FALSE`,
+  and the input gives the empty result its column types. Either rewrite applies only where evaluating the condition raises
   on no row (`Rel.condSafe`,
   [#4469](https://github.com/AlexanderNenninger/sverify/issues/4469)):
   `a + 1 > 1` stays where `a + 1` may overflow. This composes: a downstream re-check of an upstream guarantee
