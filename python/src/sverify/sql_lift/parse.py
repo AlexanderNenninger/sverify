@@ -130,13 +130,18 @@ _UNREAD_AGGREGATES = {
 }
 
 
+def has_pipe(tokens: Sequence[Any]) -> bool:
+    """Whether a query's SQLGlot tokens use pipe syntax (`|>`)."""
+    from sqlglot.tokens import TokenType
+
+    return any(t.token_type == TokenType.PIPE_GT for t in tokens)
+
+
 def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
     """Refuse pipe syntax, `FROM t |> LIMIT 1 |> WHERE x > 1`: SQLGlot folds its
     steps into one SELECT, which filters before the limit, and reads an ordinal
     of `|> AGGREGATE … GROUP BY 1` as the constant (docs/upstream/bugs/SG-19.json)."""
-    from sqlglot.tokens import TokenType
-
-    if any(t.token_type == TokenType.PIPE_GT for t in tokens):
+    if has_pipe(tokens):
         raise SqlUnsupported(
             f"pipe syntax (|>) is not read in {s.title} SQL",
             hint="write each step as a CTE: WITH a AS (SELECT …), b AS (SELECT … FROM a)",

@@ -129,6 +129,23 @@ def test_a_spark_project_is_checked_under_the_spark_profile(tmp_path: Path) -> N
     assert "UPPER(status)" in (res["shouted"].refused or "")
 
 
+def test_a_spark_model_in_pipe_syntax_is_refused(tmp_path: Path) -> None:
+    """#5276: SQLGlot's tree filters before the limit, and the model written
+    back from it has no `|>` left for the lift to refuse."""
+    root = _spark_project(tmp_path)
+    path = root / "target" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["nodes"]["model.shop.stg_orders"]["compiled_code"] = (
+        "from `raw`.`orders` |> order by id |> limit 1 |> where id > 1"
+        " |> select id, amount * 2 as doubled, status"
+    )
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    res = {m.name: m for m in sverify_dbt.check(root, counterexamples=0).models}
+    stg = res["stg_orders"]
+    assert "pipe syntax" in (stg.refused or "")
+    assert all(t.status != "proved" for t in stg.tests)
+
+
 def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     root = _spark_project(tmp_path)
     path = root / "target" / "manifest.json"
