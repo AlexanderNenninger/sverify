@@ -110,13 +110,15 @@
    "line": 295,
    "query": "fa26046231486caf",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL without a key; the hint drops it"
   },
   {
    "line": 303,
    "query": "43c9dcdbf60e11ab",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL without a key; the hint drops it"
   },
   {
    "line": 311,
@@ -240,13 +242,15 @@
    "line": 666,
    "query": "e31d7715a5b0001b",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL without a key; the hint drops it"
   },
   {
    "line": 674,
    "query": "974b206e341bc091",
    "cls": "refused",
-   "construct": "GROUP BY ALL"
+   "construct": "GROUP BY ALL",
+   "design": "GROUP BY ALL without a key; the hint drops it"
   },
   {
    "line": 682,
