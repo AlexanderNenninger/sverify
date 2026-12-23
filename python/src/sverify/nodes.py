@@ -920,17 +920,14 @@ def _refuse_over_final(
             "good, delete them from the source too"
         )
     why = why.removeprefix("computed: ")
+    # A source with a cursor has no versions that a user could bring back.
+    cursors = all(isinstance(src, Source) for src in view.pipeline.sources.values())
+    back = "" if cursors else ", or bring back the version of the source the sink recorded"
     raise SinkKept(
         f"{view.name}: the sink {stored.location} {holds}, and the job cannot resume from "
         f"it ({why}). Computed from the source as it is now, the view would replace them, "
-        "and the source may no longer have their rows. "
-        + (
-            # A source with a cursor has no versions that a user could bring back.
-            "Write"
-            if all(isinstance(src, Source) for src in view.pipeline.sources.values())
-            else "Bring back the version of the source the sink recorded, or write"
-        )
-        + " the node to a new sink and keep this one as the record."
+        "and the source may no longer have their rows. Write the node to a new sink instead, "
+        f"and keep this one as the record{back}."
     )
 
 
