@@ -150,6 +150,12 @@ class DuckDBDialect(Dialect):
         # one per reference (duckdb-exec-cte-shared): the writer says which.
         return "MATERIALIZED " if materialized else "NOT MATERIALIZED "
 
+    def bare_limit(self, count: int) -> str:
+        # DuckDB 2.0 drops a bare LIMIT over an outer join whose optional side its
+        # statistics prove empty (DD-27, #5352), also inside a view, which reads as a
+        # table here. It keeps one with an OFFSET, which costs at most 0.5 ms.
+        return f"{super().bare_limit(count)} OFFSET 0"
+
     def interval_lit(self, micros: int) -> str:
         return f"to_microseconds({self.int_lit(micros)})"
 
