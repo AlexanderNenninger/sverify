@@ -686,7 +686,7 @@ theorem Rel.noLists_of_allowed {cat : Catalog} {tk : String → List Kind} (hcat
     (hk : cat.HasKinds tk) {r : Rel} (hd : r.mayList cat tk = false) {out : Relation}
     (h : r.Allowed cat out) : NoLists out :=
   Rel.noLists_of_allowedI (t := Profile.reference.table)
-    (fun _ _ _ ⟨_, _, _, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb)
+    (fun _ _ _ ⟨_, ⟨_, _, _, _, _, _, _, hb, hn⟩, _⟩ => hn hb)
     (fun _ _ _ ⟨_, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb) hcat hk hd (Rel.anyValueIn_reference r)
     ((Rel.allowedI_reference cat r out).mpr h)
 

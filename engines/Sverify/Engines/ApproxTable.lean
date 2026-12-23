@@ -125,7 +125,7 @@ theorem ProfileTable.approx_approx {u : ProfileTable}
   nulls k nf := by
     have ho : "null_order" ∉ approxOptions := by simp [approxOptions, aggInterpreted]
     simp only [NullOk, ProfileTable.approx_allows_of_not_mem ho]
-  noAggExtra f _ vs := fun ⟨r, hr, gos, hg, o, ho, hi, ⟨b, hb, hnb⟩, _⟩ => by
+  noAggExtra f _ vs := fun ⟨o, ⟨r, hr, gos, hg, ho, hi, ⟨b, hb, hnb⟩⟩, _⟩ => by
     rw [ProfileTable.approx_allows_of_not_mem (not_approxOption_of_rowOf hr hg ho hi)] at hb
     exact hnb hb
   noMeasureExtra m rows I := fun ⟨_, _, _, _, _, ⟨b, hb, hnb⟩, _⟩ => by

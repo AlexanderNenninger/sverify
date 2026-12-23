@@ -82,6 +82,19 @@ def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
     return out
 
 
+def entries(request: Mapping[str, Any], out: Any, key: str, count: int) -> list[int]:
+    """The positions `out`, the answer to the `--contract` `request`, gives at
+    `key`, each one of the `count` entries asked about.
+
+    Raises:
+        CheckerVersionError: It gives none, or another value.
+    """
+    found = contract(request, out).get(key)
+    if not isinstance(found, list) or not all(type(i) is int and 0 <= i < count for i in found):
+        raise malformed("--contract", f"{key} is {_shown(found)}, not positions below {count}")
+    return found
+
+
 def transfer(text: str) -> dict[str, Any]:
     """The checker's answer to `--transfer`, as `{"ok": bool, "failures":
     [...]}`; an earlier checker names one `failure`.

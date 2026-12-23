@@ -16,6 +16,8 @@ import sverify as sv
 from sverify import _checker, _lean_tables, _reply, contracts, engine, report_json, routes
 from sverify._checker import CheckerVersionError
 from sverify.errors import ExportError
+from sverify.sql import lowering
+from sverify.sql_lift import toolkit
 
 T = ibis.table({"k": "!int64", "x": "!int64"}, name="t")
 QUERY = T.filter(_.x > 0).select("k", "x")
@@ -77,6 +79,16 @@ def test_one_changed_field_proves_nothing(monkeypatch, change):
         _verify()
     with pytest.raises(CheckerVersionError, match="answer to --contract is malformed"):
         sv.Report.from_substrait(exported)
+
+
+@pytest.mark.parametrize("found", [None, "x", [2], [-1], [True], ["0"], {"0": 1}])
+def test_the_entries_an_answer_names_are_entries_asked_about(found):
+    """What a rewrite reads is named in its SQL's comment, so a lost entry would be a condition
+    nobody is told of."""
+    out = {"ensures": [], "keys": [], "run_plan_reads": found}
+    with pytest.raises(CheckerVersionError, match="run_plan_reads is .* not positions below 2"):
+        _reply.entries({}, out, "run_plan_reads", 2)
+    assert _reply.entries({}, {**out, "run_plan_reads": [1, 0]}, "run_plan_reads", 2) == [1, 0]
 
 
 def test_a_field_the_checker_may_leave_out_is_a_no(monkeypatch):
@@ -231,22 +243,46 @@ def test_the_checker_refuses_a_transfer_request_whose_lists_are_none():
         assert out.returncode == 1 and "must be an array" in out.stderr
 
 
-def test_a_failed_options_call_reads_the_released_tables(monkeypatch):
-    """DuckDB's `first` keeps a NULL: written as a mask, a filter would give NULL for the first
-    kept value."""
+TABLES = _lean_tables.EXPORTS
 
-    def fails(args, **kwargs):
+
+def _no_process(monkeypatch) -> None:
+    def refuse(args, **kwargs):
         raise subprocess.TimeoutExpired(args, 60)
 
-    _checker._options.cache_clear()
-    _checker.keeps_nulls.cache_clear()
-    monkeypatch.setattr(_checker.subprocess, "run", fails)
-    monkeypatch.setattr(_checker, "checker_path", lambda: "a-checker")
-    try:
-        assert _checker.keeps_nulls("duckdb", "first")
-        assert _checker.observations() == _lean_tables.export("options")["observations"]
-        with pytest.raises(CheckerVersionError, match="gave no answer to --options"):
-            _checker.keeps_nulls("an-engine-from-outside", "first")
-    finally:
-        _checker._options.cache_clear()
-        _checker.keeps_nulls.cache_clear()
+    monkeypatch.setattr(_checker.subprocess, "run", refuse)
+
+
+@pytest.mark.parametrize("flag", TABLES)
+def test_the_shipped_checkers_tables_start_no_process(monkeypatch, flag):
+    """They are in the snapshot (#3595), so no failed call can lose one (#3594): DuckDB's
+    `first` keeps a NULL, and a writer that didn't know would give NULL for the first value."""
+    monkeypatch.setattr(_checker, "_checker_source", lambda: ("a-checker", "bundled"))
+    _no_process(monkeypatch)
+    assert _checker.lean_table(flag) == _lean_tables.export(flag)
+    assert _checker.keeps_nulls("duckdb", "first")
+
+
+def test_another_checker_that_gives_no_table_is_refused(monkeypatch, tmp_path):
+    """Its tables may differ from the released ones, so these don't stand in for them."""
+    path = tmp_path / "substrait-check"
+    path.touch()
+    monkeypatch.setattr(_checker, "_checker_source", lambda: (path, "env"))
+    monkeypatch.setattr(_checker, "checker_path", lambda: path)
+    _no_process(monkeypatch)
+    for ask in (
+        lambda: _checker.keeps_nulls("duckdb", "first"),
+        lambda: _checker.observations(),
+        lambda: lowering.table("duckdb"),
+        lambda: toolkit.lift_table(),
+        lambda: routes._functions_json(),
+    ):
+        with pytest.raises(CheckerVersionError, match="gave no table for --"):
+            ask()
+
+
+def test_a_checker_that_is_not_there_keeps_its_own_message(monkeypatch, tmp_path):
+    """The path is wrong, so rebuilding it is not the way out."""
+    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "nowhere"))
+    with pytest.raises(FileNotFoundError, match="cannot run the checker at .*nowhere"):
+        _checker.lean_table("options")

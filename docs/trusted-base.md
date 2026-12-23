@@ -123,7 +123,8 @@ What a test checks and no proof does.
 | The Python mirror of the function tables (`sverify._functions`) | `python/tests/test_functions.py` against `substrait-check --functions` |
 | The engine facts each engine profile states | Their probes (`engines/duckdb/replay/probes.json`, `engines/polars/probes/` and `engines/spark/probes/`), checked by `sverify_dev.facts` and the engine jobs |
 | Native `Float` arithmetic agrees with the exact definition, the exact result rounded once | `python/tests/test_float_model.py` and the `float-bounds/` project's `NativeLink` |
-| DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | Python reads `substrait-check --black-boxes` from the committed snapshot, which `tests/test_functions.py` checks is current; the samples' `#guard` |
+| DuckDB's black-box catalogue (`sverify.black_box`, `Boxes.duckdb` in `engines/duckdb/Sverify/DuckDB/Boxes.lean`), and its evaluators against DuckDB's values (`evaluated`) | the samples' `#guard`; the catalogue itself is in the snapshot of Lean's tables, next row |
+| The tables Python reads with the checker sverify ships (`sverify._lean_tables`: the options, the function tables, the lowering's and the lift's templates, the black boxes, the issues) are the ones that checker prints. The writers and the lift use these templates, so a proof covers what they write only where the two agree. Another checker is asked for its own (`_checker.lean_table`) | `python/tests/test_functions.py`: `test_the_snapshot_is_the_checkers`; `python -m sverify_dev.lean_tables --check` in CI's `lean` job; for each wheel, `python/scripts/release/wheel_tests.sh` compares them before any test |
 | DuckDB's black boxes keep their declared laws where the function does not raise (`Boxes.Lawful`; under it the model's value is the function's, `Boxes.Lawful.call`). Where one did not, the model's value is the row's sample, the checker panics and refuses the rows (`BlackBox.Scalar.call`, `runOn`), and D16's claim (`Engine.Runs`) fails for that call (#1484) | `python/tests/test_black_box.py`: the laws on random data, and `test_a_law_break_is_refused` through the compiled checker |
 | The writers' SQL and the Polars translation compute what the lowered plan states, its joins, windows, row numbering and inputs read more than once included. A measure's filter is written as a NULL mask on its argument where the engine's function skips NULLs, and as the aggregate's `FILTER (WHERE …)` where its `agg_nulls` row says it keeps them (`Dialect.keeps_nulls`, ruling 347), with the argument masked by the filter too, so that no engine evaluates it on a rejected row ([#5105](https://github.com/AlexanderNenninger/sverify/issues/5105)) | Golden, round-trip and differential tests ([the translations](engine-profiles.md#the-translations-today)); the `FILTER` in `engines/duckdb/tests/test_duckdb_first_nulls.py` and `engines/spark/tests/test_spark_first_nulls.py`, the mask in `python/tests/test_backends.py` |
 | A report survives its JSON: `Report.from_json(report.to_json())` | `python/tests/test_formats.py` |
@@ -846,14 +847,22 @@ Sverify's words claim no more than these theorems give
      replays behind each tested row of `Engine.Refines`, which the theorem
      does not carry.
 
-     The claim is not true of Polars at an IEEE division, the `/` that
-     `semantics="duckdb"` writes. The model gives such a call IEEE's quotient on
-     every engine, and Polars may divide through the divisor's reciprocal, which
-     can be off in the last bits. No route rests on the claim there. The transfer
-     check refuses the plan (`Rel.ieeeReads` in `transferFailures`), the exact
-     route leaves it out (`Engine.exactRouteB`), and under the portable semantics
-     its class on Polars counts the rounding (`Epsilon.dependsReads`). The model's
-     own fix is [#5114](https://github.com/AlexanderNenninger/sverify/issues/5114).
+     The claim speaks of a result the engine returned, and says nothing of a
+     run that raises. A call may ask for a behaviour the engine doesn't have:
+     an IEEE division asks for `±∞` or NaN by a zero, and Spark raises there.
+     The build checks that an engine whose table lacks such a behaviour raises
+     instead (`EngineProfile.refusalsRaise`), and the transfer check refuses
+     the plan (`ProfileTable.withinB`). A verdict under an engine's own
+     profile rests on that check too: where the table refuses a call at an
+     option, the call gives nothing extra there (`ExtraAt`), so it moves no
+     column (`TaintSources.ofReset`).
+
+     Where engines can differ is itself a statement: the options of each
+     function's group in the function table (`Functions.groups`), and the
+     behaviours constructors ask for (`Functions.Ctor.asks`). A difference at
+     an option a group doesn't list is checked by nothing. Every constructor
+     has a row there, or a reason to read no option
+     (`Functions.Ctor.covered`).
 
      On branch (i) the claim is `Engine.RunsWritten`. The result is one the
      table allows for the plan the checker writes, lowered, with the
