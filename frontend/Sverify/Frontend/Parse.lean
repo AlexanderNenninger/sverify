@@ -3330,15 +3330,28 @@ def recordDeclaredBits (bits : List Nat) (ejs : List Json) (es : List Expr) : P 
   modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
     ("types", Json.arr (ds.map ty).toArray)])]) :: ·)
 
-/-- Record the kinds a projection's source plan declares (`projectKey`)
-where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
-or typed `NULL` (#96), a decimal one included (#1904). Projections with the same expressions share an entry;
-where their kinds differ, `Expr.kind` holds. -/
-def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : List Json)
-    (es : List Expr) : P Unit := do
+/-- Record `kinds`, `.other` where nothing is declared, for a projection of `es`
+(`projectKey`). Projections with the same expressions share an entry; where
+their kinds differ, `Expr.kind` holds. One that declares nothing is recorded too
+where it has a bare `NULL`: another's kinds would be taken for its own (#5398). -/
+def recordKinds (es : List Expr) (kinds : List Kind) : P Unit := do
   let key := projectKey es
   let prev := (← get).lookup key
-  let refined : List Kind := (ejs.zip es).map fun (j, e) =>
+  if prev.isNone && kinds.all (· == .other) && !es.contains (.lit .null) then return
+  let kinds := match prev with
+    | some (_, s) =>
+      let pk := schemaKinds s
+      kinds.zipIdx.map fun ((k : Kind), (i : Nat)) => if pk[i]? == some k then k else Kind.other
+    | none => kinds
+  modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
+    ("types", Json.arr (kinds.map kindSchemaType).toArray)])]) :: ·)
+
+/-- Record the kinds a projection's source plan declares (`recordKinds`)
+where `Expr.kind` gives an integer or nothing: a projected `0.0`, timestamp
+or typed `NULL` (#96), a decimal one included (#1904). -/
+def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : List Json)
+    (es : List Expr) : P Unit := do
+  recordKinds es <| (ejs.zip es).map fun (j, e) =>
     let k := declaredKind fns j
     if [Kind.int, .other].contains (e.kind cols) &&
         [Kind.float, .time, .date, .tod, .str, .bool].contains k then k
@@ -3349,14 +3362,6 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
     -- untyped (`CAST(NULL AS BIGINT)` under `DISTINCT`).
     else if e.kind cols == .other && k == .int then k
     else Kind.other
-  if prev.isNone && refined.all (· == .other) then return
-  let refined := match prev with
-    | some (_, s) =>
-      let pk := schemaKinds s
-      refined.zipIdx.map fun ((k : Kind), (i : Nat)) => if pk[i]? == some k then k else Kind.other
-    | none => refined
-  modify ((key, es.length, Json.mkObj [("struct", Json.mkObj [
-    ("types", Json.arr (refined.map kindSchemaType).toArray)])]) :: ·)
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 
@@ -3537,6 +3542,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         parseWindowProject fns inp cols bits ejs
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
+        recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
         recordDeclaredBits (lifted.bits (← get)) ejs es
         let n := cols.length
         pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
@@ -3580,7 +3586,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       | "JOIN_TYPE_RIGHT_ANTI" => pure (.semi right left true swapped)
       -- The left join, plus the right rows nothing matches, padded with NULLs.
       | "JOIN_TYPE_OUTER" =>
-        let unmatched := Rel.project (.semi right left true swapped) (List.replicate n (.lit .null))
+        let nulls := List.replicate n (Expr.lit .null)
+        recordKinds nulls (cols.take n)
+        let unmatched := Rel.project (.semi right left true swapped) nulls
         pure (.unionAll (.join left right .left on) (.emit unmatched ((List.range n).map (m + ·) ++ List.range m)))
       | t => throw s!"unsupported join type: {t}"
     | "fetch" =>
